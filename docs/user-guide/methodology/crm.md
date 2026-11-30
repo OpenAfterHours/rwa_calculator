@@ -227,16 +227,46 @@ A guarantee from an ineligible provider is not recognised: the covered part keep
 borrower's own risk weight (or PD and LGD), no exposure moves to the guarantor's class
 in COREP, and a CRM013 warning names the guarantor and the reason.
 
-!!! note "A-IRB beneficiaries keep a natural person's guarantee"
+!!! note "A-IRB beneficiaries: CRR keeps a natural person's guarantee, Basel 3.1 declines it"
     Under CRR an exposure for which the firm uses its own LGD estimates takes credit
     risk mitigation under Chapter 3, not Chapter 4 (CRR Art. 108(2)). Recognition is
     then governed by Art. 161(3), 164(2) and 183, under which the firm sets the types of
     guarantor it recognises. The Art. 201 list does not apply. The engine therefore
     keeps parameter substitution for a natural person's guarantee of an A-IRB exposure.
-    It does the same under Basel 3.1 for now. Whether PS1/26 Art. 194(A1), which binds
-    the Parameter Substitution Method to Art. 201, should decline it is an open
-    question. The PS1/26 method that admits retail guarantors, the LGD Adjustment Method
-    (Art. 183(1)(c)), is not implemented.
+
+    Basel 3.1 has no such route. PS1/26 Credit Risk: General Provisions Art. 108(1)
+    sends all credit risk mitigation through CRM Part Art. 191A, and its Appendix 1
+    Part 3 decision tree gives an A-IRB exposure the Risk-Weight Substitution Method,
+    the Parameter Substitution Method or the LGD Adjustment Method. Both substitution
+    methods need a provider on the Art. 201 list (Art. 194 para A1 and (6)(c)), and a
+    natural person is not on it. So under Basel 3.1 the guarantee is declined on an
+    A-IRB exposure too, with CRM013, whether or not the guarantor has an internal PD.
+    The LGD Adjustment Method, which admits retail guarantors (Art. 183(1)(c)), is
+    available only where the firm would apply A-IRB to a comparable direct exposure to
+    the guarantor (Appendix 1 Part 3). Where it would apply the Standardised Approach,
+    the only method is risk-weight substitution, so the guarantee cannot be
+    recognised under any Art. 191A method. The LGD Adjustment Method works through the
+    firm's own LGD estimate. Separately, a firm may reflect the guarantee in an
+    adjusted obligor grade (Art. 172(1)(e)(ii)), floored at a comparable direct
+    exposure to the guarantor (Art. 160(4)(b)); that reaches the engine through the
+    `pd` the firm supplies. The engine applies no such adjustment, so a firm that is entitled to it
+    and uses it reflects the guarantee in the `lgd` it supplies. The CRM013 message
+    mentions the method only where the firm holds A-IRB permission for the guarantor's
+    own exposure class. The switch is the rulepack feature `airb_ucp_outside_art_201`:
+    on for CRR, off for Basel 3.1.
+
+    A declined guarantee leaves the covered undrawn amount on the firm's own conversion
+    factor (Art. 166D(1)(a)), which is correct for the IRB exposure value. The
+    output-floor SA-equivalent uses that factor too, and that is **not** correct.
+    PS1/26 Art. 92(3A)(b)(ii) computes S-TREA as if the firm had no IRB permission,
+    which means on the Art. 111 SA factor. The engine computes S-TREA on the own
+    conversion factor for every A-IRB exposure, except a covered leg whose guarantor
+    is treated under the Standardised Approach. This is a known defect, open plan item
+    P1.474. A natural person's guarantee is declined before the guarantor is assigned
+    an approach, so its covered leg is on the own conversion factor like the rest.
+    Until P1.474 is fixed,
+    its S-TREA is too low where the own estimate is below the SA factor and too high
+    where it is above.
 
 ### Central Counterparty (CCP) Guarantors (Art. 107(2), Art. 235)
 

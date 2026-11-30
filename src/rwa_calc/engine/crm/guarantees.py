@@ -209,7 +209,7 @@ def apply_guarantees(
         .alias("guarantor_exposure_class"),
     )
 
-    exposures = assign_guarantor_approach(exposures, config, present=join_cols)
+    exposures = assign_guarantor_approach(exposures, config, present=join_cols, pack=resolved_pack)
 
     # Cross-approach CCF substitution (CRR Art. 111 / COREP C07)
     # When IRB exposure guaranteed by SA counterparty, use SA CCFs for guaranteed

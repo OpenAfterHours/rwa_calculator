@@ -32,8 +32,11 @@ References:
     CRR Art. 108(2): own-LGD (A-IRB) exposures take CRM under Chapter 3 instead
     PS1/26 Credit Risk Mitigation (CRR) Part Art. 201: eligible providers under
         the Risk-Weight Substitution and Parameter Substitution Methods
-    PS1/26 Credit Risk Mitigation (CRR) Part Art. 194(6)(c): the provider must be
-        of a kind listed in Art. 201
+    PS1/26 Credit Risk Mitigation (CRR) Part Art. 194(A1)/(6)(c): both substitution
+        methods need a provider of a kind listed in Art. 201
+    PS1/26 Credit Risk: General Provisions Art. 108(1) and CRM Part Art. 191A(2)(c)
+        with Appendix 1 Part 3: no Art. 108(2) route, so an A-IRB exposure's
+        unfunded protection is substituted under one of those two methods too
     CRR Art. 114(4)/(7), Art. 235(3): domestic-currency CGCB guarantor short-circuit
 """
 
@@ -53,10 +56,12 @@ from rwa_calc.engine.eu_sovereign import (
     denomination_currency_expr,
     funding_currency_expr,
 )
+from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
+    from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
 
@@ -66,11 +71,13 @@ logger = logging.getLogger(__name__)
 @cites("CRR Art. 108")
 @cites("PS1/26, paragraph 201")
 @cites("PS1/26, paragraph 194")
+@cites("PS1/26, paragraph 191A")
 def assign_guarantor_approach(
     exposures: pl.LazyFrame,
     config: CalculationConfig,
     *,
     present: list[str] | None = None,
+    pack: ResolvedRulepack | None = None,
 ) -> pl.LazyFrame:
     """
     Determine guarantor approach (IRB / SA) and rating provenance.
@@ -106,14 +113,30 @@ def assign_guarantor_approach(
       ``institution``, ``ccp``, ...) is contradictory input and is declined too,
       domestic-CGCB short-circuit included — the conservative reading, surfaced
       by its CRM013. CRR Art. 194(5) and PS1/26 Art. 194(6)(c) make the
-      Art. 201 list a precondition for recognising unfunded protection. The one
-      carve-out is an A-IRB (own-LGD) beneficiary: CRR Art. 108(2) routes its CRM
-      to Chapter 3 (Art. 161(3) / 164(2) / 183, firm-specified guarantor types),
-      outside the Art. 201 list, so it keeps parameter substitution. The engine
-      applies the same carve-out under Basel 3.1 pending an owner decision on the
-      PS1/26 reading (Art. 194(A1) binds the Parameter Substitution Method to
-      Art. 201; the LGD Adjustment Method that admits retail guarantors,
-      Art. 183(1)(c), is not implemented).
+      Art. 201 list a precondition for recognising unfunded protection.
+
+      The A-IRB (own-LGD) beneficiary is the pack Feature
+      ``airb_ucp_outside_art_201``. Under CRR (on) it is outside the Art. 201
+      list: Art. 108(2) routes its CRM to Chapter 3 (Art. 161(3) / 164(2) / 183,
+      firm-specified guarantor types), so it keeps parameter substitution, or the
+      SA fallback for an unrated guarantor. Under Basel 3.1 (off) it is gated like
+      every other beneficiary (P1.394): PS1/26 has no Art. 108(2) route; the
+      Appendix 1 Part 3 tree (Art. 191A(2)(c)) gives an A-IRB exposure the
+      Risk-Weight or the Parameter Substitution Method, both bound to Art. 201 by
+      Art. 194 (A1)/(6)(c). The third branch, the LGD Adjustment Method that admits
+      retail guarantors (Art. 183(1)(c)), is open only where the firm would apply
+      A-IRB to a comparable direct exposure to the provider (Appendix 1 Part 3; on
+      SA it is the Risk-Weight Substitution Method alone, so the guarantee cannot be
+      recognised under any Art. 191A method). It acts through the firm's own LGD
+      estimate (Art. 161(3) / 164(2)); the engine applies no such adjustment, so a
+      firm entitled to and using it reflects the guarantee in its ``lgd`` input.
+      Outside Art. 191A, a firm may also reflect the guarantee in an adjusted obligor
+      grade (Art. 172(1)(e)(ii), subject to the Art. 160(4)(b) / 163(4)(b) floor of
+      a comparable direct exposure to the guarantor) — a PD-side channel the engine
+      takes from the firm's own ``pd`` input. The
+      leg is flagged ``_guarantor_lgd_adjustment_open`` where the firm holds A-IRB
+      permission for the guarantor's own class (``config.irb_permissions``; the
+      per-model permission is not resolved for a guarantor), for the CRM013 hint.
 
     A CCP guarantor is first booked in its Art. 107(2) class
     (:func:`demote_non_qualifying_ccp_guarantors`): a qualifying CCP stays
@@ -136,12 +159,18 @@ def assign_guarantor_approach(
     qualifying CCPs included) are not gated here, except a row flagged a natural
     person (above).
     """
+    resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     # irb_permissions is derived non-None in CalculationConfig.__post_init__.
     irb_exposure_class_values = {
         ec.value
         for ec, approaches in config.irb_permissions.permissions.items()  # ty: ignore[unresolved-attribute]
         if ApproachType.FIRB in approaches or ApproachType.AIRB in approaches
     }
+    airb_exposure_class_values = [
+        ec.value
+        for ec, approaches in config.irb_permissions.permissions.items()  # ty: ignore[unresolved-attribute]
+        if ApproachType.AIRB in approaches
+    ]
 
     irb_beneficiary_approaches = [ApproachType.FIRB.value, ApproachType.AIRB.value]
     schema_names = list(present) if present is not None else exposures.collect_schema().names()
@@ -169,7 +198,9 @@ def assign_guarantor_approach(
     is_natural_person_guarantor = flagged_natural_person | pl.col("guarantor_entity_type").is_in(
         list(NATURAL_PERSON_ENTITY_TYPES)
     )
-    outside_art_201 = beneficiary_approach == ApproachType.AIRB.value
+    outside_art_201 = (beneficiary_approach == ApproachType.AIRB.value) & pl.lit(
+        resolved_pack.feature("airb_ucp_outside_art_201")
+    )
     declined_as_natural_person = is_natural_person_guarantor & outside_art_201.not_()
     guarantor_ineligible = (
         (is_corporate_guarantor & corporate_eligible.not_()) | declined_as_natural_person
@@ -215,6 +246,14 @@ def assign_guarantor_approach(
         # the decline, and which limb made it, decided here once.
         guarantor_ineligible.alias("_guarantor_ineligible"),
         declined_as_natural_person.alias("_guarantor_declined_as_natural_person"),
+        # Appendix 1 Part 3: on an A-IRB exposure the LGD Adjustment Method is a
+        # branch only where the provider's own class is A-IRB for the firm. Reads
+        # the class before the decline clears it.
+        (
+            declined_as_natural_person
+            & (beneficiary_approach == ApproachType.AIRB.value)
+            & pl.col("guarantor_exposure_class").is_in(airb_exposure_class_values)
+        ).alias("_guarantor_lgd_adjustment_open"),
         (guarantor_ineligible & declined_as_natural_person.not_() & _is_ccp_guarantor()).alias(
             "_guarantor_declined_as_non_qualifying_ccp"
         ),
@@ -273,7 +312,14 @@ def record_ineligible_guarantors(
     entity type) is outside the Art. 201 list altogether; a CCP that is not
     qualifying is outside Art. 201(1)(h) and, as the corporate Art. 107(2)(b)
     makes it, lacks the rating Art. 201(1)(g)/(2) requires; otherwise a corporate
-    lacks that rating.
+    lacks that rating. A natural person declined on an A-IRB beneficiary (only
+    where ``airb_ucp_outside_art_201`` is off, i.e. Basel 3.1) whose own class the
+    firm holds A-IRB permission for (``_guarantor_lgd_adjustment_open``) is told
+    where its recognition can belong instead: the firm's own LGD estimate under the
+    LGD Adjustment Method (Art. 183), which no substitution here reproduces, where
+    the firm would apply A-IRB to a comparable direct exposure to the provider
+    (PS1/26 Appendix 1 Part 3; a class permission does not settle that), or an
+    adjusted obligor grade (Art. 172(1)(e)(ii), subject to Art. 160(4)(b)).
     """
     dropped = (
         exposures.filter(pl.col("_guarantor_ineligible"))
@@ -282,6 +328,7 @@ def record_ineligible_guarantors(
             "guarantor_reference",
             "guarantor_entity_type",
             "guarantor_is_natural_person",
+            "_guarantor_lgd_adjustment_open",
             "_guarantor_declined_as_natural_person",
             "_guarantor_declined_as_non_qualifying_ccp",
         )
@@ -299,6 +346,15 @@ def record_ineligible_guarantors(
                 f"a natural person (entity_type '{entity_type}'{flagged}) is not an "
                 "eligible provider of unfunded credit protection under Art. 201(1)/(2)"
             )
+            if row.get("_guarantor_lgd_adjustment_open"):
+                cause += (
+                    " (it is not recognised by substitution; on an own-LGD exposure the "
+                    "firm may reflect it in its own LGD estimate under the LGD "
+                    "Adjustment Method of Art. 183, where the firm would apply A-IRB to "
+                    "a comparable direct exposure to the provider, Appendix 1 Part 3, "
+                    "or in an adjusted obligor grade, Art. 172(1)(e)(ii), subject to "
+                    "Art. 160(4)(b))"
+                )
             reference = "CRR Art. 201(1)"
         elif row.get("_guarantor_declined_as_non_qualifying_ccp"):
             cause = (

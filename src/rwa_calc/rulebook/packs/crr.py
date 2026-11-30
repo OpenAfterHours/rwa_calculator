@@ -167,6 +167,21 @@ ENTRIES: dict[str, RuleEntry] = {
         enabled=True,
         citation=Citation("CRR", "153(3)", "double-default treatment (Art. 153(3), 202-203)"),
     ),
+    # Own-LGD (A-IRB) beneficiaries are outside the Art. 201 eligible-provider list:
+    # CRR Art. 108(2) routes CRM on an exposure with own LGD and conversion factor
+    # estimates to Chapter 3 (Art. 161(3) / 164(2) recognise unfunded protection by
+    # adjusting PD or LGD, subject to Art. 183's firm-specified guarantor types), and
+    # the Art. 201 list (via Art. 194(5)) governs Chapter 4 only. So a natural-person
+    # guarantor of an A-IRB exposure keeps parameter substitution. Basel 3.1
+    # (packs/b31.py) has no Art. 108(2) route and sets it False. Gates the natural-
+    # person limb in engine/crm/guarantor_eligibility.py::assign_guarantor_approach.
+    "airb_ucp_outside_art_201": Feature(
+        name="airb_ucp_outside_art_201",
+        enabled=True,
+        citation=Citation(
+            "CRR", "108(2)", "own-LGD exposures take CRM under Chapter 3, outside Art. 201"
+        ),
+    ),
     # Art. 213(1)(c)(i) unfunded-credit-protection eligibility: CRR gates only the
     # unilateral-CANCELLATION arm (a guarantee the provider can unilaterally
     # cancel is ineligible). The "or change" limb is a PS1/26 addition, so this

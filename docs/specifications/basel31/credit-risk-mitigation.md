@@ -449,9 +449,53 @@ mortgage, R = 0.04 QRRE, decay form for retail-other).
     (Art. 201(1)(g) / (2)); never at the Art. 306 2% / 4% trade-exposure weights
     (P1.396; detail in the
     [CRR CRM specification](../crr/credit-risk-mitigation.md#eligible-unfunded-protection-providers-art-201)).
-    It still recognises them on an A-IRB beneficiary, as under CRR Art. 108(2). Whether
-    PS1/26 should decline them there too is an open owner decision: the LGD Adjustment
-    Method that admits retail guarantors (Art. 183(1)(c)) is not implemented.
+    The same holds on an **A-IRB** beneficiary (P1.394). CRR Art. 108(2) sends an
+    own-LGD exposure's CRM to Chapter 3, outside the Art. 201 list. PS1/26 has no such
+    route: Credit Risk: General Provisions Art. 108(1) points to CRM Part Art. 191A, and
+    the Appendix 1 Part 3 tree (Art. 191A(2)(c)) gives an Advanced IRB exposure the
+    Risk-Weight Substitution Method (comparable direct exposure to the provider on SA
+    or slotting), the Parameter Substitution Method (F-IRB), or *"either the Parameter
+    Substitution Method or the LGD Adjustment Method"* (A-IRB). Both substitution
+    methods are under Art. 194 (para A1), so Art. 194(6)(c) and Art. 201 apply. The
+    engine therefore declines a natural person's guarantee of an A-IRB exposure with
+    CRM013, whether its guarantor would route to parameter substitution (internal PD)
+    or to the risk-weight substitution fallback (no internal PD). The LGD Adjustment
+    Method, which admits retail guarantors (Art. 183(1)(c)), acts through the firm's
+    own LGD estimate (Art. 161(3), 164(2)) and is reported in OF 08.01 col 0150.
+    It is a branch of the tree only where the firm would apply A-IRB to a comparable
+    direct exposure to the provider; where it would apply SA, the only method is
+    risk-weight substitution and the guarantee cannot be recognised under any Art. 191A
+    method. Outside Art. 191A, Art. 160(4)(b) / 163(4)(b) also admit an adjusted
+    obligor grade (Art. 172(1)(e)(ii)) that reflects the guarantee, floored at a
+    comparable direct exposure to the guarantor; that is a PD input the firm supplies.
+    The engine
+    applies no such adjustment, so a firm entitled to it and using it reflects the
+    guarantee in its `lgd` input. The CRM013 names the method only where the firm holds
+    A-IRB permission for the guarantor's own class (`config.irb_permissions`; a
+    guarantor's per-model permission is not resolved), and qualifies it even then. The
+    regime switch is the pack Feature `airb_ucp_outside_art_201` (CRR True, Basel 3.1
+    False), read in `engine/crm/guarantor_eligibility.py::assign_guarantor_approach`.
+
+    Capital moves in either direction. On the parameter-substitution route, IRB RWEA
+    can only rise or stay the same, because substitution was applied only where it beat
+    the obligor's own weight. Expected loss can fall, because the obligor's PD x LGD
+    replaces the guarantor's, and that moves the Art. 159 shortfall and OF-ADJ. That is
+    the change the rule requires. On the fallback route the guarantee was already
+    declined and IRB RWEA does not move (P1.398 settles the leg on its own exposure
+    value, Art. 166D(1)(a)). What moves there is S-TREA, and not towards the rule. The
+    P1.398 cross-approach swap had kept the covered undrawn amount on the Art. 111
+    factor in the CRM-exit `ead_final` that the output-floor SA-equivalent (`sa_rwa`)
+    reads, which is the basis Art. 92(3A)(b)(ii) requires ("as if permission to use ...
+    the IRB Approach has not been granted"). With no route there is no swap, so
+    `sa_rwa` now follows the firm's own conversion factor, as it already does on every
+    A-IRB leg whose guarantor is not treated under SA. That own-CCF basis is the open
+    defect P1.474, and P1.394 widens it to these legs. On the pinned example
+    (500,000 drawn, 300,000 undrawn, 60% covered, the engine's Art. 111 factor for it
+    0.50) the Art. 92(3A) S-TREA is 650,000 at any own
+    estimate; the engine reports 590,000 at an own conversion factor of 0.30 (626,000
+    before P1.394) and 740,000 at 0.80 (686,000 before). Pinned, and labelled as the
+    P1.474 defect, by
+    `tests/integration/test_p1_394_b31_airb_natural_person_guarantor.py`.
 
 The FI scalar (Art. 153(2), 1.25× correlation multiplier) re-applies if the
 guarantor is itself a large or unregulated FSE — see

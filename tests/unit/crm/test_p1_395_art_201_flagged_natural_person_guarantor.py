@@ -34,8 +34,9 @@ Controls (each shows the flag, and only the guarantor's flag, is the discriminat
   guarantor predicate;
 - CRR A-IRB (own-LGD) beneficiary: outside the Art. 201 list (Art. 108(2)), so
   the flagged guarantor's routing is unchanged ('sa' with a CQS, 'irb' with an
-  internal PD). The Basel 3.1 A-IRB limb is an open owner decision (P1.394) and
-  is deliberately not pinned here;
+  internal PD). Basel 3.1 has no Art. 108(2) route (P1.394): the same flagged
+  guarantor of an A-IRB beneficiary is declined on both routes with CRM013, pinned
+  beside the CRR control so each regime fails on its own;
 - a direct ``apply_guarantees`` caller whose counterparty lookup genuinely lacks
   the ``is_natural_person`` column (LESSONS B1: absent, not a typed null) still
   routes a rated corporate to 'sa', with a non-null False eligibility flag.
@@ -405,6 +406,36 @@ class TestOwnLgdBeneficiaryUnderCrr:
         assert leg["guarantor_approach"][0] == expected
         assert leg["guarantor_exposure_class"][0] == "corporate"
         assert crm013 == []
+
+
+class TestOwnLgdBeneficiaryUnderBasel31:
+    """P1.394: PS1/26 has no Art. 108(2) route, so Art. 194(6)(c) / Art. 201 apply."""
+
+    @pytest.mark.parametrize(
+        ("cqs", "internal_pd"),
+        [(_GUARANTOR_CQS, None), (None, _GUARANTOR_PD)],
+        ids=["cqs", "internal_pd"],
+    )
+    def test_airb_beneficiary_declines_the_flagged_guarantor(
+        self, cqs: int | None, internal_pd: float | None
+    ) -> None:
+        """A sole trader booked corporate is declined on an A-IRB exposure too."""
+        leg, crm013 = _run(
+            _config("b31"),
+            approach="advanced_irb",
+            exposure_class="corporate",
+            guarantor_entity_type="corporate",
+            guarantor_is_natural_person=True,
+            cqs=cqs,
+            internal_pd=internal_pd,
+        )
+
+        assert leg.height == 1, "no guaranteed leg - every assertion below would be vacuous"
+        assert leg["guarantor_approach"][0] == ""
+        assert leg["guarantor_exposure_class"][0] == ""
+        assert len(crm013) == 1, [e.message for e in crm013]
+        assert "natural person" in crm013[0].message
+        assert "is_natural_person flag set" in crm013[0].message
 
 
 class TestLookupWithoutTheFlagColumn:

@@ -168,6 +168,25 @@ ENTRIES: dict[str, RuleEntry] = {
         enabled=False,
         citation=Citation("PS1/26", "153", "Basel 3.1 removed CRR double-default treatment"),
     ),
+    # PS1/26 has no counterpart of CRR Art. 108(2): Credit Risk: General Provisions
+    # Art. 108(1) sends all CRM through CRM Part Art. 191A, whose Appendix 1 Part 3
+    # tree (Art. 191A(2)(c)) gives an Advanced IRB exposure the Risk-Weight
+    # Substitution Method or the Parameter Substitution Method (or the LGD Adjustment
+    # Method, which acts only through the firm's own LGD estimate, Art. 183). Both
+    # substitution methods fall under Art. 194 (para A1), whose (6)(c) requires a
+    # provider "of a kind that is included in the list ... set out in Article 201",
+    # and Art. 201(1)/(2) name no natural person. So the A-IRB carve-out is off: a
+    # natural-person guarantor is declined on an A-IRB beneficiary too. The CRR pack
+    # sets it True. Gates engine/crm/guarantor_eligibility.py::assign_guarantor_approach.
+    "airb_ucp_outside_art_201": Feature(
+        name="airb_ucp_outside_art_201",
+        enabled=False,
+        citation=Citation(
+            "PS1/26",
+            "194",
+            "(A1)/(6)(c) substitution methods need an Art. 201 provider, A-IRB included",
+        ),
+    ),
     # Art. 213(1)(c)(i) unfunded-credit-protection eligibility: PS1/26 adds an
     # "or change" limb to the CRR unilateral-cancellation test — a guarantee the
     # provider can "unilaterally cancel or change ... in a way that would

@@ -326,8 +326,9 @@ ERROR_INELIGIBLE_UNFUNDED_PROTECTION = "CRM012"
 # Ineligible guarantor (CRR/PS1-26 Art. 201(1)/(2), with CRR Art. 194(5) /
 # PS1/26 Art. 194(6)(c)): a corporate guarantor without an ECAI credit
 # assessment (or, for an IRB-approach beneficiary, an internal rating), or a
-# natural person of any rating (no Art. 201 limb names one; an A-IRB beneficiary
-# is outside the list, CRR Art. 108(2)), is not an eligible protection provider —
+# natural person of any rating (no Art. 201 limb names one; under CRR an A-IRB
+# beneficiary is outside the list, CRR Art. 108(2); not under Basel 3.1, P1.394),
+# is not an eligible protection provider —
 # the covered exposure reverts to the borrower's own basis. The message names
 # which cause applied.
 ERROR_INELIGIBLE_GUARANTOR = "CRM013"

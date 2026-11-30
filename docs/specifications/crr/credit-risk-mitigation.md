@@ -1534,7 +1534,10 @@ conversion factors under Article 151, the institution may use credit risk mitiga
 accordance with Chapter 3."* Recognition then follows Art. 161(3), 164(2) and 183, where
 the firm sets the guarantor types it recognises. So a natural person's guarantee of an
 A-IRB exposure keeps parameter substitution, while the same guarantee of an SA, slotting
-or F-IRB exposure is declined (P1.384).
+or F-IRB exposure is declined (P1.384). The carve-out is the CRR pack Feature
+`airb_ucp_outside_art_201`. PS1/26 has no Art. 108(2) route, so the Basel 3.1 pack sets
+it off and the guarantee is declined on an A-IRB exposure too (P1.394; see the
+[Basel 3.1 CRM specification](../basel31/credit-risk-mitigation.md)).
 
 ## Financial Collateral Simple Method — FCSM (Art. 222)
 

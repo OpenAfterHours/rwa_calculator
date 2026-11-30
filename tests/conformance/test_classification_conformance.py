@@ -245,6 +245,7 @@ def test_sa_class_stays_inside_the_article_112_codomain(observed) -> None:
 @pytest.mark.xfail(
     strict=True,
     reason=(
+        "OWNER: P1.322. "
         "CRR Art. 147(2) / PS1/26 Art. 147(2) enumerate the IRB exposure classes, and neither "
         "admits a covered-bond, high-risk, MDB or international-organisation class. The "
         "classifier emits all four as exposure_class_irb: entity_type_to_irb_class derives the "

@@ -572,10 +572,16 @@ class TestKnownEngineGaps:
     @pytest.mark.xfail(
         strict=True,
         reason=(
-            "CRR Art. 126(2)(d) is unreachable end-to-end: rental_to_interest_ratio "
-            "is on COLLATERAL_SCHEMA but on no edge contract, so HIERARCHY_EXIT_EDGE "
-            "strips it before the classifier and flagging.py takes its conservative "
-            "pl.lit(False) branch. Engine change required — do not fix here."
+            "OWNER: P1.263. The CRR CRE rental-coverage input is unreachable "
+            "end-to-end: rental_to_interest_ratio is on COLLATERAL_SCHEMA but on no "
+            "edge contract, so HIERARCHY_EXIT_EDGE strips it before the classifier and "
+            "flagging.py takes its conservative pl.lit(False) branch. Engine change "
+            "required — do not fix here. CAUTION (P5.56): this entry used to cite "
+            "'CRR Art. 126(2)(d)', which the article text does not support — 126(2)(d) "
+            "is the 50% market-value / 60% mortgage-lending-value cap, and Art. 126 "
+            "states no rental-coverage test — and making the column reachable GRANTS "
+            "the 50% CRE split, i.e. it REDUCES RWA. Re-derive the premise from the "
+            "article before building it."
         ),
     )
     def test_crr_commercial_collateral_splits_when_rental_coverage_is_attested(self) -> None:
@@ -587,6 +593,9 @@ class TestKnownEngineGaps:
     @pytest.mark.xfail(
         strict=True,
         reason=(
+            "OWNER: P3.7 - assigned to P3.7 (the Pillar 3 CR4/CR5 row-axis family) by "
+            "P5.56, but not yet one of its limbs: (a) and (b) are CR4/CR5 CLASS rows, "
+            "and this is CR5's 'of which' row 9f. "
             "Pillar 3 CR5 row 9f is defined with re_split_roles=('secured',) only, so "
             "the mixed-collateral secured legs (secured_rre / secured_cre, PS1/26 "
             "Art. 124(4)) are excluded from the 'of which: secured up to 55% LTV' "

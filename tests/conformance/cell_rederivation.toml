@@ -15,6 +15,13 @@
 # suite xfails it STRICTLY, so the liability is visible and a later fix forces the
 # entry out rather than silently passing.
 #
+# The `known_difference` cells are a parked-findings register:
+# `scripts/check_parked_registers.py --check` (run on every dev-loop pytest by
+# `tests/contracts/test_parked_register_ratchet.py`) requires each one to carry an
+# `OWNER: P<n>.<n>` token naming the plan bullet that owns it, and the set of cell
+# ids may only SHRINK against `scripts/parked_registers_baseline.json` — a new
+# known_difference is a hand-edit of that baseline, made where review sees it.
+#
 # ---------------------------------------------------------------------------
 # Semantics
 # ---------------------------------------------------------------------------
@@ -2416,6 +2423,7 @@ and r0290-r0297.
 """
 basis = "Post-substitution basis untested (limits 1)."
 known_difference = """
+OWNER: P2.83.
 REWRITTEN 2026-11-13. The difference first registered here — the engine published
 F-IRB INSTITUTIONS in r0250 — is resolved: r0250 is now the F-IRB total, and under
 Basel 3.1 the two sides agree at 14,164,293.72.

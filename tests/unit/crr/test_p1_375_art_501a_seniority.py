@@ -131,14 +131,6 @@ _SME_REVENUE = 30_000_000.0
 #: CRR Art. 153(5) Table 1: "strong", remaining maturity >= 2.5 years.
 _SLOTTING_STRONG_RW = 0.70
 
-_OWNER_P2_56 = (
-    "OWNER: P2.56 - C 07.00 keys col 0216/0217 and row 0035 on the RAW "
-    "is_infrastructure flag, so an infrastructure-named SME row that Art. 501a "
-    "denies (here by limb (h)) has its Art. 501 SME relief booked in the "
-    "infrastructure column and of-which row. Remove this xfail when P2.56 makes "
-    "apply_factors emit the dedicated per-factor applied flags."
-)
-
 
 @dataclass(frozen=True)
 class Leg:
@@ -686,7 +678,16 @@ class TestP1375C0700:
         assert _cell(sheet, "0035", "0217") == pytest.approx(-2_500_000.0)
         assert _cell(sheet, "0010", "0217") == pytest.approx(-2_500_000.0)
 
-    @pytest.mark.xfail(strict=True, reason=_OWNER_P2_56)
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "OWNER: P2.56 - C 07.00 keys col 0216/0217 and row 0035 on the RAW "
+            "is_infrastructure flag, so an infrastructure-named SME row that Art. 501a "
+            "denies (here by limb (h)) has its Art. 501 SME relief booked in the "
+            "infrastructure column and of-which row. Remove this xfail when P2.56 makes "
+            "apply_factors emit the dedicated per-factor applied flags."
+        ),
+    )
     def test_p1_375_a_subordinated_sme_leg_is_reported_as_sme_relief(self) -> None:
         """SMESUB's relief is Art. 501 relief: col 0216, not col 0217 or row 0035."""
         sheet = _c07_corporate(("SMESUB",))

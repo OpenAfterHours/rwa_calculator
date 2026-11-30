@@ -350,6 +350,7 @@ def test_pillar3_sa_class_rows_foot_to_the_total_row(portfolio_name: str, regime
 @pytest.mark.xfail(
     strict=True,
     reason=(
+        "OWNER: P3.7. "
         "FINDING: under CRR a STANDARDISED specialised-lending leg reaches no Pillar 3 CR4/CR5 "
         "class row. CRR_CR4_ROWS is SA_DISCLOSURE_CLASSES verbatim, and that list never maps "
         "'specialised_lending' to a row; the Basel 3.1 layout adds row 7a and catches it, so the "
@@ -405,6 +406,7 @@ def test_sa_specialised_lending_leg_reaches_a_pillar3_class_row_under_basel_3_1(
 @pytest.mark.xfail(
     strict=True,
     reason=(
+        "OWNER: P3.7. "
         "FINDING: a leg sealed as exposure class 'high_risk' (PS1/26 Art. 128, 150% RW) reaches "
         "NO Pillar 3 class row under Basel 3.1, on CR4 AND CR5. Root cause: "
         "reporting/pillar3/templates.py::SA_DISCLOSURE_CLASSES maps row 11 'Items associated "

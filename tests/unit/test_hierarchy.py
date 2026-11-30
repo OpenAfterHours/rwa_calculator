@@ -493,9 +493,10 @@ class TestInheritanceTruthTable:
 
     Row 7 (desync) is skipped pending a Risk decision on whether
     independent-coalesce or strict-pairing is the intended semantic for the
-    case where own_pd is present but own_model_id is null. Replace RWA-XXXX
-    with the real ticket and unskip with the agreed expected tuple before
-    merge.
+    case where own_pd is present but own_model_id is null. P1.464 owns that
+    decision (its fix makes parent-rating inheritance an election); unskip
+    with the agreed expected tuple when it lands. The skip is a parked
+    finding, counted and owner-checked by scripts/check_parked_registers.py.
     """
 
     @staticmethod
@@ -651,11 +652,12 @@ class TestInheritanceTruthTable:
                 None,
                 marks=pytest.mark.skip(
                     reason=(
-                        "BLOCKED on Risk decision RWA-XXXX: Option A "
+                        "OWNER: P1.464. BLOCKED on a Risk decision: Option A "
                         "(independent coalesce, current: pd=0.02, model=M_PARENT) "
                         "vs Option B (strict pairing: pd=0.02, model=null). "
-                        "Replace RWA-XXXX with the real ticket and unskip with "
-                        "the agreed expected tuple before merge."
+                        "P1.464 decides whether a subsidiary inherits its parent's "
+                        "internal rating at all; unskip with the agreed expected "
+                        "tuple when it lands."
                     )
                 ),
             ),

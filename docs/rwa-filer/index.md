@@ -48,8 +48,8 @@ a small return, so for repeated, interactive use install the command with
 Each `rwa-filer` command runs with Python's garbage collector switched off,
 because nearly everything it builds lives until it exits; reading a workbook is
 the exception, and is collected. `RWA_FILER_COLLECTOR=on` in the environment
-keeps the collector on for a run. `rwa-filer dash` turns it back on before it
-serves.
+keeps the collector on for a run. Both `rwa-filer dash` and `rwa-filer mcp`
+turn it back on before serving.
 
 !!! warning "The regulator's validation is authoritative"
     A clean result from `rwa-filer` is evidence that a return is well-formed. It
@@ -71,6 +71,40 @@ serves.
 | Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ | Available |
 | Arelle referee: `rwa-filer referee` runs an independent XBRL processor on a written file and compares its verdict on every rule with this package's own | Available (needs Arelle and the Bank's taxonomy package) |
 | Local web dashboard: `rwa-filer dash` — the verdict, the rules and the template grid in a browser ([guide](dash.md)) | Available |
+| Agent review over MCP with `rwa-filer mcp` or `rwa-filer dash --mcp` | Available |
+
+## Review returns through an agent
+
+Configure your agent to launch `uvx rwa-filer mcp` as a local **stdio** server.
+The client starts the process and communicates over standard input and output.
+Set `--root` to the returns folder the agent may browse and open. It defaults
+to the process's working directory, which a desktop client may choose for you.
+
+For the startup command, configuration examples and a connection check, follow
+the steps for your desktop app. [GitHub Copilot, Claude Desktop and Codex setup](desktop-agents.md)
+
+Ask **“Open March/draft.xbrl. What blocks filing, and which cells caused the first failed rule?”**
+The agent can use `list_files` to find a return, then `open_return` to validate it.
+XBRL and zipped XBRL carry their headers. For CSV and Parquet, supply the entity
+identifier, reference date and reporting module. For an Excel return, change the
+first argument in the configuration to `rwa-filer[excel]`.
+
+The filer requires Python 3.13 or later. If the client launches `uvx` with an
+older default interpreter, prepend `"--python", "3.13"` to its argument list.
+
+Each open gives the agent a return ID. It can list the open returns, inspect
+their verdicts and completeness, and drill into findings, rules and reported
+cells. Open a corrected file to get a second validated snapshot. The session
+holds both IDs until the client disconnects. Source files are read-only,
+and tool results are visible to the client and its configured model.
+
+For a month-on-month check, open both returns and ask the agent to read the
+same reported RWA cell in each. Give the table, sheet, row and column, and
+ask it to show both reference dates, currencies, values and the signed change.
+
+To review the same draft while making adjustments in the browser, start
+`uvx rwa-filer dash --mcp` and share the return from the dashboard.
+[Connect an agent to the open dashboard](dash.md#connect-an-agent-to-the-open-dashboard)
 
 ## Validating a file
 

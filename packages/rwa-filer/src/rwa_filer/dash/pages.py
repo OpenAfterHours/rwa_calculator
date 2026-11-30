@@ -88,7 +88,13 @@ OPENING_PHASES: Final = (PHASE_READING, PHASE_STRUCTURE, PHASE_RULES)
 def routes(context: DashContext) -> list[Route]:
     """The read-only pages, bound to ``context``."""
     pages = ReturnPages(context)
+    sharing = (
+        [Route("/returns/{return_id}/sharing", pages.share, methods=["POST"])]
+        if context.mcp_token is not None
+        else []
+    )
     return [
+        *sharing,
         Route("/", pages.home, name="home"),
         Route("/open", pages.open_return, methods=["POST"], name="open"),
         Route("/open/breakdown-options", pages.breakdown_options, methods=["POST"]),
@@ -142,6 +148,9 @@ class ReturnPages:
         """
         form = await request.form()
         values = form_values(form)
+        share = self.context.mcp_token is not None and form.get("share_with_agent") == "on"
+        if share:
+            values["share_with_agent"] = "on"
         try:
             asked = await read_open_form(self.context.workspace, form)
         except ValueError as exc:
@@ -149,7 +158,10 @@ class ReturnPages:
         workspace = self.context.workspace
 
         def work(progress: ProgressCallback) -> str:
-            return f"/returns/{asked.open(workspace, progress).return_id}"
+            opened = asked.open(workspace, progress)
+            if share:
+                workspace.set_shared(opened.return_id, shared=True)
+            return f"/returns/{opened.return_id}"
 
         def refused(request: Request, error: str, status_code: int) -> Response:
             return self._home(request, error=error, values=values, status_code=status_code)
@@ -158,6 +170,13 @@ class ReturnPages:
             f"Validating {asked.name}", work, phases=OPENING_PHASES, refused=refused
         )
         return await follow(self.context, request, task)
+
+    async def share(self, request: Request) -> Response:
+        """Share or withdraw a return through the authenticated dashboard."""
+        opened = self.context.opened(request)
+        form = await request.form()
+        self.context.workspace.set_shared(opened.return_id, shared=form.get("shared") == "yes")
+        return RedirectResponse(f"/returns/{opened.return_id}", status_code=303)
 
     async def switch_taxonomy(self, request: Request) -> Response:
         """Open the return again against the release the form names, and show it."""
@@ -197,6 +216,9 @@ class ReturnPages:
             "overview.html",
             working=working,
             section="overview",
+            agent_enabled=self.context.mcp_token is not None,
+            shared=self.context.workspace.get(working.opened.return_id, shared_only=True)
+            is not None,
             view=overview(working.current, review=review_of(request)),
             breakdown=breakdown_summary(detail) if detail is not None else None,
         )
@@ -511,9 +533,10 @@ class ReturnPages:
         shipped = shipped_releases()
         modules = sorted({info.module for version in shipped for info in release_packs(version)})
         workspace = self.context.workspace
-        return self.context.render(
+        response = self.context.render(
             request,
             "open.html",
+            mcp_token=self.context.mcp_token,
             status_code=status_code,
             listed=[workspace.working(opened) for opened in workspace.returns()],
             error=error,
@@ -521,3 +544,6 @@ class ReturnPages:
             modules=modules,
             releases=shipped,
         )
+        if self.context.mcp_token is not None:
+            response.headers["Cache-Control"] = "no-store"
+        return response

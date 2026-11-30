@@ -64,9 +64,9 @@ def read_table(path: Path) -> pl.DataFrame:
     """
     suffix = path.suffix.lower()
     if suffix == ".parquet":
-        raw = pl.read_parquet(path)
+        raw = pl.read_parquet(path, glob=False)
     elif suffix == ".csv":
-        raw = pl.read_csv(path, infer_schema=False, encoding="utf8-lossy")
+        raw = pl.read_csv(path, infer_schema=False, encoding="utf8-lossy", glob=False)
     else:
         raise ValueError(f"{path.name} is not a fact table: expected .parquet or .csv")
     frame = _rename_to_schema(raw)
@@ -82,9 +82,10 @@ def table_columns(path: Path) -> tuple[str, ...]:
     """
     suffix = path.suffix.lower()
     if suffix == ".parquet":
-        return tuple(pl.read_parquet_schema(path))
+        return tuple(pl.scan_parquet(path, glob=False).collect_schema().names())
     if suffix == ".csv":
-        return tuple(pl.read_csv(path, n_rows=0, infer_schema=False, encoding="utf8-lossy").columns)
+        header = pl.read_csv(path, n_rows=0, infer_schema=False, encoding="utf8-lossy", glob=False)
+        return tuple(header.columns)
     raise ValueError(f"{path.name} is not a fact table: expected .parquet or .csv")
 
 

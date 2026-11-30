@@ -4,7 +4,7 @@
 {% block content %}
 <div>
   <h1>Open a return</h1>
-  <p class="lede">Check a return from any system against the taxonomy and the Bank of England's published rules. The file is read on this machine; nothing is uploaded anywhere.</p>
+  <p class="lede">Check a return from any system against the taxonomy and the Bank of England's published rules. The file is read on this machine.{% if mcp_token %} Your agent can read data from the returns you share.{% endif %}</p>
 </div>
 
 {% if error %}
@@ -37,6 +37,9 @@
         </div>
         <p class="small muted" style="margin: 0 0 8px">Investigate shows each unit’s figures and text. For a return built by adding monetary detail, leave the group code blank.</p>
       </details>
+      {% if mcp_token %}
+      <label class="field"><span><input type="checkbox" name="share_with_agent"{% if values.share_with_agent %} checked{% endif %}> Share with agent</span></label>
+      {% endif %}
       <div class="btn-row">
         <button class="btn btn-primary" type="submit">Validate</button>
         <span class="small muted">Structure first, then the published rules. A full PRA001 return takes a while; you will see how far it has got.</span>
@@ -46,6 +49,14 @@
   </form>
 
   <aside class="narrow">
+    {% if mcp_token %}
+    <details class="panel">
+      <summary>Connect agent</summary>
+      <p class="small">Add a Streamable HTTP MCP server in your local agent. It can read the returns you share.</p>
+      <label class="field">Server URL<input class="mono" readonly value="{{ request.url_for('mcp') }}"></label>
+      <label class="field">Authorization header<input class="mono" readonly value="Bearer {{ mcp_token }}" spellcheck="false"></label>
+    </details>
+    {% endif %}
     <section class="panel">
       <h2>Opened this session</h2>
       {% if listed %}

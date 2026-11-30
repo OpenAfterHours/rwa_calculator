@@ -28,6 +28,26 @@ The address carries this session's token: keep it to yourself. Ctrl+C stops it.
     The dashboard shows `rwa-filer`'s own checks. A clean result is evidence that
     a return is well-formed, not a guarantee that the regulator will accept it.
 
+## Connect an agent to the open dashboard
+
+Start the dashboard with an empty workspace and an MCP endpoint on the same local port.
+
+```bash
+uvx rwa-filer dash --mcp
+```
+
+1. On **Open a return**, expand **Connect agent**. In a local agent client that supports Streamable HTTP, add the displayed server URL and the displayed `Authorization` header. If the client asks for a bearer token, enter just the value after `Bearer `. The credential lasts for this dashboard session.
+2. Choose a file, tick **Share with agent** and select **Validate**. Once the file opens, the connected agent can discover it. You can also share a previously opened return from its Overview page, and withdraw access there with **Stop sharing with agent**.
+3. Ask “What blocks this return?” or “Does that rule still fail after my adjustment?” The agent can list shared returns, inspect the current verdict and findings, look up a rule’s failed evaluations, and read reported facts by cell address. Results identify the draft revision and any problem applying the adjustments. Findings, evaluations and facts are paged.
+
+The agent has read-only access to the selected returns. Tool responses go to the agent client and its configured model. Exiting the dashboard ends the connection.
+
+For the connection settings in GitHub Copilot, Claude Desktop or Codex, see
+[Use the dashboard and chat together](desktop-agents.md#use-the-dashboard-and-chat-together).
+
+For an agent-only session, configure the client to launch `uvx rwa-filer mcp`
+and choose a returns directory. [Review returns through an agent](index.md#review-returns-through-an-agent)
+
 ## Options
 
 | Option | What it does |
@@ -35,6 +55,7 @@ The address carries this session's token: keep it to yourself. Ctrl+C stops it.
 | `FILE` | A return to open as the dashboard starts: `.parquet`, `.csv`, `.xlsx`, `.xbrl` or a `.zip` holding one |
 | `--entity`, `--reference-date`, `--module`, `--currency` | The return header. Required with a fact table; with a workbook or an instance, each one given overrides the file's own |
 | `--taxonomy VERSION` | The taxonomy release every return opened in this session is validated against, unless the open form names another. The default is the release live for each return's module (see [Taxonomy releases](index.md#taxonomy-releases)) |
+| `--mcp` | Enable agent connections and per-return sharing in the browser |
 | `--port N` | The port to try first (default 8765). If it is taken the next free one is used, so two dashboards can run side by side |
 | `--no-browser` | Print the address but do not open a browser |
 | `--workdir DIR` | Where the dashboard keeps files opened in it. The default is a new temporary folder |

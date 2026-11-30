@@ -94,9 +94,14 @@ class DashContext:
     """
 
     def __init__(
-        self, workspace: Workspace, *, progress_after: float = PROGRESS_AFTER_SECONDS
+        self,
+        workspace: Workspace,
+        *,
+        progress_after: float = PROGRESS_AFTER_SECONDS,
+        mcp_token: str | None = None,
     ) -> None:
         self.workspace = workspace
+        self.mcp_token = mcp_token
         self.jobs = JobBoard(workspace.directory)
         self.tasks = TaskBoard()
         self.progress_after = progress_after

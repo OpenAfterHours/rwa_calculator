@@ -10,8 +10,8 @@ Key responsibilities:
   freeze the heap before the interpreter shuts down, so that neither the
   command nor the exit walks data that lives to the end of the process anyway.
 - Hand the collector back to a command that goes on running
-  (``keep_collecting``): the dashboard serves until it is interrupted, and a
-  process that never ends must not run without a collector.
+  (``keep_collecting``). The dashboard and standalone MCP server can serve
+  many returns during a session.
 - Say whether the policy holds right now (``collector_switched_off``), for the
   one exception made to it: reading a workbook, which runs collected
   (``rwa_filer._gc.collector_running``).
@@ -167,10 +167,9 @@ def run() -> NoReturn:
 def keep_collecting() -> None:
     """Switch the collector back on, if ``run`` switched it off for this process.
 
-    Called by a command that does not end with its work — the dashboard —
-    before it starts serving: what it did until then (opening and validating
-    the file it was given) is one-shot work and ran with the collector off; a
-    server that runs for hours creates garbage for hours.
+    The dashboard calls this after opening its initial file. The standalone
+    MCP command calls it before starting its client session. Both can keep
+    serving for hours.
 
     Does nothing when the process did not come in through ``run``: an
     in-process caller's collector is its own, on or off. From here on the

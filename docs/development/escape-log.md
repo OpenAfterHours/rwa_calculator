@@ -5580,3 +5580,16 @@ page captures the running job, then checks that page's snapshot and the
 completed page's disagreement. **Observed red** on the mutable job with
 `pytest packages/rwa-filer/tests/dash/test_referee.py -k built_instance`:
 `AssertionError: assert 'done' == 'running'`.
+
+### 2026-11-30 · Selecting a bracketed return filename could read a different return
+
+During the stdio filer check, selecting `draft[2].csv` returned the figures
+from `draft2.csv` in the same folder. Parquet behaved the same way. The
+single-file reader passed the selected path to Polars with globbing enabled.
+
+**Escape class** `path-never-exercised`. The reader fixtures used filenames
+without pattern characters. **Gate change** in
+`packages/rwa-filer/tests/readers/test_tabular.py` places both files together
+with distinguishable columns and checks both the facts and column lookup.
+**Observed red** with `pytest packages/rwa-filer/tests/readers/test_tabular.py -k literal`.
+Both formats reported `AssertionError: assert ['other'] == ['selected']` before the fix.

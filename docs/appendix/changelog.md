@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+RWA Filer agents can now launch `rwa-filer mcp` over stdio, open returns from a configured folder and trace a blocking finding to its reported cells. The setup guide covers GitHub Copilot, Claude Desktop and Codex. [Desktop agent setup](../rwa-filer/desktop-agents.md)
+
+RWA Filer’s local dashboard can share selected returns and their current draft validation with an agent over MCP. [Dashboard guide](../rwa-filer/dash.md#connect-an-agent-to-the-open-dashboard)
+
 RWA Filer can export the Rules tab's filtered failures as Markdown or Excel,
 including the reported cell values and an optional reporting-unit breakdown.
 

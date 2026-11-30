@@ -70,8 +70,10 @@ Commands:
         every rule beside this package's own. Needs Arelle (rwa-filer[arelle]).
     rwa-filer template --module CODE --out FILE [--taxonomy VERSION] [--tables ...]
         Write a blank workbook to fill in and validate.
-    rwa-filer dash [FILE] [--port N] [--no-browser]
+    rwa-filer dash [FILE] [--mcp] [--port N] [--no-browser]
         Start the local web dashboard, and open FILE in it if one is given.
+    rwa-filer mcp [--root DIRECTORY]
+        Serve local returns to an agent over standard input and output.
     rwa-filer taxonomy list [--module CODE]
         The shipped taxonomy releases: each module's status in each, its dates,
         and which release a run uses by default.
@@ -272,6 +274,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_referee_command(commands)
     _add_template_command(commands)
     _add_dash_command(commands)
+    _add_mcp_command(commands)
     _add_taxonomy_commands(commands)
     _add_rulebook_commands(commands)
     _add_rules_commands(commands)
@@ -1094,6 +1097,40 @@ def _template(args: argparse.Namespace) -> int:
 
 
 # =============================================================================
+# mcp
+# =============================================================================
+
+
+def _add_mcp_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Register the standalone stdio MCP server."""
+    mcp = commands.add_parser(
+        "mcp",
+        help="serve local returns to an agent over stdio",
+        description="Launch this command from a local MCP client to browse and validate returns over stdio.",
+    )
+    mcp.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="directory the agent can browse for returns (default: current working directory)",
+    )
+    mcp.set_defaults(handler=_mcp)
+
+
+def _mcp(args: argparse.Namespace) -> int:
+    """Serve one agent session until the client disconnects."""
+    keep_collecting()
+    from rwa_filer.agent import standalone_server
+
+    try:
+        server = standalone_server(args.root)
+    except (OSError, ValueError) as exc:
+        return _fail(str(exc))
+    server.run(transport="stdio")
+    return EXIT_OK
+
+
+# =============================================================================
 # dash
 # =============================================================================
 
@@ -1106,12 +1143,16 @@ def _add_dash_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
         description=(
             "Start a dashboard on this machine and open it in the browser: open a return, "
             "see whether it can be filed, walk from a broken rule to the cells on the "
-            "template that broke it. It listens on this machine only (127.0.0.1) and answers "
-            "only the browser holding the address it prints, which carries this session's token."
+            "template that broke it. It listens on this machine only (127.0.0.1). Open the "
+            "printed session address in your browser. With --mcp, you can also share selected "
+            "returns with a local agent."
         ),
     )
     dash.add_argument(
         "file", nargs="?", type=Path, metavar="FILE", help="a return to open straight away"
+    )
+    dash.add_argument(
+        "--mcp", action="store_true", help="enable local agent access to returns you share"
     )
     _add_header_arguments(dash)
     dash.add_argument(
@@ -1162,6 +1203,7 @@ def _dash(args: argparse.Namespace) -> int:
             port=args.port,
             open_browser=not args.no_browser,
             start_path=start,
+            mcp=args.mcp,
             announce=_out,
         )
     except KeyboardInterrupt:

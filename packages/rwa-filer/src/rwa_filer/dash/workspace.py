@@ -159,6 +159,7 @@ class WorkingReturn:
         drafts: The overrides drafted, in the order they were made.
         applied: What applying them did, cell by cell; empty unless they apply.
         problem: Why the drafts cannot be applied, or ``None``.
+        revision: The draft revision captured with this validation.
     """
 
     opened: OpenedReturn
@@ -166,6 +167,7 @@ class WorkingReturn:
     drafts: tuple[Adjustment, ...] = ()
     applied: tuple[AppliedAdjustment, ...] = ()
     problem: str | None = None
+    revision: int = 0
 
     @property
     def adjusted(self) -> bool:
@@ -205,6 +207,7 @@ class Workspace:
         self.directory = directory
         self.taxonomy = taxonomy
         self._returns: dict[str, OpenedReturn] = {}
+        self._shared: set[str] = set()
         self._adjustments: dict[str, dict[Cell, Adjustment]] = {}
         #: Bumped on every change of a return's drafts; the key its working return is kept under.
         self._revisions: dict[str, int] = {}
@@ -329,15 +332,31 @@ class Workspace:
         path.write_bytes(content)
         return path
 
-    def get(self, return_id: str) -> OpenedReturn | None:
-        """The return opened under ``return_id``, if there is one."""
+    def get(self, return_id: str, *, shared_only: bool = False) -> OpenedReturn | None:
+        """The opened return, optionally restricted to the ones shared with agents."""
         with self._lock:
+            if shared_only and return_id not in self._shared:
+                return None
             return self._returns.get(return_id)
 
-    def returns(self) -> list[OpenedReturn]:
-        """Every return opened in this session, the most recent first."""
+    def set_shared(self, return_id: str, *, shared: bool) -> None:
+        """Set whether agents may inspect this opened return in this session."""
         with self._lock:
-            opened = list(self._returns.values())
+            if return_id not in self._returns:
+                raise KeyError(return_id)
+            if shared:
+                self._shared.add(return_id)
+            else:
+                self._shared.discard(return_id)
+
+    def returns(self, *, shared_only: bool = False) -> list[OpenedReturn]:
+        """Opened returns, optionally only shared ones, most recent first."""
+        with self._lock:
+            opened = (
+                [self._returns[key] for key in self._shared]
+                if shared_only
+                else list(self._returns.values())
+            )
         return sorted(opened, key=lambda item: item.opened_at, reverse=True)
 
     # -- drafted overrides --------------------------------------------------------
@@ -389,7 +408,7 @@ class Workspace:
                 self._working[return_id] = (revision, made)
 
         def make() -> WorkingReturn:
-            made = _work_out(opened, drafts, progress)
+            made = replace(_work_out(opened, drafts, progress), revision=revision)
             if made.adjusted:
                 self._warm_breakdown(made)
             return made

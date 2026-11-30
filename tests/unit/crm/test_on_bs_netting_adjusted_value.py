@@ -533,6 +533,11 @@ def test_a_guarantee_split_conserves_both_netting_valuations(column: str) -> Non
     Act:     split it.
     Assert:  two legs; each valuation sums to its pre-split value, in the same
              proportion as the drawn balance.
+
+    Scope (P1.459, kept deliberately): this frame carries no ``approach`` or
+    ``ead_for_crm``, so it takes the pro-rata path IRB rows keep. On an SA row
+    the netting reduced, both netting carriers sit whole on ``__REM`` — still one
+    figure across the legs (``test_guarantee_post_collateral_split.py``).
     """
     # Arrange
     pre_split = {ALLOCATION: 300.0, CARRIER: 266.0}

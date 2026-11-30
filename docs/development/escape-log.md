@@ -5646,3 +5646,57 @@ and each gate was observed red against the code as it shipped before the fix.
   damaged bytes themselves stay chance-dependent and are not asserted.
 - **Not covered**: `read_evidence` raises `UnicodeDecodeError`, not its own
   "incomplete or altered" error, on a damaged file (plan item P6.64).
+
+## 2026-11-30 — CAPITAL: an SA guarantee on a collateralised loan was sized on the gross exposure, so most of it was wasted
+
+- **Defect**: on an SA exposure carrying both FCCM collateral (or Art. 219
+  netting) and a guarantee, the guarantee split took the cover fraction
+  `GA / E` on the GROSS `E` (`ead_for_crm`) and applied it to the
+  post-collateral `E*`. Loan 1,000,000, cash 600,000, CQS 2 institution
+  guarantee 400,000, unrated corporate obligor: guarantor leg 160,000 and
+  obligor leg 240,000, where the rule gives 400,000 and 0. RWEA CRR 320,000
+  against 200,000; Basel 3.1 288,000 against 120,000 (and S-TREA with it). The
+  collateral was also pro-rated onto the guarantor leg.
+- **Rule**: CRR / PS1/26 Art. 193(5) — an SA exposure covered by more than one
+  form of CRM is subdivided into the parts each covers, each risk-weighted
+  separately; Art. 235(1) `Eg = min(GA, E)` with `E` the Art. 111 exposure value,
+  which Art. 111(3) and Art. 228(1) make the FCCM `E*`. Read from `ps126app1.pdf`
+  pp.169-170, 208, 213-215, and from legislation.gov.uk for CRR (the checkout's
+  `crr.pdf` is empty).
+- **Origin**: `src/rwa_calc/engine/crm/guarantees.py::_join_multi_guarantees`.
+  A regression from P1.218 (changelog 0.3.14), which moved the split basis from
+  `ead_after_collateral` to `ead_for_crm` to stop over-recognising cover on
+  undrawn commitments, and stated in three places (the split's comment,
+  `protection_value.crm_basis_expr`, the changelog) that on-balance-sheet rows
+  were unaffected — true only of UNCOLLATERALISED rows (LESSONS C10).
+- **Escape class**: `path-never-exercised`. P1.218's acceptance case was one
+  undrawn commitment with no collateral. The main fixture does hold SA loans with
+  both (`LOAN_CRM_FULL`), but its scenario test CRR-H4 had been removed "due to
+  fixture/expected output mismatches", and every other reader of those rows is a
+  golden banked from engine output, which cannot disagree with the engine. And
+  no portfolio in the supervisory register's `RUNS` holds such a row: measured,
+  the fix moves no leg, collateral carrier or RWEA on any of its 59 runs. No
+  assertion derived from the rule reached an SA loan with both forms of CRM.
+- **Gate change**: `tests/unit/crm/test_guarantee_post_collateral_split.py` (the
+  split on hand-built rows: a row at, past and short of the clamp, off-balance
+  sheet, two guarantors, HE > 0, and IRB / slotting / uncollateralised controls)
+  and `tests/acceptance/test_p1_459_sa_collateral_and_guarantee_pipeline.py`
+  (PipelineOrchestrator, both regimes, weights read from the pack, absolute RWEA,
+  Basel 3.1 U-TREA / S-TREA, and C 07.00 / OF 07.00 col 0150 = col 0200 on every
+  sheet). Fix: `_post_collateral_split_exprs` (P1.459).
+- **Verified red**: `PYTHONPATH=. pytest tests/acceptance/test_p1_459_sa_collateral_and_guarantee_pipeline.py tests/unit/crm/test_guarantee_post_collateral_split.py -n 0`
+  on the unfixed tree — `17 failed, 10 passed` (the passes are the controls and
+  the C 07.00 tie, which held pre-fix too); each regime red on its own
+  (`[crr-L_AT]` … `[b31-L_SHORT]`, `[crr]` / `[b31]` book totals). With the fix,
+  `27 passed`. The C 07.00 tie is a guard on where the collateral goes: with the
+  new leg sizes and the collateral still pro-rated, the corporate sheet reports
+  col 0150 1,420,000 against col 0200 900,000.
+- **Not covered**: a `RUNS` portfolio holding an SA loan with collateral and a
+  beneficial guarantee is still owed (LESSONS B5), so the published rules and the
+  coverage / filing-mapping ratchets never see the corrected legs; registering
+  one needs a golden banked, so it is left to the orchestrator. SA rows under
+  the Simple Method (`fcsm_collateral_value` is in neither the stock split nor
+  the collateral carriers, so each guarantee leg may carry the whole Art. 222
+  value) and the Art. 232 life-insurance and third-party-deposit paths keep the
+  gross split; their interaction with a guarantee is unmeasured (audit hazard 6,
+  to be filed by the orchestrator).

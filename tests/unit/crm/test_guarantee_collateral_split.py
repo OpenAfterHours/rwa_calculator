@@ -157,6 +157,11 @@ class TestGuaranteeSplitConservesCollateralValue:
         per-leg scale factor already applied to drawn_amount/ead_pre_crm by
         ``_stock_split_cols()`` -- the fix must reuse that convention, not
         invent a new one.
+
+        Scope (P1.459, kept deliberately): this frame carries no ``approach``,
+        so it is the gross-basis path IRB / slotting rows take. On an SA row the
+        FCCM has reduced, every collateral carrier sits whole on ``__REM``
+        instead (``test_guarantee_post_collateral_split.py``).
         """
         # Arrange: pre-split ratio collateral_re_value / drawn_amount = 0.5
         guarantees = pl.LazyFrame(

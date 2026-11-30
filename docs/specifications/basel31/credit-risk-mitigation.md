@@ -867,6 +867,13 @@ collateral.
 
 - **Para 2(d)**: Funded and unfunded CRM must not be recognised simultaneously on the same
   portion of an exposure (no double-counting).
+- **Collateral and a guarantee on one SA exposure (Art. 193(5))**: "without prejudice to
+  paragraph 5 of Article 193", the exposure is subdivided by CRM form. On an SA row the
+  FCCM (or Art. 219 netting) reduced, the guarantee's covered part is
+  `Eg = min(GA, E*_100)`, E*_100 being the post-collateral exposure at a 100% CCF, and the
+  collateral stays on the uncovered leg — identical in both regimes; see "Collateral and a
+  Guarantee on One SA Exposure" in the
+  [CRR CRM spec](../crr/credit-risk-mitigation.md) (P1.459).
 - **Para 3**: An institution must use the same CRM method for the same type of unfunded
   credit protection across its portfolio (consistency requirement).
 - **One item, several exposures (Art. 193(7))**: an item of eligible collateral covering

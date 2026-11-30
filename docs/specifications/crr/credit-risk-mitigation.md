@@ -991,6 +991,44 @@ SA-side factor to `sa_rwa`, the S-TREA input, alone.
 Pinned end to end, in both regimes, by
 `tests/acceptance/test_p1_458_multi_guarantor_declined_leg_pipeline.py`.
 
+### Collateral and a Guarantee on One SA Exposure (Art. 193(5))
+
+An SA exposure covered by more than one form of CRM is subdivided into the parts each
+form covers, and each part is risk-weighted separately (CRR Art. 193(5); PS1/26 Art.
+193(5), with PS1/26 Art. 191A(2)(d) forbidding double counting). Art. 235(1) sizes the
+covered part `Eg = min(GA, E)` on the Art. 111 exposure value (off-balance-sheet items at
+100%), and Art. 111(3) with Art. 228(1) makes the FCCM `E*` that exposure value. So on an
+SA row whose financial collateral or on-balance-sheet netting (Art. 219) reduced it, the
+guarantee covers what the collateral leaves:
+
+```
+E*_100 = max(0, ead_for_crm x (1 + HE) - collateral_adjusted_value)   (CCF = 100%)
+Eg     = min(GA, E*_100)                    guarantor leg EAD = Eg x CCF
+En     = E*_100 - Eg                        obligor (__REM) leg EAD = En x CCF
+```
+
+Loan 1,000,000, cash 600,000, guarantee 400,000: the guarantor leg carries 400,000 and the
+obligor leg nothing. Where collateral and guarantee together exceed the loan (cash 800,000,
+guarantee 400,000) `Eg = 200,000`. This is the reading the owner signed off for P1.459:
+the guarantee covers the post-collateral exposure, not a part sized on the gross exposure
+with the collateral left partly unused.
+
+The legs stay internally consistent: the gross stock (drawn, nominal, `ead_pre_crm`, …)
+goes `Eg / E'` to the guarantor leg (`E' = ead_for_crm x (1 + HE)`), and every collateral
+valuation carrier (`COLLATERAL_VALUE_CARRIERS`, netting included) stays whole on `__REM`,
+so each leg's own `E*` is its exposure value and C 07.00 / OF 07.00 col 0150 equals col
+0200 on the obligor's and the guarantor's sheets.
+
+Out of scope, unchanged: IRB and slotting rows (Art. 235(1)(a)(ii) and Art. 236 size `E` on
+the Art. 166 / 166A-166D value, which collateral does not reduce), SA rows under the
+Financial Collateral Simple Method (no `E*`; `collateral_adjusted_value` is zeroed on SA
+rows), and G itself — `percentage_covered x E` and the Art. 233(2) cap still read the
+gross `E`. Implemented in `engine/crm/guarantees.py::_post_collateral_split_exprs`;
+pinned by `tests/unit/crm/test_guarantee_post_collateral_split.py` and
+`tests/acceptance/test_p1_459_sa_collateral_and_guarantee_pipeline.py`. Before P1.459 the
+cover fraction `GA / E` was taken on the gross `E` and applied to `E*` (16 of 40 covered
+in the example above), a regression from P1.218, whose acceptance case had no collateral.
+
 ### Tracking Fields
 
 The calculator tracks pre- and post-CRM values for audit:

@@ -8,12 +8,14 @@ Key responsibilities:
 - Eligibility screen and Art. 233 valuation of the protection (delegated to
   ``protection_screen`` and ``protection_value``)
 - Multi-level guarantee resolution (direct / facility / counterparty)
-- Multi-guarantor row splitting
+- Multi-guarantor row splitting; on an SA row the FCCM has reduced, the
+  covered part is sized on the post-collateral exposure (Art. 193(5))
 - Cross-approach CCF substitution (IRB exposure + SA guarantor)
 - Guarantor attribute lookup for risk weight substitution
 
 References:
     CRR Art. 213-217: Unfunded credit protection
+    CRR / PS1/26 Art. 193(5): an SA exposure is subdivided by CRM form
     CRR / PS1/26 Art. 233-235: valuation and the risk-weight substitution method
     CRE22.70-85: Basel 3.1 guarantee substitution
 """
@@ -35,7 +37,10 @@ from rwa_calc.engine.ccf import (
     on_balance_ead,
     sa_ccf_expression,
 )
-from rwa_calc.engine.crm.expressions import COLLATERAL_VALUE_CARRIERS
+from rwa_calc.engine.crm.expressions import (
+    COLLATERAL_VALUE_CARRIERS,
+    lgd_star_exposure_basis_expr,
+)
 from rwa_calc.engine.crm.guarantor_eligibility import assign_guarantor_approach
 from rwa_calc.engine.crm.protection_screen import screen_unfunded_protection
 from rwa_calc.engine.crm.protection_value import (
@@ -518,6 +523,11 @@ def _apply_guarantee_splits(
         "_total_coverage",
         "_scale",
         "_crm_basis",
+        "_post_collateral",
+        "_split_basis",
+        "_stock_basis",
+        "_stock_ratio",
+        "_total_stock_ratio",
         "_effective_amount",
         "_effective_ead",
         "_total_effective",
@@ -637,22 +647,24 @@ def _join_multi_guarantees(
     )
 
     # CRR Art. 235(1) / 236(3): the covered part Eg = min(GA, E) measures the
-    # exposure value E at the CCF=100% basis (ead_for_crm) -- before any credit
-    # conversion factor -- with the CCF re-applied to the covered/uncovered split
-    # afterwards. Capping and pro-rating coverage against the post-CCF
-    # ead_after_collateral would over-recognise cover on undrawn commitments. For
-    # pure on-balance-sheet rows ead_for_crm == ead_after_collateral, so the two
-    # bases coincide. Fall back to ead_after_collateral only if ead_for_crm is
-    # absent/null (defensive; collateral.py always populates it in the pipeline).
-    # ``amount_covered`` already holds the valued protection GA (Art. 233 in
-    # protection_value, Art. 237-239 maturity scaling in this module).
+    # exposure value E at the CCF=100% basis -- before any credit conversion
+    # factor -- with the CCF re-applied to the covered/uncovered split afterwards.
+    # Capping and pro-rating coverage against the post-CCF ead_after_collateral
+    # would over-recognise cover on undrawn commitments (P1.218). On an SA row the
+    # FCCM has reduced, E is the post-collateral E*_100 (Art. 111(3) / 228(1) and
+    # the Art. 193(5) subdivision); everywhere else it is the gross ead_for_crm
+    # (``_post_collateral_split_exprs``). The two coincide only on an
+    # UNCOLLATERALISED on-balance-sheet row: on a collateralised SA loan the gross
+    # basis wasted the guarantee (P1.459). ``amount_covered`` already holds the
+    # valued protection GA (Art. 233 in protection_value, valued on the gross
+    # basis; Art. 237-239 maturity scaling in this module).
     join_names = multi_joined.collect_schema().names()
     multi_joined = multi_joined.with_columns(
         crm_basis_expr(join_names),
         pl.col("amount_covered").alias("_guar_amount"),
-    )
+    ).with_columns(_post_collateral_split_exprs(join_names))
 
-    # Cap total coverage to the CCF=100% basis using pro-rata scaling, then derive
+    # Cap total coverage to the split basis using pro-rata scaling, then derive
     # the coverage fraction (Eg / E) and re-apply the CCF to size the covered EAD.
     return (
         multi_joined.with_columns(
@@ -661,17 +673,17 @@ def _join_multi_guarantees(
         .with_columns(
             pl.min_horizontal(
                 pl.lit(1.0),
-                pl.col("_crm_basis") / pl.col("_total_coverage"),
+                pl.col("_split_basis") / pl.col("_total_coverage"),
             ).alias("_scale"),
         )
         .with_columns(
             (pl.col("_guar_amount") * pl.col("_scale")).alias("_effective_amount"),
         )
         .with_columns(
-            # Coverage fraction on the CCF=100% basis. Guard against a null/zero
+            # Coverage fraction of the split basis. Guard against a null/zero
             # basis (rows with no exposure value) to avoid division-by-zero.
-            pl.when(pl.col("_crm_basis") > 0)
-            .then(pl.col("_effective_amount") / pl.col("_crm_basis"))
+            pl.when(pl.col("_split_basis") > 0)
+            .then(pl.col("_effective_amount") / pl.col("_split_basis"))
             .otherwise(pl.lit(0.0))
             .alias("_guar_ratio"),
         )
@@ -679,19 +691,94 @@ def _join_multi_guarantees(
             # Re-apply the CCF (Art. 236(3)): covered EAD = coverage fraction x
             # post-CCF EAD. Total EAD stays invariant; only the RW split moves.
             (pl.col("_guar_ratio") * pl.col("ead_after_collateral")).alias("_effective_ead"),
+            # The guarantor leg's share of the GROSS stock: Eg / E' on a
+            # post-collateral row (so the leg's own E* is exactly Eg), else the
+            # same fraction as the EAD.
+            pl.when(pl.col("_post_collateral") & (pl.col("_stock_basis") > 0))
+            .then(pl.col("_effective_amount") / pl.col("_stock_basis"))
+            .when(pl.col("_post_collateral"))
+            .then(pl.lit(0.0))
+            .otherwise(pl.col("_guar_ratio"))
+            .alias("_stock_ratio"),
         )
         .with_columns(
             pl.col("_effective_ead")
             .sum()
             .over("parent_exposure_reference")
             .alias("_total_effective"),
+            pl.col("_stock_ratio")
+            .sum()
+            .over("parent_exposure_reference")
+            .alias("_total_stock_ratio"),
         )
     ), join_names
+
+
+@cites("CRR Art. 193")
+@cites("PS1/26, paragraph 193")
+@cites("CRR Art. 235")
+@cites("PS1/26, paragraph 235")
+def _post_collateral_split_exprs(names: list[str]) -> list[pl.Expr]:
+    """The exposure value E an SA guarantee is sized on, once collateral has reduced it.
+
+    CRR / PS1/26 Art. 193(5): an SA exposure covered by more than one form of
+    credit risk mitigation is subdivided into the parts each form covers, and
+    each part is risk-weighted separately. Art. 235(1)(a)(i) sizes the covered
+    part Eg = min(GA, E) on the Art. 111 exposure value at 100% of an
+    off-balance-sheet item; Art. 111(3) lets funded protection amend that value
+    and Art. 228(1) makes the FCCM E* the SA exposure value. So on an SA row
+    whose ``collateral_adjusted_value`` is positive (FCCM collateral, Art. 219
+    netted deposits included) E is E*_100 = max(0, E' - C_VAM) with
+    E' = ``ead_for_crm`` x (1 + HE): the ``ead_after_collateral`` of
+    ``collateral.py`` before its CCF. The guarantee covers the exposure LEFT
+    AFTER the collateral — the E*-first reading the owner signed off for
+    P1.459, also where C_VAM + GA exceeds E.
+
+    Emits ``_post_collateral`` (that row set), ``_split_basis`` (E for the Eg
+    cap: E*_100 there, the gross ``_crm_basis`` everywhere else) and
+    ``_stock_basis`` (E', what the gross stock is divided over, so a guarantor
+    leg holding Eg / E' of it has an E* of exactly Eg). Outside the row set:
+    IRB and slotting rows, whose Art. 235(1)(a)(ii) E is the Art. 166A-166D
+    value collateral does not reduce; an SA row under the Simple Method, whose
+    ``collateral_adjusted_value`` ``undo_sa_ead_reduction`` has zeroed; and a
+    direct caller's frame missing an input. Each keeps the gross split.
+    """
+    gross = pl.col("_crm_basis")
+    inputs = ("approach", "collateral_adjusted_value", "ead_for_crm")
+    if not all(name in names for name in inputs):
+        return [
+            pl.lit(False).alias("_post_collateral"),
+            gross.alias("_split_basis"),
+            gross.alias("_stock_basis"),
+        ]
+    e_prime = lgd_star_exposure_basis_expr(
+        has_volatility_haircut="exposure_volatility_haircut" in names
+    )
+    post_collateral = (
+        (pl.col("approach") == ApproachType.SA.value)
+        & (pl.col("collateral_adjusted_value") > 0)
+        & pl.col("ead_for_crm").is_not_null()
+    )
+    return [
+        post_collateral.alias("_post_collateral"),
+        pl.when(post_collateral)
+        .then((e_prime - pl.col("collateral_adjusted_value")).clip(lower_bound=0.0))
+        .otherwise(gross)
+        .alias("_split_basis"),
+        pl.when(post_collateral).then(e_prime).otherwise(gross).alias("_stock_basis"),
+    ]
 
 
 @cites("CRR Art. 235")
 def _build_guarantor_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str]) -> pl.LazyFrame:
     """Build the per-guarantor sub-rows for guaranteed exposures.
+
+    Each leg takes its ``_stock_ratio`` share of the gross stock columns. On a
+    post-collateral SA row (``_post_collateral_split_exprs``) the collateral is
+    the OTHER form of CRM the Art. 193(5) subdivision separates from the
+    guarantee, so no collateral valuation carrier follows the guarantor leg: it
+    stays whole on ``__REM``, and the leg's own E* (gross less collateral) is its
+    exposure value — what C 07.00 / OF 07.00 col 0150 and col 0200 report.
 
     ``schema_names`` is the post-join column set from ``_join_multi_guarantees``
     (reused here so the joined schema is only materialised once).
@@ -711,11 +798,29 @@ def _build_guarantor_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str
         ).alias("exposure_reference"),
     ]
     guar_stock_splits.extend(
-        (pl.col(c) * pl.col("_guar_ratio")).alias(c)
+        _leg_stock_expr(c, pl.col("_stock_ratio"), on_post_collateral_row=pl.lit(0.0))
         for c in _stock_split_cols()
         if c in schema_names
     )
     return multi_joined.with_columns(guar_stock_splits)
+
+
+def _leg_stock_expr(column: str, share: pl.Expr, *, on_post_collateral_row: pl.Expr) -> pl.Expr:
+    """One leg's value of a split stock column.
+
+    ``share`` of the column, except a collateral valuation carrier
+    (``COLLATERAL_VALUE_CARRIERS``) on a post-collateral SA row, which takes
+    ``on_post_collateral_row`` times the column instead: none of it on a
+    guarantor leg, all of it on ``__REM``.
+    """
+    if column not in COLLATERAL_VALUE_CARRIERS:
+        return (pl.col(column) * share).alias(column)
+    return (
+        pl.when(pl.col("_post_collateral"))
+        .then(pl.col(column) * on_post_collateral_row)
+        .otherwise(pl.col(column) * share)
+        .alias(column)
+    )
 
 
 @cites("CRR Art. 235")
@@ -731,7 +836,9 @@ def _build_remainder_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str
     an equal-seniority share of the exposure.
 
     Stock columns are split in proportion to the remainder's share of the parent
-    EAD so downstream per-counterparty aggregations stay consistent.
+    EAD so downstream per-counterparty aggregations stay consistent — on a
+    post-collateral SA row, the gross stock the guarantor legs did not take and
+    every collateral valuation carrier whole (``_build_guarantor_sub_rows``).
     ``schema_names`` is the post-join column set from ``_join_multi_guarantees``.
     """
     remainder = (
@@ -741,7 +848,9 @@ def _build_remainder_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str
     )
     retained = pl.col("ead_after_collateral") - pl.col("_total_effective")
     retained_ratio = (
-        pl.when(pl.col("ead_after_collateral") > 0)
+        pl.when(pl.col("_post_collateral"))
+        .then(pl.lit(1.0) - pl.col("_total_stock_ratio"))
+        .when(pl.col("ead_after_collateral") > 0)
         .then(retained / pl.col("ead_after_collateral"))
         .otherwise(pl.lit(0.0))
     )
@@ -763,7 +872,9 @@ def _build_remainder_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str
         ).alias("exposure_reference"),
     ]
     rem_exprs.extend(
-        (pl.col(c) * retained_ratio).alias(c) for c in _stock_split_cols() if c in schema_names
+        _leg_stock_expr(c, retained_ratio, on_post_collateral_row=pl.lit(1.0))
+        for c in _stock_split_cols()
+        if c in schema_names
     )
     return remainder.with_columns(rem_exprs)
 

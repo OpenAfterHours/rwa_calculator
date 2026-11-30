@@ -8,9 +8,10 @@ Pipeline position:
 Key responsibilities:
 - Reach the ``IrbLgdReason.SUPERVISORY_SUBTYPE`` branch in
   ``engine/irb/transforms.py::apply_firb_lgd`` on a RETAIL row. The branch census
-  (``scripts/branch_census_baseline.json``, owner P1.341) still banks it ``dead``:
-  the census walks a fixed run matrix, not ``tests/fixtures/``, and every
-  portfolio in that matrix leaves ``purchased_receivables_subtype`` null.
+  walks a fixed run matrix, not ``tests/fixtures/``, so this fixture does not
+  count towards it; the census reaches the limb through the CORPORATE subordinated
+  leg of ``tests/properties/corpus.py::BRANCH_LIMBS`` (P1.341) — deliberately not
+  a retail row, which is this fixture's open defect population.
 - Provide the rows that tell the IRB009 warning (a retail IRB row priced on an
   Art. 161(1) corporate supervisory LGD) apart from both an over-broad
   implementation (catches every subtype) and an over-reaching one (catches
@@ -112,8 +113,9 @@ References:
     - src/rwa_calc/domain/branch_reasons.py::IrbLgdReason — instrumented
       vocabulary (SUPERVISORY_SUBTYPE / UNKNOWN_FALLBACK).
     - scripts/branch_census_baseline.json:
-      irb_lgd_branch_reason::supervisory_subtype — banked "dead"; this fixture
-      is outside the census matrix, so it does not retire it. OWNER: P1.341.
+      irb_lgd_branch_reason::supervisory_subtype — reached through the census
+      matrix by ``tests/properties/corpus.py::BRANCH_LIMBS`` (P1.341); this
+      fixture is outside that matrix and counts for nothing there.
 
 Usage:
     uv run python tests/fixtures/p1_351/p1_351.py
@@ -664,8 +666,8 @@ def print_summary(saved: dict[str, Path]) -> None:
             f"  {ref:<28}  {cls:<10}  {str(subtype):<15}  {expectation:<35}  LGD={lgd_str:>5}  RWA={rwa_str}"
         )
     print("")
-    print("  Outside the branch-census matrix: does not retire the dead entry")
-    print("    irb_lgd_branch_reason::supervisory_subtype (OWNER: P1.341)")
+    print("  Outside the branch-census matrix: the census reaches")
+    print("    irb_lgd_branch_reason::supervisory_subtype through corpus.BRANCH_LIMBS (P1.341)")
 
 
 def main() -> None:

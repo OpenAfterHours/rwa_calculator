@@ -186,8 +186,9 @@ class TestSupervisorySubtypeReachesTheDispatch:
 
         assert row["irb_lgd_branch_reason"] == "supervisory_subtype", (
             f"{ref} did not reach the supervisory-subtype dispatch. This fixture is "
-            "the only thing in the estate that exercises it — the branch census "
-            "banks it as dead because the subtype is null everywhere else."
+            "the only thing in the estate that exercises it on a RETAIL row — the "
+            "branch census reaches the limb only through the corporate leg of "
+            "tests/properties/corpus.py::BRANCH_LIMBS."
         )
 
 

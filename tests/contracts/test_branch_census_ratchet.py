@@ -9,7 +9,8 @@ into a baseline nobody re-measures, is prose with extra steps.
   catches the cheap failure (a limb renamed or deleted out from under the
   baseline) and the expensive one (a dead branch banked with no reason anybody
   can review).
-- The RATCHET test re-runs the whole 28-run matrix (~45s) and is marked
+- The RATCHET test re-runs the whole ``RUNS`` + ``CORPUS`` matrix
+  (``check_template_cell_coverage.EXPECTED_RUNS`` runs, ~45s) and is marked
   ``slow``, so it is excluded from the dev loop and needs its own CI job.
 
 References:
@@ -183,6 +184,44 @@ class TestBaselineIntegrity:
         for column in BRANCH_REASON_VOCABULARIES:
             key = f"{column}::{UNKNOWN_FALLBACK}"
             assert key in banked, f"{key} is not under the ratchet\n{REGENERATE}"
+
+    def test_only_the_desired_state_fallback_limbs_are_banked_dead(self) -> None:
+        """Every regulatory limb is reached; only the UNKNOWN_FALLBACK limbs are dead.
+
+        The dead register is a TOLERATED-findings population, and since P1.341 it
+        tolerates nothing but the desired state: each column's ``UNKNOWN_FALLBACK``
+        limb, banked dead so that rows landing on it fail the gate. Every other
+        declared limb — every rule outcome the engine can name — is taken by some
+        row of the census matrix; the five that were not (``trade_exempt``,
+        ``floor_bound``, ``floor_not_binding``, ``supervisory_subtype``,
+        ``ccr_modelled``) are taken by the ``branch_limbs`` corpus portfolio. So a
+        limb that goes back to being dead is not a tolerated finding to bank with a
+        reason; it is a regression in what the estate can see, and this is where it
+        is caught without a pipeline run.
+
+        The expected set is derived from the vocabularies, not written out, so a
+        new instrumented column joins it with no edit here (`.claude/LESSONS.md`
+        B3). A new limb that is dead on purpose needs this test changed in the
+        same diff, which is the point: the diff has to say why it may stay dead.
+
+        Arrange: the committed baseline and the registry.
+        Act:     collect the banked dead ids.
+        Assert:  they are exactly each column's UNKNOWN_FALLBACK id.
+        """
+        # Arrange
+        desired_dead = {f"{column}::{UNKNOWN_FALLBACK}" for column in BRANCH_REASON_VOCABULARIES}
+
+        # Act
+        dead = {entry["id"] for entry in _baseline()["dead"]}
+
+        # Assert
+        assert dead == desired_dead, (
+            f"dead limb(s) beyond the desired-state fallbacks: {sorted(dead - desired_dead)}; "
+            f"desired-state fallback(s) no longer banked dead: {sorted(desired_dead - dead)}. "
+            "A regulatory limb no census row takes needs a census leg "
+            "(tests/properties/corpus.py::BRANCH_LIMBS is the shape), not a banked reason."
+            f"\n{REGENERATE}"
+        )
 
 
 @pytest.mark.slow

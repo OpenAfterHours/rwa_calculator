@@ -967,17 +967,24 @@ def test_a_leg_written_to_both_provision_names_is_counted_once(shared: _Shared) 
 def test_risk_type_is_not_projectable_so_the_populations_cannot_overlap() -> None:
     """The one mechanism that could break the population partition is unreachable.
 
-    ``c07_population`` admits the counterparty-credit-risk rows by ``risk_type``
-    with NO approach filter, so an IRB-origin CCR leg would sit in C 07.00's
-    population AND C 08.01's — the single structural breach of the disjointness
-    the dual provisions write depends on. It cannot arise here because nothing in
-    the grammar can supply ``risk_type``: with the column absent, ``admit`` is
+    ``c07_population`` admits the counterparty-credit-risk rows by ``risk_type``.
+    Until P1.341 that limb had NO approach filter, so an IRB-origin CCR leg sat in
+    C 07.00's population AND C 08.01's — the single structural breach of the
+    disjointness the dual provisions write depends on. The limb now excludes a CCR
+    row whose origin approach is IRB (``c07._IRB_ORIGINS``, pinned per label by
+    ``tests/unit/reporting/corep/test_c07_ccr.py``), so on our own ledger the two
+    ORIGIN populations — the ones the provisions cells read — stay disjoint even
+    with ``risk_type`` present; an SA-guaranteed part of such a leg joins C 07.00's
+    POST basis only, as any substituted IRB leg does. On a projected
+    frame the breach cannot arise for a second, independent reason: nothing in the
+    grammar can supply ``risk_type``, so with the column absent ``admit`` is
     ``None`` and the population is purely approach-based.
 
-    This test is the guard on that. Adding a ``risk_type`` carrier later would
-    make the breach reachable, and the dual write would then have to be split
-    per approach — so this must fail loudly rather than the projection quietly
-    acquiring a double count.
+    This test is the guard on that second reason. Adding a ``risk_type`` carrier
+    later would make the projection depend on the first alone, so the IRB-origin
+    exclusion would have to be shown to hold on the projected frame (or the dual
+    write split per approach) in the same change — this must fail loudly rather
+    than the projection quietly acquiring a double count.
     """
     # Arrange / Act / Assert
     assert "risk_type" not in PROJECTABLE_LEDGER_COLUMNS

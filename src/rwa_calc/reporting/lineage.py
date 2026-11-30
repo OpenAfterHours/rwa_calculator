@@ -269,7 +269,10 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "Standardised-approach legs, plus BOTH counterparty-credit-risk "
             "populations — FCCM SFT rows and SA-CCR derivative netting sets. The CCR "
             "rows are admitted by risk type (not by the approach label, which the "
-            "output floor relabels), and Annex II breaks them out in rows 0090-0130",
+            "output floor relabels), and Annex II breaks them out in rows 0090-0130. "
+            "A CCR row whose ORIGIN approach is IRB is an IRB exposure and is not "
+            "admitted that way; only its part substituted onto an SA guarantor enters, "
+            "on the post-substitution basis",
             "Sheets key the ARTICLE 112(1) exposure class (Annex II §47), not the "
             "internal enum. SME corporates and Specialised lending merge into (g) "
             "corporate (corporate + corporate_sme + specialised_lending), QRRE into "
@@ -830,7 +833,10 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "The SHARED C 07.00 population — the standardised book plus BOTH "
             "counterparty-credit-risk populations (FCCM SFT synthetic rows and "
             "SA-CCR derivative netting sets), admitted by risk_type (not by the "
-            "approach label, which the output floor relabels)",
+            "approach label, which the output floor relabels). A CCR row whose "
+            "ORIGIN approach is IRB is an IRB exposure and is not admitted that way; "
+            "only its part substituted onto an SA guarantor enters, on the "
+            "post-substitution basis",
             "Two-basis row model (Annex II C 09.1): the PRIMARY columns key the "
             "APPLIED Art. 112 class (reporting_class_origin — a defaulted SA "
             "exposure moves to row 0100, as C 07.00 assigns it), while the 0020 "

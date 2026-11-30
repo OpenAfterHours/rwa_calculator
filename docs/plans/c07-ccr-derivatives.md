@@ -230,6 +230,70 @@ derivatives makes it likelier to bite. **No fixture exercises it** — the CCR p
 fix is presumably to conjoin the CCR limb with "not IRB-treated", but that needs a decision about
 where an IRB-treated derivative *should* report. Flagged by two independent reviewers.
 
+> **Resolved, P1.341 (2026-11-24).** It became reachable the moment a registered portfolio carried
+> an IRB-treated CCR leg: the `branch_limbs` corpus portfolio's A-IRB repo (the P1.215
+> `ccr_modelled_lgd` carrier) published its 5,000,000 exposure value on the C 07.00 corporate sheet
+> *and* on C 08.01, in both regimes, and `test_every_standardised_leg_reaches_a_c07_sheet` went red
+> by exactly that amount. The decision the paragraph above defers is made by Annex II: C 07.00 /
+> OF 07.00 holds "each SA exposure" (para 46, CCR included by para 49), and the IRB templates cover
+> the counterparty credit risk of the IRB book (PS1/26 Annex II para 72). So the CCR limb is now
+> conjoined with "origin approach is not IRB": `c07_population` (`reporting/corep/c07.py`) ANDs its
+> `risk_type` limb with `~in_origin_approaches(cols, _IRB_ORIGINS)`, the helper in
+> `reporting/kernel/bases.py`; a CCR row with no origin label keeps its admission. The exclusion
+> covers every IRB origin label (`foundation_irb`, `advanced_irb`, `slotting`), each pinned on both
+> bases by `tests/unit/reporting/corep/test_c07_ccr.py` — the F-IRB one is not hypothetical:
+> `golden_ccr_irb1`'s `ccr__NS_IRB_001` is a CCR derivative on `foundation_irb`, outside the
+> registered estate. No registered `RUNS` portfolio holds an IRB-treated CCR row (measured over all
+> 73 census runs at `980a5285`: only `corpus/branch_limbs` holds one; the `ccr` and `intragroup`
+> runs' CCR rows are all SA-origin), so no golden or register entry moves. C 09.01 shares the population and is corrected with it: on `branch_limbs` it
+> published a GB sheet for the repo (row 0170 col 0010 = 5,000,000) and a TOTAL of 10,500,000
+> against 5,500,000 of standardised legs, both regimes; after the fix the GB sheet is gone
+> (`test_the_a_irb_ccr_leg_is_not_in_the_c09_01_geographical_breakdown`).
+>
+> **The exclusion keys the ORIGIN approach; it does not keep the row off C 07.00 altogether.** CRM
+> substitution can move a CCR row: `engine/crm/guarantees.py` spreads a counterparty-level
+> guarantee pro rata over every exposure of the counterparty, the synthetic `ccr__` row included.
+> Measured on `branch_limbs` with a 3,000,000 guarantee from a CQS 1 sovereign on the repo's
+> obligor, through `PipelineOrchestrator`, both regimes: the repo splits into
+> `ccr__NS003__G_GCP003` (origin `advanced_irb`, post `standardised`, EAD 2,500,000) and
+> `ccr__NS003__REM` (A-IRB on both bases, EAD 2,500,000). The covered part is an SA exposure under
+> Art. 235, and the post basis admits it by approach, exactly as it admits an IRB loan's covered
+> part: C 07.00 reports it on the guarantor's `central_govt_central_bank` sheet (row 0090 col 0200
+> = 2,500,000) and the remainder stays on C 08.01. A "drop IRB-origin CCR rows everywhere" variant
+> lost that 2,500,000 and passed every guard then in place; it is now failed by
+> `tests/unit/reporting/corep/test_c07_ccr.py::TestC0700AdmitsTheSaGuaranteedPartOfAnIrbCcrRow` and,
+> end to end, by `tests/properties/test_branch_census_limbs.py::
+> test_the_sa_guaranteed_part_of_the_a_irb_repo_is_on_the_guarantors_c07_sheet`. A separate,
+> pre-existing gap on the same shape: the covered CCR part's substitution FLOWS are on no
+> template, on either side. The inflow: the guarantor's C 07.00 sheet carries no col 0100 inflow
+> for it (row 0010 col 0100 = 500,000, the loan's covered part only, against col 0200 =
+> 3,000,000), identical before and after P1.341. The outflow: the obligor's C 08.01 sheet carries
+> no col 0040 outflow for it. CRR `corporate` row 0010 col 0040 = -500,000 (the loan's covered
+> part only); Basel 3.1 `corporate_non_sme_airb` row 0010 col 0040 = 0 beside col 0110 =
+> 2,500,000. Those C 08.01 values are identical before and after P1.341; before it the outflow
+> appeared as C 07.00 `corporate` row 0010 col 0090 = -2,500,000 in both regimes, on the wrong
+> template, and now it appears on none. Both sides are filed as one P1.341 residual.
+>
+> **What this does NOT resolve: the leg's ORIGINAL EXPOSURE is now on no template.** The fix puts
+> the unguaranteed leg's exposure value (C 08.01 col 0110) and RWEA (col 0260) on the IRB template alone. Its
+> original exposure does not follow. C 08.01 col 0020 binds only the two per-side credit-risk
+> carriers (`reporting/corep/c08.py`, `SafeSum(("reporting_gross_on_bs", "reporting_gross_off_bs"))`),
+> which are null on a CCR leg by design, and C 09.02 col 0010 copies that binding
+> (`c09.py::_c09_02_spec`, `with_ccr=False`; its comment "C 08.x discloses CCR separately" is
+> contradicted by the rule text). CRR Annex II and PS1/26 Annex II, CR IRB col 0020, both say: "For
+> derivative instruments, securities financing transactions [CRR: repurchase transactions,
+> securities or commodities lending or borrowing transactions] ... the original exposure shall
+> correspond to the exposure value arising from counterparty credit risk (see instructions to column
+> 0130)". Measured on `branch_limbs` after this fix: Basel 3.1 `corporate_non_sme_airb` row 0010
+> col 0020 = 0.00 beside col 0110 = 5,000,000; CRR `corporate` col 0020 = 4,000,000 beside col 0110
+> = 9,000,000; C 09.02 col 0010 = 4,000,000 in both regimes. Before the fix C 07.00 col 0010
+> carried the 5,000,000, on the wrong template. Capital-neutral; the defect is in the C 08.01
+> binding and pre-dates P1.341, which is only the first change to put an IRB-treated CCR row
+> through it. Filed as a residual of P1.341 with these numbers, not parked as a strict xfail: the
+> parked-register census (P5.56) admits a parked test only with an `OWNER:` bullet open in the plan,
+> one literal-reason mark per parked case. C 08.01 col 0130 ("of which: arising from counterparty credit
+> risk") is a constant null in `c08.py`, so the same leg is missing from that column too.
+
 ### D4 — CRR CR4/CR5 leak CCR into SA disclosures (the mirror of the C 07.00 defect)
 
 `cr4.py`/`cr5.py` filter `approaches_origin=("standardised",)`, which under **CRR** admits the CCR

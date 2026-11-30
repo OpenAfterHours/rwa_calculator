@@ -287,7 +287,7 @@ from rwa_calc.reporting.kernel import (
     rw_parts,
     sheet_axis,
 )
-from rwa_calc.reporting.kernel.bases import ORIGIN_APPROACH_SOURCE
+from rwa_calc.reporting.kernel.bases import ORIGIN_APPROACH_SOURCE, in_origin_approaches
 from rwa_calc.reporting.metadata import SUBSTITUTION_INFLOW_RW_PREFIX, ReportingContext
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -449,11 +449,10 @@ _GROSS_CARRIERS: tuple[str, ...] = (
     "c07_ccr_gross",
 )
 
-# What counts as counterparty credit risk in C 07.00: the population limb
-# (``c07_population``) and the "of which: arising from CCR" discriminator (cols
-# 0210/0211) read the SAME set. All three members are SA-risk-weighted but carry
-# ``standardised_ccr`` under the output floor, so they are admitted by risk_type,
-# never by the approach label.
+# What counts as counterparty credit risk in C 07.00: the population limb (``c07_population``)
+# and the "of which: arising from CCR" discriminator (cols 0210/0211) read the SAME set. SA
+# CCR rows carry ``standardised_ccr`` under the output floor, so they are admitted by risk_type,
+# never by the approach label; an IRB-treated CCR row is excluded by its IRB origin (P1.341).
 #
 # The CCR set is THREE risk types, not two: FCCM SFT synthetic rows, SA-CCR
 # derivative netting sets, and ``CCR_DEFAULT_FUND`` — CCP default-fund
@@ -779,26 +778,27 @@ def c07_population(
 ) -> pl.LazyFrame:
     """The C 07.00 population: the standardised book, the CCR rows, SA-method equity.
 
-    ``both_bases`` selects WHICH standardised book. The default is the
-    ORIGIN-approach one — the obligor's own book, and the only thing C 09.01
-    (which shares this population for its geographical breakdown) asks for.
-    C 07.00 itself takes the UNION of the origin-approach book and the
-    POST-substitution one, tagged with ``c07_pop_origin`` / ``c07_pop_post`` so
-    each cell reads its own basis (module docstring). A leg with no substitution
-    is in both, which is why the split is number-neutral on a book that never
-    substitutes. The post limb is what carries an IRB-origin leg guaranteed by an
-    SA protection provider onto this template: its exposure value and RWEA belong
-    on the guarantor's SA sheet under Art. 235, which is where col 0100 already
-    routes its inflow. Widening C 09.01 the same way is a separate question with
-    its own goldens, so the default deliberately does not.
+    ``both_bases`` selects WHICH standardised book. The default is the ORIGIN-approach one, the
+    obligor's own book, which no production caller reads alone: C 07.00 and C 09.01 (``c09.py``)
+    both pass ``both_bases=True`` and take the UNION of it and the POST-substitution book, tagged
+    ``c07_pop_origin`` / ``c07_pop_post`` so each cell reads its own basis (module docstring). A
+    leg with no substitution is in both, so the split is number-neutral on a book that never
+    substitutes. The post limb carries an IRB-origin leg guaranteed by an SA protection provider
+    onto this template: its exposure value and RWEA belong on the guarantor's SA sheet under
+    Art. 235, which is where col 0100 already routes its inflow.
 
-    The CCR limb admits ALL THREE counterparty-credit-risk risk types by
-    ``risk_type`` — Annex II puts them in rows 0090-0130, and C 07.00
-    risk-weights under SA the very exposures C 34 analyses by approach.
-    Admission cannot key the approach label: under the output floor
-    ``engine/stages/calc.py`` relabels CCR rows to ``standardised_ccr`` so they
-    route into the floor-eligible approaches, which is load-bearing and must NOT
-    be undone here. CCR legs join BOTH bases: substitution does not move them.
+    The CCR limb admits ALL THREE counterparty-credit-risk risk types by ``risk_type`` (Annex II
+    rows 0090-0130), never by the SA approach label: the output floor relabels SA CCR rows to
+    ``standardised_ccr`` (``engine/stages/calc.py``; load-bearing, must NOT be undone here). It
+    joins BOTH bases, EXCEPT an IRB-TREATED CCR row (ORIGIN approach IRB), an IRB exposure (PS1/26
+    Annex II para 72; this template holds "each SA exposure", para 46; P1.341, D7). That keys the
+    origin only: CRM CAN move a CCR row (``engine/crm/guarantees.py`` spreads a counterparty-level
+    guarantee over the synthetic ``ccr__`` row too), and the part an SA provider covers enters the
+    post basis by approach, like any IRB leg's covered part, onto the guarantor's sheet; the
+    remainder reports on C 08.01. Known capital-neutral gaps (P1.341 residuals, filed as a
+    plan item and NOT pinned by any test): the row's original exposure is missing from C 08.01
+    col 0020 and from C 09.02 col 0010, and the substitution flows are missing on both sides
+    (C 08.01 col 0040 outflow on the obligor, col 0100 inflow on the covered part).
 
     The Art. 112(1)(p) limb is ``_equity_admission`` — equity is an SA exposure
     class, not a third approach, and omitting it kept an entire published class off
@@ -811,8 +811,9 @@ def c07_population(
     exposures identical in every column would collapse into one. Harmless where
     it can fire; do not promote this fallback to the ledger path.
     """
+    irb_treated = in_origin_approaches(cols, _IRB_ORIGINS)
     ccr = (
-        pl.col("risk_type").is_in(_CCR_RISK_TYPES).fill_null(value=False)
+        pl.col("risk_type").is_in(_CCR_RISK_TYPES).fill_null(value=False) & ~irb_treated
         if "risk_type" in cols
         else None
     )
@@ -984,8 +985,8 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
 
     # Original-exposure gross for the non-credit-risk legs C 07.00 KEEPS but the
     # credit-risk side carriers (reporting_gross_on_bs / _off_bs) null out. Unlike
-    # C 08.x / CR4-CR6 (which disclose CCR separately and so drop it from their
-    # gross columns), C 07.00 includes counterparty credit risk (Annex II rows
+    # CR4-CR6 (which disclose CCR separately and so drop it from their gross
+    # columns), C 07.00 includes counterparty credit risk (Annex II rows
     # 0090-0130), so col 0010 must carry the CCR / settlement legs' original
     # exposure too. Their EAD sits in drawn_amount (no CCF applies), so this is
     # the pre-fix SafeSum(reporting_gross_drawn, reporting_gross_undrawn) restored
@@ -1551,9 +1552,11 @@ def _add_sa_origin_inflows(inflows: _Inflows, sa_df: pl.DataFrame) -> _Inflows:
 
     IRB-origin rows are excluded here because ``irb_origin_inflows`` already
     counted them on the IRB cap. The exclusion is not redundant: ``c07_population``
-    admits the counterparty-credit-risk rows by ``risk_type`` with NO approach
-    filter, so an IRB-origin CCR row can legitimately sit in this frame and would
-    otherwise be counted twice.
+    takes the POST-substitution book too, so an IRB-origin leg guaranteed by an SA
+    provider sits in this frame and would otherwise be counted twice. So does an
+    IRB-treated CCR row's SA-guaranteed part: ``c07_population`` admits it on the
+    post basis only, and the origin-population and IRB-origin filters below keep it
+    out of this half.
 
     DECLINED GUARANTEES ARE EXCLUDED TOO, and without a filter of their own:
     ``_protection_exprs`` has already zeroed ``_UNFUNDED_COL`` on a leg whose

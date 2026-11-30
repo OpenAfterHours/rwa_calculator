@@ -64,7 +64,10 @@ Cell semantics (recorded decisions, this slice):
   — the SA book on the OBLIGOR's approach unioned with the SA book on the
   post-substitution approach, plus BOTH counterparty-credit-risk
   populations: FCCM SFT synthetic rows and SA-CCR derivative netting sets,
-  admitted by ``risk_type``). The post limb is what carries an IRB-origin
+  admitted by ``risk_type`` — except an IRB-treated CCR row, excluded by its
+  ORIGIN approach because it is an IRB exposure (P1.341); the part of such a
+  row substituted onto an SA guarantor still enters by the post basis, like
+  any IRB leg's covered part). The post limb is what carries an IRB-origin
   leg guaranteed by an SA protection provider onto this template — its
   exposure value and RWEA belong on the guarantor's class under Art. 235,
   which is where C 07.00's col 0100 already routes its inflow, and the
@@ -1091,8 +1094,13 @@ def _c09_02_spec(
     column_refs = tuple(col.ref for col in get_c09_02_columns(framework))
     row_defs = get_c09_02_rows(framework)
     # Col 0010 is "Same definition as for column 0020 of CR IRB template", which
-    # binds the two per-side gross carriers and NO counterparty-credit-risk term
-    # (C 08.x discloses CCR separately) — so C 09.02's does not carry one either.
+    # today binds the two per-side gross carriers and NO counterparty-credit-risk
+    # term, so C 09.02's carries none either. That is a KNOWN GAP, not a rule:
+    # Annex II col 0020 sets an SFT / derivative's original exposure to "the
+    # exposure value arising from counterparty credit risk", so an IRB-treated CCR
+    # leg is missing from both. Measured on the corpus ``branch_limbs`` portfolio,
+    # both regimes: 4,000,000 here against 9,000,000 with the A-IRB repo's
+    # exposure value. Filed as a P1.341 residual plan item.
     gross_pre_ccf = _pre_ccf_gross_binding(cols, with_ccr=False)
     ead_col = pick(cols, "ead_final")
     # rwa_col (deliberately two-wide) is resolved once in the generate call.

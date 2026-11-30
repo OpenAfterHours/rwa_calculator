@@ -13,6 +13,8 @@ Key responsibilities:
 - Build the sheet AXIS as the union of both bases, and tag one sheet's frame
   with which basis each leg sits on.
 - Say which risk weight the ORIGIN basis reports a substituted leg at.
+- Say whether a leg's ORIGIN approach is one of a set, for an ``admit`` limb
+  that must still exclude an approach (C 07.00's IRB-treated CCR rows).
 
 WHY EVERY SHEET IS TWO POPULATIONS. Annex II makes the front of C 07.00 /
 C 08.01 and the back of them answer different questions. The gross exposure and
@@ -137,8 +139,10 @@ def population_flags(
     bases instead of zeroing its exposure-value columns.
 
     ``admit`` is an optional extra limb admitted to BOTH bases regardless of
-    approach (C 07.00's counterparty-credit-risk rows: substitution does not
-    move them, so they belong to both populations).
+    approach (C 07.00's counterparty-credit-risk rows, which it admits by
+    ``risk_type`` rather than by an approach label). A leg ``admit`` rejects can
+    still enter either basis by its approach — C 07.00's SA-guaranteed part of an
+    IRB-origin CCR row enters the post basis that way.
     """
     origin = _in_approaches(cols, ORIGIN_APPROACH_SOURCE, approaches)
     post = (
@@ -149,6 +153,21 @@ def population_flags(
     if admit is not None:
         origin, post = origin | admit, post | admit
     return [origin.alias(basis.pop_origin), post.alias(basis.pop_post)]
+
+
+def in_origin_approaches(cols: set[str], approaches: tuple[str, ...]) -> pl.Expr:
+    """Is this leg's ORIGIN approach one of *approaches*? (Absent or null label = no.)
+
+    For an ``admit`` limb that keys something other than the approach and must
+    still EXCLUDE one: C 07.00 admits counterparty-credit-risk rows by
+    ``risk_type``, but not an IRB-treated one, which is an IRB exposure (PS1/26
+    Annex II para 72). It keys the ORIGIN label, so it narrows only the ``admit``
+    limb: the part of such a row substituted onto an SA guarantor still enters the
+    post basis by its post approach. Absent and null both read as "not in", so the
+    exclusion can only narrow that limb by the legs that positively carry one of
+    *approaches*.
+    """
+    return _in_approaches(cols, ORIGIN_APPROACH_SOURCE, approaches)
 
 
 def class_keys(

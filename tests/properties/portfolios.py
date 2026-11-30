@@ -39,7 +39,9 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from rwa_calc.contracts.bundles import RawSFTBundle, SftTradeBundle
 from rwa_calc.contracts.config import CalculationConfig
+from rwa_calc.contracts.edges import SFT_TABLE_EDGES, seal_lenient
 from rwa_calc.data.column_spec import dtypes_of
 from rwa_calc.data.schemas import (
     COLLATERAL_SCHEMA,
@@ -49,6 +51,7 @@ from rwa_calc.data.schemas import (
     LOAN_SCHEMA,
     PROVISION_SCHEMA,
     RATINGS_SCHEMA,
+    SFT_TRADE_SCHEMA,
     SPECIALISED_LENDING_SCHEMA,
 )
 from rwa_calc.domain.enums import PermissionMode
@@ -124,7 +127,7 @@ RETAIL_MAX_DRAWN = 700_000.0
 
 @dataclass(frozen=True)
 class ExposureSpec:
-    """One obligor with one drawn leg and, optionally, one off-balance-sheet leg.
+    """One obligor with one drawn leg and, optionally, an off-balance-sheet leg and an SFT.
 
     Frozen and hashable so a whole portfolio is a cache key and a Hypothesis
     counter-example prints as a literal.
@@ -170,6 +173,46 @@ class ExposureSpec:
     provision_amount: float = 0.0
     is_specialised_lending: bool = False
     sl_type: str = "project_finance"
+    # --- Branch-census limbs (P1.341). Every default below emits nothing, so a
+    # spec that sets none of them seals exactly the tables it sealed before.
+    #: Counterparty ``local_currency`` — the institution's jurisdiction currency
+    #: that makes the PS1/26 Art. 121(6)(a) "not in the local currency" test
+    #: DETERMINATE. Left None, the test falls back to the UK/EU domestic map and is
+    #: Kleene-null for any other country (the desired-dead UNKNOWN_FALLBACK limb).
+    local_currency: str | None = None
+    #: Counterparty ``scra_grade`` (PS1/26 Art. 121(1) Grade A/B/C). None reads as
+    #: Grade C, which no Art. 114(2) sovereign weight exceeds, so a binding
+    #: Art. 121(6) floor needs Grade A or B.
+    scra_grade: str | None = None
+    #: Counterparty ``sovereign_cqs`` — the CQS of the jurisdiction's central
+    #: government, the Art. 121(6) floor's Art. 114(2) value source.
+    sovereign_cqs: int | None = None
+    #: The off-balance-sheet leg is a self-liquidating trade letter of credit
+    #: arising from the movement of goods (``is_short_term_trade_lc``).
+    off_bs_is_short_term_trade_lc: bool = False
+    #: The off-balance-sheet leg's ORIGINAL term in years. Every other leg is
+    #: originated on ``VALUE_DATE``, so a date-derived original maturity is never
+    #: short; setting this dates the item's origination that many years before its
+    #: maturity instead. It goes through the DATES, not the ``original_maturity_years``
+    #: input column, because hierarchy unification does not carry that column for
+    #: contingents today (plan item P7.21), so a value supplied there never reaches
+    #: the SA stage. None (the default) leaves the item originated on ``VALUE_DATE``.
+    off_bs_original_maturity_years: float | None = None
+    #: The drawn leg's ``seniority``.
+    seniority: str = "senior"
+    #: Loan ``purchased_receivables_subtype`` (CRR / PS1/26 Art. 161(1)(e)-(g)).
+    purchased_receivables_subtype: str | None = None
+    #: Loan ``el_estimate`` — the Art. 160(2) EL rate a purchased-receivables pool
+    #: derives its PD from when the firm has none. A RATE, so ``scale_eads`` leaves
+    #: it alone. Setting it also emits an internal rating carrying the model id but
+    #: no PD, which is how a firm that "is not able to estimate PDs" still holds an
+    #: IRB permission for the pool.
+    el_estimate: float | None = None
+    #: Notional of one uncollateralised FCCM SFT (repo) against this obligor, in
+    #: its own netting set. 0.0 (the default) emits no SFT book at all.
+    sft_notional: float = 0.0
+    #: The SFT's own-estimate LGD (``ccr_modelled_lgd``, the P1.215 A-IRB carrier).
+    sft_modelled_lgd: float | None = None
 
 
 #: A portfolio is an ordered tuple of specs. References are assigned positionally
@@ -209,6 +252,8 @@ def scale_eads(portfolio: Portfolio, k: float) -> Portfolio:
             financial_collateral_value=spec.financial_collateral_value * k,
             guarantee_amount=spec.guarantee_amount * k,
             provision_amount=spec.provision_amount * k,
+            # The SFT leg is exposure money like any other; 0.0 x k stays 0.0.
+            sft_notional=spec.sft_notional * k,
             annual_revenue=spec.annual_revenue,
         )
         for spec in portfolio
@@ -230,6 +275,7 @@ def build_bundle(portfolio: Portfolio) -> RawDataBundle:
     guarantees: list[dict] = []
     provisions: list[dict] = []
     specialised_lending: list[dict] = []
+    sft_trades: list[dict] = []
 
     for i, spec in enumerate(portfolio):
         cp_ref = f"CP{i:03d}"
@@ -256,6 +302,8 @@ def build_bundle(portfolio: Portfolio) -> RawDataBundle:
             provisions.append(_provision(f"PV{i:03d}", loan_ref, spec))
         if spec.is_specialised_lending:
             specialised_lending.append(_specialised_lending(cp_ref, spec))
+        if spec.sft_notional > 0.0:
+            sft_trades.append(_sft_trade(f"SFT{i:03d}", f"NS{i:03d}", cp_ref, spec))
 
     return make_raw_bundle(
         counterparties=pl.DataFrame(
@@ -269,6 +317,7 @@ def build_bundle(portfolio: Portfolio) -> RawDataBundle:
         provisions=_frame_or_none(provisions, PROVISION_SCHEMA),
         specialised_lending=_frame_or_none(specialised_lending, SPECIALISED_LENDING_SCHEMA),
         model_permissions=create_full_irb_model_permissions(),
+        sft=_sft_bundle_or_none(sft_trades),
     )
 
 
@@ -381,7 +430,7 @@ def _counterparty(ref: str, spec: ExposureSpec) -> dict:
     properties would silently test corporates.
     """
     is_person = spec.entity_type in ("individual", "natural_person", "retail")
-    return {
+    row: dict = {
         "counterparty_reference": ref,
         "counterparty_name": ref,
         "entity_type": spec.entity_type,
@@ -391,6 +440,14 @@ def _counterparty(ref: str, spec: ExposureSpec) -> dict:
         "is_managed_as_retail": is_person,
         "default_status": spec.is_defaulted,
     }
+    # The Art. 121 SCRA / sovereign-floor attributes are emitted only when set,
+    # so a spec that leaves them None seals the same table it always did.
+    optional = {
+        "local_currency": spec.local_currency,
+        "scra_grade": spec.scra_grade,
+        "sovereign_cqs": spec.sovereign_cqs,
+    }
+    return row | {key: value for key, value in optional.items() if value is not None}
 
 
 def _guarantor_counterparty(ref: str, spec: ExposureSpec) -> dict:
@@ -412,7 +469,7 @@ def _loan(ref: str, cp_ref: str, spec: ExposureSpec) -> dict:
         "currency": "GBP",
         "value_date": VALUE_DATE,
         "maturity_date": _maturity_date(spec),
-        "seniority": "senior",
+        "seniority": spec.seniority,
         "is_defaulted": spec.is_defaulted,
     }
     if spec.firm_lgd is not None:
@@ -423,27 +480,58 @@ def _loan(ref: str, cp_ref: str, spec: ExposureSpec) -> dict:
         # drawn + interest, so leaving it null keeps every pre-existing portfolio
         # byte-identical while letting a test exercise the second component.
         row["interest"] = spec.interest
+    if spec.purchased_receivables_subtype is not None:
+        row["purchased_receivables_subtype"] = spec.purchased_receivables_subtype
+    if spec.el_estimate is not None:
+        row["el_estimate"] = spec.el_estimate
     return row
 
 
 def _contingent(ref: str, cp_ref: str, spec: ExposureSpec) -> dict:
-    return {
+    """One off-balance-sheet item.
+
+    ``product_type`` names a documentary credit when the item is flagged as a
+    self-liquidating trade letter of credit, so the row reads as the contingent
+    item PS1/26 Art. 121(6)(b) describes rather than as a generic commitment.
+
+    ``off_bs_original_maturity_years`` moves the ORIGINATION date, never the
+    maturity date: the item still matures with the obligor's other legs, so its
+    residual maturity is the one every other leg of the spec has, and only the
+    original term — the quantity Art. 121(3)/(4)/(6)(b) key on — is short.
+    """
+    maturity = _maturity_date(spec)
+    value_date = (
+        VALUE_DATE
+        if spec.off_bs_original_maturity_years is None
+        else maturity - timedelta(days=int(round(365.25 * spec.off_bs_original_maturity_years)))
+    )
+    row: dict = {
         "contingent_reference": ref,
         "counterparty_reference": cp_ref,
-        "product_type": "commitment",
+        "product_type": (
+            "documentary_credit" if spec.off_bs_is_short_term_trade_lc else "commitment"
+        ),
         "nominal_amount": spec.off_bs_nominal,
         "risk_type": spec.off_bs_risk_type,
         "currency": "GBP",
-        "value_date": VALUE_DATE,
-        "maturity_date": _maturity_date(spec),
+        "value_date": value_date,
+        "maturity_date": maturity,
         "bs_type": "OFB",
         "is_defaulted": spec.is_defaulted,
     }
+    if spec.off_bs_is_short_term_trade_lc:
+        row["is_short_term_trade_lc"] = True
+    return row
 
 
 def _rating(ref: str, cp_ref: str, spec: ExposureSpec) -> dict | None:
-    """Internal PD (+ model_id) routes IRB; an external CQS routes SA."""
-    if spec.internal_pd is not None:
+    """Internal PD (+ model_id) routes IRB; an external CQS routes SA.
+
+    A spec carrying an Art. 160(2) ``el_estimate`` and no PD still gets an
+    internal rating: it carries the model id the IRB permission is granted on,
+    with a null PD, and the classifier derives the PD top-down from the EL.
+    """
+    if spec.internal_pd is not None or spec.el_estimate is not None:
         return {
             "rating_reference": ref,
             "counterparty_reference": cp_ref,
@@ -623,6 +711,47 @@ def _specialised_lending(cp_ref: str, spec: ExposureSpec) -> dict:
         "slotting_category": "strong",
         "is_hvcre": False,
     }
+
+
+def _sft_trade(ref: str, netting_set_id: str, cp_ref: str, spec: ExposureSpec) -> dict:
+    """One uncollateralised GBP repo in its own single-trade netting set.
+
+    FCCM scope is a single-trade, single-counterparty netting set (CRR
+    Art. 220(1)(a)), and with no collateral and null volatility-adjustment inputs
+    E* is the notional (Art. 223(5)). ``ccr_modelled_lgd`` is the P1.215 carrier
+    that lets the synthetic ``ccr__<NS>`` row reach the A-IRB own-estimate route:
+    the lending ``lgd`` never exists on a CCR row.
+
+    References:
+    - CRR Art. 220(1)(a), Art. 223(5), Art. 271(2): FCCM SFT exposure value
+    - CRR Art. 143 / PS1/26 Art. 147A: own-estimate LGD on the A-IRB route
+    """
+    return {
+        "trade_id": ref,
+        "netting_set_id": netting_set_id,
+        "counterparty_reference": cp_ref,
+        "notional": spec.sft_notional,
+        "currency": "GBP",
+        "maturity_date": _maturity_date(spec),
+        "start_date": VALUE_DATE,
+        "is_margined": False,
+        "mpor_floor_category": "repo_only",
+        "under_master_netting_agreement": False,
+        "ccr_modelled_lgd": spec.sft_modelled_lgd,
+    }
+
+
+def _sft_bundle_or_none(trades: list[dict]) -> RawSFTBundle | None:
+    """The SFT book sealed as the loader seals it, or None when there is none.
+
+    None is the production idiom for a firm with no SFT book — the SFT stage
+    no-ops on it — so a portfolio with no SFT leg builds the bundle it always did.
+    """
+    if not trades:
+        return None
+    frame = pl.DataFrame(trades, schema_overrides=dtypes_of(SFT_TRADE_SCHEMA))
+    sealed, _missing, _lossy = seal_lenient(frame.lazy(), SFT_TABLE_EDGES["sft_trades"])
+    return RawSFTBundle(trades=SftTradeBundle(sft_trades=sealed), collateral=None)
 
 
 def _provision(ref: str, loan_ref: str, spec: ExposureSpec) -> dict:

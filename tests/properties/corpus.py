@@ -8,7 +8,8 @@ Key responsibilities:
   what the generator happened to draw.
 - Reach the parts of the estate whose emptiness has hidden defects before:
   off-balance-sheet conversion factors, CRM substitution legs, the defaulted
-  branch, and the F-IRB / A-IRB class axis.
+  branch, the F-IRB / A-IRB class axis, and the regulatory limbs the branch
+  census (``scripts/check_branch_census.py``) can see only through this corpus.
 
 Each portfolio exists for a reason that is written down. A portfolio nobody can
 name the purpose of is a portfolio nobody will notice going dark
@@ -185,6 +186,106 @@ EDGE_CASES: tuple[ExposureSpec, ...] = (
     ExposureSpec(entity_type="corporate", drawn=1_000_000.0, off_bs_nominal=0.0, external_cqs=None),
 )
 
+#: One leg per regulatory limb the branch census (``scripts/check_branch_census.py``)
+#: found NO row of the registered estate taking (P1.341). The census walks
+#: ``RUNS`` + ``CORPUS`` and nothing else, so a limb exercised only by a standalone
+#: acceptance fixture is, to its ratchet, dead. Each leg is built so its limb is
+#: LOAD-BEARING rather than merely named (``tests/properties/test_branch_census_limbs.py``
+#: asserts both the limb and the value):
+#:
+#: - ``sa_risk_weight_branch_reason::floor_bound`` and ``::trade_exempt`` — a
+#:   Grade A unrated bank incorporated where the central government is CQS 4
+#:   (PS1/26 Art. 114(2): 100%), lending in sterling against a TRY
+#:   ``local_currency``, so the Art. 121(6)(a) "not in the local currency" test is
+#:   DETERMINATE. Its drawn loan (Table 5, 40%) is floored to 100%. Its documentary
+#:   credit — a self-liquidating, trade-related CONTINGENT item with a 0.4-year
+#:   original term — is the Art. 121(6)(b) carve-out and keeps the Art. 121(4)
+#:   Table 5A 20%, so the carve-out is worth 80 points of risk weight on that row; a
+#:   domestic-currency item would reach the same limb with the floor moving
+#:   nothing. A contingent, never a drawn loan: (b) exempts a "contingent item",
+#:   and the engine also granting it to a drawn loan that inherits the flag from
+#:   its facility is a separate, open scope question. The item's term is dated
+#:   back from the maturity it shares with the obligor's loan (``maturity_years``
+#:   0.25 past the latest reporting date), so only its ORIGINAL term is short.
+#:   That makes its dates unrealistic in both census runs, deliberately: it
+#:   matures 2030-09-29 and is originated 2030-05-06, AFTER the CRR (2025-12-31)
+#:   and Basel 3.1 (2027-06-01) reporting dates, so its residual maturity (4.75y /
+#:   3.3y) exceeds its 0.4-year original one. No portfolio date can do better — a
+#:   sub-one-year item cannot be live on two reporting dates 17 months apart, and a
+#:   corpus portfolio is one bundle for every regime — and nothing these legs
+#:   assert reads the residual term: Art. 121(6)(b) and Table 5A key the ORIGINAL
+#:   maturity, and an MLR conversion factor has no maturity term. Only under
+#:   ``B31_FLOORED`` (2030-06-30) is the item genuinely outstanding.
+#: - ``sa_risk_weight_branch_reason::floor_not_binding`` — a Grade A unrated bank
+#:   in a CQS 1 jurisdiction (0%), also determinately foreign-currency: the floor
+#:   applies and does not bind, so 40% stands.
+#: - ``irb_lgd_branch_reason::supervisory_subtype`` — a SUBORDINATED claim on a
+#:   purchased corporate receivables pool the firm holds no PD for, so PD is the EL
+#:   estimate (Art. 160(2)(b)) and LGD is 100% (Art. 161(1)(f)), on F-IRB in both
+#:   regimes. Subordinated rather than senior because the senior rate equals the
+#:   seniority fallback in both regimes (45% CRR; 40% non-FSE Basel 3.1), so a
+#:   senior row cannot tell the subtype dispatch from the fallback; 100% against the
+#:   Art. 161(1)(b) 75% can. Corporate, never retail: retail subtype rows are the
+#:   open P1.351 defect population.
+#: - ``irb_lgd_branch_reason::ccr_modelled`` — an uncollateralised repo against an
+#:   internally rated corporate below the PS1/26 Art. 147A(1)(d) large-corporate
+#:   threshold, carrying an own-estimate LGD on the P1.215 ``ccr_modelled_lgd``
+#:   carrier, so the synthetic ``ccr__<NS>`` row reaches A-IRB in both regimes. 30%
+#:   differs from every supervisory rate it could be confused with and sits above
+#:   the Art. 161(5) 25% A-IRB input floor. The obligor's drawn loan carries no LGD
+#:   and stays on F-IRB.
+#:
+#: Every currency test here is determinate by construction (``local_currency`` is
+#: always set), because a Kleene-null domesticity test lights
+#: ``sa_risk_weight_branch_reason::UNKNOWN_FALLBACK``, which the census banks dead
+#: as the DESIRED state. For the same reason every IRB leg's LGD has a source: no
+#: row here may reach ``irb_lgd_branch_reason::UNKNOWN_FALLBACK``. The three
+#: Art. 121(6) limbs are reachable under Basel 3.1 only — UK CRR Art. 121 has no
+#: paragraph (6), so those rows abstain on ``regime_not_applicable`` — and the two
+#: IRB limbs under both regimes.
+BRANCH_LIMBS: tuple[ExposureSpec, ...] = (
+    ExposureSpec(
+        entity_type="institution",
+        drawn=2_000_000.0,
+        external_cqs=None,
+        country_code="TR",
+        local_currency="TRY",
+        scra_grade="A",
+        sovereign_cqs=4,
+        maturity_years=0.25,
+        off_bs_nominal=1_500_000.0,
+        off_bs_risk_type="MLR",
+        off_bs_is_short_term_trade_lc=True,
+        off_bs_original_maturity_years=0.4,
+    ),
+    ExposureSpec(
+        entity_type="institution",
+        drawn=2_000_000.0,
+        external_cqs=None,
+        country_code="US",
+        local_currency="USD",
+        scra_grade="A",
+        sovereign_cqs=1,
+    ),
+    ExposureSpec(
+        entity_type="corporate",
+        drawn=3_000_000.0,
+        external_cqs=None,
+        seniority="subordinated",
+        purchased_receivables_subtype="subordinated",
+        el_estimate=0.03,
+    ),
+    ExposureSpec(
+        entity_type="corporate",
+        drawn=1_000_000.0,
+        external_cqs=None,
+        internal_pd=0.015,
+        annual_revenue=100_000_000.0,
+        sft_notional=5_000_000.0,
+        sft_modelled_lgd=0.30,
+    ),
+)
+
 #: Exposures that the real-estate loan-splitter actually FANS OUT, one parent
 #: exposure into a secured leg plus a residual leg.
 #:
@@ -332,6 +433,7 @@ CORPUS: dict[str, tuple[ExposureSpec, ...]] = {
     "mitigated": MITIGATED,
     "defaulted": DEFAULTED,
     "edge_cases": EDGE_CASES,
+    "branch_limbs": BRANCH_LIMBS,
 }
 
 #: Every corpus portfolio concatenated — the one portfolio that exercises the

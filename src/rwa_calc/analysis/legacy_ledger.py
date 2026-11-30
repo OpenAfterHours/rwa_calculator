@@ -137,13 +137,16 @@ provisions splits into 1,500 on C 07.00 and 53,000 on C 08.01, nothing counted
 twice and nothing lost. No cell in scope reads both columns, and no roll-up sums
 the two templates.
 
-THE ONE MECHANISM THAT WOULD BREAK THAT PARTITION IS UNREACHABLE, deliberately.
-``c07_population`` admits the counterparty-credit-risk rows by ``risk_type`` with
-NO approach filter, so an IRB-origin CCR leg would sit in both populations. No
-component or carrier can supply ``risk_type``, so on a projected frame ``admit``
-is ``None`` and the population is purely approach-based. Adding a ``risk_type``
-carrier later would make the breach reachable and the dual write would then have
-to be split per approach — which is why
+THE ONE MECHANISM THAT COULD BREAK THAT PARTITION IS UNREACHABLE, deliberately.
+``c07_population`` admits the counterparty-credit-risk rows by ``risk_type``.
+Since P1.341 that limb excludes an IRB-origin CCR leg, so on our own ledger the
+ORIGIN populations — the ones the provisions cells read — no longer overlap even
+with ``risk_type`` present (an SA-guaranteed part of such a leg joins C 07.00's
+POST basis only, like any substituted IRB leg); and no component
+or carrier can supply ``risk_type`` here, so on a projected frame ``admit`` is
+``None`` and the population is purely approach-based. Adding a ``risk_type``
+carrier later must keep that IRB-origin exclusion intact, or the dual write
+would have to be split per approach — which is why
 ``test_risk_type_is_not_projectable_so_the_populations_cannot_overlap`` guards it
 rather than this paragraph.
 

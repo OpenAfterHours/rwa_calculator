@@ -14,18 +14,23 @@ nothing. This script answers the coarser, reviewable question it cannot:
 non-zero figure into**, over COREP *and* Pillar 3, so a column that legitimately
 has no data can be told apart from one that silently stopped reporting.
 
-The census is a union over 14 portfolios x 2 regimes (28 runs):
+The census is a union over ``EXPECTED_RUNS`` runs (counted, never written out —
+the banked ``provenance.runs`` is checked against it):
 
-- the eight reporting fixtures, taken from ``RUNS`` in
+- every reporting run in ``RUNS`` in
   ``tests/acceptance/reporting/test_supervisory_validations.py`` — imported,
   never re-declared, so each portfolio runs under its OWN canonical config
   (including the prior-period run that C 08.04 needs). A single uniform config
-  across all twelve is what makes this measurement lie: six of them then emit
-  "IRB permission mode selected but no model_permissions data provided", and
-  every IRB-only column they would have lit up is recorded dead for a reason
-  that is an artefact of the harness; and
-- the six ``tests/properties/corpus.py`` portfolios under
-  ``portfolios.config_for``.
+  across all of them is what makes this measurement lie: the IRB fixtures then
+  emit "IRB permission mode selected but no model_permissions data provided",
+  and every IRB-only column they would have lit up is recorded dead for a
+  reason that is an artefact of the harness; and
+- every ``tests/properties/corpus.py::CORPUS`` portfolio under
+  ``portfolios.config_for``, in both regimes (``CORPUS_REGIMES``).
+
+``scripts/check_branch_census.py`` borrows this same matrix, which is why a
+regulatory limb is registered by adding a corpus leg (P1.341's
+``branch_limbs``) rather than by declaring a second matrix.
 
 Each pair is LIVE when some run put a NON-ZERO value in it, and DEAD otherwise.
 A dead pair carries a reason code in the baseline:
@@ -266,7 +271,7 @@ def declared_columns() -> frozenset[ColumnKey]:
 
 
 def run_specs() -> tuple[RunSpec, ...]:
-    """The 12 portfolios x 2 regimes, each with the config its own test uses.
+    """Every ``RUNS`` run plus every ``CORPUS`` portfolio x 2 regimes, each with its own config.
 
     The reporting half is ``RUNS`` verbatim — imported so it cannot silently
     diverge from the gate, and so each portfolio keeps the config (and the
@@ -812,7 +817,9 @@ def _report(measured: Census, elapsed: float) -> None:
     counts = _counts(measured)
     sys.stdout.write("\n")
     sys.stdout.write("=" * 78 + "\n")
-    sys.stdout.write("TEMPLATE CELL COVERAGE - union over 12 portfolios x 2 regimes\n")
+    sys.stdout.write(
+        f"TEMPLATE CELL COVERAGE - union over {len(measured.runs)} portfolio/regime runs\n"
+    )
     sys.stdout.write("=" * 78 + "\n")
     for name in (
         "template_column_pairs",

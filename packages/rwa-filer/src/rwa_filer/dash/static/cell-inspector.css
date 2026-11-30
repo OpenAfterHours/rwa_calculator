@@ -40,7 +40,7 @@
 }
 .inspector-filters .check { font-size: 14px; white-space: nowrap; gap: 5px; color: var(--muted); }
 .inspector-result { font-size: 13px; color: var(--muted); }
-.inspector-sheet .grid-wrap { border-radius: 7px; max-height: 66vh; }
+.inspector-sheet .grid-wrap { position: relative; border-radius: 7px; max-height: 66vh; }
 .inspector-sheet table.grid th.corner, .inspector-sheet table.grid th.row-head {
   min-width: 150px; max-width: clamp(160px, 17vw, 240px);
 }

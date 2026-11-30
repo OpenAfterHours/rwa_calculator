@@ -341,7 +341,7 @@ ENTRIES: dict[str, RuleEntry] = {
     # engine/sa/crr_real_estate.py::crr_defaulted_re_secured_share_expr) with a
     # residential-only non-income flat 100% — see packs/b31.py. The Feature gates
     # the whole regime block in
-    # engine/sa/risk_weights.py::_apply_defaulted_risk_weight.
+    # engine/sa/defaulted_rw.py::apply_defaulted_risk_weight.
     "sa_revised_defaulted_treatment": Feature(
         name="sa_revised_defaulted_treatment",
         enabled=False,

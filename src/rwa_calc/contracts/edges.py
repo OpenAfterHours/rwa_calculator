@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from rwa_calc.domain.branch_reasons import BRANCH_REASON_VOCABULARIES, reason_dtype
+from rwa_calc.domain.table_keys import SA_RW_TABLE_KEY, table_key_dtype
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -1724,6 +1725,14 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
     """Columns shared by all three branch exits AND the aggregator exit."""
     return {
         **_branch_reason_columns(),
+        # P5.42: which (site, key) of a keyed SA table priced the row — read by
+        # scripts/check_table_key_census.py. Optional: a null means the SA ladder
+        # did not run for the row (a CRR IRB row is never SA-weighted).
+        SA_RW_TABLE_KEY: EdgeColumn(
+            dtype=table_key_dtype(),
+            required=False,
+            null_meaning="the SA risk-weight ladder did not run for this row",
+        ),
         "ancestor_facilities": EdgeColumn(dtype=pl.List(pl.String)),
         "approach": EdgeColumn(dtype=pl.String),
         "approach_applied": EdgeColumn(dtype=pl.String),

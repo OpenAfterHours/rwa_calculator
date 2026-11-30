@@ -337,7 +337,7 @@ drives the following downstream treatments:
 
 | Consumer | Effect | Reference |
 |----------|--------|-----------|
-| **SA calculator** (`engine/sa/calculator.py`; Art. 127 defaulted branch in `engine/sa/risk_weights.py::_apply_defaulted_risk_weight`, composed via `apply_risk_weights`) | Exposure routed to Art. 127 defaulted branch (provision-coverage 100%/150% split; RESI RE non-income flat 100% under B31) | CRR/B31 Art. 127 |
+| **SA calculator** (`engine/sa/calculator.py`; Art. 127 defaulted branch in `engine/sa/defaulted_rw.py::apply_defaulted_risk_weight`, composed via `apply_risk_weights`) | Exposure routed to Art. 127 defaulted branch (provision-coverage 100%/150% split; RESI RE non-income flat 100% under B31) | CRR/B31 Art. 127 |
 | **IRB F-IRB** (`engine/irb/calculator.py`; defaulted K in `engine/irb/adjustments.py::apply_defaulted_treatment`) | `K = 0`; RW driven by `max(0, 12.5 × (LGD − BEEL))` | Art. 153(1)(ii) |
 | **IRB A-IRB** (`engine/irb/calculator.py`; defaulted K in `engine/irb/adjustments.py::apply_defaulted_treatment`) | `K = max(0, LGD − BEEL)` using own LGD estimate | Art. 154(1)(i) |
 | **Supporting factors** (`engine/supporting_factors.py:295,300`) | Defaulted exposures **excluded** from SME supporting factor (0.7619) | CRR Art. 501 |

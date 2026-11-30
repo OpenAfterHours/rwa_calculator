@@ -43,6 +43,38 @@ currency mismatch multiplier, and SME corporate class.
 
 ---
 
+## Table-Key Provenance (`sa_rw_table_key`)
+
+As under CRR (see the CRR SA specification), every row the SA risk-weight ladder
+prices carries `sa_rw_table_key`: the keyed table site whose cell its weight depends
+on and the exact key it read, as `<site>::<key>` (sites in
+`src/rwa_calc/domain/table_keys.py`). Under Basel 3.1 the ladder runs on every row of
+the unified SA / IRB / slotting frame — IRB and slotting rows included — for the
+output floor's SA-equivalent weight, so those rows carry the id too. Equity holdings
+are not in that frame (the equity calculator weights them), so their column is null,
+as under CRR.
+
+The Basel 3.1 sites are Art. 114 Table 1, Art. 115(1)(a)/(b), Art. 115(2)/(4) (an RGLA
+treated as its central government, on Table 1 at its sovereign's CQS),
+Art. 116(1)/(2), Art. 117(1) Table 2B, Art. 120(1) Table 3, Art. 120(2)/(2A) Table 4,
+Art. 120(2B) Table 4A, Art. 121(2) Table 5 (with the Art. 121(5) `A_ENHANCED` key),
+Art. 121(3)/(4) Table 5A, Art. 122(2) Table 6, Art. 122(3) Table 6A and Art. 129(4).
+The SCRA sites read `cp_scra_grade` by exact grade: Table 5A prices `A` and
+`A_ENHANCED` alike but the id still names the grade, and a null grade reads the
+site's `DEFAULT` (it is priced at Grade C's weight; the id does not claim Grade C).
+
+As under CRR, a key is kept only while the row's output depends on it: the
+Art. 140(2)(a) 150%, the Art. 127 defaulted weight and the Art. 113(6) intragroup 0%
+replace the whole weight without reading it and leave `not_table_keyed`, while the
+steps that read the base weight keep the key — among them the Art. 121(6) sovereign
+floor, which takes the higher of the ladder's weight and the sovereign's. That floor
+itself reads `cgcb_risk_weights` on `cp_sovereign_cqs`; it is not a table-key site
+(its outcomes are censused by `scripts/check_branch_census.py`). The column changes
+no weight. `scripts/check_table_key_census.py` ratchets which ids the registered
+portfolios reach (IMPLEMENTATION_PLAN.md P5.42).
+
+---
+
 ## Due Diligence Obligation (Art. 110A)
 
 Article 110A is a new **framework-wide obligation** applying to every exposure within the Standardised Approach (subject to five named exemptions). It has no CRR equivalent. The obligation sits above the exposure-class tables below: a firm cannot rely on the standard risk weight unless it has performed due diligence consistent with Art. 110A(2).

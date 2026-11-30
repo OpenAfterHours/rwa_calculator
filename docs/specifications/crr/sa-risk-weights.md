@@ -21,6 +21,49 @@ Standardised Approach risk weights by exposure class and credit quality step.
 
 ---
 
+## Table-Key Provenance (`sa_rw_table_key`)
+
+Every row the SA risk-weight ladder prices carries `sa_rw_table_key` beside
+`risk_weight`: the CQS- or grade-keyed table **site** whose cell the row's weight
+depends on and the exact **key** it read there, as `<site>::<key>` (for example
+`crr_art121_1_institution_unrated::CQS2`). The sites and their ids live in
+`src/rwa_calc/domain/table_keys.py`; the CRR ones are Art. 114 Table 1,
+Art. 115(1)(a)/(b) Tables 1A/1B, Art. 115(2)/(4) (an RGLA treated as its central
+government, priced on Table 1 at its sovereign's CQS), Art. 116(1)/(2) Tables 2/2A,
+Art. 117(1) (both MDB redirects), Art. 120(1)/(2) Tables 3/4, Art. 121(1) Table 5,
+Art. 122(1) Table 6, Art. 122(2) (the corporate floor on the sovereign's weight),
+Art. 129(4) and the Art. 131 Table 7 short-term ECAI tables.
+
+The id is keyed on the column the branch actually **reads**, not on the key the pack
+declares: Table 5 is read on `cp_sovereign_cqs`, so an institution rated CQS 2 on its
+own account reads `crr_art120_1_institution::CQS2`, never Table 5. It is written after
+precedence — a row Art. 121(3) or 121(4) prices on a flat scalar reads
+`not_table_keyed`, as does a sterling-funded UK devolved government, whose 0% is
+Art. 114(4)'s rather than Table 1's — and on an exact key match, so a null sovereign
+CQS reads the site's residual, `crr_art121_1_institution_unrated::DEFAULT`
+(Art. 121(2)), never a CQS whose weight happens to equal 100%. A null column means the
+ladder did not run for the row: a CRR IRB row is never SA-weighted, and an equity
+holding is weighted by the equity calculator. The column changes no weight.
+
+**A key is kept only while the row's output depends on it.** A post-ladder step that
+reads the base weight keeps the key: the Art. 140(2)(b) 100% floor, the CRM blends
+(Financial Collateral Simple Method, life insurance, third-party deposits, guarantee
+substitution — each blends the base, tests a benefit against it, or reports it as the
+pre-CRM weight). A step that replaces the **whole** weight without reading it
+supersedes the key, and the row reads `not_table_keyed` from there on: the
+Art. 140(2)(a) 150% broadcast, the Art. 127 defaulted weight and the Art. 113(6)
+intragroup 0%. So a defaulted, unsecured, unrated PSE prices on the Art. 116(1)
+residual and then reaches no key, because a wrong value at that residual could not
+move its output. One limit is stated in `engine/sa/table_key_provenance.py`: a
+life-insurance blend at 100% cover weights the base by zero yet keeps its key.
+
+`scripts/check_table_key_census.py` counts which ids the registered portfolios
+reach and ratchets both the reached set and the unrealised set, each unrealised
+id with an owner (IMPLEMENTATION_PLAN.md P5.42). At landing no registered
+portfolio reaches any Table 5 CQS — the input domain the P1.316 defect hid in.
+
+---
+
 ## Due Diligence Obligation — No CRR Equivalent
 
 CRR has no SA-specific due diligence obligation. The Basel 3.1 equivalent is Art. 110A — a framework-wide obligation introduced by PRA PS1/26 with no CRR predecessor. Under CRR the SA calculator does not emit the `SA004` warning and ignores the `due_diligence_override_rw` column.
@@ -852,8 +895,9 @@ the engine assigns the row once `cqs` is null, in two halves:
    rated facility it takes 150% (Art. 140(2)(a), unsecured, any maturity); where it carries a
    50%-weighted one, an unsecured short-term exposure takes at least 100% (Art. 140(2)(b)).
 
-The ladder reads the same unrated expressions (`crr_unrated_corporate_rw_expr`,
-`crr_unrated_institution_rw_expr`, `crr_sme_managed_as_retail_expr`), and the Art. 140(2)
+The ladder reads the same unrated expressions (`crr_unrated_corporate_rw` and
+`crr_unrated_institution_rw`, whose weights the comparison reads through their `_expr`
+forms, and `crr_sme_managed_as_retail_expr`), and the Art. 140(2)
 override and the comparison read the same `art_140_2_target_rw_expr`
 (`engine/sa/obligor_st_contamination.py`). The comparison and the weight the row then
 receives therefore cannot drift apart — which is what makes the test raise a weight or leave

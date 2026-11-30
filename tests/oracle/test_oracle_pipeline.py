@@ -152,8 +152,8 @@ PIPELINE_ORACLES: tuple[str, ...] = (
     #   the two differ, so a pipeline that lent an unrated institution its
     #   sovereign's CQS as its own rating passes every other step;
     # - the unrated sovereign (Art. 121(2)) -> 100% is the SURVIVOR. The engine
-    #   implements Art. 121(2) as the ladder's own null fallback
-    #   (``sovereign_derived_rw_expr``), so a run that LOSES the sovereign CQS
+    #   implements Art. 121(2) as the ladder's own null fallback (``keyed_cqs_lookup``
+    #   on ``cp_sovereign_cqs``), so a run that LOSES the sovereign CQS
     #   leaves this record green -- its staying green beside 105 / 020 / 109 is
     #   what shows such a mutant isolates the ladder -- and a ladder made
     #   unconditional would not move it either. What it does catch is a run that

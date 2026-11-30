@@ -7,7 +7,7 @@ Pipeline position:
     CRMProcessor -> RealEstateSplitter -> SACalculator
     (``engine/sa/risk_weights.py::_crr_append_real_estate_branches``, the CRR
     override ladder only, and the CRR branch of
-    ``engine/sa/risk_weights.py::_apply_defaulted_risk_weight``)
+    ``engine/sa/defaulted_rw.py::apply_defaulted_risk_weight``)
 
 Key responsibilities:
 - ``crr_commercial_re_rw_expr`` — Art. 126: 50% on the part of the loan up to

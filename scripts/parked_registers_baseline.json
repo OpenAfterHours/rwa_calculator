@@ -6,10 +6,7 @@
     },
     "classification_known_disagreements": {
       "D2-large-corporate-test-keys-on-one-entity-type-string": "P1.481",
-      "D3-irb-class-overwritten-by-the-sa-class": "P1.303",
-      "D4-b31-quasi-sovereign-irb-class-still-institution": "P1.303",
       "D5-instrument-classes-in-the-irb-codomain": "P1.322",
-      "D6-named-mdb-and-international-organisation-cannot-reach-irb-under-crr": "P1.303",
       "D7-covered-bond-cannot-reach-irb": "P1.322"
     },
     "oracle_known_disagreements": {},

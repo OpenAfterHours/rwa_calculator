@@ -50,8 +50,8 @@ from rwa_calc.data.schemas import (
     CRM_OUTPUT_SCHEMA,
     HIERARCHY_OUTPUT_SCHEMA,
 )
+from rwa_calc.domain import table_keys as tk
 from rwa_calc.domain.enums import CQS, ApproachType, EquityType
-from rwa_calc.engine.crm.own_funds_lines import own_funds_line_expr
 from rwa_calc.engine.eu_sovereign import (
     build_eu_domestic_currency_expr,
     denomination_currency_expr,
@@ -67,10 +67,6 @@ from rwa_calc.engine.sa.b31_risk_weight_tables import (
     B31_CURRENCY_MISMATCH_HEDGE_COVERAGE_FLOOR,
     B31_CURRENCY_MISMATCH_MULTIPLIER,
     B31_CURRENCY_MISMATCH_RW_CAP,
-    B31_DEFAULTED_PROVISION_THRESHOLD,
-    B31_DEFAULTED_RESI_RE_NON_INCOME_RW,
-    B31_DEFAULTED_RW_HIGH_PROVISION,
-    B31_DEFAULTED_RW_LOW_PROVISION,
     B31_ECRA_SHORT_TERM_ECAI_RISK_WEIGHTS,
     B31_ECRA_SHORT_TERM_RISK_WEIGHTS,
     B31_RETAIL_NON_REGULATORY_RW,
@@ -94,13 +90,9 @@ from rwa_calc.engine.sa.covered_bond import b31_unrated_cb_rw_expr, crr_unrated_
 from rwa_calc.engine.sa.cqs_lift import lift_institution_cqs
 from rwa_calc.engine.sa.crr_real_estate import (
     crr_commercial_re_rw_expr,
-    crr_defaulted_re_secured_share_expr,
     crr_residential_re_rw_expr,
 )
 from rwa_calc.engine.sa.crr_risk_weight_tables import (
-    CRR_DEFAULTED_PROVISION_THRESHOLD,
-    CRR_DEFAULTED_RW_HIGH_PROVISION,
-    CRR_DEFAULTED_RW_LOW_PROVISION,
     CRR_NON_REGULATORY_RETAIL_RW,
     CRR_SHORT_TERM_ECAI_RISK_WEIGHTS,
     INSTITUTION_RISK_WEIGHTS_CRR,
@@ -119,6 +111,7 @@ from rwa_calc.engine.sa.crr_risk_weight_tables import (
     RGLA_UNRATED_DEFAULT_RW,
     get_combined_cqs_risk_weights,
 )
+from rwa_calc.engine.sa.defaulted_rw import apply_defaulted_risk_weight
 from rwa_calc.engine.sa.guarantor_rw import build_institution_guarantor_rw_expr
 from rwa_calc.engine.sa.investment_grade import (
     investment_grade_assessment_expr,
@@ -127,14 +120,17 @@ from rwa_calc.engine.sa.investment_grade import (
 from rwa_calc.engine.sa.issuer_rating_seniority import (
     apply_issuer_rating_seniority_test,
     crr_sme_managed_as_retail_expr,
-    crr_unrated_corporate_rw_expr,
-    crr_unrated_institution_rw_expr,
+    crr_unrated_corporate_rw,
+    crr_unrated_institution_rw,
 )
 from rwa_calc.engine.sa.jurisdiction import (
     pse_jurisdiction_not_permitted_expr,
     pse_short_term_eligible_expr,
 )
-from rwa_calc.engine.sa.obligor_st_contamination import art_140_2_target_rw_expr
+from rwa_calc.engine.sa.obligor_st_contamination import (
+    art_140_2_a_applies_expr,
+    art_140_2_target_rw_expr,
+)
 from rwa_calc.engine.sa.payroll_loan import (
     PAYROLL_MATURITY_OVER_CAP_COL,
     payroll_loan_35pct_expr,
@@ -145,24 +141,31 @@ from rwa_calc.engine.sa.re_obligor_rw import (
     RE_OBLIGOR_UNSECURED_RW_COL,
     with_re_obligor_unsecured_rw,
 )
-from rwa_calc.engine.sa.rgla import is_rgla_sovereign_expr, rgla_sovereign_rw_expr
-from rwa_calc.engine.sa.sovereign_derived import sovereign_derived_rw_expr
+from rwa_calc.engine.sa.rgla import is_rgla_sovereign_expr, rgla_sovereign_rw
 from rwa_calc.engine.sa.sovereign_floor import apply_sovereign_floor_for_institutions
 from rwa_calc.engine.sa.subordinated_debt import is_b31_subordinated_debt
+from rwa_calc.engine.sa.table_key_provenance import (
+    KeyedValue,
+    TracedChain,
+    base_join_key_expr,
+    keyed,
+    keyed_cqs_lookup,
+    supersede_key,
+    traced_when,
+)
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import lookup_float_map, scalar_value
 from rwa_calc.rulebook.resolve import resolve
 
 if TYPE_CHECKING:
-    from polars.expr.whenthen import ChainedThen, Then
-
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
 
-# In-progress when/then chain accepted/extended by the branch appenders.
-type _RWChain = Then | ChainedThen
+# In-progress when/then chain accepted/extended by the branch appenders. Traced, so
+# the ladder yields the table key that priced each row beside its weight (P5.42).
+type _RWChain = TracedChain
 _SETTLEMENT_FAILED_TRADE_RISK_TYPE: str = "SETTLEMENT_FAILED_TRADE"  # CCR routing tag
 _CCR_DEFAULT_FUND_RISK_TYPE: str = "CCR_DEFAULT_FUND"  # CCP default-fund routing tag (P8.49)
 
@@ -292,10 +295,6 @@ _SA_CRR_RW: dict[str, float] = {
     "st_ecai_cqs2": float(CRR_SHORT_TERM_ECAI_RISK_WEIGHTS[CQS.CQS2]),
     "st_ecai_cqs3": float(CRR_SHORT_TERM_ECAI_RISK_WEIGHTS[CQS.CQS3]),
     "st_ecai_high": float(CRR_SHORT_TERM_ECAI_RISK_WEIGHTS[CQS.CQS4]),
-    # Defaulted exposure treatment (Art. 127)
-    "defaulted_threshold": float(CRR_DEFAULTED_PROVISION_THRESHOLD),
-    "defaulted_high": float(CRR_DEFAULTED_RW_HIGH_PROVISION),
-    "defaulted_low": float(CRR_DEFAULTED_RW_LOW_PROVISION),
     # Retail / equity tail (Art. 123 / 133(2)); the Art. 122(2) unrated corporate
     # weight is crr_unrated_corporate_rw_expr (engine/sa/issuer_rating_seniority.py).
     "non_reg_retail": float(CRR_NON_REGULATORY_RETAIL_RW),
@@ -336,11 +335,6 @@ _SA_B31_RW: dict[str, float] = {
     "corporate_nig": float(B31_CORPORATE_NON_INVESTMENT_GRADE_RW),
     "corporate_sme": float(B31_CORPORATE_SME_RW),
     "sub_debt": float(B31_SUBORDINATED_DEBT_RW),
-    # Defaulted exposure treatment (CRE20.88-90)
-    "defaulted_threshold": float(B31_DEFAULTED_PROVISION_THRESHOLD),
-    "defaulted_high": float(B31_DEFAULTED_RW_HIGH_PROVISION),
-    "defaulted_low": float(B31_DEFAULTED_RW_LOW_PROVISION),
-    "defaulted_resi_re_non_income": float(B31_DEFAULTED_RESI_RE_NON_INCOME_RW),
     # Retail / equity tail (PRA PS1/26 Art. 123 / Art. 133(3))
     "qrre_transactor": float(B31_RETAIL_TRANSACTOR_RW),
     "payroll": float(B31_RETAIL_PAYROLL_LOAN_RW),
@@ -452,7 +446,7 @@ def _weigh_exposures(
         )
 
     # Art. 140(2) obligor ST contamination (regime-invariant, post-ladder).
-    # ORDER: must precede _apply_defaulted_risk_weight — its unconditional Art. 127
+    # ORDER: must precede apply_defaulted_risk_weight — its unconditional Art. 127
     # overwrite keeps provision-based defaulted RWs; reordering flips them to 150%.
     exposures = _apply_obligor_st_contamination_override(exposures)
 
@@ -477,7 +471,7 @@ def _weigh_exposures(
     # Art. 127 defaulted risk weight (secured/unsecured split). Runs after
     # the base RW when-chain so defaulted exposures have their non-defaulted
     # base RW available for blending with collateral coverage.
-    exposures = _apply_defaulted_risk_weight(exposures, config, pack=resolved_pack)
+    exposures = apply_defaulted_risk_weight(exposures, config, pack=resolved_pack)
 
     # The Basel 3.1 investment-grade carrier records the weight paragraph 6 set,
     # so it is narrowed only now that Art. 140(2) and Art. 127 have run: a
@@ -522,7 +516,9 @@ def _apply_obligor_st_contamination_override(exposures: pl.LazyFrame) -> pl.Lazy
         pl.when(is_target)
         .then(art_140_2_target_rw_expr(pl.col("risk_weight")))
         .otherwise(pl.col("risk_weight"))
-        .alias("risk_weight")
+        .alias("risk_weight"),
+        # Limb (a)'s 150% does not read the weight it replaces (P5.42).
+        supersede_key(is_target & art_140_2_a_applies_expr()),
     )
 
 
@@ -597,7 +593,7 @@ def _eca_meip_rw_expr() -> pl.Expr:
 
 
 @cites("PS1/26, paragraph 128")
-def _b31_append_high_risk_branch(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
+def _b31_append_high_risk_branch(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append Basel 3.1 Art. 128 high-risk items branch (150% flat).
 
     Items associated with particularly high risk — venture capital, private
@@ -612,7 +608,7 @@ def _b31_append_high_risk_branch(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
 
 
 @cites("PS1/26, paragraph 123")
-def _b31_append_retail_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
+def _b31_append_retail_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append Basel 3.1 retail-class risk-weight branches (Art. 123).
 
     Covers the retail classes (uc contains "RETAIL"), in this order:
@@ -670,7 +666,7 @@ def _b31_append_retail_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
 
 
 @cites("PS1/26, paragraph 124")
-def _b31_append_real_estate_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
+def _b31_append_real_estate_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append Basel 3.1 real-estate branches (ADC / other-RE / CRE / resi).
 
     The predicates are ``b31_real_estate_route``'s, which the loan-split carrier
@@ -692,7 +688,7 @@ def _b31_append_real_estate_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThe
     )
 
 
-def _b31_append_institution_maturity_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
+def _b31_append_institution_maturity_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append Basel 3.1 ECRA / SCRA institution maturity branches."""
     is_institution = uc.str.contains("INSTITUTION", literal=True)
     is_rated = pl.col("cqs").is_not_null() & (pl.col("cqs") > 0)
@@ -714,13 +710,16 @@ def _b31_append_institution_maturity_branches(chain: _RWChain, uc: pl.Expr) -> C
         # whose underlying exposure satisfies the ≤3m / ≤6m maturity rule.
         chain.when(is_institution & is_rated & has_st_ecai)
         .then(
-            pl.when(pl.col("cqs") == 1)
-            .then(pl.lit(_SA_B31_RW["ecra_st_ecai_cqs1"]))
-            .when(pl.col("cqs") == 2)
-            .then(pl.lit(_SA_B31_RW["ecra_st_ecai_cqs2"]))
-            .when(pl.col("cqs") == 3)
-            .then(pl.lit(_SA_B31_RW["ecra_st_ecai_cqs3"]))
-            .otherwise(pl.lit(_SA_B31_RW["ecra_st_ecai_high"]))
+            keyed(
+                tk.B31_ART_120_2B_INSTITUTION_SHORT_TERM_ECAI,
+                pl.when(pl.col("cqs") == 1)
+                .then(pl.lit(_SA_B31_RW["ecra_st_ecai_cqs1"]))
+                .when(pl.col("cqs") == 2)
+                .then(pl.lit(_SA_B31_RW["ecra_st_ecai_cqs2"]))
+                .when(pl.col("cqs") == 3)
+                .then(pl.lit(_SA_B31_RW["ecra_st_ecai_cqs3"]))
+                .otherwise(pl.lit(_SA_B31_RW["ecra_st_ecai_high"])),
+            )
         )
         # ECRA short-term rated institutions (Table 4, Art. 120(2)).
         # Keys on ORIGINAL maturity <= 3m -> CQS 1-3 = 20%, CQS 4-5 = 50%,
@@ -728,11 +727,14 @@ def _b31_append_institution_maturity_branches(chain: _RWChain, uc: pl.Expr) -> C
         # <= 6m for exposures arising from the movement of goods.
         .when(is_institution & is_rated & in_st_window)
         .then(
-            pl.when(pl.col("cqs") <= 3)
-            .then(pl.lit(_SA_B31_RW["ecra_st_low"]))
-            .when(pl.col("cqs") <= 5)
-            .then(pl.lit(_SA_B31_RW["ecra_st_mid"]))
-            .otherwise(pl.lit(_SA_B31_RW["ecra_st_high"]))
+            keyed(
+                tk.B31_ART_120_2_INSTITUTION_SHORT_TERM,
+                pl.when(pl.col("cqs") <= 3)
+                .then(pl.lit(_SA_B31_RW["ecra_st_low"]))
+                .when(pl.col("cqs") <= 5)
+                .then(pl.lit(_SA_B31_RW["ecra_st_mid"]))
+                .otherwise(pl.lit(_SA_B31_RW["ecra_st_high"])),
+            )
         )
         # SCRA short-term unrated institutions (Art. 121(3)):
         # ORIGINAL maturity <= 3m -> Grade A/A_ENHANCED = 20%, B = 50%, C = 150%.
@@ -743,27 +745,33 @@ def _b31_append_institution_maturity_branches(chain: _RWChain, uc: pl.Expr) -> C
         # extension at Art. 120(2A) — reuses the same in_st_window gate.
         .when(is_institution & is_unrated & in_st_window)
         .then(
-            pl.when(pl.col("cp_scra_grade").is_in(["A", "A_ENHANCED"]))
-            .then(pl.lit(_SA_B31_RW["scra_st_a"]))
-            .when(pl.col("cp_scra_grade") == "B")
-            .then(pl.lit(_SA_B31_RW["scra_st_b"]))
-            .otherwise(pl.lit(_SA_B31_RW["scra_st_c"]))
+            keyed(
+                tk.B31_ART_121_3_INSTITUTION_SCRA_SHORT_TERM,
+                pl.when(pl.col("cp_scra_grade").is_in(["A", "A_ENHANCED"]))
+                .then(pl.lit(_SA_B31_RW["scra_st_a"]))
+                .when(pl.col("cp_scra_grade") == "B")
+                .then(pl.lit(_SA_B31_RW["scra_st_b"]))
+                .otherwise(pl.lit(_SA_B31_RW["scra_st_c"])),
+            )
         )
         # SCRA long-term unrated institutions (>3m) (CRE20.16-21)
         .when(is_institution & is_unrated)
         .then(
-            pl.when(pl.col("cp_scra_grade") == "A_ENHANCED")
-            .then(pl.lit(_SA_B31_RW["scra_ae"]))
-            .when(pl.col("cp_scra_grade") == "A")
-            .then(pl.lit(_SA_B31_RW["scra_a"]))
-            .when(pl.col("cp_scra_grade") == "B")
-            .then(pl.lit(_SA_B31_RW["scra_b"]))
-            .otherwise(pl.lit(_SA_B31_RW["scra_c"]))
+            keyed(
+                tk.B31_ART_121_2_INSTITUTION_SCRA,
+                pl.when(pl.col("cp_scra_grade") == "A_ENHANCED")
+                .then(pl.lit(_SA_B31_RW["scra_ae"]))
+                .when(pl.col("cp_scra_grade") == "A")
+                .then(pl.lit(_SA_B31_RW["scra_a"]))
+                .when(pl.col("cp_scra_grade") == "B")
+                .then(pl.lit(_SA_B31_RW["scra_b"]))
+                .otherwise(pl.lit(_SA_B31_RW["scra_c"])),
+            )
         )
     )
 
 
-def _b31_append_corporate_maturity_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
+def _b31_append_corporate_maturity_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append Basel 3.1 Art. 122(3) Table 6A short-term corporate ECAI branch.
 
     Fires for rated CORPORATE exposures that carry a dedicated short-term ECAI
@@ -783,18 +791,21 @@ def _b31_append_corporate_maturity_branches(chain: _RWChain, uc: pl.Expr) -> Cha
     is_rated = pl.col("cqs").is_not_null() & (pl.col("cqs") > 0)
     has_st_ecai = pl.col("has_short_term_ecai").fill_null(False)
     return chain.when(is_corporate & is_rated & has_st_ecai).then(
-        pl.when(pl.col("cqs") == 1)
-        .then(pl.lit(_SA_B31_RW["corp_st_ecai_cqs1"]))
-        .when(pl.col("cqs") == 2)
-        .then(pl.lit(_SA_B31_RW["corp_st_ecai_cqs2"]))
-        .when(pl.col("cqs") == 3)
-        .then(pl.lit(_SA_B31_RW["corp_st_ecai_cqs3"]))
-        .otherwise(pl.lit(_SA_B31_RW["corp_st_ecai_high"]))
+        keyed(
+            tk.B31_ART_122_3_CORPORATE_SHORT_TERM_ECAI,
+            pl.when(pl.col("cqs") == 1)
+            .then(pl.lit(_SA_B31_RW["corp_st_ecai_cqs1"]))
+            .when(pl.col("cqs") == 2)
+            .then(pl.lit(_SA_B31_RW["corp_st_ecai_cqs2"]))
+            .when(pl.col("cqs") == 3)
+            .then(pl.lit(_SA_B31_RW["corp_st_ecai_cqs3"]))
+            .otherwise(pl.lit(_SA_B31_RW["corp_st_ecai_high"])),
+        )
     )
 
 
 @cites("CRR Art. 123")
-def _crr_append_retail_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
+def _crr_append_retail_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append CRR retail-class risk-weight branches (Art. 123).
 
     Covers the regulatory retail class only (uc contains "RETAIL"):
@@ -830,7 +841,7 @@ def _crr_append_retail_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
 
 
 @cites("CRR Art. 124")
-def _crr_append_real_estate_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
+def _crr_append_real_estate_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append CRR commercial-then-residential RE branches (Art. 124-126).
 
     The weights live in ``engine/sa/crr_real_estate.py``: Art. 126 50% only
@@ -857,7 +868,7 @@ def _crr_append_real_estate_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThe
 @cites("CRR Art. 121")
 def _crr_append_institution_maturity_branches(
     chain: _RWChain, uc: pl.Expr, reporting_date: date
-) -> ChainedThen:
+) -> _RWChain:
     """Append CRR Art. 120/121/131 institution branches, short-dated first.
 
     The Art. 131 Table 7 dedicated short-term ECAI branch is prepended ahead of
@@ -885,13 +896,16 @@ def _crr_append_institution_maturity_branches(
         # producer only flags maturity-qualifying rows, so no re-check here.
         chain.when(is_institution & is_rated & has_st_ecai)
         .then(
-            pl.when(pl.col("cqs") == 1)
-            .then(pl.lit(_SA_CRR_RW["st_ecai_cqs1"]))
-            .when(pl.col("cqs") == 2)
-            .then(pl.lit(_SA_CRR_RW["st_ecai_cqs2"]))
-            .when(pl.col("cqs") == 3)
-            .then(pl.lit(_SA_CRR_RW["st_ecai_cqs3"]))
-            .otherwise(pl.lit(_SA_CRR_RW["st_ecai_high"]))
+            keyed(
+                tk.CRR_ART_131_INSTITUTION_SHORT_TERM_ECAI,
+                pl.when(pl.col("cqs") == 1)
+                .then(pl.lit(_SA_CRR_RW["st_ecai_cqs1"]))
+                .when(pl.col("cqs") == 2)
+                .then(pl.lit(_SA_CRR_RW["st_ecai_cqs2"]))
+                .when(pl.col("cqs") == 3)
+                .then(pl.lit(_SA_CRR_RW["st_ecai_cqs3"]))
+                .otherwise(pl.lit(_SA_CRR_RW["st_ecai_high"])),
+            )
         )
         # Art. 120(2) Table 4: rated institution short-term (residual maturity
         # <= 3m). Also fires on derived ORIGINAL maturity when
@@ -901,25 +915,28 @@ def _crr_append_institution_maturity_branches(
         # qualify for Table 4 preferential weights.
         .when(is_institution & is_rated & ((residual_mty <= 0.25) | (original_mty <= 0.25)))
         .then(
-            pl.when(pl.col("cqs") <= 3)
-            .then(pl.lit(_SA_CRR_RW["inst_st_low"]))
-            .when(pl.col("cqs") <= 5)
-            .then(pl.lit(_SA_CRR_RW["inst_st_mid"]))
-            .otherwise(pl.lit(_SA_CRR_RW["inst_st_high"]))
+            keyed(
+                tk.CRR_ART_120_2_INSTITUTION_SHORT_TERM,
+                pl.when(pl.col("cqs") <= 3)
+                .then(pl.lit(_SA_CRR_RW["inst_st_low"]))
+                .when(pl.col("cqs") <= 5)
+                .then(pl.lit(_SA_CRR_RW["inst_st_mid"]))
+                .otherwise(pl.lit(_SA_CRR_RW["inst_st_high"])),
+            )
         )
         # Art. 121(3) / 121(1) Table 5 / 121(2) / 121(4): the unrated weight,
         # short-dated first. Shared with the Art. 139(2) seniority test so the two
         # cannot drift; see engine/sa/issuer_rating_seniority.py.
         .when(is_institution & is_unrated)
         .then(
-            crr_unrated_institution_rw_expr(
+            crr_unrated_institution_rw(
                 reporting_date, _SA_CRR_RW["inst_trade_finance_max_residual"]
             )
         )
     )
 
 
-def _crr_append_corporate_maturity_branches(chain: _RWChain, uc: pl.Expr) -> ChainedThen:
+def _crr_append_corporate_maturity_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append the CRR Art. 131 Table 7 short-term corporate ECAI branch.
 
     Fires for rated CORPORATE exposures carrying a dedicated short-term ECAI
@@ -937,13 +954,16 @@ def _crr_append_corporate_maturity_branches(chain: _RWChain, uc: pl.Expr) -> Cha
     # Producer-guaranteed non-null (see _crr_append_institution_maturity_branches).
     has_st_ecai = pl.col("has_short_term_ecai")
     return chain.when(is_corporate & is_rated & has_st_ecai).then(
-        pl.when(pl.col("cqs") == 1)
-        .then(pl.lit(_SA_CRR_RW["st_ecai_cqs1"]))
-        .when(pl.col("cqs") == 2)
-        .then(pl.lit(_SA_CRR_RW["st_ecai_cqs2"]))
-        .when(pl.col("cqs") == 3)
-        .then(pl.lit(_SA_CRR_RW["st_ecai_cqs3"]))
-        .otherwise(pl.lit(_SA_CRR_RW["st_ecai_high"]))
+        keyed(
+            tk.CRR_ART_131_CORPORATE_SHORT_TERM_ECAI,
+            pl.when(pl.col("cqs") == 1)
+            .then(pl.lit(_SA_CRR_RW["st_ecai_cqs1"]))
+            .when(pl.col("cqs") == 2)
+            .then(pl.lit(_SA_CRR_RW["st_ecai_cqs2"]))
+            .when(pl.col("cqs") == 3)
+            .then(pl.lit(_SA_CRR_RW["st_ecai_cqs3"]))
+            .otherwise(pl.lit(_SA_CRR_RW["st_ecai_high"])),
+        )
     )
 
 
@@ -1147,7 +1167,7 @@ def _apply_b31_risk_weight_overrides(
     #   corporate / retail / misc          (IG, SME, SL, QRRE, payroll, retail, ...)
     #   covered bond / high risk / other items / equity
     chain = (
-        pl.when(pl.col("risk_type") == _SETTLEMENT_FAILED_TRADE_RISK_TYPE)  # P8.43 failed trade
+        traced_when(pl.col("risk_type") == _SETTLEMENT_FAILED_TRADE_RISK_TYPE)  # P8.43 failed trade
         .then(pl.lit(_OWN_FUNDS_TO_RWA_FACTOR))
         .when(
             pl.col("risk_type") == _CCR_DEFAULT_FUND_RISK_TYPE
@@ -1191,7 +1211,8 @@ def _apply_b31_risk_weight_overrides(
         # CQS is unknown.
         .when((uc == "PSE") & (pl.col("cqs").is_null() | (pl.col("cqs") <= 0)))
         .then(
-            sovereign_derived_rw_expr(
+            keyed_cqs_lookup(
+                tk.B31_ART_116_1_PSE_UNRATED,
                 PSE_RISK_WEIGHTS_SOVEREIGN_DERIVED,
                 _SA_SHARED_RW["pse_unrated"],
             )
@@ -1199,7 +1220,7 @@ def _apply_b31_risk_weight_overrides(
         # Art. 115(2)/(4) — RGLAs treated as their central government are
         # priced on the Art. 114 ladder, not pinned to 0%; see engine/sa/rgla.py.
         .when(is_rgla_sovereign_expr(uc))
-        .then(rgla_sovereign_rw_expr(is_uk_domestic_funded))
+        .then(rgla_sovereign_rw(is_uk_domestic_funded, tk.B31_ART_115_2_RGLA_SOVEREIGN))
         # RGLA domestic currency -> 20% (Art. 115(5)). Scoped to the UK/GBP
         # limb only: Art. 115(5) restricts the flat 20% to UK RGLAs
         # denominated and funded in sterling. EU-domestic-currency RGLAs fall
@@ -1216,7 +1237,8 @@ def _apply_b31_risk_weight_overrides(
         # sovereign CQS is unknown.
         .when((uc == "RGLA") & (pl.col("cqs").is_null() | (pl.col("cqs") <= 0)))
         .then(
-            sovereign_derived_rw_expr(
+            keyed_cqs_lookup(
+                tk.B31_ART_115_1A_RGLA_UNRATED,
                 RGLA_RISK_WEIGHTS_SOVEREIGN_DERIVED,
                 _SA_SHARED_RW["rgla_unrated"],
             )
@@ -1321,8 +1343,8 @@ def _apply_b31_risk_weight_overrides(
         # (so the floor) by 150pp. The pack value is Art. 132(2)'s fall-back.
         .when(uc == "CIU")
         .then(pl.lit(_B31_EQ_RW[EquityType.CIU]))
-        .otherwise(pl.col("risk_weight").fill_null(1.0))
-        .alias("risk_weight")
+        .otherwise(_base_join_rw(tk.B31_BASE_JOIN_SITES))
+        .aliased("risk_weight", tk.SA_RW_TABLE_KEY)
     )
     # PS1/26 Art. 124F(1) / 124H(1): record the two parts of a loan-split weight
     # for OF 07.00 (Annex II p.94) — while ``_cqs_risk_weight`` is still here.
@@ -1347,7 +1369,7 @@ def _apply_crr_risk_weight_overrides(
     the reporting date that dates the Art. 121(4) residual-maturity scope.
     """
     chain = (
-        pl.when(pl.col("risk_type") == _SETTLEMENT_FAILED_TRADE_RISK_TYPE)  # P8.43 failed trade
+        traced_when(pl.col("risk_type") == _SETTLEMENT_FAILED_TRADE_RISK_TYPE)  # P8.43 failed trade
         .then(pl.lit(_OWN_FUNDS_TO_RWA_FACTOR))
         .when(
             pl.col("risk_type") == _CCR_DEFAULT_FUND_RISK_TYPE
@@ -1389,7 +1411,7 @@ def _apply_crr_risk_weight_overrides(
             uc.str.contains("CORPORATE", literal=True)
             & (pl.col("cqs").is_null() | (pl.col("cqs") <= 0))
         )
-        .then(crr_unrated_corporate_rw_expr())
+        .then(crr_unrated_corporate_rw())
     )
 
     # Retail-class branches (Art. 123).
@@ -1407,7 +1429,8 @@ def _apply_crr_risk_weight_overrides(
         # CQS is unknown.
         .when((uc == "PSE") & (pl.col("cqs").is_null() | (pl.col("cqs") <= 0)))
         .then(
-            sovereign_derived_rw_expr(
+            keyed_cqs_lookup(
+                tk.CRR_ART_116_1_PSE_UNRATED,
                 PSE_RISK_WEIGHTS_SOVEREIGN_DERIVED,
                 _SA_SHARED_RW["pse_unrated"],
             )
@@ -1415,7 +1438,7 @@ def _apply_crr_risk_weight_overrides(
         # Art. 115(2)/(4) — RGLAs treated as their central government are
         # priced on the Art. 114 ladder, not pinned to 0%; see engine/sa/rgla.py.
         .when(is_rgla_sovereign_expr(uc))
-        .then(rgla_sovereign_rw_expr(is_uk_domestic_funded))
+        .then(rgla_sovereign_rw(is_uk_domestic_funded, tk.CRR_ART_115_2_RGLA_SOVEREIGN))
         # RGLA domestic currency -> 20% (Art. 115(5)). Scoped to the UK/GBP
         # limb only: Art. 115(5) restricts the flat 20% to UK RGLAs
         # denominated and funded in sterling. EU-domestic-currency RGLAs fall
@@ -1432,7 +1455,8 @@ def _apply_crr_risk_weight_overrides(
         # sovereign CQS is unknown.
         .when((uc == "RGLA") & (pl.col("cqs").is_null() | (pl.col("cqs") <= 0)))
         .then(
-            sovereign_derived_rw_expr(
+            keyed_cqs_lookup(
+                tk.CRR_ART_115_1A_RGLA_UNRATED,
                 RGLA_RISK_WEIGHTS_SOVEREIGN_DERIVED,
                 _SA_SHARED_RW["rgla_unrated"],
             )
@@ -1451,12 +1475,18 @@ def _apply_crr_risk_weight_overrides(
         # MDBs by Art. 117(1), so no short-term branch is consulted here.
         # Rated non-named MDB: Art. 120 Table 3 (institution own CQS).
         .when((uc == "MDB") & pl.col("cqs").is_not_null() & (pl.col("cqs") > 0))
-        .then(build_institution_guarantor_rw_expr("cqs", is_basel_3_1=False))
+        .then(
+            keyed(
+                tk.CRR_ART_117_1_MDB_RATED,
+                build_institution_guarantor_rw_expr("cqs", is_basel_3_1=False),
+            )
+        )
         # Unrated non-named MDB: Art. 121 Table 5 sovereign-derived; Art. 121
         # fallback (100%) when the MDB's home sovereign CQS is unknown.
         .when((uc == "MDB") & (pl.col("cqs").is_null() | (pl.col("cqs") <= 0)))
         .then(
-            sovereign_derived_rw_expr(
+            keyed_cqs_lookup(
+                tk.CRR_ART_117_1_MDB_UNRATED,
                 INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED,
                 float(INSTITUTION_RISK_WEIGHTS_CRR[CQS.UNRATED]),
             )
@@ -1502,134 +1532,12 @@ def _apply_crr_risk_weight_overrides(
         # CIU (o): the same unreachable conservative backstop as the B31 ladder.
         .when(uc == "CIU")
         .then(pl.lit(_CRR_EQ_RW[EquityType.CIU]))
-        .otherwise(pl.col("risk_weight").fill_null(1.0))
-        .alias("risk_weight")
+        .otherwise(_base_join_rw(tk.CRR_BASE_JOIN_SITES))
+        .aliased("risk_weight", tk.SA_RW_TABLE_KEY)
     )
     return exposures
 
 
-@cites("CRR Art. 127")
-@cites("PS1/26, paragraph 127")
-def _apply_defaulted_risk_weight(
-    exposures: pl.LazyFrame,
-    config: CalculationConfig,
-    *,
-    pack: ResolvedRulepack | None = None,
-) -> pl.LazyFrame:
-    """Apply Art. 127 defaulted risk weight to the full post-CRM exposure.
-
-    PS1/26 Art. 127(1)-(2) assign 100% or 150% to the part of a defaulted
-    exposure that is not secured by recognised collateral or covered by
-    recognised unfunded credit protection, where the unsecured part is
-    determined by the CRM method the institution applies (Art. 191A(2)).
-
-    Under the Financial Collateral Comprehensive Method (the default for
-    SA), eligible financial collateral has already reduced ``ead_final``
-    in the CRM stage and eligible residential/commercial real estate has
-    been routed via class reclassification — so ``ead_final`` already
-    represents the unsecured value and Art. 127(1) applies to it flat.
-    FCSM (Simple Method) is handled downstream by
-    ``apply_fcsm_rw_substitution``, which blends the defaulted RW with
-    the collateral RW per the substitution rule.
-
-    Basel 3.1 Art. 127(3) / CRE20.88 exception: a residential RE default
-    that is not materially dependent on cash-flows of the property is
-    assigned 100% flat, regardless of provisions. There is no commercial one.
-
-    CRR Art. 127(3) / (4): the share of a defaulted exposure secured in
-    accordance with Art. 125 (residential) or Art. 126 (commercial, P1.315)
-    takes 100% and the rest keeps the Art. 127(1) provision weight
-    (``crr_real_estate.py::crr_defaulted_re_secured_share_expr``).
-
-    The coverage numerator is ``provision_specific_allocated``: both
-    regimes' Art. 127(1) count "specific credit risk adjustments" only, so a
-    general CRA (Tier 2 under Art. 110(1)) cannot buy the 100% weight. This
-    runs on every row of the unified frame, so it also sets the SA-equivalent
-    weight of a defaulted IRB row for the Basel 3.1 output floor.
-
-    References:
-    - CRR Art. 110(1) / PS1/26 Art. 110(1): SA general CRA are Tier 2
-    - PS1/26 Art. 127(1): unsecured part 100%/150% by provision coverage
-    - PS1/26 Art. 127(2): unsecured part determined by the CRM method
-    - PS1/26 Art. 127(3) / CRE20.88: RESI RE non-income flat 100%
-    - CRR Art. 127(1)-(2): CRR predecessor (pre-provision denominator)
-    - CRR Art. 127(3)-(4): 100% on the Art. 125 / 126-secured share
-    """
-    resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
-    _uc = pl.col("exposure_class").fill_null("").str.to_uppercase()
-    ead = pl.col("ead_final")
-    # Both regimes test SPECIFIC credit risk adjustments only (general CRA go
-    # to Tier 2, Art. 110(1)). Null only on a frame that bypassed the CRM stage
-    # (SA_INPUT_CONTRACT injects it), which has no split: its total is used.
-    specific_cra = pl.coalesce("provision_specific_allocated", "provision_allocated")
-
-    if resolved_pack.feature("sa_revised_defaulted_treatment"):
-        # B31 RESI RE non-income-dependent: 100% flat (Art. 127(3) / CRE20.88).
-        is_resi_re_non_income = (
-            is_residential_re_class(_uc)
-            & ~is_commercial_re_class(_uc)
-            & ~pl.col("has_income_cover").fill_null(False)
-        )
-
-        # PS1/26 Art. 127(1): denominator is "the outstanding amount of the
-        # item or facility" — gross outstanding (pre-CRM, pre-provision).
-        # Reconstruct from ead_gross (post-CCF, post-provision, pre-CRM) plus
-        # provision_deducted.
-        gross_outstanding = pl.col("ead_gross") + pl.col("provision_deducted")
-        provision_rw = (
-            pl.when(specific_cra >= _SA_B31_RW["defaulted_threshold"] * gross_outstanding)
-            .then(pl.lit(_SA_B31_RW["defaulted_high"]))
-            .otherwise(pl.lit(_SA_B31_RW["defaulted_low"]))
-        )
-
-        # Predicate order IS the Art. 112 Table A2 waterfall:
-        # row 3 subordinated > row 7 real estate > row 5 default (P1.256).
-        defaulted_rw = (
-            pl.when(is_b31_subordinated_debt(_uc))
-            .then(pl.lit(_SA_B31_RW["sub_debt"]))
-            .when(is_resi_re_non_income)
-            .then(pl.lit(_SA_B31_RW["defaulted_resi_re_non_income"]))
-            .otherwise(provision_rw)
-        )
-    else:
-        # CRR Art. 127(1): denominator is the pre-provision exposure value
-        # (ead_final is post-provision, so add provision_deducted back).
-        unsecured_pre_prov = ead + pl.col("provision_deducted")
-        provision_rw = (
-            pl.when(specific_cra >= _SA_CRR_RW["defaulted_threshold"] * unsecured_pre_prov)
-            .then(pl.lit(_SA_CRR_RW["defaulted_high"]))
-            .otherwise(pl.lit(_SA_CRR_RW["defaulted_low"]))
-        )
-        # CRR Art. 127(3)/(4): the part "fully and completely secured by
-        # mortgages on residential/commercial property in accordance with
-        # Article 125/126" takes a flat 100%; Art. 127(1)'s provision test
-        # governs only "the unsecured part". Art. 124(1) caps the secured part
-        # at the Art. 125(2)(d) 80% / Art. 126(2)(d) 50% of value, so the two
-        # coexist as a blend rather than a flat override — assigning 100% to
-        # the WHOLE exposure (as the audit bullet proposed) would under-
-        # capitalise the slice above the cap. Gated on a usable LTV: a null
-        # LTV must not buy the 100% leg off missing data (P1.257). Each limb
-        # needs its own article's conditions; the commercial one reads the
-        # same Art. 126 test as the non-defaulted 50% weight (P1.315).
-        secured_share = crr_defaulted_re_secured_share_expr(_uc)
-        defaulted_rw = (
-            pl.when(secured_share.is_not_null())
-            .then(
-                pl.lit(_SA_CRR_RW["defaulted_high"]) * secured_share
-                + provision_rw * (1.0 - secured_share)
-            )
-            .otherwise(provision_rw)
-        )
-
-    # Art. 128 (HIGH_RISK) takes precedence per Table A2 priority 4 > 5. An own-funds
-    # line keeps its 12.5 pin: Art. 127 weights a defaulted EXPOSURE (CC-08).
-    is_defaulted = (
-        pl.col("is_defaulted").fill_null(False) & (_uc != "HIGH_RISK") & ~own_funds_line_expr()
-    )
-
-    return exposures.with_columns(
-        pl.when(is_defaulted)
-        .then(defaulted_rw)
-        .otherwise(pl.col("risk_weight"))
-        .alias("risk_weight")
-    )
+def _base_join_rw(sites: tuple[tk.TableKeySite, ...]) -> KeyedValue:
+    """The ladder's fallback: the CQS-table join's weight (100% unmatched), and its key."""
+    return KeyedValue(pl.col("risk_weight").fill_null(1.0), base_join_key_expr(sites))

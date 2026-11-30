@@ -6,8 +6,8 @@ Pipeline position:
     fixture-builder output -> test-writer -> engine-implementer
     (engine/sa/risk_weights.py: ``_crr_append_institution_maturity_branches``
     — the Art. 121(1) Table 5 branch behind the Art. 121(3) <=3m branch;
-    engine/sa/sovereign_derived.py: ``sovereign_derived_rw_expr`` /
-    ``crr_art_121_4_trade_finance_expr``)
+    engine/sa/table_key_provenance.py: ``keyed_cqs_lookup``;
+    engine/sa/sovereign_derived.py: ``crr_art_121_4_trade_finance_expr``)
 
 Why this fixture had to be built at all
 ---------------------------------------

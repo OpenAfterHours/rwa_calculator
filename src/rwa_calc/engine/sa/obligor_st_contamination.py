@@ -14,6 +14,9 @@ Key responsibilities:
   obligor's target exposures whose weight would otherwise be ``base_rw`` — the
   single home of the two limbs' predicates and weights, so the override and the
   Art. 139(2) comparison cannot drift apart.
+- ``art_140_2_a_applies_expr``: limb (a)'s predicate on its own — the one
+  limb that replaces a target's weight without reading it, so the SA table-key
+  provenance (P5.42) supersedes the ladder's key on exactly those rows.
 
 The rule. CRR Art. 140(2) / PRA PS1/26 Art. 140(2) (CRE21.17-18): a short-term
 assessment is used only for its own item, except that "(a) if a short-term
@@ -66,9 +69,23 @@ def art_140_2_target_rw_expr(base_rw: pl.Expr) -> pl.Expr:
     original_mty = pl.col("original_maturity_years")
     is_st = (original_mty <= 0.25) | (pl.col("is_short_term_trade_lc") & (original_mty <= 0.5))
     return (
-        pl.when(pl.col("obligor_st_150_contamination") & is_unsecured)
+        pl.when(art_140_2_a_applies_expr())
         .then(pl.lit(1.50))
         .when(pl.col("obligor_st_50_floor") & is_unsecured & is_st)
         .then(pl.max_horizontal(base_rw, pl.lit(1.00)))
         .otherwise(base_rw)
     )
+
+
+@cites("CRR Art. 140")
+@cites("PS1/26, paragraph 140")
+def art_140_2_a_applies_expr() -> pl.Expr:
+    """True where Art. 140(2)(a)'s 150% binds a target, whatever its weight was.
+
+    The obligor carries a 150%-weighted short-term rated facility and the
+    exposure is unsecured (a guaranteed leg keeps its guarantor weight). The
+    first limb of ``art_140_2_target_rw_expr`` reads it, and so does the SA
+    table-key provenance, which supersedes the ladder's key on these rows: the
+    150% does not read the weight it replaces (P5.42).
+    """
+    return pl.col("obligor_st_150_contamination") & pl.col("is_guaranteed").not_()

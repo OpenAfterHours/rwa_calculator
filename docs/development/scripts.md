@@ -14,6 +14,7 @@ The project includes several scripts for setup, deployment, test data generation
 | `scripts/generate_regulatory_tables.py` | Regenerate the regulatory-tables page and the skill value fragments from the rulepacks | After any rulepack change |
 | `scripts/arch_check.py` | The numbered architectural invariants — the project's main structural gate | Every commit (pre-commit hook) and in CI |
 | `scripts/validator_reachability.py` | Census of which contracts-layer guards production can actually reach | When draining an `arch_check` check 20 failure |
+| `scripts/check_table_key_census.py` | Two-way ratchet on which key of which keyed SA risk-weight table the registered portfolios reach, at the site that read it | In CI (Table-Key Census); by hand when registering a portfolio or adding a table site |
 | `scripts/check_parked_registers.py` | Shrink-only ratchet over the declared registers of parked findings, including the literal-reason strict xfails and unconditional skips in the test trees (limits listed below) | Runs in-suite on every pytest run; by hand when adding or draining a known disagreement |
 | `tests/fixtures/generate_all.py` | Regenerate test fixture parquet files | After modifying fixture definitions |
 | `workbooks/crr_expected_outputs/generate_outputs.py` | Generate CRR acceptance test golden files | After adding/changing CRR scenarios |
@@ -282,6 +283,54 @@ Four conditions fail it. **A marker the census cannot count** — an xfail mark 
 The set arithmetic, the owner grammar and the plan reader (`open_bullets`, `stale_owners`, `closed_owners`) live in `scripts/tolerated_findings.py`, shared with the **measured** register in `tests/acceptance/reporting/test_supervisory_validations.py` — that one keeps its own runner, because its membership is a union over sixteen pipeline runs, but both use the same `diff`. `tests/contracts/test_parked_register_ratchet.py` runs this gate on every pytest run, so it cannot rot unwired. The measured register is held to owners by `tests/contracts/test_register_owners.py`: every break reason there that is not wholly a publisher issue's carries an `OWNER:`, and every `OWNER:` in it names an open bullet; `tests/contracts/test_branch_census_ratchet.py` holds the branch census's dead limbs to the same open-owner rule, and `tests/contracts/test_known_issues_dispositions.py` holds every `OWNER:` in `tests/contracts/data/known_issues_dispositions.json` (the known-issues entries parked `owed`) to it as well. `test_parked_register_ratchet.py` also re-reads the test trees with a separately written AST scan — a flat walk with its own alias resolution and none of the census's scope, guard or param logic — and requires every literal-reason xfail or skip mark, and every literal-reason `pytest.xfail()`, it finds to sit in some register; a marker the census's walk mis-reads or never visits fails there. That scan matches by reason text, so it cannot tell how many tests one marker parks. For that, the contract test collects the files that hold census entries with pytest itself and requires each entry's reason to be carried by exactly as many collected tests as census ids carry it. That catches what the census does not try to read — a parametrized fixture the test requests, a `pytest_generate_tests` hook, parametrization a class inherits from its base — and a census entry that collects to no test at all.
 
 ---
+
+### `scripts/check_table_key_census.py` — The SA table-key census
+
+A table can carry a key whose activating input value no registered portfolio
+holds: every cell is populated, every rule passes, every branch-census limb is
+reached, and a wrong value at that key ships. CRR Art. 121(1) Table 5 did exactly
+that — every registered unrated institution had a null `cp_sovereign_cqs` (P1.316).
+This census works one level beneath `scripts/check_branch_census.py`: it counts which
+**key** of which keyed SA table each row was priced on, at the **site** that read
+it, from the engine's own `sa_rw_table_key` column.
+
+```bash
+uv run python scripts/check_table_key_census.py                    # the census, per site
+uv run python scripts/check_table_key_census.py --check            # the gate
+uv run python scripts/check_table_key_census.py --update-baseline  # bank newly reached keys
+```
+
+It runs the same matrix as the template cell-coverage census (`RUNS` plus the
+property corpus under both regimes) and ratchets `scripts/table_key_census_baseline.json`
+two ways, through `scripts/tolerated_findings.py`: a **reached** id that goes quiet
+is a hard failure, and so is a new **unrealised** id. `--update-baseline` banks
+newly reached ids and refuses both a loss and a new unrealised id — banking one is
+a hand edit carrying a reason and an `OWNER: P<n>.<n>` naming an open plan bullet,
+held by `tests/contracts/test_table_key_census_ratchet.py`. Each site's `DEFAULT`
+(its residual) is counted apart from its keys, and the id names the column the
+branch reads, not the key the pack declares. The ratchet test is `slow`; the
+`Table-Key Census` CI job is the only place it runs.
+
+"Reached" means the row's output depends on the key. A post-ladder step that
+replaces the whole weight without reading it — the Art. 140(2)(a) 150%, the Art. 127
+defaulted weight, the Art. 113(6) intragroup 0% — supersedes the key, so a defaulted
+row never credits the table its pre-default weight came from.
+
+Keyed tables not yet instrumented — the census cannot see their keys: the
+Art. 137 ECA/MEIP score table, the Art. 129(5) covered-bond unrated derivations and
+the Basel 3.1 SA specialised-lending table (ladder limbs: a row they price reads
+`not_table_keyed`); the guarantor-side tables in `engine/sa/guarantor_rw.py` (a
+guaranteed leg keeps its own ladder key; the guarantor's is recorded nowhere); and
+the PS1/26 Art. 121(6) sovereign floor's read of `cgcb_risk_weights` on
+`cp_sovereign_cqs` (a floor rather than a pricing site; its outcomes are in the
+branch census); the real-estate limbs — the CRR Art. 124(1)/125/126 residual
+(`crr_real_estate.py`, `re_residual_rw.py`), the Basel 3.1 Art. 124F/124H/124J
+weights (the CQS-join weight in `risk_weights.py`) and the Basel 3.1 Art.
+124H(3)(b)(i) corporate table — which read CQS-keyed tables while their rows read
+`not_table_keyed`, and which no census-matrix row reaches with a rated `cqs`; and the
+pre-ladder Art. 139(2) issue/issuer seniority comparison
+(`issuer_rating_seniority.py`), which reads the rated tables only to choose the
+assessment.
 
 ### `scripts/filing_mapping_report.py` — The filing-mapping ratchet
 

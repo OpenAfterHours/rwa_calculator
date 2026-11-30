@@ -5,19 +5,20 @@ Pipeline position:
     CRMProcessor -> SACalculator (engine/sa/risk_weights.py) -> OutputAggregator
     ``apply_issuer_rating_seniority_test`` runs in ``_prepare_risk_weight_lookup``
     after the pre-ladder CQS lifts and the PS1/26 Art. 139(2B) SL nulling, and
-    before the CQS risk-weight table join. ``crr_unrated_corporate_rw_expr``,
-    ``crr_unrated_institution_rw_expr`` and ``crr_sme_managed_as_retail_expr``
-    are ALSO the CRR override ladder's own unrated-corporate, unrated-institution
-    and SME-as-retail branches.
+    before the CQS risk-weight table join. ``crr_unrated_corporate_rw``,
+    ``crr_unrated_institution_rw`` and ``crr_sme_managed_as_retail_expr`` are
+    ALSO the CRR override ladder's own unrated-corporate, unrated-institution and
+    SME-as-retail branches; the first two carry the ladder's table key (P5.42).
 
 Key responsibilities:
 - ``apply_issuer_rating_seniority_test``: treat a subordinated institution,
   corporate or specialised-lending exposure as unrated (null ``cqs``) where the
   credit assessment it carries is not its own and gives a LOWER risk weight than
   the unrated treatment.
-- ``crr_unrated_corporate_rw_expr``: the CRR Art. 122(2) unrated corporate weight.
-- ``crr_unrated_institution_rw_expr``: the CRR Art. 121(1)-(3) unrated institution
-  weight.
+- ``crr_unrated_corporate_rw``: the CRR Art. 122(2) unrated corporate weight and
+  the ``cp_sovereign_cqs`` key it read (``..._expr``: the weight alone).
+- ``crr_unrated_institution_rw``: the CRR Art. 121(1)-(4) unrated institution
+  weight and the Table 5 key it read (``..._expr``: the weight alone).
 - ``crr_sme_managed_as_retail_expr``: which SME rows the CRR ladder weights as
   retail (Art. 123), whatever their rating.
 
@@ -121,6 +122,10 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.domain.enums import CQS
+from rwa_calc.domain.table_keys import (
+    CRR_ART_121_1_INSTITUTION_UNRATED,
+    CRR_ART_122_2_CORPORATE_UNRATED,
+)
 from rwa_calc.engine.crm.own_funds_lines import own_funds_line_expr
 from rwa_calc.engine.sa.ccp_exposures import qccp_trade_exposure_expr
 from rwa_calc.engine.sa.crr_risk_weight_tables import (
@@ -137,9 +142,9 @@ from rwa_calc.engine.sa.obligor_st_contamination import art_140_2_target_rw_expr
 from rwa_calc.engine.sa.sovereign_derived import (
     cqs_table_lookup_expr,
     crr_art_121_4_trade_finance_expr,
-    sovereign_derived_rw_expr,
 )
 from rwa_calc.engine.sa.subordinated_debt import is_subordinated
+from rwa_calc.engine.sa.table_key_provenance import KeyedValue, keyed_cqs_lookup, traced_when
 from rwa_calc.rulebook.compile import scalar_value
 
 if TYPE_CHECKING:
@@ -201,8 +206,8 @@ def apply_issuer_rating_seniority_test(
 
 
 @cites("CRR Art. 122")
-def crr_unrated_corporate_rw_expr() -> pl.Expr:
-    """CRR Art. 122(2) weight of an unrated corporate.
+def crr_unrated_corporate_rw() -> KeyedValue:
+    """CRR Art. 122(2) weight of an unrated corporate, with the sovereign key it read.
 
     Art. 122(2): "a 100 % risk weight or the risk weight of exposures to the
     central government of the jurisdiction in which the corporate is
@@ -210,23 +215,32 @@ def crr_unrated_corporate_rw_expr() -> pl.Expr:
     the Art. 114 ladder is 0/20/50/100/100/150 and an unrated sovereign is 100%.
 
     Covers SME and non-SME alike: Art. 122 draws no SME distinction, and CRR SME
-    relief is the Art. 501 supporting factor, not a risk weight. Read by the CRR
-    override ladder's unrated-corporate branch and by the Art. 139(2) test.
+    relief is the Art. 501 supporting factor, not a risk weight. The CRR override
+    ladder's unrated-corporate branch reads this; the Art. 139(2) test reads its
+    value through ``crr_unrated_corporate_rw_expr``. The key names the
+    ``cgcb_risk_weights`` cell read on ``cp_sovereign_cqs`` — whichever side of
+    the max binds — at the Art. 122(2) site, never at the Art. 114 one (P5.42).
     """
-    return pl.max_horizontal(
-        pl.lit(float(CRR_CORPORATE_SME_RW)),
-        sovereign_derived_rw_expr(
-            CENTRAL_GOVT_CENTRAL_BANK_RISK_WEIGHTS,
-            float(CENTRAL_GOVT_CENTRAL_BANK_RISK_WEIGHTS[CQS.UNRATED]),
-        ),
+    sovereign = keyed_cqs_lookup(
+        CRR_ART_122_2_CORPORATE_UNRATED,
+        CENTRAL_GOVT_CENTRAL_BANK_RISK_WEIGHTS,
+        float(CENTRAL_GOVT_CENTRAL_BANK_RISK_WEIGHTS[CQS.UNRATED]),
+    )
+    return KeyedValue(
+        pl.max_horizontal(pl.lit(float(CRR_CORPORATE_SME_RW)), sovereign.value), sovereign.key
     )
 
 
+def crr_unrated_corporate_rw_expr() -> pl.Expr:
+    """The CRR Art. 122(2) unrated corporate weight alone — see ``crr_unrated_corporate_rw``."""
+    return crr_unrated_corporate_rw().value
+
+
 @cites("CRR Art. 121")
-def crr_unrated_institution_rw_expr(
+def crr_unrated_institution_rw(
     reporting_date: date, trade_finance_max_residual_years: float
-) -> pl.Expr:
-    """CRR Art. 121 weight of an unrated institution, short-dated first.
+) -> KeyedValue:
+    """CRR Art. 121 weight of an unrated institution, short-dated first, with its key.
 
     - Art. 121(3): original effective maturity of three months or less -> 20%.
       Takes precedence over the Table 5 lookup; the Art. 121(6) sovereign floor
@@ -234,8 +248,9 @@ def crr_unrated_institution_rw_expr(
     - Art. 121(1) Table 5: the risk weight of the CQS to which the central
       government of the institution's jurisdiction of incorporation is
       assigned — 1/2/3/4/5/6 -> 20/50/100/100/100/150%. Art. 121(2) (central
-      government unrated -> 100%) is the ``unrated_default`` that
-      ``sovereign_derived_rw_expr`` applies when ``cp_sovereign_cqs`` is null.
+      government unrated -> 100%) is the unrated fallback that
+      ``keyed_cqs_lookup`` (``cqs_table_lookup_expr`` on ``cp_sovereign_cqs``)
+      applies when ``cp_sovereign_cqs`` is null — the Table 5 site's ``DEFAULT``.
     - Art. 121(4) trade finance (Art. 162(3)(b), RESIDUAL maturity up to
       ``trade_finance_max_residual_years`` from ``reporting_date``, P1.316) is
       held OUT of Table 5 (see ``crr_art_121_4_trade_finance_expr``) and takes
@@ -246,19 +261,33 @@ def crr_unrated_institution_rw_expr(
       so the value cannot drift between the three candidates; P1.326 / P7.8 own
       the rate.
 
-    Read by the CRR override ladder's unrated-institution branch and by the
-    Art. 139(2) test.
+    Read by the CRR override ladder's unrated-institution branch and, through
+    ``crr_unrated_institution_rw_expr``, by the Art. 139(2) test. The key names
+    the Table 5 cell read on ``cp_sovereign_cqs`` (Art. 121(2) is its
+    ``DEFAULT``); a row Art. 121(3) or 121(4) prices on a flat scalar read no
+    table (P5.42).
     """
     unrated_residual = float(INSTITUTION_RISK_WEIGHTS_CRR[CQS.UNRATED])
     return (
-        pl.when(pl.col("original_maturity_years") <= 0.25)
+        traced_when(pl.col("original_maturity_years") <= 0.25)
         .then(pl.lit(float(INSTITUTION_SHORT_TERM_UNRATED_RW_CRR)))
         .when(~crr_art_121_4_trade_finance_expr(reporting_date, trade_finance_max_residual_years))
         .then(
-            sovereign_derived_rw_expr(INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED, unrated_residual)
+            keyed_cqs_lookup(
+                CRR_ART_121_1_INSTITUTION_UNRATED,
+                INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED,
+                unrated_residual,
+            )
         )
         .otherwise(pl.lit(unrated_residual))
     )
+
+
+def crr_unrated_institution_rw_expr(
+    reporting_date: date, trade_finance_max_residual_years: float
+) -> pl.Expr:
+    """The CRR Art. 121 unrated institution weight alone — see ``crr_unrated_institution_rw``."""
+    return crr_unrated_institution_rw(reporting_date, trade_finance_max_residual_years).value
 
 
 @cites("CRR Art. 123")

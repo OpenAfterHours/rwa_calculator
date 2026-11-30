@@ -7,22 +7,31 @@ Pipeline position:
     CQS-keyed regulatory table.
 
 Key responsibilities:
-- ``sovereign_derived_rw_expr``: price a row off ``cp_sovereign_cqs`` — the
-  counterparty's home central government's credit quality step — for the three
-  classes the CRR derives from their sovereign when they carry no rating of
-  their own (unrated PSE, unrated non-domestic RGLA, unrated institution and,
-  via Art. 117(1), unrated non-named MDB).
-- ``cqs_table_lookup_expr``: the same shape parameterised on the source CQS
-  column, so it can drive any CQS-keyed table off ``cqs`` or a lifted variant.
+- ``cqs_table_lookup_expr``: map a CQS-bearing column to a risk weight through a
+  CQS-keyed regulatory table, with the caller's unrated fallback. Read on
+  ``cp_sovereign_cqs`` — the counterparty's home central government's credit
+  quality step — it prices the classes the CRR derives from their sovereign
+  when they carry no rating of their own (unrated PSE, unrated non-domestic
+  RGLA, unrated institution and, via Art. 117(1), unrated non-named MDB), and
+  floors an unrated corporate (Art. 122(2)). The SA ladder reaches it through
+  ``engine/sa/table_key_provenance.py::keyed_cqs_lookup``, which names the
+  table key each row read beside the weight (P5.42); the PS1/26 Art. 121(6)
+  sovereign floor reads it directly.
 - ``crr_art_121_4_trade_finance_expr``: the Art. 121(4) trade-finance predicate
   that holds those exposures — trade finance with a residual maturity of up to
   one year — out of the Art. 121(1) Table 5 ladder.
 
-Both lookups are **RW-valued**: they map a CQS to a risk weight directly rather
+The lookup is **RW-valued**: it maps a CQS to a risk weight directly rather
 than lifting a CQS into ``cqs``. That is deliberate — ``cp_sovereign_cqs`` is
 ``Int32`` while ``cqs`` is ``Int8``, and a lift that forgets the cast widens the
 result until the sealed ``sa_branch`` edge contract rejects it (see the dtype
 note in ``engine/sa/cqs_lift.py``).
+
+On the sovereign-derived path the unrated fallback IS a regulatory residual:
+CRR Art. 121(2) — "for exposures to unrated institutions incorporated in
+countries where the central government is unrated, the risk weight shall be
+100%" — is the institution caller's fallback, so no caller may put a null gate
+of its own in front of the lookup.
 
 References:
 - CRR Art. 115(1)(a) Table 1A: sovereign-derived RGLA risk weights
@@ -59,31 +68,6 @@ logger = logging.getLogger(__name__)
 _RATED_CQS: tuple[CQS, ...] = (CQS.CQS1, CQS.CQS2, CQS.CQS3, CQS.CQS4, CQS.CQS5, CQS.CQS6)
 
 
-def sovereign_derived_rw_expr(
-    table: dict[CQS, Decimal],
-    unrated_default: float,
-) -> pl.Expr:
-    """Build a Polars expression pricing a row off its home sovereign's CQS.
-
-    Used for unrated PSEs (Art. 116(1) Table 2), unrated non-domestic RGLAs
-    (Art. 115(1)(a) Table 1A) and unrated institutions (Art. 121(1) Table 5,
-    reached directly and via the Art. 117(1) non-named-MDB redirect). All three
-    tables map sovereign CQS 1-6 to a risk weight; when ``cp_sovereign_cqs`` is
-    null or out of domain the conservative ``unrated_default`` applies.
-
-    That fallback is what implements CRR Art. 121(2) on the institution path —
-    "for exposures to unrated institutions incorporated in countries where the
-    central government is unrated, the risk weight shall be 100%" — so callers
-    must not add a null gate of their own in front of it.
-
-    References:
-        CRR Art. 115(1)(a) Table 1A / Art. 116(1) Table 2 / Art. 121(1) Table 5
-        CRR Art. 121(2) — the unrated-central-government residual
-        PRA PS1/26 Art. 115 / 116 (identical values)
-    """
-    return cqs_table_lookup_expr("cp_sovereign_cqs", table, unrated_default)
-
-
 def cqs_table_lookup_expr(
     cqs_col: str,
     table: dict[CQS, Decimal],
@@ -92,9 +76,15 @@ def cqs_table_lookup_expr(
     """Build a when/then chain mapping a CQS-bearing column to RW from a CQS table.
 
     Parameterised on the CQS source column so it can drive any CQS-keyed
-    regulatory table (CGCB Art. 114, MDB Table 2B Art. 117(1), PSE Table 2A
-    Art. 116(2), RGLA Table 1B Art. 115(1)(b), Corporate Art. 122). The caller
-    controls the unrated fallback, as a constant or a Polars expression.
+    regulatory table — on ``cp_sovereign_cqs``, the sovereign-derived Tables 1A
+    (Art. 115(1)(a)), 2 (Art. 116(1)) and 5 (Art. 121(1)) and the CGCB Table 1
+    (Art. 114(2)); on ``cqs``, any own-rating table. The caller controls the
+    unrated fallback, as a constant or a Polars expression.
+
+    References:
+        CRR Art. 115(1)(a) Table 1A / Art. 116(1) Table 2 / Art. 121(1) Table 5
+        CRR Art. 121(2) — the unrated-central-government residual
+        PRA PS1/26 Art. 115 / 116 (identical values)
     """
     expr = pl.when(pl.col(cqs_col) == int(_RATED_CQS[0])).then(pl.lit(float(table[_RATED_CQS[0]])))
     for cqs_val in _RATED_CQS[1:]:

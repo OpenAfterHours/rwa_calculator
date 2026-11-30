@@ -693,7 +693,7 @@ class TestPipelineDefaultCoverageCountsSpecificOnly:
 class TestOutputFloorDefaultCoverageCountsSpecificOnly:
     """Basel 3.1 only (CRR has no output floor): PS1/26 Art. 127(1) on the floor path.
 
-    ``_apply_defaulted_risk_weight`` runs on every row of the unified frame, so
+    ``defaulted_rw.py::apply_defaulted_risk_weight`` runs on every row of the unified frame, so
     it also sets the SA-equivalent weight of a defaulted IRB row, which the
     output floor reads (LESSONS D1).
 

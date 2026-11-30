@@ -86,8 +86,9 @@ References:
     - src/rwa_calc/rulebook/packs/crr.py: ``institution_rw_sovereign_derived``.
     - src/rwa_calc/engine/sa/risk_weights.py:
       ``_crr_append_institution_maturity_branches``.
-    - src/rwa_calc/engine/sa/sovereign_derived.py:
-      ``sovereign_derived_rw_expr`` / ``crr_art_121_4_trade_finance_expr``.
+    - src/rwa_calc/engine/sa/table_key_provenance.py: ``keyed_cqs_lookup``;
+      src/rwa_calc/engine/sa/sovereign_derived.py:
+      ``crr_art_121_4_trade_finance_expr``.
     - tests/fixtures/p1_316/p1_316.py: the ten legs and the hand-calc.
     - tests/oracle/ORACLE_DERIVATIONS.md: ORC-105/020/106/107/108/109/021.
     - IMPLEMENTATION_PLAN.md: P1.316; P1.326 / P1.338 / P7.8 (Art. 121(4)
@@ -118,11 +119,20 @@ from tests.fixtures.single_exposure import calculate_single_sa_exposure
 
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.domain.enums import CQS
+from rwa_calc.domain.table_keys import (
+    CRR_ART_115_1A_RGLA_UNRATED,
+    CRR_ART_116_1_PSE_UNRATED,
+    CRR_ART_117_1_MDB_UNRATED,
+    CRR_ART_121_1_INSTITUTION_UNRATED,
+    SA_RW_TABLE_KEY,
+)
 from rwa_calc.engine.pipeline import PipelineOrchestrator
 from rwa_calc.engine.sa import SACalculator
 from rwa_calc.engine.sa.crr_risk_weight_tables import (
     INSTITUTION_RISK_WEIGHTS_CRR,
     INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED,
+    PSE_RISK_WEIGHTS_SOVEREIGN_DERIVED,
+    RGLA_RISK_WEIGHTS_SOVEREIGN_DERIVED,
 )
 
 _EAD = Decimal("10000000")
@@ -524,25 +534,71 @@ class TestP1316ThroughTheFullPipeline:
         )
 
 
-def test_p1_316_sovereign_derived_helper_is_shared_with_pse_rgla_mdb() -> None:
-    """The institution branch reuses the same helper as PSE / RGLA / MDB.
+#: The CRR ladder sites that price an unrated row off its sovereign's CQS, and
+#: the pack table each reads. Table 5 is the one the institution branch and the
+#: Art. 117(1) non-named-MDB redirect SHARE.
+_SOVEREIGN_DERIVED_SITES = {
+    CRR_ART_115_1A_RGLA_UNRATED: RGLA_RISK_WEIGHTS_SOVEREIGN_DERIVED,
+    CRR_ART_116_1_PSE_UNRATED: PSE_RISK_WEIGHTS_SOVEREIGN_DERIVED,
+    CRR_ART_117_1_MDB_UNRATED: INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED,
+    CRR_ART_121_1_INSTITUTION_UNRATED: INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED,
+}
+
+
+def test_p1_316_table_5_is_one_keyed_lookup_shared_with_pse_rgla_mdb(
+    monkeypatch: pytest.MonkeyPatch,
+    sa_calculator: SACalculator,
+    crr_config: CalculationConfig,
+) -> None:
+    """The institution branch prices through the same lookup as PSE / RGLA / MDB.
 
     Not a style assertion: the Art. 117(1) unrated-MDB branch already read
-    ``INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED`` through this helper before
-    P1.316, so a second, divergent implementation for institutions would have
-    let the two drift. This pins that there is one lookup, by checking the
-    helper reproduces Table 5 off ``cp_sovereign_cqs`` directly.
+    ``INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED`` before P1.316, so a second,
+    divergent implementation for institutions would let the two drift. Every
+    sovereign-derived site now reaches the table through
+    ``table_key_provenance.keyed_cqs_lookup`` on ``cp_sovereign_cqs`` (P5.42), so
+    this spies on that one function while the CRR ladder is built for a real
+    row and pins which site read which table — a branch that re-implemented
+    Table 5 would never call it.
+
+    Arrange: a spy over ``keyed_cqs_lookup`` in both modules that call it.
+    Act: price an unrated GB institution, 5y, sovereign CQS 2, through the branch.
+    Assert: each of the four sites read its own table on ``cp_sovereign_cqs`` —
+    the institution and MDB sites the SAME Table 5 object — and the row took
+    Table 5 CQS 2 at the Art. 121(1) site.
     """
-    from rwa_calc.engine.sa.sovereign_derived import sovereign_derived_rw_expr
+    # Arrange
+    from rwa_calc.domain.table_keys import TableKeySite
+    from rwa_calc.engine.sa import issuer_rating_seniority, risk_weights
+    from rwa_calc.engine.sa.table_key_provenance import KeyedValue, keyed_cqs_lookup
 
-    frame = pl.DataFrame(
-        {"cp_sovereign_cqs": [1, 2, 3, 4, 5, 6, None]}, schema={"cp_sovereign_cqs": pl.Int32}
+    read: dict[str, object] = {}
+
+    def spy(
+        site: TableKeySite, table: dict[CQS, Decimal], unrated_default: pl.Expr | float
+    ) -> KeyedValue:
+        read[site.site] = table
+        return keyed_cqs_lookup(site, table, unrated_default)
+
+    monkeypatch.setattr(risk_weights, "keyed_cqs_lookup", spy)
+    monkeypatch.setattr(issuer_rating_seniority, "keyed_cqs_lookup", spy)
+
+    # Act
+    row = calculate_single_sa_exposure(
+        sa_calculator,
+        ead=_EAD,
+        exposure_class="institution",
+        config=crr_config,
+        sovereign_cqs=2,
+        country_code="GB",
+        currency="GBP",
+        residual_maturity_years=5.0,
+        original_maturity_years=5.0,
     )
-    out = frame.select(
-        sovereign_derived_rw_expr(
-            INSTITUTION_RISK_WEIGHTS_SOVEREIGN_DERIVED,
-            float(INSTITUTION_RISK_WEIGHTS_CRR[CQS.UNRATED]),
-        ).alias("rw")
-    )["rw"].to_list()
 
-    assert out == [0.20, 0.50, 1.00, 1.00, 1.00, 1.50, 1.00]
+    # Assert
+    for site, table in _SOVEREIGN_DERIVED_SITES.items():
+        assert site.column == "cp_sovereign_cqs", site.site
+        assert read.get(site.site) is table, f"{site.site} no longer reads its table here"
+    assert row["risk_weight"] == pytest.approx(_TABLE_5_FROM_ARTICLE[2])
+    assert row[SA_RW_TABLE_KEY] == CRR_ART_121_1_INSTITUTION_UNRATED.key_id(2)

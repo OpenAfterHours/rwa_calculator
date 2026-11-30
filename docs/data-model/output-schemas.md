@@ -36,6 +36,15 @@ from regulatory tables by exposure class and CQS, then RWA = EAD × risk weight.
 | `sa_rw_regulatory_ref` | `String` | CRR article or CRE reference |
 | `sa_rwa` | `Float64` | `final_ead × sa_final_risk_weight` |
 
+The live aggregator exit also carries **`sa_rw_table_key`** (`Enum`, optional): the
+keyed SA table site whose cell the row's weight depends on and the exact key it read
+there, as `<site>::<key>` — `<site>::DEFAULT` for the site's residual,
+`not_table_keyed` for a ladder branch that reads no keyed table or a row whose weight
+a later step replaced without reading it (Art. 127 defaulted, Art. 140(2)(a),
+Art. 113(6)), null where the SA ladder did not run (a CRR IRB row, an equity
+holding). Categories come from `src/rwa_calc/domain/table_keys.py`; it changes no
+weight and is read by `scripts/check_table_key_census.py`.
+
 ## IRB Result Schema
 
 Results from IRB approach calculation (F-IRB and A-IRB). Includes the full IRB formula

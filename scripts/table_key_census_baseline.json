@@ -1,0 +1,690 @@
+{
+  "_comment": "Table-key census ratchet (scripts/check_table_key_census.py --check). Ids are <site>::<key> from rwa_calc.domain.table_keys: the SA site that priced a row and the exact table key it read there (DEFAULT = the site's residual). `reached` is a COVERAGE population: REMOVALS ARE A HARD FAILURE and --update-baseline refuses to make one. `unrealised` is a TOLERATED-FINDINGS population: ADDITIONS ARE A HARD FAILURE and must be hand-edited into this file with a reason and an OWNER, because a table key no registered portfolio reaches can carry a wrong value with every cell and rule green (IMPLEMENTATION_PLAN.md P5.42; the P1.316 escape).",
+  "runs": 75,
+  "reached_count": 56,
+  "reached": [
+    "b31_art114_cgcb::CQS2",
+    "b31_art114_cgcb::DEFAULT",
+    "b31_art115_1a_rgla_unrated::CQS2",
+    "b31_art115_1a_rgla_unrated::DEFAULT",
+    "b31_art115_1b_rgla_rated::CQS2",
+    "b31_art115_1b_rgla_rated::CQS6",
+    "b31_art115_2_rgla_sovereign::CQS2",
+    "b31_art115_2_rgla_sovereign::CQS6",
+    "b31_art116_1_pse_unrated::CQS1",
+    "b31_art116_1_pse_unrated::CQS3",
+    "b31_art116_2_pse_rated::CQS2",
+    "b31_art116_2_pse_rated::CQS6",
+    "b31_art117_1_mdb_rated::CQS1",
+    "b31_art117_1_mdb_rated::CQS2",
+    "b31_art120_1_institution::CQS2",
+    "b31_art120_1_institution::CQS3",
+    "b31_art121_2_institution_scra::A",
+    "b31_art121_2_institution_scra::A_ENHANCED",
+    "b31_art121_2_institution_scra::DEFAULT",
+    "b31_art122_2_corporate::CQS1",
+    "b31_art122_2_corporate::CQS2",
+    "b31_art122_2_corporate::CQS3",
+    "b31_art122_2_corporate::CQS4",
+    "b31_art122_2_corporate::CQS5",
+    "b31_art122_2_corporate::DEFAULT",
+    "b31_art129_4_covered_bond::CQS1",
+    "b31_art129_4_covered_bond::CQS2",
+    "crr_art114_cgcb::DEFAULT",
+    "crr_art115_1a_rgla_unrated::CQS2",
+    "crr_art115_1a_rgla_unrated::DEFAULT",
+    "crr_art115_1b_rgla_rated::CQS2",
+    "crr_art115_1b_rgla_rated::CQS6",
+    "crr_art115_2_rgla_sovereign::CQS2",
+    "crr_art115_2_rgla_sovereign::CQS6",
+    "crr_art116_1_pse_unrated::CQS1",
+    "crr_art116_1_pse_unrated::CQS3",
+    "crr_art116_2_pse_rated::CQS2",
+    "crr_art116_2_pse_rated::CQS6",
+    "crr_art117_1_mdb_rated::CQS1",
+    "crr_art117_1_mdb_rated::CQS2",
+    "crr_art120_1_institution::CQS2",
+    "crr_art120_1_institution::CQS3",
+    "crr_art121_1_institution_unrated::CQS1",
+    "crr_art121_1_institution_unrated::CQS6",
+    "crr_art121_1_institution_unrated::DEFAULT",
+    "crr_art122_1_corporate::CQS1",
+    "crr_art122_1_corporate::CQS2",
+    "crr_art122_1_corporate::CQS3",
+    "crr_art122_1_corporate::CQS4",
+    "crr_art122_1_corporate::CQS5",
+    "crr_art122_1_corporate::DEFAULT",
+    "crr_art122_2_corporate_unrated::CQS2",
+    "crr_art122_2_corporate_unrated::CQS6",
+    "crr_art122_2_corporate_unrated::DEFAULT",
+    "crr_art129_4_covered_bond::CQS1",
+    "crr_art129_4_covered_bond::CQS2"
+  ],
+  "unrealised_count": 156,
+  "unrealised": [
+    {
+      "id": "b31_art114_cgcb::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS1 that the ladder leaves to the CQS-table join, so PS1/26 Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art114_cgcb::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS3 that the ladder leaves to the CQS-table join, so PS1/26 Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art114_cgcb::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS4 that the ladder leaves to the CQS-table join, so PS1/26 Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art114_cgcb::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS5 that the ladder leaves to the CQS-table join, so PS1/26 Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art114_cgcb::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS6 that the ladder leaves to the CQS-table join, so PS1/26 Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1a_rgla_unrated::CQS1",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS1, so PS1/26 Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS1: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1a_rgla_unrated::CQS3",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS3, so PS1/26 Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS3: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1a_rgla_unrated::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS4, so PS1/26 Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS4: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1a_rgla_unrated::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS5, so PS1/26 Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS5: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1a_rgla_unrated::CQS6",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS6, so PS1/26 Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS6: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1b_rgla_rated::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is a RGLA outside the UK-domestic-funded 20% limb rated CQS1 that the ladder leaves to the CQS-table join, so PS1/26 Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1b_rgla_rated::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a RGLA outside the UK-domestic-funded 20% limb rated CQS3 that the ladder leaves to the CQS-table join, so PS1/26 Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1b_rgla_rated::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a RGLA outside the UK-domestic-funded 20% limb rated CQS4 that the ladder leaves to the CQS-table join, so PS1/26 Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1b_rgla_rated::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a RGLA outside the UK-domestic-funded 20% limb rated CQS5 that the ladder leaves to the CQS-table join, so PS1/26 Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_1b_rgla_rated::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of PS1/26 Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is claimed first by the Art. 115(1)(a) sovereign-derived limb (an unrated RGLA) or Art. 115(2)/(4)/(5), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_2_rgla_sovereign::CQS1",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an Art. 115(2)/(4) RGLA treated as its central government (entity_type rgla_sovereign) that is not sterling-funded and whose sovereign carries CQS1, so PS1/26 Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS1 at this site: a wrong cell there ships with every template cell, rule and branch-census limb green. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. Reached the moment a registered portfolio carries a non-sterling devolved government with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_2_rgla_sovereign::CQS3",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an Art. 115(2)/(4) RGLA treated as its central government (entity_type rgla_sovereign) that is not sterling-funded and whose sovereign carries CQS3, so PS1/26 Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS3 at this site: a wrong cell there ships with every template cell, rule and branch-census limb green. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. Reached the moment a registered portfolio carries a non-sterling devolved government with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_2_rgla_sovereign::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an Art. 115(2)/(4) RGLA treated as its central government (entity_type rgla_sovereign) that is not sterling-funded and whose sovereign carries CQS4, so PS1/26 Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS4 at this site: a wrong cell there ships with every template cell, rule and branch-census limb green. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. Reached the moment a registered portfolio carries a non-sterling devolved government with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_2_rgla_sovereign::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an Art. 115(2)/(4) RGLA treated as its central government (entity_type rgla_sovereign) that is not sterling-funded and whose sovereign carries CQS5, so PS1/26 Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS5 at this site: a wrong cell there ships with every template cell, rule and branch-census limb green. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. Reached the moment a registered portfolio carries a non-sterling devolved government with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art115_2_rgla_sovereign::DEFAULT",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row reaches the residual of PS1/26 Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs): a GB devolved government that is NOT sterling-funded and whose sovereign carries no CQS. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_1_pse_unrated::CQS2",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated PSE whose sovereign carries CQS2, so PS1/26 Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS2: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_1_pse_unrated::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated PSE whose sovereign carries CQS4, so PS1/26 Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS4: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_1_pse_unrated::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated PSE whose sovereign carries CQS5, so PS1/26 Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS5: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_1_pse_unrated::CQS6",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated PSE whose sovereign carries CQS6, so PS1/26 Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS6: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_1_pse_unrated::DEFAULT",
+      "reason": "NO_FIXTURE (input domain), reached only where the output cannot depend on it. The residual of PS1/26 Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) - an unrated PSE on the sovereign-derived limb whose sovereign carries no CQS - is priced by exactly one census-matrix row, DFP-LN-PSE-DEF (reporting/default-populations), which is defaulted and unsecured: the Art. 127 weight replaces the residual without reading it, so a wrong value there moved no output in any of the 71 census runs (measured by injection in the P5.42 review) and the row reads not_table_keyed. No performing unrated PSE with a null sovereign CQS is registered. Reached the moment one is. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_2_pse_rated::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is a PSE outside Art. 116(3)/(5) rated CQS1 that the ladder leaves to the CQS-table join, so PS1/26 Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_2_pse_rated::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a PSE outside Art. 116(3)/(5) rated CQS3 that the ladder leaves to the CQS-table join, so PS1/26 Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_2_pse_rated::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a PSE outside Art. 116(3)/(5) rated CQS4 that the ladder leaves to the CQS-table join, so PS1/26 Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_2_pse_rated::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a PSE outside Art. 116(3)/(5) rated CQS5 that the ladder leaves to the CQS-table join, so PS1/26 Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art116_2_pse_rated::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of PS1/26 Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is claimed first by the Art. 116(1) sovereign-derived limb (an unrated PSE) or Art. 116(3)/(5), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art117_1_mdb_rated::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-named MDB rated CQS3 that the ladder leaves to the CQS-table join, so PS1/26 Art. 117(1) Table 2B (crr:mdb_risk_weights_table_2b, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art117_1_mdb_rated::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-named MDB rated CQS4 that the ladder leaves to the CQS-table join, so PS1/26 Art. 117(1) Table 2B (crr:mdb_risk_weights_table_2b, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art117_1_mdb_rated::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-named MDB rated CQS5 that the ladder leaves to the CQS-table join, so PS1/26 Art. 117(1) Table 2B (crr:mdb_risk_weights_table_2b, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art117_1_mdb_rated::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-named MDB rated CQS6 that the ladder leaves to the CQS-table join, so PS1/26 Art. 117(1) Table 2B (crr:mdb_risk_weights_table_2b, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art117_1_mdb_rated::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of PS1/26 Art. 117(1) Table 2B (crr:mdb_risk_weights_table_2b, read on cqs) is claimed first by the Art. 117(1) unrated non-named MDB 50% limb, so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_1_institution::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is a long-dated institution with no short-term assessment rated CQS1 that the ladder leaves to the CQS-table join, so PS1/26 Art. 120(1) Table 3 (b31:institution_rw_b31_ecra, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_1_institution::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a long-dated institution with no short-term assessment rated CQS4 that the ladder leaves to the CQS-table join, so PS1/26 Art. 120(1) Table 3 (b31:institution_rw_b31_ecra, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_1_institution::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a long-dated institution with no short-term assessment rated CQS5 that the ladder leaves to the CQS-table join, so PS1/26 Art. 120(1) Table 3 (b31:institution_rw_b31_ecra, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_1_institution::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a long-dated institution with no short-term assessment rated CQS6 that the ladder leaves to the CQS-table join, so PS1/26 Art. 120(1) Table 3 (b31:institution_rw_b31_ecra, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_1_institution::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of PS1/26 Art. 120(1) Table 3 (b31:institution_rw_b31_ecra, read on cqs) is claimed first by the Art. 121 SCRA limbs, so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2_institution_short_term::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS1 with an original maturity of three months or less (six for movement of goods) and no dedicated short-term assessment, so PS1/26 Art. 120(2)/(2A) Table 4 (b31:b31_ecra_short_term_risk_weights, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2_institution_short_term::CQS2",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS2 with an original maturity of three months or less (six for movement of goods) and no dedicated short-term assessment, so PS1/26 Art. 120(2)/(2A) Table 4 (b31:b31_ecra_short_term_risk_weights, read on cqs) is never read at CQS2 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2_institution_short_term::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS3 with an original maturity of three months or less (six for movement of goods) and no dedicated short-term assessment, so PS1/26 Art. 120(2)/(2A) Table 4 (b31:b31_ecra_short_term_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2_institution_short_term::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS4 with an original maturity of three months or less (six for movement of goods) and no dedicated short-term assessment, so PS1/26 Art. 120(2)/(2A) Table 4 (b31:b31_ecra_short_term_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2_institution_short_term::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS5 with an original maturity of three months or less (six for movement of goods) and no dedicated short-term assessment, so PS1/26 Art. 120(2)/(2A) Table 4 (b31:b31_ecra_short_term_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2_institution_short_term::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS6 with an original maturity of three months or less (six for movement of goods) and no dedicated short-term assessment, so PS1/26 Art. 120(2)/(2A) Table 4 (b31:b31_ecra_short_term_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2_institution_short_term::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of PS1/26 Art. 120(2)/(2A) Table 4 (b31:b31_ecra_short_term_risk_weights, read on cqs) is claimed first by its own gate (a rated institution, cqs 1-6), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2b_institution_short_term_ecai::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS1 with a dedicated short-term ECAI assessment (has_short_term_ecai), so PS1/26 Art. 120(2B) Table 4A (CQS 4-6 share one weight) (b31:b31_ecra_short_term_ecai_risk_weights, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2b_institution_short_term_ecai::CQS2",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS2 with a dedicated short-term ECAI assessment (has_short_term_ecai), so PS1/26 Art. 120(2B) Table 4A (CQS 4-6 share one weight) (b31:b31_ecra_short_term_ecai_risk_weights, read on cqs) is never read at CQS2 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2b_institution_short_term_ecai::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS3 with a dedicated short-term ECAI assessment (has_short_term_ecai), so PS1/26 Art. 120(2B) Table 4A (CQS 4-6 share one weight) (b31:b31_ecra_short_term_ecai_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2b_institution_short_term_ecai::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS4 with a dedicated short-term ECAI assessment (has_short_term_ecai), so PS1/26 Art. 120(2B) Table 4A (CQS 4-6 share one weight) (b31:b31_ecra_short_term_ecai_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2b_institution_short_term_ecai::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS5 with a dedicated short-term ECAI assessment (has_short_term_ecai), so PS1/26 Art. 120(2B) Table 4A (CQS 4-6 share one weight) (b31:b31_ecra_short_term_ecai_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art120_2b_institution_short_term_ecai::DEFAULT",
+      "reason": "NO_FIXTURE. Table 4A in the pack has keys CQS 1-5 only; a CQS 6 row with a dedicated short-term assessment would read this residual at PS1/26 Art. 120(2B) Table 4A (CQS 4-6 share one weight) (b31:b31_ecra_short_term_ecai_risk_weights, read on cqs), and the estate holds none. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art121_2_institution_scra::B",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with more than three months to run and cp_scra_grade = B, so PS1/26 Art. 121(2) Table 5; A_ENHANCED is Art. 121(5) (b31:b31_scra_risk_weights, read on cp_scra_grade) is never read at B end to end; the grade is an input no registered portfolio supplies at this maturity. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art121_2_institution_scra::C",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with more than three months to run and cp_scra_grade = C, so PS1/26 Art. 121(2) Table 5; A_ENHANCED is Art. 121(5) (b31:b31_scra_risk_weights, read on cp_scra_grade) is never read at C end to end; the grade is an input no registered portfolio supplies at this maturity. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art121_3_institution_scra_short_term::A",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with an original maturity of three months or less (six for movement of goods) and cp_scra_grade = A, so PS1/26 Art. 121(3)/(4) Table 5A (b31:b31_scra_short_term_risk_weights, read on cp_scra_grade) is never read at A end to end; the grade is an input no registered portfolio supplies at this maturity. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art121_3_institution_scra_short_term::A_ENHANCED",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with an original maturity of three months or less (six for movement of goods) and cp_scra_grade = A_ENHANCED, so PS1/26 Art. 121(3)/(4) Table 5A (b31:b31_scra_short_term_risk_weights, read on cp_scra_grade) is never read at A_ENHANCED end to end; the grade is an input no registered portfolio supplies at this maturity. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art121_3_institution_scra_short_term::B",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with an original maturity of three months or less (six for movement of goods) and cp_scra_grade = B, so PS1/26 Art. 121(3)/(4) Table 5A (b31:b31_scra_short_term_risk_weights, read on cp_scra_grade) is never read at B end to end; the grade is an input no registered portfolio supplies at this maturity. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art121_3_institution_scra_short_term::C",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with an original maturity of three months or less (six for movement of goods) and cp_scra_grade = C, so PS1/26 Art. 121(3)/(4) Table 5A (b31:b31_scra_short_term_risk_weights, read on cp_scra_grade) is never read at C end to end; the grade is an input no registered portfolio supplies at this maturity. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art121_3_institution_scra_short_term::DEFAULT",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with an original maturity of three months or less (six for movement of goods) and a null or unrecognised SCRA grade, so PS1/26 Art. 121(3)/(4) Table 5A (b31:b31_scra_short_term_risk_weights, read on cp_scra_grade) never takes its Grade C fallback for missing data end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art122_2_corporate::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a corporate (or rated specialised-lending) row not claimed by an earlier corporate limb rated CQS6 that the ladder leaves to the CQS-table join, so PS1/26 Art. 122(2) Table 6 (b31:b31_corporate_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art122_3_corporate_short_term_ecai::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS1 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so PS1/26 Art. 122(3) Table 6A (b31:b31_corporate_short_term_ecai_risk_weights, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art122_3_corporate_short_term_ecai::CQS2",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS2 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so PS1/26 Art. 122(3) Table 6A (b31:b31_corporate_short_term_ecai_risk_weights, read on cqs) is never read at CQS2 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art122_3_corporate_short_term_ecai::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS3 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so PS1/26 Art. 122(3) Table 6A (b31:b31_corporate_short_term_ecai_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art122_3_corporate_short_term_ecai::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS4 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so PS1/26 Art. 122(3) Table 6A (b31:b31_corporate_short_term_ecai_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art122_3_corporate_short_term_ecai::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS5 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so PS1/26 Art. 122(3) Table 6A (b31:b31_corporate_short_term_ecai_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art122_3_corporate_short_term_ecai::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS6 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so PS1/26 Art. 122(3) Table 6A (b31:b31_corporate_short_term_ecai_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art122_3_corporate_short_term_ecai::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of PS1/26 Art. 122(3) Table 6A (b31:b31_corporate_short_term_ecai_risk_weights, read on cqs) is claimed first by its own gate (a rated corporate, cqs 1-6), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art129_4_covered_bond::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a covered bond rated CQS3 that the ladder leaves to the CQS-table join, so PS1/26 Art. 129(4) Table 7 (b31:b31_covered_bond_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art129_4_covered_bond::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a covered bond rated CQS4 that the ladder leaves to the CQS-table join, so PS1/26 Art. 129(4) Table 7 (b31:b31_covered_bond_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art129_4_covered_bond::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a covered bond rated CQS5 that the ladder leaves to the CQS-table join, so PS1/26 Art. 129(4) Table 7 (b31:b31_covered_bond_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art129_4_covered_bond::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a covered bond rated CQS6 that the ladder leaves to the CQS-table join, so PS1/26 Art. 129(4) Table 7 (b31:b31_covered_bond_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "b31_art129_4_covered_bond::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of PS1/26 Art. 129(4) Table 7 (b31:b31_covered_bond_risk_weights, read on cqs) is claimed first by the Art. 129(5) unrated covered-bond limb, so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art114_cgcb::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS1 that the ladder leaves to the CQS-table join, so CRR Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art114_cgcb::CQS2",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS2 that the ladder leaves to the CQS-table join, so CRR Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS2 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art114_cgcb::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS3 that the ladder leaves to the CQS-table join, so CRR Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art114_cgcb::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS4 that the ladder leaves to the CQS-table join, so CRR Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art114_cgcb::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS5 that the ladder leaves to the CQS-table join, so CRR Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art114_cgcb::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a non-domestic central government or central bank (no ECA score) rated CQS6 that the ladder leaves to the CQS-table join, so CRR Art. 114(2) Table 1 (crr:cgcb_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1a_rgla_unrated::CQS1",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS1, so CRR Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS1: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1a_rgla_unrated::CQS3",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS3, so CRR Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS3: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1a_rgla_unrated::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS4, so CRR Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS4: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1a_rgla_unrated::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS5, so CRR Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS5: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1a_rgla_unrated::CQS6",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-domestic RGLA whose sovereign carries CQS6, so CRR Art. 115(1)(a) Table 1A (crr:rgla_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS6: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1b_rgla_rated::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is a RGLA outside the UK-domestic-funded 20% limb rated CQS1 that the ladder leaves to the CQS-table join, so CRR Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1b_rgla_rated::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a RGLA outside the UK-domestic-funded 20% limb rated CQS3 that the ladder leaves to the CQS-table join, so CRR Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1b_rgla_rated::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a RGLA outside the UK-domestic-funded 20% limb rated CQS4 that the ladder leaves to the CQS-table join, so CRR Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1b_rgla_rated::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a RGLA outside the UK-domestic-funded 20% limb rated CQS5 that the ladder leaves to the CQS-table join, so CRR Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_1b_rgla_rated::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of CRR Art. 115(1)(b) Table 1B (crr:rgla_risk_weights_own_rating, read on cqs) is claimed first by the Art. 115(1)(a) sovereign-derived limb (an unrated RGLA) or Art. 115(2)/(4)/(5), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_2_rgla_sovereign::CQS1",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an Art. 115(2)/(4) RGLA treated as its central government (entity_type rgla_sovereign) that is not sterling-funded and whose sovereign carries CQS1, so CRR Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS1 at this site: a wrong cell there ships with every template cell, rule and branch-census limb green. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. Reached the moment a registered portfolio carries a non-sterling devolved government with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_2_rgla_sovereign::CQS3",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an Art. 115(2)/(4) RGLA treated as its central government (entity_type rgla_sovereign) that is not sterling-funded and whose sovereign carries CQS3, so CRR Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS3 at this site: a wrong cell there ships with every template cell, rule and branch-census limb green. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. Reached the moment a registered portfolio carries a non-sterling devolved government with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_2_rgla_sovereign::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an Art. 115(2)/(4) RGLA treated as its central government (entity_type rgla_sovereign) that is not sterling-funded and whose sovereign carries CQS4, so CRR Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS4 at this site: a wrong cell there ships with every template cell, rule and branch-census limb green. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. Reached the moment a registered portfolio carries a non-sterling devolved government with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_2_rgla_sovereign::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an Art. 115(2)/(4) RGLA treated as its central government (entity_type rgla_sovereign) that is not sterling-funded and whose sovereign carries CQS5, so CRR Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS5 at this site: a wrong cell there ships with every template cell, rule and branch-census limb green. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. Reached the moment a registered portfolio carries a non-sterling devolved government with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art115_2_rgla_sovereign::DEFAULT",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row reaches the residual of CRR Art. 115(2)/(4) -> Art. 114(2) Table 1; DEFAULT is the devolved 0% (crr:cgcb_risk_weights, read on cp_sovereign_cqs): a GB devolved government that is NOT sterling-funded and whose sovereign carries no CQS. The four registered devolved-government rows (SAC-LN-RGLA-UK in reporting/sa-classes and LN001 in corpus/sa_broad, each under both regimes) are GB, sterling-funded and carry no sovereign CQS, so the Art. 114(4) 0% claims them before the table and they read not_table_keyed. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_1_pse_unrated::CQS2",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated PSE whose sovereign carries CQS2, so CRR Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS2: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_1_pse_unrated::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated PSE whose sovereign carries CQS4, so CRR Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS4: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_1_pse_unrated::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated PSE whose sovereign carries CQS5, so CRR Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS5: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_1_pse_unrated::CQS6",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated PSE whose sovereign carries CQS6, so CRR Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS6: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_1_pse_unrated::DEFAULT",
+      "reason": "NO_FIXTURE (input domain), reached only where the output cannot depend on it. The residual of CRR Art. 116(1) Table 2 (crr:pse_risk_weights_sovereign_derived, read on cp_sovereign_cqs) - an unrated PSE on the sovereign-derived limb whose sovereign carries no CQS - is priced by exactly one census-matrix row, DFP-LN-PSE-DEF (reporting/default-populations), which is defaulted and unsecured: the Art. 127 weight replaces the residual without reading it, so a wrong value there moved no output in any of the 71 census runs (measured by injection in the P5.42 review) and the row reads not_table_keyed. No performing unrated PSE with a null sovereign CQS is registered. Reached the moment one is. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_2_pse_rated::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is a PSE outside Art. 116(3)/(5) rated CQS1 that the ladder leaves to the CQS-table join, so CRR Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_2_pse_rated::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a PSE outside Art. 116(3)/(5) rated CQS3 that the ladder leaves to the CQS-table join, so CRR Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_2_pse_rated::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a PSE outside Art. 116(3)/(5) rated CQS4 that the ladder leaves to the CQS-table join, so CRR Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_2_pse_rated::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a PSE outside Art. 116(3)/(5) rated CQS5 that the ladder leaves to the CQS-table join, so CRR Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art116_2_pse_rated::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of CRR Art. 116(2) Table 2A (crr:pse_risk_weights_own_rating, read on cqs) is claimed first by the Art. 116(1) sovereign-derived limb (an unrated PSE) or Art. 116(3)/(5), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_rated::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a rated non-named MDB at CQS3, so CRR Art. 117(1) -> Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_rated::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a rated non-named MDB at CQS4, so CRR Art. 117(1) -> Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_rated::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a rated non-named MDB at CQS5, so CRR Art. 117(1) -> Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_rated::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a rated non-named MDB at CQS6, so CRR Art. 117(1) -> Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_rated::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of CRR Art. 117(1) -> Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is claimed first by its own gate (a rated MDB, cqs 1-6), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_unrated::CQS1",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-named MDB (the Art. 117(1) redirect to Table 5) whose sovereign carries CQS1, so CRR Art. 117(1) -> Art. 121(1) Table 5 (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS1: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_unrated::CQS2",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-named MDB (the Art. 117(1) redirect to Table 5) whose sovereign carries CQS2, so CRR Art. 117(1) -> Art. 121(1) Table 5 (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS2: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_unrated::CQS3",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-named MDB (the Art. 117(1) redirect to Table 5) whose sovereign carries CQS3, so CRR Art. 117(1) -> Art. 121(1) Table 5 (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS3: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_unrated::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-named MDB (the Art. 117(1) redirect to Table 5) whose sovereign carries CQS4, so CRR Art. 117(1) -> Art. 121(1) Table 5 (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS4: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_unrated::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-named MDB (the Art. 117(1) redirect to Table 5) whose sovereign carries CQS5, so CRR Art. 117(1) -> Art. 121(1) Table 5 (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS5: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_unrated::CQS6",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated non-named MDB (the Art. 117(1) redirect to Table 5) whose sovereign carries CQS6, so CRR Art. 117(1) -> Art. 121(1) Table 5 (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS6: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art117_1_mdb_unrated::DEFAULT",
+      "reason": "NO_FIXTURE (input domain). No census-matrix row reaches CRR Art. 117(1) -> Art. 121(1) Table 5 (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) with a null or out-of-domain sovereign CQS: no unrated non-named MDB (the Art. 117(1) redirect to Table 5) is registered at all, so neither the table nor its residual is exercised at this site end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_1_institution::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is a long-dated institution with no short-term assessment rated CQS1 that the ladder leaves to the CQS-table join, so CRR Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_1_institution::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a long-dated institution with no short-term assessment rated CQS4 that the ladder leaves to the CQS-table join, so CRR Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_1_institution::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a long-dated institution with no short-term assessment rated CQS5 that the ladder leaves to the CQS-table join, so CRR Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_1_institution::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a long-dated institution with no short-term assessment rated CQS6 that the ladder leaves to the CQS-table join, so CRR Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_1_institution::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of CRR Art. 120(1) Table 3 (crr:institution_rw_crr, read on cqs) is claimed first by the Art. 121 unrated-institution limb, so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_2_institution_short_term::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS1 with a residual or original maturity of three months or less and no dedicated short-term assessment, so CRR Art. 120(2) Table 4 (crr:institution_short_term_rw_crr, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_2_institution_short_term::CQS2",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS2 with a residual or original maturity of three months or less and no dedicated short-term assessment, so CRR Art. 120(2) Table 4 (crr:institution_short_term_rw_crr, read on cqs) is never read at CQS2 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_2_institution_short_term::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS3 with a residual or original maturity of three months or less and no dedicated short-term assessment, so CRR Art. 120(2) Table 4 (crr:institution_short_term_rw_crr, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_2_institution_short_term::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS4 with a residual or original maturity of three months or less and no dedicated short-term assessment, so CRR Art. 120(2) Table 4 (crr:institution_short_term_rw_crr, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_2_institution_short_term::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS5 with a residual or original maturity of three months or less and no dedicated short-term assessment, so CRR Art. 120(2) Table 4 (crr:institution_short_term_rw_crr, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_2_institution_short_term::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS6 with a residual or original maturity of three months or less and no dedicated short-term assessment, so CRR Art. 120(2) Table 4 (crr:institution_short_term_rw_crr, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art120_2_institution_short_term::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of CRR Art. 120(2) Table 4 (crr:institution_short_term_rw_crr, read on cqs) is claimed first by its own gate (a rated institution, cqs 1-6), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art121_1_institution_unrated::CQS2",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated institution with more than three months to run and outside Art. 121(4) whose sovereign carries CQS2, so CRR Art. 121(1) Table 5; DEFAULT is Art. 121(2) (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS2: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art121_1_institution_unrated::CQS3",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated institution with more than three months to run and outside Art. 121(4) whose sovereign carries CQS3, so CRR Art. 121(1) Table 5; DEFAULT is Art. 121(2) (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS3: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art121_1_institution_unrated::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated institution with more than three months to run and outside Art. 121(4) whose sovereign carries CQS4, so CRR Art. 121(1) Table 5; DEFAULT is Art. 121(2) (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS4: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art121_1_institution_unrated::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated institution with more than three months to run and outside Art. 121(4) whose sovereign carries CQS5, so CRR Art. 121(1) Table 5; DEFAULT is Art. 121(2) (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS5: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art122_1_corporate::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a corporate (or rated specialised-lending) row not claimed by an earlier corporate limb rated CQS6 that the ladder leaves to the CQS-table join, so CRR Art. 122(1) Table 6 (crr:corporate_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art122_2_corporate_unrated::CQS1",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated corporate whose sovereign carries CQS1, so CRR Art. 122(2): max(100%, the sovereign's Art. 114 weight) (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS1: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art122_2_corporate_unrated::CQS3",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated corporate whose sovereign carries CQS3, so CRR Art. 122(2): max(100%, the sovereign's Art. 114 weight) (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS3: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art122_2_corporate_unrated::CQS4",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated corporate whose sovereign carries CQS4, so CRR Art. 122(2): max(100%, the sovereign's Art. 114 weight) (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS4: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art122_2_corporate_unrated::CQS5",
+      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated corporate whose sovereign carries CQS5, so CRR Art. 122(2): max(100%, the sovereign's Art. 114 weight) (crr:cgcb_risk_weights, read on cp_sovereign_cqs) is never read at CQS5: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art129_4_covered_bond::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is a covered bond rated CQS3 that the ladder leaves to the CQS-table join, so CRR Art. 129(4) Table 6A (crr:covered_bond_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art129_4_covered_bond::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is a covered bond rated CQS4 that the ladder leaves to the CQS-table join, so CRR Art. 129(4) Table 6A (crr:covered_bond_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art129_4_covered_bond::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is a covered bond rated CQS5 that the ladder leaves to the CQS-table join, so CRR Art. 129(4) Table 6A (crr:covered_bond_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art129_4_covered_bond::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is a covered bond rated CQS6 that the ladder leaves to the CQS-table join, so CRR Art. 129(4) Table 6A (crr:covered_bond_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art129_4_covered_bond::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of CRR Art. 129(4) Table 6A (crr:covered_bond_risk_weights, read on cqs) is claimed first by the Art. 129(5) unrated covered-bond limb, so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_corporate_short_term_ecai::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS1 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_corporate_short_term_ecai::CQS2",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS2 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS2 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_corporate_short_term_ecai::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS3 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_corporate_short_term_ecai::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS4 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_corporate_short_term_ecai::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS5 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_corporate_short_term_ecai::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS6 with a dedicated short-term ECAI assessment (has_short_term_ecai), non-SME, so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_corporate_short_term_ecai::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is claimed first by its own gate (a rated corporate, cqs 1-6), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_institution_short_term_ecai::CQS1",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS1 with a dedicated short-term ECAI assessment (has_short_term_ecai), so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS1 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_institution_short_term_ecai::CQS2",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS2 with a dedicated short-term ECAI assessment (has_short_term_ecai), so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS2 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_institution_short_term_ecai::CQS3",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS3 with a dedicated short-term ECAI assessment (has_short_term_ecai), so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS3 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_institution_short_term_ecai::CQS4",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS4 with a dedicated short-term ECAI assessment (has_short_term_ecai), so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS4 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_institution_short_term_ecai::CQS5",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS5 with a dedicated short-term ECAI assessment (has_short_term_ecai), so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS5 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_institution_short_term_ecai::CQS6",
+      "reason": "NO_FIXTURE. No census-matrix row is rated CQS6 with a dedicated short-term ECAI assessment (has_short_term_ecai), so CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is never read at CQS6 end to end. OWNER: P5.93"
+    },
+    {
+      "id": "crr_art131_institution_short_term_ecai::DEFAULT",
+      "reason": "STRUCTURALLY UNREACHABLE, banked as the DESIRED STATE. Every row that could fall to the residual of CRR Art. 131 Table 7 (crr:crr_short_term_ecai_risk_weights, read on cqs) is claimed first by its own gate (a rated institution, cqs 1-6), so only an out-of-domain CQS or a limb that stopped claiming its rows lands here. Banked so that this id becoming reached fails the gate. OWNER: P5.93"
+    }
+  ]
+}

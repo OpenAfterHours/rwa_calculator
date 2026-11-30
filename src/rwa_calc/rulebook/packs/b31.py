@@ -367,7 +367,7 @@ ENTRIES: dict[str, RuleEntry] = {
     # Basel 3.1 defaulted-exposure treatment (PRA PS1/26 Art. 127 / CRE20.88):
     # gross-outstanding unsecured denominator + the Art. 127(3) residential-RE
     # non-income flat-100% carve-out. Overrides the CRR Feature; gates the regime
-    # block in engine/sa/risk_weights.py::_apply_defaulted_risk_weight.
+    # block in engine/sa/defaulted_rw.py::apply_defaulted_risk_weight.
     "sa_revised_defaulted_treatment": Feature(
         name="sa_revised_defaulted_treatment",
         enabled=True,
@@ -1602,7 +1602,7 @@ ENTRIES: dict[str, RuleEntry] = {
         default=Decimal("1.00"),
     ),
     # =========================================================================
-    # SA INSTITUTION SCRA / ECRA SHORT-TERM TABLES (PRA PS1/26 Art. 120 / 122)
+    # SA INSTITUTION SCRA / ECRA SHORT-TERM TABLES (PRA PS1/26 Art. 120 / 121 / 122)
     # SCRA (unrated) tables are str-keyed by grade; ECRA short-term + dedicated
     # short-term-ECAI tables are raw-int-keyed by CQS (1-6).
     # =========================================================================
@@ -1615,7 +1615,11 @@ ENTRIES: dict[str, RuleEntry] = {
             "C": Decimal("1.50"),
         },
         key="scra_grade",
-        citation=Citation("PS1/26", "120", "SCRA long-term institution RW by grade (CRE20.18-21)"),
+        # PS1/26 Art. 121(2) Table 5 and the Art. 121(5) 30% limb — not Art. 120,
+        # which is the ECRA (rated) article (ps126app1.pdf pp.42-43; P5.42).
+        citation=Citation(
+            "PS1/26", "121", "(2) Table 5 SCRA long-term RW by grade; A_ENHANCED is (5)"
+        ),
         default=Decimal("1.50"),
     ),
     "b31_scra_short_term_risk_weights": LookupTable(
@@ -1627,7 +1631,7 @@ ENTRIES: dict[str, RuleEntry] = {
             "C": Decimal("1.50"),
         },
         key="scra_grade",
-        citation=Citation("PS1/26", "120", "Art. 120A SCRA short-term institution RW by grade"),
+        citation=Citation("PS1/26", "121", "(3)/(4) Table 5A SCRA short-term RW by grade"),
         default=Decimal("1.50"),
     ),
     "b31_ecra_short_term_risk_weights": LookupTable(

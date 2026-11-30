@@ -9,7 +9,9 @@ Pipeline position:
 Key responsibilities:
 - ``is_rgla_sovereign_expr``: select the RGLAs that are treated as their central
   government rather than as ordinary regional governments.
-- ``rgla_sovereign_rw_expr``: price those rows on the Art. 114 CGCB ladder.
+- ``rgla_sovereign_rw``: price those rows on the Art. 114 CGCB ladder, with the
+  ``cgcb_risk_weights`` key the ladder read on ``cp_sovereign_cqs`` beside the
+  weight (the regime's Art. 115(2)/(4) table-key site, P5.42).
 
 Art. 115 splits RGLAs three ways, and the repo models the split with the
 ``rgla_sovereign`` / ``rgla_institution`` ``entity_type`` values (see
@@ -51,15 +53,19 @@ References:
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 import polars as pl
 from watchfire import cites
 
-from rwa_calc.domain.enums import CQS
 from rwa_calc.engine.sa.crr_risk_weight_tables import (
     CENTRAL_GOVT_CENTRAL_BANK_RISK_WEIGHTS,
     RGLA_UK_DEVOLVED_RW,
 )
+from rwa_calc.engine.sa.table_key_provenance import KeyedValue, keyed_cqs_lookup, traced_when
+
+if TYPE_CHECKING:
+    from rwa_calc.domain.table_keys import TableKeySite
 
 logger = logging.getLogger(__name__)
 
@@ -67,8 +73,6 @@ logger = logging.getLogger(__name__)
 # regulatory scalar — the repo's marker for an Art. 115(2)/(4) RGLA that is
 # treated as its central government.
 _RGLA_SOVEREIGN_ENTITY_TYPE = "rgla_sovereign"
-
-_CQS_LADDER: tuple[CQS, ...] = (CQS.CQS1, CQS.CQS2, CQS.CQS3, CQS.CQS4, CQS.CQS5, CQS.CQS6)
 
 
 @cites("CRR Art. 115")
@@ -96,7 +100,7 @@ def is_rgla_sovereign_expr(upper_class: pl.Expr) -> pl.Expr:
 @cites("CRR Art. 115")
 @cites("CRR Art. 114")
 @cites("PS1/26, paragraph 115")
-def rgla_sovereign_rw_expr(is_uk_domestic_funded: pl.Expr) -> pl.Expr:
+def rgla_sovereign_rw(is_uk_domestic_funded: pl.Expr, site: TableKeySite) -> KeyedValue:
     """Price an Art. 115(2)/(4) RGLA on the Art. 114 central-government ladder.
 
     Order matters and mirrors Art. 114 itself:
@@ -115,16 +119,17 @@ def rgla_sovereign_rw_expr(is_uk_domestic_funded: pl.Expr) -> pl.Expr:
        usable sovereign CQS (``is_rgla_sovereign_expr`` excludes every other
        row from this branch), so behaviour there is unchanged.
 
+    The key beside the weight (``site``, the regime's Art. 115(2)/(4) site of
+    ``rwa_calc.domain.table_keys``) follows the same order: limb 1 reads no table
+    (``not_table_keyed``), limb 2 names the ``cgcb_risk_weights`` cell it read on
+    ``cp_sovereign_cqs``, limb 3 is the site's ``DEFAULT``. A sterling row with a
+    sovereign CQS 1 is therefore never counted as reaching Table 1 CQS 1 — the
+    0% there is Art. 114(4)'s, not the table's (P5.42).
+
     No cast is needed on ``cp_sovereign_cqs`` here: it is compared against
     integer literals and never written into the Int8 ``cqs`` column, unlike the
     Art. 114(2A) lift in ``central_bank.py``.
     """
     devolved_rw = pl.lit(float(RGLA_UK_DEVOLVED_RW))
-    ladder = pl.when(pl.col("cp_sovereign_cqs") == int(_CQS_LADDER[0])).then(
-        pl.lit(float(CENTRAL_GOVT_CENTRAL_BANK_RISK_WEIGHTS[_CQS_LADDER[0]]))
-    )
-    for cqs_val in _CQS_LADDER[1:]:
-        ladder = ladder.when(pl.col("cp_sovereign_cqs") == int(cqs_val)).then(
-            pl.lit(float(CENTRAL_GOVT_CENTRAL_BANK_RISK_WEIGHTS[cqs_val]))
-        )
-    return pl.when(is_uk_domestic_funded).then(devolved_rw).otherwise(ladder.otherwise(devolved_rw))
+    ladder = keyed_cqs_lookup(site, CENTRAL_GOVT_CENTRAL_BANK_RISK_WEIGHTS, devolved_rw)
+    return traced_when(is_uk_domestic_funded).then(devolved_rw).otherwise(ladder)

@@ -63,6 +63,7 @@ from rwa_calc.domain.enums import (
     ReportingBasis,
     Seniority,
 )
+from rwa_calc.domain.table_keys import SA_RW_TABLE_KEY
 from rwa_calc.engine.branch_split import is_sa_branch_approach
 from rwa_calc.engine.eu_sovereign import (
     build_domestic_cgcb_guarantor_expr,
@@ -72,6 +73,7 @@ from rwa_calc.engine.eu_sovereign import (
 )
 from rwa_calc.engine.sa.guarantor_rw import build_guarantor_rw_expr, ensure_guarantor_rw_columns
 from rwa_calc.engine.sa.risk_weights import _SA_B31_RW
+from rwa_calc.engine.sa.table_key_provenance import supersede_key
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import scalar_value
 from rwa_calc.rulebook.resolve import resolve
@@ -1031,6 +1033,11 @@ def apply_intragroup_zero_rw(
     No-op when the Feature is disabled, the run is not scoped-individual, or the
     carrier column is absent (a direct calculator invocation that never went
     through the scope resolver).
+
+    A zeroed row's weight no longer depends on the table key the SA ladder read,
+    so its ``sa_rw_table_key`` reads ``not_table_keyed`` from here on and the
+    table-key census does not count it (``engine/sa/table_key_provenance.py``,
+    P5.42).
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     if not resolved_pack.feature("intragroup_zero_rw"):
@@ -1059,12 +1066,11 @@ def apply_intragroup_zero_rw(
     if "approach" in cols:
         eligible = eligible & (pl.col("approach") == ApproachType.SA.value)
 
-    return lf.with_columns(
-        pl.when(eligible)
-        .then(pl.lit(zero_rw))
-        .otherwise(pl.col("risk_weight"))
-        .alias("risk_weight"),
-    )
+    zero_weight = pl.when(eligible).then(pl.lit(zero_rw)).otherwise(pl.col("risk_weight"))
+    if SA_RW_TABLE_KEY not in cols:  # a hand-built frame that never ran the ladder
+        return lf.with_columns(zero_weight.alias("risk_weight"))
+    # The 0% does not read the weight it replaces, so the ladder's key goes (P5.42).
+    return lf.with_columns(zero_weight.alias("risk_weight"), supersede_key(eligible))
 
 
 # ---------------------------------------------------------------------------

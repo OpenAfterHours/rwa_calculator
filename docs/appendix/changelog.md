@@ -13,6 +13,9 @@ including the reported cell values and an optional reporting-unit breakdown.
 The RWA Filer dashboard now prepares reporting unit breakdowns when opening a
 return and shows which template cell is loading during longer calculations.
 
+The public documentation now follows successful PyPI releases. Calculator and
+filer guides each use their own published version. [Documentation releases](../development/workspace.md#publishing-the-documentation)
+
 ### Added
 - (Next release changes will go here)
 - **`regulation-text` skill: an article's text on demand, and the code that

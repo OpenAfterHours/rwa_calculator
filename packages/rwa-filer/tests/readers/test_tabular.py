@@ -10,7 +10,22 @@ import pytest
 from pack_builders import build_header
 from rwa_filer.model import FACT_SCHEMA
 from rwa_filer.readers import read_return
-from rwa_filer.readers.tabular import read_csv, read_parquet
+from rwa_filer.readers.tabular import read_csv, read_parquet, read_table, table_columns
+
+
+@pytest.mark.parametrize("suffix", ["csv", "parquet"])
+def test_return_filename_is_literal_for_facts_and_columns(tmp_path: Path, suffix: str) -> None:
+    selected = tmp_path / f"draft[2].{suffix}"
+    other = tmp_path / f"draft2.{suffix}"
+    for path, label in [(selected, "selected"), (other, "other")]:
+        frame = pl.DataFrame({label: [label]})
+        if suffix == "csv":
+            frame.write_csv(path)
+        else:
+            frame.write_parquet(path)
+
+    assert read_table(selected).columns == ["selected"]
+    assert table_columns(selected) == ("selected",)
 
 
 def test_csv_codes_keep_their_leading_zeros(tmp_path: Path) -> None:

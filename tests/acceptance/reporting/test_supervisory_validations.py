@@ -287,7 +287,7 @@ Cost, and why every run is load-bearing:
     entry of ``RUNS`` (most portfolios under both regimes, a few under one only),
     one more for each IRB-permissioned entry's prior period, and two for leg (m)'s
     probe (``crr/rich`` and its prior, generated once more). Count ``RUNS``, not
-    this prose — on 2026-11-30 it held sixty runs, thirty of them Basel
+    this prose — on 2026-11-30 it held sixty-two runs, thirty-one of them Basel
     3.1 and thirty-five with a prior period. The gateway leg adds one canonical
     return and one ``validate_return`` per Basel 3.1 run and no pipeline run: the
     pack is loaded once per process and the COREP bundle is the one the template
@@ -360,6 +360,34 @@ Cost, and why every run is load-bearing:
                            C 08.01 sheet. ``irb-classes``' single-leg QRRE row
                            still moves under a change that inflates one
                            facility's own contribution past the ceiling.
+    - ``sovereign-derived`` the ONLY run whose counterparties carry a sovereign
+                           credit quality step, so the only route by which a
+                           change to a sovereign-derived risk weight (CRR Art.
+                           121(1) Table 5, Art. 122(2); Art. 115(2)/(4),
+                           115(1)(a), 116(1); PS1/26 Art. 114(2A), 121(6))
+                           moves any registered output. It is also the ONLY
+                           run on which three CRR rules reach a verdict. Its
+                           two unrated central banks take 100% under CRR, so
+                           it is the one CRR run with a non-zero RWEA on
+                           C 07.00.a sheet 0002 (central governments or
+                           central banks). ``v3332_i`` (C 02.00 r0070 c0010 =
+                           that sheet's r0010 c0220), ``v5747_q`` and
+                           ``v5748_q`` (C 09.01.a r0010 c0080 / c0090 at the
+                           all-geographies total = the sheet's r0010 c0215 /
+                           c0220) PASS here. They are banked vacuous at
+                           0 = 0 on ``rich`` and ``crm-substitution`` and
+                           leave ``known_vacuous_rules`` only because of this
+                           run (measured over the full matrix, 2026-11-30).
+                           Under Basel 3.1 it is the sole route to no
+                           published rule, but it is the only run in the
+                           branch census (``scripts/check_branch_census.py``)
+                           on which the Art. 121(6) floor applies at all:
+                           ``sa_risk_weight_branch_reason`` limbs
+                           ``floor_bound`` and ``floor_not_binding`` are dead
+                           without it. The weights themselves reach no
+                           published rule (C 07.00 col 0240 is a constant
+                           null, P2.1): its golden and
+                           ``test_of07_sovereign_derived.py`` hold them.
     - ``unrated-covered-bond`` the exception: the sole route to no published
                            rule (the rules over its rows already reach a
                            verdict through ``rw-ladder`` and others). It is
@@ -530,6 +558,10 @@ from tests.fixtures.reporting_slotting_maturity_portfolio import (
     build_reporting_slotting_maturity_bundle,
     slotting_maturity_config,
     slotting_maturity_prior_config,
+)
+from tests.fixtures.reporting_sovereign_derived_portfolio import (
+    build_reporting_sovereign_derived_bundle,
+    sovereign_derived_config,
 )
 from tests.fixtures.reporting_unrated_covered_bond_portfolio import (
     build_reporting_unrated_covered_bond_bundle,
@@ -1942,6 +1974,41 @@ RUNS: tuple[GateInput, ...] = (
         build_reporting_c02_irb_rows_bundle,
         lambda: _irb_config("CRR"),
         lambda: _prior_config("CRR"),
+    ),
+    # Sovereign-derived risk weights — LESSONS B5 (P5.22). Measured over the 59 runs
+    # above (2026-11-30): not one bundle set ``sovereign_cqs``, so every branch that
+    # prices an exposure off its central government's credit quality step was dark
+    # in the reporting estate: CRR Art. 121(1) Table 5 and Art. 122(2), the Art.
+    # 115(2)/(4) sovereign-equivalent RGLA ladder, the Art. 115(1)(a) / 116(1)
+    # unrated RGLA and PSE tables, PS1/26 Art. 114(2A) and the CQS-mapped part of
+    # the Art. 121(6) floor. The register cannot see a flattened ladder (its rules
+    # hold either way), and the only published rules about sovereign-derived
+    # weights (``v4754_m``, ``boe_b0558``) read C 07.00 col 0240, which the repo
+    # reports as a constant null (P2.1). What sees a leg move is the run's golden
+    # and ``test_of07_sovereign_derived.py``; ``tests/contracts/
+    # test_runs_sovereign_cqs_coverage.py`` fails if no registered run reaches
+    # each branch at a step where it matters, beside a twin it leaves alone.
+    #
+    # Its OWN config: ``_sa_config`` with FX conversion off, because the Art. 121(6)
+    # legs turn on the loan's denomination. One is a peso loan (DQ020 under
+    # conversion with no rate). With rates, the floor reads the rebased currency
+    # and errs both ways: it binds on the peso loan and stops applying to the
+    # dollar loan to the sterling bank (mixed direction, see the portfolio
+    # docstring). The run also adds the CRR central-bank RWEA that three rules
+    # need (see the module docstring). SA-only, no prior frame.
+    GateInput(
+        "crr",
+        "CRR",
+        "sovereign-derived",
+        build_reporting_sovereign_derived_bundle,
+        lambda: sovereign_derived_config("CRR"),
+    ),
+    GateInput(
+        "b31",
+        "BASEL_3_1",
+        "sovereign-derived",
+        build_reporting_sovereign_derived_bundle,
+        lambda: sovereign_derived_config("BASEL_3_1"),
     ),
 )
 

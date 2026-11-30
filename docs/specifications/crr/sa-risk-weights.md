@@ -436,6 +436,27 @@ Unrated institutions with **original** effective maturity ≤ 3 months receive *
 regardless of sovereign CQS (Art. 121(3)). Art. 121(4) trade finance — residual
 maturity up to one year — is held out of Table 5; see the next section.
 
+!!! note "Reporting-estate coverage"
+    The registered `sovereign-derived` reporting portfolio
+    (`tests/fixtures/reporting_sovereign_derived_portfolio.py`, P5.22) is the one
+    book in the supervisory register's run matrix whose counterparties carry a
+    sovereign CQS. Under CRR it holds unrated institutions at sovereign CQS 1 (20%)
+    and 6 (150%) beside one whose central government is unrated (Art. 121(2), 100%);
+    unrated corporates at CQS 6 (Art. 122(2), 150%) and CQS 2 (100%); Art. 115(2)/(4)
+    RGLAs at CQS 2 (Table 1, 20%) and 6; unrated RGLAs and PSEs on the sovereign
+    ladder; and unrated central banks at 100%. Each leg that would move if its branch
+    were deleted has a twin that would not.
+    `tests/acceptance/reporting/test_of07_sovereign_derived.py` pins the weights and
+    the C 07.00 rows, and `tests/contracts/test_runs_sovereign_cqs_coverage.py` fails
+    if no registered run reaches a branch at a step where it makes a difference. That
+    check counts only a leg whose weight nothing else decides first: long-dated, not
+    a short-term trade item, a third-country PSE only where its jurisdiction is
+    equivalent, and a central bank only when it is lent to outside its own currency.
+    The book's two central banks (100%) also give the only non-zero RWEA on C 07.00
+    sheet 0002 in the run matrix, which is why `v3332_i`, `v5747_q` and `v5748_q`
+    reach a non-vacuous verdict on this run and on no other (they are vacuous on `rich` and
+    `crm-substitution`).
+
 ### Trade Finance Preferential Treatment for Unrated Institutions (CRR Art. 121(4))
 
 CRR Art. 121(4) carves out a dedicated preferential channel for **trade-finance**

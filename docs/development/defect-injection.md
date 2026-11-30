@@ -885,10 +885,16 @@ The known-defect twins are now:
 
 So two of the four mutants behind the known-defect floor now measure different
 defects. Before, the P3 mutant was caught only by a test pinning the known zero
-on row 15, and the sovereign one twinned the Art. 121(1) Table 5 ladder. Once
-P5.22 gives a RUNS portfolio a non-null `cp_sovereign_cqs`, a mutant on the
-sovereign-derived ladders themselves becomes measurable. It can then be added
-alongside this one.
+on row 15, and the sovereign one twinned the Art. 121(1) Table 5 ladder. P5.22
+(2026-11-30) registered `sovereign-derived`
+(`tests/fixtures/reporting_sovereign_derived_portfolio.py`), the first RUNS
+portfolio with a non-null `cp_sovereign_cqs`, so a mutant on the
+sovereign-derived ladders themselves is now measurable. Measured in-process on
+that book: dropping the non-GB limb of `engine/sa/rgla.py::is_rgla_sovereign_expr`
+(the old site of this mutant) moves `SVD-LN-RGLA-SOV-ES` from 20% to 50% in both
+regimes, and flattening `sovereign_derived_rw_expr` to its fallback moves seven
+CRR legs and two Basel 3.1 legs. Adding such a mutant alongside this one
+re-banks the injection board, so P5.22 did not add it.
 
 The ids were kept, so three no longer describe their edit:
 `known-sovereign-ladder-flattened` flattens no ladder, `generic-benefit-cap-inverted`

@@ -778,6 +778,57 @@ same bank would fail condition (b) and retain the SCRA Grade A 40% weight (or th
 Art. 121(4) Table 5A 20% weight if it qualifies for the trade-finance preferential
 treatment).
 
+!!! warning "Implementation status — condition (a) reads the converted currency (direction: mixed)"
+    Art. 121(6)(a)(i) asks whether the exposure "is not in the local currency of
+    the jurisdiction of incorporation of the debtor institution", which is a
+    question about the exposure's denomination.
+    `engine/sa/sovereign_floor.py::apply_sovereign_floor_for_institutions` answers
+    it as `currency != cp_local_currency` whenever the institution states
+    `local_currency`. When the run converts amounts, the converter
+    (`engine/fx/converter.py`) has already rewritten `currency` to the reporting
+    currency (`config.base_currency`, GBP by default) and kept the denomination in
+    `original_currency`. So the test compares the reporting currency, not the
+    denomination, with the institution's local currency, and it errs in **both
+    directions**. Only the fallback branch, taken when `cp_local_currency` is null,
+    reads the denomination (through `denomination_currency_expr`). Measured through
+    `PipelineOrchestrator` under Basel 3.1 (2026-11-30, P5.22):
+
+    - **Understated: the institution's local currency is the reporting currency.**
+      Every foreign-currency exposure reads as domestic and escapes the floor. An
+      unrated Grade A GB bank with `local_currency` GBP and a null `sovereign_cqs`,
+      and a USD 1,000,000 loan converted at USD→GBP 0.8 (EAD 800,000): the engine
+      gives 40%, reason `domestic_currency`, `rwa_final` 320,000. The rule binds the
+      floor at the Art. 114(1) 100%, so RWA should be 800,000. With conversion off,
+      the same loan takes 100%, reason `floor_bound`.
+    - **Overstated: the institution's local currency is not the reporting
+      currency.** Every exposure reads as foreign and is floored, including those
+      in the local currency. An ARS loan to an unrated Grade A Argentine bank
+      (sovereign CQS 6) takes 150% (`floor_bound`) once an ARS→GBP rate is
+      supplied. Art. 121(6)(a)(i) leaves it at Grade A's 40%, which is what the
+      engine gives with conversion off.
+
+    `base_currency` is configurable (`contracts/config.py`). The understating side
+    therefore reaches every unrated institution whose local currency is the firm's
+    reporting currency, whatever that currency is. It moves RWA wherever that
+    jurisdiction's Table 1 weight exceeds the institution's own. On the registered
+    book below,
+    turning conversion on moves `SVD-LN-INST-GB-USD` from `floor_not_binding` to
+    `domestic_currency`. Its weight stays 40% only because the UK's step-1 Table 1
+    weight (0%) is below Grade A's. Under CRR the floor does not exist (reason
+    `regime_not_applicable`), so neither side reaches a CRR run. The fix is to read
+    the denomination (`original_currency`, through `denomination_currency_expr`),
+    as the Art. 114(4) branch already does. That fix raises RWA on the first side
+    and lowers it on the second, so its direction is mixed. Open for the plan.
+
+    The registered `sovereign-derived` reporting portfolio
+    (`tests/fixtures/reporting_sovereign_derived_portfolio.py`) reaches each limb of
+    the floor in the Basel 3.1 run. The floor binds at a CQS 6 sovereign (150%) and
+    at an unrated one (the Art. 114(1) 100%), applies without binding at CQS 1, and
+    abstains on two loans in the institution's own currency. The book runs with FX
+    conversion off, so `currency` is the denomination and neither side of the
+    defect reaches it. `tests/acceptance/reporting/test_of07_sovereign_derived.py`
+    pins the weights, the limb and the OF 07.00 rows.
+
 !!! info "Distinct from Art. 121(4) Trade Finance Exception"
     Art. 121(4) and Art. 121(6) both reference trade finance, but they operate
     independently:

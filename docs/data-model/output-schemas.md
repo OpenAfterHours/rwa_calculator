@@ -570,7 +570,7 @@ class ELPortfolioSummary:
     total_provisions_allocated: float # Sum of provisions allocated to IRB
     total_el_shortfall: float         # Sum of max(0, EL − provisions) per exposure
     total_el_excess: float            # Sum of max(0, provisions − EL) per exposure
-    total_irb_rwa: float              # Total IRB RWA (denominator for T2 cap)
+    total_irb_rwa: float              # IRB + slotting pre-floor rwa_final (T2 cap base)
     t2_credit_cap: float              # 0.6% of total IRB RWA
     t2_credit: float                  # min(total_el_excess, t2_credit_cap)
     cet1_deduction: float             # 100% of total_el_shortfall (Art. 36(1)(d))

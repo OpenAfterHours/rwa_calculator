@@ -66,6 +66,12 @@ def _irb_frame_with_el(
 
     Default values produce a binding floor scenario:
     IRB RWA 50m vs SA RWA 100m × 72.5% = 72.5m floor.
+
+    Sealed Basel 3.1 IRB shape: ``rwa_final`` carries the RWEA and the seal pads
+    ``rwa_post_factor`` with a typed null, as the IRB branch leaves it with the
+    ``supporting_factors`` Feature off. Pinning ``rwa_post_factor`` here kept
+    these tests green while every Basel 3.1 run had a T2 cap of 0 (P1.385).
+    The CRR test adds the column back, as the CRR branch populates it.
     """
     return pad_irb_branch(
         pl.LazyFrame(
@@ -75,7 +81,6 @@ def _irb_frame_with_el(
                 "approach_applied": ["FIRB"],
                 "ead_final": [200_000_000.0],
                 "risk_weight": [rwa / 200_000_000.0],
-                "rwa_post_factor": [rwa],
                 "rwa_final": [rwa],
                 "sa_rwa": [sa_rwa],
                 "expected_loss": [100_000.0],
@@ -184,7 +189,10 @@ class TestT2CapFloorIsolation:
     def test_crr_no_floor_t2_cap_uses_irb_rwa(self, aggregator: OutputAggregator) -> None:
         """Under CRR (no floor), T2 cap uses IRB RWA directly."""
         crr_config = CalculationConfig.crr(reporting_date=date(2024, 12, 31))
-        irb = _irb_frame_with_el(rwa=50_000_000.0, sa_rwa=100_000_000.0, excess=500_000.0)
+        # The CRR IRB branch populates rwa_post_factor, equal to rwa_final.
+        irb = _irb_frame_with_el(
+            rwa=50_000_000.0, sa_rwa=100_000_000.0, excess=500_000.0
+        ).with_columns(pl.col("rwa_final").alias("rwa_post_factor"))
         result = aggregator.aggregate(
             EMPTY_SA, pad_irb_branch(irb), EMPTY_SLOTTING, None, crr_config
         )
@@ -209,7 +217,6 @@ class TestT2CapWithSlottingAndFloor:
                 "approach_applied": ["FIRB"],
                 "ead_final": [100_000_000.0],
                 "risk_weight": [0.3],
-                "rwa_post_factor": [30_000_000.0],
                 "rwa_final": [30_000_000.0],
                 "sa_rwa": [50_000_000.0],
                 "expected_loss": [50_000.0],
@@ -225,7 +232,6 @@ class TestT2CapWithSlottingAndFloor:
                 "approach_applied": ["SLOTTING"],
                 "ead_final": [50_000_000.0],
                 "risk_weight": [0.7],
-                "rwa_post_factor": [35_000_000.0],
                 "rwa_final": [35_000_000.0],
                 "sa_rwa": [50_000_000.0],
                 "slotting_el_rate": [0.004],
@@ -288,7 +294,6 @@ class TestT2CapCapitalImpact:
                 "approach_applied": ["FIRB", "AIRB", "FIRB"],
                 "ead_final": [80_000_000.0, 60_000_000.0, 60_000_000.0],
                 "risk_weight": [0.25, 0.20, 0.30],
-                "rwa_post_factor": [20_000_000.0, 12_000_000.0, 18_000_000.0],
                 "rwa_final": [20_000_000.0, 12_000_000.0, 18_000_000.0],
                 "sa_rwa": [80_000_000.0, 45_000_000.0, 60_000_000.0],
                 "expected_loss": [40_000.0, 30_000.0, 30_000.0],

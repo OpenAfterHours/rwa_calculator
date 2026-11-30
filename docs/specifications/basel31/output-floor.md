@@ -79,6 +79,23 @@ aggregation stage *before* the floor and passed in; it stays a separate scalar
 `total_rwa_post_floor`. With it, `total_rwa_post_floor + cva_rwa = max(u_trea,
 floor_threshold)`.
 
+!!! warning "Known deviation — a modelled row's `sa_rwa` is gross of its specific provisions (open item P1.474)"
+    Art. 92(3A)(b)(ii) computes S-TREA "as if permission to use … the IRB Approach …
+    has not been granted". That puts each modelled row at its Art. 111(1)(a)
+    exposure value, "its accounting value remaining after specific credit risk
+    adjustments", and point (b)(i) does the same for an off-balance-sheet nominal.
+    The engine's `sa_rwa` is `ead_final × SA risk weight`
+    (`engine/sa/calculator.py`). On an IRB or slotting row, `ead_final` is never
+    reduced by the SCRA (`engine/crm/provisions.py`: `provision_on_drawn = 0`),
+    because the SCRA goes to the Art. 159 pools instead. S-TREA is therefore
+    overstated by SCRA × SA risk weight on every modelled row that carries a
+    specific provision. Wherever the floor binds, the threshold and TREA are
+    overstated by `x` times that, so the error is conservative. Example: a
+    1,000,000 F-IRB corporate loan with a 10,000 SCRA has an S-TREA of 1,000,000.
+    The same loan without IRB permission has an S-TREA of 990,000.
+    `tests/integration/test_p1_385_b31_irb_t2_credit_pipeline.py::test_b31_s_trea_is_gross_of_the_specific_provision_known_deviation`
+    pins the gap.
+
 **Scope.** The engine prices the credit-risk book and BA-CVA only. Market, operational
 and settlement risk outside the ledger are not priced, so the max is Art. 92's max over
 those components — the scope of OF 02.00's credit-risk rows plus CVA — not the
@@ -258,7 +275,7 @@ is evaluated:
 
 | Input | Cap | Reference | Applied where |
 |-------|-----|-----------|---------------|
-| `IRB T2` (excess provisions) | **0.6% of IRB credit-risk RWA** | Own Funds (CRR) Part Art. 62(d) | Upstream of the engine — the firm passes the post-cap amount via `OutputFloorConfig.irb_t2_credit`. |
+| `IRB T2` (excess provisions) | **0.6% of IRB credit-risk RWA** | Own Funds (CRR) Part Art. 62(d) | Inside the engine — `compute_el_portfolio_summary()` (`src/rwa_calc/engine/aggregator/_el_summary.py`) caps the Art. 159(3) excess at 0.6% of the IRB and slotting legs' pre-floor `rwa_final`, and `el_summary.t2_credit` enters `compute_of_adj()` as `IRB T2`. |
 | `SA T2` (general credit risk adjustments admitted as Tier 2) | **1.25% of SA credit-risk RWA** | Own Funds (CRR) Part Art. 62(c) | Upstream of the engine — the firm passes the post-cap amount via `OutputFloorConfig.sa_t2_credit`. |
 | `GCRA` (general credit risk adjustments) | **1.25% of paragraph-3A RWEA** | PRA PS1/26 Art. 92(2A) | Inside `compute_of_adj()` against `gcra_cap_base()` (`src/rwa_calc/engine/aggregator/_floor.py`) — callers pass the **uncapped** amount. |
 
@@ -292,8 +309,8 @@ equal even when they describe the same provisions.
 #### Worked illustration
 
 ```
-Inputs (post Art. 62 caps applied upstream):
-  irb_t2_credit       = £20m   (already capped at 0.6% of IRB RWA per Art. 62(d))
+Inputs:
+  irb_t2_credit       = £20m   (engine: min(EL excess, 0.6% of IRB + slotting RWEA), Art. 62(d))
   irb_cet1_deduction  = £15m
   gcra_amount         = £40m   (uncapped — engine applies 1.25% of the 3A RWEA)
   sa_t2_credit        = £30m   (already capped at 1.25% of SA RWA per Art. 62(c))
@@ -310,9 +327,15 @@ OF-ADJ:
   = £62.5m
 ```
 
-If the firm passed an `irb_t2_credit` or `sa_t2_credit` that exceeded the
-Art. 62(d) / Art. 62(c) caps, the engine would not detect or correct it —
-the post-cap discipline is institution-side. Reconciliation between the OF-ADJ
+`IRB T2` is computed, not passed in: the engine takes it from the portfolio
+EL summary. Its Art. 62(d) cap base is each IRB and slotting leg's pre-floor
+`rwa_final` — not `rwa_post_factor`, which the Basel 3.1 IRB and slotting
+branches never compute (no supporting factors) and their seal pads with typed
+nulls. Read from that column the base summed to 0, so `IRB T2` — and with it
+OF-ADJ and the floor threshold — was understated on every Basel 3.1 book with
+net excess provisions until P1.385. If the firm passed an `sa_t2_credit` that
+exceeded the Art. 62(c) cap, the engine would not detect or correct it — that
+post-cap discipline is institution-side. Reconciliation between the OF-ADJ
 inputs and the Tier 2 line items in the firm's COREP own funds template is the
 audit gate; see the
 [output reporting spec](../output-reporting.md#output-floor-adjustment-of-adj)

@@ -81,6 +81,12 @@ def _irb_frame(
     A-B = (100_000+shortfall)-(100_000+excess) = shortfall-excess, which
     floors to ``shortfall`` when excess=0 and to ``excess`` (via B-A) when
     shortfall=0 — the only two cases any caller here uses.
+
+    The leg has the sealed Basel 3.1 IRB shape: ``rwa_final`` carries the RWEA
+    and ``rwa_post_factor`` is left for the seal to pad with a typed null, as
+    the IRB branch leaves it when the ``supporting_factors`` Feature is off.
+    A frame pinning ``rwa_post_factor`` to the RWEA kept the excess-provision
+    tests green while every Basel 3.1 run had IRB T2 = 0 (P1.385).
     """
     return pad_irb_branch(
         pl.LazyFrame(
@@ -90,7 +96,6 @@ def _irb_frame(
                 "approach_applied": ["FIRB"],
                 "ead_final": [200_000_000.0],
                 "risk_weight": [rwa / 200_000_000.0],
-                "rwa_post_factor": [rwa],
                 "rwa_final": [rwa],
                 "sa_rwa": [sa_rwa],
                 "expected_loss": [100_000.0 + shortfall],

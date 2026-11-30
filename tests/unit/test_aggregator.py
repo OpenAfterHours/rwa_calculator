@@ -935,6 +935,7 @@ class TestELPortfolioSummary:
                 "approach_applied": ["FIRB", "AIRB"],
                 "exposure_class": ["corporate", "corporate"],
                 "rwa_post_factor": [5000000.0, 3000000.0],
+                "rwa_final": [5000000.0, 3000000.0],
                 "expected_loss": [50000.0, 30000.0],
                 "provision_allocated": [30000.0, 10000.0],
                 "el_shortfall": [20000.0, 20000.0],
@@ -969,6 +970,7 @@ class TestELPortfolioSummary:
                 "approach_applied": ["FIRB", "AIRB"],
                 "exposure_class": ["corporate", "corporate"],
                 "rwa_post_factor": [5000000.0, 3000000.0],
+                "rwa_final": [5000000.0, 3000000.0],
                 "expected_loss": [20000.0, 10000.0],
                 "provision_allocated": [50000.0, 30000.0],
                 "el_shortfall": [0.0, 0.0],
@@ -1003,6 +1005,7 @@ class TestELPortfolioSummary:
                 "approach_applied": ["FIRB"],
                 "exposure_class": ["corporate"],
                 "rwa_post_factor": [10000000.0],
+                "rwa_final": [10000000.0],
                 "expected_loss": [10000.0],
                 "provision_allocated": [30000.0],
                 "el_shortfall": [0.0],
@@ -1035,6 +1038,7 @@ class TestELPortfolioSummary:
                 "approach_applied": ["FIRB"],
                 "exposure_class": ["corporate"],
                 "rwa_post_factor": [100000000.0],
+                "rwa_final": [100000000.0],
                 "el_shortfall": [0.0],
                 "el_excess": [1000000.0],
             }
@@ -1074,6 +1078,7 @@ class TestELPortfolioSummary:
                 "approach_applied": ["FIRB", "AIRB", "FIRB"],
                 "exposure_class": ["corporate", "corporate", "corporate"],
                 "rwa_post_factor": [4000000.0, 3000000.0, 3000000.0],
+                "rwa_final": [4000000.0, 3000000.0, 3000000.0],
                 "expected_loss": [50000.0, 10000.0, 20000.0],
                 "provision_allocated": [30000.0, 40000.0, 50000.0],
                 "el_shortfall": [20000.0, 0.0, 0.0],
@@ -1102,11 +1107,11 @@ class TestELPortfolioSummary:
         assert float(el.t2_deduction) == pytest.approx(0.0)
 
     def test_uses_rwa_final_fallback(self) -> None:
-        """Should fall back to rwa_final when rwa_post_factor is not available.
+        """The cap base reads rwa_final on a frame that carries nothing else.
 
-        Phase 3: sealed branch inputs always carry ``rwa_post_factor``, so
-        the fallback ramp is only reachable through the helper directly
-        with a frame that genuinely lacks the column.
+        Since P1.385 ``rwa_final`` LEADS the cap-base chain (the pre-floor own
+        RWEA, populated on every sealed branch row in both regimes); this frame
+        genuinely lacks ``rwa_post_factor`` and still resolves to it.
         """
         irb = pl.LazyFrame(
             {

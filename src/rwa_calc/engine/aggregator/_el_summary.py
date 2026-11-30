@@ -38,7 +38,8 @@ Art. 159 expected loss:
     is off (CRR) the two are equal by construction.
 
 References:
-- CRR Art. 62(d): T2 credit cap (0.6% of IRB credit risk RWA)
+- CRR Art. 62(d) / PRA Own Funds (CRR) Part Art. 62(d): T2 credit cap (0.6% of
+  IRB credit risk RWA, read from each leg's pre-floor ``rwa_final``)
 - CRR Art. 158(6), Table B: Expected loss rates for slotting exposures
 - CRR Art. 158-159: EL shortfall/excess treatment
 - PS1/26 Art. 158(6A), 159(1): 'A' and 'C' include the post-model EL increase
@@ -58,7 +59,7 @@ from rwa_calc.contracts.bundles import ELPortfolioSummary
 from rwa_calc.data.column_spec import ensure_columns
 from rwa_calc.data.schemas import CRM_OUTPUT_SCHEMA
 from rwa_calc.engine.aggregator._schemas import T2_CREDIT_CAP_RATE
-from rwa_calc.engine.aggregator._utils import resolve_rwa_col
+from rwa_calc.engine.aggregator._utils import resolve_own_approach_rwa_col
 from rwa_calc.engine.irb.adjustments import art_159_expected_loss
 
 
@@ -239,6 +240,15 @@ def compute_el_portfolio_summary(
     RWA is included in the T2 credit cap denominator (Art. 62(d) references
     IRB credit-risk RWA from Part Three, Title II, Chapter 3 which includes
     the slotting approach under Art. 153(5)).
+
+    T2 credit cap base (Own Funds (CRR) Part Art. 62(d): "up to 0,6% of
+    risk-weighted exposure amounts calculated under Chapter 3 of Title II of
+    Part Three CRR"): the sum of each leg's pre-floor own RWEA, resolved by
+    :func:`~rwa_calc.engine.aggregator._utils.resolve_own_approach_rwa_col`
+    (``rwa_final`` first). The sealed Basel 3.1 IRB / slotting branches carry
+    ``rwa_post_factor`` as typed nulls, so a base read from it summed to 0 and
+    zeroed IRB T2, and through it the OF-ADJ IRB T2 term, on every Basel 3.1
+    run (P1.385). ``total_irb_rwa`` reports this base.
     """
     # ``_merge_el_sources`` admits only frames carrying both el_shortfall and
     # el_excess, so a non-None merge always has them; no second guard needed.
@@ -247,7 +257,13 @@ def compute_el_portfolio_summary(
         return None
 
     cols = set(combined.collect_schema().names())
-    rwa_col = resolve_rwa_col(cols)
+    # The Art. 62(d) cap base is each leg's own pre-floor Chapter 3 RWEA,
+    # ``rwa_final`` on a branch frame. NOT ``rwa_post_factor``: the Basel 3.1
+    # IRB and slotting branches never compute it (supporting_factors Feature
+    # off) and their seal pads it with typed nulls, so a base summed on it was
+    # 0 and IRB T2 / OF-ADJ with it (P1.385). Under CRR the two are equal row
+    # by row (the supporting factor is folded into ``rwa_final``).
+    rwa_col = resolve_own_approach_rwa_col(cols)
     if not rwa_col:
         return None
 
@@ -317,10 +333,12 @@ def compute_el_portfolio_summary(
         effective_shortfall = max(0.0, -net)
         effective_excess = max(0.0, net)
 
-    # T2 credit cap: 0.6% of total IRB+slotting RWA (CRR Art. 62(d))
-    # This MUST use un-floored IRB RWA ("calculated under Chapter 3 of Title II
-    # of Part Three"), NOT post-output-floor TREA from Art. 92(2A).  The caller
-    # (aggregator.py) is responsible for passing pre-floor IRB/slotting frames.
+    # T2 credit cap: 0.6% of total IRB+slotting RWA (Own Funds (CRR) Part /
+    # CRR Art. 62(d)). This MUST use un-floored IRB RWA ("calculated under
+    # Chapter 3 of Title II of Part Three"), NOT post-output-floor TREA from
+    # Art. 92(2A). The caller (aggregator.py) is responsible for passing the
+    # pre-floor IRB/slotting BRANCH frames, whose ``rwa_final`` the floor
+    # never touches (it floors the combined frame only).
     t2_credit_cap = total_irb_rwa * T2_CREDIT_CAP_RATE
     t2_credit = min(effective_excess, t2_credit_cap)
 

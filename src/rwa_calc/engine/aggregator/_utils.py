@@ -76,6 +76,12 @@ def resolve_own_approach_rwa_col(col_names: frozenset[str] | list[str] | set[str
     would rank SA candidates on ``rwa_post_factor`` and IRB ones on ``rwa``,
     which is a divergent basis within one comparison.
 
+    Two callers: the facility-share ranking above, and the Art. 62(d) T2 credit
+    cap base in ``_el_summary.compute_el_portfolio_summary``, which reads the
+    IRB and slotting branch frames. On those frames the Basel 3.1
+    ``rwa_post_factor`` null is the whole column, so :func:`resolve_rwa_col`'s
+    chain summed the cap base to 0 there (P1.385).
+
     Returns:
         Column name, or None if no RWA column found.
     """

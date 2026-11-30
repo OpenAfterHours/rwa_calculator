@@ -306,6 +306,17 @@ T2_credit     = min(EL_excess, T2_credit_cap)
     [Output Floor spec — T2 Component Caps](output-floor.md#t2-component-caps-art-62c-and-art-62d)
     for the full IRB T2 / SA T2 / GCRA cap table.
 
+!!! warning "The cap base is each IRB and slotting leg's pre-floor `rwa_final`"
+    `IRB_credit_risk_RWA` is the sum of `rwa_final` over the IRB and slotting
+    branch rows, read before the output floor (Art. 62(d): "risk-weighted
+    exposure amounts calculated under Chapter 3 of Title II of Part Three
+    CRR"). It is **not** `rwa_post_factor`: under Basel 3.1 the IRB and
+    slotting branches never compute that column (the supporting factors are
+    withdrawn) and their seal pads it with typed nulls, so a base read from it
+    summed to 0 and zeroed the T2 credit — and the OF-ADJ `IRB T2` term — on
+    every Basel 3.1 run until P1.385. Under CRR the two columns are equal row
+    by row.
+
 #### Worked example — both branches
 
 **Scenario A: combined branch with shortfall (CET1 deduction)**

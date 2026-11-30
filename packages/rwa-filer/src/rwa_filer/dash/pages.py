@@ -54,7 +54,7 @@ from rwa_filer.dash.context import (
     save_review,
 )
 from rwa_filer.dash.forms import form_values, page_number, read_open_form
-from rwa_filer.dash.grid import template_grid
+from rwa_filer.dash.grid import evidence_cells, template_grid
 from rwa_filer.dash.rule_exports import FailureReport, markdown, matched_traces, workbook
 from rwa_filer.dash.security import served_securely
 from rwa_filer.dash.task_pages import follow
@@ -254,9 +254,17 @@ class ReturnPages:
         dimensions = detail.dimensions if detail else ()
         by = query.get("by", "")
         dimension = by if by in dimensions else ""
-        selected = (view.selected,) if view.selected and view.selected.failures else ()
-        attribution = self._rule_attribution(
-            working, dimension, tuple(r.row.rule_id for r in selected), review
+        rule = view.selected
+        selected = (rule,) if rule and rule.failures else ()
+        failure = (
+            rule.failures[view.occurrence - view.failure_offset - 1]
+            if rule and rule.failures
+            else None
+        )
+        attribution = (
+            self._rule_attribution(working, dimension, (rule.row.rule_id,), review)
+            if rule and failure
+            else None
         )
         response = self.context.render(
             request,
@@ -269,6 +277,9 @@ class ReturnPages:
             dimensions=dimensions,
             attribution=attribution,
             traces=matched_traces(selected, attribution, offset=view.failure_offset),
+            rule=rule,
+            failure=failure,
+            cells=evidence_cells(working.current, failure.addresses) if failure else (),
         )
         if legacy:
             save_review(request, response, working.opened.return_id, review)

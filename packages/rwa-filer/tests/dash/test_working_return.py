@@ -123,7 +123,7 @@ def test_a_rule_the_overrides_fix_is_no_longer_listed_as_failed(
     # Assert — gone from the broken rules, and listed among those that hold.
     assert fixed
     assert not [rule for rule in fixed if rule in failed]
-    assert all(rule in page[: page.index('id="rule-detail"')] for rule, page in passed.items())
+    assert all(f'data-rule="{rule}"' in page for rule, page in passed.items())
 
 
 def test_the_grid_unmarks_the_cells_of_a_rule_the_overrides_fix(

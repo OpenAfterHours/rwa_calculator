@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from html import unescape
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -71,9 +73,16 @@ def test_export_filters_the_breakdown_with_its_occurrence(
     assert len(rows) == 2 and "c0102" in rows[1][4] and "c0101" not in rows[1][4]
     assert "Loans" in str(list(book["Reporting units"].values))
     assert "Hide zero-only" in str(list(book["Summary"].values))
-    rule_page = client.get(base + "/rules", params={"q": "boe_b1039", "by": "team"}).text
+    filtered = {"status": "FAIL", "q": "boe_b1039", "by": "team"}
+    listed = client.get(base + "/rules", params=filtered).text
+    link = re.search(r'<a\b(?=[^>]*data-rule="boe_b1039")[^>]*href="([^"]+)"', listed)
+    assert link is not None
+    rule_page = client.get(unescape(link[1])).text
     assert "Loans" in rule_page and "Reporting-unit breakdown · team" in rule_page
     assert 'value="team" selected' in rule_page
+    back = re.search(r'<a\b(?=[^>]*id="back-to-results")[^>]*href="([^"]+)"', rule_page)
+    assert back is not None
+    assert dict(client.get(unescape(back[1])).url.params) == filtered
     preview = client.get(base + "/rules/export", params={"q": "boe_b1039", "by": "team"})
     assert "Loans" in preview.text and 'name="hide_zero" value="1"' in preview.text
     client.post(base + "/review", data={"reset": "1", "section": "rules"})

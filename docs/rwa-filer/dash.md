@@ -67,9 +67,9 @@ The screenshots below use the sample PRA001 return from the dashboard tests.
 
 ??? example "Screenshots of the analyst workflows"
 
-    ![Break queue showing the blocked verdict and the cells read by a failed rule.](../assets/rwa-filer/analyst-workflows/break-queue.png)
+    ![Break queue showing the verdict, rule coverage and three failed rules.](../assets/rwa-filer/analyst-workflows/break-queue.png)
 
-    ![Cell inspector showing the unreported net exposure beside its source figures.](../assets/rwa-filer/analyst-workflows/cell-inspector.png)
+    ![Cell inspector showing a selected original exposure of 1,000,000 GBP beside the worksheet.](../assets/rwa-filer/analyst-workflows/cell-inspector.png)
 
     ![Revision review showing the two cleared blockers and the later file’s incomplete coverage.](../assets/rwa-filer/analyst-workflows/revision-review.png)
 
@@ -103,17 +103,17 @@ not at the next refresh. A page of the same return asked for while it is being
 validated waits for that validation rather than starting another. If the file
 cannot be opened, the reason appears on the Open page with the form still
 filled in. You can leave the page meanwhile: the work is listed under **Under
-way** in the side navigation until it ends. The same progress page appears when
+way** in the navigation until it ends. The same progress page appears when
 a return is opened against another release, when another version is opened on
 Revision review, after an override is drafted or withdrawn (the return is
 validated again with it), and while a package is built.
 
-Every page of a return shows, in the top bar, the taxonomy release it was
-validated against, the module's status in it (live or future) and whether the
-release was the default or chosen. When another shipped release has the module,
-a switch beside it opens the same file again against that release, as a second
-return beside the first, so the two can be compared. Drafted overrides are not
-carried across: a cell one release accepts may not exist in another.
+The top bar shows the open file and its filing verdict. Select the filename
+to see which taxonomy release was used, whether its module is live or future,
+and which other returns are open. Choosing a different release opens the same
+file as a second return for comparison. Each release has its own draft overrides.
+The navigation below the filename links to the four main views. **More tools**
+opens Investigate, Build & sign off, Referee and the taxonomy reference.
 
 One file is one return, validated on its own. Put every template of the return
 in that file: one fact table with a row per cell, one workbook (`rwa-filer
@@ -147,17 +147,19 @@ and the regulator does not get those figures. Load each template the firm is
 required to report. A template the return declares not filed (a negative filing
 indicator in an XBRL instance) is not listed.
 
-**Break queue.** See the whole return’s filing verdict and rule coverage above
-the queue. Filter the rules by status, severity or template, or search the
-full set by ID or label. Press `/` to focus search and `J` or `K` to move
-between matching rules.
+**Break queue.** The list opens on failed rules, with the whole return’s verdict
+and rule coverage above it. Search by rule ID or label. Open **Filters** to
+change the status, severity or template. Press `/` to search, `J` or `K` to
+move through matching rules, and Enter to open one.
 
-Select a rule to see its evidence. When it breaks in several places, use
-**Break** to inspect a particular occurrence. The panel shows the reported
-cells, the excess beyond rounding when available, and links into the Cell
-inspector. Expand **Published expression and scope** for the rule as written.
+Selecting a rule opens its evidence. When it breaks in several places, use
+**Break** to choose an occurrence. Each source cell links to the Cell inspector
+and shows its working value or **Unreported**. The excess beyond rounding
+appears when available. Open **Evaluation trace and published rule** to see
+the recorded operands and rule text. **Back to results** returns to the same
+page and search.
 
-On **Failed**, choose **Export failures** to preview the number of matching
+On **Failed**, open **Filters** and choose **Export failures** to preview the number of matching
 rules and occurrences. **Download Markdown** produces a report to read or paste
 into a message. **Download Excel** records the filters on a Summary sheet and
 links each occurrence to its Rules entry by rule ID. Both include visible
@@ -202,26 +204,25 @@ first passage of the instructions it rests on, what a firm can do meanwhile, and
 the command that prints the whole issue.
 The verdict beside it is unchanged.
 
-**Cell inspector.** The worksheet follows the publisher’s rows, columns and
-sheets. Search the selected sheet by row label or code, or select **Flagged
-rows only** and **Apply**. The row count shows how much of the sheet is visible.
+**Cell inspector.** The worksheet follows the publisher’s rows and columns.
+Select the table and sheet name beside the heading to change worksheets. Find a
+row by label or code, or select **Flagged only**. A filtered sheet shows the
+matching and total row counts.
 
-Hatched cells are unavailable on that sheet. Red and amber outlines identify
+Shaded cells are unavailable on that sheet. Red and amber edges identify
 cells read by a broken error or warning rule, including unreported cells read
 at a default value. Select a cell to see its coordinates, reported value and
-rule evidence. The arrow keys move focus within the worksheet and Enter opens
-the focused cell. Use **Draft override** to record a correction and a reason.
+rule evidence. **Grid guide** explains the marks and keyboard controls. The arrow
+keys move focus within the worksheet and Enter opens the focused cell. Use
+**Draft override** to record a correction and a reason.
 
-**Read the rule** expands it in place, without leaving the grid: how many of its
-evaluations broke, the break that read this cell with the value of every cell it
-read (each linking to that cell on the grid, this one outlined), and the
-expression and scope as the Bank's workbook states them. The panel widens while
-a rule is open, and a rule opened on one cell stays open as you pick others in
-the same browser tab. **Show only this rule's cells** greys out every other
-rule's marks; **Open in break queue** opens that rule’s evidence and occurrence selector.
+Select **Review broken rules**, then **Read the rule** to see which evaluations
+broke, the cells they read and the Bank’s published expression and scope.
+**Show only this rule's cells** highlights that rule in the grid.
+**Open in break queue** opens its evidence and occurrence selector.
 
-For a return opened with breakdown columns, the panel also says **where this
-figure comes from**: the picked cell split by one of the columns (a switch
+For a return opened with breakdown columns, **Source breakdown** shows the
+picked cell split by one of the columns (a switch
 moves between them), each member's amount and share. A member that breaks,
 on its own figures, a broken rule reading the cell is marked in amber; a
 figure an override has changed shows the change as *Not in the detail*. Each
@@ -307,12 +308,12 @@ session. The file you choose becomes the earlier version. Read the change in
 blocking findings alongside the later file’s validation coverage. **Swap files**
 reverses the comparison.
 
-- **Cell changes** lists changed, added and removed figures by table. Filter by kind, category or finding to inspect material differences and differences within rounding.
+- **Changed cells** lists earlier and later values side by side. Expand a cell to see the kind of change, its category and its evidence. Open **Filters** to narrow the list.
 - **Rule outcomes** shows which rules stopped failing and which started failing. Check the other file’s outcome to distinguish a passing rule from one that did not run.
 - **Findings** groups differences by the return and cells implicated. Each finding links to the relevant evidence. Rules on the Bank’s deny list carry their gateway status.
 - **Coverage** shows which checks ran on each file and which linked templates were missing.
 
-**Download full brief** exports the comparison of both files as opened. The
+**Download brief** exports the comparison of both files as opened. The
 dashboard caches the comparison, so changing a filter or evidence section
 reuses the result. A comparison that takes more than a second runs behind the
 progress page. Two tabs requesting the same pair share the calculation.

@@ -107,6 +107,36 @@ def test_opening_a_cell_and_drafting_from_it_preserves_the_review_scope(
     assert f'action="{base}/adjustments/drop"' in drafted.text
 
 
+def test_full_rule_evidence_and_draft_form_start_collapsed_for_a_selected_fact(
+    client: TestClient, broken: OpenedReturn
+) -> None:
+    # Arrange — r0010 c0010 feeds three broken rules and can be overridden.
+    base = f"/returns/{broken.return_id}"
+
+    # Act
+    response = client.get(f"{base}/templates", params={**CORPORATES, "row": "0010", "col": "0010"})
+    panel = response.text.split('aria-label="Selected cell"', 1)[1].split("</aside>", 1)[0]
+
+    # Assert — the controls are available inside their own closed native disclosures.
+    def collapsed_contents(section_id: str) -> str:
+        opening = re.search(rf'<details\b[^>]*\bid="{section_id}"[^>]*>', panel)
+        assert opening is not None, section_id
+        assert not re.search(r"\sopen(?:[\s=>])", opening.group())
+        rest = panel[opening.end() :]
+        depth = 1
+        for tag in re.finditer(r"</?details\b[^>]*>", rest):
+            depth += -1 if tag.group().startswith("</") else 1
+            if depth == 0:
+                return rest[: tag.start()]
+        pytest.fail(f"Unclosed disclosure {section_id}")
+
+    rules = collapsed_contents("cell-rules")
+    assert set(re.findall(r'data-rule="([^"]+)"', rules)) == {"boe_b0708", "boe_b0713", "boe_b0721"}
+    assert "1,000,000" in rules
+    fields = _override_fields(collapsed_contents("override"), base)
+    assert (fields["row"], fields["col"]) == ("0010", "0010")
+
+
 def test_locked_unreported_cell_explains_its_state_without_an_override(
     client: TestClient, broken: OpenedReturn
 ) -> None:

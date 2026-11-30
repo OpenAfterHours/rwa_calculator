@@ -15,80 +15,46 @@
 <header class="topbar">
   <a class="brand" href="/">
     <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="8" stroke="currentColor" stroke-width="1.6"></rect><path d="M9 7h7l4 4v10H9z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path><path d="M12 16l2 2 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-    rwa-filer <span class="tag">dash</span>
+    rwa-filer
   </a>
+  {% set other_returns = opened_returns | rejectattr("return_id", "equalto", current.return_id if current else "") | list %}
   {% if current %}
-  <div class="file-chip">
-    {{ icon("file") }}
-    <span class="name">{{ current.name }}</span>
-    {% if current.validation.is_submittable %}<span class="chip chip-pass">SUBMITTABLE</span>{% else %}<span class="chip chip-fail">BLOCKED</span>{% endif %}
-    {% if working and working.adjusted %}<a class="chip chip-info" href="/returns/{{ current.return_id }}/filing#overrides" title="The verdict is for the return with its drafted overrides applied">{{ working.applied | length }} override{{ "s" if working.applied | length != 1 }}</a>{% endif %}
-  </div>
   {% set release = current.release %}
-  <div class="file-chip" id="taxonomy-release" title="The taxonomy release this return is validated against">
-    <span class="mono">Taxonomy {{ release.version }}</span>
-    <span class="chip {% if release.status == 'live' %}chip-pass{% else %}chip-warn{% endif %}">{{ release.status | upper }}</span>
-    <span class="small muted">{{ release.module }} {{ release.summary }} · {% if release.chosen_by == "default" %}default{% else %}chosen{% endif %}</span>
-    {% if release.others %}
-    <form method="post" action="/returns/{{ current.return_id }}/taxonomy" class="btn-row" style="margin: 0">
-      <label class="visually-hidden" for="switch-taxonomy">Validate against another release</label>
-      <select id="switch-taxonomy" name="taxonomy">
-        {% for option in release.shipped %}<option value="{{ option.version }}"{% if option.version == release.version %} selected{% endif %}>{{ option.version }} — {{ option.summary }}</option>{% endfor %}
-      </select>
-      <button class="btn btn-small" type="submit">Open against it</button>
-    </form>
-    {% endif %}
+  <div class="file-chip">
+    <details class="shell-menu return-menu" name="dash-menu">
+      <summary title="Return details and open files"><span class="name">{{ current.name }}</span>
+        {% if current.validation.is_submittable %}<span class="chip chip-pass">SUBMITTABLE</span>{% else %}<span class="chip chip-fail">BLOCKED</span>{% endif %}
+      </summary>
+      <div class="shell-popover">
+        <h2>Return details</h2>
+        <p>{{ current.ret.header.module }} · {{ current.ret.header.reference_date | long_date }} · {{ current.ret.header.currency }}</p>
+        <div id="taxonomy-release">
+          <strong>Taxonomy {{ release.version }}</strong> · <span class="small">{{ release.status | upper }}</span>
+          <div class="small muted">{{ release.module }} {{ release.summary }} · {{ "default" if release.chosen_by == "default" else "chosen" }}</div>
+          {% if release.others %}
+          <form method="post" action="/returns/{{ current.return_id }}/taxonomy" class="btn-row">
+            <label class="visually-hidden" for="switch-taxonomy">Validate against another release</label>
+            <select id="switch-taxonomy" name="taxonomy">{% for option in release.shipped %}<option value="{{ option.version }}"{% if option.version == release.version %} selected{% endif %}>{{ option.version }} — {{ option.summary }}</option>{% endfor %}</select>
+            <button class="btn btn-small" type="submit">Open against it</button>
+          </form>
+          {% endif %}
+        </div>
+        <div class="return-links">
+          <a href="/">Open a return</a>
+          {% if other_returns %}<span class="small muted">Opened this session</span>{% endif %}
+          {% for other in other_returns[:8] %}<a class="mono" href="/returns/{{ other.return_id }}">{{ other.name }}</a>{% endfor %}
+        </div>
+        <span class="small muted">Local only · rwa-filer {{ version }}</span>
+      </div>
+    </details>
+    {% if working and working.adjusted %}<a class="override-link" href="/returns/{{ current.return_id }}/filing#overrides">{{ working.applied | length }} override{{ "s" if working.applied | length != 1 }}</a>{% endif %}
   </div>
   {% endif %}
   <div class="topbar-end">
-    <span class="local"><span class="dot"></span>Local only</span>
-    <span class="mono">{{ version }}</span>
-    <form class="theme-switch" method="post" action="/theme">
-      <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
-      {% if theme == "dark" %}
-      <button type="submit" name="theme" value="light">Light</button>
-      {% else %}
-      <button type="submit" name="theme" value="dark">Dark</button>
-      {% endif %}
-    </form>
-  </div>
-</header>
-<div class="layout">
-  <button type="button" id="sections-toggle" class="sections-toggle" aria-controls="sections" aria-expanded="false" hidden>Dashboard sections</button>
-  <nav class="sidenav" id="sections" aria-label="Sections">
-    <a href="/"{% if not current and section == "" %} aria-current="page"{% endif %}>{{ icon("open") }}Open a return</a>
-    <a href="/reference"{% if section == "reference" %} aria-current="page"{% endif %}>{{ icon("reference") }}Taxonomies &amp; rules</a>
-    {% if current %}
-    <div class="group">This return</div>
-    {% for item in sections %}
-    <a href="/returns/{{ current.return_id }}{{ item.suffix }}"{% if section == item.key %} aria-current="page"{% endif %}>{{ icon(item.key) }}{{ item.label }}{% if item.key == "rules" and current.validation.rules %}<span class="count" title="Failed rules visible for review">{{ visible_rule_count }}</span>{% endif %}</a>
-    {% endfor %}
-    {% endif %}
-    {% block nav_extra %}{% endblock %}
-    {% if running_tasks %}
-    <div class="group">Under way</div>
-    {% for running in running_tasks %}
-    <a href="/tasks/{{ running.task_id }}" class="small" id="task-link-{{ running.task_id }}"{% if task and task.task_id == running.task_id %} aria-current="page"{% endif %}>{{ icon("file") }}<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ running.title }}{% if running.progress and running.progress.counted %} · {{ running.progress.percent }}%{% endif %}</span></a>
-    {% endfor %}
-    {% endif %}
-    {% set others = opened_returns | rejectattr("return_id", "equalto", current.return_id if current else "") | list %}
-    {% if others %}
-    <div class="group">Opened this session</div>
-    {% for other in others[:8] %}
-    <a href="/returns/{{ other.return_id }}" class="small">{{ icon("file") }}<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ other.name }}</span></a>
-    {% endfor %}
-    {% endif %}
-    <div class="foot">Bank of England banking taxonomy {{ current.release.version ~ " (" ~ current.release.status ~ ")" if current else "releases " ~ (shipped_releases | join(", ")) }}<br>Nothing leaves this machine.</div>
-  </nav>
-  <main class="page" id="main" tabindex="-1">
     {% if current and section %}
-    <details class="panel" id="review-filters">
-      <summary><strong>Review filters</strong>{% if review.active %}
-        {% if review.errors_only %} · Errors only{% endif %}
-        {% if review.money %} · {{ current.ret.header.currency }} {{ review.money }}{% endif %}
-        {% if review.basis_points %} · {{ review.basis_points }} bp{% endif %}
-        {% if review.hide_zero_null %} · Zero-only null checks hidden{% endif %}{% endif %}
-      </summary>
+    <details class="shell-menu filters-menu" id="review-filter-menu" name="dash-menu">
+      <summary>Review filters{% if review.active %}<span class="active-filter">Active</span>{% endif %}</summary>
+      <div class="shell-popover filters-popover" id="review-filters" tabindex="-1">
       <p class="small muted">Settings apply across this return in this browser. Filing verdicts, evidence and referee results include all occurrences.</p>
       <form method="post" action="/returns/{{ current.return_id }}/review" class="btn-row">
         <input type="hidden" name="section" value="{{ section }}">
@@ -104,8 +70,57 @@
         <button class="btn" type="submit">Apply to this return</button>
         {% if review.active %}<button class="btn" type="submit" name="reset" value="1" formnovalidate>Show all occurrences</button>{% endif %}
       </form>
+      </div>
     </details>
     {% endif %}
+
+    <form class="theme-switch" method="post" action="/theme">
+      <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+      {% if theme == "dark" %}
+      <button type="submit" name="theme" value="light">Light</button>
+      {% else %}
+      <button type="submit" name="theme" value="dark">Dark</button>
+      {% endif %}
+    </form>
+  </div>
+</header>
+<div class="layout">
+  <button type="button" id="sections-toggle" class="sections-toggle" aria-controls="sections" aria-expanded="false" hidden>Dashboard sections</button>
+  <nav class="section-nav" id="sections" aria-label="Sections">
+    {% if current %}
+    {% for item in sections if item.key in ("overview", "rules", "templates", "compare") %}
+    <a class="workflow-link" href="/returns/{{ current.return_id }}{{ item.suffix }}"{% if section == item.key %} aria-current="page"{% endif %}>{{ item.label }}{% if item.key == "rules" and visible_rule_count %}<span class="count" title="Failed rules visible for review">{{ visible_rule_count }}</span>{% endif %}</a>
+    {% endfor %}
+    <details class="shell-menu tools-menu" name="dash-menu">
+      <summary{% if section in ("investigate", "filing", "referee") %} class="active-tool"{% endif %}>{% if section in ("investigate", "filing", "referee") %}{{ (sections | selectattr("key", "equalto", section) | first).label }}{% else %}More tools{% endif %}</summary>
+      <div class="shell-popover menu-links">
+        {% for item in sections if item.key in ("investigate", "filing", "referee") %}
+        <a href="/returns/{{ current.return_id }}{{ item.suffix }}"{% if section == item.key %} aria-current="page"{% endif %}>{{ icon(item.key) }}{{ item.label }}</a>
+        {% endfor %}
+        <a href="/reference">{{ icon("reference") }}Taxonomies &amp; rules</a>
+      </div>
+    </details>
+    {% else %}
+    <a class="workflow-link" href="/"{% if section == "" %} aria-current="page"{% endif %}>Open a return</a>
+    <a class="workflow-link" href="/reference"{% if section == "reference" %} aria-current="page"{% endif %}>Taxonomies &amp; rules</a>
+    {% if other_returns %}
+    <details class="shell-menu" name="dash-menu"><summary>Opened this session</summary>
+      <div class="shell-popover menu-links">{% for other in other_returns[:8] %}<a href="/returns/{{ other.return_id }}">{{ icon("file") }}{{ other.name }}</a>{% endfor %}</div>
+    </details>
+    {% endif %}
+    {% endif %}
+    {% block nav_extra %}{% endblock %}
+    {% if running_tasks %}
+    <details class="shell-menu tasks-menu" name="dash-menu"><summary>Under way ({{ running_tasks | length }})</summary>
+      <div class="shell-popover menu-links">
+        {% for running in running_tasks %}
+        <a href="/tasks/{{ running.task_id }}" id="task-link-{{ running.task_id }}"{% if task and task.task_id == running.task_id %} aria-current="page"{% endif %}>{{ running.title }}{% if running.progress and running.progress.counted %} · {{ running.progress.percent }}%{% endif %}</a>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </nav>
+  <main class="page" id="main" tabindex="-1">
     {% if working and working.drafts %}
     {% if working.problem %}
     <section class="callout callout-fail" id="overrides-problem" role="status" aria-label="Drafted overrides">
@@ -126,8 +141,12 @@
     {% endif %}
     {% block content %}{% endblock %}
     <footer class="page-foot">
-      {% block command %}{% endblock %}
-      <div>The regulator's own validation on upload is authoritative; a clean result here is evidence the return is well-formed, not a guarantee of acceptance.</div>
+      <details>
+        <summary>Validation notes</summary>
+        {% if not current %}<p>Local only · rwa-filer {{ version }}</p>{% endif %}
+        {% block command %}{% endblock %}
+        <p>The regulator makes the final validation decision on upload.</p>
+      </details>
     </footer>
   </main>
 </div>
@@ -137,6 +156,18 @@
   sectionToggle.addEventListener("click", () => {
     const open = sectionToggle.getAttribute("aria-expanded") === "true";
     sectionToggle.setAttribute("aria-expanded", String(!open));
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    const menu = document.querySelector(".shell-menu[open]");
+    if (menu) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
+  document.addEventListener("click", event => {
+    const menu = document.querySelector(".shell-menu[open]");
+    if (menu && !menu.contains(event.target)) menu.open = false;
   });
 </script>
 </body>

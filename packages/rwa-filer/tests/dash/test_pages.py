@@ -267,11 +267,10 @@ def test_the_rules_page_filters_by_status(client: TestClient, broken: OpenedRetu
     failed = next(item.rule_id for item in report.results if item.status == STATUS_FAIL)
 
     # Act
-    page = client.get(f"/returns/{broken.return_id}/rules?status=PASS&rule={passed}").text
-    listed = page[: page.index('id="rule-detail"')]
+    page = client.get(f"/returns/{broken.return_id}/rules?status=PASS").text
 
     # Assert
-    assert passed in listed and failed not in listed
+    assert f'data-rule="{passed}"' in page and f'data-rule="{failed}"' not in page
 
 
 def test_the_rules_page_searches_rule_ids(client: TestClient, broken: OpenedReturn) -> None:
@@ -282,10 +281,9 @@ def test_the_rules_page_searches_rule_ids(client: TestClient, broken: OpenedRetu
 
     # Act
     page = client.get(f"/returns/{broken.return_id}/rules?q={first}").text
-    listed = page[: page.index('id="rule-detail"')]
 
     # Assert
-    assert first in listed and second not in listed
+    assert f'data-rule="{first}"' in page and f'data-rule="{second}"' not in page
 
 
 # ---------------------------------------------------------------------------
@@ -583,13 +581,15 @@ def test_the_rules_page_says_the_bank_switched_a_rule_off_and_when(
     assert result.deny is not None, "the dashboard validates on today's date, after 2026-10-19"
 
     # Act
+    base = f"/returns/{broken.return_id}/rules"
+    listed = client.get(base, params={"status": "NOT_EVALUATED", "q": result.rule_id}).text
     page = unescape(
-        client.get(f"/returns/{broken.return_id}/rules?status=NOT_EVALUATED&rule=boe_b0710").text
+        client.get(base, params={"status": "NOT_EVALUATED", "rule": result.rule_id}).text
     )
 
     # Assert — on the list, and in the detail, with the date and the known issue.
     detail = page[page.index('id="rule-detail"') :]
-    assert "Switched off by the Bank" in page
+    assert "Switched off by the Bank" in listed
     assert (
         "This rule was deactivated by the Bank of England on 19 October 2026 "
         "(validations deny list; known issues log #22)."
@@ -636,12 +636,13 @@ def test_a_known_issue_is_called_out_on_the_rules_page_and_in_the_cell_panel(
 
     # Act
     rules = unescape(client.get(f"{base}/rules?rule=boe_b0779").text)
+    listed = client.get(f"{base}/rules?q=boe_b0779").text
     cell = unescape(client.get(f"{base}/templates?table=OF08.07.01.01&row=0260&col=0050").text)
     overview = unescape(client.get(base).text)
 
     # Assert
     detail = rules[rules.index('id="rule-detail"') :]
-    assert "Known issue PI-23" in rules
+    assert "Known issue PI-23" in listed
     assert "Known issue with the published rule" in detail
     assert "rwa-filer rulebook issues PI-23" in detail
     assert "Known issue with the published rule" in cell
@@ -664,12 +665,14 @@ def test_mixed_zero_breaks_on_the_rules_page(client: TestClient, tmp_path: Path)
         "OF08.01.01.01,0006,0010,0102,1\n"
     )
     url = _open(client, source, **HEADER_FORM) + "/rules"
-    response = client.get(
-        url, params={"hide_zero": "1", "q": "boe_b1039", "rule": "boe_b1039", "money": "10"}
-    )
-    assert response.status_code == 200
-    assert "1 error occurrence(s) and 0 warning occurrence(s) hidden" in response.text
-    assert 'name="money"' in response.text and "Show all occurrences" in response.text
+    listed = client.get(url, params={"hide_zero": "1", "q": "boe_b1039", "money": "10"})
+    assert listed.is_success and 'id="queue-results"' in listed.text
+    assert "1 error occurrence(s) and 0 warning occurrence(s) hidden" in listed.text
+    assert 'name="money"' in listed.text and "Show all occurrences" in listed.text
+    link = re.search(r'<a\b(?=[^>]*data-rule="boe_b1039")[^>]*href="([^"]+)"', listed.text)
+    assert link is not None
+    response = client.get(unescape(link[1]))
+    assert response.is_success and 'id="rule-detail"' in response.text
     assert "column of v0 0102" in response.text and "column of v0 0101" not in response.text
     assert "column of v0 0101" not in client.get(url, params={"rule": "boe_b1039"}).text
     assert client.get(url, params={"money": "NaN"}).status_code == 400
@@ -705,7 +708,7 @@ def test_review_settings_follow_the_return_through_tabs_and_reset(
     )
     assert saved.status_code == 200 and saved.url.path == f"{base}/rules"
     assert saved.url.params["rule"] == "boe_b1039"
-    (templates_url,) = re.findall(r'<a href="(/returns/[0-9a-f]+/templates)">', saved.text)
+    (templates_url,) = re.findall(r'<a\b[^>]*href="(/returns/[0-9a-f]+/templates)"', saved.text)
     assert mark not in client.get(f"{templates_url}?{query}").text
     nonzero = query.replace("col=0101", "col=0102")
     assert mark in client.get(f"{templates_url}?{nonzero}").text

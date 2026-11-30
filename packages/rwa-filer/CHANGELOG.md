@@ -13,7 +13,7 @@ and released independently of `rwa-calc`; its release tags are prefixed
 
 ### Changed
 
-- The dashboard brings failed rules and their evidence together in **Break queue**, filters template rows in **Cell inspector**, and leads **Revision review** with the change in filing verdict and coverage. All three follow the existing dark and light themes.
+- **Break queue** opens on searchable failures, **Cell inspector** on the worksheet, and **Revision review** on the verdict and changed values. Analysts can expand evidence, filters and draft controls as needed in either existing theme.
 - CSV and Parquet return readers now open the exact filename selected, including names with square brackets.
 
 ---

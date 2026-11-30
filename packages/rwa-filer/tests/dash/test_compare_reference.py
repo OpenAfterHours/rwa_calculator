@@ -125,8 +125,10 @@ def test_revision_review_separates_blockers_from_coverage_and_exports_the_opened
     brief = client.get(f"{base}&swap=1&download=brief")
 
     # Assert — display the actual filing status independently of the improvement.
-    assert '<h2 id="revision-verdict">All blocking findings cleared</h2>' in forward
-    assert '<h2 id="revision-scope">Incomplete</h2>' in forward
+    assert '<h1 id="revision-verdict">All blocking findings cleared</h1>' in forward
+    assert 'href="#revision-coverage" id="revision-scope">Incomplete coverage</a>' in forward
+    assert forward.index('id="changes"') < forward.index('id="findings"')
+    assert '<details class="revision-filter-disclosure"><summary>Filters</summary>' in forward
     assert 'id="revision-coverage"' in forward and "OF09.01.01" in forward
     assert f'href="/returns/{clean.return_id}/rules?status=PASS&amp;rule=boe_b0708"' in forward
     blockers = len(broken.validation.blocking)
@@ -167,7 +169,8 @@ def test_the_kind_filter_lists_only_that_kind(
     table = page[page.index('id="changes"') :]
 
     # Assert
-    kinds = re.findall(r'<span class="chip [^"]*">(changed|added|removed)</span>', table)
+    kinds = re.findall(r'<tr data-change="([^"]*)"', table)
+    assert '<details class="revision-filter-disclosure" open>' in page
     assert kinds == ["added"]
 
 
@@ -232,7 +235,7 @@ def test_the_category_filter_lists_only_that_category(
     table = page[page.index('id="changes"') :]
 
     # Assert
-    rows = re.findall(r'<td class="small category">([^<·]+)', table)
+    rows = re.findall(r'data-category="([^"]*)"', table)
     assert rows, "the material filter must list the material cells"
     assert {row.strip() for row in rows} == {"Material"}
 

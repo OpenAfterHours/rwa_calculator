@@ -306,15 +306,16 @@ def rules_page(  # noqa: PLR0913 - one keyword per filter the page takes
         hidden_warnings = sum(row.hidden for row in matched if not row.is_error)
         matched = [row for row in matched if row.unsatisfied > row.hidden]
     pages = max(1, math.ceil(len(matched) / RULES_PER_PAGE))
-    position = next((i for i, row in enumerate(matched) if row.rule_id == rule_id), None)
+    position = (
+        next((i for i, row in enumerate(matched) if row.rule_id == rule_id), None)
+        if rule_id
+        else None
+    )
     page = position // RULES_PER_PAGE + 1 if position is not None else min(max(page, 1), pages)
     shown = matched[(page - 1) * RULES_PER_PAGE : page * RULES_PER_PAGE]
     picked = matched[position] if position is not None else None
     if picked is None and rule_id and not review.active:
         picked = next((row for row in rows if row.rule_id == rule_id), None)
-    if picked is None and shown:
-        picked = shown[0]
-        position = (page - 1) * RULES_PER_PAGE
     detail = (
         _detail(opened, picked, next(r for r in results if r.rule_id == picked.rule_id), review)
         if picked

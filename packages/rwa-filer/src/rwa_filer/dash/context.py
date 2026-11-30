@@ -61,7 +61,7 @@ PROGRESS_AFTER_SECONDS: Final = 1.0
 
 @dataclass(frozen=True)
 class Section:
-    """One page of an opened return, as the side navigation lists it."""
+    """One page of an opened return in the dashboard navigation."""
 
     key: str
     label: str

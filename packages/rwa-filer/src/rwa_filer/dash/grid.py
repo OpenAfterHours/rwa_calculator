@@ -38,6 +38,7 @@ import polars as pl
 from rwa_filer.boe.catalogue import SEVERITY_ERROR
 from rwa_filer.boe.engine import STATUS_FAIL
 from rwa_filer.dash.views import rule_detail, title_case
+from rwa_filer.model import COORDINATE_COLUMNS, FACT_SCHEMA
 from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
 
 if TYPE_CHECKING:
@@ -364,6 +365,60 @@ def failure_marks(
                 reported = address.reported or (known is not None and known.reported)
                 marks[result.rule_id] = Mark(result.rule_id, result.severity, reported)
     return {place: tuple(marks.values()) for place, marks in found.items()}
+
+
+@dataclass(frozen=True)
+class EvidenceCell:
+    """One exact source cell read by a failed evaluation on the working return."""
+
+    address: CellAddress
+    label: str
+    value: str
+    data_type: str
+
+
+def evidence_cells(opened: OpenedReturn, addresses: Sequence[CellAddress]) -> list[EvidenceCell]:
+    """Resolve all recorded addresses together, including cells read at their default."""
+    if not addresses:
+        return []
+    coordinates = pl.DataFrame(
+        [_address(address) for address in addresses],
+        schema={name: FACT_SCHEMA[name] for name in COORDINATE_COLUMNS},
+        orient="row",
+    )
+    # Keep both joins proportional in memory to this evaluation's short address list.
+    facts = opened.ret.facts.join(coordinates, on=COORDINATE_COLUMNS, how="semi", nulls_equal=True)
+    type_keys = ["table", "sheet", "row", "column"]
+    points = opened.pack.cells.join(
+        coordinates.select(type_keys), on=type_keys, how="semi", nulls_equal=True
+    )
+    types = {}
+    for table, sheet, row, column, point in points.select(*type_keys, "datapoint").iter_rows():
+        metric = opened.pack.metrics.get(opened.pack.datapoints[point].metric)
+        if metric:
+            types[(table, sheet, row, column)] = metric.data_type
+    values = {
+        (table, sheet, key, row, column): display_value(
+            value, text, types.get((table, sheet, row, column), "")
+        )
+        for table, sheet, key, row, column, value, text in facts.select(
+            *COORDINATE_COLUMNS, "value", "text_value"
+        ).iter_rows()
+    }
+    labels = {
+        code: dict(table.entry_columns)
+        for code in {address.table for address in addresses}
+        if (table := opened.pack.table(code)) is not None
+    }
+    return [
+        EvidenceCell(
+            address,
+            labels.get(address.table, {}).get(address.column, ""),
+            values.get(_address(address), ""),
+            types.get((address.table, address.sheet, address.row, address.column), ""),
+        )
+        for address in addresses
+    ]
 
 
 def display_value(value: float | None, text: str | None, data_type: str) -> str:

@@ -2,6 +2,19 @@
 (() => {
   const grid = document.querySelector(".inspector-sheet table.grid");
   if (!grid) return;
+  const picker = document.querySelector(".inspector-picker");
+  document.addEventListener("click", event => {
+    if (picker.open && !picker.contains(event.target)) picker.open = false;
+  });
+  picker.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      picker.open = false;
+      picker.querySelector("summary").focus();
+    }
+  });
+  const flagged = document.querySelector(".inspector-filters [name=flagged]");
+  flagged.addEventListener("change", () => flagged.form.requestSubmit());
+
   const cells = Array.from(grid.querySelectorAll("tbody td:not(.inspector-empty) a"));
   const selected = grid.querySelector(".cell-selected a");
   let active = selected || cells[0];

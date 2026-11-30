@@ -1,17 +1,14 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, open_fields, severity_chip %}
+{% from "_macros.html" import open_fields, severity_chip %}
 {% block head_extra %}<link rel="stylesheet" href="/static/revision-review.css">{% endblock %}
 {% block title %}Revision review · {{ current.name }} — rwa-filer dash{% endblock %}
 {% block content %}
 {% set rid = current.return_id %}
 {% set base = "/returns/" ~ rid ~ "/compare" %}
 {% if view %}{% set against = view.later.return_id if swap else view.earlier.return_id %}{% endif %}
-<header class="page-head">
-  <div><div class="small muted">Compare · Review lead</div><h1>Revision review</h1>
-    <p class="lede">{% if view %}Trace the change in verdict across two versions of a return.{% else %}Choose an earlier file to compare with <span class="mono">{{ current.name }}</span>.{% endif %}</p>
-  </div>
-  {% if view %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', download='brief') }}" title="Includes findings hidden by review filters">Download full brief</a>{% endif %}
-</header>
+{% if not view %}<header class="page-head">
+  <div><h1>Revision review</h1><p class="lede">Choose an earlier file to compare with <span class="mono">{{ current.name }}</span>.</p></div>
+</header>{% endif %}
 {% if working.adjusted %}<p class="small muted" id="compare-as-opened">Compares the files as they were opened: the overrides drafted for {{ current.name }} are not applied here.</p>{% endif %}
 
 {% if error %}
@@ -45,41 +42,90 @@
 {% set report = final.report %}
 {% set delta = view.blocking_after - view.blocking_before %}
 {% set cmp = view.comparison %}
-<div class="revision-summary">
-  <section class="panel revision-verdict" aria-labelledby="revision-verdict">
-    <div class="revision-label">{{ icon("compare") }} Verdict change</div>
-    <h2 id="revision-verdict">{% if view.header %}Return headers differ{% elif view.earlier.release.version != view.later.release.version %}Taxonomy release changed{% elif view.blocking_before and not view.blocking_after %}All blocking findings cleared{% elif delta > 0 %}{{ delta | count }} more blocking finding{{ "s" if delta != 1 }}{% elif delta < 0 %}{{ (-delta) | count }} fewer blocking finding{{ "s" if delta != -1 }}{% elif view.blocking_after %}Blocking count unchanged{% else %}No blocking findings in either file{% endif %}</h2>
-    {% if view.header %}<p class="small muted"><a href="#revision-header">Review the header changes</a> before interpreting the verdict.</p>{% endif %}
-    <div class="revision-snapshots">
-      {% for label, file in [('Earlier', view.earlier), ('Later', view.later)] %}
-      <div class="revision-file">
-        <span class="small muted">{{ label }} file</span>
-        <strong>{{ icon("file") }} <span>{{ file.name }}</span></strong>
-        <div class="small muted">{{ file.ret.header.module }} · {{ file.ret.header.reference_date | long_date }} · {{ file.ret.header.currency }} · {{ file.ret.facts.height | count }} fact{{ "s" if file.ret.facts.height != 1 }} · v{{ file.release.version }}</div>
-        <span class="chip {{ {'BLOCKED':'chip-fail','INCOMPLETE':'chip-warn','CLEAN':'chip-pass'}[file.validation.status] }}">{{ file.validation.status }}</span>
-        <span class="small">{{ file.validation.blocking | length }} blocking</span>
-      </div>
-      {% endfor %}
-    </div>
-    <div class="revision-actions"><span class="small muted">Files as opened</span><a href="{{ link(base, against=against, swap='' if swap else '1') }}">Swap files</a></div>
-  </section>
-  <section class="panel revision-coverage-card" aria-labelledby="revision-scope">
-    <div class="revision-label">{{ icon("reference") }} Later file coverage</div>
-    <h2 id="revision-scope">{{ "Incomplete" if final.completeness else "Complete" }}</h2>
-    {% if report %}<p><strong>{{ report.rules_executed | count }}</strong> of {{ report.rules_enforced | count }} enforced rules ran.{% if report.templates_missing %} {{ report.templates_missing | length }} linked template{{ "s" if report.templates_missing | length != 1 }} missing.{% endif %}</p>
-    {% else %}<p>No rule book covers this module. Only structure was checked.</p>{% endif %}
-    <a href="#revision-coverage">Inspect coverage</a>
-  </section>
-</div>
+<header class="revision-summary">
+  <div class="revision-heading"><div>
+    <div class="small muted">Revision review</div>
+    <h1 id="revision-verdict">{% if view.header %}Return headers differ{% elif view.earlier.release.version != view.later.release.version %}Taxonomy release changed{% elif view.blocking_before and not view.blocking_after %}All blocking findings cleared{% elif delta > 0 %}{{ delta | count }} more blocking finding{{ "s" if delta != 1 }}{% elif delta < 0 %}{{ (-delta) | count }} fewer blocking finding{{ "s" if delta != -1 }}{% elif view.blocking_after %}Blocking count unchanged{% else %}No blocking findings in either file{% endif %}</h1>
+  </div>
+    <a class="revision-action" href="{{ link(base, against=against, swap='1' if swap else '', download='brief') }}" title="Includes findings hidden by review filters">Download brief</a>
+  </div>
+  <div class="revision-files" aria-label="Files as opened">
+    {% for label, file, blockers in [('Earlier', view.earlier, view.blocking_before), ('Later', view.later, view.blocking_after)] %}
+      <span>{{ label }} <strong>{{ file.name }}</strong> · {{ blockers | count }} blocking</span>
+    {% endfor %}
+    <a class="revision-action" href="{{ link(base, against=against, swap='' if swap else '1') }}">Swap files</a>
+  </div>
+  {% if view.header %}<div><a href="#revision-header">Review header changes</a></div>{% endif %}
+  {% if view.earlier.release.version != view.later.release.version %}<div class="small muted">Taxonomy {{ view.earlier.release.version }} to {{ view.later.release.version }}</div>{% endif %}
+  {% if final.completeness %}<p class="revision-scope"><a href="#revision-coverage" id="revision-scope">Incomplete coverage</a>{% if report and report.templates_missing %} · {{ report.templates_missing | length }} linked template{{ "s" if report.templates_missing | length != 1 }} missing{% elif not report %} · No rule book for this module{% else %} · Review checks for the later file{% endif %}</p>{% endif %}
+</header>
 
 <section class="revision-evidence" aria-label="Comparison evidence">
-  <div class="panel-head"><h2>Comparison evidence</h2><span class="small muted">{{ cmp.cells.height | count }} cells compared</span></div>
   <nav class="revision-tabs" aria-label="Evidence sections">
-    <a href="#revision-cells">Cell changes <span>{{ (view.counts.values() | sum) | count }}</span></a>
-    <a href="#rule-changes">Rule outcomes <span>{{ (view.fixed | length + view.broken | length) | count }}</span></a>
-    <a href="#findings">Findings <span>{{ view.findings | length | count }}</span></a>
+    <a href="#revision-cells">Changed cells</a>
+    <a href="#rule-changes">Rule outcomes</a>
+    <a href="#findings">Findings</a>
     <a href="#revision-coverage">Coverage</a>
   </nav>
+<section id="revision-cells" data-revision-panel aria-label="Changed cells">
+{% if view.identical %}
+<p id="identical">The files have the same header and the same {{ view.unchanged | count }} cells.</p>
+{% else %}
+{% set filtered = view.finding or view.kind or view.table or view.category %}
+<div id="revision-cell-list">
+  <div class="revision-tools">
+    <span id="counts">{% if view.finding %}Cells of finding {{ view.finding }} · {% elif view.table %}{{ view.table }} · {% endif %}{{ view.matched | count }} {{ "matching" if filtered else "changed" }} cell{{ "s" if view.matched != 1 }}</span>
+    <details class="revision-filter-disclosure"{% if filtered %} open{% endif %}><summary>Filters</summary>
+      <div class="revision-filter-body">
+        <form method="get" action="{{ base }}#revision-cell-list" class="revision-filters">
+          <input type="hidden" name="against" value="{{ against }}">
+          {% if swap %}<input type="hidden" name="swap" value="1">{% endif %}
+          {% if view.finding %}<input type="hidden" name="finding" value="{{ view.finding }}">{% endif %}
+          <label>Table<select name="table"><option value="">Every table</option>
+            {% for item in view.tables %}<option value="{{ item.table }}"{% if view.table == item.table %} selected{% endif %}>{{ item.table }} · {{ item.changed }} changed · {{ item.added }} added · {{ item.removed }} removed</option>{% endfor %}
+          </select></label>
+          <label>Change<select name="kind">{% for kind, label in [("", "All changes"), ("changed", "Changed"), ("added", "Added"), ("removed", "Removed")] %}<option value="{{ kind }}"{% if view.kind == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label>Category<select name="category">{% for key, label in [("", "Every category"), ("material", "Material"), ("rounding", "Rounding"), ("zero_or_blank", "Zero or blank"), ("scope", "Scope")] %}<option value="{{ key }}"{% if view.category == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <button type="submit" class="btn btn-small">Apply</button>
+        </form>
+
+        <p>{{ view.counts["changed"] | count }} changed · {{ view.counts["added"] | count }} added · {{ view.counts["removed"] | count }} removed · {{ view.unchanged | count }} unchanged</p>
+        {% if filtered %}<a href="{{ link(base, against=against, swap='1' if swap else '') }}#revision-cell-list">Clear filters</a>{% endif %}
+      </div>
+    </details>
+  </div>
+  <div class="table-wrap">
+    <table class="data revision-ledger" id="changes">
+      <thead><tr><th scope="col">Cell</th><th scope="col" class="num">Earlier</th><th scope="col" class="num">Later</th></tr></thead>
+      <tbody>{% for cell in view.cells %}
+        {% set owner = view.earlier if cell.change == "removed" else view.later %}
+        {% set table = owner.pack.table(cell.table) %}
+        {% set label = dict(table.entry_columns).get(cell.column, '') if table else '' %}
+        <tr data-change="{{ cell.change }}" data-category="{{ cell.category_label }}">
+          <td><details class="revision-cell"><summary>{{ label or cell.address }}{% if label %}<small>{{ cell.address }}</small>{% endif %}</summary>
+            <div class="revision-cell-details">
+              <p>{{ cell.change | capitalize }} · {{ cell.category_label }}{% if cell.delta %} · Difference {{ cell.delta }}{% endif %}</p>
+              <a href="{{ link('/returns/' ~ owner.return_id ~ '/templates', table=cell.table, sheet=cell.sheet or '', key=cell.open_key or '', row=cell.row, col=cell.column) }}">Inspect cell</a>
+              {% if cell.finding %}<a href="#finding-{{ cell.finding }}">Finding {{ cell.finding }}</a>{% endif %}
+            </div>
+          </details></td>
+          <td class="num mono muted">{{ "Unreported" if cell.change == "added" else cell.before or "—" }}</td>
+          <td class="num mono">{{ "Unreported" if cell.change == "removed" else cell.after or "—" }}</td>
+        </tr>
+      {% else %}<tr><td colspan="3" class="muted">No cells match this selection.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% if view.pages > 1 %}
+    <div class="pager">
+      <span>Page {{ view.page }} of {{ view.pages }}</span>
+      {% if view.page > 1 %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page - 1) }}#revision-cell-list">Previous</a>{% endif %}
+      {% if view.page < view.pages %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page + 1) }}#revision-cell-list">Next</a>{% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endif %}
+</section>
+
 <section class="panel" id="findings" data-revision-panel>
   <div class="panel-head">
     <h2>{% if cmp.is_equivalent %}Equivalent{% else %}{{ view.findings | length }} {{ "visible " if review.active }}finding{{ "s" if view.findings | length != 1 }} to explain{% endif %}</h2>
@@ -142,9 +188,10 @@
   {% for label, file in [('Earlier', view.earlier), ('Later', view.later)] %}
     {% set checked = file.validation.report %}
     <div class="revision-coverage-detail"><h3>{{ label }} file</h3><strong class="mono">{{ file.name }}</strong>
+      <div class="small muted">{{ file.ret.header.module }} · {{ file.ret.header.reference_date | long_date }} · {{ file.ret.header.currency }} · {{ file.ret.facts.height | count }} fact{{ "s" if file.ret.facts.height != 1 }} · v{{ file.release.version }}</div>
       <p>{{ status_line(file.validation) }}</p>
       {% if checked %}{% set counts = checked.status_counts() %}
-        <div class="small muted">{{ counts["PASS"] | count }} passed · {{ counts["FAIL"] | count }} failed · {{ counts["NOT_EVALUATED"] | count }} not evaluated</div>
+        <div class="small muted">{{ checked.rules_executed | count }} of {{ checked.rules_enforced | count }} enforced rules ran · {{ counts["PASS"] | count }} passed · {{ counts["FAIL"] | count }} failed · {{ counts["NOT_EVALUATED"] | count }} not evaluated</div>
         {% if checked.templates_missing %}<h3>Missing linked templates</h3>
           <ul>{% for missing in checked.templates_missing %}<li><span class="mono">{{ missing.code }}</span> · {{ missing.rules | length }} linked rule{{ "s" if missing.rules | length != 1 }}</li>{% endfor %}</ul>
         {% endif %}
@@ -154,62 +201,6 @@
   </div>
 </section>
 
-<section id="revision-cells" data-revision-panel>
-{% if view.identical %}
-<div class="callout callout-pass" id="identical"><div class="body"><div class="title">Identical: the same header and the same {{ view.unchanged | count }} cells</div></div></div>
-{% else %}
-<div class="tiles" id="counts">
-  <div class="tile"><div class="label">Changed</div><div class="value" style="color: var(--accent-text)">{{ view.counts["changed"] | count }}</div></div>
-  <div class="tile"><div class="label">Added</div><div class="value" style="color: var(--info)">{{ view.counts["added"] | count }}</div></div>
-  <div class="tile"><div class="label">Removed</div><div class="value">{{ view.counts["removed"] | count }}</div></div>
-  <div class="tile"><div class="label">Unchanged</div><div class="value" style="color: var(--muted)">{{ view.unchanged | count }}</div></div>
-</div>
-{% endif %}
-
-{% if not view.identical %}
-<section class="panel revision-cell-list" aria-label="Changed cells" id="revision-cell-list">
-    <div class="panel-head">
-      <h2>{% if view.finding %}Cells of finding {{ view.finding }}{% elif view.table %}Cells in {{ view.table }}{% else %}Cells that differ{% endif %}</h2>
-      {% if view.finding or view.kind or view.table or view.category %}<a class="small" href="{{ link(base, against=against, swap='1' if swap else '') }}#revision-cell-list">Clear filters</a>{% endif %}
-    </div>
-    <form method="get" action="{{ base }}#revision-cell-list" class="revision-filters">
-      <input type="hidden" name="against" value="{{ against }}">
-      {% if swap %}<input type="hidden" name="swap" value="1">{% endif %}
-      {% if view.finding %}<input type="hidden" name="finding" value="{{ view.finding }}">{% endif %}
-      <label>Table<select name="table"><option value="">Every table</option>
-        {% for item in view.tables %}<option value="{{ item.table }}"{% if view.table == item.table %} selected{% endif %}>{{ item.table }} · {{ item.changed }} changed · {{ item.added }} added · {{ item.removed }} removed</option>{% endfor %}
-      </select></label>
-      <label>Change<select name="kind">{% for kind, label in [("", "All changes"), ("changed", "Changed"), ("added", "Added"), ("removed", "Removed")] %}<option value="{{ kind }}"{% if view.kind == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-      <label>Category<select name="category">{% for key, label in [("", "Every category"), ("material", "Material"), ("rounding", "Rounding"), ("zero_or_blank", "Zero or blank"), ("scope", "Scope")] %}<option value="{{ key }}"{% if view.category == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-      <button type="submit" class="btn btn-small">Apply</button>
-    </form>
-    <div class="table-wrap">
-      <table class="data" id="changes" style="min-width: 680px">
-        <thead><tr><th scope="col">Cell</th><th scope="col">Change</th><th scope="col">Category</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th><th scope="col" class="num">Difference</th></tr></thead>
-        <tbody>
-        {% for cell in view.cells %}
-        {% set owner = view.earlier if cell.change == "removed" else view.later %}
-        <tr>
-          <td class="code"><a href="{{ link('/returns/' ~ owner.return_id ~ '/templates', table=cell.table, sheet=cell.sheet or '', key=cell.open_key or '', row=cell.row, col=cell.column) }}">{{ cell.address }}</a></td>
-          <td><span class="chip {{ {'changed': 'chip-accent', 'added': 'chip-info', 'removed': 'chip-ne'}[cell.change] }}">{{ cell.change }}</span></td>
-          <td class="small category">{{ cell.category_label }}{% if cell.finding %} · <a href="#finding-{{ cell.finding }}" title="Finding {{ cell.finding }}">#{{ cell.finding }}</a>{% endif %}</td>
-          <td class="num mono muted">{{ "Unreported" if cell.change == "added" else cell.before or "—" }}</td>
-          <td class="num mono" style="color: var(--strong)">{{ "Unreported" if cell.change == "removed" else cell.after or "—" }}</td>
-          <td class="num mono">{{ cell.delta or "—" }}</td>
-        </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% if not view.cells %}<p class="small muted">No cells match this selection.</p>{% endif %}
-    <div class="pager">
-      <span>{{ view.matched | count }} cell{{ "s" if view.matched != 1 }}{% if view.pages > 1 %} · page {{ view.page }} of {{ view.pages }}{% endif %}</span>
-      {% if view.page > 1 %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page - 1) }}#revision-cell-list">Previous</a>{% endif %}
-      {% if view.page < view.pages %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page + 1) }}#revision-cell-list">Next</a>{% endif %}
-    </div>
-</section>
-{% endif %}
-</section>
 </section>
 <script src="/static/revision-review.js"></script>
 {% endif %}

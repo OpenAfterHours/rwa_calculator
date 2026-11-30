@@ -39,9 +39,11 @@
       const input = document.activeElement;
       const editing = input.id === "q";
       const selection = editing ? [input.selectionStart, input.selectionEnd] : null;
-      const filterPanel = content.querySelector("#review-filters");
-      if (filterPanel) filterPanel.open = main.querySelector("#review-filters")?.open;
-      const listTop = main.querySelector(".bq-results")?.scrollTop || 0;
+      for (const id of ["review-filter-menu", "queue-filters", "bq-coverage"]) {
+        const previous = document.getElementById(id);
+        const refreshed = next.getElementById(id);
+        if (previous && refreshed) refreshed.open = previous.open;
+      }
       main.replaceChildren(...content.childNodes);
       // Another tab can change the working return. Take its verdict, override
       // and navigation counts from the same rendering as the queue evidence.
@@ -53,14 +55,16 @@
       if (url.href !== location.href) {
         history[replace ? "replaceState" : "pushState"](null, "", url);
       }
-      const list = main.querySelector(".bq-results");
-      if (list && !editing) list.scrollTop = listTop;
-      const target = focus === "rule"
-        ? main.querySelector("[data-rule][aria-current]") || document.getElementById("q")
-        : editing ? document.getElementById("q") : document.getElementById(focus || input.id);
+      document.title = next.title;
+      let target = document.getElementById(focus || input.id);
+      if (focus === "results") {
+        target = document.getElementById(url.hash.slice(1)) || document.getElementById("q");
+      } else if (focus === "first" || focus === "last") {
+        target = [...main.querySelectorAll("[data-rule]")].at(focus === "first" ? 0 : -1);
+      }
       target?.focus({ preventScroll: true });
       if (target && editing && target.id === "q") target.setSelectionRange(...selection);
-      if (focus === "rule") target?.scrollIntoView({ block: "nearest" });
+      if (focus && focus !== "q") target?.scrollIntoView({ block: "nearest" });
       const result = main.querySelector("#queue-count")?.textContent || "";
       const rule = main.querySelector(".bq-rule-meta .mono")?.textContent || "";
       const occurrence = main.querySelector("[data-occurrence]")?.dataset.occurrence;
@@ -103,11 +107,9 @@
     const link = event.target.closest("a[data-queue-link]");
     if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
-    const selecting = link.hasAttribute("data-rule");
-    const narrow = window.matchMedia("(max-width: 760px)").matches;
-    navigate(new URL(link.href), { focus: selecting && narrow ? "rule-detail" : "rule" }).then((updated) => {
-      if (updated && selecting && narrow) main.querySelector("#rule-detail")?.scrollIntoView({ block: "start" });
-    });
+    const focus = link.id === "back-to-results" ? "results" :
+      link.hasAttribute("data-rule") || link.hasAttribute("data-step") ? "rule-detail" : "first";
+    navigate(new URL(link.href), { focus });
   });
 
   document.addEventListener("keydown", (event) => {
@@ -116,13 +118,34 @@
         (event.target !== document.body && !event.target.closest("#break-queue"))) return;
     if (event.key === "/") {
       event.preventDefault();
-      document.getElementById("q").focus();
+      const search = document.getElementById("q");
+      if (search) search.focus();
+      else {
+        const url = new URL(document.getElementById("back-to-results").href);
+        url.hash = "";
+        navigate(url, { focus: "q" });
+      }
     } else if (event.key === "j" || event.key === "k") {
-      const step = event.key === "j" ? "next" : "previous";
-      const link = main.querySelector('[data-step="' + step + '"]');
-      if (link) {
-        event.preventDefault();
-        navigate(new URL(link.href), { focus: "rule" });
+      const forward = event.key === "j";
+      const step = forward ? "next" : "previous";
+      const detail = document.getElementById("rule-detail");
+      if (detail) {
+        const link = detail.querySelector('[data-step="' + step + '"]');
+        if (link) {
+          event.preventDefault();
+          navigate(new URL(link.href), { focus: "rule-detail" });
+        }
+        return;
+      }
+      const rows = [...main.querySelectorAll("[data-rule]")];
+      if (!rows.length) return;
+      event.preventDefault();
+      const position = rows.indexOf(document.activeElement);
+      const target = position === -1 ? rows[0] : rows[position + (forward ? 1 : -1)];
+      if (target) target.focus();
+      else {
+        const page = main.querySelector('[data-page="' + step + '"]');
+        if (page) navigate(new URL(page.href), { focus: forward ? "first" : "last" });
       }
     }
   });

@@ -1707,6 +1707,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "tomlkit" },
     { name = "ty" },
     { name = "zensical" },
 ]
@@ -1744,6 +1745,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=4.0.0" },
     { name = "pytest-xdist", specifier = ">=3.5.0" },
     { name = "ruff", specifier = ">=0.14.14" },
+    { name = "tomlkit", specifier = ">=0.13" },
     { name = "ty" },
     { name = "zensical", specifier = ">=0.0.30" },
 ]

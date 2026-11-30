@@ -1330,11 +1330,12 @@ def _art147_reporting_class(class_col: str, approach_col: str, *, post_basis: bo
     - ``exposure_class_irb == "institution"``: the class the classifier derived
       for a NON-named MDB OBLIGOR under CRR (the
       ``crr_non_named_mdb_institution_irb_class`` pack Feature). A NAMED
-      (Art. 117(2)) MDB keeps ``mdb`` there, and Art. 147(3)(b) would put it in
-      central governments, never institutions, so it is left as it is. Under
-      Basel 3.1 every MDB is Standardised (PS1/26 Art. 147(3)(f), 147A(1)(a))
-      with IRB class ``mdb``, so the relabel cannot fire there: the predicate
-      reads sealed data, not the regime.
+      (Art. 117(2)) MDB has IRB class ``central_govt_central_bank`` there
+      (Art. 147(3)(b)), and its IRB leg already carries that class on
+      ``exposure_class`` (the classifier aligns it, P1.303), so it is left as it
+      is. Under Basel 3.1 every MDB is Standardised (PS1/26 Art. 147(3)(f),
+      147A(1)(a)) with IRB class ``central_govt_central_bank``, so the relabel
+      cannot fire there: the predicate reads sealed data, not the regime.
     - post twin only, the leg is NOT substituted (:func:`_class_substituted`):
       ``exposure_class_irb`` describes the OBLIGOR, so it may decide the class
       only while the post class is still the obligor's own. A slice substituted

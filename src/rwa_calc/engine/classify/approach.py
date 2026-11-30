@@ -11,7 +11,8 @@ Key responsibilities:
 - ``assign_approach``: the four-step recipe — permission expressions
   (via ``permissions.build_permission_exprs``), Basel 3.1 Art. 147A
   restrictions, the 10-branch ``pl.when`` decision ladder, and the
-  post-decision FIRB LGD clearing + rgla/pse exposure-class re-alignment.
+  post-decision FIRB LGD clearing + Art. 147 exposure-class re-alignment
+  (rgla/pse, named MDBs and international organisations, natural persons).
 
 References:
 - CRR Art. 147-153: IRB approach assignment
@@ -41,6 +42,7 @@ from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.data.schemas import (
     B31_SOVEREIGN_LIKE_ENTITY_TYPES,
     RGLA_PSE_ENTITY_TYPES,
+    ZERO_RW_MDB_IO_ENTITY_TYPES,
 )
 from rwa_calc.domain.enums import (
     ApproachType,
@@ -93,11 +95,12 @@ def assign_approach(
       2. Apply Basel 3.1 Art. 147A approach restrictions (FSE, large corp,
          institution AIRB block, sovereign-like SA-only).
       3. Compose the ``pl.when`` decision ladder for ``approach``.
-      4. Apply post-decision LGD clearing and rgla/pse exposure_class
+      4. Apply post-decision LGD clearing and the Art. 147 exposure_class
          re-alignment.
 
-    Sets: approach, lgd (cleared for FIRB), exposure_class (re-aligned
-    for IRB-routed rgla_* / pse_*).
+    Sets: approach, lgd (cleared for FIRB), exposure_class (re-aligned to the
+    IRB class for IRB-routed rgla_* / pse_*, named MDBs, international
+    organisations and diverged natural persons).
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
 
@@ -170,7 +173,7 @@ def assign_approach(
         .alias("lgd")
     )
 
-    # Step 4: align exposure_class for IRB-routed rgla_* / pse_*
+    # Step 4: align exposure_class with the Art. 147 IRB class on IRB-routed rows
     return _align_irb_exposure_class(exposures.with_columns([approach_expr, lgd_expr]))
 
 
@@ -254,11 +257,11 @@ def _apply_b31_approach_restrictions(
         .otherwise(pl.lit(True))
     )
     # Art. 147A(1)(b): genuine institution exposures → F-IRB only (no
-    # A-IRB). Keys on exposure_class_irb. NOTE: institution-typed RGLAs /
-    # PSEs (rgla_institution / pse_institution) share exposure_class_irb ==
-    # INSTITUTION, but are additionally caught by ``b31_sa_only`` below and
-    # forced to SA per Art. 147(3)(c)-(e); this branch only governs their
-    # A-IRB block, which the SA-only restriction then subsumes.
+    # A-IRB). Keys on exposure_class_irb. The institution-typed RGLAs / PSEs
+    # (rgla_institution / pse_institution) are NOT institutions under Basel 3.1:
+    # PS1/26 Art. 147(3)(c)-(e) put them in the central-government class
+    # (``exposure_class_irb`` CGCB, P1.303), and ``b31_sa_only`` below forces
+    # them to SA under Art. 147A(1)(a).
     b31_institution_no_airb = pl.col("exposure_class_irb") == ExposureClass.INSTITUTION.value
     # Art. 147(4C)(a): a row in the specialised-lending subclass is never in
     # (c)(ii), whichever (b) limb its obligor meets. ``exposure_class`` is the
@@ -395,20 +398,31 @@ def _build_approach_expr(
 
 
 @cites("CRR Art. 147")
+@cites("CRR Art. 147(3)")
 @cites("CRR Art. 147(5)")
 @cites("PS1/26, paragraph 147")
 def _align_irb_exposure_class(exposures: pl.LazyFrame) -> pl.LazyFrame:
     """Align exposure_class with exposure_class_irb for IRB-routed rows.
 
     The IRB calculator reads ``exposure_class`` (not ``exposure_class_irb``)
-    for correlation / LGD / floor selection, so any IRB-routed row whose IRB
-    class legitimately differs from its SA class must have ``exposure_class``
-    rewritten to the IRB value. Three entity populations diverge after
-    ``sync_irb_exposure_class``; the first two are aligned here, the third is
-    deliberately not:
+    for correlation / LGD / floor selection, and the reporting projection reads
+    it (as ``exposure_class_applied``) for the IRB templates' Art. 147(2) class
+    key, so an IRB-routed row whose IRB class legitimately differs from its SA
+    class must have ``exposure_class`` rewritten to the IRB value. Four entity
+    populations diverge after ``sync_irb_exposure_class``; the first three are
+    aligned here, the fourth is deliberately not:
 
     - rgla_* / pse_* rows, whose SA labels RGLA / PSE differ from the IRB
       CGCB / INSTITUTION class (CRR Art. 147(3)/147(4)(b)).
+    - Art. 117(2) named MDBs and Art. 118 international organisations
+      (``ZERO_RW_MDB_IO_ENTITY_TYPES``), whose SA labels MDB / INTERNATIONAL
+      ORGANISATION are not Art. 147(2) classes at all: CRR Art. 147(3)(b)-(c)
+      assign them to the central-government class (P1.303). Aligned, the IRB leg
+      takes the central-government PD floor (CRR Art. 160(1) sets one only for
+      corporates and institutions) and reports on the C 08.01 central-government
+      sheet / C 09.02 row 0010. Under Basel 3.1 these rows never reach IRB
+      (PS1/26 Art. 147A(1)(a); ``b31_sa_only``), so the limb cannot fire there
+      and the SA-equivalent the output floor reads is untouched.
     - natural persons expelled from retail to CORPORATE by the CRR SA
       regulatory-retail monetary cap but kept in the IRB retail class (CRR
       Art. 147(5)(a)(i) / PS1/26 Art. 147(5)(a)(i) — the cap conditions the SME
@@ -421,33 +435,32 @@ def _align_irb_exposure_class(exposures: pl.LazyFrame) -> pl.LazyFrame:
       it to CORPORATE on the IRB leg.
 
     - CRR non-named ``mdb`` rows, whose IRB class is INSTITUTION (Art.
-      147(4)(c)) while their SA class stays MDB — the ``preserve_derived_irb_class``
-      limb of ``sync_irb_exposure_class``, gated on the
+      147(4)(c)) while their SA class stays MDB — the
       ``crr_non_named_mdb_institution_irb_class`` pack Feature (P1.276).
-      **This population is intentionally NOT aligned.** Under CRR every IRB
-      formula parameter is identical across MDB / INSTITUTION / CGCB — the
-      correlation tuple is the same (``CORRELATION_PARAMS``; MDB falls through
-      to CORPORATE), the FI 1.25x scalar reads ``requires_fi_scalar`` rather
-      than the class, the F-IRB supervisory LGD keys on
-      ``(collateral_type, seniority, is_fse)``, and ``_pd_floor_expression``
-      selects on ``exposure_class`` (so an MDB takes the corporate floor arm
-      either way). Alignment would therefore be a parameter no-op that
-      needlessly moved the reported exposure class. If institution-specific IRB
-      treatment is ever introduced, this omission stops being a no-op and this
-      row population must be added to ``needs_alignment``.
+      **This population is intentionally NOT aligned**, which is why the MDB limb
+      above names the 0%-weighted types only and not ``MDB_IO_ENTITY_TYPES``.
+      Under CRR every IRB formula parameter is identical across MDB /
+      INSTITUTION — the correlation tuple is the same (``CORRELATION_PARAMS``;
+      MDB falls through to CORPORATE), the FI 1.25x scalar reads
+      ``requires_fi_scalar`` rather than the class, the F-IRB supervisory LGD
+      keys on ``(collateral_type, seniority, is_fse)``, and the corporate floor
+      arm an MDB takes equals the institution floor (Art. 160(1)). The IRB
+      templates' institutions class is applied on the reporting side instead
+      (``engine/aggregator/aggregator.py::_art147_reporting_class``, P1.366). If
+      institution-specific IRB treatment is ever introduced, this omission stops
+      being a no-op and this row population must be added to ``needs_alignment``.
 
-    The first two are gated on the ``exposure_class_irb != exposure_class``
-    difference (a no-op for every other IRB-routed row, where the two are
-    already equal), so QRRE / mortgage / SME subtyping is never reverted. Note
-    the gate is the ``is_rgla_pse | natural_person_diverged`` predicate below,
-    NOT the generic inequality — which is what keeps the MDB divergence
-    unpropagated.
+    The aligned populations are gated on entity type (and, for natural persons,
+    on the ``exposure_class_irb != exposure_class`` difference), never on the
+    generic inequality, so QRRE / mortgage / SME subtyping is never reverted and
+    the non-named MDB divergence stays unpropagated.
     """
     is_rgla_pse = pl.col("cp_entity_type").is_in(list(RGLA_PSE_ENTITY_TYPES))
+    is_zero_rw_mdb_io = pl.col("cp_entity_type").is_in(list(ZERO_RW_MDB_IO_ENTITY_TYPES))
     natural_person_diverged = natural_person_expr() & (
         pl.col("exposure_class_irb") != pl.col("exposure_class")
     )
-    needs_alignment = is_rgla_pse | natural_person_diverged
+    needs_alignment = is_rgla_pse | is_zero_rw_mdb_io | natural_person_diverged
     return exposures.with_columns(
         pl.when(
             pl.col("approach").is_in([ApproachType.FIRB.value, ApproachType.AIRB.value])

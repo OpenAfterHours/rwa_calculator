@@ -35,10 +35,13 @@ What the projection must do, per twin and on the twin's OWN approach:
 
 Left alone, each pinned below:
     - an SA leg (``mdb`` is the correct Art. 112(1)(d) class on C 07.00 / C 09.01);
-    - a NAMED MDB (``exposure_class_irb`` stays ``mdb``; Art. 147(3)(b) would put
-      it in central governments — a separate engine gap, not relabelled here);
+    - a NAMED MDB: Art. 147(3)(b) puts it in central governments, and since P1.303
+      the classifier says so on ``exposure_class_irb`` and, on an IRB leg, on the
+      routing ``exposure_class`` too — so the leg reaches the projection already
+      in the central-government class and the institutions relabel never sees it;
     - a Basel 3.1 MDB row: PS1/26 Art. 147(3)(f) + 147A(1)(a) route every MDB to
-      SA with ``exposure_class_irb`` ``mdb``, so the relabel cannot fire;
+      SA with ``exposure_class_irb`` central government (P1.303), so the relabel
+      cannot fire;
     - a frame that seals no ``exposure_class_irb`` (the projection is exercised on
       minimal frames, so the read is absence-tolerant).
 
@@ -62,6 +65,7 @@ from rwa_calc.engine.aggregator.aggregator import _add_reporting_projection
 # ---------------------------------------------------------------------------
 
 _MDB = ExposureClass.MDB.value
+_CGCB = ExposureClass.CENTRAL_GOVT_CENTRAL_BANK.value
 _INSTITUTION = ExposureClass.INSTITUTION.value
 _CORPORATE = ExposureClass.CORPORATE.value
 _FIRB = ApproachType.FIRB.value
@@ -240,27 +244,30 @@ def test_sa_mdb_keeps_the_art_112_mdb_class() -> None:
 
 
 def test_named_mdb_on_irb_is_not_put_in_the_institutions_class() -> None:
-    """A named (Art. 117(2)) MDB reached IRB through an ``mdb``-class permission keeps
-    ``exposure_class_irb`` ``mdb`` (``test_p1_276...::
-    test_crr_named_mdb_permission_key_is_unchanged``). Art. 147(3)(b) puts it in
-    CENTRAL GOVERNMENTS, never institutions, so it must not be swept up by the
-    non-named relabel."""
+    """A named (Art. 117(2)) MDB on IRB reports in CENTRAL GOVERNMENTS, never
+    institutions. Art. 147(3)(b) assigns it to the central-government class, and
+    since P1.303 the classifier carries that class on ``exposure_class_irb`` and
+    aligns the IRB leg's ``exposure_class`` to it (``test_p1_303_art_147_3_irb_
+    class``), so the leg arrives in the sealed shape below and the non-named
+    relabel must leave it alone."""
     # Arrange
-    frame = _frame(_leg("MDB-NAMED", entity="mdb_named", irb_class=_MDB, approach=_FIRB))
+    frame = _frame(
+        _leg("MDB-NAMED", entity="mdb_named", irb_class=_CGCB, approach=_FIRB, applied_class=_CGCB)
+    )
 
     # Act
     projected = _add_reporting_projection(frame).collect()
 
     # Assert
-    assert _by_reference(projected)["MDB-NAMED"] != (_INSTITUTION, _INSTITUTION)
-    assert _by_reference(projected)["MDB-NAMED"] == (_MDB, _MDB)
+    assert _by_reference(projected)["MDB-NAMED"] == (_CGCB, _CGCB)
 
 
 def test_basel_3_1_mdb_row_is_untouched() -> None:
     """PS1/26 Art. 147(3)(f) + 147A(1)(a): every MDB is SA under Basel 3.1 and the
-    classifier keeps ``exposure_class_irb`` ``mdb``, so the projection is a no-op."""
+    classifier's ``exposure_class_irb`` is central government (P1.303), never
+    institutions, so the projection is a no-op."""
     # Arrange
-    frame = _frame(_leg("MDB-B31", entity="mdb", irb_class=_MDB, approach=_SA))
+    frame = _frame(_leg("MDB-B31", entity="mdb", irb_class=_CGCB, approach=_SA))
 
     # Act
     projected = _add_reporting_projection(frame).collect()

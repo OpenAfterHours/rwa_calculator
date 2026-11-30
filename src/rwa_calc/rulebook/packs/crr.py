@@ -862,6 +862,20 @@ ENTRIES: dict[str, RuleEntry] = {
             "CRR", "147", "Art. 147(4)(c) non-0% MDBs assigned to the institutions IRB class"
         ),
     ),
+    # CRR Art. 147(4)(a)-(b) assign regional governments, local authorities and
+    # PSEs "not treated as exposures to central governments" to the INSTITUTIONS
+    # IRB class — the base map's value for rgla_institution / pse_institution — so
+    # the Basel 3.1 reroute to the central-government class is off under CRR.
+    # Gates the RGLA / PSE IRB-class step in engine/classify/attributes.py (P1.303).
+    "b31_quasi_sovereign_irb_class_central_government": Feature(
+        name="b31_quasi_sovereign_irb_class_central_government",
+        enabled=False,
+        citation=Citation(
+            "CRR",
+            "147",
+            "Art. 147(4)(a)-(b) institution-treated RGLAs and PSEs are institutions",
+        ),
+    ),
     # Basel 3.1 Art. 124E(1)(b)/(2): natural-person RRE re-routed to income-
     # producing whole-loan above the three-property limit; no CRR equivalent.
     "b31_art_124e_three_property_limit_applies": Feature(

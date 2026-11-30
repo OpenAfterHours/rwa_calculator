@@ -742,6 +742,24 @@ ENTRIES: dict[str, RuleEntry] = {
             "PS1/26", "147", "Art. 147(3)(f) assigns all MDBs to the quasi-sovereign class"
         ),
     ),
+    # PS1/26 Art. 147(3)(c)-(e) assign regional governments, local authorities and
+    # public sector entities to the central-government (quasi-sovereign) class
+    # UNCONDITIONALLY, and PS1/26 Art. 147(4) admits only institutions and
+    # Art. 119(5) financial institutions to the institutions class — the CRR
+    # Art. 147(4)(a)-(b) "not treated as central governments" limbs have no
+    # counterpart. So the institution-treated rgla_institution / pse_institution
+    # take the central-government IRB class under Basel 3.1 (the base map keeps the
+    # CRR institutions value). Gates the step in engine/classify/attributes.py
+    # (P1.303); Art. 147A(1)(a) separately makes the class SA-only.
+    "b31_quasi_sovereign_irb_class_central_government": Feature(
+        name="b31_quasi_sovereign_irb_class_central_government",
+        enabled=True,
+        citation=Citation(
+            "PS1/26",
+            "147",
+            "Art. 147(3)(c)-(e) all RGLAs and PSEs are assigned to the quasi-sovereign class",
+        ),
+    ),
     # Basel 3.1 Art. 124E(1)(b)/(2): natural-person RRE re-routed to the
     # materially-dependent track (Art. 124G whole-loan; Art. 124J(1) for other RRE)
     # above the three-property limit, except an exposure secured by the borrower's single primary residence

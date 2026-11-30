@@ -17,7 +17,8 @@ Key responsibilities:
   (``derive_purchased_receivables_pd``) — runs before the approach ladder
   because the IRB gate reads ``internal_pd``.
 - Re-align ``exposure_class_irb`` with the mutated ``exposure_class``
-  (``sync_irb_exposure_class``), excluding RGLA / PSE entity types.
+  (``sync_irb_exposure_class``), excluding the RGLA / PSE / MDB /
+  international-organisation entity types whose IRB class is derived.
 - Derive the Basel 3.1 effective FSE status (``derive_effective_fse_status``):
   an obligor flagged for the Art. 153(2) multiplier is a financial sector
   entity (IRB Part rule 1.3), so every FSE consumer reads it as one.
@@ -29,7 +30,8 @@ References:
 - CRR Art. 154(4)(a)-(c) / PS1/26 Art. 147(5A)(a)-(c): QRRE assignment —
   individuals, unsecured + unconditionally-cancellable-when-undrawn, aggregate limit
 - CRR Art. 4(1)(128D): SME size test (via ``attributes.is_sme_by_size_expr``)
-- CRR Art. 147(3)/147(4)(b): RGLA / PSE IRB class exclusion
+- CRR Art. 147(3)/147(4)(a)-(c); PS1/26 Art. 147(3)(c)-(g): RGLA / PSE / MDB /
+  international-organisation IRB class exclusion from the sync
 - CRR Art. 160(2)(a)/(b) + 160(6) / PS1/26 Art. 160(2)/(6): purchased-receivables
   top-down PD (senior EL/LGD, subordinated EL, dilution-risk EL)
 - PS1/26, paragraph 147A.1: corporate exposure_subclass three-way split
@@ -46,7 +48,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
-from rwa_calc.data.schemas import RGLA_PSE_ENTITY_TYPES
+from rwa_calc.data.schemas import MDB_IO_ENTITY_TYPES, RGLA_PSE_ENTITY_TYPES
 from rwa_calc.domain.enums import ExposureClass, ExposureSubclass
 from rwa_calc.engine.classify.attributes import is_sme_by_size_expr, natural_person_expr
 from rwa_calc.engine.classify.re_evidence import RE_UNEVIDENCED_CLASS_COLUMN, re_evidence_expr
@@ -790,12 +792,9 @@ def reclassify_corporate_to_retail(
 
 @cites("CRR Art. 147(5)")
 @cites("CRR Art. 147(4)")
+@cites("CRR Art. 147(3)")
 @cites("PS1/26, paragraph 147")
-def sync_irb_exposure_class(
-    exposures: pl.LazyFrame,
-    *,
-    pack: ResolvedRulepack,
-) -> pl.LazyFrame:
+def sync_irb_exposure_class(exposures: pl.LazyFrame) -> pl.LazyFrame:
     """Sync exposure_class_irb with the (possibly mutated) exposure_class.
 
     Subtype classification and corporate→retail reclassification mutate
@@ -805,19 +804,24 @@ def sync_irb_exposure_class(
     reclassified class.
 
     rgla_* / pse_* entity types are excluded because their SA and IRB
-    classes are definitionally different (CRR Art. 147(3)/147(4)(b)) —
-    ``exposure_class_irb`` already carries the correct CGCB / INSTITUTION
-    value from the pack's ``entity_type_to_irb_class`` and must not be overwritten.
+    classes are definitionally different (CRR Art. 147(3)/147(4)(a)-(b); PS1/26
+    Art. 147(3)(c)-(e)) — ``exposure_class_irb`` already carries the correct
+    CGCB / INSTITUTION value derived in ``attributes.derive_independent_flags``
+    and must not be overwritten.
 
-    Non-named MDBs join that exclusion under CRR only (P1.276): CRR
-    Art. 147(4)(c) assigns "exposures to multilateral development banks which
-    are not assigned a 0 % risk weight under Article 117" to the INSTITUTIONS
-    class while Art. 112 keeps them in their own SA class, so the two classes
-    are definitionally different in exactly the rgla_* / pse_* sense and the
-    derived ``exposure_class_irb`` must survive. Gated on the cited
-    ``crr_non_named_mdb_institution_irb_class`` pack Feature — PS1/26
-    Art. 147(3)(f) has no such split (all MDBs are quasi-sovereign there), so
-    under Basel 3.1 the MDB rows keep syncing to their SA class as before.
+    MDBs and international organisations (``MDB_IO_ENTITY_TYPES``) are excluded
+    for the same reason, in BOTH regimes (P1.303). Their SA classes, Art. 112(1)(d)
+    MDB and (e) international organisation, are not Art. 147(2) IRB classes at
+    all, and the derived IRB class is already regime-correct:
+    - CRR Art. 147(3)(b)-(c): an Art. 117(2) named MDB and an Art. 118 0%
+      international organisation are central-government exposures;
+    - CRR Art. 147(4)(c): any other MDB is an institutions exposure (the
+      ``crr_non_named_mdb_institution_irb_class`` reroute, P1.276);
+    - PS1/26 Art. 147(3)(f)-(g): every MDB and 0% international organisation is a
+      central-government (quasi-sovereign) exposure.
+    Overwriting them with the SA label made a central-government IRB permission
+    unable to match a named MDB or international organisation, so under CRR such
+    a row was routed Standardised however complete its IRB inputs.
 
     Natural-person IRB retail restoration (CRR Art. 147(5)(a)(i) / PS1/26
     Art. 147(5)(a)(i)): the SA regulatory-retail test (``qualifies_as_retail``,
@@ -864,12 +868,11 @@ def sync_irb_exposure_class(
         & ~managed_as_retail
     )
     # Entity types whose derived IRB class is definitionally distinct from the
-    # SA class and must not be overwritten by the sync.
-    preserve_derived_irb_class = pl.col("cp_entity_type").is_in(list(RGLA_PSE_ENTITY_TYPES))
-    if pack.feature("crr_non_named_mdb_institution_irb_class"):
-        preserve_derived_irb_class = preserve_derived_irb_class | (
-            pl.col("cp_entity_type") == "mdb"
-        )
+    # SA class and must not be overwritten by the sync. Regime-invariant: the
+    # regime divergence lives in the derivation (attributes.py), not here.
+    preserve_derived_irb_class = pl.col("cp_entity_type").is_in(
+        [*RGLA_PSE_ENTITY_TYPES, *MDB_IO_ENTITY_TYPES]
+    )
 
     return exposures.with_columns(
         pl.when(preserve_derived_irb_class)

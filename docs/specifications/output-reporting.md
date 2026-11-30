@@ -114,8 +114,13 @@ CRR). That puts the leg on the C 08.01–08.05 institutions sheet, C 09.02 row 0
 0270 / 0330 and the Pillar 3 CR6 / CR7 / CR7-A institutions rows, not on an `mdb` sheet that no
 published sheet code addresses. A slice substituted to an IRB guarantor keeps the guarantor's
 class on the post basis. An SA leg keeps `mdb`, the correct Art. 112(1)(d) class (C 07.00,
-C 09.01 row 0040). A named Art. 117(2) MDB is not relabelled: its IRB class stays `mdb`. Under
-Basel 3.1 the case cannot arise, because PS1/26 Art. 147(3)(f) and 147A(1)(a) make every MDB
+C 09.01 row 0040). A named Art. 117(2) MDB, and an Art. 118 international organisation, is not
+relabelled here: CRR Art. 147(3)(b)-(c) put them in the central-government class, and the
+classifier already aligns an IRB leg of either to that class
+(`engine/classify/approach.py::_align_irb_exposure_class`; P1.303). Such a leg reaches the
+projection as `central_govt_central_bank` and reports on the C 08.01 central-government sheet,
+in C 09.02 row 0010 and in C 02.00 rows 0260 / 0320. Under Basel 3.1 neither case can arise,
+because PS1/26 Art. 147(3)(f)-(g) and 147A(1)(a) make every MDB and international organisation
 Standardised (`engine/aggregator/aggregator.py::_art147_reporting_class`; P1.366).
 
 ### Templates

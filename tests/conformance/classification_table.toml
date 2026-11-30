@@ -405,17 +405,19 @@ residual corporate limb applies.
 
 [[class_rule]]
 id = "C0-irb-probe-consequential"
-when = { entity_type = ["mdb_named", "international_org", "covered_bond"], irb_inputs = ["pd", "pd_lgd"] }
+when = { entity_type = "covered_bond", irb_inputs = ["pd", "pd_lgd"] }
 verdict = "unsourced"
 sourcing = "scope"
 note = """
-For these obligors the routing carrier's value is a CONSEQUENCE of the approach
+For this obligor the routing carrier's value is a CONSEQUENCE of the approach
 verdict (the engine re-aligns it to the IRB class only on an IRB-routed row),
 and the approach verdict for exactly these combinations is itself contested by
-this table. Asserting the carrier here would report the same disagreement twice
-and would have to be rewritten the moment the approach one is settled.
+this table (D7). Asserting the carrier here would report the same disagreement
+twice and would have to be rewritten the moment the approach one is settled.
+The named-MDB and international-organisation probes this rule also covered
+until P1.303 now reach IRB under CRR and are asserted by C8b.
 """
-citation = "CRR Art. 147(3)(b)-(c); PS1/26 Art. 147(3)(f)-(g)"
+citation = "CRR Art. 147(7); PS1/26 Art. 147(4A)"
 
 [[class_rule]]
 id = "C1-specialised-lending"
@@ -538,6 +540,29 @@ baseline", which was never true of it.
 """
 
 [[class_rule]]
+id = "C8b-crr-irb-routed-named-mdb-and-international-organisation"
+when = { regime = "CRR", entity_type = ["mdb_named", "international_org"], irb_inputs = ["pd", "pd_lgd"] }
+verdict = "central_govt_central_bank"
+sourcing = "regulation"
+citation = "CRR Art. 147(2)(a), Art. 147(3)(b)-(c), Art. 117(2), Art. 118"
+note = """
+IRB-routed, like C6a: an own PD and the central-government permission this grid
+grants under CRR put the row on A-IRB / F-IRB (A14 / A15). Art. 147(3)(b)-(c)
+assign "exposures to multilateral development banks referred to in Article
+117(2)" and "exposures to International Organisations which attract a risk
+weight of 0 % under Article 118" to the Art. 147(2)(a) class, and on an
+IRB-routed row the carrier holds the Art. 147 class the IRB calculators (the
+Art. 160(1) PD floor) and the IRB templates (C 08.01 central-government sheet,
+C 09.02 row 0010) read. Unlike C8a, the engine aligns the carrier itself
+(`ZERO_RW_MDB_IO_ENTITY_TYPES` in `needs_alignment`, P1.303): the class changes
+an IRB parameter here (CRR Art. 160(1) floors corporates and institutions only,
+so the aligned row takes the central-government PD floor), which is exactly the
+case C8a's note reserves for alignment. It cannot reach the Basel 3.1 output
+floor's SA-equivalent: under PS1/26 Art. 147A(1)(a) these rows are Standardised
+(A2) and keep their Art. 112 class (C8 / C9).
+"""
+
+[[class_rule]]
 id = "C8-mdb"
 when = { entity_type = ["mdb", "mdb_named"] }
 verdict = "mdb"
@@ -545,7 +570,7 @@ sourcing = "scope"
 citation = "CRR Art. 112(1)(d), Art. 117"
 note = """
 See C6 — every combination this rule still reaches is SA-routed (the CRR
-IRB-routed non-named MDB is C8a, and the named MDB's IRB probes are C0), so the
+IRB-routed non-named MDB is C8a and the CRR IRB-routed named MDB is C8b), so the
 carrier holds the Art. 112(1)(d) class.
 """
 
@@ -555,7 +580,11 @@ when = { entity_type = "international_org" }
 verdict = "international_organisation"
 sourcing = "scope"
 citation = "CRR Art. 112(1)(e), Art. 118"
-note = "See C6 — SA-routed at the baseline, so the carrier holds the Art. 112(1)(e) class."
+note = """
+See C6 — every combination this rule still reaches is SA-routed (the CRR
+IRB-routed international organisation is C8b), so the carrier holds the
+Art. 112(1)(e) class.
+"""
 
 [[class_rule]]
 id = "C10a-non-qualifying-ccp"
@@ -869,54 +898,6 @@ owner-decision bullet and re-point this token to it in the same commit.
 """
 
 [[known_disagreement]]
-id = "D3-irb-class-overwritten-by-the-sa-class"
-field = "exposure_class_irb"
-when = { entity_type = ["mdb_named", "international_org"] }
-expected = "central_govt_central_bank"
-observed = "mdb / international_organisation"
-citation = "CRR Art. 147(3)(b), Art. 147(3)(c), Art. 117(2), Art. 118; PS1/26 Art. 147(3)(f)-(g)"
-detail = """
-OWNER: P1.303.
-The entity-type map derives the correct Art. 147(3) IRB class
-(central_govt_central_bank) for named MDBs and international organisations, and
-`sync_irb_exposure_class` then OVERWRITES it with the Standardised class. Only
-rgla_* / pse_* (and, under CRR only, non-named `mdb`) are on the preserve list.
-The result is an `exposure_class_irb` of `mdb` / `international_organisation` —
-neither of which is an Art. 147(2) exposure class. Consequence under CRR: the
-model-permission lookup keys on `exposure_class_irb`, so an Art. 117(2) MDB
-cannot match a permission granted for the central-government class and is
-forced to Standardised however complete its IRB permission. Under Basel 3.1 the
-routing consequence is masked by Art. 147A(1)(a).
-"""
-
-[[known_disagreement]]
-id = "D4-b31-quasi-sovereign-irb-class-still-institution"
-field = "exposure_class_irb"
-when = { regime = "B31", entity_type = ["rgla_institution", "pse_institution", "mdb"] }
-expected = "central_govt_central_bank"
-observed = "institution (rgla_institution, pse_institution) / mdb (mdb)"
-citation = "PS1/26 Art. 147(3)(c), (d), (e), (f)"
-detail = """
-OWNER: P1.303.
-PS1/26 Art. 147(3) assigns regional governments, local authorities, public
-sector entities and MDBs to the Art. 147(2)(a) central-government class
-unconditionally; the CRR-era Art. 147(4)(a)-(c) "treated as institutions"
-routing has no PS1/26 counterpart. The engine's base map is
-framework-invariant, and only the APPROACH consequence is regime-gated (the
-`b31_sa_only` blocker in `approach.py`), so the reported IRB class stays
-`institution` for rgla_institution and pse_institution under Basel 3.1. A
-non-named `mdb` is measured as `mdb`, not `institution` (corrected 2026-11-24,
-P5.60): the `crr_non_named_mdb_institution_irb_class` Feature that gives it the
-institution class is CRR-only, so under Basel 3.1 `sync_irb_exposure_class`
-overwrites it with the Standardised class exactly as D3 describes for named
-MDBs. Consequence in the tested configuration: label only, because
-Art. 147A(1)(a) forces these rows Standardised either way — including with an
-internal PD, which the IRB probes now supply for all three types. It becomes
-number-changing the moment a permission, a floor or a correlation is keyed on
-the IRB class for these obligors.
-"""
-
-[[known_disagreement]]
 id = "D5-instrument-classes-in-the-irb-codomain"
 field = "exposure_class_irb"
 when = { entity_type = ["covered_bond", "high_risk", "high_risk_venture_capital", "high_risk_private_equity", "high_risk_speculative_re"] }
@@ -937,27 +918,6 @@ Standardised.
 """
 
 [[known_disagreement]]
-id = "D6-named-mdb-and-international-organisation-cannot-reach-irb-under-crr"
-field = "approach"
-when = { regime = "CRR", entity_type = ["mdb_named", "international_org"], irb_inputs = ["pd", "pd_lgd"] }
-expected = "foundation_irb (PD only) / advanced_irb (PD and own LGD)"
-observed = "standardised"
-citation = "CRR Art. 147(3)(b)-(c), Art. 117(2), Art. 118; CRR Art. 143(1), Art. 151(1)"
-detail = """
-OWNER: P1.303.
-The measurable consequence of D3. CRR Art. 147(3)(b)-(c) place Art. 117(2)
-multilateral development banks and 0%-risk-weighted international organisations
-in the Art. 147(2)(a) central-government exposure class. Model permissions are
-matched on `exposure_class_irb`, which `sync_irb_exposure_class` has overwritten
-with the Standardised class (`mdb` / `international_organisation`), so a
-permission granted for the central-government class cannot match and the row is
-routed Standardised. Measured: an obligor with an internal PD, an own LGD and a
-central-government A-IRB permission receives `standardised`. Under Basel 3.1 the
-same rows are Standardised for an unrelated and correct reason
-(Art. 147A(1)(a)), which is why the defect only bites the CRR arm.
-"""
-
-[[known_disagreement]]
 id = "D7-covered-bond-cannot-reach-irb"
 field = "approach"
 when = { entity_type = "covered_bond", irb_inputs = ["pd", "pd_lgd"] }
@@ -972,7 +932,8 @@ is a credit institution, or the corporate residual under Art. 147(7) /
 Art. 147(4A) — the firm holds an IRB permission for it in this configuration.
 Because `exposure_class_irb` carries the Standardised-only value `covered_bond`,
 no permission row can match and the exposure is routed Standardised however
-complete the permission. Unlike D6 this is not masked under Basel 3.1: covered
-bonds are not quasi-sovereign, so Art. 147A(1)(a) does not apply and there is no
-correct reason for the Standardised outcome.
+complete the permission. Unlike the named-MDB / international-organisation
+case this table recorded until P1.303 fixed it, this is not masked under Basel
+3.1: covered bonds are not quasi-sovereign, so Art. 147A(1)(a) does not apply and
+there is no correct reason for the Standardised outcome.
 """

@@ -2466,8 +2466,8 @@ VALID_SENIORITY = {"senior", "subordinated"}
 VALID_PURCHASED_RECEIVABLES_SUBTYPES = {"senior", "subordinated", "dilution_risk"}
 
 # RGLA / PSE entity types whose SA exposure class differs from their IRB
-# exposure class (CRR Art. 147(3)/147(4)(b)). Used by the classifier's
-# IRB-class sync (these are excluded from the SA-class sync because their
+# exposure class (CRR Art. 147(3)/147(4)(b); PS1/26 Art. 147(3)(c)-(e)). Used
+# by the classifier's IRB-class sync (excluded from the SA-class sync because their
 # IRB class is already correct) and by the post-approach exposure_class
 # alignment (rewrites their post-approach ``exposure_class`` to the IRB
 # class so the IRB calculator sees CGCB / INSTITUTION rather than RGLA /
@@ -2477,6 +2477,48 @@ RGLA_PSE_ENTITY_TYPES: tuple[str, ...] = (
     "rgla_institution",
     "pse_sovereign",
     "pse_institution",
+)
+
+# The institution-treated RGLA / PSE entity types. CRR Art. 147(4)(a)-(b) assign
+# regional governments, local authorities and PSEs "not treated as exposures to
+# central governments" to the IRB institutions class; PS1/26 Art. 147(3)(c)-(e)
+# assign every regional government, local authority and PSE to the Art. 147(2)(a)
+# central-government class unconditionally (PS1/26 Art. 147(4) admits only
+# institutions and Art. 119(5) financial institutions to the institutions class).
+# Read by the classifier's IRB-class derivation behind the cited
+# ``b31_quasi_sovereign_irb_class_central_government`` pack Feature (P1.303).
+INSTITUTION_TREATED_RGLA_PSE_ENTITY_TYPES: tuple[str, ...] = (
+    "rgla_institution",
+    "pse_institution",
+)
+
+# Multilateral development banks and international organisations. Their SA
+# classes (Art. 112(1)(d) MDB, (e) international organisation) are not
+# Art. 147(2) IRB classes, so like the RGLA / PSE types their IRB class is
+# derived from the entity type and must survive the classifier's IRB-class sync
+# (P1.303): CRR Art. 147(3)(b)-(c) put the Art. 117(2) named MDBs and the
+# Art. 118 0%-weighted international organisations in the central-government
+# class and Art. 147(4)(c) the other MDBs in the institutions class; PS1/26
+# Art. 147(3)(f)-(g) put every MDB and 0%-weighted international organisation in
+# the central-government class. Every ``international_org`` is an Art. 118(1)
+# organisation here (the SA branch weights the class 0% unconditionally).
+MDB_IO_ENTITY_TYPES: tuple[str, ...] = (
+    "mdb",
+    "mdb_named",
+    "international_org",
+)
+
+# The 0%-weighted subset of MDB_IO_ENTITY_TYPES — the Art. 117(2) named MDBs and
+# the Art. 118 international organisations — whose IRB class is the
+# central-government class in BOTH regimes (CRR Art. 147(3)(b)-(c); PS1/26
+# Art. 147(3)(f)-(g)). An IRB-routed row of one of these takes that class on its
+# routing ``exposure_class`` too (``engine/classify/approach.py``
+# ``_align_irb_exposure_class``). The non-named ``mdb`` is deliberately NOT a
+# member: under CRR its IRB class is institutions (Art. 147(4)(c)) and its IRB
+# leg keeps the SA label, relabelled on the reporting side (P1.366).
+ZERO_RW_MDB_IO_ENTITY_TYPES: tuple[str, ...] = (
+    "mdb_named",
+    "international_org",
 )
 
 # Entity types that denote a natural person (as opposed to an SME / legal

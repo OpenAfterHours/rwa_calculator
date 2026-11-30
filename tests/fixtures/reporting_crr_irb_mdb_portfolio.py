@@ -58,13 +58,14 @@ Why each leg is load-bearing:
   is the correct Art. 112(1)(d) class (C 07.00 sheet, C 09.01 row 0040) and must
   not move.
 
-Deliberately OUT of scope: a NAMED (Art. 117(2)) MDB. Under full-IRB permissions it
-routes SA (CLS006, no ``mdb``-class permission); reached IRB through an explicit
-``mdb``-class permission it keeps ``exposure_class_irb`` ``mdb`` and would still
-open a stray sheet — a separate engine gap (``sync_irb_exposure_class`` overwrites
-its IRB class to ``mdb`` rather than the Art. 147(3)(b) central-government class),
-pinned at the projection level in
-``tests/unit/engine/aggregator/test_p1_366_mdb_reporting_class.py``.
+Deliberately OUT of scope: a NAMED (Art. 117(2)) MDB. Art. 147(3)(b) puts it in the
+central-government class, not institutions, and since P1.303 the classifier says so:
+its ``exposure_class_irb`` is central government, so under full-IRB permissions it
+matches the central-government permission and routes IRB, and its IRB leg's
+``exposure_class`` is aligned to that class. It therefore reports on the C 08.01
+central-government sheet and C 09.02 row 0010, never on this book's institution
+rows, and the P1.366 institutions relabel never sees it. That axis is held by its
+own registered portfolio, ``tests/fixtures/reporting_crr_irb_quasi_sovereign_portfolio.py``.
 
 References:
 - CRR Art. 147(3)(b), 147(4)(c); CRR Art. 117(2)

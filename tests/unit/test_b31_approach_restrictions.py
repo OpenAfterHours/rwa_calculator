@@ -481,10 +481,19 @@ class TestB31QuasiSovereignSAOnly:
         df = _classify(entity_type="rgla_institution", lgd=0.35, internal_pd=0.01)
         assert df["approach"][0] == ApproachType.SA.value
 
-    def test_rgla_institution_lgd_cleared_under_b31(self) -> None:
-        """SA-routed rgla_institution has LGD cleared (not used under SA)."""
-        df = _classify(entity_type="rgla_institution")
-        assert df["lgd"][0] is None
+    def test_rgla_institution_lgd_handled_like_rgla_sovereign_under_b31(self) -> None:
+        """SA-routed rgla_institution keeps its LGD exactly as rgla_sovereign does.
+
+        PS1/26 Art. 147(3)(c)-(d) put both in the central-government class
+        (P1.303), so neither is an Art. 147A(1)(b) institution and neither has an
+        F-IRB LGD-clearing trigger; Art. 147A(1)(a) makes both SA, where the LGD
+        carrier moves no RWA. Before P1.303 the rgla_institution row carried the
+        institutions IRB class and the institution A-IRB block cleared its LGD (this
+        test then asserted None) — an artefact of the wrong class, not a rule.
+        """
+        institution = _classify(entity_type="rgla_institution")
+        sovereign = _classify(entity_type="rgla_sovereign")
+        assert (institution["lgd"][0], sovereign["lgd"][0]) == (0.45, 0.45)
 
     def test_pse_institution_forced_to_sa_under_b31(self) -> None:
         """Art. 147A(1)(a)/147(3)(e): pse_institution with internal PD forced to SA."""

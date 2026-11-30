@@ -356,6 +356,58 @@ Counterparty entity type determines the base SA exposure class:
 | `specialised_lending` | SPECIALISED_LENDING |
 | `equity` | EQUITY |
 
+### IRB Exposure Class (Art. 147)
+
+The IRB exposure class (`exposure_class_irb`) is a separate column, read by IRB
+model-permission matching and by the Basel 3.1 Art. 147A restrictions. For the
+quasi-sovereign entity types it differs from the SA class, because Art. 147(2) has no
+RGLA, PSE, MDB or international-organisation class:
+
+| Entity type | CRR IRB class | Basel 3.1 IRB class |
+|-------------|---------------|---------------------|
+| `rgla_sovereign`, `pse_sovereign` | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(a)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(c)-(e)) |
+| `rgla_institution`, `pse_institution` | INSTITUTION (Art. 147(4)(a)-(b)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(c)-(e)) |
+| `mdb_named` (Art. 117(2) list) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(b)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(f)) |
+| `mdb` (other MDBs) | INSTITUTION (Art. 147(4)(c)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(f)) |
+| `international_org` (Art. 118 list, 0%) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(c)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(g)) |
+
+PS1/26 Art. 147(3) assigns regional governments, local authorities, public sector
+entities and multilateral development banks to the Art. 147(2)(a) class without
+condition, and PS1/26 Art. 147(4) admits only institutions and Art. 119(5) financial
+institutions to the institutions class. The CRR Art. 147(4)(a)-(c) "treated as
+institutions" limbs therefore have no Basel 3.1 counterpart.
+
+The class is derived from the entity type in `attributes.derive_independent_flags`. The
+two regime differences are cited pack Features: `crr_non_named_mdb_institution_irb_class`
+(CRR Art. 147(4)(c), P1.276) and `b31_quasi_sovereign_irb_class_central_government`
+(PS1/26 Art. 147(3)(c)-(e), P1.303). `subtypes.sync_irb_exposure_class` then copies the
+SA class into `exposure_class_irb` for every other entity type, so that SME, retail and
+QRRE re-classification reaches the IRB class too. It leaves the RGLA, PSE, MDB and
+international-organisation types alone. Before P1.303 it overwrote the named MDB and the
+international organisation (and, under Basel 3.1, every MDB) with the SA label, so a
+central-government IRB permission could not match them.
+
+On an IRB-routed row, `approach._align_irb_exposure_class` copies the IRB class into the
+routing `exposure_class`, which the IRB calculator reads for the PD floor and the
+reporting projection reads for the IRB templates' class. It does this for the RGLA / PSE
+types, the named MDB and the international organisation. A CRR named MDB or international
+organisation on F-IRB / A-IRB is therefore a central-government exposure throughout:
+
+- it takes the central-government PD floor (CRR Art. 160(1) floors only corporates and
+  institutions);
+- it is reported on the C 08.01 central-government sheet and in C 09.02 row 0010.
+
+A permission row keyed on the SA label (`mdb`, `international_organisation`) no longer
+matches either type: Art. 147(2) has no such class. An internally rated row whose firm
+holds only such SA-label permissions is routed Standardised, and the classifier raises
+the CLS006 warning that its permission rows were all filtered out by exposure class.
+
+The CRR non-named `mdb` is not aligned (its IRB parameters equal the institution ones).
+The IRB templates relabel it to the institutions class on the reporting side
+(`aggregator._art147_reporting_class`, P1.366). Under Basel 3.1 none of these types reaches
+IRB (Art. 147A(1)(a)), so the alignment never fires and the SA class the output floor
+reads is unchanged.
+
 ### Basel 3.1 Exposure Class Priority (Art. 112)
 
 PRA PS1/26 Art. 112 Table A2 defines 16 exposure classes with a strict priority ordering. When an exposure could belong to multiple classes, the highest-priority class takes precedence:

@@ -36,6 +36,8 @@ Scratch-column coupling (load-bearing):
 
 References:
 - CRR Art. 112 / Art. 147: SA / IRB exposure-class mapping by entity type
+- CRR Art. 147(4)(c) / PS1/26 Art. 147(3)(c)-(e): the regime-divergent IRB
+  classes of non-named MDBs and of institution-treated RGLAs / PSEs
 - CRR Art. 4(1)(128D) / Commission Rec 2003/361/EC Art. 2: SME size test
   (CRR: turnover or balance-sheet total); PS1/26 glossary SME: turnover only,
   "not more than GBP 44 million", on "the highest consolidated accounts of the
@@ -59,6 +61,7 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.data.schemas import (
+    INSTITUTION_TREATED_RGLA_PSE_ENTITY_TYPES,
     LARGE_CORPORATE_TEST_ENTITY_TYPES,
     NATURAL_PERSON_ENTITY_TYPES,
 )
@@ -351,6 +354,14 @@ def derive_independent_flags(
           is_defaulted, is_infrastructure,
           qualifies_as_retail, retail_threshold_exclusion_applied, is_adc
 
+    IRB class (Art. 147): the run's ``entity_type_to_irb_class`` map, then two
+    regime reroutes, each behind a cited pack Feature:
+    - CRR Art. 147(4)(c): a non-named ``mdb`` -> INSTITUTION
+      (``crr_non_named_mdb_institution_irb_class``, P1.276);
+    - PS1/26 Art. 147(3)(c)-(e): ``rgla_institution`` / ``pse_institution`` ->
+      CENTRAL_GOVT_CENTRAL_BANK
+      (``b31_quasi_sovereign_irb_class_central_government``, P1.303).
+
     Art. 123A enforcement (Basel 3.1 only):
     - Art. 123A(1)(a): SME entities (revenue > 0 and < threshold) auto-qualify
       for retail treatment without needing conditions 1/3.
@@ -425,12 +436,30 @@ def derive_independent_flags(
     # under Article 117" to the INSTITUTIONS class. PS1/26 Art. 147(3)(f) drops
     # the split — every MDB is quasi-sovereign there — so the reroute reads the
     # cited CRR-only pack Feature and the base map stays framework-invariant
-    # (same shape as the high-risk demotion above). ``mdb_named`` is untouched
-    # in both regimes (P1.276).
+    # (same shape as the high-risk demotion above). ``mdb_named`` keeps the base
+    # map's central-government class in both regimes (P1.276); the class derived
+    # here for every MDB and international organisation survives the later IRB
+    # sync (``subtypes.sync_irb_exposure_class``, P1.303).
     if resolved_pack.feature("crr_non_named_mdb_institution_irb_class"):
         exposures = exposures.with_columns(
             pl.when(pl.col("cp_entity_type") == "mdb")
             .then(pl.lit(ExposureClass.INSTITUTION.value))
+            .otherwise(pl.col("_irb_class"))
+            .alias("_irb_class"),
+        )
+
+    # The mirror for regional governments, local authorities and PSEs. The base
+    # map carries the CRR Art. 147(4)(a)-(b) INSTITUTIONS class for the
+    # institution-treated rgla_institution / pse_institution; PS1/26
+    # Art. 147(3)(c)-(e) assign every regional government, local authority and
+    # PSE to the Art. 147(2)(a) central-government class unconditionally, and
+    # PS1/26 Art. 147(4) has no RGLA / PSE limb. So under Basel 3.1 the cited
+    # pack Feature reroutes them to that class (P1.303). Art. 147A(1)(a) keeps the
+    # rows Standardised either way (``approach.py`` ``b31_sa_only``).
+    if resolved_pack.feature("b31_quasi_sovereign_irb_class_central_government"):
+        exposures = exposures.with_columns(
+            pl.when(pl.col("cp_entity_type").is_in(list(INSTITUTION_TREATED_RGLA_PSE_ENTITY_TYPES)))
+            .then(pl.lit(ExposureClass.CENTRAL_GOVT_CENTRAL_BANK.value))
             .otherwise(pl.col("_irb_class"))
             .alias("_irb_class"),
         )

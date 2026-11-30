@@ -287,8 +287,8 @@ Cost, and why every run is load-bearing:
     entry of ``RUNS`` (most portfolios under both regimes, a few under one only),
     one more for each IRB-permissioned entry's prior period, and two for leg (m)'s
     probe (``crr/rich`` and its prior, generated once more). Count ``RUNS``, not
-    this prose — on 2026-11-30 it held sixty-two runs, thirty-one of them Basel
-    3.1 and thirty-five with a prior period. The gateway leg adds one canonical
+    this prose — on 2026-11-30 it held sixty-three runs, thirty-one of them Basel
+    3.1 and thirty-six with a prior period. The gateway leg adds one canonical
     return and one ``validate_return`` per Basel 3.1 run and no pipeline run: the
     pack is loaded once per process and the COREP bundle is the one the template
     leg already generated.
@@ -504,6 +504,9 @@ from tests.fixtures.reporting_crm_substitution_portfolio import (
     build_reporting_crm_substitution_bundle,
 )
 from tests.fixtures.reporting_crr_irb_mdb_portfolio import build_reporting_crr_irb_mdb_bundle
+from tests.fixtures.reporting_crr_irb_quasi_sovereign_portfolio import (
+    build_reporting_crr_irb_quasi_sovereign_bundle,
+)
 from tests.fixtures.reporting_declined_guarantee_portfolio import (
     build_reporting_declined_guarantee_bundle,
 )
@@ -1530,6 +1533,28 @@ RUNS: tuple[GateInput, ...] = (
         "CRR",
         "irb-mdb",
         build_reporting_crr_irb_mdb_bundle,
+        lambda: _irb_config("CRR"),
+        lambda: _prior_config("CRR"),
+    ),
+    # CRR IRB Art. 117(2) named MDB and Art. 118 international organisation —
+    # LESSONS B5 (P1.303). The first registered book holding either with an
+    # internal rating: CRR Art. 147(3)(b)-(c) put them in the central-government
+    # IRB class, and until P1.303 the classifier overwrote that class with the SA
+    # label, so a central-government permission could not match and both were
+    # routed Standardised at 0% — no IRB template ever saw one. Two-leg (a genuine
+    # central government beside them on the C 08.01 central-government sheet and
+    # C 09.02 row 0010), with an A-IRB international organisation, a named MDB whose
+    # PD sits below the Art. 160(1) corporate floor (the sovereign floor arm is what
+    # an aligned leg takes), and an SA named MDB that must stay on C 07.00's ``mdb``
+    # sheet. CRR only, IRB-permissioned with a prior frame, for the reason
+    # ``irb-mdb`` gives: under PS1/26 Art. 147(3)(f)-(g) + 147A(1)(a) both are
+    # Standardised, asserted as a negative control in
+    # tests/acceptance/reporting/test_p1_303_crr_irb_quasi_sovereign_rows.py.
+    GateInput(
+        "crr",
+        "CRR",
+        "irb-quasi-sovereign",
+        build_reporting_crr_irb_quasi_sovereign_bundle,
         lambda: _irb_config("CRR"),
         lambda: _prior_config("CRR"),
     ),

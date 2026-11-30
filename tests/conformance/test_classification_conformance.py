@@ -247,16 +247,15 @@ def test_sa_class_stays_inside_the_article_112_codomain(observed) -> None:
     reason=(
         "OWNER: P1.322. "
         "CRR Art. 147(2) / PS1/26 Art. 147(2) enumerate the IRB exposure classes, and neither "
-        "admits a covered-bond, high-risk, MDB or international-organisation class. The "
-        "classifier emits all four as exposure_class_irb: entity_type_to_irb_class derives the "
-        "correct Art. 147(3) central-government class for mdb_named / international_org, and "
-        "sync_irb_exposure_class then overwrites it with the Standardised class, while "
-        "covered_bond and high_risk are Standardised-only concepts (Art. 112(1)(l), (k)) with "
-        "no Art. 147(2) counterpart at all. The residual limb — CRR Art. 147(7) / PS1/26 "
-        "Art. 147(4A) — assigns any such credit obligation to the corporate class. Consequence: "
-        "the model-permission lookup keys on exposure_class_irb, so no permission can match "
-        "these rows and they are forced Standardised however complete the firm's IRB "
-        "permission. The engine is believed wrong; see known_disagreement D3 and D5."
+        "admits a covered-bond or high-risk class. The classifier emits both as "
+        "exposure_class_irb: covered_bond and high_risk are Standardised-only concepts "
+        "(Art. 112(1)(l), (k)) with no Art. 147(2) counterpart at all. The residual limb — "
+        "CRR Art. 147(7) / PS1/26 Art. 147(4A) — assigns any such credit obligation to the "
+        "corporate class. Consequence: the model-permission lookup keys on exposure_class_irb, "
+        "so no permission can match these rows and they are forced Standardised however "
+        "complete the firm's IRB permission. The engine is believed wrong; see "
+        "known_disagreement D5. (The MDB and international-organisation values this test also "
+        "caught are gone since P1.303 and are held by the non-xfail test below.)"
     ),
 )
 def test_irb_class_stays_inside_the_article_147_codomain(observed) -> None:
@@ -267,6 +266,57 @@ def test_irb_class_stays_inside_the_article_147_codomain(observed) -> None:
         for row in observed[regime].values()
     }
     assert emitted <= IRB_CODOMAIN, f"not Art. 147(2) classes: {sorted(emitted - IRB_CODOMAIN)}"
+
+
+#: The quasi-sovereign entity types whose IRB class P1.303 fixed: CRR
+#: Art. 147(3)-(4) and PS1/26 Art. 147(3)(c)-(g) assign each of them to an
+#: Art. 147(2) class, (a) or (b), in every regime.
+_ART_147_3_ENTITY_TYPES: frozenset[str] = frozenset(
+    {
+        "mdb",
+        "mdb_named",
+        "international_org",
+        "rgla_sovereign",
+        "rgla_institution",
+        "pse_sovereign",
+        "pse_institution",
+    }
+)
+
+
+def test_quasi_sovereign_irb_class_stays_inside_the_article_147_codomain(observed) -> None:
+    """The P1.303 population emits only Art. 147(2) classes, in both regimes.
+
+    The whole-space codomain test above is a strict xfail until P1.322 fixes the
+    covered-bond / high-risk values, so it cannot see this population regress.
+    This guard is scoped to the MDB / international-organisation / RGLA / PSE
+    entity types and is NOT an xfail: before P1.303 it was red on ``mdb`` and
+    ``international_organisation`` (the SA labels ``sync_irb_exposure_class``
+    wrote over the derived Art. 147(3) class).
+    """
+    # Arrange
+    probed = {
+        (regime, combo.entity_type)
+        for regime in portfolios.REGIMES
+        for combo in portfolios.combinations(regime)
+        if combo.entity_type in _ART_147_3_ENTITY_TYPES
+    }
+    assert {entity for _, entity in probed} == _ART_147_3_ENTITY_TYPES, (
+        "the generated space no longer probes every P1.303 entity type - this guard "
+        "would pass vacuously for the missing ones"
+    )
+
+    # Act
+    emitted = {
+        (regime, row_key.split("|")[1], row["exposure_class_irb"])
+        for regime in portfolios.REGIMES
+        for row_key, row in observed[regime].items()
+        if row_key.split("|")[1] in _ART_147_3_ENTITY_TYPES
+    }
+
+    # Assert
+    outside = sorted(e for e in emitted if e[2] not in IRB_CODOMAIN)
+    assert not outside, f"not Art. 147(2) classes (regime, entity_type, class): {outside}"
 
 
 # ---------------------------------------------------------------------------

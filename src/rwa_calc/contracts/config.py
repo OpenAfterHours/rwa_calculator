@@ -513,13 +513,13 @@ class IRBPermissions:
         """Full IRB permissions with Basel 3.1 Art. 147A approach restrictions.
 
         Art. 147A mandates:
-        - Sovereign / quasi-sovereign with 0% SA risk weight (Art. 147(3):
-          CGCB, sovereign-treated RGLAs/PSEs, MDBs, international orgs):
-          SA only. Enforced at classifier level by entity-type check so that
-          RGLAs/PSEs treated as institutions (Art. 147(4)(b)) are NOT
-          captured here; they route to the INSTITUTION IRB class below.
-        - Institution (including RGLAs/PSEs treated as institutions):
-          F-IRB only (no A-IRB).
+        - Central governments, central banks and quasi-sovereigns (PS1/26
+          Art. 147(3)(a)-(g): every RGLA, local authority, PSE and MDB, and the
+          0%-weighted international organisations): SA only. Enforced at
+          classifier level by an entity-type check (``b31_sa_only``), which also
+          catches the institution-typed RGLAs / PSEs — under Basel 3.1 their IRB
+          class is central government too (P1.303), not institutions.
+        - Institution: F-IRB only (no A-IRB).
         - IPRE/HVCRE: Slotting only (enforced at classifier level)
         - FSE corporate: F-IRB only (enforced at classifier level)
         - Large corporate (>GBP 440m): F-IRB only (enforced at classifier level)
@@ -532,9 +532,10 @@ class IRBPermissions:
         classifier level using counterparty attributes, not here, because
         they depend on per-exposure data (revenue, entity flags).
 
-        The RGLA / PSE / MDB entries below are defensive defaults. Since
-        permission lookup keys on exposure_class_irb, institution-typed
-        RGLAs/PSEs will not hit these entries — they key on INSTITUTION.
+        The RGLA / PSE / MDB entries below are defensive defaults. Permission
+        lookup keys on exposure_class_irb, which is central government for every
+        one of those entity types under Basel 3.1, so none of them hits these
+        entries.
         """
         return cls(
             permissions={

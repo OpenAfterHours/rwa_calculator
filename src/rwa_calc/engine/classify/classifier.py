@@ -156,7 +156,7 @@ class ExposureClassifier:
         classified = flag_property_reclassification_candidates(
             classified, config, schema_names, pack=resolved_pack
         )
-        classified = sync_irb_exposure_class(classified, pack=resolved_pack)
+        classified = sync_irb_exposure_class(classified)
         # PS1/26 IRB Part rule 1.3: an obligor flagged for the Art. 153(2)
         # multiplier is an FSE. Needs the final classes; must precede every FSE
         # consumer (the Art. 147A A-IRB block in assign_approach, the subclass,

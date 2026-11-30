@@ -269,6 +269,293 @@ with every obligor attribute null) and raises `DQ005`; a null one raises `DQ001`
 `ccr.netting_sets.netting_set_id` the same way: an item naming no netting set is
 not recognised and raises `DQ005`.
 
+#### Protection links — DQ005 / DQ001
+
+Collateral, guarantees and provisions name the exposure they protect or reduce
+with a **pair** of columns: `beneficiary_type` says which table
+`beneficiary_reference` names. Each table carries its own
+`PolymorphicForeignKey` in `TABLE_FOREIGN_KEYS`, and `guarantees.guarantor` is a
+plain link to `counterparties.counterparty_reference`. A broken link never
+re-prices the obligor; it silently withdraws relief — the item matches no
+exposure, so it gives no CRM relief (collateral, guarantee) or no Art. 111
+deduction (a specific adjustment) and no EL offset (provision), or, for an
+unresolved guarantor, no substitution. These errors make that visible where the pointer names nothing
+the input holds.
+
+!!! warning "A `counterparty` or `facility` pointer is resolved against its table, not its exposures"
+    A `counterparty`-level item is spread over the exposures whose own
+    `counterparty_reference` it names, and a `facility`-level item over the
+    exposures mapped under the facility or its sub-facilities. The gate checks the reference against
+    `counterparties` / `facilities` (and `facility_mappings` parents), so a
+    pointer at a counterparty or facility that exists but holds no exposure —
+    the guarantor itself, an empty facility with no limit — passes, and the item
+    gives no relief with no finding. Measured under both regimes on a
+    GBP 1,000,000 loan: a guarantee at `counterparty` / the guarantor, or at
+    `facility` / a facility with no children and no limit, leaves its RWA at
+    1,000,000.
+
+The valid universe follows what each table's CRM consumer resolves, not the
+shared vocabulary:
+
+| `beneficiary_type` | Resolves against | `collateral` | `guarantees` | `provisions` |
+|---|---|---|---|---|
+| `loan`, `contingent`, `exposure` (direct) | loan **and** contingent references | yes | yes | yes |
+| `facility` | `facilities.facility_reference`, or a `facility_mappings.parent_facility_reference` | yes | yes | yes |
+| `counterparty` | `counterparties.counterparty_reference` | yes | yes | yes |
+| `guarantee` | `guarantees.guarantee_reference` | yes (the Art. 191A(2)(e)(i) look-through)¹ | **no** — dropped | **no** — dropped |
+| null or unrecognised | — | read as a direct pointer | **dropped** | **dropped** |
+
+¹ The level checks the reference, not the election. The item is re-anchored
+onto the guaranteed exposure only when that guarantee elects `funded_only`;
+under any other election the firm takes the guarantee alone (PS1/26
+Art. 191A(2)(e), last sentence), so the item reaching no exposure is the
+treatment rather than a broken link, and it is not reported.
+
+- A direct type is **type-agnostic**: the CRM stage joins every direct pointer on
+  the unified `exposure_reference`, so a `loan`-typed pointer at a contingent is
+  applied and is not an orphan. The one exception is a reference two exposure
+  namespaces share (`DQ019`, see [input schemas](input-schemas.md)). There the
+  hierarchy stage re-keys the loan / contingent rows **and** every pointer whose
+  `beneficiary_type`, stripped and lower-cased, is `loan` or `contingent` to
+  `<reference>#<type>`, before any CRM step reads them. So:
+
+    - a `loan`- or `contingent`-typed pointer resolves only to the input row of
+      **its own** type, and never to a row the engine mints under the bare
+      reference. Measured under both regimes: a contingent named `F1_UNDRAWN`
+      collides with facility F1's undrawn row, and a guarantee or cash link
+      typed `loan` at `F1_UNDRAWN` is re-keyed to `F1_UNDRAWN#loan`, reaches
+      nothing and is `DQ005` / `CRM010` (ERROR; RWA 2,500,000 against 1,500,000
+      with the pointer typed `contingent`);
+    - an `exposure`-typed, null-typed or otherwise-typed pointer keeps the bare
+      reference, so it reaches the minted rows of that name (the undrawn row
+      above: RWA 2,000,000, no finding) and no input row — `DQ005` where nothing
+      else carries the name;
+    - the re-key reads the type **stripped** and the CRM stage does not, so a
+      collateral item or link typed `' loan'` is re-keyed to `X#loan` and then
+      read as an unrecognised type, which on those tables is a direct pointer:
+      it secures loan `X` (no `DQ005`; `DQ006` still names the spelling). On a
+      guarantee or provision the same type is dropped — `DQ005` on
+      `beneficiary_type`.
+- A direct pointer at a derivative or SFT netting set's `ccr__<netting_set_id>`
+  resolves, because the CRM stage's direct join reaches that minted row too. A
+  guarantee or provision there is applied. Collateral at a `ccr__` row mitigates
+  nothing — a netting set's exposure value already reflects its collateral (CRR
+  Art. 223(5A); PS1/26 Art. 191A(4)) — and the CRM stage reports that itself as
+  `CRM025`, so the gate does not report it again.
+- A direct pointer at one of a facility's undrawn rows resolves only where the
+  input shows the hierarchy stage will mint that row, because only then does
+  the item reach anything. The rows, read off the forest the hierarchy stage
+  repairs `facility_mappings` into (not off the raw mappings: a sub-facility
+  mapped under two parents keeps only the lower-referenced one, `DQ021`, so the
+  other is standalone again, and every member of a facility-to-facility cycle
+  becomes a root, `DQ022` — standalone unless a facility outside the cycle is
+  mapped under it; a sub-facility's root is the facility its kept edges lead
+  to, at most ten levels up, as the hierarchy stage's root lookup walks them —
+  the gate collects the facility-to-facility edges, which are few, and repairs
+  them exactly as the engine does):
+
+    | Facility | Rows the engine mints | When |
+    |---|---|---|
+    | Root or standalone, one member | `<facility_reference>_UNDRAWN` | its `limit` exceeds what it uses: its loans' `drawn_amount` (a negative one only under a `netting_agreement_reference`) plus its contingents' `nominal_amount` (floored at 0) |
+    | Root or standalone, a **Facility Share** (its owner and its drawings' counterparties number more than one) | `<facility_reference>_UNDRAWN@<member>` per member, each carrying the whole headroom — no plain row | as above |
+    | **Multiple Option Facility** (a root with sub-facilities) | `<root>_UNDRAWN_<sub>` per sub-line and `<root>_UNDRAWN_RESIDUAL` | the umbrella's headroom `P` (its limit less every drawing rolled up to it) is spread over the sub-lines that take part — a `facilities` row, a risk type, and committed unless the umbrella is uncommitted or has no limit — each up to its own headroom `h` (its limit less the drawings mapped to it); the residual keeps what is left |
+    | Sub-facility | none | — |
+
+  The waterfall orders the sub-lines by their SA conversion factor, a regime
+  value the gate does not read, so it decides only what the order cannot
+  change: a sub-line with headroom is reached when `P` exceeds the other
+  sub-lines' headroom together (or the umbrella has no limit), and the residual
+  is minted when `P` exceeds all of it (never with no limit). Measured under
+  both regimes: a GBP 5,000,000 guarantee or cash link at an MOF's
+  `_UNDRAWN_<sub>` or `_UNDRAWN_RESIDUAL` row is applied (RWA 1,500,000 ->
+  1,250,000), as is a GBP 100,000 one at a Facility Share's riskiest candidate
+  (2,250,000 -> 2,175,000), and none of them is reported; one at a fully drawn
+  facility's row, at an MOF's or a Facility Share's plain `_UNDRAWN` row, or at
+  a sub-line or member the facility does not have moves no RWA and is `DQ005`
+  (ERROR). A Facility Share's candidates are each priced and the aggregator
+  keeps the riskiest (`docs/plans/facility-share-riskiest-member.md`), so an
+  item on a candidate that ends up less risky than another member's is applied
+  to a row the aggregator then drops: no RWA moves, by that policy rather than
+  through a broken link, and it is not reported. Where the input cannot settle
+  it — a drawing or sub-facility in another currency than the facility, netted
+  at the run's FX rates; a drawing also mapped under another root, which the
+  hierarchy stage keeps under the root of its lowest-referenced parent only
+  (the gate does not yet net it under that root alone, so it reports either
+  root's rows as unsettled — conservative, not exact); a drawing whose mapping pair
+  still carries different `child_type`s among the rows the hierarchy stage
+  keeps (below); or an umbrella
+  whose headroom does not cover the sub-lines' together, so which of them it
+  reaches turns on their order — the finding is a `DQ005` **WARNING** saying
+  so. A direct pointer at a minted row is
+  not a documented input: to protect a facility's undrawn commitment, point at
+  the facility (`beneficiary_type` `facility`).
+
+  **A mapping pair listed more than once.** The hierarchy stage reads a
+  drawing's mappings one `child_type` at a time, after re-keying a loan and a
+  contingent that share a reference (`DQ019`) to `<reference>#loan` /
+  `<reference>#contingent`. So a `(child_reference, parent_facility_reference)`
+  pair that carries **one** type is read once however often it is listed, and
+  a loan and a contingent sharing a reference under one facility are two
+  pairs, both netted: measured under both regimes, loan `X` and contingent `X`
+  (GBP 1,000,000 each) under a facility of GBP 1,500,000 leave no undrawn row,
+  so a guarantee or cash link at `F1_UNDRAWN` reaches nothing (RWA 2,000,000)
+  and is `DQ005` / `CRM010` (ERROR), in either row order and with a null-typed
+  copy of the pair beside them. A pair that carries **more than one** type — a
+  typed row and a null- or unrecognised-typed copy, or a loan and a
+  sub-facility sharing a reference — is read either way: the engine keeps one
+  row of the pair and then filters on the type, and which row survives turns
+  on the query plan, not on the input. Measured on the same mappings, a
+  Facility Share whose drawing is also listed with a null type is read as a
+  share in a book carrying a guarantee (a GBP 100,000 guarantee on the riskiest
+  candidate gives RWA 2,175,000) and as no share in one carrying a cash link
+  (RWA 2,500,000, the link reaching nothing). Every row such a facility mints
+  is therefore unsettled — a `DQ005` / `CRM010` **WARNING** — and the fix is in
+  the input: list each pair once, with its type.
+
+  The types are counted on the rows the hierarchy stage keeps, not on the
+  mappings as supplied: before any pair is de-duplicated it replaces every
+  `facility`-typed row by the repaired forest (a sub-facility keeps its
+  lowest-referenced parent, `DQ021`; a cycle member loses its own edge,
+  `DQ022`), and keeps a loan or contingent mapped under more than one root
+  under the root of its lowest-referenced parent only. A type that only a
+  dropped row carries does not unsettle the pair, and the engine's reading is
+  fixed. Measured under both regimes: sub-facility `X` (GBP 1,000,000) mapped
+  under `P` and `Q` (GBP 2,000,000 each) keeps `P`, so loan `X` mapped under
+  `Q` is read under `Q` alone; drawn 2,000,000 it leaves no `Q_UNDRAWN` and a
+  guarantee or link there is an **ERROR** (RWA 3,000,000), drawn 500,000 it
+  leaves 1,500,000 that the item covers and nothing is reported (RWA
+  1,500,000). Likewise a contingent mapped under `B`, and listed again with a
+  `loan` type under `A` and `B`, is read under `B` alone.
+- A pointer at a settlement-risk (`ft__<failed_trade_id>`) or CCP default-fund
+  (`dfc__<contribution_id>`) row is `DQ005`. Those rows are own-funds
+  requirements, not credit exposures: the CRM stage gives them no collateral,
+  guarantee or provision, so the item reaches nothing.
+- A `facility` pointer resolves against a facility the `facility_mappings` name
+  as a parent even when its `facilities` row is missing, because the CRM stage
+  spreads a facility-level item over the exposures mapped to it.
+- A collateral item listed in `collateral_links` is **allocated** by its links,
+  not by its own `beneficiary_type` / `beneficiary_reference` — the link
+  allocator drops the item from the pass-through and rebuilds it from the link
+  rows — so for a plain linked item that pair is not checked (its links are, by
+  `CRM010`). The allocation is not the pair's only reader, though. Three steps
+  read the collateral table before the links are expanded (CRM step 3.7), or
+  take the row out of the frame the allocator sees, and none of them reads the
+  links; a linked item any of them reads stays checked, and the finding says the
+  item is listed in `collateral_links` and names the step:
+
+    | The item | Read by | What a pair naming nothing does | Severity |
+    |---|---|---|---|
+    | a non-null `property_ltv` on an item whose `collateral_type` is not `real_estate` | the hierarchy stage's LTV join (`add_collateral_ltv`) | none of them gets the item's loan-to-value | ERROR |
+    | a non-null `issuer_counterparty_reference` | the own-issue gate (`CRM015`, Art. 207(2)), CRM step 3.6 | the gate has no obligor to compare the issuer with, so it **could not run**. A security issued by an obligor the links name, or by its group, is not excluded and gives relief through its links. One issued by an unrelated party is recognised correctly | **WARNING** — whether the gate would have excluded the item turns on the issuer's group, which the hierarchy stage resolves, not the input gate |
+    | `collateral_type` `cash` / `deposit` with a non-null `held_by_counterparty_reference` | the third-party-deposit split (Art. 232(1)), CRM step 3.65 | the deposit is treated as a guarantee by the holder on the exposures this pair names only — its links are never used. While `collateral_links` names the deposit the CRM stage currently fails outright, whatever the pair says (a separate engine defect, noted under `DQ004`) | ERROR |
+
+  An item read by both a decisive step and the own-issue gate (an item with a
+  `property_ltv` and an issuer) is an ERROR, and its reason names both steps.
+
+  **A linked `real_estate` item is read through its links.** With link
+  splitting on, the hierarchy stage's property enrichment — the coverage that
+  classes an exposure as secured by real estate, the LTV join and the derived
+  LTV — reads a view in which each such item is one row per link, and its own
+  pair is dropped (P1.450, `engine/hierarchy/re_links.py`). So its own pair is
+  the allocator's alone and is **not** checked, a supplied `property_ltv`
+  included; its links are, by `CRM010`. Measured under both regimes on one
+  GBP 1,000,000 residential property linked to a GBP 500,000 mortgage L1: a
+  null or stale own pair leaves L1 secured (RWA 175,000 under CRR, 100,000
+  under Basel 3.1), exactly as an own pair naming L1 does, and nothing is
+  reported; one GBP 2,000,000 property linked to two GBP 500,000 mortgages
+  secures both (175,000 / 100,000 each) whether its own pair names one of
+  them, the borrower or nothing. With splitting off the same pair is a plain pointer — L1 is
+  weighted as unsecured (375,000 under both regimes) — and is an ERROR. The
+  link view takes `collateral_type` `real_estate` only (the property
+  coverage's own test), so an item spelt otherwise that carries a
+  `property_ltv` is still read by its pair, as in the table.
+
+  **A pair that resolves is not enough.** None of the three steps reads the
+  links, so the pair must name a level holding **every** exposure the links
+  name: the `counterparty` or `facility` they all sit under. A pair naming one
+  of the exposures leaves the others unread by these steps — the own-issue gate
+  compares the issuer with that exposure's obligor alone. The gate checks that
+  the pair resolves, not that it covers every link, so it does not report that
+  case. That is an engine gap (these steps should read `collateral_links`, as
+  the property enrichment does since P1.450), not a gate finding.
+
+  With `enable_collateral_link_splitting=False` the links table is ignored, and
+  the gate's configured call checks every item's own pair like any other.
+  Whether a listed item is superseded, still read or a plain pointer turns on
+  that switch, so the configless file-loader call checks **no** item
+  `collateral_links` lists and leaves it to the configured call — see
+  [the file path](#configuration-dependent-findings-and-the-file-path) below.
+
+| Code | Field | Trigger |
+|------|-------|---------|
+| `DQ005` | `beneficiary_reference` | The reference names no row of the level its type (or, on collateral, the direct fallback) resolves — including a facility undrawn row (`_UNDRAWN`, `_UNDRAWN@<member>`, `_UNDRAWN_<sub>`, `_UNDRAWN_RESIDUAL`) the engine will not mint |
+| `DQ005` (WARNING) | `beneficiary_reference` | The reference names a facility undrawn row the input cannot confirm will be minted |
+| `DQ005` | `beneficiary_type` | Guarantees / provisions: a type the table does not resolve — `guarantee` (an Art. 214 counter-guarantee is not supported, P7.29: name the counter-guarantor as `guarantor` directly on the exposure) or any unrecognised value — so the engine drops the row. An unrecognised value also raises `DQ006` (WARNING) for the spelling; the `DQ005` (ERROR) is for the consequence, which the warning alone would understate |
+| `DQ001` | `beneficiary_type` | Guarantees / provisions: a null type, so the row names no level and is dropped |
+| `DQ001` | `beneficiary_reference` | No reference supplied |
+| `DQ005` / `DQ001` | `guarantor` | The guarantor names no counterparty / is null |
+
+Each is an ERROR except the two WARNING cases: the unsettled undrawn row above,
+and a linked collateral item whose broken pair only the own-issue gate reads.
+All are row-named by the table's key (`collateral_reference`,
+`guarantee_reference`, `provision_reference`), and sampled per the `sample_cap`
+contract. A level whose parent table was not supplied is skipped, as for every
+declared link. `beneficiary_type` `exposure` is a valid value (it was reported
+as `DQ006` before P5.52 although every consumer applies it).
+
+The `collateral_links` table is resolved by the same machinery
+(`COLLATERAL_LINK_BENEFICIARY`) but keeps its own code, **`CRM010`**: direct types
+type-agnostically, a null or unrecognised type as a direct pointer, and a
+`guarantee`-typed link reported — the look-through that honours that type
+re-anchors the collateral table only, before links are expanded. A link's direct
+level holds a facility's undrawn rows under exactly the rule above: resolved
+where the engine will mint the row, `CRM010` (ERROR) where it will not (a fully
+drawn facility, an MOF's or a Facility Share's plain row, a sub-line or member
+the facility does not have), and a `CRM010` **WARNING** where the input cannot
+settle it. It does **not** hold the
+`ccr__<netting_set_id>` netting sets: the link allocator sizes each beneficiary's
+demand on the loan-table pooling basis, where a CCR row demands nothing, so a link
+there takes no share of the item — and, unlike a collateral-table pointer at a
+netting set, no `CRM025` says so. That link is `CRM010`.
+
+#### Configuration-dependent findings and the file path
+
+The gate runs twice on the file path: `engine/loader.py` runs it with no
+configuration and attaches its errors to the bundle, then the pipeline entry
+runs it again with the run's `CalculationConfig` and keeps only the errors not
+already there. Three of the findings above turn on the configuration, so — as
+`DQ020` does — the configless call raises none of them, and the configured call
+raises each in a sample of its own, so every other finding is sampled, counted
+and worded identically by both calls and the de-duplication is exact:
+
+- **A collateral item `collateral_links` lists.** With link splitting on it is
+  superseded, or reported as still read by a named step; with it off its own
+  pair is a plain pointer. The configless call checks no listed item.
+- **A pointer at a facility undrawn row whose drawings or sub-facilities
+  include one in another currency.** With `apply_fx_conversion` on the headroom
+  turns on the run's rates (a `DQ005` / `CRM010` **WARNING**); with it off the
+  amount nets at face value and the headroom decides as for any other (no
+  finding, or an ERROR where none is left). The configless call reports
+  neither.
+- **A pointer at a facility undrawn row whose drawings or sub-facilities are
+  booked or tagged differently from the facility.** A run with a
+  `reporting_entity` drops the lending rows outside the submission — by
+  `book_code`, and on a consolidated basis the rows tagged intragroup to a
+  member — **before** the hierarchy stage nets any headroom
+  (`engine/scope/resolver.py`), so such a facility can be fully drawn in the
+  whole input and keep its headroom in the submission, or lose a Facility Share
+  member or a sub-line. The configured call nets each facility over the rows
+  the run keeps (the same registry and book mapping the scope stage reads,
+  `contracts/reporting_scope.py`); measured under both regimes, BANK_A's solo
+  run mints the undrawn row of a facility fully drawn by a loan BANK_B books,
+  and a guarantee there moves RWA from 600,000 to 100,000 with no finding. A
+  facility the run drops altogether is read off the whole input, as any input
+  row out of scope is. The configless call reports none of these rows.
+
+So the file path reports exactly what `run_with_data` on the same bundle
+reports. A caller that runs `validate_bundle_values` alone, with no
+configuration, does not see these findings.
+
 **Performance:** Internally uses `_validate_table_columns_batched()`, which checks
 every constrained column of a table in one plan; that plan, the table's declared-domain
 aggregate and its other per-table checks are `_TableCheck`s that

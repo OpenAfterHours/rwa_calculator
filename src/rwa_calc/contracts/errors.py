@@ -1860,6 +1860,209 @@ def absent_reference_error(
     )
 
 
+def orphan_beneficiary_error(
+    *,
+    table: str,
+    column: str,
+    discriminator: str,
+    declared_type: str | None,
+    read_as: str,
+    value: str,
+    targets: str,
+    reference: str | None,
+    counterparty_reference: str | None,
+    reason: str,
+    collided: bool = False,
+    rekeyed_to: str | None = None,
+    rekeyed_as: str | None = None,
+) -> CalculationError:
+    """Create a DQ005 error for a polymorphic pointer whose level holds no such row.
+
+    The polymorphic sibling of :func:`orphan_reference_error`
+    (``data/column_spec.py::PolymorphicForeignKey``): the row's
+    ``beneficiary_type`` names a level the table resolves, and its
+    ``beneficiary_reference`` names no row of that level's tables. The message
+    names the type as declared AND as read, because a null or unrecognised type
+    on a table that reads it as a direct pointer was resolved against tables the
+    operator never named. ``targets`` lists every reference pattern the level
+    holds (:meth:`~rwa_calc.data.column_spec.PolymorphicForeignKey.describe_targets`),
+    the engine-minted shapes included, so a pointer at a minted row the level
+    does not reach (a settlement-risk ``ft__`` row) reads as such.
+
+    ``collided`` says the reference is one that more than one exposure
+    namespace claims (DQ019), which ``engine/hierarchy/namespace.py`` re-keys
+    before the CRM stage runs: its loan / contingent rows become
+    ``<reference>#loan`` / ``#contingent``, and so does every pointer typed
+    ``loan`` / ``contingent`` there (``rekeyed_to``, the key; ``rekeyed_as``,
+    the type it was re-keyed by). A re-keyed pointer reaches
+    only a row of its own type, never a minted row of the bare name (a
+    facility's undrawn row); one the re-key leaves alone reaches only the
+    minted rows. Without that sentence the message would list, as unmatched,
+    tables that do hold the reference.
+    """
+    if declared_type is None:
+        typed = f"{discriminator} null, read as '{read_as}'"
+    elif declared_type.lower() != read_as:
+        typed = f"{discriminator} '{declared_type}', read as '{read_as}'"
+    else:
+        typed = f"{discriminator} '{declared_type}'"
+    if rekeyed_to is not None:
+        matched = (
+            "is claimed by more than one exposure namespace (DQ019), so the hierarchy "
+            f"stage re-keys this pointer by its type to '{rekeyed_to}', which only a "
+            f"{rekeyed_as} row '{value}' would carry, and there is none: the pointer "
+            f"reaches no row, not even one the engine mints under '{value}'"
+        )
+    elif collided:
+        matched = (
+            "is claimed by more than one exposure namespace (DQ019), so the hierarchy "
+            "stage re-keys its loan / contingent rows by type, and only a pointer typed "
+            f"'loan' / 'contingent' follows them; this one stays on '{value}', which "
+            f"matches none of {targets}"
+        )
+    else:
+        matched = f"matches none of {targets}"
+    return CalculationError(
+        code=ERROR_ORPHAN_REFERENCE,
+        message=f"[{table}] '{column}' = '{value}' ({typed}) {matched}. {reason}",
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        exposure_reference=reference,
+        counterparty_reference=counterparty_reference,
+        regulatory_reference=reason,
+        field_name=column,
+        expected_value=f"a reference matching one of {targets}",
+        actual_value=value,
+    )
+
+
+def unconfirmed_undrawn_beneficiary_warning(
+    *,
+    table: str,
+    column: str,
+    discriminator: str,
+    declared_type: str | None,
+    value: str,
+    reference: str | None,
+    reason: str,
+) -> CalculationError:
+    """Create a DQ005 WARNING for a pointer at a facility undrawn row the input cannot settle.
+
+    The hierarchy stage mints a facility's undrawn rows — ``<facility>_UNDRAWN``,
+    a Facility Share's ``<facility>_UNDRAWN@<member>``, a Multiple Option
+    Facility's ``<root>_UNDRAWN_<sub>`` / ``<root>_UNDRAWN_RESIDUAL`` — only
+    while there is headroom for them
+    (``data/column_spec.py::ReferenceTarget.requires_headroom``). Where the
+    input decides that, the referential gate resolves the pointer or reports it
+    as an orphan. Where it cannot, the warning says so rather than guessing
+    either way. Four cases: a drawing or sub-facility in another currency than
+    the facility, netted at the run's FX rates; a drawing also mapped under
+    another root, which the hierarchy stage keeps under one root only; a
+    drawing whose (child, parent) mapping pair still carries more than one
+    ``child_type`` once the hierarchy stage has repaired the facility forest and
+    kept each drawing under one root, which it may then read either way; or an
+    umbrella whose headroom does not cover its sub-lines' together, so which of
+    them the waterfall reaches turns on the order of their conversion factors.
+    """
+    typed = (
+        f"{discriminator} null" if declared_type is None else f"{discriminator} '{declared_type}'"
+    )
+    return CalculationError(
+        code=ERROR_ORPHAN_REFERENCE,
+        message=(
+            f"[{table}] '{column}' = '{value}' ({typed}) names a facility's undrawn "
+            "row, which the engine mints only while there is headroom for it. The "
+            "input does not settle whether it will: a drawing or sub-facility is in "
+            "another currency than the facility, so the headroom turns on the run's "
+            "FX rates; a drawing is also mapped under another facility, or its "
+            "(child, parent) mapping pair carries more than one child_type among the "
+            "rows the hierarchy stage keeps, which the engine may read either way; or a "
+            "Multiple Option Facility's headroom "
+            "does not cover its sub-lines together, so which of them it reaches "
+            "turns on the order of their conversion factors. Where no row is minted "
+            "the item reaches nothing. Point the item at the facility "
+            "(beneficiary_type 'facility') to protect every exposure under it. "
+            f"{reason}"
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.DATA_QUALITY,
+        exposure_reference=reference,
+        regulatory_reference=reason,
+        field_name=column,
+        expected_value="a reference the input shows will be minted",
+        actual_value=value,
+    )
+
+
+def unresolved_beneficiary_type_error(
+    *,
+    table: str,
+    discriminator: str,
+    declared_type: str,
+    value: str,
+    resolvable: str,
+    reference: str | None,
+    reason: str,
+) -> CalculationError:
+    """Create a DQ005 error for a pointer whose TYPE names no level this table resolves.
+
+    The tables that share the ``beneficiary_type`` vocabulary do not share a
+    resolution: ``guarantee`` is a collateral level (the Art. 191A(2)(e)(i)
+    look-through) but the guarantee and provision consumers drop it, as they
+    drop any type they do not recognise. ``guarantee`` is in the vocabulary, so
+    the categorical gate (DQ006) passes it and this is the only finding. An
+    out-of-vocabulary value gets both: DQ006 (WARNING) for the spelling, and
+    this DQ005 (ERROR) for the consequence — the row points at an exposure the
+    engine will never reach, which the warning alone would understate.
+    """
+    return CalculationError(
+        code=ERROR_ORPHAN_REFERENCE,
+        message=(
+            f"[{table}] '{discriminator}' = '{declared_type}' names no level this table "
+            f"resolves ({resolvable}), so the row pointing at '{value}' is dropped. {reason}"
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        exposure_reference=reference,
+        regulatory_reference=reason,
+        field_name=discriminator,
+        expected_value=f"one of {resolvable}",
+        actual_value=declared_type,
+    )
+
+
+def absent_beneficiary_type_error(
+    *,
+    table: str,
+    discriminator: str,
+    value: str,
+    resolvable: str,
+    reference: str | None,
+    reason: str,
+) -> CalculationError:
+    """Create a DQ001 error for a pointer with no type on a table that drops untyped rows.
+
+    The guarantee and provision consumers classify a null ``beneficiary_type``
+    to no level, so the row names a reference and no way to resolve it. Like
+    :func:`absent_reference_error`, a missing field repaired in this row — not
+    an orphan, which is repaired in the parent feed. The categorical gate skips
+    nulls, so before this nothing reported it.
+    """
+    return CalculationError(
+        code=ERROR_MISSING_FIELD,
+        message=(
+            f"[{table}] '{discriminator}' is null, so the row pointing at '{value}' "
+            f"names no level and is dropped. {reason}"
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        exposure_reference=reference,
+        regulatory_reference=reason,
+        field_name=discriminator,
+        expected_value=f"one of {resolvable}",
+    )
+
+
 def duplicate_input_key_error(
     *,
     table: str,

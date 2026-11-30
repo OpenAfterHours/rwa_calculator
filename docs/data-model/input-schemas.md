@@ -661,8 +661,32 @@ contingents = pl.DataFrame({
 | `facility` | Allocated at facility level (expands to facility + child loans) |
 | `loan` | Allocated directly to specific loan |
 | `contingent` | Allocated directly to contingent |
+| `exposure` | Allocated directly to the loan or contingent the reference names |
+| `guarantee` | Pledged by a guarantor against its guarantee; re-anchored onto the guaranteed exposure only when that guarantee elects the Art. 191A(2)(e)(i) `funded_only` look-through |
 
-**Counterparty-credit-risk rows take no loan-table collateral.** The synthetic rows the CCR engines add — SA-CCR derivative and FCCM SFT netting sets, failed trades and CCP default-fund contributions (`risk_type` `CCR_DERIVATIVE`, `CCR_SFT`, `SETTLEMENT_FAILED_TRADE`, `CCR_DEFAULT_FUND`) — are left out of every collateral pool, pro-rata share and direct link from this table (Comprehensive and Simple Method, life-insurance policies and third-party deposits alike): their exposure value already reflects collateral under the Counterparty Credit Risk Part (CRR Art. 223(5A); PS1/26 Art. 191A(4)). A counterparty-level pledge is shared over the counterparty's other exposures only; a pledge whose only beneficiaries are CCR rows mitigates nothing and raises a rolled-up **CRM025** warning. Supply derivative and SFT collateral in `ccr_collateral` / `sft_collateral`. Guarantees still apply to CCR rows.
+A null or unrecognised `beneficiary_type` is read as a direct pointer. The direct
+types are interchangeable: each resolves against loan **and** contingent
+references. A reference that names no row of its level raises **`DQ005`** (a
+null reference `DQ001`) — the item gives no relief to anything; see
+[data validation](data-validation.md#protection-links-dq005-dq001). A
+`counterparty` or `facility` reference is checked against its table only, so one
+naming a counterparty or facility that holds no exposure gives no relief either
+but is not reported. An item listed
+in `collateral_links` is allocated by its links instead, and while link splitting
+is on the CRM allocation does not read its own pair, nor does the hierarchy
+stage's property enrichment for a linked `real_estate` item, which it reads
+through its links (below). Three other steps still do — the hierarchy stage's
+LTV join (an item that is not `real_estate` but carries a `property_ltv`), the
+own-issue gate (an item with an `issuer_counterparty_reference`) and the
+third-party-deposit split (a cash or deposit item with a
+`held_by_counterparty_reference`). They read **only** the item's own pair, never
+its links. So for those items the pair must name a level that holds **every**
+exposure the links name: the `counterparty` or `facility` they all sit under. A
+pair naming one of them leaves the others unread by those steps, and the input
+gate, which checks that the pair resolves, not that it covers every link, does
+not report it.
+
+**Counterparty-credit-risk rows take no loan-table collateral.** The synthetic rows the CCR engines add — SA-CCR derivative and FCCM SFT netting sets, failed trades and CCP default-fund contributions (`risk_type` `CCR_DERIVATIVE`, `CCR_SFT`, `SETTLEMENT_FAILED_TRADE`, `CCR_DEFAULT_FUND`) — are left out of every collateral pool, pro-rata share and direct link from this table (Comprehensive and Simple Method, life-insurance policies and third-party deposits alike): their exposure value already reflects collateral under the Counterparty Credit Risk Part (CRR Art. 223(5A); PS1/26 Art. 191A(4)). A counterparty-level pledge is shared over the counterparty's other exposures only; a pledge whose only beneficiaries are CCR rows mitigates nothing and raises a rolled-up **CRM025** warning. Supply derivative and SFT collateral in `ccr_collateral` / `sft_collateral`. Guarantees and provisions still apply to derivative and SFT netting-set rows. Failed-trade and default-fund rows are own-funds requirements and take no collateral, guarantee or provision at all; a direct pointer at one raises **`DQ005`** at the input gate.
 
 **One property securing several loans (`collateral/collateral_links.parquet`).** A `real_estate` item named in the optional links table (`collateral_reference`, `beneficiary_type`, `beneficiary_reference`, optional `max_pledge_amount`) secures the beneficiaries its links name, **instead of** the item row's own `beneficiary_reference`. With `enable_collateral_link_splitting` on (the default), every linked beneficiary takes the property's `property_type`, `is_qualifying_re`, `is_adc` / `is_presold`, `is_income_producing`, `prior_charge_ltv` and any supplied `property_ltv`, and a share of its `market_value` pro rata to each loan's PS1/26 Art. 124C(2) amount (drawn + accrued interest + undrawn committed), capped by the link's `max_pledge_amount`; the shares never sum above the value. A derived LTV is then the same on every linked loan: (all the loans the item secures + `prior_charge_ltv` × value) / value (Art. 124C(3)). The firm's own linked loans are measured from the loans themselves, so do **not** also report them in `prior_charge_ltv`, which is for the other charges on the property. A loan of the same obligor that no link names takes no value, attributes or LTV from the item, and nor does the item row's own beneficiary unless a link names it. It can still change class: each linked loan's share of a residential value counts as residential security, so the linked loans leave the obligor's retail-threshold aggregate (CRR Art. 123(c); PS1/26 Art. 123A(1)(b)(ii)) and the obligor's other loans may now fall within the threshold and become regulatory retail. A loan linked to two or more items takes one item's single-valued attributes (`property_type`, `is_qualifying_re`, `is_income_producing`, `prior_charge_ltv`, a supplied `property_ltv`): among the links at the most specific level (the loan itself, then its facility, then its counterparty), the first item in the collateral table's row order that carries a `property_ltv`, else the first item listed — the rule already applied to two collateral rows naming one loan — while its value share, its derived LTV and the `is_qualifying_re` = false / `is_adc` / `is_presold` flags read every item. List the item whose attributes should govern first. Name a contingent with `beneficiary_type` `contingent` (the CRM stage rejects any other label for it, `CRM010`); it is secured as a loan is, its share measured on its undrawn committed `nominal_amount`. The linked value also decides the IRB retail-mortgage class: a linked retail loan whose `product_type` names no mortgage is classed `retail_mortgage`, as the item row's own beneficiary already was. The CRM stage allocates the same links separately for credit risk mitigation; it ranks a link's beneficiaries by their SA risk weight, which now reflects the property, so financial collateral co-linked with a property can be allocated differently.
 
@@ -709,13 +733,13 @@ collateral = pl.DataFrame({
 |--------|------|----------|-------------|
 | `guarantee_reference` | `String` | Yes | Identifies one protection **contract**. Rows that share a reference are one contract with **one** cap (Art. 233(1): G is the amount the provider undertook to pay): the total recognised across them is capped at the contract's `amount_covered` and shared pro-rata to each row's covered demand, min(G, E). Sharing a reference across beneficiaries is how to state a pool / aggregate-cap guarantee over obligors in different counterparty or facility trees. Rows that state different `amount_covered` values (the largest is used), or repeat one beneficiary, raise **CRM028**; a repeat for the same beneficiary from the same guarantor is one undertaking, so only its largest row is used |
 | `guarantee_type` | `String` | No | Free-text descriptor. Read for two families only — see [`guarantee_type` values](#guarantee-type-values) below |
-| `guarantor` | `String` | Yes | Guarantor counterparty reference |
+| `guarantor` | `String` | Yes | Guarantor counterparty reference. One that names no counterparty gives no substitution (the guarantor has no exposure class) and raises **`DQ005`**; a null one **`DQ001`** |
 | `currency` | `String` | No | ISO 4217 currency code |
 | `maturity_date` | `Date` | No | Guarantee expiry date |
 | `amount_covered` | `Float64` | Conditional | Amount the provider undertook to pay (required unless `percentage_covered` provided). With `percentage_covered` also given, it is the cap on the percentage |
 | `percentage_covered` | `Float64` | Conditional | Fraction of exposure covered (`1.0` = 100%), measured on the exposure value with off-balance-sheet items at 100% (Art. 235(1)(a)). Where `amount_covered` is also given, G = **min(percentage × exposure, amount)** — "x% of the exposure, up to the amount" (Art. 233(1)). An `amount_covered` of 0 or null means the percentage alone is used |
-| `beneficiary_type` | `String` | Yes | Level of allocation |
-| `beneficiary_reference` | `String` | Yes | Reference to counterparty/facility/loan |
+| `beneficiary_type` | `String` | Yes | Level of allocation: `loan`, `contingent` or `exposure` (direct — each resolves against loan **and** contingent references), `facility` or `counterparty`. A null type, or any other value (including `guarantee`), is **dropped** by the engine and raises **`DQ001`** / **`DQ005`** respectively — see [data validation](data-validation.md#protection-links-dq005-dq001) |
+| `beneficiary_reference` | `String` | Yes | Reference to counterparty/facility/loan/contingent. One that names no row of its level gives no substitution and raises **`DQ005`**; one naming a counterparty or facility that holds no exposure gives none either and is not reported |
 | `protection_type` | `String` | No | `"guarantee"` (default) or `"credit_derivative"` — drives CRM treatment under CRR Art. 213 vs Art. 215 (credit-derivative-specific eligibility tests). A `guarantee_type` naming a credit derivative overrides it (**CRM030**) |
 | `includes_restructuring` | `Boolean` | No | Default `False` (the loader fills an absent column or a null value with it). For a credit derivative: True when restructuring of the underlying obligation is a credit event. When False, Art. 233(2) applies (both regimes): the cover is reduced by 40% where the amount undertaken is not higher than the exposure value, and valued at no more than 60% of the exposure value where it is higher — whether the cover is stated as an amount or a percentage. Applied before the Art. 233(3) currency haircut |
 | `is_unilaterally_cancellable` / `is_unilaterally_changeable` | `Boolean` | No | Art. 213(1)(c)(i): True drops the protection with **CRM012** — cancellable in both regimes, changeable under Basel 3.1 only. Null is permissive |
@@ -784,10 +808,16 @@ guarantees = pl.DataFrame({
 
 | Value | Description | Resolution |
 |-------|-------------|------------|
-| `loan` | Allocated directly to a specific loan | Matched by `beneficiary_reference` = `loan_reference` |
-| `contingent` | Allocated directly to a contingent | Matched by `beneficiary_reference` = `contingent_reference` |
+| `loan` | Allocated directly to a specific loan | Matched by `beneficiary_reference` = `loan_reference` (or a `contingent_reference` — the direct types are interchangeable) |
+| `contingent` | Allocated directly to a contingent | Matched by `beneficiary_reference` = `contingent_reference` (or a `loan_reference`) |
+| `exposure` | Allocated directly to the loan or contingent named | Matched like `loan` / `contingent` |
 | `facility` | Allocated at facility level | Distributed pro-rata across facility's exposures by `ead_gross` |
 | `counterparty` | Allocated at counterparty level | Distributed pro-rata across all counterparty exposures by `ead_gross` |
+
+A null `beneficiary_type`, or any other value (including `guarantee`), is **dropped** by the
+engine — the provision is deducted from nothing and offsets no expected loss — and raises
+**`DQ001`** / **`DQ005`**. A reference that names no row of its level raises **`DQ005`**.
+See [data validation](data-validation.md#protection-links-dq005-dq001).
 
 **Valid `ifrs9_stage` values:**
 
@@ -1376,9 +1406,14 @@ The run keeps them apart: each colliding loan / contingent is published as
 `<reference>#loan` / `<reference>#contingent`, and every pointer to it is resolved by the type it
 declares — `facility_mappings.child_type`, a short-term rating's `scope_type`, the
 `beneficiary_type` of collateral, collateral links, guarantees and provisions, and a
-securitisation allocation's `exposure_type`. A pointer whose type does not say which row it means
-(`beneficiary_type` `exposure`, or null) matches **neither**. A facility reference equal to a loan
-reference is not a collision — a facility is not an exposure row.
+securitisation allocation's `exposure_type`. The type is read stripped and lower-cased, and a
+pointer typed `loan` / `contingent` is re-keyed with it, so it reaches the row of its own type and
+nothing else — not a row of the other table, and not a row the engine mints under the bare
+reference (a facility's `<facility>_UNDRAWN`). A pointer whose type does not say which row it means
+(`beneficiary_type` `exposure`, or null) keeps the bare reference: it matches **neither** input
+row, only a minted row of that name if there is one, and the input gate reports it as `DQ005` when
+there is none. A facility reference equal to a loan reference is not a collision — a facility is not an
+exposure row.
 
 ---
 

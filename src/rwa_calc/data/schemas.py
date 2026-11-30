@@ -161,7 +161,18 @@ from __future__ import annotations
 
 import polars as pl
 
-from rwa_calc.data.column_spec import ColumnSpec, ForeignKey, NumericDomain
+from rwa_calc.data.column_spec import (
+    ColumnSpec,
+    ForeignKey,
+    NumericDomain,
+    OwnPairReader,
+    PolymorphicForeignKey,
+    Reference,
+    ReferenceLevel,
+    ReferenceTarget,
+    RowTest,
+    SupersedingTable,
+)
 
 # =============================================================================
 # SHARED INPUT DOMAINS
@@ -3133,7 +3144,21 @@ VALID_EQUITY_TYPES = {
     "other",
 }
 
-VALID_BENEFICIARY_TYPES = {"counterparty", "loan", "facility", "contingent", "guarantee"}
+# The shared ``beneficiary_type`` vocabulary of collateral, collateral links,
+# guarantees and provisions. ``exposure`` is a direct type
+# (DIRECT_BENEFICIARY_TYPES) every CRM consumer applies; it was missing here,
+# so the categorical gate called a pointer the engine honours invalid (DQ006,
+# P5.52). Which of these values a given TABLE resolves is narrower and is
+# declared per table in TABLE_FOREIGN_KEYS (``guarantee`` is a collateral level
+# only).
+VALID_BENEFICIARY_TYPES = {
+    "counterparty",
+    "loan",
+    "facility",
+    "contingent",
+    "exposure",
+    "guarantee",
+}
 
 # PRA PS1/26 Art. 191A(2)(e)(i): allowed values for the look-through election
 # on a two-layer protection guarantee. "funded_only" is the only path
@@ -3583,6 +3608,13 @@ EXPOSURE_REFERENCE_NAMESPACES: dict[str, tuple[str, str]] = {
     "ccr.default_fund_contributions": ("contribution_id", "dfc__"),
 }
 
+#: The namespaces whose minted rows are OWN-FUNDS LINES, not credit exposures:
+#: settlement risk (CRR Art. 378-380) and CCP default-fund contributions (CCR
+#: (CRR) Part Art. 307-310). The CRM stage cuts them out before any collateral,
+#: guarantee or provision is matched (``engine/crm/own_funds_lines.py``), so a
+#: beneficiary pointer at one reaches nothing.
+OWN_FUNDS_LINE_NAMESPACES = frozenset({"ccr.failed_trades", "ccr.default_fund_contributions"})
+
 #: The infix of every engine-minted facility-undrawn reference:
 #: ``<facility_reference>_UNDRAWN`` plus an optional ``_<sub>`` / ``_RESIDUAL``
 #: (MOF waterfall) or ``@<member>`` (Facility Share) suffix
@@ -3600,20 +3632,210 @@ EXPOSURE_REFERENCE_QUALIFIER = "#"
 #: Declared referential links, keyed by the REFERENCING table. Read generically
 #: by ``contracts/validation.py::validate_referential_integrity``.
 #:
-#: Scope is the OBLIGOR links — the ones whose failure silently re-prices the
-#: exposure. Every counterparty-attribute join in the hierarchy stage is
+#: The first family is the OBLIGOR links — the ones whose failure silently
+#: re-prices the exposure. Every counterparty-attribute join in the hierarchy stage is
 #: ``how="left"`` and must stay that way (dropping the row would lose its
 #: capital outright), so an unresolvable obligor produces a fully populated
 #: result row carrying the fallback treatment named in each ``reason`` below.
 #:
-#: The polymorphic ``beneficiary_type`` / ``beneficiary_reference`` pairs on
-#: ``collateral`` / ``guarantees`` / ``provisions`` are DELIBERATELY absent:
-#: their valid universe depends on a second column and spans four parent
-#: tables, which is a different resolution and already has a purpose-built
-#: implementation for the M:N table
-#: (``validation.py::validate_collateral_links``, CRM009/CRM010/CRM011). They
-#: are owned by ``IMPLEMENTATION_PLAN.md`` P5.52 rather than approximated here.
-TABLE_FOREIGN_KEYS: dict[str, tuple[ForeignKey, ...]] = {
+#: The second family is the PROTECTION links (P5.52): the
+#: ``beneficiary_type`` / ``beneficiary_reference`` pairs on ``collateral`` /
+#: ``guarantees`` / ``provisions`` (a :class:`PolymorphicForeignKey` each, built
+#: from the levels below) and the guarantor link ``guarantees.guarantor``. Their
+#: failure does not re-price an exposure, it silently withdraws relief from it:
+#: the item matches no exposure and the run reports a populated table. Each
+#: table carries its OWN declaration, because the tables share a vocabulary
+#: (:data:`VALID_BENEFICIARY_TYPES`) but not a resolution:
+#:
+#: - A direct type resolves against loans AND contingents. The CRM stage joins a
+#:   direct pointer on the unified ``exposure_reference`` whatever the type says,
+#:   so a ``loan``-typed pointer at a contingent IS applied; only at a reference
+#:   two exposure namespaces share (DQ019) does the type decide, because the
+#:   hierarchy stage re-keys those rows AND every ``loan``- / ``contingent``-typed
+#:   pointer there by type (``ReferenceTarget.exposure_type``). Such a pointer
+#:   reaches only the row of its own type, never an engine-minted row of the
+#:   bare name; an ``exposure``-typed or untyped one reaches only the minted rows.
+#: - A null or unrecognised type is read as a direct pointer on ``collateral``
+#:   and dropped on ``guarantees`` / ``provisions``
+#:   (``engine/kernels/allocation.py::beneficiary_level_expr``).
+#: - ``guarantee`` is a level of ``collateral`` only (the Art. 191A(2)(e)(i)
+#:   look-through re-anchors collateral pledged to a guarantee). Guarantees and
+#:   provisions drop it, so there it is reported, not passed (Art. 214
+#:   counter-guarantees: P7.29). The level checks the REFERENCE, not the
+#:   election: the item is re-anchored only where that guarantee elects
+#:   ``funded_only``; under any other election the firm takes the guarantee
+#:   alone (PS1/26 Art. 191A(2)(e), last sentence), so the item reaching no
+#:   exposure is the treatment, not a broken link.
+#: - A collateral item listed in ``collateral_links`` is allocated by its links,
+#:   not its own pair, while link splitting is on (``SupersedingTable``); its
+#:   links are CRM010's to check. A linked REAL-ESTATE item's property
+#:   attributes are read through the links too (P1.450,
+#:   ``engine/hierarchy/re_links.py::expand_real_estate_links``). The steps in
+#:   :data:`_COLLATERAL_OWN_PAIR_READERS` still read the item's own pair, so
+#:   the items they read stay checked.
+#:
+#: The M:N ``collateral_links`` table reads the same machinery through
+#: :data:`COLLATERAL_LINK_BENEFICIARY` but reports under its own code (CRM010,
+#: ``validation.py::validate_collateral_links``), so it is not listed here.
+#:
+#: The direct level: an input loan or contingent, or a credit-exposure row the
+#: engine mints into the same ``exposure_reference`` space, which the direct join
+#: reaches as well. Two kinds of minted row count. One is a facility's undrawn
+#: rows, but only those the input shows the engine will mint
+#: (``ReferenceTarget.requires_headroom``): ``<facility>_UNDRAWN`` for a root or
+#: standalone facility whose limit exceeds what its loans and contingents use;
+#: ``<facility>_UNDRAWN@<member>`` per member of a Facility Share in its place;
+#: ``<root>_UNDRAWN_<sub>`` / ``<root>_UNDRAWN_RESIDUAL`` for a Multiple Option
+#: Facility's sub-lines and residual while its headroom reaches them. So a
+#: pointer at a fully drawn facility's undrawn row reaches nothing and is
+#: reported. The other, for the collateral, guarantee and provision TABLES, is a derivative or
+#: SFT netting set (``ccr__<netting_set_id>``). A guarantee or provision at a
+#: ``ccr__`` row is applied; collateral there mitigates nothing (CRR
+#: Art. 223(5A) / PS1/26 Art. 191A(4)) and the CRM stage says so itself (CRM025),
+#: so it is not reported twice. The OWN-FUNDS namespaces
+#: (:data:`OWN_FUNDS_LINE_NAMESPACES`: ``ft__`` / ``dfc__``) are not targets — the
+#: CRM stage gives those rows nothing, so a pointer at one is an orphan. Equity
+#: exposures are not listed: they never enter the CRM stage.
+_INPUT_EXPOSURE_TARGETS = (
+    ReferenceTarget(table="loans", column="loan_reference", exposure_type="loan"),
+    ReferenceTarget(table="contingents", column="contingent_reference", exposure_type="contingent"),
+)
+_UNDRAWN_EXPOSURE_TARGET = ReferenceTarget(
+    table="facilities",
+    column="facility_reference",
+    suffix=FACILITY_UNDRAWN_REFERENCE_INFIX,
+    requires_headroom=True,
+)
+_NETTING_SET_TARGETS = tuple(
+    ReferenceTarget(table=namespace, column=key_column, prefix=prefix)
+    for namespace, (key_column, prefix) in EXPOSURE_REFERENCE_NAMESPACES.items()
+    if prefix and namespace not in OWN_FUNDS_LINE_NAMESPACES
+)
+_DIRECT_BENEFICIARY_LEVEL = ReferenceLevel(
+    values=frozenset(DIRECT_BENEFICIARY_TYPES),
+    targets=(*_INPUT_EXPOSURE_TARGETS, *_NETTING_SET_TARGETS, _UNDRAWN_EXPOSURE_TARGET),
+)
+#: The direct level of a ``collateral_links`` row: no netting sets. The link
+#: allocator sizes each beneficiary's demand on the loan-table pooling basis,
+#: where a CCR row demands nothing (CRR Art. 223(5A) / PS1/26 Art. 191A(4)), so a
+#: link there is spent on nothing — and, unlike a collateral-table pointer, no
+#: CRM025 says so. CRM010 reports it, as it did before P5.52.
+_LINK_DIRECT_BENEFICIARY_LEVEL = ReferenceLevel(
+    values=frozenset(DIRECT_BENEFICIARY_TYPES),
+    targets=(*_INPUT_EXPOSURE_TARGETS, _UNDRAWN_EXPOSURE_TARGET),
+)
+#: The facility level joins the exposures' ``parent_facility_reference``, which
+#: ``facility_mappings`` supplies — so a facility named only as a mapping parent
+#: (its ``facilities`` row missing) still has children to spread an item over.
+_FACILITY_BENEFICIARY_LEVEL = ReferenceLevel(
+    values=frozenset({"facility"}),
+    targets=(
+        ReferenceTarget(table="facilities", column="facility_reference"),
+        ReferenceTarget(table="facility_mappings", column="parent_facility_reference"),
+    ),
+)
+_COUNTERPARTY_BENEFICIARY_LEVEL = ReferenceLevel(
+    values=frozenset({"counterparty"}),
+    targets=(ReferenceTarget(table="counterparties", column="counterparty_reference"),),
+)
+_GUARANTEE_BENEFICIARY_LEVEL = ReferenceLevel(
+    values=frozenset({"guarantee"}),
+    targets=(ReferenceTarget(table="guarantees", column="guarantee_reference"),),
+)
+#: The levels every pro-rata CRM consumer resolves: direct, facility, counterparty.
+_EXPOSURE_BENEFICIARY_LEVELS = (
+    _DIRECT_BENEFICIARY_LEVEL,
+    _FACILITY_BENEFICIARY_LEVEL,
+    _COUNTERPARTY_BENEFICIARY_LEVEL,
+)
+
+#: The steps that read a collateral item's OWN pair although ``collateral_links``
+#: lists it. The link allocator expands a listed item at CRM step 3.7; each step
+#: below reads the collateral table before that, or takes the row out of the
+#: frame the allocator sees, and none of them reads the links. So a linked item
+#: any of them reads is checked by its own pair, with that step's reason — and
+#: only those: a plain linked cash or bond item is read by the allocator alone.
+#:
+#: A linked REAL-ESTATE item is not among them. With link splitting on, the
+#: hierarchy stage's property enrichment — the coverage that classes an exposure
+#: as secured by real estate, the LTV join and the derived LTV — reads a view in
+#: which each such item is one row per link and its own pair is dropped
+#: (P1.450, ``engine/hierarchy/re_links.py::expand_real_estate_links``, the same
+#: switch as the allocator). Its property reaches every exposure the links name
+#: whatever its own pair says, so the pair is the allocator's alone and not
+#: checked; the links are CRM010's. Only an item whose ``collateral_type`` is
+#: not ``real_estate`` (lower-cased, so a synonym such as
+#: ``residential_property`` too — the view's own test) and that carries a
+#: ``property_ltv`` is still read by its pair there: the view passes it through.
+#:
+#: The three steps below do not read the links, so a pair that resolves does not
+#: by itself cover every exposure the links name. A pair naming ONE exposure
+#: leaves the other link beneficiaries unread by the step, and the gate cannot
+#: see that: it checks that the pair resolves, not what it covers. A facility-
+#: or counterparty-level pair whose level holds every exposure the links name
+#: covers them all. Each reason says so, because the remedy for a broken pair is
+#: to choose that level, not to name one of the links. Two engine gaps sit
+#: behind these readers and are not the gate's to close: the own-issue gate
+#: finds its obligor from the pair, not from the link beneficiaries the item
+#: actually secures; and a ``collateral_links`` row naming a third-party
+#: deposit currently fails the CRM stage outright, because the deposit has
+#: left the frame the allocator expands (measured under both regimes, whether
+#: or not the pair resolves; DQ004's note, ``contracts/errors.py``).
+_COLLATERAL_OWN_PAIR_READERS = (
+    OwnPairReader(
+        when=(
+            RowTest(column="property_ltv"),
+            RowTest(column="collateral_type", values=frozenset({"real_estate"}), excluded=True),
+        ),
+        reason=(
+            "The hierarchy stage joins this item's property_ltv onto the exposures "
+            "this pair names, not onto the links' beneficiaries: only a real-estate "
+            "item is read through its links (engine/hierarchy/enrich.py::"
+            "add_collateral_ltv, engine/hierarchy/re_links.py). A pair that names no "
+            "exposure gives none of them the loan-to-value a real-estate risk "
+            "weight is read from. A pair naming one of them gives it to that one "
+            "only; name the facility or counterparty that holds all of them."
+        ),
+    ),
+    OwnPairReader(
+        when=(RowTest(column="issuer_counterparty_reference"),),
+        decisive=False,
+        reason=(
+            "The own-issue gate (CRM015; CRR / PS1/26 Art. 207(2): securities "
+            "issued by the obligor or a related group entity are not eligible "
+            "collateral) finds the obligor from this pair, before the links are "
+            "expanded (engine/crm/processor.py::_apply_own_issue_collateral_gate). "
+            "This pair names no exposure, so the gate could not run on the item. "
+            "If the issuer is an obligor the links name, or in that obligor's "
+            "group, the item gives relief through its links that Art. 207(2) "
+            "forbids. Issued by an unrelated party, the item is recognised "
+            "correctly. The input gate cannot tell which: the hierarchy stage "
+            "resolves the group. Name the exposure, facility or counterparty the "
+            "item secures, so the check runs."
+        ),
+    ),
+    OwnPairReader(
+        when=(
+            RowTest(
+                column="collateral_type",
+                values=frozenset(THIRD_PARTY_DEPOSIT_COLLATERAL_TYPES),
+            ),
+            RowTest(column="held_by_counterparty_reference"),
+        ),
+        reason=(
+            "A deposit held at a third party is taken out of the collateral before "
+            "the links are expanded and is treated as a guarantee by the holder on "
+            "the exposures this pair names only (CRR / PS1/26 Art. 232(1); "
+            "engine/crm/third_party_deposit.py). Its links are never used, so a "
+            "pair that names no exposure gives the deposit no relief, and a pair "
+            "naming one exposure gives it to that one only. (While collateral_links "
+            "names a third-party deposit the CRM stage currently fails outright, a "
+            "separate engine defect: see DQ004.)"
+        ),
+    ),
+)
+
+TABLE_FOREIGN_KEYS: dict[str, tuple[Reference, ...]] = {
     "loans": (
         ForeignKey(
             column="counterparty_reference",
@@ -3763,7 +3985,112 @@ TABLE_FOREIGN_KEYS: dict[str, tuple[ForeignKey, ...]] = {
             ),
         ),
     ),
+    # P5.52: the protection links. Each reason says what the CRM stage does with
+    # the row when its link breaks; none of them re-prices the obligor.
+    "collateral": (
+        PolymorphicForeignKey(
+            column="beneficiary_reference",
+            discriminator="beneficiary_type",
+            levels=(*_EXPOSURE_BENEFICIARY_LEVELS, _GUARANTEE_BENEFICIARY_LEVEL),
+            fallback="exposure",
+            superseded_by=SupersedingTable(
+                table="collateral_links",
+                key="collateral_reference",
+                required=frozenset(
+                    {"collateral_reference", "beneficiary_type", "beneficiary_reference"}
+                ),
+                switch="enable_collateral_link_splitting",
+                still_read_by=_COLLATERAL_OWN_PAIR_READERS,
+            ),
+            reason=(
+                "CRR / PS1/26 Art. 223 / Art. 230 — funded protection reduces the "
+                "exposure it is pledged against (the Comprehensive Method's E*, the "
+                "F-IRB LGD*). The CRM stage joins each collateral row to the "
+                "exposures at the level beneficiary_type names (a null or "
+                "unrecognised type is read as a direct pointer); a row whose "
+                "reference names no row of that level matches no exposure, so the "
+                "item gives no CRM relief to anything and the exposure it was "
+                "meant to secure keeps its unsecured treatment."
+            ),
+        ),
+    ),
+    "guarantees": (
+        PolymorphicForeignKey(
+            column="beneficiary_reference",
+            discriminator="beneficiary_type",
+            levels=_EXPOSURE_BENEFICIARY_LEVELS,
+            fallback=None,
+            reason=(
+                "CRR / PS1/26 Art. 235-236 — the covered part of an exposure takes "
+                "the guarantor's risk weight (PS1/26: the Risk-Weight Substitution "
+                "Method) or the guarantor's PD (the Parameter Substitution Method). The CRM "
+                "stage expands each guarantee onto the exposures at the level "
+                "beneficiary_type names and DROPS a row whose type is null or "
+                "names no level it resolves; a row whose reference names no row of "
+                "its level is expanded onto nothing. Either way the guarantee "
+                "gives no substitution and the exposure keeps the obligor's own "
+                "risk weight. A 'guarantee'-typed row (an Art. 214 "
+                "counter-guarantee) is not resolved (P7.29): name the "
+                "counter-guarantor as the guarantor directly on the exposure."
+            ),
+        ),
+        ForeignKey(
+            column="guarantor",
+            parent_table="counterparties",
+            parent_column="counterparty_reference",
+            reason=(
+                "CRR / PS1/26 Art. 235 and Art. 201 — the covered part takes the "
+                "GUARANTOR's risk weight, and eligibility is a property of the "
+                "guarantor. Its entity type, country and rating are joined from "
+                "the counterparties table on this column (how='left'); a guarantor "
+                "that resolves to no counterparty has no exposure class, so the "
+                "guarantee gives no substitution and the covered part keeps the "
+                "obligor's own risk weight."
+            ),
+        ),
+    ),
+    "provisions": (
+        PolymorphicForeignKey(
+            column="beneficiary_reference",
+            discriminator="beneficiary_type",
+            levels=_EXPOSURE_BENEFICIARY_LEVELS,
+            fallback=None,
+            reason=(
+                "CRR / PS1/26 Art. 111(1) and Art. 159 — an SA exposure value is "
+                "measured after specific credit risk adjustments, and under IRB the "
+                "provision enters the expected-loss comparison. The CRM stage "
+                "allocates each provision at the level beneficiary_type names and "
+                "DROPS a row whose type is null or names no level it resolves; a "
+                "row whose reference names no row of its level is allocated to "
+                "nothing. Either way the provision is deducted from no exposure "
+                "value and counted in no EL shortfall or excess."
+            ),
+        ),
+    ),
 }
+
+#: The ``collateral_links`` beneficiary resolution, read by
+#: ``contracts/validation.py::validate_collateral_links`` (CRM010) rather than by
+#: the DQ005 gate. The link allocator (``engine/crm/link_allocation.py``) reads a
+#: null or unrecognised type as a direct pointer, and it runs AFTER the
+#: Art. 191A(2)(e)(i) look-through, which re-anchors the collateral table only —
+#: so a ``guarantee``-typed link reaches no exposure and is not a level here. Its
+#: direct level holds no netting set (:data:`_LINK_DIRECT_BENEFICIARY_LEVEL`).
+COLLATERAL_LINK_BENEFICIARY = PolymorphicForeignKey(
+    column="beneficiary_reference",
+    discriminator="beneficiary_type",
+    levels=(
+        _LINK_DIRECT_BENEFICIARY_LEVEL,
+        _FACILITY_BENEFICIARY_LEVEL,
+        _COUNTERPARTY_BENEFICIARY_LEVEL,
+    ),
+    fallback="exposure",
+    reason=(
+        "CRR Art. 230-231 — the link allocator splits an item's finite value "
+        "across the beneficiaries its links name; a link that resolves to "
+        "nothing takes no share of it."
+    ),
+)
 
 
 # Registry: maps table_name -> {column_name -> valid_values_set}

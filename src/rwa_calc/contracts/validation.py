@@ -17,7 +17,10 @@ Key responsibilities:
   ``validate_column_values`` against ``COLUMN_VALUE_CONSTRAINTS``, which is
   itself derived from the same declarations
 - Non-finite (NaN / +-inf) input scrubbing
-- Collateral-link referential integrity
+- Declared referential integrity — single-parent links and the polymorphic
+  ``beneficiary_type`` / ``beneficiary_reference`` links of collateral,
+  guarantees and provisions (DQ005 / DQ001), and the collateral-link table's
+  own CRM009-CRM011, all resolved by one per-table universe builder
 - SA-CCR trade inputs priced with a conservative fallback (CCR021-CCR023,
   CCR037), on the Art. 279b(1)(c) notional limb (CCR035) or with no adjusted
   notional at all (CCR038), or as an FX transaction of one payment leg
@@ -51,6 +54,7 @@ References:
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -90,6 +94,7 @@ from rwa_calc.contracts.errors import (
     CalculationError,
     ErrorCategory,
     ErrorSeverity,
+    absent_beneficiary_type_error,
     absent_reference_error,
     dfc_allocation_input_missing_error,
     duplicate_collateral_reference_error,
@@ -101,24 +106,36 @@ from rwa_calc.contracts.errors import (
     issued_item_on_commitment_risk_type_warning,
     negative_amount_without_netting_warning,
     non_finite_raw_input_error,
+    orphan_beneficiary_error,
     orphan_reference_error,
+    unconfirmed_undrawn_beneficiary_warning,
+    unresolved_beneficiary_type_error,
     unresolved_obs_risk_type_warning,
     unsupported_ciu_holding_class_warning,
 )
+from rwa_calc.contracts.reporting_scope import analyse_mapping, analyse_registry, membership
+from rwa_calc.data.column_spec import PolymorphicForeignKey
 from rwa_calc.domain.branch_reasons import (
     BRANCH_REASON_VOCABULARIES,
     IRB_LGD_BRANCH_REASON,
     UNKNOWN_FALLBACK,
     IrbLgdReason,
 )
-from rwa_calc.domain.enums import ExposureClass
+from rwa_calc.domain.enums import ExposureClass, ReportingBasis
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from rwa_calc.contracts.bundles import AggregatedResultBundle, RawDataBundle
     from rwa_calc.contracts.config import CalculationConfig
-    from rwa_calc.data.column_spec import ColumnDomain, ForeignKey
+    from rwa_calc.data.column_spec import (
+        ColumnDomain,
+        ForeignKey,
+        OwnPairReader,
+        Reference,
+        ReferenceTarget,
+        SupersedingTable,
+    )
 
 # Regulatory reference for collateral link validation (CRM)
 COLLATERAL_LINK_CRM_REFERENCE = "CRR Art. 193/194"
@@ -587,7 +604,8 @@ def validate_bundle_values(
         bundle: RawDataBundle to validate
         constraints: Override constraints dict; defaults to COLUMN_VALUE_CONSTRAINTS
         config: The run's configuration; enables the configuration-dependent
-            checks (DQ020). None skips them.
+            checks (DQ020, and the protection-link findings that turn on link
+            splitting or FX conversion, ``_CONFIG_BOUND``). None skips them.
 
     Returns:
         List of CalculationError objects for any invalid values found
@@ -635,14 +653,26 @@ def validate_bundle_values(
         fx_check = _validate_missing_fx_rates(frames, columns, config)
         if fx_check is not None:
             checks.append(fx_check)
+    # The facility-to-facility edges the referential checks resolve a facility's
+    # undrawn rows on: a handful of rows, collected in the same batch rather than
+    # by a collect of their own (the hierarchy stage collects them eagerly too).
+    collected_forest: list[_FacilityForest] = []
+    edge_plan = _facility_edge_plan(frames, columns)
+    if edge_plan is not None:
+        checks.append(_TableCheck(plan=edge_plan, decode=_facility_forest_reader(collected_forest)))
     all_errors = _run_table_checks(checks)
+    forest = collected_forest[0] if collected_forest else _NO_FACILITY_FOREST
 
     # Cross-table referential integrity for the M:N collateral-links table.
-    all_errors.extend(validate_collateral_links(bundle))
+    all_errors.extend(
+        validate_collateral_links(bundle, columns=columns, config=config, forest=forest)
+    )
 
     # Declared foreign keys (DQ005 / DQ001) and natural-key uniqueness (DQ004).
     # Both are cross-row / cross-table facts, so they follow the per-table pass.
-    all_errors.extend(validate_referential_integrity(bundle, columns=columns))
+    all_errors.extend(
+        validate_referential_integrity(bundle, columns=columns, config=config, forest=forest)
+    )
     all_errors.extend(validate_duplicate_keys(bundle, columns=columns))
 
     return all_errors
@@ -879,7 +909,13 @@ def _scrub_table_non_finite(
     )
 
 
-def validate_collateral_links(bundle: RawDataBundle) -> list[CalculationError]:
+def validate_collateral_links(
+    bundle: RawDataBundle,
+    *,
+    columns: Mapping[str, frozenset[str]] | None = None,
+    config: CalculationConfig | None = None,
+    forest: _FacilityForest | None = None,
+) -> list[CalculationError]:
     """Referential-integrity checks for the M:N collateral-links table.
 
     The collateral_links table lets one finite collateral item be pledged
@@ -889,11 +925,33 @@ def validate_collateral_links(bundle: RawDataBundle) -> list[CalculationError]:
     - Every ``collateral_reference`` resolves to a real collateral item
       (``CRM009``).
     - Every ``(beneficiary_type, beneficiary_reference)`` resolves to a real
-      exposure / facility / counterparty / guarantee (``CRM010``). Types are
-      resolved exactly as the CRM cascade resolves them: direct types
-      (exposure/loan/contingent) against loan/contingent references, ``facility``
-      against facility references, ``counterparty`` against counterparty
-      references.
+      exposure / facility / counterparty (``CRM010``), read as the link
+      allocator reads it (``data/schemas.py::COLLATERAL_LINK_BENEFICIARY``,
+      resolved by :func:`_reference_universe`): a direct type against the loan
+      AND contingent references, type-agnostically except at a DQ019-colliding
+      reference, where a ``loan`` / ``contingent``-typed link (its type read
+      stripped) is re-keyed to ``<reference>#<type>`` first and reaches only
+      the row of that type (:func:`_with_engine_key`); a null or unrecognised
+      type, read unstripped, as a direct pointer; ``facility``
+      and ``counterparty`` against their tables. A ``guarantee``-typed link is
+      reported: the look-through that honours that type re-anchors the
+      collateral TABLE only, before links are expanded, so such a link reaches
+      no exposure. So is a link at a counterparty-credit-risk netting set
+      (``ccr__<netting_set_id>``): the allocator gives a CCR row no demand, so
+      the link takes no share — and, unlike a collateral-table pointer there,
+      no CRM025 says so. A link at a facility's undrawn row
+      (``<facility>_UNDRAWN``, a Facility Share's ``_UNDRAWN@<member>``, a
+      Multiple Option Facility's ``_UNDRAWN_<sub>`` / ``_UNDRAWN_RESIDUAL``)
+      resolves only where the input shows the engine will mint that row
+      (:func:`_facility_undrawn_rows`); a fully drawn facility's is reported.
+      Where the input cannot settle it (a drawing mapped under another root as
+      well, or on a mapping pair that carries more than one ``child_type``
+      among the rows the hierarchy stage keeps,
+      netted at the run's FX rates, or an umbrella's headroom the sub-lines'
+      conversion-factor order decides), the finding is a CRM010 WARNING, not an
+      ERROR. A link whose outcome turns on the configuration
+      (``apply_fx_conversion``, the reporting scope) is reported by the
+      configured call only, in a CRM010 of its own.
     - No ``(collateral_reference, beneficiary_type, beneficiary_reference)``
       triple is duplicated (``CRM011``).
 
@@ -901,9 +959,25 @@ def validate_collateral_links(bundle: RawDataBundle) -> list[CalculationError]:
     single-beneficiary path is unaffected). Never raises — all issues are
     accumulated as CalculationError.
 
+    Args:
+        bundle: RawDataBundle to validate.
+        columns: Pre-resolved column names per table (:func:`_table_column_names`),
+            supplied by :func:`validate_bundle_values`. Omitted, they are
+            resolved here.
+        config: The run's configuration, read only for whether drawings are
+            netted at FX rates and for the reporting scope, which drops lending
+            rows before any headroom is netted (:func:`_facility_undrawn_rows`).
+            None (the configless loader call) reports no link whose outcome
+            turns on either.
+        forest: The facility forest, already collected in the input gate's
+            batch by :func:`validate_bundle_values`. Omitted, it is collected
+            here if a link needs it (:func:`_facility_forest_of`).
+
     References:
     - CRR Art. 193/194/207: CRM eligibility and recognition conditions
     """
+    from rwa_calc.data.schemas import COLLATERAL_LINK_BENEFICIARY
+
     links = bundle.collateral_links
     if links is None:
         return []
@@ -959,33 +1033,50 @@ def validate_collateral_links(bundle: RawDataBundle) -> list[CalculationError]:
         )
 
     # --- CRM010: unknown beneficiary (type, reference) ------------------------
-    valid_refs = _collateral_link_valid_beneficiaries(bundle)
-    unknown_benef = (
-        norm.select("_bt", "beneficiary_reference")
-        .unique()
-        .join(valid_refs, on=["_bt", "beneficiary_reference"], how="anti")
+    frames = bundle_frames(bundle)
+    names = _table_column_names(frames) if columns is None else columns
+    collided = _colliding_references(frames, names)
+    universe, checkable = _reference_universe(
+        frames,
+        names,
+        COLLATERAL_LINK_BENEFICIARY,
+        collided,
+        _UndrawnBasis(config=config, scope=_run_scope(bundle, config), forest=forest),
+    )
+    # One collect: a link that matches nothing (``_confirmed`` null) and one
+    # that matches only a row the input cannot settle (``_confirmed`` False).
+    # Matched on the link allocator's reading of the type (``_read_as``) and on
+    # the key the DQ019 re-key gives the link (``_key``), as for the DQ005 gate.
+    links_read = norm.select(
+        "_bt",
+        "beneficiary_reference",
+        _read_as_expr(COLLATERAL_LINK_BENEFICIARY, pl.col("_bt")).alias("_read_as"),
+    ).unique()
+    unresolved = (
+        _with_engine_key(
+            links_read.filter(pl.col("_read_as").is_in(sorted(checkable))),
+            "beneficiary_reference",
+            pl.col("_bt"),
+            collided,
+        )
+        .join(universe.rename({"_value": "_key"}), on=["_read_as", "_key"], how="left")
+        .filter(pl.col("_confirmed").is_null() | ~pl.col("_confirmed"))
+        .select(
+            "_bt",
+            "beneficiary_reference",
+            "_key",
+            "_rekeyed_as",
+            "_confirmed",
+            pl.col("_target_bound").fill_null(value=False),
+        )
+        .sort("_bt", "beneficiary_reference", nulls_last=True)
         .collect()
     )
-    if unknown_benef.height > 0:
-        sample = (
-            unknown_benef.head(5)
-            .select(pl.concat_str(["_bt", "beneficiary_reference"], separator=":").alias("s"))["s"]
-            .to_list()
-        )
-        errors.append(
-            CalculationError(
-                code=ERROR_COLLATERAL_LINK_UNKNOWN_BENEFICIARY,
-                message=(
-                    f"[collateral_links] {unknown_benef.height} beneficiary link(s) do not "
-                    f"resolve to a real exposure/facility/counterparty: {sample}. The "
-                    "beneficiary_type must match the reference's source table."
-                ),
-                severity=ErrorSeverity.ERROR,
-                category=ErrorCategory.CRM,
-                field_name="beneficiary_reference",
-                regulatory_reference=COLLATERAL_LINK_CRM_REFERENCE,
-            )
-        )
+    # A configuration-bound link is reported in a CRM010 of its own, so the
+    # configless loader call (which leaves it out) and the pipeline call count
+    # and sample every other link identically (``_CONFIG_BOUND``).
+    for bound in (False, True):
+        errors.extend(_unresolved_link_errors(unresolved.filter(pl.col("_target_bound") == bound)))
 
     # --- CRM011: duplicate links ---------------------------------------------
     dups = (
@@ -1022,40 +1113,99 @@ def validate_collateral_links(bundle: RawDataBundle) -> list[CalculationError]:
     return errors
 
 
-def _collateral_link_valid_beneficiaries(bundle: RawDataBundle) -> pl.LazyFrame:
-    """Build the valid (lower-cased beneficiary_type, reference) universe.
+def _unresolved_link_errors(unresolved: pl.DataFrame) -> list[CalculationError]:
+    """The CRM010 ERROR (links that match nothing) and WARNING (links unsettled) for a set.
 
-    Mirrors the CRM cascade's resolution: exposure/loan/contingent resolve
-    against loan and contingent references; facility against facility
-    references; counterparty against counterparty references; guarantee against
-    guarantee references.
+    ``unresolved`` holds one row per distinct ``(_bt, beneficiary_reference)``
+    link that does not resolve, with ``_confirmed`` null where it matches
+    nothing and False where it names a facility undrawn row the input cannot
+    confirm will be minted.
     """
-    frames: list[pl.LazyFrame] = []
-
-    def _add(lf: pl.LazyFrame | None, ref_col: str, bt_values: list[str]) -> None:
-        if lf is None:
-            return
-        if ref_col not in lf.collect_schema().names():
-            return
-        refs = lf.select(
-            pl.col(ref_col).cast(pl.String).alias("beneficiary_reference")
-        ).drop_nulls()
-        for bt in bt_values:
-            frames.append(refs.with_columns(pl.lit(bt).alias("_bt")))
-
-    # Direct types share the unified exposure_reference (= loan / contingent ref).
-    _add(bundle.loans, "loan_reference", ["loan", "exposure"])
-    _add(bundle.contingents, "contingent_reference", ["contingent", "exposure"])
-    _add(bundle.facilities, "facility_reference", ["facility"])
-    _add(bundle.counterparties, "counterparty_reference", ["counterparty"])
-    _add(bundle.guarantees, "guarantee_reference", ["guarantee"])
-
-    if not frames:
-        return pl.LazyFrame(
-            {"beneficiary_reference": [], "_bt": []},
-            schema={"beneficiary_reference": pl.String, "_bt": pl.String},
+    errors: list[CalculationError] = []
+    unknown = unresolved.filter(pl.col("_confirmed").is_null())
+    if unknown.height > 0:
+        rekeyed = (
+            " A link typed 'loan' or 'contingent' at a reference more than one "
+            "exposure namespace claims (DQ019) is re-keyed by its type to "
+            "'<reference>#<type>' before the links are allocated, so it reaches only "
+            "the row of that type, never a row the engine mints under the bare "
+            "reference (shown as 'type:reference -> key')."
+            if unknown["_rekeyed_as"].is_not_null().any()
+            else ""
         )
-    return pl.concat(frames, how="vertical_relaxed").unique()
+        errors.append(
+            CalculationError(
+                code=ERROR_COLLATERAL_LINK_UNKNOWN_BENEFICIARY,
+                message=(
+                    f"[collateral_links] {unknown.height} beneficiary link(s) do not "
+                    f"resolve to an exposure, facility or counterparty the link allocator "
+                    f"can secure: {_link_sample(unknown)}. A direct link resolves "
+                    "against a loan or contingent reference, or against a facility's "
+                    "undrawn row only where the engine will mint it: "
+                    "'<facility_reference>_UNDRAWN' for a root or standalone facility "
+                    "with headroom left after its drawings, '_UNDRAWN@<member>' per "
+                    "member of such a facility drawn by more than one counterparty (a "
+                    "Facility Share, which mints no plain row), and '_UNDRAWN_<sub>' / "
+                    "'_UNDRAWN_RESIDUAL' for a Multiple Option Facility's sub-lines and "
+                    "residual while its headroom reaches them; "
+                    "a counterparty-credit-risk netting set ('ccr__<netting_set_id>') "
+                    "takes no share of a finite item, because its exposure value already "
+                    "reflects its collateral (CRR Art. 223(5A) / PS1/26 Art. 191A(4))."
+                    f"{rekeyed}"
+                ),
+                severity=ErrorSeverity.ERROR,
+                category=ErrorCategory.CRM,
+                field_name="beneficiary_reference",
+                regulatory_reference=COLLATERAL_LINK_CRM_REFERENCE,
+            )
+        )
+    unconfirmed = unresolved.filter(pl.col("_confirmed").is_not_null())
+    if unconfirmed.height > 0:
+        errors.append(
+            CalculationError(
+                code=ERROR_COLLATERAL_LINK_UNKNOWN_BENEFICIARY,
+                message=(
+                    f"[collateral_links] {unconfirmed.height} beneficiary link(s) name a "
+                    f"facility's undrawn row the input cannot confirm will be minted: "
+                    f"{_link_sample(unconfirmed)}. The engine mints it only while there "
+                    "is headroom for it, and a drawing or sub-facility in another "
+                    "currency than the facility (netted at the run's FX rates), a drawing "
+                    "mapped under another facility as well or on a (child, parent) pair "
+                    "that carries more than one child_type among the facility_mappings "
+                    "rows the hierarchy stage keeps, or a Multiple Option Facility "
+                    "whose headroom does not cover its sub-lines together (which of them "
+                    "it reaches turns on their conversion factors) leaves that open. "
+                    "Where no row is minted the link takes no share of the item. "
+                    "Link the facility instead (beneficiary_type 'facility')."
+                ),
+                severity=ErrorSeverity.WARNING,
+                category=ErrorCategory.CRM,
+                field_name="beneficiary_reference",
+                regulatory_reference=COLLATERAL_LINK_CRM_REFERENCE,
+            )
+        )
+    return errors
+
+
+def _link_sample(links: pl.DataFrame) -> list[str]:
+    """Up to five ``type:reference`` strings naming collateral-link rows, for a message.
+
+    A link the DQ019 re-key changed reads ``type:reference -> key``
+    (:func:`_with_engine_key`).
+    """
+    named = pl.concat_str(
+        [pl.col("_bt").fill_null("null"), pl.col("beneficiary_reference")], separator=":"
+    )
+    return (
+        links.head(5)
+        .select(
+            pl.when(pl.col("_rekeyed_as").is_not_null())
+            .then(pl.concat_str([named, pl.lit(" -> "), pl.col("_key")]))
+            .otherwise(named)
+            .alias("s")
+        )["s"]
+        .to_list()
+    )
 
 
 # =============================================================================
@@ -1085,9 +1235,143 @@ def _collateral_link_valid_beneficiaries(bundle: RawDataBundle) -> pl.LazyFrame:
 #: collect below rather than evaluated as two separate queries.
 _KIND_ORPHAN = "orphan"
 _KIND_ABSENT = "absent"
+#: A polymorphic pointer at a minted row the input cannot settle (a facility's
+#: undrawn row whose headroom turns on the run's FX rates, say) — a WARNING.
+_KIND_UNCONFIRMED = "unconfirmed"
+#: The column a polymorphic plan carries the reasons in when a side table lists
+#: the row but an earlier engine step still reads its own pair (``_unsuperseded``).
+_STILL_READ = "_still_read"
+#: True on a row whose broken pair is certainly a loss (an ERROR): every row the
+#: side table does not supersede, and a superseded one a decisive step reads.
+#: False on a superseded row read only by a non-decisive step (a WARNING).
+_DECISIVE = "_decisive"
+#: True on a row whose finding — whether there is one, its wording or its
+#: severity — turns on the run's configuration: a row a switchable side table
+#: lists (``SupersedingTable.switch``), or a pointer at a facility's undrawn row
+#: whose headroom turns on ``apply_fx_conversion`` or on the reporting scope (a
+#: drawing or sub-facility the scope stage could drop while it keeps the
+#: facility, ``_scope_sensitive``). The configless loader call
+#: reports none of them; the pipeline call reports them in groups of their own,
+#: so the rows both calls report are sampled, counted and worded identically and
+#: the pipeline's de-duplication against the loader's errors is exact.
+_CONFIG_BOUND = "_config_bound"
+#: How many levels the hierarchy stage's root lookup walks from a sub-facility
+#: (``engine/hierarchy/graph.py::build_facility_root_lookup``'s ``max_depth``):
+#: a deeper sub-facility's root is the ancestor at that depth.
+_FACILITY_ROOT_DEPTH = 10
+#: The suffix grammar of the facility undrawn rows beyond the base
+#: ``<facility>_UNDRAWN`` (``engine/hierarchy/facility_undrawn.py::
+#: _undrawn_select_expressions``): a Facility Share candidate is
+#: ``<facility>_UNDRAWN@<member>``, a Multiple Option Facility's rows are
+#: ``<root>_UNDRAWN_<sub>`` and ``<root>_UNDRAWN_RESIDUAL``.
+_SHARE_MEMBER_SEPARATOR = "@"
+_MOF_RESIDUAL_SUFFIX = "_RESIDUAL"
+#: Relative tolerance on a Multiple Option Facility's waterfall sums. The
+#: engine spreads an umbrella's headroom over its sub-lines with a running sum
+#: (``facility_undrawn.py::_expand_mof_facility_undrawn``), so where the
+#: umbrella's headroom lies at or below its sub-lines' together, what the
+#: residual row keeps is floating-point dust the engine may or may not mint.
+#: Within this band of the boundary the gate does not decide. Not a regulatory
+#: value: a numerical margin, far below any currency unit at these magnitudes.
+_WATERFALL_TOLERANCE = 1e-9
 #: And for the two key findings of ``validate_duplicate_keys`` (DQ004 / DQ019).
 _KIND_DUPLICATE = "duplicate"
 _KIND_COLLISION = "collision"
+
+
+@dataclass(frozen=True, slots=True)
+class _RunScope:
+    """The lending rows a scoped run keeps, as ``engine/scope/resolver.py::_filter_bundle`` keeps them.
+
+    The scope stage runs before the hierarchy stage nets any facility headroom,
+    so a run with a ``reporting_entity`` nets each facility over the drawings it
+    keeps. Built by :func:`_run_scope` from the same membership helpers the
+    scope stage uses (``contracts/reporting_scope.py``).
+
+    Attributes:
+        books: The booking books mapped to a member entity; a row whose
+            ``book_code`` is not one of them is dropped.
+        members: The member entities.
+        drop_intragroup: True on every basis but individual: a row tagged
+            intragroup (``intragroup_entity_reference``) to a member is dropped.
+    """
+
+    books: tuple[str, ...]
+    members: tuple[str, ...]
+    drop_intragroup: bool
+
+    def keeps(self, book: pl.Expr, tag: pl.Expr) -> pl.Expr:
+        """True on a lending row the scope stage keeps (never null)."""
+        keep = pl.lit(value=False) if not self.books else book.is_in(list(self.books))
+        if self.drop_intragroup:
+            keep = keep & (tag.is_null() | ~tag.is_in(list(self.members)))
+        return keep.fill_null(value=False)
+
+
+def _run_scope(bundle: RawDataBundle, config: CalculationConfig | None) -> _RunScope | None:
+    """The run's reporting scope, or None for an unscoped run (or no configuration).
+
+    Exactly ``engine/scope/resolver.py::resolve_scope``'s selection: an invalid
+    registry or an entity it does not hold selects nothing (SCP004 / SCP006);
+    otherwise the membership is the entity's subtree, or the entity alone on an
+    individual basis, and the books are those the book mapping assigns to a
+    member. The two frames are tiny (one row per legal entity / booking book)
+    and are collected here, as the scope stage collects them; no exposure frame
+    is.
+    """
+    if config is None or config.reporting_entity is None:
+        return None
+    registry = _small_frame(
+        bundle.reporting_entities, ("entity_reference", "parent_entity_reference")
+    )
+    mapping = _small_frame(bundle.book_entity_mappings, ("book_code", "reporting_entity_reference"))
+    entity_set, children, fault = analyse_registry(registry)
+    requested = config.reporting_entity
+    if fault is not None or requested not in entity_set:
+        return _RunScope(books=(), members=(), drop_intragroup=False)
+    members = membership(requested, config.reporting_basis, children)
+    valid_map, _all_books, _unknown = analyse_mapping(mapping, entity_set)
+    return _RunScope(
+        books=tuple(sorted(book for book, entity in valid_map.items() if entity in members)),
+        members=tuple(sorted(members)),
+        drop_intragroup=config.reporting_basis is not ReportingBasis.INDIVIDUAL,
+    )
+
+
+def _small_frame(frame: pl.LazyFrame | None, columns: tuple[str, ...]) -> pl.DataFrame:
+    """``columns`` of a tiny registry frame as String, collected; empty when absent."""
+    if frame is None:
+        return pl.DataFrame(schema=dict.fromkeys(columns, pl.String))
+    present = set(frame.collect_schema().names())
+    return frame.select(
+        _column_or_null(frozenset(present), column).alias(column) for column in columns
+    ).collect()
+
+
+@dataclass(slots=True)
+class _UndrawnBasis:
+    """What the facility-undrawn mirror reads beyond the frames, for one validator call.
+
+    The run's configuration (FX conversion), its reporting scope
+    (:func:`_run_scope`) and the facility forest. The forest is collected on
+    first use (:meth:`facility_forest`) when the caller did not supply one — a
+    bundle no pointer at an undrawn row reads pays nothing for it. Not frozen
+    for that one memo; it lives for a single validator call.
+    """
+
+    config: CalculationConfig | None
+    scope: _RunScope | None
+    forest: _FacilityForest | None
+
+    def facility_forest(
+        self,
+        frames: Mapping[str, pl.LazyFrame | None],
+        names: Mapping[str, frozenset[str]],
+    ) -> _FacilityForest:
+        """The supplied forest, or the bundle's, collected once."""
+        if self.forest is None:
+            self.forest = _facility_forest_of(frames, names)
+        return self.forest
 
 
 def validate_referential_integrity(
@@ -1095,6 +1379,8 @@ def validate_referential_integrity(
     sample_cap: int = 5,
     *,
     columns: Mapping[str, frozenset[str]] | None = None,
+    config: CalculationConfig | None = None,
+    forest: _FacilityForest | None = None,
 ) -> list[CalculationError]:
     """Flag input rows whose DECLARED foreign key is broken or never supplied.
 
@@ -1103,7 +1389,42 @@ def validate_referential_integrity(
     anti-join finds the values that resolve to nothing (``DQ005``) and a null
     filter finds the rows that assert no link at all (``DQ001``). Both are
     expressed lazily and unioned, so the whole registry costs ONE ``.collect()``
-    however many links are declared.
+    however many links are declared. Two small reads come before it where
+    needed: the facility-to-facility edges a facility's undrawn rows are
+    resolved on (``forest``, which :func:`validate_bundle_values` collects in
+    its batch and passes in), and, on a run with a reporting scope, the
+    registry and book mapping (:func:`_run_scope`).
+
+    A :class:`~rwa_calc.data.column_spec.PolymorphicForeignKey` (the
+    ``beneficiary_type`` / ``beneficiary_reference`` pairs) resolves each row
+    against the universe of the level its type names, built by
+    :func:`_reference_universe` and read the way that table's engine consumer
+    reads it (:func:`_polymorphic_plans`); its findings ride the same collect.
+    Rows a side table resolves in place of their own pointer
+    (``PolymorphicForeignKey.superseded_by``: a collateral item listed in
+    ``collateral_links``) are left out while the engine uses that table
+    (:func:`_unsuperseded`) — their links are CRM010's to check — except where
+    an engine step that runs before the links are expanded still reads the
+    row's own pair (``SupersedingTable.still_read_by``: the LTV join for a
+    non-real-estate item, the own-issue gate, the third-party-deposit split; a
+    linked real-estate item's property is read through its links, P1.450).
+    Those rows are checked, and the finding names that step. Two polymorphic findings are
+    WARNINGs, because the input cannot settle the loss. One is a pointer at a
+    facility's undrawn row — plain, a Facility Share candidate or a Multiple
+    Option Facility's sub-line or residual — the input cannot confirm will be
+    minted (:func:`_facility_undrawn_rows`). The other is a superseded row read only
+    by the own-issue gate, which could not run but might not have excluded the
+    item (``OwnPairReader.decisive``).
+
+    The gate runs twice on the file path: configless in the loader, then with
+    the run's configuration at the pipeline entry, which keeps only the errors
+    not already on the bundle. So a finding that turns on the configuration
+    (:data:`_CONFIG_BOUND`) is raised by the configured call only, exactly as
+    DQ020 is: whether a row a switchable side table lists is superseded,
+    whether a foreign drawing is netted at FX rates, and which drawings a
+    facility nets when the run has a reporting scope. ``config`` None leaves
+    those rows out; with a configuration they are sampled and summarised in
+    groups of their own, so every other group is identical in both calls.
 
     The two findings are deliberately not merged. They reach the same engine
     fallback, but they are repaired in different files — an orphan needs the
@@ -1125,11 +1446,21 @@ def validate_referential_integrity(
 
     Args:
         bundle: RawDataBundle to validate.
-        sample_cap: Maximum row-named errors per (table, column, kind).
+        sample_cap: Maximum row-named errors per (table, column, kind), and per
+            whether the finding is :data:`_CONFIG_BOUND`.
         columns: Pre-resolved column names per table (:func:`_table_column_names`),
             supplied by :func:`validate_bundle_values` so the shared frames are
             walked once for the whole input gate. Omitted, they are resolved
             here exactly as before.
+        config: The run's configuration, read only for the switch of a
+            superseding side table (``enable_collateral_link_splitting``), for
+            whether drawings are netted at FX rates (``apply_fx_conversion``)
+            and for the reporting scope (``reporting_entity`` /
+            ``reporting_basis``, :func:`_run_scope`). None (the configless
+            loader call) reports no finding that turns on any of them.
+        forest: The facility forest, already collected in the input gate's
+            batch by :func:`validate_bundle_values`. Omitted, it is collected
+            here if a pointer needs it (:func:`_facility_forest_of`).
 
     Returns:
         List of CalculationError objects (empty when every link resolves).
@@ -1139,7 +1470,11 @@ def validate_referential_integrity(
     frames = bundle_frames(bundle)
     names = _table_column_names(frames) if columns is None else columns
     plans: list[pl.LazyFrame] = []
-    declarations: dict[tuple[str, str], ForeignKey] = {}
+    declarations: dict[tuple[str, str], Reference] = {}
+    collided = _colliding_references(frames, names)
+    undrawn: dict[ReferenceTarget, pl.LazyFrame] = {}
+    scope = _run_scope(bundle, config)
+    known = _UndrawnBasis(config=config, scope=scope, forest=forest)
 
     for table, foreign_keys in TABLE_FOREIGN_KEYS.items():
         child = frames.get(table)
@@ -1150,6 +1485,28 @@ def validate_referential_integrity(
         if key_column not in child_columns:
             key_column = None
         for foreign_key in foreign_keys:
+            if isinstance(foreign_key, PolymorphicForeignKey):
+                if not {foreign_key.column, foreign_key.discriminator} <= child_columns:
+                    continue
+                declarations[table, foreign_key.column] = foreign_key
+                declarations[table, foreign_key.discriminator] = foreign_key
+                rows = _unsuperseded(
+                    child, child_columns, foreign_key.superseded_by, frames, names, config
+                )
+                plans.extend(
+                    _polymorphic_plans(
+                        rows,
+                        key_column,
+                        table,
+                        foreign_key,
+                        frames,
+                        names,
+                        collided,
+                        known,
+                        undrawn,
+                    )
+                )
+                continue
             parent = _checkable_parent(frames, names, child_columns, foreign_key)
             if parent is None:
                 continue
@@ -1159,18 +1516,39 @@ def validate_referential_integrity(
     if not plans:
         return []
 
-    found = pl.concat(plans, how="vertical").collect()
+    # Diagonal: a polymorphic plan also carries the type as declared and as read.
+    found = pl.concat(plans, how="diagonal").collect()
     if found.height == 0:
         return []
 
-    groups = found.sort(["_table", "_column", "_kind", "_reference"]).partition_by(
-        ["_table", "_column", "_kind"], as_dict=True, maintain_order=True
+    # A single-parent plan carries no ``_CONFIG_BOUND``: it is never bound.
+    if _CONFIG_BOUND not in found.columns:
+        found = found.with_columns(pl.lit(value=False).alias(_CONFIG_BOUND))
+    groups = (
+        found.with_columns(pl.col(_CONFIG_BOUND).fill_null(value=False))
+        .sort(["_table", "_column", "_kind", _CONFIG_BOUND, "_reference"])
+        .partition_by(
+            ["_table", "_column", "_kind", _CONFIG_BOUND], as_dict=True, maintain_order=True
+        )
     )
     errors: list[CalculationError] = []
-    for (table, column, kind), rows in groups.items():
+    for (table, column, kind, _bound), rows in groups.items():
+        declaration = declarations[table, column]
+        if isinstance(declaration, PolymorphicForeignKey):
+            errors.extend(
+                _polymorphic_errors(
+                    declaration=declaration,
+                    table=table,
+                    column=column,
+                    kind=kind,
+                    rows=rows,
+                    sample_cap=sample_cap,
+                )
+            )
+            continue
         errors.extend(
             _referential_errors(
-                declaration=declarations[table, column],
+                declaration=declaration,
                 table=table,
                 kind=kind,
                 rows=rows,
@@ -1484,6 +1862,1501 @@ def _referential_errors(
             )
         )
     return errors
+
+
+def _colliding_references(
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+) -> pl.LazyFrame | None:
+    """Every exposure_reference two namespaces claim (DQ019), as a ``_value`` column.
+
+    The references the hierarchy stage re-keys by type
+    (``engine/hierarchy/namespace.py``), read off the same plan DQ019 reports
+    from so the two cannot disagree. None when no namespace is supplied.
+    """
+    collisions = _namespace_collision_plan(frames, names)
+    return None if collisions is None else collisions.select("_value")
+
+
+def _unsuperseded(
+    child: pl.LazyFrame,
+    child_columns: frozenset[str],
+    side: SupersedingTable | None,
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+    config: CalculationConfig | None,
+) -> pl.LazyFrame:
+    """``child`` less the rows a side table resolves in place of their own pointer.
+
+    Mirrors the engine's own test for using the side table
+    (``engine/crm/processor.py::_apply_collateral_links`` and
+    ``link_allocation.py::allocate_links``): it is supplied, carries every
+    required column, the child carries the shared key, and the configuration
+    switch (when there is one) is on. Then a child row
+    whose key the side table names is dropped — the link allocator rebuilds it
+    from the side table — UNLESS a step in ``side.still_read_by`` reads it: the
+    hierarchy stage's LTV join (a non-real-estate item with a ``property_ltv``),
+    the own-issue gate and the third-party-deposit split read the row's own pair
+    before the links are expanded, so such a row is kept and :data:`_STILL_READ`
+    carries those steps' reasons. A linked real-estate item is none of these:
+    the property enrichment reads it through its links (P1.450).
+    :data:`_STILL_READ` is null on every row read as a plain pointer — one the
+    side table does not name, or every row when the side table is off.
+
+    :data:`_DECISIVE` is True on every plain row and on a kept row a decisive
+    step reads; it is False on a kept row read only by a non-decisive step (the
+    own-issue gate), whose finding is then a WARNING that the step could not run.
+
+    A switched side table makes every row it names :data:`_CONFIG_BOUND`: with
+    the switch off the row is a plain pointer, with it on it is superseded or
+    still read, and the reason differs. So ``config`` None (the configless
+    loader call) drops every named row, leaving it to the configured call, and
+    a configuration marks the rows it keeps as bound.
+    """
+    plain = child.with_columns(
+        pl.lit(None, dtype=pl.String).alias(_STILL_READ),
+        pl.lit(value=True).alias(_DECISIVE),
+        pl.lit(value=False).alias(_CONFIG_BOUND),
+    )
+    if side is None or side.key not in child_columns:
+        return plain
+    table = frames.get(side.table)
+    if table is None or not side.required <= names.get(side.table, frozenset()):
+        return plain
+    named = (
+        table.select(pl.col(side.key).cast(pl.String).alias("_superseded"))
+        .unique()
+        .with_columns(pl.lit(value=True).alias("_listed"))
+    )
+    key = pl.col(side.key).cast(pl.String)
+    bound = side.switch is not None
+    if bound and config is None:
+        return plain.join(named, left_on=key, right_on="_superseded", how="anti")
+    if bound and not getattr(config, side.switch):
+        return (
+            plain.join(named, left_on=key, right_on="_superseded", how="left")
+            .with_columns(pl.col("_listed").is_not_null().alias(_CONFIG_BOUND))
+            .drop("_listed", "_superseded", strict=False)
+        )
+    readers = [
+        (reader, read.fill_null(value=False))
+        for reader in side.still_read_by
+        if (read := _reader_expr(reader, child_columns)) is not None
+    ]
+    still_read = pl.lit(None, dtype=pl.String)
+    decisive_read = pl.lit(value=False)
+    if readers:
+        joined = pl.concat_str(
+            [pl.when(read).then(pl.lit(reader.reason)) for reader, read in readers],
+            separator=" ",
+            ignore_nulls=True,
+        )
+        still_read = pl.when(pl.col("_listed") & (joined != "")).then(joined)
+        decisive = [read for reader, read in readers if reader.decisive]
+        if decisive:
+            decisive_read = pl.any_horizontal(decisive)
+    return (
+        child.join(named, left_on=key, right_on="_superseded", how="left")
+        .with_columns(
+            still_read.alias(_STILL_READ),
+            (pl.col("_listed").is_null() | decisive_read).alias(_DECISIVE),
+            (pl.lit(bound) & pl.col("_listed").is_not_null()).alias(_CONFIG_BOUND),
+        )
+        .filter(pl.col("_listed").is_null() | pl.col(_STILL_READ).is_not_null())
+        .drop("_listed", "_superseded", strict=False)
+    )
+
+
+def _reader_expr(reader: OwnPairReader, columns: frozenset[str]) -> pl.Expr | None:
+    """True on the rows ``reader``'s step reads; None when the table lacks a tested column.
+
+    Each :class:`~rwa_calc.data.column_spec.RowTest` is "is not null", a
+    lower-cased membership, or (``excluded``) its complement with nulls counted
+    in, as the engine step tests it; a column the table does not carry means the
+    step never runs on it (its own presence guard).
+    """
+    tests: list[pl.Expr] = []
+    for test in reader.when:
+        if test.column not in columns:
+            return None
+        column = pl.col(test.column)
+        if test.values is None:
+            tests.append(column.is_not_null())
+            continue
+        member = column.cast(pl.String).str.to_lowercase().is_in(sorted(test.values))
+        tests.append(~member.fill_null(value=False) if test.excluded else member)
+    return pl.all_horizontal(tests)
+
+
+def _reference_universe(
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+    declaration: PolymorphicForeignKey,
+    collided: pl.LazyFrame | None,
+    known: _UndrawnBasis,
+    undrawn: dict[ReferenceTarget, pl.LazyFrame] | None = None,
+) -> tuple[pl.LazyFrame, frozenset[str]]:
+    """The ``(_read_as, _value, _confirmed, _target_bound)`` rows, and the checkable types.
+
+    For every level, every type it holds pairs with every key of every target
+    table supplied with its key column — so a direct pointer of any direct type
+    resolves against loans and contingents alike, as the engine's join on the
+    unified ``exposure_reference`` does, and against the references the engine
+    mints for CCR / SFT netting sets (a target's ``prefix``), which that join
+    reaches too.
+
+    ``_value`` is the key the CRM stage joins on, which is not always the
+    reference as supplied. At a reference in ``collided`` (DQ019) the hierarchy
+    stage re-keys an input loan or contingent row to
+    ``<reference>#<exposure_type>`` (``ReferenceTarget.exposure_type``), so the
+    universe holds that row under the re-keyed key. The caller re-keys each
+    pointer the same way, by its own declared type (:func:`_with_engine_key`),
+    and joins on the result, so a ``loan``- or ``contingent``-typed pointer there
+    reaches the row of its own type and nothing else. A minted target — a
+    facility's undrawn row, a netting set — is never re-keyed and keeps the bare
+    reference, so at a colliding reference only a pointer the re-key leaves
+    alone reaches it: an ``exposure``-typed, untyped or otherwise-typed one,
+    which in turn reaches no input row there.
+
+    A ``requires_headroom`` target (a facility's undrawn rows:
+    ``<facility>_UNDRAWN``, ``_UNDRAWN@<member>``, ``_UNDRAWN_<sub>``,
+    ``_UNDRAWN_RESIDUAL``) holds only the rows :func:`_facility_undrawn_rows`
+    finds the engine will mint, plus those that turn on the configuration
+    (FX conversion, the reporting scope, ``scope``). ``_confirmed`` is
+    True on a row that resolves, False on one the input cannot settle (a
+    WARNING), and null on a configuration-bound undrawn row the run will not
+    mint (an orphan, reported in a bound group); ``_target_bound`` marks the
+    configuration-bound ones (:data:`_CONFIG_BOUND`). One row per
+    ``(_read_as, _value)``: a pair any target confirms is confirmed.
+
+    A type is CHECKABLE when at least one of its level's targets was supplied.
+    Rows of an uncheckable type are skipped rather than reported, for the
+    reason :func:`_checkable_parent` gives: an absent parent table is a
+    statement about the load.
+
+    Shared by the DQ005 gate and CRM010 (:func:`validate_collateral_links`);
+    ``data/schemas.py`` holds one declaration per table it serves. ``undrawn``
+    memoises the undrawn rows per target across the declarations of one
+    collect: the plan is built once and cached (``LazyFrame.cache``), so the
+    facility-forest walk runs once however many tables point at undrawn rows.
+    """
+    undrawn = {} if undrawn is None else undrawn
+    parts: list[pl.LazyFrame] = []
+    checkable: set[str] = set()
+    for level in declaration.levels:
+        for target in level.targets:
+            parent = frames.get(target.table)
+            if parent is None or target.column not in names.get(target.table, frozenset()):
+                continue
+            checkable |= level.values
+            if target.requires_headroom:
+                if target not in undrawn:
+                    undrawn[target] = _facility_undrawn_rows(
+                        frames,
+                        names,
+                        target,
+                        known.config,
+                        known.scope,
+                        known.facility_forest(frames, names),
+                        collided,
+                    ).cache()
+                keys = undrawn[target]
+            else:
+                key = pl.col(target.column).cast(pl.String)
+                if target.minted:
+                    key = pl.lit(target.prefix) + key + pl.lit(target.suffix)
+                keys = parent.select(key.alias("_value")).drop_nulls().unique()
+                if target.exposure_type is not None:
+                    keys = _with_engine_key(
+                        keys, "_value", pl.lit(target.exposure_type), collided
+                    ).select(pl.col("_key").alias("_value"))
+                keys = keys.with_columns(
+                    pl.lit(value=True).alias("_confirmed"),
+                    pl.lit(value=False).alias("_target_bound"),
+                )
+            parts.extend(
+                keys.with_columns(pl.lit(value).alias("_read_as")) for value in sorted(level.values)
+            )
+    if not parts:
+        empty = pl.LazyFrame(
+            schema={
+                "_read_as": pl.String,
+                "_value": pl.String,
+                "_confirmed": pl.Boolean,
+                "_target_bound": pl.Boolean,
+            }
+        )
+        return empty, frozenset()
+    # ``max`` over a Boolean ranks True > False > null: confirmed by any target
+    # wins, then unsettled, and null only where every target says "not minted".
+    universe = (
+        pl.concat(parts, how="vertical")
+        .group_by("_read_as", "_value")
+        .agg(pl.col("_confirmed").max(), pl.col("_target_bound").any())
+    )
+    return universe, frozenset(checkable)
+
+
+def _facility_undrawn_rows(
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+    target: ReferenceTarget,
+    config: CalculationConfig | None,
+    scope: _RunScope | None,
+    forest: _FacilityForest,
+    collided: pl.LazyFrame | None,
+) -> pl.LazyFrame:
+    """The facility undrawn rows the engine will mint: ``_value`` / ``_confirmed`` / ``_target_bound``.
+
+    Mirrors ``engine/hierarchy/facility_undrawn.py::calculate_facility_undrawn``
+    for every undrawn reference a direct pointer can name. On the facility
+    FOREST the hierarchy stage repairs the mappings into
+    (:class:`_FacilityForest`), the engine mints:
+
+    - ``<facility>_UNDRAWN`` for a root or standalone facility that is not a
+      Facility Share and whose limit exceeds what it uses: its loans' drawn
+      amounts (a negative one only under a netting agreement) plus its
+      contingents' nominal amounts (floored at 0);
+    - ``<facility>_UNDRAWN@<member>`` for each member of a Facility Share — a
+      root or standalone facility whose owner and the counterparties of its
+      loans and contingents number more than one — on the same headroom test
+      (:func:`_standalone_undrawn_candidates`);
+    - ``<root>_UNDRAWN_<sub>`` and ``<root>_UNDRAWN_RESIDUAL`` for a Multiple
+      Option Facility, a root with sub-facilities, by the waterfall that spreads
+      its headroom over its sub-lines (:func:`_mof_undrawn_candidates`).
+
+    A sub-facility mints nothing of its own. ``_confirmed`` is True on a row the
+    input shows will be minted and False where the gate does not settle that: a
+    drawing also mapped under another root, which the hierarchy stage keeps
+    under one root only (review finding RC-01) and which the gate does not net
+    under that root alone (:func:`_drawing_ambiguity`); a drawing on a mapping
+    pair that carries more than one ``child_type`` among the rows the hierarchy
+    stage keeps, which it may read either way (:func:`_facility_mapping_edges`);
+    or an umbrella's headroom too close to, or below, its sub-lines' together
+    for the gate to say which of them the waterfall reaches
+    (:data:`_WATERFALL_TOLERANCE`). A row certainly not minted is absent, so a
+    pointer at it is an orphan. ``collided`` is the DQ019 references
+    (:func:`_colliding_references`), which the hierarchy stage re-keys by type
+    before it reads any mapping.
+
+    Two settings of the run decide some rows, which are therefore
+    ``_target_bound`` (:data:`_CONFIG_BOUND`), and :func:`_settled_undrawn_rows`
+    settles them:
+
+    - ``apply_fx_conversion``: a drawing or sub-facility in another currency is
+      netted at the run's FX rates when it is on, so the row is unsettled, and
+      at face value when it is off, when the amounts decide;
+    - the reporting scope (``reporting_entity``): the scope stage drops the
+      lending rows outside the submission before the hierarchy stage nets any
+      headroom (``engine/scope/resolver.py::_filter_bundle``), so a facility
+      whose drawings or sub-facilities are booked or tagged differently from
+      it is netted over the ones the run keeps (``scope``, :class:`_RunScope`).
+
+    A configuration-bound row the run will not mint is kept with ``_confirmed``
+    null, so its orphan is reported in a bound group, and ``config`` None (the
+    configless loader call) confirms every bound row, leaving the finding to the
+    configured call.
+
+    Lazy, and part of the shared collect: a few joins over the facility, mapping,
+    loan and contingent frames and the (already collected) forest.
+    """
+    empty = pl.LazyFrame(
+        schema={"_value": pl.String, "_confirmed": pl.Boolean, "_target_bound": pl.Boolean}
+    )
+    facilities = frames["facilities"]
+    assert facilities is not None  # the caller checked the target table is supplied
+    fac_cols = names["facilities"]
+    if "limit" not in fac_cols:  # no limit, no headroom: the engine mints no row
+        return empty
+    facility = _facility_attributes(facilities, fac_cols, target, scope)
+    roots = forest.root_frame()
+    edges = _facility_mapping_edges(frames, names, collided, forest)
+    ambiguity = _drawing_ambiguity(edges, roots)
+    direct = _facility_drawings(frames, names, edges).join(
+        ambiguity, on=["_type", "_child"], how="left"
+    )
+    candidates = [
+        _standalone_undrawn_candidates(facility, forest.tree_frame(), direct, target, scope)
+    ]
+    if forest.roots:  # a Multiple Option Facility needs a sub-facility
+        rooted = _facility_drawings(frames, names, _rooted_pairs(edges, roots)).join(
+            ambiguity, on=["_type", "_child"], how="left"
+        )
+        candidates.append(_mof_undrawn_candidates(facility, roots, direct, rooted, target, scope))
+    return _settled_undrawn_rows(pl.concat(candidates, how="vertical"), config)
+
+
+def _settled_undrawn_rows(
+    candidates: pl.LazyFrame, config: CalculationConfig | None
+) -> pl.LazyFrame:
+    """Turn candidate undrawn rows into ``_value`` / ``_confirmed`` / ``_target_bound``.
+
+    Each candidate carries ``_minted`` (True / False / null = the input cannot
+    settle it), ``_foreign`` (its amounts include one in another currency, so
+    ``apply_fx_conversion`` decides how they net) and ``_scoped`` (the reporting
+    scope can drop some of them). Either makes the row ``_target_bound``. With no
+    configuration a bound row is confirmed — the configured call decides it.
+    With FX conversion on, a foreign row is unsettled; off, its face-value
+    verdict stands. A row certainly not minted is dropped, unless bound: then it
+    is kept with ``_confirmed`` null (a bound orphan).
+    """
+    foreign = pl.col("_foreign").fill_null(value=False)
+    bound = foreign | pl.col("_scoped").fill_null(value=False)
+    minted = pl.col("_minted")
+    if config is not None and config.apply_fx_conversion:
+        minted = pl.when(foreign).then(pl.lit(None, dtype=pl.Boolean)).otherwise(minted)
+    confirmed = (
+        pl.when(minted)
+        .then(pl.lit(value=True))
+        .when(minted.is_null())
+        .then(pl.lit(value=False))
+        .otherwise(pl.lit(None, dtype=pl.Boolean))
+    )
+    if config is None:
+        confirmed = pl.when(bound).then(pl.lit(value=True)).otherwise(confirmed)
+    # ``max`` over a Boolean ranks True > False > null.
+    return (
+        candidates.select("_value", confirmed.alias("_confirmed"), bound.alias("_target_bound"))
+        .filter(pl.col("_confirmed").is_not_null() | pl.col("_target_bound"))
+        .group_by("_value")
+        .agg(pl.col("_confirmed").max(), pl.col("_target_bound").any())
+    )
+
+
+def _standalone_undrawn_candidates(
+    facility: pl.LazyFrame,
+    tree: pl.LazyFrame,
+    direct: pl.LazyFrame,
+    target: ReferenceTarget,
+    scope: _RunScope | None,
+) -> pl.LazyFrame:
+    """Candidate rows of each facility outside the forest: its own row, or its share fan-out.
+
+    A facility outside the forest is its own root, so the drawings mapped to it
+    are all it nets. Its owner and the counterparties of those drawings are its
+    members (``facility_undrawn.py::_derive_facility_share_members``). With one
+    member the engine mints ``<facility>_UNDRAWN``; with more it is a Facility
+    Share and mints ``<facility>_UNDRAWN@<member>`` per member instead — each
+    carrying the whole headroom, so each exists exactly when the plain row
+    would. A Facility Share mints no plain row; only a shared drawing (RC-01)
+    could leave it one member's, so only then is that unsettled.
+
+    Under a reporting scope a drawing the run drops nets nothing and is no
+    member, unless the facility is dropped too: then the facility's rows are out
+    of the run, and the full input is read, as for any input row out of scope.
+    """
+    rows = direct.join(
+        facility.select("_facility", "_f_currency", "_f_book", "_f_tag", "_f_kept").unique(
+            subset="_facility", keep="first", maintain_order=True
+        ),
+        on="_facility",
+        how="inner",
+    ).with_columns(
+        _in_view(scope, pl.col("_book"), pl.col("_tag"), pl.col("_f_kept")).alias("_in_view")
+    )
+    in_view = pl.col("_in_view")
+    usage = rows.group_by("_facility").agg(
+        pl.col("_amount").filter(in_view).sum().alias("_used"),
+        pl.col("_ambiguous").filter(in_view).any().alias("_ambiguous"),
+        _differs(pl.col("_currency"), pl.col("_f_currency")).filter(in_view).any().alias("_fx"),
+        _scope_sensitive(pl.col("_book"), pl.col("_tag"), pl.col("_f_book"), pl.col("_f_tag"))
+        .any()
+        .alias("_scoped"),
+    )
+    member_rows = (
+        pl.concat(
+            [
+                facility.select(
+                    "_facility",
+                    pl.col("_owner").alias("_member"),
+                    pl.lit(value=True).alias("_member_in_view"),
+                ),
+                rows.select(
+                    "_facility",
+                    pl.col("_counterparty").alias("_member"),
+                    in_view.alias("_member_in_view"),
+                ),
+            ]
+        )
+        .drop_nulls("_member")
+        .group_by("_facility", "_member")
+        .agg(pl.col("_member_in_view").any())
+    )
+    members = member_rows.group_by("_facility").agg(
+        pl.col("_member_in_view").sum().alias("_members")
+    )
+    base = (
+        facility.select("_facility", "_limit")
+        .join(tree, on="_facility", how="left")
+        .join(usage, on="_facility", how="left")
+        .join(members, on="_facility", how="left")
+        .filter(~pl.col("_in_tree").fill_null(value=False))
+    )
+    no_limit = pl.col("_limit").is_null()
+    ambiguous = pl.col("_ambiguous").fill_null(value=False)
+    unsettled = ambiguous
+    is_share = pl.col("_members").fill_null(0) > 1
+    headroom = ((pl.col("_limit") - pl.col("_used").fill_null(0.0)) > 0).fill_null(value=False)
+    fx = pl.col("_fx").fill_null(value=False)
+    scoped = pl.col("_scoped").fill_null(value=False)
+    unknown = pl.lit(None, dtype=pl.Boolean)
+    plain = base.select(
+        (pl.col("_facility") + pl.lit(target.suffix)).alias("_value"),
+        pl.when(no_limit | (is_share & ~ambiguous))
+        .then(pl.lit(value=False))
+        .when(unsettled)
+        .then(unknown)
+        .otherwise(headroom)
+        .alias("_minted"),
+        (fx & ~no_limit & ~unsettled & ~is_share).alias("_foreign"),
+        scoped.alias("_scoped"),
+    )
+    member_in_view = pl.col("_member_in_view")
+    fan_out = base.join(member_rows, on="_facility", how="inner").select(
+        (
+            pl.col("_facility")
+            + pl.lit(target.suffix + _SHARE_MEMBER_SEPARATOR)
+            + pl.col("_member")
+        ).alias("_value"),
+        pl.when(no_limit)
+        .then(pl.lit(value=False))
+        .when(unsettled)
+        .then(unknown)
+        .when(~is_share | ~member_in_view)
+        .then(pl.lit(value=False))
+        .otherwise(headroom)
+        .alias("_minted"),
+        (fx & ~no_limit & ~unsettled & is_share & member_in_view).alias("_foreign"),
+        scoped.alias("_scoped"),
+    )
+    return pl.concat([plain, fan_out], how="vertical")
+
+
+def _mof_undrawn_candidates(
+    facility: pl.LazyFrame,
+    roots: pl.LazyFrame,
+    direct: pl.LazyFrame,
+    rooted: pl.LazyFrame,
+    target: ReferenceTarget,
+    scope: _RunScope | None,
+) -> pl.LazyFrame:
+    """Candidate rows of each Multiple Option Facility: ``_UNDRAWN_<sub>`` and ``_UNDRAWN_RESIDUAL``.
+
+    Mirrors ``facility_undrawn.py::_expand_mof_facility_undrawn``. A root with
+    sub-facilities has headroom ``P`` = its limit less every drawing rolled up
+    to it (once per drawing, floored at 0; null with no limit). A sub-line takes
+    part when its facility row exists, it has a risk type (an uncommitted one is
+    priced as ``LR``), and it is committed or its umbrella is uncommitted or has
+    no limit. Its own headroom ``h`` is its limit less the drawings mapped to it
+    directly, floored at 0. The waterfall orders the sub-lines by their SA
+    conversion factor, a regime value the gate does not read, and gives each
+    ``min(h, P - what earlier sub-lines took)``; the residual row carries what is
+    left of ``P``. So, with ``H`` the sub-lines' headroom together:
+
+    - a sub-line with no headroom, or an umbrella with none, mints nothing;
+    - with no limit on the umbrella every sub-line with headroom is minted in
+      full and there is no residual;
+    - a sub-line is certainly reached when ``P`` exceeds the other sub-lines'
+      headroom together, so it gets something even if ordered last; otherwise
+      which sub-lines are reached turns on the order, and it is unsettled;
+    - the residual is minted when ``P`` exceeds ``H``, and not when a single
+      sub-line takes it all (``min(h, P)`` is then ``P`` exactly); when several
+      sub-lines take it, what is left is floating-point dust in general, which
+      the gate does not decide.
+
+    A root the lookup reaches by truncation — the ancestor at
+    :data:`_FACILITY_ROOT_DEPTH` of a deeper chain — is itself a sub-facility
+    and mints nothing.
+
+    Under a reporting scope a sub-facility or drawing the run drops takes no
+    part, unless the umbrella is dropped too (the full input is then read).
+    """
+    unknown = pl.lit(None, dtype=pl.Boolean)
+    attrs = facility.unique(subset="_facility", keep="first", maintain_order=True)
+    root_attrs = attrs.select(
+        pl.col("_facility").alias("_root"),
+        pl.col("_limit").alias("_r_limit"),
+        pl.col("_f_currency").alias("_r_currency"),
+        pl.col("_committed").alias("_r_committed"),
+        pl.col("_f_book").alias("_r_book"),
+        pl.col("_f_tag").alias("_r_tag"),
+        pl.col("_f_kept").alias("_r_kept"),
+        pl.lit(value=True).alias("_r_exists"),
+    )
+    sub_attrs = attrs.select(
+        pl.col("_facility").alias("_sub"),
+        pl.col("_limit").alias("_s_limit"),
+        pl.col("_f_currency").alias("_s_currency"),
+        pl.col("_committed").alias("_s_committed"),
+        pl.col("_risk_type").alias("_s_risk_type"),
+        pl.col("_f_book").alias("_s_book"),
+        pl.col("_f_tag").alias("_s_tag"),
+        pl.col("_f_kept").alias("_s_kept"),
+        pl.lit(value=True).alias("_s_exists"),
+    )
+    settled = roots
+    root_kept = root_attrs.select("_root", "_r_kept")
+
+    # The umbrella's own netting: every drawing rolled up to it, in its currency.
+    umbrella = (
+        rooted.join(
+            root_attrs.select("_root", "_r_currency", "_r_book", "_r_tag", "_r_kept"),
+            left_on="_facility",
+            right_on="_root",
+            how="inner",
+        )
+        .with_columns(
+            _in_view(scope, pl.col("_book"), pl.col("_tag"), pl.col("_r_kept")).alias("_in_view")
+        )
+        .group_by(pl.col("_facility").alias("_root"))
+        .agg(
+            pl.col("_amount").filter(pl.col("_in_view")).sum().alias("_used"),
+            pl.col("_ambiguous").filter(pl.col("_in_view")).any().alias("_r_ambiguous"),
+            _differs(pl.col("_currency"), pl.col("_r_currency"))
+            .filter(pl.col("_in_view"))
+            .any()
+            .alias("_r_draw_fx"),
+            _scope_sensitive(pl.col("_book"), pl.col("_tag"), pl.col("_r_book"), pl.col("_r_tag"))
+            .any()
+            .alias("_r_draw_scoped"),
+        )
+    )
+    # Each sub-line's own netting: the drawings mapped to it directly.
+    sub_usage = (
+        direct.join(settled, left_on="_facility", right_on="_sub", how="inner")
+        .join(root_kept, on="_root", how="left")
+        .join(sub_attrs.select("_sub", "_s_currency"), left_on="_facility", right_on="_sub")
+        .with_columns(
+            _in_view(
+                scope, pl.col("_book"), pl.col("_tag"), pl.col("_r_kept").fill_null(value=True)
+            ).alias("_in_view")
+        )
+        .group_by(pl.col("_facility").alias("_sub"))
+        .agg(
+            pl.col("_amount").filter(pl.col("_in_view")).sum().alias("_s_drawn"),
+            _differs(pl.col("_currency"), pl.col("_s_currency"))
+            .filter(pl.col("_in_view"))
+            .any()
+            .alias("_s_draw_fx"),
+        )
+    )
+    no_umbrella_limit = pl.col("_r_limit").is_null()
+    sub_in_view = _in_view(
+        scope, pl.col("_s_book"), pl.col("_s_tag"), pl.col("_r_kept").fill_null(value=True)
+    )
+    s_exists = pl.col("_s_exists").fill_null(value=False)
+    subs = (
+        settled.join(sub_attrs, on="_sub", how="left")
+        .join(root_attrs, on="_root", how="left")
+        .join(sub_usage, on="_sub", how="left")
+        .with_columns(
+            (
+                s_exists
+                & sub_in_view
+                & (pl.col("_s_risk_type").is_not_null() | pl.col("_s_committed").eq_missing(False))
+                & (
+                    pl.col("_s_committed").ne_missing(False)
+                    | pl.col("_r_committed").eq_missing(False)
+                    | no_umbrella_limit
+                )
+            ).alias("_eligible"),
+            (pl.col("_s_limit") - pl.col("_s_drawn").fill_null(0.0))
+            .clip(lower_bound=0.0)
+            .alias("_h"),
+            (
+                s_exists
+                & sub_in_view
+                & (
+                    _differs(pl.col("_s_currency"), pl.col("_r_currency"))
+                    | pl.col("_s_draw_fx").fill_null(value=False)
+                )
+            ).alias("_s_fx"),
+            (
+                s_exists
+                & _scope_sensitive(
+                    pl.col("_s_book"), pl.col("_s_tag"), pl.col("_r_book"), pl.col("_r_tag")
+                )
+            ).alias("_s_scoped"),
+        )
+        .with_columns(
+            (pl.col("_eligible") & (pl.col("_h") > 0).fill_null(value=False)).alias("_positive")
+        )
+    )
+    # A root that is itself a sub-facility (a truncated chain) mints nothing.
+    is_sub = settled.select(pl.col("_sub").alias("_root"), pl.lit(value=True).alias("_r_is_sub"))
+    umbrellas = (
+        settled.select("_root")
+        .unique()
+        .join(root_attrs, on="_root", how="left")
+        .join(umbrella, on="_root", how="left")
+        .join(
+            subs.group_by("_root").agg(
+                pl.col("_h").filter(pl.col("_positive")).sum().alias("_H"),
+                pl.col("_positive").sum().alias("_n_positive"),
+                pl.col("_s_fx").any().alias("_subs_fx"),
+                pl.col("_s_scoped").any().alias("_subs_scoped"),
+            ),
+            on="_root",
+            how="left",
+        )
+        .join(is_sub, on="_root", how="left")
+        .select(
+            "_root",
+            (
+                pl.col("_r_exists").fill_null(value=False)
+                & ~pl.col("_r_is_sub").fill_null(value=False)
+            ).alias("_r_exists"),
+            (pl.col("_r_limit") - pl.col("_used").fill_null(0.0)).clip(lower_bound=0.0).alias("_P"),
+            pl.col("_H").fill_null(0.0),
+            pl.col("_n_positive").fill_null(0),
+            pl.col("_r_ambiguous").fill_null(value=False).alias("_r_unsettled"),
+            (
+                pl.col("_r_exists").fill_null(value=False)
+                & (
+                    pl.col("_r_draw_fx").fill_null(value=False)
+                    | pl.col("_subs_fx").fill_null(value=False)
+                )
+            ).alias("_foreign"),
+            (
+                pl.col("_r_draw_scoped").fill_null(value=False)
+                | pl.col("_subs_scoped").fill_null(value=False)
+            ).alias("_scoped"),
+        )
+    )
+    umbrella_headroom = pl.col("_P")
+    total = pl.col("_H")
+    tolerance = _WATERFALL_TOLERANCE * (umbrella_headroom.abs() + total.abs() + 1.0)
+    sub_rows = (
+        subs.select("_sub", "_root", "_h", "_positive")
+        .join(umbrellas, on="_root", how="inner")
+        .select(
+            (pl.col("_root") + pl.lit(target.suffix + "_") + pl.col("_sub")).alias("_value"),
+            pl.when(~pl.col("_r_exists"))
+            .then(pl.lit(value=False))
+            .when(pl.col("_r_unsettled"))
+            .then(unknown)
+            .when(~pl.col("_positive"))
+            .then(pl.lit(value=False))
+            .when(umbrella_headroom.is_null())
+            .then(pl.lit(value=True))
+            .when(umbrella_headroom <= 0)
+            .then(pl.lit(value=False))
+            .when(umbrella_headroom - (total - pl.col("_h")) > tolerance)
+            .then(pl.lit(value=True))
+            .otherwise(unknown)
+            .alias("_minted"),
+            "_foreign",
+            "_scoped",
+        )
+    )
+    residual_rows = umbrellas.select(
+        (pl.col("_root") + pl.lit(target.suffix + _MOF_RESIDUAL_SUFFIX)).alias("_value"),
+        pl.when(~pl.col("_r_exists"))
+        .then(pl.lit(value=False))
+        .when(pl.col("_r_unsettled"))
+        .then(unknown)
+        .when(umbrella_headroom.is_null() | (umbrella_headroom <= 0))
+        .then(pl.lit(value=False))
+        .when((pl.col("_n_positive") == 0) | (umbrella_headroom - total > tolerance))
+        .then(pl.lit(value=True))
+        .when((pl.col("_n_positive") == 1) & (umbrella_headroom <= total))
+        .then(pl.lit(value=False))
+        .otherwise(unknown)
+        .alias("_minted"),
+        "_foreign",
+        "_scoped",
+    )
+    return pl.concat([sub_rows, residual_rows], how="vertical")
+
+
+def _facility_attributes(
+    facilities: pl.LazyFrame,
+    columns: frozenset[str],
+    target: ReferenceTarget,
+    scope: _RunScope | None,
+) -> pl.LazyFrame:
+    """The facility columns the undrawn mirror reads, under ``_``-prefixed names.
+
+    ``_f_kept`` is whether the reporting scope keeps the facility (True with no
+    scope). A column the frame lacks reads as null, as the loader's seal would
+    leave an optional one.
+    """
+    book = _column_or_null(columns, "book_code")
+    tag = _column_or_null(columns, "intragroup_entity_reference")
+    kept = pl.lit(value=True) if scope is None else scope.keeps(book, tag)
+    return facilities.select(
+        pl.col(target.column).cast(pl.String).alias("_facility"),
+        pl.col("limit").cast(pl.Float64).alias("_limit"),
+        _column_or_null(columns, "currency").alias("_f_currency"),
+        _column_or_null(columns, "counterparty_reference").alias("_owner"),
+        _column_or_null(columns, "committed", pl.Boolean).alias("_committed"),
+        _column_or_null(columns, "risk_type").alias("_risk_type"),
+        book.alias("_f_book"),
+        tag.alias("_f_tag"),
+        kept.alias("_f_kept"),
+    ).filter(pl.col("_facility").is_not_null())
+
+
+def _in_view(scope: _RunScope | None, book: pl.Expr, tag: pl.Expr, anchor_kept: pl.Expr) -> pl.Expr:
+    """True on a lending row the run nets: no scope, the scope keeps it, or drops its anchor.
+
+    The anchor is the facility whose rows the row feeds (the standalone facility
+    or the MOF umbrella). An anchor the scope drops is out of the run, and its
+    rows are read off the full input, as any out-of-scope input row is.
+    """
+    if scope is None:
+        return pl.lit(value=True)
+    return scope.keeps(book, tag) | ~anchor_kept
+
+
+def _scope_sensitive(
+    book: pl.Expr, tag: pl.Expr, anchor_book: pl.Expr, anchor_tag: pl.Expr
+) -> pl.Expr:
+    """True where a reporting scope could drop the row but keep its anchor facility.
+
+    The scope stage keeps a lending row by its ``book_code`` and drops one
+    tagged intragroup to a member (``engine/scope/resolver.py::_filter_bundle``),
+    so a row booked differently from its anchor, or tagged intragroup to an
+    entity its anchor is not, can leave the run while the anchor stays. A row
+    that matches its anchor on both shares its fate.
+    """
+    return book.ne_missing(anchor_book) | (tag.is_not_null() & tag.ne_missing(anchor_tag))
+
+
+def _differs(currency: pl.Expr, anchor_currency: pl.Expr) -> pl.Expr:
+    """True where both currencies are known and differ (``facility_fx``: null nets at 1.0)."""
+    return currency.is_not_null() & anchor_currency.is_not_null() & (currency != anchor_currency)
+
+
+@dataclass(frozen=True, slots=True)
+class _FacilityForest:
+    """The facility forest the hierarchy stage repairs the mappings into.
+
+    Built from the facility-to-facility mappings exactly as
+    ``engine/hierarchy/graph.py`` builds it before any undrawn row is minted
+    (``collect_facility_graph`` -> ``_resolve_facility_forest``, then
+    ``build_facility_root_lookup``): a sub-facility keeps only its
+    LOWEST-referenced parent (DQ021); every member of a cycle of the resulting
+    one-parent graph loses its own parent edge and becomes a root (DQ022),
+    while an edge into a cycle member from outside the cycle is kept; and each
+    sub-facility's root is the facility its kept edges lead to, walked at most
+    :data:`_FACILITY_ROOT_DEPTH` levels. The engine collects these edges eagerly
+    because they are few (one per sub-facility); so does the gate, inside the
+    input gate's single ``collect_all`` (:func:`_facility_edge_plan`).
+
+    Attributes:
+        in_tree: Every facility that keeps an edge — a sub-facility, or the
+            parent of one — and so mints no plain undrawn row.
+        roots: Each sub-facility's root.
+        kept: Each sub-facility's one kept parent: the forest's edges, which
+            ``graph.py::resolve_exposure_mappings`` puts in place of every
+            facility-typed mapping row before any consumer reads the mappings
+            (:func:`_facility_mapping_edges`).
+    """
+
+    in_tree: frozenset[str]
+    roots: Mapping[str, str]
+    kept: Mapping[str, str]
+
+    @classmethod
+    def from_edges(cls, edges: pl.DataFrame) -> _FacilityForest:
+        """Repair ``_child`` / ``_parent`` facility edges into the engine's forest."""
+        parents: dict[str, list[str]] = {}
+        for child, parent in sorted(
+            zip(edges["_child"].to_list(), edges["_parent"].to_list(), strict=True)
+        ):
+            parents.setdefault(child, []).append(parent)
+        parent_of = {child: listed[0] for child, listed in parents.items()}
+        on_cycle = _facility_cycle_members(parent_of)
+        kept = {child: parent for child, parent in parent_of.items() if child not in on_cycle}
+        roots: dict[str, str] = {}
+        for sub in kept:
+            current, depth, visited = sub, 0, {sub}
+            while current in kept and depth < _FACILITY_ROOT_DEPTH:
+                parent = kept[current]
+                if parent in visited:
+                    break
+                visited.add(parent)
+                current = parent
+                depth += 1
+            roots[sub] = current
+        return cls(in_tree=frozenset(kept) | frozenset(kept.values()), roots=roots, kept=kept)
+
+    def tree_frame(self) -> pl.LazyFrame:
+        """``_facility`` / ``_in_tree`` (True) for every facility in the tree."""
+        return pl.LazyFrame(
+            {"_facility": sorted(self.in_tree)}, schema={"_facility": pl.String}
+        ).with_columns(pl.lit(value=True).alias("_in_tree"))
+
+    def root_frame(self) -> pl.LazyFrame:
+        """``_sub`` / ``_root`` for every sub-facility."""
+        subs = sorted(self.roots)
+        return pl.LazyFrame(
+            {"_sub": subs, "_root": [self.roots[sub] for sub in subs]},
+            schema={"_sub": pl.String, "_root": pl.String},
+        )
+
+    def edge_frame(self) -> pl.LazyFrame:
+        """``_parent`` / ``_child`` for every kept facility edge."""
+        subs = sorted(self.kept)
+        return pl.LazyFrame(
+            {"_parent": [self.kept[sub] for sub in subs], "_child": subs},
+            schema={"_parent": pl.String, "_child": pl.String},
+        )
+
+
+_NO_FACILITY_FOREST = _FacilityForest(in_tree=frozenset(), roots={}, kept={})
+
+
+def _facility_edge_plan(
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+) -> pl.LazyFrame | None:
+    """The facility-to-facility mapping edges, as ``_child`` / ``_parent``; None without mappings.
+
+    Read as ``engine/hierarchy/graph.py::collect_facility_graph`` reads them:
+    ``child_type`` lower-cased equal to ``facility``, both references non-null,
+    each pair once.
+    """
+    mappings = frames.get("facility_mappings")
+    columns = names.get("facility_mappings", frozenset())
+    if mappings is None or not {"parent_facility_reference", "child_reference"} <= columns:
+        return None
+    is_facility = _column_or_null(columns, "child_type").fill_null("").str.to_lowercase()
+    return (
+        mappings.filter(is_facility == "facility")
+        .select(
+            pl.col("child_reference").cast(pl.String).alias("_child"),
+            pl.col("parent_facility_reference").cast(pl.String).alias("_parent"),
+        )
+        .drop_nulls()
+        .unique()
+    )
+
+
+def _facility_forest_of(
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+) -> _FacilityForest:
+    """The forest of a bundle whose edges the input gate's batch did not collect.
+
+    A validator called on its own (not through :func:`validate_bundle_values`)
+    pays one small collect for it here.
+    """
+    plan = _facility_edge_plan(frames, names)
+    return _NO_FACILITY_FOREST if plan is None else _FacilityForest.from_edges(plan.collect())
+
+
+def _facility_forest_reader(
+    sink: list[_FacilityForest],
+) -> Callable[[pl.DataFrame], list[CalculationError]]:
+    """A :class:`_TableCheck` reader that keeps the collected forest and reports nothing."""
+
+    def decode(edges: pl.DataFrame) -> list[CalculationError]:
+        sink.append(_FacilityForest.from_edges(edges))
+        return []
+
+    return decode
+
+
+def _facility_cycle_members(parent_of: Mapping[str, str]) -> set[str]:
+    """Every facility on a cycle of a one-parent graph (``graph.py::_find_cycles``).
+
+    A walk from each facility, in sorted order, follows parents until it
+    reaches a root, a facility an earlier walk finished, or one already on THIS
+    walk — the last is a cycle, made of the walk from that facility on. A
+    self-loop is a cycle of one.
+    """
+    finished: set[str] = set()
+    members: set[str] = set()
+    for start in sorted(parent_of):
+        path: list[str] = []
+        on_path: set[str] = set()
+        node = start
+        while node in parent_of and node not in finished and node not in on_path:
+            path.append(node)
+            on_path.add(node)
+            node = parent_of[node]
+        if node in on_path:
+            members.update(path[path.index(node) :])
+        finished.update(path)
+    return members
+
+
+def _rooted_pairs(edges: pl.LazyFrame, roots: pl.LazyFrame) -> pl.LazyFrame:
+    """Each loan / contingent mapping rolled up to its root: ``_parent`` / ``_child`` / ``_type``.
+
+    ``facility_undrawn.py::facility_utilisation_rows(to_root=True)``: a drawing
+    reduces its ROOT's headroom, once however many of that root's facilities it
+    is mapped under (SF-03). ``roots`` is :meth:`_FacilityForest.root_frame`.
+    """
+    return (
+        edges.filter(pl.col("_type").is_in(["loan", "contingent"]))
+        .join(roots.rename({"_sub": "_parent"}), on="_parent", how="left")
+        .select(pl.coalesce("_root", "_parent").alias("_parent"), "_child", "_type")
+        .unique(subset=["_type", "_child", "_parent"], keep="first", maintain_order=True)
+    )
+
+
+def _drawing_ambiguity(edges: pl.LazyFrame, roots: pl.LazyFrame) -> pl.LazyFrame:
+    """``_type`` / ``_child`` / ``_ambiguous`` for every mapped loan and contingent.
+
+    ``engine/hierarchy/graph.py::resolve_exposure_mappings`` keeps a drawing
+    mapped under facilities of more than one ROOT under one of them only
+    (review finding RC-01): the root of its lowest-referenced parent. The
+    engine's choice is fixed by the input, but the gate does not net the drawing
+    under that root alone — it treats such a drawing as ambiguous, so a pointer
+    at a row either root mints is a WARNING rather than an ERROR or a pass (a
+    conservative reading, not a mirror; :func:`_resolved_mapping_pairs` does
+    mirror the choice, for counting a pair's types only). A drawing mapped under
+    several facilities of one root reduces each of them as mapped (an
+    overlapping sub-limit) and is not ambiguous.
+    """
+    return (
+        edges.filter(pl.col("_type").is_in(["loan", "contingent"]))
+        .join(roots.rename({"_sub": "_parent"}), on="_parent", how="left")
+        .group_by("_type", "_child")
+        .agg(
+            ((pl.coalesce("_root", "_parent").n_unique() > 1) | pl.col("_unsettled").any()).alias(
+                "_ambiguous"
+            )
+        )
+    )
+
+
+def _facility_mapping_edges(
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+    collided: pl.LazyFrame | None,
+    forest: _FacilityForest,
+) -> pl.LazyFrame:
+    """``facility_mappings`` as ``_parent`` / ``_child`` / ``_type`` / ``_unsettled``, each once.
+
+    ``_type`` is ``child_type`` lower-cased, a null read as ``""`` (no type).
+    The rows are de-duplicated on ``(parent, child, type)`` and every consumer
+    reads one type at a time (:func:`_facility_drawings` joins loan-typed rows
+    to loans only, contingent-typed rows to contingents only). That is the
+    hierarchy stage's reading wherever a ``(child, parent)`` pair carries ONE
+    type, and the gate cannot do better where it carries more.
+
+    ``engine/hierarchy/graph.py::filter_mappings_by_child_type`` reads a type's
+    mappings as a ``unique`` on ``(child, parent)`` (``keep="any"``) and then a
+    filter on the type. Where a pair sits on rows of two types — a typed row and
+    a null- or unknown-typed copy, a loan and a contingent row, a loan and a
+    sub-facility row — which row survives is not fixed by the input. Polars'
+    optimiser may push the filter below the ``unique`` (``keep="any"`` licenses
+    it), and then every type is read; or it may not, and then one row is.
+    Measured on one book (review round 3): a 100,000 guarantee on a Facility
+    Share candidate whose drawing's mapping is listed again with a null type
+    reads the typed row (the share is minted, RWA 2,175,000), while the same
+    mappings under a cash link read the null copy (no share, no member row,
+    2,500,000); unoptimised, both read the null copy. So such a pair is
+    ``_unsettled``, and :func:`_drawing_ambiguity` makes every drawing on it
+    ambiguous: a pointer at a row its facility mints is a WARNING, never an
+    ERROR nor a pass.
+
+    The types are counted on the rows that ``unique`` actually sees, which are
+    not the raw mappings (:func:`_resolved_mapping_pairs`):
+
+    - The pair is the one the hierarchy stage sees after the DQ019 re-key
+      (``engine/hierarchy/namespace.py::qualify_colliding_references``): at a
+      reference two exposure namespaces claim (``collided``), a loan- or
+      contingent-typed row — its type stripped and lower-cased, as the re-key
+      reads it (:func:`_with_engine_key`) — becomes ``<reference>#<type>``, and
+      the loan or contingent row the same key. A loan and a contingent sharing
+      such a reference under one facility are therefore two settled pairs, and
+      both net against it; a null- or unknown-typed row there stays on the bare
+      reference, which names no row.
+    - ``graph.py::resolve_exposure_mappings`` has already replaced every
+      facility-typed row by the repaired forest's edges (``forest``), so a
+      facility row the forest drops — a sub-facility's second parent (DQ021),
+      a cycle member's own edge (DQ022) — is not there to make a pair
+      unsettled.
+    - It has also kept each loan or contingent mapped under more than one root
+      under ONE root only (RC-01: the root of its lowest-referenced parent), so
+      its rows under any other root are not there either.
+
+    ``_child`` keeps the bare reference: matching each type to its own table, as
+    :func:`_facility_drawings` does, pairs exactly the rows the re-key pairs.
+    The rows returned are the mappings as supplied (with their flag), not the
+    resolved ones, because :func:`_drawing_ambiguity` reads a drawing's every
+    root.
+
+    A row with a null reference on either side is dropped: it reaches no drawing
+    and no facility, and ``resolve_exposure_mappings`` leaves it out of its
+    choice of a drawing's root (RC-01). Empty when no usable mapping frame was
+    supplied.
+    """
+    mappings = frames.get("facility_mappings")
+    columns = names.get("facility_mappings", frozenset())
+    if mappings is None or not {"parent_facility_reference", "child_reference"} <= columns:
+        return pl.LazyFrame(
+            schema={
+                "_parent": pl.String,
+                "_child": pl.String,
+                "_type": pl.String,
+                "_unsettled": pl.Boolean,
+            }
+        )
+    declared = _column_or_null(columns, "child_type")
+    rows = _with_engine_key(
+        mappings.select(
+            pl.col("parent_facility_reference").cast(pl.String).alias("_parent"),
+            pl.col("child_reference").cast(pl.String).alias("_child"),
+            declared.fill_null("").str.to_lowercase().alias("_type"),
+            declared.alias("_declared"),
+        ).drop_nulls(["_parent", "_child"]),
+        "_child",
+        pl.col("_declared"),
+        collided,
+    )
+    unsettled = (
+        _resolved_mapping_pairs(rows, forest)
+        .group_by("_parent", "_key")
+        .agg((pl.col("_type").n_unique() > 1).alias("_unsettled"))
+    )
+    return (
+        rows.join(unsettled, on=["_parent", "_key"], how="left")
+        .select("_parent", "_child", "_type", pl.col("_unsettled").fill_null(value=False))
+        .unique(maintain_order=True)
+    )
+
+
+def _resolved_mapping_pairs(rows: pl.LazyFrame, forest: _FacilityForest) -> pl.LazyFrame:
+    """The rows ``graph.py::resolve_exposure_mappings`` returns: ``_parent`` / ``_key`` / ``_type``.
+
+    ``rows`` are :func:`_facility_mapping_edges`' keyed rows. Mirrored part by
+    part:
+
+    - a facility-typed row is replaced by the forest's kept edges
+      (:attr:`_FacilityForest.kept`);
+    - a loan- or contingent-typed row survives only under its drawing's
+      primary root — the root of its lowest-referenced parent — grouped, as the
+      engine groups it, by type and RE-KEYED reference;
+    - every other row (a null, ``''`` or unrecognised type) passes unchanged.
+
+    The types are those ``filter_mappings_by_child_type`` compares: lower-cased,
+    not stripped, so ``' loan'`` is not a loan row there and passes unchanged.
+    """
+    from rwa_calc.data.schemas import VALID_CHILD_TYPES
+
+    drawing = pl.col("_type").is_in(sorted(VALID_CHILD_TYPES - {"facility"}))
+    others = rows.filter(~drawing & (pl.col("_type") != "facility")).select(
+        "_parent", "_key", "_type"
+    )
+    edges = forest.edge_frame().select(
+        "_parent", pl.col("_child").alias("_key"), pl.lit("facility").alias("_type")
+    )
+    drawings = (
+        rows.filter(drawing)
+        .join(forest.root_frame().rename({"_sub": "_parent"}), on="_parent", how="left")
+        .with_columns(pl.coalesce("_root", "_parent").alias("_root"))
+    )
+    primary = drawings.group_by("_type", "_key").agg(
+        pl.col("_root").sort_by("_parent").first().alias("_primary")
+    )
+    kept = (
+        drawings.join(primary, on=["_type", "_key"], how="inner")
+        .filter(pl.col("_root") == pl.col("_primary"))
+        .select("_parent", "_key", "_type")
+    )
+    return pl.concat([others, edges, kept], how="vertical")
+
+
+def _facility_drawings(
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+    pairs: pl.LazyFrame,
+) -> pl.LazyFrame:
+    """Every loan and contingent ``pairs`` maps to a facility, with the amount it uses of it.
+
+    The amount is the one headroom netting reads
+    (``engine/hierarchy/facility_undrawn.py::facility_utilisation_rows``): a
+    loan's ``drawn_amount``, a negative one counting only under a
+    ``netting_agreement_reference``; a contingent's ``nominal_amount`` floored at
+    0. Columns: ``_facility``, ``_type``, ``_child``, ``_amount``, ``_currency``,
+    ``_counterparty``, ``_book``, ``_tag`` (the row's ``book_code`` and
+    ``intragroup_entity_reference``, which a reporting scope filters it on).
+    """
+    parts: list[pl.LazyFrame] = []
+    for table, child_type, key in (
+        ("loans", "loan", "loan_reference"),
+        ("contingents", "contingent", "contingent_reference"),
+    ):
+        frame = frames.get(table)
+        columns = names.get(table, frozenset())
+        if frame is None or key not in columns:
+            continue
+        if child_type == "loan":
+            drawn = _column_or_null(columns, "drawn_amount", pl.Float64)
+            netted = _column_or_null(columns, "netting_agreement_reference").is_not_null()
+            amount = pl.when((drawn < 0) & ~netted).then(pl.lit(0.0)).otherwise(drawn)
+        else:
+            amount = _column_or_null(columns, "nominal_amount", pl.Float64).clip(lower_bound=0.0)
+        rows = frame.select(
+            pl.col(key).cast(pl.String).alias("_child"),
+            amount.alias("_amount"),
+            _column_or_null(columns, "currency").alias("_currency"),
+            _column_or_null(columns, "counterparty_reference").alias("_counterparty"),
+            _column_or_null(columns, "book_code").alias("_book"),
+            _column_or_null(columns, "intragroup_entity_reference").alias("_tag"),
+        )
+        parts.append(
+            pairs.filter(pl.col("_type") == child_type)
+            .join(rows, on="_child", how="inner")
+            .select(
+                pl.col("_parent").alias("_facility"),
+                "_type",
+                "_child",
+                "_amount",
+                "_currency",
+                "_counterparty",
+                "_book",
+                "_tag",
+            )
+        )
+    if not parts:
+        return pl.LazyFrame(
+            schema={
+                "_facility": pl.String,
+                "_type": pl.String,
+                "_child": pl.String,
+                "_amount": pl.Float64,
+                "_currency": pl.String,
+                "_counterparty": pl.String,
+                "_book": pl.String,
+                "_tag": pl.String,
+            }
+        )
+    return pl.concat(parts, how="vertical")
+
+
+def _column_or_null(
+    columns: frozenset[str], name: str, dtype: type[pl.DataType] = pl.String
+) -> pl.Expr:
+    """``name`` cast to ``dtype``, or a typed null where the frame lacks it."""
+    if name in columns:
+        return pl.col(name).cast(dtype)
+    return pl.lit(None, dtype=dtype)
+
+
+def _read_as_expr(declaration: PolymorphicForeignKey, declared: pl.Expr) -> pl.Expr:
+    """The level a row is resolved at: its type lower-cased, else the fallback.
+
+    Exactly ``engine/kernels/allocation.py::beneficiary_level_expr``'s reading:
+    a value the table resolves stands; a null or unrecognised one becomes the
+    declaration's ``fallback`` — a direct pointer for collateral, null (the row
+    is dropped) for guarantees and provisions. Lower-cased and NOT stripped, as
+    the CRM stage reads it, so ``' loan'`` is unrecognised here. The DQ019
+    re-key reads the same column stripped, so it is decided apart
+    (:func:`_with_engine_key`).
+    """
+    lowered = declared.str.to_lowercase()
+    return (
+        pl.when(lowered.is_in(sorted(declaration.values)))
+        .then(lowered)
+        .otherwise(pl.lit(declaration.fallback, dtype=pl.String))
+    )
+
+
+def _with_engine_key(
+    rows: pl.LazyFrame, value: str, declared: pl.Expr, collided: pl.LazyFrame | None
+) -> pl.LazyFrame:
+    """``rows`` with ``_key``, the reference the engine joins on, ``_rekeyed_as`` and ``_collided``.
+
+    Exactly ``engine/hierarchy/namespace.py``'s re-key of a reference two
+    exposure namespaces claim (DQ019, ``collided``). A row whose declared type,
+    STRIPPED and lower-cased, is ``loan`` or ``contingent`` (a typed pointer, or
+    an input loan or contingent row read with its table's type) becomes
+    ``<reference>#<type>``; a row of any other type, or with none, keeps its
+    reference. ``_qualify_pointers`` strips the type and the CRM stage does not
+    (:func:`_read_as_expr`), so ``' loan'`` is re-keyed to ``X#loan`` and then
+    read as an unrecognised type — on collateral, a direct pointer at
+    ``X#loan``. ``_collided`` marks a row whose reference collides at all, for a
+    finding to say why the bare reference reaches nothing; ``_rekeyed_as`` is
+    the type a re-keyed row was re-keyed by, null on every other row.
+
+    Args:
+        rows: The rows to key.
+        value: The column holding the reference as supplied.
+        declared: The type the row declares.
+        collided: :func:`_colliding_references`, or None (nothing collides).
+    """
+    from rwa_calc.data.schemas import EXPOSURE_REFERENCE_QUALIFIER, VALID_CHILD_TYPES
+
+    if collided is None:
+        return rows.with_columns(
+            pl.col(value).alias("_key"),
+            pl.lit(None, dtype=pl.String).alias("_rekeyed_as"),
+            pl.lit(value=False).alias("_collided"),
+        )
+    qualifier = declared.str.strip_chars().str.to_lowercase()
+    rekeyed = pl.col("_collided") & qualifier.is_in(
+        sorted(VALID_CHILD_TYPES - {"facility"})
+    ).fill_null(value=False)
+    marked = rows.join(
+        collided.select(pl.col("_value").alias(value))
+        .unique()
+        .with_columns(pl.lit(value=True).alias("_collided")),
+        on=value,
+        how="left",
+    ).with_columns(pl.col("_collided").fill_null(value=False))
+    return marked.with_columns(
+        pl.when(rekeyed)
+        .then(pl.col(value) + pl.lit(EXPOSURE_REFERENCE_QUALIFIER) + qualifier)
+        .otherwise(pl.col(value))
+        .alias("_key"),
+        pl.when(rekeyed).then(qualifier).alias("_rekeyed_as"),
+    )
+
+
+def _polymorphic_plans(
+    child: pl.LazyFrame,
+    key_column: str | None,
+    table: str,
+    declaration: PolymorphicForeignKey,
+    frames: Mapping[str, pl.LazyFrame | None],
+    names: Mapping[str, frozenset[str]],
+    collided: pl.LazyFrame | None,
+    known: _UndrawnBasis,
+    undrawn: dict[ReferenceTarget, pl.LazyFrame],
+) -> list[pl.LazyFrame]:
+    """The five finding plans of one polymorphic link, labelled for the shared collect.
+
+    - orphan on ``column``: the row's level holds no such reference (DQ005);
+    - unconfirmed on ``column``: the reference names only a minted row whose
+      existence the input cannot settle (DQ005 WARNING);
+    - orphan on ``discriminator``: the type names no level and there is no
+      fallback, so the engine drops the row (DQ005);
+    - absent on ``column``: no reference (DQ001);
+    - absent on ``discriminator``: no type and no fallback (DQ001).
+
+    A row is matched on its level (``_read_as``, the CRM stage's reading of the
+    type) and on the key the engine joins it on (``_key``,
+    :func:`_with_engine_key`): at a DQ019 reference a ``loan``- or
+    ``contingent``-typed pointer is re-keyed by its type, read stripped, before
+    any CRM step sees it. The two readings of the one column differ, and each is
+    the engine's.
+
+    ``child`` comes from :func:`_unsuperseded`, and each plan keeps its
+    :data:`_STILL_READ` and :data:`_DECISIVE` columns so a row a side table lists
+    is reported with the reason, and at the severity, of the step that still
+    reads it. :data:`_CONFIG_BOUND` is the row's own (a row a switched side table
+    lists) or its target's (an undrawn row whose headroom turns on the FX switch).
+    """
+    universe, checkable = _reference_universe(frames, names, declaration, collided, known, undrawn)
+    reference = (
+        pl.col(key_column).cast(pl.String)
+        if key_column is not None
+        else pl.lit(None, dtype=pl.String)
+    )
+    declared = pl.col(declaration.discriminator).cast(pl.String)
+    rows = child.select(
+        reference.alias("_reference"),
+        pl.col(declaration.column).cast(pl.String).alias("_value"),
+        declared.alias("_type"),
+        _read_as_expr(declaration, declared).alias("_read_as"),
+        pl.col(_STILL_READ),
+        pl.col(_DECISIVE),
+        pl.col(_CONFIG_BOUND),
+    )
+    supplied = rows.filter(pl.col("_value").is_not_null())
+    dropped = supplied.filter(pl.col("_read_as").is_null())
+    matched = (
+        _with_engine_key(
+            supplied.filter(pl.col("_read_as").is_in(sorted(checkable))),
+            "_value",
+            pl.col("_type"),
+            collided,
+        )
+        .join(universe.rename({"_value": "_key"}), on=["_read_as", "_key"], how="left")
+        .with_columns(
+            (pl.col(_CONFIG_BOUND) | pl.col("_target_bound").fill_null(value=False)).alias(
+                _CONFIG_BOUND
+            )
+        )
+        .drop("_target_bound")
+    )
+
+    def labelled(plan: pl.LazyFrame, column: str, kind: str) -> pl.LazyFrame:
+        return plan.with_columns(
+            pl.lit(table).alias("_table"),
+            pl.lit(column).alias("_column"),
+            pl.lit(kind).alias("_kind"),
+        )
+
+    return [
+        labelled(
+            matched.filter(pl.col("_confirmed").is_null()).drop("_confirmed"),
+            declaration.column,
+            _KIND_ORPHAN,
+        ),
+        labelled(
+            matched.filter(~pl.col("_confirmed")).drop("_confirmed"),
+            declaration.column,
+            _KIND_UNCONFIRMED,
+        ),
+        labelled(
+            dropped.filter(pl.col("_type").is_not_null()), declaration.discriminator, _KIND_ORPHAN
+        ),
+        labelled(rows.filter(pl.col("_value").is_null()), declaration.column, _KIND_ABSENT),
+        labelled(
+            dropped.filter(pl.col("_type").is_null()), declaration.discriminator, _KIND_ABSENT
+        ),
+    ]
+
+
+def _polymorphic_errors(
+    *,
+    declaration: PolymorphicForeignKey,
+    table: str,
+    column: str,
+    kind: str,
+    rows: pl.DataFrame,
+    sample_cap: int,
+) -> list[CalculationError]:
+    """Turn one (table, column, kind) group of a polymorphic link into errors.
+
+    Each row's reason is the declaration's, or — for a row a side table lists
+    but an earlier step still reads by its own pair — :func:`_still_read_reason`.
+    A finding is a WARNING where the loss is not certain: an unconfirmed minted
+    row, or a superseded row only a non-decisive step reads (:data:`_DECISIVE`).
+    """
+    resolvable = ", ".join(sorted(declaration.values))
+    on_type = column == declaration.discriminator
+    sampled = rows.head(sample_cap)
+    errors: list[CalculationError] = []
+    for row in sampled.iter_rows(named=True):
+        reason = _still_read_reason(declaration, row.get(_STILL_READ))
+        if kind == _KIND_UNCONFIRMED:
+            errors.append(
+                unconfirmed_undrawn_beneficiary_warning(
+                    table=table,
+                    column=column,
+                    discriminator=declaration.discriminator,
+                    declared_type=row["_type"],
+                    value=row["_value"],
+                    reference=row["_reference"],
+                    reason=reason,
+                )
+            )
+            continue
+        error = _polymorphic_error(
+            declaration=declaration,
+            table=table,
+            column=column,
+            kind=kind,
+            row=row,
+            resolvable=resolvable,
+            reason=reason,
+        )
+        if not row.get(_DECISIVE, True):
+            error = dataclasses.replace(error, severity=ErrorSeverity.WARNING)
+        errors.append(error)
+
+    omitted = rows.slice(sampled.height)
+    if omitted.height:
+        if kind == _KIND_ABSENT:
+            detail = "are null"
+        elif kind == _KIND_UNCONFIRMED:
+            detail = "name a facility undrawn row the input cannot confirm"
+        elif on_type:
+            detail = "name no level this table resolves"
+        else:
+            detail = "resolve to no row of their level"
+        certain = kind != _KIND_UNCONFIRMED and bool(omitted[_DECISIVE].any())
+        errors.append(
+            CalculationError(
+                code=ERROR_MISSING_FIELD if kind == _KIND_ABSENT else ERROR_ORPHAN_REFERENCE,
+                message=(
+                    f"[{table}] '{column}': {omitted.height} additional row(s) that {detail} "
+                    f"omitted beyond sample_cap={sample_cap}"
+                ),
+                severity=ErrorSeverity.ERROR if certain else ErrorSeverity.WARNING,
+                category=ErrorCategory.DATA_QUALITY,
+                regulatory_reference=declaration.reason,
+                field_name=column,
+                expected_value=f"a {declaration.discriminator} in {resolvable} naming a row",
+            )
+        )
+    return errors
+
+
+def _polymorphic_error(
+    *,
+    declaration: PolymorphicForeignKey,
+    table: str,
+    column: str,
+    kind: str,
+    row: dict[str, Any],
+    resolvable: str,
+    reason: str,
+) -> CalculationError:
+    """The ERROR one sampled orphan or absent row of a polymorphic link raises."""
+    if kind == _KIND_ABSENT and column == declaration.discriminator:
+        return absent_beneficiary_type_error(
+            table=table,
+            discriminator=column,
+            value=row["_value"],
+            resolvable=resolvable,
+            reference=row["_reference"],
+            reason=reason,
+        )
+    if kind == _KIND_ABSENT:
+        return absent_reference_error(
+            table=table,
+            column=column,
+            parent_table="/".join(declaration.input_tables),
+            reference=row["_reference"],
+            reason=reason,
+        )
+    if column == declaration.discriminator:
+        return unresolved_beneficiary_type_error(
+            table=table,
+            discriminator=column,
+            declared_type=row["_type"],
+            value=row["_value"],
+            resolvable=resolvable,
+            reference=row["_reference"],
+            reason=reason,
+        )
+    level = declaration.level_of(row["_read_as"])
+    names_counterparty = level is not None and any(
+        target.table == "counterparties" for target in level.targets
+    )
+    return orphan_beneficiary_error(
+        table=table,
+        column=column,
+        discriminator=declaration.discriminator,
+        declared_type=row["_type"],
+        read_as=row["_read_as"],
+        value=row["_value"],
+        targets=declaration.describe_targets(row["_read_as"]),
+        reference=row["_reference"],
+        counterparty_reference=row["_value"] if names_counterparty else None,
+        reason=reason,
+        collided=bool(row.get("_collided")),
+        rekeyed_to=row["_key"] if row.get("_rekeyed_as") is not None else None,
+        rekeyed_as=row.get("_rekeyed_as"),
+    )
+
+
+def _still_read_reason(declaration: PolymorphicForeignKey, still_read: str | None) -> str:
+    """The reason a finding carries: the declaration's, unless a side table lists the row.
+
+    A listed row is reported only because a step that runs before the side table
+    is expanded still reads its own pair (``SupersedingTable.still_read_by``), so
+    its reason says the side table allocates the item AND names that step — the
+    declaration's own reason (no relief at all) would be false for it.
+    """
+    side = declaration.superseded_by
+    if still_read is None or side is None:
+        return declaration.reason
+    return (
+        f"The item is listed in {side.table}, whose rows allocate its value, but its "
+        f"own {declaration.discriminator} / {declaration.column} is still read. "
+        f"{still_read}"
+    )
 
 
 def _validate_short_term_rating_scope(

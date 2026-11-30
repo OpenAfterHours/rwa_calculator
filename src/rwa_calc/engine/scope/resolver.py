@@ -72,6 +72,7 @@ from watchfire import cites
 
 from rwa_calc.contracts.edges import RAW_TABLE_EDGES, SFT_TABLE_EDGES, seal
 from rwa_calc.contracts.errors import CalculationError
+from rwa_calc.contracts.reporting_scope import analyse_mapping, analyse_registry, membership
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity, ReportingBasis
 
 if TYPE_CHECKING:
@@ -130,7 +131,7 @@ def resolve_scope(
     # walk and book attribution are set operations, not frame transforms. Every
     # exposure frame stays lazy.
     registry_df = _collect_optional(bundle.reporting_entities, "reporting_entities")
-    entity_set, children, registry_reason = _analyse_registry(registry_df)
+    entity_set, children, registry_reason = analyse_registry(registry_df)
 
     if registry_reason is not None:
         logger.debug("scope: invalid registry (%s); emptying selection", registry_reason)
@@ -150,13 +151,11 @@ def resolve_scope(
         )
         return _with_errors(_empty_selection(bundle), bundle, [error])
 
-    membership = _membership(requested, basis, children)
+    members = membership(requested, basis, children)
 
     mapping_df = _collect_optional(bundle.book_entity_mappings, "book_entity_mappings")
-    valid_map, all_mapping_books, unknown_mapping_entities = _analyse_mapping(
-        mapping_df, entity_set
-    )
-    membership_books = frozenset(book for book, ent in valid_map.items() if ent in membership)
+    valid_map, all_mapping_books, unknown_mapping_entities = analyse_mapping(mapping_df, entity_set)
+    membership_books = frozenset(book for book, ent in valid_map.items() if ent in members)
 
     # CRR Art. 113(6): resolve the core-UK-group set for the 0% intragroup RW.
     # None => leave the carrier untouched (Feature off, or not individual basis —
@@ -172,7 +171,7 @@ def resolve_scope(
         "scope resolved: entity=%s basis=%s members=%d books=%d cug=%s issues=%d",
         requested,
         basis.value if basis is not None else None,
-        len(membership),
+        len(members),
         len(membership_books),
         "off" if cug_eligible is None else len(cug_eligible),
         len(errors),
@@ -181,7 +180,7 @@ def resolve_scope(
     filtered = _filter_bundle(
         bundle,
         membership_books,
-        membership,
+        members,
         drop_intragroup=drop_intragroup,
         cug_eligible=cug_eligible,
     )
@@ -218,15 +217,15 @@ def resolve_group_population(
     calls this on a scoped run; frames stay lazy.
     """
     registry_df = _collect_optional(bundle.reporting_entities, "reporting_entities")
-    entity_set, children, registry_reason = _analyse_registry(registry_df)
+    entity_set, children, registry_reason = analyse_registry(registry_df)
     requested = config.reporting_entity
     if registry_reason is not None or requested not in entity_set:
         return None
-    if _membership(requested, config.reporting_basis, children) == entity_set:
+    if membership(requested, config.reporting_basis, children) == entity_set:
         return None
 
     mapping_df = _collect_optional(bundle.book_entity_mappings, "book_entity_mappings")
-    valid_map, _all_books, _unknown = _analyse_mapping(mapping_df, entity_set)
+    valid_map, _all_books, _unknown = analyse_mapping(mapping_df, entity_set)
     logger.debug(
         "scope: group population over %d entities / %d books for obligor aggregates",
         len(entity_set),
@@ -236,58 +235,9 @@ def resolve_group_population(
 
 
 # =============================================================================
-# Registry + membership
+# Core-UK-group eligibility (the registry and membership helpers live in
+# contracts/reporting_scope.py, shared with the input gate)
 # =============================================================================
-
-
-def _analyse_registry(
-    registry_df: pl.DataFrame,
-) -> tuple[frozenset[str], dict[str, list[str]], str | None]:
-    """Resolve the registry into (entity set, children map, invalid reason).
-
-    The reason is None for a valid single-rooted tree, else a short human string
-    naming the first structural fault (duplicate key, unknown parent, multiple
-    roots, or a cycle / disconnected node).
-    """
-    refs = registry_df["entity_reference"].to_list()
-    entity_set = frozenset(refs)
-    if len(refs) != len(entity_set):
-        return entity_set, {}, "duplicate entity_reference"
-
-    parents = dict(zip(refs, registry_df["parent_entity_reference"].to_list(), strict=True))
-    children: dict[str, list[str]] = {}
-    roots: list[str] = []
-    for entity, parent in parents.items():
-        if parent is None:
-            roots.append(entity)
-            continue
-        if parent not in entity_set:
-            return entity_set, {}, f"parent '{parent}' of '{entity}' is not a registered entity"
-        children.setdefault(parent, []).append(entity)
-
-    if not entity_set:
-        return entity_set, children, None  # empty registry — handled as SCP006 upstream
-    if len(roots) != 1:
-        return entity_set, children, f"expected exactly one root, found {len(roots)}"
-
-    reachable = _descendants(roots[0], children)
-    if reachable != entity_set:
-        return entity_set, children, "registry contains a cycle or a disconnected entity"
-    return entity_set, children, None
-
-
-def _membership(
-    requested: str, basis: ReportingBasis | None, children: dict[str, list[str]]
-) -> frozenset[str]:
-    """Resolve the membership set for a submission.
-
-    Consolidated and sub-consolidated both take the requested entity's subtree
-    (inclusive) — the two differ only in the filing label, not the population.
-    Individual takes the entity alone.
-    """
-    if basis is ReportingBasis.INDIVIDUAL:
-        return frozenset({requested})
-    return _descendants(requested, children)
 
 
 def _cug_eligibility(
@@ -338,46 +288,6 @@ def _cug_eligibility(
     if requested not in cug:
         return frozenset()
     return cug
-
-
-def _descendants(root: str, children: dict[str, list[str]]) -> frozenset[str]:
-    """The inclusive subtree rooted at ``root`` (BFS over the children map)."""
-    seen: set[str] = set()
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        if node in seen:
-            continue
-        seen.add(node)
-        stack.extend(children.get(node, []))
-    return frozenset(seen)
-
-
-def _analyse_mapping(
-    mapping_df: pl.DataFrame, entity_set: frozenset[str]
-) -> tuple[dict[str, str], frozenset[str], frozenset[str]]:
-    """Resolve the book->entity map into (valid map, all books, unknown entities).
-
-    ``valid map`` covers only mapping rows whose entity is registered; rows to an
-    unregistered entity are ignored (their entity is returned separately so the
-    caller can raise SCP002). ``all books`` covers every book_code that appears
-    in the mapping (valid or not) so a book with only an invalid mapping is not
-    also mis-reported as unmapped (SCP001).
-    """
-    valid_map: dict[str, str] = {}
-    all_books: set[str] = set()
-    unknown_entities: set[str] = set()
-    books = mapping_df["book_code"].to_list()
-    entities = mapping_df["reporting_entity_reference"].to_list()
-    for book, entity in zip(books, entities, strict=True):
-        if book is not None:
-            all_books.add(book)
-        if entity in entity_set:
-            if book is not None:
-                valid_map[book] = entity
-        elif entity is not None:
-            unknown_entities.add(entity)
-    return valid_map, frozenset(all_books), frozenset(unknown_entities)
 
 
 # =============================================================================

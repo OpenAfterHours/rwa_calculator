@@ -52,11 +52,19 @@ from rwa_calc.engine.utils import exact_fractional_years_expr
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from polars._typing import PolarsDataType
 
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
     from rwa_calc.rulebook.resolve import ResolvedRulepack
+
+#: The column ``redistribute_non_beneficial`` leaves on the frame when called with
+#: a ``carrier_scope``: on a row OUTSIDE the scope, the leg-size factor it computed
+#: but did not apply to the row's carriers; 1.0 inside the scope. The Basel 3.1 SA
+#: pass multiplies an IRB / slotting row's SA-equivalent RWEA by it, then drops it.
+UNAPPLIED_REDISTRIBUTION_SCALE = "_sa_unapplied_redistribution_scale"
 
 
 def _stock_split_cols() -> tuple[str, ...]:
@@ -87,6 +95,27 @@ def _stock_split_cols() -> tuple[str, ...]:
         # named once in expressions.py so the adjusted and market-value bases
         # cannot drift apart again.
         *COLLATERAL_VALUE_CARRIERS,
+    )
+
+
+def _redistributed_carriers() -> tuple[str, ...]:
+    """Money carriers ``redistribute_non_beneficial`` re-sizes on a leg.
+
+    Exactly the ones the CRM split sized per leg — its covered / uncovered EAD,
+    the covered amount, and the stock columns it divided by the coverage
+    fraction (``_stock_split_cols``) — plus ``ead_final`` / ``ead_after_guarantee``,
+    which the CRM exit copies from ``ead_after_collateral``. A column the split
+    left whole on every leg (``ead_for_crm``, ``original_guarantee_amount``) is
+    not re-sized either. Absent entries are skipped.
+    """
+    return (
+        "ead_after_collateral",
+        "ead_after_guarantee",
+        "ead_final",
+        "guaranteed_portion",
+        "unguaranteed_portion",
+        "guarantee_amount",
+        *_stock_split_cols(),
     )
 
 
@@ -900,173 +929,201 @@ def _allocate_guarantees_pro_rata(
     )
 
 
-def redistribute_non_beneficial(exposures: pl.LazyFrame) -> pl.LazyFrame:
+@cites("CRR Art. 193")
+@cites("PS1/26, paragraph 193")
+@cites("CRR Art. 235")
+@cites("PS1/26, paragraph 235")
+def redistribute_non_beneficial(
+    exposures: pl.LazyFrame,
+    *,
+    extra_carriers: Sequence[str] = (),
+    carrier_scope: pl.Expr | None = None,
+) -> pl.LazyFrame:
     """
-    Redistribute non-beneficial guarantee portions to beneficial guarantors.
+    Re-size the legs of a multi-guarantor exposure once some guarantees are declined.
 
-    When multi-guarantor exposures have mixed beneficial/non-beneficial sub-rows,
-    the non-beneficial portions are reallocated to beneficial guarantors using a
-    greedy strategy ordered by ascending ``guarantor_rw`` (lowest risk weight first).
-    This minimises total RWA by filling the best guarantors first.
+    Runs in the calculators, after the benefit test has set
+    ``is_guarantee_beneficial`` on every leg the CRM split produced. Where one
+    parent carries a declined guarantor leg (no guarantor risk weight — an
+    Art. 201 rejection — or one no lower than the exposure's unprotected weight)
+    beside a beneficial one, the beneficial guarantors absorb the declined share, lowest
+    ``guarantor_rw`` first (greedy), each up to its UNUSED protection. The
+    unabsorbed part of a declined share stays on its own leg, at the obligor's
+    risk weight, exactly as a declined single guarantee does.
 
-    Only operates on multi-guarantor sub-rows (created by ``_apply_guarantee_splits``).
-    Single-guarantor and non-guaranteed exposures pass through unchanged.
+    Everything is measured on the CCF=100% basis the split used (CRR Art. 235(1)
+    "100 % of its value"; PS1/26 Art. 235(1)(a) "prior to the application of any
+    applicable conversion factors"): a leg's basis share is its
+    ``guarantee_amount`` (the pro-rated cover), its spare protection is
+    ``original_guarantee_amount - guarantee_amount``. Each touched leg is then
+    re-sized by ``new share / old share`` on EVERY money carrier it holds — the
+    EAD waterfall, the covered / uncovered portions, the stock columns the split
+    divided, and ``extra_carriers`` (the IRB branch's RWEA / EL carriers) — so a
+    leg keeps its own post-CCF EAD per unit of basis. That matters on an IRB
+    commitment, where a leg that stays SA-substituted carries the SA CCF and the
+    others the IRB one — as settled by
+    ``engine/irb/guarantee.py::_settle_cross_approach_ccf``, which the IRB stage
+    runs FIRST so that a share a leg absorbs is sized on its settled factor. Its
+    risk weight is a rate and does not move.
+
+    Before this, the covered amount was moved but ``ead_final`` was not, so the
+    absorbed share was charged on the beneficial leg AND kept on the declined
+    one, and the spare protection was nominal cover less POST-CCF covered EAD.
+    Measured: an undrawn 50%-CCF commitment to a 100% obligor with a 50%
+    guarantor for half and a rejected one for the whole returned 583,333.33
+    against 500,000 unprotected (correct 375,000).
+
+    One redistribution runs per parent AND per real-estate part. The RE splitter
+    runs before the calculators and splits each leg into a property-secured part
+    (``re_split_role`` "secured" / "secured_rre" / "secured_cre") and a residual
+    part, each at its own weight. The benefit test is ONE test per exposure, not
+    per part (``engine/sa/rw_adjustments.py::apply_guarantee_substitution``,
+    owner decision 2026-11-30): PS1/26 Art. 235(1)(b) "rn = the risk weight of
+    the exposure calculated as if there were no unfunded credit protection" — the
+    whole loan's blended weight — and Art. 235(1)(a) "Eg, shall equal min{GA, E}"
+    over the whole exposure, so every part of a guarantor's leg carries the same
+    flag, and a guarantor is recognised or disregarded (Art. 193(2A); CRR
+    Art. 193(1)) on its covered amount of the whole exposure. The per-part grouping
+    then spreads cover a beneficial guarantor absorbs over the RE parts the way
+    the splitter spread the shares — in proportion to the parts' sizes, the
+    engine's reading of which part the covered amount sits in — so no EAD moves
+    between the secured and the residual part. A share is only ever absorbed by a
+    leg of the same parent and the same ``re_split_role`` (null on an unsplit leg,
+    which is its own group). Before the whole-loan test, a guarantor weighted
+    between the parts was declined on the secured part and beneficial on the
+    residual one, and without the grouping the declined secured share flowed into
+    the residual leg's spare cover. Measured, CRR, a 1,000,000 loan to a 150%
+    obligor, residential property 625,000, one 100% guarantor covering 3,000,000
+    (whole-loan rn 92.5% < 100%: declined, 925,000 = unprotected): before P1.458
+    1,175,000; per-part test, legs re-sized, no grouping 1,000,000; per-part test
+    with the grouping 675,000. Against the code before P1.458 the whole-loan test
+    moves RWEA BOTH ways: down where cover exceeds E (the double charge above),
+    up where one guarantee covers no more than E — there the per-part test
+    recognised it on the residual part alone with nothing to double-charge, so the
+    same loan with a 1,000,000 guarantee went from 675,000 to 925,000. A split
+    remainder (``__REM_sec`` / ``__REM_res``) is never a guarantor leg.
+
+    Known gap, outside this function and capital-understating: the RE splitter
+    gives EVERY leg of a guaranteed parent the whole property value, so where a
+    parent has two or more legs (a guarantee below E, or two guarantees) the
+    secured parts together exceed the property cap, and ``rn`` and the parts this
+    function regroups are understated with them. Removing the double charge here
+    lets such a parent fall below its Art. 235 figure (see the CRR spec page,
+    "Several Guarantors, Some Declined").
+
+    ``carrier_scope``: rows it marks False keep their carriers, and the factor
+    computed for them is left in ``UNAPPLIED_REDISTRIBUTION_SCALE`` (1.0 on rows
+    inside the scope). The Basel 3.1 SA pass over the whole frame uses it, so the
+    SA benefit test sizes the SA-equivalent of an IRB or slotting leg without
+    moving the EAD that leg's own branch then weights.
+
+    Kept elections and readings: the greedy order (a declined guarantee lets the
+    best guarantor absorb its share, rather than being treated as absent);
+    declining rather than applying a non-beneficial guarantee
+    (``engine/sa/rw_adjustments.py::apply_guarantee_substitution``); and, on a
+    real-estate-split exposure, covered and absorbed cover spread over the RE
+    parts in proportion to their sizes — Art. 235(1)(a) defines the covered part
+    as "the portion of the exposure that is in scope of the unfunded credit
+    protection" without saying which part, and the proportional reading is the one
+    that makes the uncovered parts sum to Art. 235(1)(b)'s ``En x rn``.
 
     References:
-        CRR Art. 193(1): a guarantee must never raise the RWEA (sa/rw_adjustments.py)
-        CRR Art. 215-217: Guarantee substitution with multiple protections
+        CRR Art. 193(1): no higher RWEA or EL than the unprotected exposure
+        PS1/26 CRM (CRR) Part Art. 193(1) (left blank), 193(2A): an institution
+            may choose to disregard any item of credit protection
+        CRR / PS1/26 Art. 235(1): the covered and uncovered parts sum to E;
+            PS1/26 Art. 235(1)(a)-(b): Eg = min{GA, E} and rn over the whole exposure
+        CRR Art. 125(1)(a), (2)(d); PS1/26 Art. 124F(1)(a)-(b): the property-secured
+            part and the residual part of an exposure are weighted separately
     """
-    schema = exposures.collect_schema()
-    cols = schema.names()
+    cols = exposures.collect_schema().names()
 
     # Guard: need the columns created by _apply_guarantee_splits and the beneficial check
     required = [
         "parent_exposure_reference",
         "exposure_reference",
         "is_guarantee_beneficial",
-        "guaranteed_portion",
-        "ead_after_collateral",
+        "guarantee_amount",
         "original_guarantee_amount",
         "guarantor_rw",
     ]
     if not all(c in cols for c in required):
         return exposures
 
-    # Classify row types
     is_sub_row = pl.col("parent_exposure_reference") != pl.col("exposure_reference")
     # The split emits one "<parent>__REM" remainder row per parent, but this runs
     # in the calculators, AFTER re_splitter has renamed a split remainder to
     # "__REM_sec" / "__REM_res" — so match the stem, not the suffix.
-    is_remainder = pl.col("exposure_reference").str.contains("__REM")
-    is_guarantor_sub = is_sub_row & ~is_remainder
+    is_guarantor_sub = is_sub_row & ~pl.col("exposure_reference").str.contains("__REM")
+    beneficial = is_guarantor_sub & pl.col("is_guarantee_beneficial")
+    declined = is_guarantor_sub & ~pl.col("is_guarantee_beneficial")
+    share = pl.col("guarantee_amount")
+    # A leg with no share has no carriers to grow, so it offers no spare protection.
+    can_absorb = beneficial & (share > 0) & pl.col("original_guarantee_amount").is_not_null()
+    # Polars groups a null key on its own, so unsplit legs form one group per parent.
+    window = [c for c in ("parent_exposure_reference", "re_split_role") if c in cols]
 
-    # Check if any parent group has mixed beneficial/non-beneficial sub-rows.
-    # If no non-beneficial sub-rows exist at all, skip redistribution entirely.
-    has_non_ben = (
-        pl.when(~pl.col("is_guarantee_beneficial") & is_guarantor_sub)
-        .then(pl.lit(1))
-        .otherwise(pl.lit(0))
-        .sum()
-        .over("parent_exposure_reference")
-    )
-    has_ben = (
-        pl.when(pl.col("is_guarantee_beneficial") & is_guarantor_sub)
-        .then(pl.lit(1))
-        .otherwise(pl.lit(0))
-        .sum()
-        .over("parent_exposure_reference")
-    )
-
-    # Only redistribute for groups that have BOTH beneficial and non-beneficial
-    needs_redistribution = (has_non_ben > 0) & (has_ben > 0) & is_sub_row
-
-    # Pre-compute group-level amounts
+    # Per parent and RE part: the declined share to free, and each beneficial
+    # leg's spare protection — both on the CCF=100% basis.
     exposures = exposures.with_columns(
-        # Total non-beneficial amount to free up (per parent group)
-        pl.when(~pl.col("is_guarantee_beneficial") & is_guarantor_sub)
-        .then(pl.col("guaranteed_portion"))
+        pl.when(declined & share.is_not_null())
+        .then(share.clip(lower_bound=0.0))
         .otherwise(pl.lit(0.0))
         .sum()
-        .over("parent_exposure_reference")
-        .alias("_non_ben_total"),
-        # Total parent EAD (sum of all sub-row EADs in the group)
-        pl.when(is_sub_row)
-        .then(pl.col("ead_after_collateral"))
+        .over(window)
+        .alias("_freed_share"),
+        pl.when(can_absorb)
+        .then((pl.col("original_guarantee_amount") - share).clip(lower_bound=0.0))
         .otherwise(pl.lit(0.0))
-        .sum()
-        .over("parent_exposure_reference")
-        .alias("_parent_ead"),
+        .alias("_spare_share"),
     )
-
-    # For beneficial sub-rows, compute remaining capacity and sort rank
+    # Greedy fill, lowest guarantor RW first (exposure_reference breaks ties so the
+    # allocation is deterministic). Non-beneficial rows carry no spare, so they
+    # add nothing to the running total.
     exposures = exposures.with_columns(
-        pl.when(pl.col("is_guarantee_beneficial") & is_guarantor_sub)
-        .then(
-            (pl.col("original_guarantee_amount") - pl.col("guaranteed_portion")).clip(
-                lower_bound=0.0
-            )
-        )
-        .otherwise(pl.lit(0.0))
-        .alias("_remaining_capacity"),
-    )
-
-    # Greedy fill: sort beneficial guarantors by guarantor_rw ascending,
-    # compute cumulative capacity, and determine how much each absorbs.
-    # Use ordered window function so lowest-RW guarantors fill first.
-    exposures = exposures.with_columns(
-        # Cumulative capacity of beneficial guarantors sorted by RW (ascending)
-        # For non-beneficial or non-sub-rows, capacity is 0 so cumsum stays 0.
-        pl.col("_remaining_capacity")
+        pl.col("_spare_share")
         .cum_sum()
-        .over("parent_exposure_reference", order_by="guarantor_rw")
-        .alias("_cum_capacity"),
+        .over(window, order_by=["guarantor_rw", "exposure_reference"])
+        .alias("_cum_spare"),
+        pl.col("_spare_share").sum().over(window).alias("_total_spare"),
     )
-
-    exposures = exposures.with_columns(
-        # Previous cumulative (capacity of better-ranked guarantors)
-        (pl.col("_cum_capacity") - pl.col("_remaining_capacity")).alias("_prev_cum"),
-    )
-
-    # Each beneficial guarantor absorbs:
-    #   min(remaining_capacity, max(0, freed_amount - prev_cumulative))
     absorbed = pl.min_horizontal(
-        pl.col("_remaining_capacity"),
-        (pl.col("_non_ben_total") - pl.col("_prev_cum")).clip(lower_bound=0.0),
+        pl.col("_spare_share"),
+        (pl.col("_freed_share") - pl.col("_cum_spare") + pl.col("_spare_share")).clip(
+            lower_bound=0.0
+        ),
     )
-
-    # Compute new guaranteed portion for each row
-    new_guaranteed = (
-        pl.when(needs_redistribution & pl.col("is_guarantee_beneficial") & is_guarantor_sub)
-        .then(pl.col("guaranteed_portion") + absorbed)
-        .when(needs_redistribution & ~pl.col("is_guarantee_beneficial") & is_guarantor_sub)
-        .then(pl.lit(0.0))
-        .otherwise(pl.col("guaranteed_portion"))
-    )
-
-    # Compute total new beneficial EAD per group (for remainder calculation)
-    exposures = exposures.with_columns(new_guaranteed.alias("_new_guaranteed"))
-
-    new_ben_total = (
-        pl.when(is_guarantor_sub)
-        .then(pl.col("_new_guaranteed"))
+    taken = (
+        pl.when(pl.col("_freed_share") > 0)
+        .then(pl.min_horizontal(pl.col("_freed_share"), pl.col("_total_spare")))
         .otherwise(pl.lit(0.0))
-        .sum()
-        .over("parent_exposure_reference")
     )
+    scale = (
+        pl.when(can_absorb)
+        .then((share + absorbed) / share)
+        .when(declined & (pl.col("_freed_share") > 0))
+        .then(pl.lit(1.0) - taken / pl.col("_freed_share"))
+        .otherwise(pl.lit(1.0))
+    )
+    in_scope = carrier_scope if carrier_scope is not None else pl.lit(True)
+    exposures = exposures.with_columns(scale.alias("_redistribution_scale"))
+    applied = pl.when(in_scope).then(pl.col("_redistribution_scale")).otherwise(pl.lit(1.0))
 
-    # Update all affected columns
+    carriers = dict.fromkeys((*_redistributed_carriers(), *extra_carriers))
     exposures = exposures.with_columns(
-        # guaranteed_portion
-        pl.col("_new_guaranteed").alias("guaranteed_portion"),
-        # ead_after_collateral: for guarantor sub-rows = guaranteed_portion,
-        # for remainder = parent_ead - sum(guarantor sub-row EADs)
-        pl.when(needs_redistribution & is_guarantor_sub)
-        .then(pl.col("_new_guaranteed"))
-        .when(needs_redistribution & is_remainder)
-        .then((pl.col("_parent_ead") - new_ben_total).clip(lower_bound=0.0))
-        .otherwise(pl.col("ead_after_collateral"))
-        .alias("ead_after_collateral"),
-        # unguaranteed_portion
-        pl.when(needs_redistribution & pl.col("is_guarantee_beneficial") & is_guarantor_sub)
-        .then(pl.lit(0.0))
-        .when(needs_redistribution & ~pl.col("is_guarantee_beneficial") & is_guarantor_sub)
-        .then(pl.lit(0.0))
-        .when(needs_redistribution & is_remainder)
-        .then((pl.col("_parent_ead") - new_ben_total).clip(lower_bound=0.0))
-        .otherwise(pl.col("unguaranteed_portion"))
-        .alias("unguaranteed_portion"),
+        (pl.col(name) * applied).alias(name) for name in carriers if name in cols
     )
-
-    # Drop transient columns
-    transient = [
-        "_non_ben_total",
-        "_parent_ead",
-        "_remaining_capacity",
-        "_cum_capacity",
-        "_prev_cum",
-        "_new_guaranteed",
-    ]
-    return _drop_columns_if_present(exposures, transient)
+    if carrier_scope is not None:
+        exposures = exposures.with_columns(
+            pl.when(in_scope)
+            .then(pl.lit(1.0))
+            .otherwise(pl.col("_redistribution_scale"))
+            .alias(UNAPPLIED_REDISTRIBUTION_SCALE),
+        )
+    return _drop_columns_if_present(
+        exposures,
+        ["_freed_share", "_spare_share", "_cum_spare", "_total_spare", "_redistribution_scale"],
+    )
 
 
 @cites("CRR Art. 217")

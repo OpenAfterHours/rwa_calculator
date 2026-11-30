@@ -991,6 +991,92 @@ classes: PSM remains mandatory there under limb 1 above.)
 
 ---
 
+## Several Guarantors, Some Declined (Art. 193(2A), Art. 235(1))
+
+The mechanism is shared with CRR and documented under
+[CRR — Several Guarantors, Some Declined](../crr/credit-risk-mitigation.md#several-guarantors-some-declined-p1458).
+It covers greedy absorption of a declined share on the CCF=100% basis and
+re-sizing each leg on every carrier.
+
+**One benefit test per real-estate-split exposure (owner decision
+2026-11-30).** The RE splitter divides every leg into an Art. 124F secured part
+and a residual part, each at its own weight. The guarantee benefit test does not
+run per part: it compares the guarantor's weight with `rn`, the weight of the
+whole exposure without the guarantee, and every part of the guarantor's leg takes
+that one decision. Art. 235(1):
+
+> (a) The covered part shall be the portion of the exposure that is in scope of
+> the unfunded credit protection. The size of this part prior to the application
+> of any applicable conversion factors, Eg, shall equal min{GA, E} ...
+>
+> (b) The uncovered part shall be the remainder of the exposure ... rn = the risk
+> weight of the exposure calculated as if there were no unfunded credit
+> protection.
+
+Recognised, every covered part takes the guarantor's weight, the secured part
+included; disregarded (Art. 193(2A)), every part keeps its own. Art. 235(1)(a)
+does not say which RE part the covered amount sits in. The engine's reading
+spreads it over the parts in proportion to their sizes, which is what makes the
+uncovered parts sum to `En x rn` and the exposure's weight
+`(En x rn + Eg x rg) / E` as Art. 235(1)(c) gives it. The CRR page has the
+partial-cover arithmetic and the known gap that keeps the engine from it today
+where the guarantee covers less than E (the RE splitter gives each leg the whole
+property value).
+
+Basel 3.1 examples: a 1,000,000 loan, residential property worth 625,000, one
+75% guarantor (corporate CQS 3) covering 3,000,000. The Art. 124F secured 343,750
+is at 20% and the residual 656,250 at the obligor's weight.
+
+- **Unrated corporate obligor (100%).** `rn` = (343,750 x 20% + 656,250 x 100%) /
+  1,000,000 = 72.5%, below 75%: declined, 725,000 (= unprotected).
+- **CQS 5 corporate obligor (150%).** `rn` = 105.3125%, above 75%: recognised on
+  the whole loan, 1,000,000 x 75% = 750,000 against 1,053,125 unprotected.
+
+For comparison, the wrong figures, on both obligors:
+
+- **Before P1.458: 818,750.** The secured 343,750 at 20%, plus the whole
+  1,000,000 of cover at 75% on the residual leg, whose `ead_final` was not
+  re-sized.
+- **A test per part, legs re-sized, no per-part grouping: 750,000.** All
+  1,000,000 goes to the residual leg at 75% — above the 100% obligor's 725,000.
+- **A test per part with the grouping: 560,937.5** (343,750 x 20% + 656,250 x
+  75%). This item's previous revision produced it; the per-part decision
+  recognises the guarantee on the residual part alone.
+
+**A guarantee covering exactly E raises RWEA.** The same loans with one
+1,000,000 guarantee (the commonest guaranteed-mortgage shape) take the same
+whole-loan figures: 750,000 for the CQS 5 obligor, 725,000 for the unrated one.
+Before P1.458 both were 560,937.5. The per-part test recognised the guarantee on
+the residual part alone, and with no spare cover nothing was double-charged, so
+the whole-loan test adds 189,062.5 and 164,062.5. A 50% guarantor covering E goes
+from 396,875 to 500,000 on either obligor. So against the code before P1.458 the
+direction on a guaranteed real-estate-split exposure is mixed: up where the
+guarantee covers no more than E, down where it covers more (where that code
+double-charged). The CRR page has the measured table.
+
+**`rn` weights each part by its size.** With the property worth 312,500 the
+Art. 124F secured part is 171,875 at 20% and the residual 828,125 at 150%, so
+`rn` = (34,375 + 1,242,187.5) / 1,000,000 = 127.65625%. A 100% guarantor
+(corporate CQS 4) covering E is recognised: 1,000,000 against 1,276,562.5
+unprotected. A plain mean of the two parts' weights (85%) would decline it.
+
+Two points are specific to Basel 3.1:
+
+- **The basis of the decline.** PS1/26 CRM (CRR) Part Art. 193(1) is "[Note:
+  Provision left blank]", so the CRR no-worse cap is deleted. Declining a
+  non-beneficial guarantee rests on the Art. 193(2A) election: "an institution
+  may choose to disregard any item of credit protection". "No higher RWEA than
+  unprotected" is therefore an engine property under Basel 3.1, not a rule.
+  Art. 235(1)(a)–(c) still requires the covered and uncovered parts to sum to E.
+- **The output floor.** The unified SA pass (`calculate_unified`) runs the
+  redistribution with the SA benefit test on every row. It re-sizes SA legs only.
+  An IRB or slotting leg keeps the EAD that its own branch weights; only its
+  SA-equivalent `sa_rwa`, the S-TREA input, carries the SA-side re-sizing.
+  Before P1.458 that pass moved the covered and uncovered split on IRB rows by
+  the SA test.
+
+---
+
 ## Tranched Coverage (Art. 234)
 
 PS1/26 Art. 234(1): "Where an institution transfers a part of the risk of a loan in one or

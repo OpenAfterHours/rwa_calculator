@@ -320,18 +320,29 @@ def apply_third_party_deposit_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
 
 
 @cites("CRR Art. 193")
+@cites("PS1/26, paragraph 193")
 @cites("CRR Art. 235")
+@cites("PS1/26, paragraph 235")
 def apply_guarantee_substitution(
     lf: pl.LazyFrame,
     config: CalculationConfig,
     *,
     pack: ResolvedRulepack | None = None,
+    redistribution_scope: pl.Expr | None = None,
 ) -> pl.LazyFrame:
     """Apply guarantee substitution for unfunded credit protection.
 
     For guaranteed portions the risk weight is substituted with the guarantor's
     risk weight, and the row's RWA is the Art. 235(1) blend of the two:
     ``max(0, E - GA) x r + GA x g``.
+
+    Where one exposure carries several guarantees and some are declined,
+    ``engine/crm/guarantees.py::redistribute_non_beneficial`` re-sizes its legs
+    (the best guarantor absorbs a declined share up to its unused protection).
+    ``redistribution_scope`` limits which rows have their carriers re-sized: the
+    Basel 3.1 unified pass passes the SA-branch predicate, so an IRB or slotting
+    row keeps the EAD its own branch weights and carries the SA-side factor in
+    ``UNAPPLIED_REDISTRIBUTION_SCALE`` for its SA-equivalent RWEA instead.
 
     THE DECLINE AND ITS AUTHORITY. This is the canonical account for the whole
     ``is_guarantee_beneficial`` machinery — its IRB twin
@@ -409,12 +420,39 @@ def apply_guarantee_substitution(
         ``reporting/corep/crm_substitution.py::_decline_gate``) move no RWA at
         all, so THEIR capital-neutrality is unconditional and nothing here
         qualifies it.
-    (2) THE STRICT ``<``. The benefit test below is
-        ``guarantor_rw < pre_crm_risk_weight`` (the IRB twin is identical against
-        ``risk_weight_irb_original``). At EQUALITY Art. 193(1) is SILENT — equal
-        is not "higher" — so an equally-weighted guarantor is declined BY CHOICE:
-        zero capital effect, and a real effect on which sheet the exposure
-        appears on.
+    (2) THE STRICT ``<``. The benefit test below is ``guarantor_rw < rn`` (the IRB
+        twin is identical against ``risk_weight_irb_original``). At EQUALITY
+        Art. 193(1) is SILENT — equal is not "higher" — so an equally-weighted
+        guarantor is declined BY CHOICE: zero capital effect, and a real effect
+        on which sheet the exposure appears on.
+
+    ONE TEST PER EXPOSURE, NOT PER REAL-ESTATE PART (P1.458, owner decision
+    2026-11-30). ``rn`` is the row's own ``pre_crm_risk_weight`` — except on a
+    real-estate-split exposure, whose secured and residual parts (``re_split_role``
+    ``secured`` / ``secured_rre`` / ``secured_cre`` / ``residual``, on every leg of
+    the parent) carry their own weights (CRR Art. 125; PS1/26 Art. 124F). There
+    ``rn`` is the EAD-weighted pre-CRM weight over ALL the parent's parts
+    (:func:`_whole_exposure_unprotected_rw`), because PS1/26 Art. 235(1) prices
+    the exposure, not its parts: (a) "The covered part shall be the portion of
+    the exposure that is in scope of the unfunded credit protection. The size of
+    this part prior to the application of any applicable conversion factors, Eg,
+    shall equal min{GA, E}"; (b) "The uncovered part shall be the remainder of
+    the exposure ... rn = the risk weight of the exposure calculated as if there
+    were no unfunded credit protection". Every part of a guarantor's leg
+    therefore takes one decision: recognised, each covered part takes ``rg``, a
+    secured part included; declined, each keeps its own weight. A test per part
+    declined a guarantor weighted between the two parts on the secured part and
+    recognised it on the residual one: a CRR loan to a 150% obligor, half secured
+    at 35%, with a 100% guarantor covering it all came out at 675,000, where the
+    whole loan is 925,000 unprotected and 1,000,000 recognised — so declined,
+    925,000 (Art. 193(1)). Which RE part the covered amount sits in, the text does
+    not say. The engine's reading is in proportion to the parts' sizes, the way
+    the RE splitter divides a leg, so the uncovered parts at their own weights
+    sum to ``En x rn``. The same test runs under CRR, by the same owner decision:
+    CRR Art. 235(1)'s ``r`` is "the risk weight of exposures to the obligor", and
+    Art. 193(5)'s subdivision "into parts covered by each type of credit risk
+    mitigation tool" would support a per-part figure only if the mortgage counted
+    as such a tool — the per-part figure is an ELECTION the engine does not make.
 
     THE PS1/26 POSITION, READ VERBATIM (P1.346). PS1/26 Art. 113(3) is word for
     word the CRR text with "the Credit Risk Mitigation (CRR) Part" substituted for
@@ -437,8 +475,14 @@ def apply_guarantee_substitution(
     References:
         CRR Art. 193(1), (3): CRM recognition principles — the no-worse outcome
             cap, and the election to amend the calculation at all.
+        PS1/26 CRM (CRR) Part Art. 193(1) (left blank), (2A), (3): the cap
+            deleted; the election to disregard an item of protection.
         CRR Art. 113(3): the SA per-item permissive hook Art. 235(1) hangs off.
         CRR Art. 235: SA risk-weight substitution formula.
+        PS1/26 Art. 235(1)(a)-(c): the covered part min{GA, E} and the uncovered
+            part at rn, the whole exposure's weight without the protection.
+        CRR Art. 125; PS1/26 Art. 124F: the real-estate parts, each weighted
+            separately.
         CRR Art. 213-217: eligibility of the protection itself, gated upstream in
             ``engine/crm/guarantees.py``.
     """
@@ -506,13 +550,16 @@ def apply_guarantee_substitution(
     # carries no ``min`` to stop it. DECLINING (rather than applying Art. 235
     # then capping) and the STRICT ``<`` (equality is declined too) are both
     # elections the text does not force — see this function's docstring, which is
-    # the single recorded basis for every consumer of this flag.
+    # the single recorded basis for every consumer of this flag. The comparand is
+    # Art. 235(1)(b)'s rn, the WHOLE exposure's unprotected weight: on a
+    # real-estate-split exposure, one test covers all of its parts (P1.458).
+    rn = _whole_exposure_unprotected_rw(cols)
     exposures = exposures.with_columns(
         [
             pl.when(
                 (pl.col("guaranteed_portion") > 0)
                 & (pl.col("guarantor_rw").is_not_null())
-                & (pl.col("guarantor_rw") < pl.col("pre_crm_risk_weight"))
+                & (pl.col("guarantor_rw") < rn)
             )
             .then(pl.lit(True))
             .otherwise(pl.lit(False))
@@ -520,12 +567,12 @@ def apply_guarantee_substitution(
         ]
     )
 
-    # Redistribute non-beneficial guarantee portions to beneficial guarantors.
-    # For multi-guarantor exposures, non-beneficial guarantors' EAD is reallocated
-    # to the most beneficial (lowest RW) guarantors using greedy fill.
+    # Multi-guarantor exposures: beneficial guarantors absorb a declined share
+    # (lowest RW first, up to their unused cover) and every leg is re-sized with
+    # its share, so the blend below divides like-sized portions by ``ead_final``.
     from rwa_calc.engine.crm.guarantees import redistribute_non_beneficial
 
-    exposures = redistribute_non_beneficial(exposures)
+    exposures = redistribute_non_beneficial(exposures, carrier_scope=redistribution_scope)
 
     # Calculate blended risk weight using substitution approach
     # Only apply if guarantee is beneficial
@@ -1060,6 +1107,31 @@ def _ensure_guarantee_substitution_columns(
             .alias("guarantor_exposure_class")
         )
     return ensure_guarantor_rw_columns(exposures, schema_names)
+
+
+@cites("CRR Art. 235")
+@cites("PS1/26, paragraph 235")
+def _whole_exposure_unprotected_rw(schema_names: list[str]) -> pl.Expr:
+    """rn of PS1/26 Art. 235(1)(b): the exposure's weight "as if there were no unfunded
+    credit protection", for the guarantee benefit test.
+
+    A real-estate-split exposure is the parent's secured and residual parts on
+    every leg (``re_split_role`` set and not ``whole``, which is 1:1 with its
+    leg); its rn is their ``ead_final``-weighted ``pre_crm_risk_weight``, so one
+    test covers every part (P1.458). Anywhere else, and on a split parent with no
+    exposure value, rn is the row's own ``pre_crm_risk_weight`` — on an unsplit
+    parent every leg carries the obligor's weight, so that IS the exposure's.
+    """
+    own = pl.col("pre_crm_risk_weight")
+    if not {"re_split_role", "parent_exposure_reference", "ead_final"} <= set(schema_names):
+        return own
+    role = pl.col("re_split_role")
+    is_part = pl.col("parent_exposure_reference").is_not_null() & role.is_not_null()
+    is_part = is_part & (role != "whole")
+    size = pl.when(is_part).then(pl.col("ead_final")).otherwise(pl.lit(0.0))
+    total = size.sum().over("parent_exposure_reference")
+    blended = (size * own).sum().over("parent_exposure_reference") / total
+    return pl.when(is_part & (total > 0)).then(blended).otherwise(own)
 
 
 def _build_domestic_guarantor_expr(schema_names: list[str]) -> pl.Expr:

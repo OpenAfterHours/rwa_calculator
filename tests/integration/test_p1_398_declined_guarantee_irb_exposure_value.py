@@ -556,7 +556,10 @@ _DD_GUARANTOR_PD: float = 0.0005
 
 
 def _two_guarantor_bundle(
-    approach: str, *, double_default_guarantor: bool = False
+    approach: str,
+    *,
+    double_default_guarantor: bool = False,
+    recognised_amount: float | None = None,
 ) -> RawDataBundle:
     """The single-guarantor shape with the cover split between two guarantors.
 
@@ -565,7 +568,11 @@ def _two_guarantor_bundle(
     it an institution with an internal PD — CRR Art. 202 admits no other
     provider, P1.203); 20% is uncovered. The group holds a
     beneficial and a non-beneficial guarantor row, so ``redistribute_non_
-    beneficial`` runs on it and zeroes the declined guarantor's portions.
+    beneficial`` runs on it. With percentage cover each guarantor's protection is
+    pro-rated to exactly its share, so the recognised one has none to spare and
+    redistribution moves nothing (P1.458). ``recognised_amount`` gives the
+    recognised guarantor that amount of cover instead of its 30%, so it has
+    protection to spare and absorbs the declined guarantor's share.
     """
     is_airb = approach == "advanced_irb"
     guarantors = (
@@ -575,6 +582,9 @@ def _two_guarantor_bundle(
 
     def _entity_type(ref: str) -> str:
         return "institution" if double_default_guarantor and ref == _GTOR_REC else "corporate"
+
+    def spare(ref: str) -> bool:
+        return recognised_amount is not None and ref == _GTOR_REC
 
     def _rating(ref: str, cqs: int, value: str) -> dict[str, Any]:
         if double_default_guarantor and ref == _GTOR_REC:
@@ -645,8 +655,8 @@ def _two_guarantor_bundle(
                 "guarantor": ref,
                 "currency": "GBP",
                 "maturity_date": date(2030, 12, 31),
-                "amount_covered": None,
-                "percentage_covered": share,
+                "amount_covered": recognised_amount if spare(ref) else None,
+                "percentage_covered": None if spare(ref) else share,
                 "beneficiary_type": "facility",
                 "beneficiary_reference": _FACILITY,
                 "protection_type": "guarantee",
@@ -678,16 +688,14 @@ def test_two_guarantors_only_the_recognised_cover_keeps_the_sa_factor(
     rows pass through ``redistribute_non_beneficial``, which the single-guarantor
     cases above never reach.
 
-    What this test does NOT assert, and why. ``redistribute_non_beneficial`` does
-    move cover onto the recognised leg, on both trees: it measures the CQS 1
-    guarantor's headroom as ``original_guarantee_amount`` (90,000, on the
-    CCF = 100% basis) less ``guaranteed_portion`` (45,000, post-CCF), so it fills
-    45,000 of phantom headroom from the declined guarantor's cover. The recognised
-    leg then carries a covered portion of 90,000 on an exposure value of 45,000
-    (RWEA 18,000, an effective 40% for a 20% guarantor), while the declined leg
-    keeps its whole RWEA — the absorbed amount is counted twice. That is
-    ``redistribute_non_beneficial``'s own defect, present before P1.398 (filed as
-    a residual), so its outputs are deliberately left unasserted here.
+    The recognised leg's cover. The CQS 1 guarantor's protection is pro-rated to
+    exactly its 30% (``original_guarantee_amount`` 90,000 = its CCF = 100% share),
+    so it has none to spare and redistribution moves nothing: the leg covers its
+    own 45,000 at 20%, RWEA 9,000. Before P1.458 redistribution measured that
+    headroom as 90,000 less the POST-CCF 45,000 and filled 45,000 of phantom
+    cover from the declined guarantor, so the leg carried 90,000 of cover on a
+    45,000 exposure value (RWEA 18,000, an effective 40% for a 20% guarantor)
+    while the declined leg kept its whole RWEA.
     """
     # Arrange
     bundle = _two_guarantor_bundle(approach)
@@ -720,10 +728,13 @@ def test_two_guarantors_only_the_recognised_cover_keeps_the_sa_factor(
     assert declined[rwa_column] == pytest.approx(
         declined["ead_final"] * declined["risk_weight_irb_original"], rel=1e-9
     )
+    # The recognised leg covers its own exposure value at the guarantor's 20%.
+    assert recognised["guaranteed_portion"] == pytest.approx(recognised["ead_final"], rel=1e-12)
+    assert recognised[rwa_column] == pytest.approx(recognised["ead_final"] * 0.20, rel=1e-9)
 
 
 # =============================================================================
-# A DOUBLE-DEFAULT CO-GUARANTOR — redistribution fills a reverted leg (CRR only)
+# A DOUBLE-DEFAULT CO-GUARANTOR — reverted to its own value (CRR only)
 # =============================================================================
 
 
@@ -734,9 +745,14 @@ def test_double_default_co_guarantor_keeps_its_own_value_and_stays_within_its_co
     CQS 3 corporate covers 50% (declined) and an institution with an internal PD
     of 0.05% covers 30% (no IRB permission for its class, so it routes to SA
     substitution and the CRM stage swaps its CCF; double default then beats the
-    institution's SA weight). The group holds a beneficial and a non-beneficial guarantor row, so
-    ``redistribute_non_beneficial`` zeroes the declined row and fills the
-    double-default row up to its SA-basis headroom (90,000 - 45,000 = 45,000).
+    institution's SA weight). The group holds a beneficial and a non-beneficial
+    guarantor row, so ``redistribute_non_beneficial`` runs on it — and moves
+    nothing, because the double-default guarantor's protection is pro-rated to
+    exactly its 30% and it has none to spare (P1.458). Before P1.458 it measured
+    that headroom as 90,000 less the post-CCF 45,000, zeroed the declined row's
+    cover and filled the double-default row with it; the cover a leg absorbs
+    from a co-guarantor with real spare protection is pinned below
+    (``test_spare_cover_absorbs_a_declined_share_on_the_settled_factor``).
 
     Hand calculation on the own value (CRR Art. 153(3) prices the IRB exposure
     value): double-default leg 0.3 x 300,000 x 80% = 72,000 (45,000 before
@@ -745,12 +761,8 @@ def test_double_default_co_guarantor_keeps_its_own_value_and_stays_within_its_co
     before). The covered portion may never exceed the protection amount GA
     (``original_guarantee_amount``, 90,000; CRR Art. 236(1)/(3)): rebasing the
     absorbed cover by the leg's own/SA factor took it to 144,000 = 2 x its
-    exposure value (reviewer finding on the first P1.398 attempt).
-
-    Not asserted: the leg's RWEA and its covered portion against its exposure
-    value. Both carry the cover redistribution moved on from the declined row
-    (the covered portion is 90,000 on a 72,000 exposure value, on both trees),
-    which is ``redistribute_non_beneficial``'s own defect (filed as a residual).
+    exposure value (reviewer finding on the first P1.398 attempt). Each leg's
+    covered portion is now its own exposure value.
     """
     # Arrange
     bundle = _two_guarantor_bundle("advanced_irb", double_default_guarantor=True)
@@ -759,7 +771,7 @@ def test_double_default_co_guarantor_keeps_its_own_value_and_stays_within_its_co
     df = _run(bundle, _config("CRR", double_default=True))
 
     # Assert — adequacy: an SA-routed double-default leg beside a declined one,
-    # in a group redistribution reached (it zeroed the declined row's cover).
+    # in a group redistribution reaches.
     undrawn = _guarantor_legs(df).filter(pl.col("nominal_amount") > 0)
     by_guarantor = {row["guarantor_reference"]: row for row in undrawn.iter_rows(named=True)}
     assert set(by_guarantor) == {_GTOR_DECL, _GTOR_REC}
@@ -767,14 +779,191 @@ def test_double_default_co_guarantor_keeps_its_own_value_and_stays_within_its_co
     declined, dd_leg = by_guarantor[_GTOR_DECL], by_guarantor[_GTOR_REC]
     assert dd_leg["guarantee_status"] == "DOUBLE_DEFAULT"
     assert not declined["is_guarantee_beneficial"]
-    assert declined["guaranteed_portion"] == 0.0, "redistribution did not reach the group"
 
     own_dd_leg = _SHARE_RECOGNISED * UNDRAWN * OWN_CCF
+    own_declined_leg = _SHARE_DECLINED * UNDRAWN * OWN_CCF
     assert dd_leg["ead_final"] == pytest.approx(own_dd_leg, rel=1e-12)
     assert dd_leg["ccf_guaranteed"] == pytest.approx(OWN_CCF, rel=1e-12)
     assert dd_leg["double_default_unfunded_protection"] == pytest.approx(own_dd_leg, rel=1e-12)
+    assert dd_leg["guaranteed_portion"] == pytest.approx(own_dd_leg, rel=1e-12)
     assert dd_leg["guaranteed_portion"] <= dd_leg["original_guarantee_amount"] + 1e-6
-    assert declined["ead_final"] == pytest.approx(_SHARE_DECLINED * UNDRAWN * OWN_CCF, rel=1e-12)
+    assert declined["ead_final"] == pytest.approx(own_declined_leg, rel=1e-12)
+    assert declined["guaranteed_portion"] == pytest.approx(own_declined_leg, rel=1e-12)
+
+
+# =============================================================================
+# SPARE COVER ABSORBS A DECLINED SHARE — on the leg's settled factor (P1.458)
+# =============================================================================
+
+#: The recognised guarantor's cover when it has protection to spare: twice the
+#: 800,000 facility, so after the CCF = 100% pro-rating it can absorb the whole
+#: declined share on every leg.
+_SPARE_COVER: float = 2 * LIMIT
+#: CRR Art. 153(3): RW_dd = RW_obligor x (0.15 + 160 x PD_pp).
+_DD_FACTOR: float = 0.15 + 160 * _DD_GUARANTOR_PD
+
+
+@pytest.mark.parametrize(
+    ("regime", "approach", "double_default", "covered_ccf"),
+    [
+        pytest.param("CRR", "foundation_irb", False, _SA_CCF_MEDIUM_RISK, id="crr-firb-kept"),
+        pytest.param("BASEL_3_1", "advanced_irb", False, _SA_CCF_MEDIUM_RISK, id="b31-airb-kept"),
+        pytest.param("CRR", "advanced_irb", True, OWN_CCF, id="crr-airb-dd-reverted"),
+    ],
+)
+def test_spare_cover_absorbs_a_declined_share_on_the_settled_factor(
+    regime: str, approach: str, double_default: bool, covered_ccf: float
+) -> None:
+    """The cross-approach CCF is settled first; redistribution then re-sizes the settled legs.
+
+    The recognised guarantor covers 1,600,000 (``_SPARE_COVER``), the CQS 3
+    corporate 50% (declined). Pro-rated to the 800,000 exposure on the CCF = 100%
+    basis, the recognised guarantor has protection to spare on every leg, so it
+    absorbs the whole declined share (greedy, ``redistribute_non_beneficial``):
+    the declined legs and the remainders are emptied and the recognised
+    guarantor covers the drawn 500,000 and the undrawn 300,000.
+
+    The undrawn covered leg lands on its SETTLED factor:
+
+    - kept (SA risk-weight substitution, CQS 1 corporate 20%): the SA 50%. EAD
+      500,000 + 300,000 x 50% = 650,000; RWEA 650,000 x 20% = 130,000, both
+      regimes (Basel 3.1 pre-floor).
+    - reverted (CRR double default, an institution with PD 0.05%): its own 80%.
+      EAD 500,000 + 300,000 x 80% = 740,000; RWEA 740,000 x RW_obligor x
+      (0.15 + 160 x 0.0005); C 08.01 col 0220 protected amount 740,000.
+
+    Which order this detects. Settling AFTER redistribution re-values a re-sized
+    REVERTED leg from its pre-redistribution own value. Here only the
+    double-default case shows it: its absorbing leg is reverted, and would lose
+    the share it absorbed (its undrawn leg's EAD 186,181.82 instead of 300,000 x
+    80% = 240,000). In the two kept cases every declined leg is emptied, and the
+    settle skips a zero-EAD leg, so they pass under either order — the partly
+    absorbed shape below
+    (``test_partial_absorption_leaves_the_declined_rest_on_its_own_factor``) is
+    the kept cases' order detector. Before P1.458 the declined legs kept their
+    exposure value with zero cover and the absorbed amount was charged twice.
+    """
+    # Arrange
+    bundle = _two_guarantor_bundle(
+        approach, double_default_guarantor=double_default, recognised_amount=_SPARE_COVER
+    )
+
+    # Act
+    df = _run(bundle, _config(regime, double_default=double_default))
+
+    # Assert — adequacy: one recognised (kept or double default) and one declined
+    # SA-routed guarantor on the undrawn commitment.
+    undrawn = _guarantor_legs(df).filter(pl.col("exposure_reference").str.contains("UNDRAWN"))
+    by_guarantor = {row["guarantor_reference"]: row for row in undrawn.iter_rows(named=True)}
+    assert set(by_guarantor) == {_GTOR_DECL, _GTOR_REC}
+    assert set(undrawn["guarantor_approach"].to_list()) == {"sa"}
+    declined, recognised = by_guarantor[_GTOR_DECL], by_guarantor[_GTOR_REC]
+    assert not declined["is_guarantee_beneficial"]
+    expected_status = "DOUBLE_DEFAULT" if double_default else "SA_RW_SUBSTITUTION"
+    assert recognised["guarantee_status"] == expected_status
+
+    # The recognised leg covers the whole commitment on its settled factor.
+    assert recognised["ead_final"] == pytest.approx(UNDRAWN * covered_ccf, rel=1e-9)
+    assert recognised["guaranteed_portion"] == pytest.approx(recognised["ead_final"], rel=1e-9)
+    assert recognised["guaranteed_portion"] <= recognised["original_guarantee_amount"]
+    # Every declined leg and every remainder is emptied.
+    others = df.filter(
+        (pl.col("guarantor_reference") == _GTOR_DECL)
+        | pl.col("exposure_reference").str.ends_with("__REM")
+    )
+    assert float(others["ead_final"].abs().sum()) == pytest.approx(0.0, abs=1e-6)
+    expected_ead = DRAWN + UNDRAWN * covered_ccf
+    assert float(df["ead_final"].sum()) == pytest.approx(expected_ead, rel=1e-9)
+    if double_default:
+        obligor_rw = _single(df, "risk_weight_irb_original")
+        expected_rwa = expected_ead * obligor_rw * _DD_FACTOR
+        protected = float(df["double_default_unfunded_protection"].sum())
+        assert protected == pytest.approx(expected_ead, rel=1e-9)
+    else:
+        expected_rwa = expected_ead * 0.20
+    assert _pre_floor_rwa(df) == pytest.approx(expected_rwa, rel=1e-9)
+
+
+#: The recognised guarantor's cover when it can absorb only PART of the declined
+#: share: 600,000 against the 800,000 facility.
+_PARTIAL_COVER: float = 600_000.0
+
+
+@pytest.mark.parametrize(
+    ("regime", "approach", "own_ccf"),
+    [
+        pytest.param("CRR", "foundation_irb", 0.75, id="crr-firb-kept"),
+        pytest.param("BASEL_3_1", "advanced_irb", OWN_CCF, id="b31-airb-kept"),
+    ],
+)
+def test_partial_absorption_leaves_the_declined_rest_on_its_own_factor(
+    regime: str, approach: str, own_ccf: float
+) -> None:
+    """A partly absorbed declined leg keeps the rest of its share at its OWN factor.
+
+    The recognised CQS 1 corporate (20%, kept SA substitution) covers 600,000 of
+    the 800,000 facility, the CQS 3 corporate 50% (declined). The CRM stage
+    allocates the facility-level amount to the drawn loan and the undrawn
+    commitment in proportion to their own-CCF exposure values, 500,000 and
+    300,000 x own CCF; the percentage gives each child 50% of its CCF = 100%
+    basis. On each child the two covers exceed the basis, so both are pro-rated
+    to fit and the recognised guarantor then absorbs declined share up to its
+    full allocation R: it covers R of the basis and the declined leg keeps
+    ``basis - R`` (> 0 — only partly absorbed).
+
+    CRR F-IRB (own 75%): R = 600,000 x 500,000 / 725,000 = 413,793.10 on the loan
+    and 186,206.90 on the commitment. Recognised EAD 413,793.10 + 186,206.90 x
+    SA 50% = 506,896.55, RWEA x 20% = 101,379.31; declined EAD 86,206.90 +
+    113,793.10 x 75% = 171,551.72 at the obligor's IRB weight. Basel 3.1 A-IRB
+    (own 80%): R = 405,405.41 / 194,594.59; recognised 502,702.70; declined
+    94,594.59 + 105,405.41 x 80% = 178,918.92.
+
+    The order detector for the kept cases: settling AFTER redistribution resets
+    the re-sized declined commitment leg to its pre-redistribution own value,
+    charging part of the absorbed share twice (measured CRR 239,710.46 against
+    228,560.59; Basel 3.1 210,518.08 against 199,387.88).
+    """
+    # Arrange
+    bundle = _two_guarantor_bundle(approach, recognised_amount=_PARTIAL_COVER)
+    own_values = {"loan": DRAWN, "undrawn": UNDRAWN * own_ccf}
+    allocation = {
+        child: _PARTIAL_COVER * value / sum(own_values.values())
+        for child, value in own_values.items()
+    }
+    basis = {"loan": DRAWN, "undrawn": UNDRAWN}
+    factor = {"loan": 1.0, "undrawn": own_ccf}
+
+    # Act
+    df = _run(bundle, _config(regime))
+
+    # Assert — adequacy: on the commitment, a kept SA-routed guarantor beside a
+    # declined one that is only partly absorbed.
+    undrawn = _guarantor_legs(df).filter(pl.col("exposure_reference").str.contains("UNDRAWN"))
+    by_guarantor = {row["guarantor_reference"]: row for row in undrawn.iter_rows(named=True)}
+    assert set(by_guarantor) == {_GTOR_DECL, _GTOR_REC}
+    assert set(undrawn["guarantor_approach"].to_list()) == {"sa"}
+    declined, recognised = by_guarantor[_GTOR_DECL], by_guarantor[_GTOR_REC]
+    assert not declined["is_guarantee_beneficial"]
+    assert recognised["guarantee_status"] == "SA_RW_SUBSTITUTION"
+    assert recognised["original_guarantee_amount"] == pytest.approx(allocation["undrawn"])
+    declined_share = basis["undrawn"] - allocation["undrawn"]
+    assert declined["guarantee_amount"] == pytest.approx(declined_share, rel=1e-9)
+    assert declined_share > 0
+
+    # Each leg on its settled factor: the recognised one on the SA 50%, the
+    # unabsorbed rest of the declined one on its own.
+    assert recognised["ead_final"] == pytest.approx(
+        allocation["undrawn"] * _SA_CCF_MEDIUM_RISK, rel=1e-9
+    )
+    assert declined["ead_final"] == pytest.approx(declined_share * own_ccf, rel=1e-9)
+    recognised_ead = allocation["loan"] + allocation["undrawn"] * _SA_CCF_MEDIUM_RISK
+    declined_ead = sum((basis[c] - allocation[c]) * factor[c] for c in basis)
+    assert float(df["ead_final"].sum()) == pytest.approx(recognised_ead + declined_ead, rel=1e-9)
+    obligor_rw = _single(
+        df.filter(pl.col("guarantor_reference") == _GTOR_DECL), "risk_weight_irb_original"
+    )
+    expected_rwa = recognised_ead * 0.20 + declined_ead * obligor_rw
+    assert _pre_floor_rwa(df) == pytest.approx(expected_rwa, rel=1e-9)
 
 
 # =============================================================================

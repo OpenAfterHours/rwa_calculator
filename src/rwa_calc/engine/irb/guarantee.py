@@ -56,12 +56,6 @@ if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
-#: Transient: a swapped leg's CRM-exit exposure value and covered amount on the SA
-#: conversion factor, captured before ``redistribute_non_beneficial`` and consumed
-#: by :func:`_settle_cross_approach_ccf` in the same call.
-_SA_CCF_EAD_COL = "_ead_sa_ccf"
-_SA_CCF_COVERED_COL = "_covered_sa_ccf"
-
 
 @cites("CRR Art. 161(3)")
 def apply_guarantee_substitution(
@@ -182,38 +176,34 @@ def apply_guarantee_substitution(
         ]
     )
 
-    # The cross-approach CCF carrier is written wherever the CRM guarantee step
-    # ran (``engine/crm/guarantees.py::apply_guarantees``), whether or not
-    # ``restore_own_irb_exposure_value`` ran before the formulas — the settle
-    # step below works from either basis. Keep each swapped leg's CRM-exit
-    # (SA-factor) exposure value and covered amount BEFORE redistribution moves
-    # them: a leg that stays SA-substituted takes the value back, and a reverted
-    # leg's own cover is told apart from cover redistribution moves onto it.
-    settles_ccf_swap = CROSS_APPROACH_CCF_OWN_EAD_COL in cols
-    if settles_ccf_swap:
-        swapped = pl.col(CROSS_APPROACH_CCF_OWN_EAD_COL).is_not_null()
-        no_swap = pl.lit(None, dtype=pl.Float64)
-        lf = lf.with_columns(
-            pl.when(swapped)
-            .then(pl.col("ead_after_collateral"))
-            .otherwise(no_swap)
-            .alias(_SA_CCF_EAD_COL),
-            pl.when(swapped)
-            .then(pl.col("guaranteed_portion"))
-            .otherwise(no_swap)
-            .alias(_SA_CCF_COVERED_COL),
-        )
-
-    # Redistribute non-beneficial guarantee portions to beneficial guarantors.
-    # For multi-guarantor exposures, non-beneficial guarantors' EAD is reallocated
-    # to the most beneficial (lowest RW) guarantors using greedy fill.
-    from rwa_calc.engine.crm.guarantees import redistribute_non_beneficial
-
-    lf = redistribute_non_beneficial(lf)
-
-    if settles_ccf_swap:
+    # Settle the cross-approach CCF FIRST: each swapped leg (an IRB exposure an
+    # SA-routed guarantor covers, ``engine/crm/guarantees.py::apply_guarantees``)
+    # lands on its final value — the SA-factor value where it stays
+    # SA-substituted, its own IRB value otherwise — whether or not
+    # ``restore_own_irb_exposure_value`` ran before the formulas. The decision
+    # reads only the benefit, parameter-substitution and double-default flags,
+    # which redistribution does not move.
+    if CROSS_APPROACH_CCF_OWN_EAD_COL in cols:
         stored = [expr.meta.output_name() for expr in store_originals]
         lf = _settle_cross_approach_ccf(lf, present={*cols, *stored})
+
+    # THEN redistribute (P1.458). Multi-guarantor exposures: beneficial guarantors
+    # absorb a declined share (lowest RW first, up to their unused cover, on the
+    # CCF = 100% basis) and every leg is re-sized with its share — its EAD AND
+    # the IRB RWEA / EL carriers already computed on that EAD, so the declined
+    # and retained legs shrink instead of being charged at their pre-
+    # redistribution size (CRR Art. 193(1) binds the EL too). Re-sizing the
+    # SETTLED legs puts an absorbed share on the absorbing leg's factor (the SA
+    # one on a kept leg) and leaves the unabsorbed rest of a declined leg on the
+    # own factor. The other order would let the settle reset a re-sized REVERTED
+    # leg (declined, or double default) to its pre-redistribution own value: a
+    # partly absorbed declined leg gets its handed-on share back, and an absorbing
+    # double-default leg loses what it absorbed. A leg redistribution empties
+    # escapes (the settle skips a zero-EAD leg), so only those two shapes show the
+    # order (``tests/integration/test_p1_398_declined_guarantee_irb_exposure_value.py``).
+    from rwa_calc.engine.crm.guarantees import redistribute_non_beneficial
+
+    lf = redistribute_non_beneficial(lf, extra_carriers=_irb_redistributed_carriers())
 
     # Calculate blended RWA using substitution approach. The predicate and the
     # retained share are named once and reused below, so the post-model-adjustment
@@ -430,8 +420,8 @@ def _settle_cross_approach_ccf(lf: pl.LazyFrame, *, present: set[str]) -> pl.Laz
 
     A swapped leg (``CROSS_APPROACH_CCF_OWN_EAD_COL`` not null) has two values:
     its OWN IRB exposure value (the carrier) and its CRM-exit value on the SA
-    factor (``_SA_CCF_EAD_COL``, captured before ``redistribute_non_beneficial``).
-    Its final value depends on the outcome:
+    factor (``ead_after_collateral``, which nothing between the CRM exit and this
+    step moves). Its final value depends on the outcome:
 
     - **Kept** — SA risk-weight substituted (beneficial, neither parameter-
       substituted nor double default): the SA-factor value, the basis of the
@@ -465,52 +455,21 @@ def _settle_cross_approach_ccf(lf: pl.LazyFrame, *, present: set[str]) -> pl.Laz
     covered share (``_apply_cross_approach_ccf``), so its own covered and
     uncovered amounts are ``own x ratio`` and ``own x (1 - ratio)`` — not the
     CRM-exit portions times ``own / SA``, which is wrong wherever the uncovered
-    part never left the own factor. ``redistribute_non_beneficial`` has already
-    run on the CRM-exit amounts, and the two things it can have done are kept
-    apart:
+    part never left the own factor. ``ead_after_collateral`` is then their sum,
+    and the double-default protection amount (C 08.01 col 0220) becomes the own
+    covered amount, so ``guaranteed_portion + unguaranteed_portion == ead_final``
+    holds on every reverted leg.
 
-    - a row it ZEROED (a non-beneficial guarantor in a group with a beneficial
-      one) keeps its zero portions: its cover was handed to another row;
-    - a row it FILLED (a double-default row in such a group) keeps the absorbed
-      amount UNSCALED — it is another row's cover, not this row's — and only up
-      to the protection still unused on the own basis,
-      ``original_guarantee_amount - own x ratio``: the covered portion never
-      exceeds the protection amount GA (CRR Art. 236(1)/(3)). Without that bound
-      the absorbed amount, measured against headroom on the SA basis, could
-      take the row past GA.
-
-    ``ead_after_collateral`` is then ``guaranteed + unguaranteed`` on the row,
-    as ``redistribute_non_beneficial`` sets it for a guarantor row, and the
-    double-default protection amount (C 08.01 col 0220, set from the
-    pre-redistribution cover) becomes the own covered amount. So
-    ``guaranteed_portion + unguaranteed_portion == ead_final`` holds on a
-    reverted leg redistribution did not touch, and does NOT hold on one it did:
-    a zeroed row keeps its whole own ``ead_final`` and RWEA with zero portions,
-    and a filled row's covered portion includes cover from its co-guarantor's
-    exposure. Both are ``redistribute_non_beneficial``'s own behaviour (its
-    headroom compares the CCF = 100% ``original_guarantee_amount`` with a
-    post-CCF ``guaranteed_portion``), present before P1.398 and left as it is.
-
-    Runs after ``redistribute_non_beneficial`` and before the RWA blend reads
-    ``guaranteed_portion`` and ``ead_final``. ``present`` is the frame's column
-    set, which names the amounts to rescale.
+    Runs BEFORE ``redistribute_non_beneficial`` (P1.458), which then re-sizes each
+    leg by its new share of the CCF = 100% cover on every carrier this step has
+    just settled — so cover a co-guarantor's declined share hands to a leg is
+    sized on that leg's own factor, and a leg's covered portion stays within the
+    protection amount GA (``original_guarantee_amount``; CRR Art. 236(1)/(3)) on
+    the CCF = 100% basis. ``present`` is the frame's column set, which names the
+    amounts to rescale.
     """
-    ead_linear = (
-        "rwa",
-        "expected_loss",
-        "rwa_irb_original",
-        "pre_crm_rwa",
-        "expected_loss_irb_original",
-        "rwa_pre_adjustments",
-        "post_model_adjustment_rwa",
-        "mortgage_rw_floor_adjustment",
-        "unrecognised_exposure_adjustment",
-        "el_pre_adjustment",
-        "post_model_adjustment_el",
-        "el_after_adjustment",
-    )
     own_ead = pl.col(CROSS_APPROACH_CCF_OWN_EAD_COL).clip(lower_bound=0.0)
-    sa_ead = pl.col(_SA_CCF_EAD_COL).clip(lower_bound=0.0)
+    sa_ead = pl.col("ead_after_collateral").clip(lower_bound=0.0)
     entry_ead = pl.col("ead_final")
     swapped = pl.col(CROSS_APPROACH_CCF_OWN_EAD_COL).is_not_null()
     kept = (
@@ -525,30 +484,17 @@ def _settle_cross_approach_ccf(lf: pl.LazyFrame, *, present: set[str]) -> pl.Laz
     reverted = settles & ~kept
     scale = pl.when(entry_ead > 0).then(final_ead / entry_ead).otherwise(pl.lit(1.0))
 
-    # The reverted leg's own portions, kept apart from what redistribution did.
     ratio = pl.col("guarantee_ratio")
     own_covered = own_ead * ratio
-    covered_before = pl.col(_SA_CCF_COVERED_COL)
-    covered_after = pl.col("guaranteed_portion")
-    zeroed = covered_after < covered_before
-    # ``original_guarantee_amount`` is written by the same CRM guarantee step as
-    # the carrier, on every row it emits (``_apply_guarantee_splits``).
-    unused_protection = (pl.col("original_guarantee_amount") - own_covered).clip(lower_bound=0.0)
-    absorbed = pl.min_horizontal(
-        (covered_after - covered_before).clip(lower_bound=0.0), unused_protection
-    )
-    reverted_covered = pl.when(zeroed).then(covered_after).otherwise(own_covered + absorbed)
-    reverted_uncovered = (
-        pl.when(zeroed).then(pl.col("unguaranteed_portion")).otherwise(own_ead * (1.0 - ratio))
-    )
+    own_uncovered = own_ead * (1.0 - ratio)
 
     def _on_reverted(name: str, value: pl.Expr) -> pl.Expr:
         return pl.when(reverted).then(value).otherwise(pl.col(name)).alias(name)
 
     settled = [
-        _on_reverted("guaranteed_portion", reverted_covered),
-        _on_reverted("unguaranteed_portion", reverted_uncovered),
-        _on_reverted("ead_after_collateral", reverted_covered + reverted_uncovered),
+        _on_reverted("guaranteed_portion", own_covered),
+        _on_reverted("unguaranteed_portion", own_uncovered),
+        _on_reverted("ead_after_collateral", own_covered + own_uncovered),
         _on_reverted("ead_from_ccf", pl.col("ead_from_ccf") + own_ead - sa_ead),
         _on_reverted("ccf_guaranteed", pl.col("ccf_original")),
         # C 08.01 col 0220: always present (``_apply_double_default`` writes it on
@@ -569,10 +515,47 @@ def _settle_cross_approach_ccf(lf: pl.LazyFrame, *, present: set[str]) -> pl.Laz
     ]
     settled.extend(
         pl.when(settles).then(pl.col(name) * scale).otherwise(pl.col(name)).alias(name)
-        for name in ead_linear
+        for name in _ead_linear_irb_amounts()
         if name in present
     )
-    return lf.with_columns(settled).drop(_SA_CCF_EAD_COL, _SA_CCF_COVERED_COL)
+    return lf.with_columns(settled)
+
+
+def _ead_linear_irb_amounts() -> tuple[str, ...]:
+    """IRB amounts computed on a leg's ``ead_final`` and LINEAR in it.
+
+    ``apply_all_formulas``, the defaulted treatment and
+    ``apply_post_model_adjustments`` derive these from ``ead_final`` (K, PD, LGD
+    and the maturity adjustment are rates; the mortgage-floor shortfall is
+    ``max(0, floor x EAD - RWEA)``, also proportional), and the pre-substitution
+    copies are taken from them. A step that moves a leg's ``ead_final`` after
+    they exist must scale them with it. Absent entries are skipped.
+    """
+    return (
+        "rwa",
+        "expected_loss",
+        "rwa_irb_original",
+        "pre_crm_rwa",
+        "expected_loss_irb_original",
+        "rwa_pre_adjustments",
+        "post_model_adjustment_rwa",
+        "mortgage_rw_floor_adjustment",
+        "unrecognised_exposure_adjustment",
+        "el_pre_adjustment",
+        "post_model_adjustment_el",
+        "el_after_adjustment",
+    )
+
+
+def _irb_redistributed_carriers() -> tuple[str, ...]:
+    """IRB carriers ``redistribute_non_beneficial`` re-sizes with a leg's share.
+
+    The EAD-linear amounts (:func:`_ead_linear_irb_amounts`) plus the
+    double-default protection amount, which is the leg's covered EAD. When a leg
+    is re-sized they must move with it, or the blend re-charges the leg at its
+    old size.
+    """
+    return (*_ead_linear_irb_amounts(), "double_default_unfunded_protection")
 
 
 @cites("CRR Art. 122")

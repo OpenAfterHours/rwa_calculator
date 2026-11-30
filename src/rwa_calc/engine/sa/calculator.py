@@ -43,6 +43,7 @@ from rwa_calc.contracts.errors import (
 )
 from rwa_calc.domain.enums import ApproachType
 from rwa_calc.engine.branch_split import is_sa_branch_approach
+from rwa_calc.engine.crm.guarantees import UNAPPLIED_REDISTRIBUTION_SCALE
 from rwa_calc.engine.sa.factors_output import apply_supporting_factors, calculate_rwa
 from rwa_calc.engine.sa.risk_weights import apply_risk_weights
 from rwa_calc.engine.sa.rw_adjustments import (
@@ -136,7 +137,15 @@ class SACalculator:
             .pipe(apply_fcsm_rw_substitution, config, pack=pack)
             .pipe(apply_life_insurance_rw_mapping)
             .pipe(apply_third_party_deposit_rw_mapping)
-            .pipe(apply_guarantee_substitution, config, pack=pack)
+            # A multi-guarantor redistribution re-sizes SA-branch legs only: an
+            # IRB / slotting leg keeps the EAD its own branch weights (and its
+            # own benefit test), and its SA-side factor scales ``sa_rwa`` below.
+            .pipe(
+                apply_guarantee_substitution,
+                config,
+                pack=pack,
+                redistribution_scope=is_sa_branch,
+            )
             .pipe(apply_currency_mismatch_multiplier, config, pack=pack)
             .pipe(apply_due_diligence_override, config, pack=pack)
             # CRR Art. 113(6): final 0% override for eligible core-UK-group
@@ -147,12 +156,23 @@ class SACalculator:
 
         # Store SA-equivalent RWA for ALL rows before the IRB calculator
         # overwrites risk_weight. The output floor needs: floor_rwa = floor_pct × sa_rwa.
+        # On an IRB / slotting leg of a multi-guarantor exposure the SA-side
+        # redistribution was left unapplied to the leg's carriers; its factor
+        # sizes the SA-equivalent here, then is dropped.
         schema = exposures.collect_schema()
         ead_col = "ead_final" if "ead_final" in schema.names() else "ead"
+        has_unapplied_scale = UNAPPLIED_REDISTRIBUTION_SCALE in schema.names()
         if resolved_pack.feature("output_floor"):
-            exposures = exposures.with_columns(
-                (pl.col(ead_col) * pl.col("risk_weight")).alias("sa_rwa"),
+            sa_size = (
+                pl.col(ead_col) * pl.col(UNAPPLIED_REDISTRIBUTION_SCALE)
+                if has_unapplied_scale
+                else pl.col(ead_col)
             )
+            exposures = exposures.with_columns(
+                (sa_size * pl.col("risk_weight")).alias("sa_rwa"),
+            )
+        if has_unapplied_scale:
+            exposures = exposures.drop(UNAPPLIED_REDISTRIBUTION_SCALE)
 
         # Pre-factor RWA — SA-branch rows only. IRB / slotting rows keep
         # their existing rwa_pre_factor (or null if absent).

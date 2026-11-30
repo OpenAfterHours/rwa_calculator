@@ -1,14 +1,18 @@
 {% extends "base.html" %}
-{% from "_macros.html" import open_fields, severity_chip %}
-{% block title %}Compare · {{ current.name }} — rwa-filer dash{% endblock %}
+{% from "_macros.html" import icon, open_fields, severity_chip %}
+{% block head_extra %}<link rel="stylesheet" href="/static/revision-review.css">{% endblock %}
+{% block title %}Revision review · {{ current.name }} — rwa-filer dash{% endblock %}
 {% block content %}
 {% set rid = current.return_id %}
-<div>
-  <div class="small muted">Compare</div>
-  <h1>Compare two returns</h1>
-  <p class="lede">Why they differ, then cell by cell and rule by rule. Either side may be any file the dashboard opens: a resubmission against the instance already filed, or this return against the one your current system produces for the same date. The earlier one is the baseline; each finding says which return the Bank's own rules point at.</p>
-  {% if working.adjusted %}<p class="small muted" id="compare-as-opened" style="margin: 8px 0 0">Compares the files as they were opened: the overrides drafted for {{ current.name }} are not applied here.</p>{% endif %}
-</div>
+{% set base = "/returns/" ~ rid ~ "/compare" %}
+{% if view %}{% set against = view.later.return_id if swap else view.earlier.return_id %}{% endif %}
+<header class="page-head">
+  <div><div class="small muted">Compare · Review lead</div><h1>Revision review</h1>
+    <p class="lede">{% if view %}Trace the change in verdict across two versions of a return.{% else %}Choose an earlier file to compare with <span class="mono">{{ current.name }}</span>.{% endif %}</p>
+  </div>
+  {% if view %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', download='brief') }}" title="Includes findings hidden by review filters">Download full brief</a>{% endif %}
+</header>
+{% if working.adjusted %}<p class="small muted" id="compare-as-opened">Compares the files as they were opened: the overrides drafted for {{ current.name }} are not applied here.</p>{% endif %}
 
 {% if error %}
 <div class="callout callout-fail" role="alert" id="compare-error"><div class="body"><div class="title">The other version could not be opened</div><p>{{ error }}</p></div></div>
@@ -37,27 +41,46 @@
   </form>
 </div>
 {% else %}
-{% set base = "/returns/" ~ rid ~ "/compare" %}
-{% set against = view.later.return_id if swap else view.earlier.return_id %}
-<div class="split" style="align-items: stretch">
-  <div class="stat" style="flex: 1 1 280px"><div class="small muted">Earlier</div><div class="mono" style="color: var(--strong); word-break: break-all">{{ view.earlier.name }}</div><div class="small muted">{{ view.earlier.ret.header.module }} · {{ view.earlier.ret.header.reference_date.isoformat() }} · {{ view.earlier.ret.facts.height | count }} facts · {{ view.blocking_before }} blocking</div></div>
-  <div style="display: flex; align-items: center"><a class="btn" href="{{ link(base, against=against, swap='' if swap else '1') }}">Swap</a></div>
-  <div class="stat" style="flex: 1 1 280px"><div class="small muted">Later</div><div class="mono" style="color: var(--strong); word-break: break-all">{{ view.later.name }}</div><div class="small muted">{{ view.later.ret.header.module }} · {{ view.later.ret.header.reference_date.isoformat() }} · {{ view.later.ret.facts.height | count }} facts · {{ view.blocking_after }} blocking</div></div>
-</div>
-
-{% if view.identical %}
-<div class="callout callout-pass" id="identical"><div class="body"><div class="title">Identical: the same header and the same {{ view.unchanged | count }} cells</div></div></div>
-{% else %}
-<div class="tiles" id="counts">
-  <div class="tile"><div class="label">Changed</div><div class="value" style="color: var(--accent-text)">{{ view.counts["changed"] | count }}</div></div>
-  <div class="tile"><div class="label">Added</div><div class="value" style="color: var(--info)">{{ view.counts["added"] | count }}</div></div>
-  <div class="tile"><div class="label">Removed</div><div class="value">{{ view.counts["removed"] | count }}</div></div>
-  <div class="tile"><div class="label">Unchanged</div><div class="value" style="color: var(--muted)">{{ view.unchanged | count }}</div></div>
-</div>
-{% endif %}
-
+{% set final = view.later.validation %}
+{% set report = final.report %}
+{% set delta = view.blocking_after - view.blocking_before %}
 {% set cmp = view.comparison %}
-<section class="panel" id="findings">
+<div class="revision-summary">
+  <section class="panel revision-verdict" aria-labelledby="revision-verdict">
+    <div class="revision-label">{{ icon("compare") }} Verdict change</div>
+    <h2 id="revision-verdict">{% if view.header %}Return headers differ{% elif view.earlier.release.version != view.later.release.version %}Taxonomy release changed{% elif view.blocking_before and not view.blocking_after %}All blocking findings cleared{% elif delta > 0 %}{{ delta | count }} more blocking finding{{ "s" if delta != 1 }}{% elif delta < 0 %}{{ (-delta) | count }} fewer blocking finding{{ "s" if delta != -1 }}{% elif view.blocking_after %}Blocking count unchanged{% else %}No blocking findings in either file{% endif %}</h2>
+    {% if view.header %}<p class="small muted"><a href="#revision-header">Review the header changes</a> before interpreting the verdict.</p>{% endif %}
+    <div class="revision-snapshots">
+      {% for label, file in [('Earlier', view.earlier), ('Later', view.later)] %}
+      <div class="revision-file">
+        <span class="small muted">{{ label }} file</span>
+        <strong>{{ icon("file") }} <span>{{ file.name }}</span></strong>
+        <div class="small muted">{{ file.ret.header.module }} · {{ file.ret.header.reference_date | long_date }} · {{ file.ret.header.currency }} · {{ file.ret.facts.height | count }} fact{{ "s" if file.ret.facts.height != 1 }} · v{{ file.release.version }}</div>
+        <span class="chip {{ {'BLOCKED':'chip-fail','INCOMPLETE':'chip-warn','CLEAN':'chip-pass'}[file.validation.status] }}">{{ file.validation.status }}</span>
+        <span class="small">{{ file.validation.blocking | length }} blocking</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="revision-actions"><span class="small muted">Files as opened</span><a href="{{ link(base, against=against, swap='' if swap else '1') }}">Swap files</a></div>
+  </section>
+  <section class="panel revision-coverage-card" aria-labelledby="revision-scope">
+    <div class="revision-label">{{ icon("reference") }} Later file coverage</div>
+    <h2 id="revision-scope">{{ "Incomplete" if final.completeness else "Complete" }}</h2>
+    {% if report %}<p><strong>{{ report.rules_executed | count }}</strong> of {{ report.rules_enforced | count }} enforced rules ran.{% if report.templates_missing %} {{ report.templates_missing | length }} linked template{{ "s" if report.templates_missing | length != 1 }} missing.{% endif %}</p>
+    {% else %}<p>No rule book covers this module. Only structure was checked.</p>{% endif %}
+    <a href="#revision-coverage">Inspect coverage</a>
+  </section>
+</div>
+
+<section class="revision-evidence" aria-label="Comparison evidence">
+  <div class="panel-head"><h2>Comparison evidence</h2><span class="small muted">{{ cmp.cells.height | count }} cells compared</span></div>
+  <nav class="revision-tabs" aria-label="Evidence sections">
+    <a href="#revision-cells">Cell changes <span>{{ (view.counts.values() | sum) | count }}</span></a>
+    <a href="#rule-changes">Rule outcomes <span>{{ (view.fixed | length + view.broken | length) | count }}</span></a>
+    <a href="#findings">Findings <span>{{ view.findings | length | count }}</span></a>
+    <a href="#revision-coverage">Coverage</a>
+  </nav>
+<section class="panel" id="findings" data-revision-panel>
   <div class="panel-head">
     <h2>{% if cmp.is_equivalent %}Equivalent{% else %}{{ view.findings | length }} {{ "visible " if review.active }}finding{{ "s" if view.findings | length != 1 }} to explain{% endif %}</h2>
     <span class="small muted">{{ cmp.cells.height | count }} cells compared{% if not cmp.rules_compared %} · no rule book is packaged for the module, so rules were not compared{% endif %}</span>
@@ -67,12 +90,12 @@
   {% endif %}
   <div class="legend" id="categories">
     {% for key, label, cells in view.categories %}
-    <a href="{{ link(base, against=against, swap='1' if swap else '', category='' if view.category == key else key) }}"{% if view.category == key %} aria-current="true"{% endif %}><span class="chip {{ 'chip-fail' if key == 'material' else 'chip-ne' }}">{{ cells | count }}</span> {{ label }}</a>
+    <a href="{{ link(base, against=against, swap='1' if swap else '', category='' if view.category == key else key) }}#revision-cell-list"{% if view.category == key %} aria-current="true"{% endif %}><span class="chip {{ 'chip-fail' if key == 'material' else 'chip-ne' }}">{{ cells | count }}</span> {{ label }}</a>
     {% endfor %}
   </div>
   {% for item in view.findings %}
   <div class="rule-item finding" id="finding-{{ item.number }}">
-    <span class="top"><span class="mono small muted">{{ item.number }}</span><span class="chip {{ item.chip }}">Points at {{ item.points_at }}</span>{% if item.cells %}<a class="evals" href="{{ link(base, against=against, swap='1' if swap else '', finding=item.number) }}">{{ item.cells | count }} cell{{ "s" if item.cells != 1 }}</a>{% endif %}</span>
+    <span class="top"><span class="mono small muted">{{ item.number }}</span><span class="chip {{ item.chip }}">Points at {{ item.points_at }}</span>{% if item.cells %}<a class="evals" href="{{ link(base, against=against, swap='1' if swap else '', finding=item.number) }}#revision-cell-list">{{ item.cells | count }} cell{{ "s" if item.cells != 1 }}</a>{% endif %}</span>
     <span class="label" style="color: var(--strong); font-weight: 600">{{ item.title }}</span>
     <span class="label small muted">{{ item.detail }}</span>
     {% if item.rules %}
@@ -88,53 +111,78 @@
     {% if cmp.switched_off %}<div class="reason small"><strong>Switched off at the gateway</strong> — {{ cmp.switched_off | join(", ") }}: the Bank's validations deny list does not run {{ "it" if cmp.switched_off | length == 1 else "them" }} on {{ cmp.submission_date.isoformat() }}, so {{ "it judges" if cmp.switched_off | length == 1 else "they judge" }} neither return, although the published {{ "rule breaks" if cmp.switched_off | length == 1 else "rules break" }}.</div>{% endif %}
   </div>
   {% endif %}
-</section>
 
 {% if view.header %}
-<section class="panel"><h2>Header</h2>
+<section id="revision-header"><h2>Header changes</h2>
   <table class="data"><tbody>{% for name, pair in view.header.items() %}<tr><th scope="row">{{ name }}</th><td class="mono">{{ pair[0] or "—" }} → {{ pair[1] or "—" }}</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endif %}
 
-<section class="panel" id="rule-changes">
-  <div class="panel-head"><h2>What it did to the verdict</h2><span class="small muted">blocking findings {{ view.blocking_before }} → {{ view.blocking_after }} · {{ view.still_broken }} rule{{ "s" if view.still_broken != 1 }} broken in both</span></div>
-  <div class="split">
-    <div class="wide" style="flex: 1 1 300px">
-      <h3>Fixed in the later version ({{ view.fixed | length }})</h3>
-      {% for rule in view.fixed %}<div class="rule-item"><span class="top">{{ severity_chip(rule.severity) }}<span class="mono small muted">{{ rule.rule_id }}</span></span><span class="label">{{ rule.label or "No label published" }}</span></div>{% else %}<p class="small muted" style="margin: 0">None.</p>{% endfor %}
+</section>
+
+<section class="panel" id="rule-changes" data-revision-panel>
+  <div class="panel-head"><h2>Rule outcomes</h2><span class="small muted">{{ view.still_broken }} {{ "visible " if review.active }}rule{{ "s" if view.still_broken != 1 }} broken in both</span></div>
+  {% if review.active %}<p class="small muted">Rule lists follow your review filters. The filing verdict includes all findings.</p>{% endif %}
+  <div class="revision-outcomes">
+  {% for label, changes, owner, other, side in [("Breaks cleared", view.fixed, view.earlier, view.later, "Later"), ("Newly broken", view.broken, view.later, view.earlier, "Earlier")] %}
+    <div><h3>{{ label }} ({{ changes | length }})</h3>
+      {% for rule in changes %}
+      <div class="rule-item"><span class="top">{{ severity_chip(rule.severity) }}<a class="mono small" href="{{ link('/returns/' ~ owner.return_id ~ '/rules', rule=rule.rule_id) }}">{{ rule.rule_id }}</a></span>
+        <span class="label">{{ rule.label or "No label published" }}</span>
+        <span class="small muted">{{ side }} file · {% if rule.other_status %}<a href="{{ link('/returns/' ~ other.return_id ~ '/rules', status=rule.other_status, rule=rule.rule_id) }}">{{ {"PASS": "Passed", "NOT_EVALUATED": "Not evaluated"}.get(rule.other_status, rule.other_status) }}</a>{% else %}Outside this rule set{% endif %}</span>
+      </div>{% else %}<p class="small muted">None.</p>{% endfor %}
     </div>
-    <div class="wide" style="flex: 1 1 300px">
-      <h3>Newly broken ({{ view.broken | length }})</h3>
-      {% for rule in view.broken %}<a class="rule-item" href="{{ link('/returns/' ~ view.later.return_id ~ '/rules', rule=rule.rule_id) }}"><span class="top">{{ severity_chip(rule.severity) }}<span class="mono small muted">{{ rule.rule_id }}</span></span><span class="label">{{ rule.label or "No label published" }}</span></a>{% else %}<p class="small muted" style="margin: 0">None.</p>{% endfor %}
-    </div>
+  {% endfor %}
   </div>
 </section>
 
+<section class="panel" id="revision-coverage" data-revision-panel>
+  <h2>Validation coverage</h2>
+  <div class="revision-outcomes">
+  {% for label, file in [('Earlier', view.earlier), ('Later', view.later)] %}
+    {% set checked = file.validation.report %}
+    <div class="revision-coverage-detail"><h3>{{ label }} file</h3><strong class="mono">{{ file.name }}</strong>
+      <p>{{ status_line(file.validation) }}</p>
+      {% if checked %}{% set counts = checked.status_counts() %}
+        <div class="small muted">{{ counts["PASS"] | count }} passed · {{ counts["FAIL"] | count }} failed · {{ counts["NOT_EVALUATED"] | count }} not evaluated</div>
+        {% if checked.templates_missing %}<h3>Missing linked templates</h3>
+          <ul>{% for missing in checked.templates_missing %}<li><span class="mono">{{ missing.code }}</span> · {{ missing.rules | length }} linked rule{{ "s" if missing.rules | length != 1 }}</li>{% endfor %}</ul>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</section>
+
+<section id="revision-cells" data-revision-panel>
+{% if view.identical %}
+<div class="callout callout-pass" id="identical"><div class="body"><div class="title">Identical: the same header and the same {{ view.unchanged | count }} cells</div></div></div>
+{% else %}
+<div class="tiles" id="counts">
+  <div class="tile"><div class="label">Changed</div><div class="value" style="color: var(--accent-text)">{{ view.counts["changed"] | count }}</div></div>
+  <div class="tile"><div class="label">Added</div><div class="value" style="color: var(--info)">{{ view.counts["added"] | count }}</div></div>
+  <div class="tile"><div class="label">Removed</div><div class="value">{{ view.counts["removed"] | count }}</div></div>
+  <div class="tile"><div class="label">Unchanged</div><div class="value" style="color: var(--muted)">{{ view.unchanged | count }}</div></div>
+</div>
+{% endif %}
+
 {% if not view.identical %}
-<div class="split">
-  <section class="narrow panel" aria-label="Changes by table" style="flex: 1 1 280px">
-    <h2>By table</h2>
-    {% for item in view.tables %}
-    <a class="rule-item" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, table='' if view.table == item.table else item.table) }}"{% if view.table == item.table %} aria-current="true"{% endif %}>
-      <span class="top"><span class="mono small">{{ item.table }}</span><span class="evals">{{ item.total | count }}</span></span>
-      <span class="where">{{ item.changed }} changed · {{ item.added }} added · {{ item.removed }} removed</span>
-    </a>
-    {% endfor %}
-  </section>
-  <section class="wide panel" aria-label="Changed cells" style="flex: 3 1 560px">
+<section class="panel revision-cell-list" aria-label="Changed cells" id="revision-cell-list">
     <div class="panel-head">
       <h2>{% if view.finding %}Cells of finding {{ view.finding }}{% elif view.table %}Cells in {{ view.table }}{% else %}Cells that differ{% endif %}</h2>
-      <nav class="seg" aria-label="Kind of change">
-        {% for kind, label in [("", "All"), ("changed", "Changed"), ("added", "Added"), ("removed", "Removed")] %}
-        <a href="{{ link(base, against=against, swap='1' if swap else '', kind=kind, category=view.category, finding=view.finding or '', table=view.table) }}"{% if view.kind == kind %} aria-current="true"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </nav>
-      <nav class="seg" aria-label="Category">
-        {% for key, label in [("", "Every category"), ("material", "Material"), ("rounding", "Rounding"), ("zero_or_blank", "Zero or blank"), ("scope", "Scope")] %}
-        <a href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=key, table=view.table) }}"{% if view.category == key and not view.finding %} aria-current="true"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </nav>
+      {% if view.finding or view.kind or view.table or view.category %}<a class="small" href="{{ link(base, against=against, swap='1' if swap else '') }}#revision-cell-list">Clear filters</a>{% endif %}
     </div>
+    <form method="get" action="{{ base }}#revision-cell-list" class="revision-filters">
+      <input type="hidden" name="against" value="{{ against }}">
+      {% if swap %}<input type="hidden" name="swap" value="1">{% endif %}
+      {% if view.finding %}<input type="hidden" name="finding" value="{{ view.finding }}">{% endif %}
+      <label>Table<select name="table"><option value="">Every table</option>
+        {% for item in view.tables %}<option value="{{ item.table }}"{% if view.table == item.table %} selected{% endif %}>{{ item.table }} · {{ item.changed }} changed · {{ item.added }} added · {{ item.removed }} removed</option>{% endfor %}
+      </select></label>
+      <label>Change<select name="kind">{% for kind, label in [("", "All changes"), ("changed", "Changed"), ("added", "Added"), ("removed", "Removed")] %}<option value="{{ kind }}"{% if view.kind == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Category<select name="category">{% for key, label in [("", "Every category"), ("material", "Material"), ("rounding", "Rounding"), ("zero_or_blank", "Zero or blank"), ("scope", "Scope")] %}<option value="{{ key }}"{% if view.category == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <button type="submit" class="btn btn-small">Apply</button>
+    </form>
     <div class="table-wrap">
       <table class="data" id="changes" style="min-width: 680px">
         <thead><tr><th scope="col">Cell</th><th scope="col">Change</th><th scope="col">Category</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th><th scope="col" class="num">Difference</th></tr></thead>
@@ -145,22 +193,25 @@
           <td class="code"><a href="{{ link('/returns/' ~ owner.return_id ~ '/templates', table=cell.table, sheet=cell.sheet or '', key=cell.open_key or '', row=cell.row, col=cell.column) }}">{{ cell.address }}</a></td>
           <td><span class="chip {{ {'changed': 'chip-accent', 'added': 'chip-info', 'removed': 'chip-ne'}[cell.change] }}">{{ cell.change }}</span></td>
           <td class="small category">{{ cell.category_label }}{% if cell.finding %} · <a href="#finding-{{ cell.finding }}" title="Finding {{ cell.finding }}">#{{ cell.finding }}</a>{% endif %}</td>
-          <td class="num mono muted">{{ cell.before or "—" }}</td>
-          <td class="num mono" style="color: var(--strong)">{{ cell.after or "—" }}</td>
-          <td class="num mono">{{ cell.delta }}</td>
+          <td class="num mono muted">{{ "Unreported" if cell.change == "added" else cell.before or "—" }}</td>
+          <td class="num mono" style="color: var(--strong)">{{ "Unreported" if cell.change == "removed" else cell.after or "—" }}</td>
+          <td class="num mono">{{ cell.delta or "—" }}</td>
         </tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
+    {% if not view.cells %}<p class="small muted">No cells match this selection.</p>{% endif %}
     <div class="pager">
       <span>{{ view.matched | count }} cell{{ "s" if view.matched != 1 }}{% if view.pages > 1 %} · page {{ view.page }} of {{ view.pages }}{% endif %}</span>
-      {% if view.page > 1 %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, table=view.table, page=view.page - 1) }}">Previous</a>{% endif %}
-      {% if view.page < view.pages %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, table=view.table, page=view.page + 1) }}">Next</a>{% endif %}
+      {% if view.page > 1 %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page - 1) }}#revision-cell-list">Previous</a>{% endif %}
+      {% if view.page < view.pages %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page + 1) }}#revision-cell-list">Next</a>{% endif %}
     </div>
-  </section>
-</div>
+</section>
 {% endif %}
+</section>
+</section>
+<script src="/static/revision-review.js"></script>
 {% endif %}
 {% endblock %}
 {% block command %}<div>Same on the command line: <span class="mono" style="color: var(--fg)">rwa-filer compare EARLIER LATER</span> (why they differ) and <span class="mono" style="color: var(--fg)">rwa-filer diff EARLIER LATER</span> (every changed cell)</div>{% endblock %}

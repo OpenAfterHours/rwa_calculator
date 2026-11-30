@@ -93,7 +93,12 @@ def test_review_filters_hide_zero_breaks_without_reporting_a_false_fix(
     clean = workspace.open(clean_csv, HEADER)
     base = f"/returns/{zero.return_id}"
     vs_clean = f"{base}/compare?against={clean.return_id}"
-    assert "boe_b1039" in client.get(vs_clean).text
+    unfiltered = client.get(vs_clean)
+    assert "boe_b1039" in unfiltered.text
+    became_broken = next(
+        rule for rule in unfiltered.context["view"].broken if rule.rule_id == "boe_b1039"
+    )
+    assert became_broken.other_status == "NOT_EVALUATED"
 
     client.post(f"{base}/review", data={"hide_zero": "1", "section": "rules"})
     reviewed = client.get(vs_clean)
@@ -104,6 +109,32 @@ def test_review_filters_hide_zero_breaks_without_reporting_a_false_fix(
     view = mixed.context["view"]
     assert "boe_b1039" in view.shared_breaks
     assert all(rule.rule_id != "boe_b1039" for rule in (*view.fixed, *view.broken))
+
+
+def test_revision_review_separates_blockers_from_coverage_and_exports_the_opened_pair(
+    client: TestClient, workspace: Workspace, broken: OpenedReturn, clean_csv: Path
+) -> None:
+    # Arrange — the revision clears every break but still omits linked templates.
+    clean = workspace.open(clean_csv, HEADER)
+    base = f"/returns/{clean.return_id}/compare?against={broken.return_id}"
+    assert clean.validation.is_submittable and clean.validation.completeness
+
+    # Act — changing the comparison direction must also change the downloaded brief.
+    forward = client.get(base).text
+    backward = client.get(f"{base}&swap=1").text
+    brief = client.get(f"{base}&swap=1&download=brief")
+
+    # Assert — display the actual filing status independently of the improvement.
+    assert '<h2 id="revision-verdict">All blocking findings cleared</h2>' in forward
+    assert '<h2 id="revision-scope">Incomplete</h2>' in forward
+    assert 'id="revision-coverage"' in forward and "OF09.01.01" in forward
+    assert f'href="/returns/{clean.return_id}/rules?status=PASS&amp;rule=boe_b0708"' in forward
+    blockers = len(broken.validation.blocking)
+    assert blockers > 1 and f"{blockers} more blocking findings" in backward
+    assert brief.headers["content-disposition"] == 'attachment; filename="revision-review.txt"'
+    assert "Earlier: clean.csv | INCOMPLETE" in brief.text
+    assert "Later: broken.csv | BLOCKED" in brief.text
+    assert "boe_b0708" in brief.text
 
 
 def test_another_version_is_opened_and_compared_from_the_page(

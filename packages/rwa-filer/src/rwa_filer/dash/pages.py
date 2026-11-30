@@ -248,6 +248,7 @@ class ReturnPages:
             review=review,
             rule_id=query.get("rule", ""),
             page=page_number(query.get("page")),
+            occurrence=page_number(query.get("occurrence")),
         )
         detail = working.opened.detail
         dimensions = detail.dimensions if detail else ()
@@ -267,7 +268,7 @@ class ReturnPages:
             dimension=dimension,
             dimensions=dimensions,
             attribution=attribution,
-            traces=matched_traces(selected, attribution),
+            traces=matched_traces(selected, attribution, offset=view.failure_offset),
         )
         if legacy:
             save_review(request, response, working.opened.return_id, review)
@@ -443,6 +444,8 @@ class ReturnPages:
             row=query.get("row", ""),
             column=query.get("col", ""),
             focus=query.get("focus", ""),
+            row_query=query.get("row_q", ""),
+            flagged_only=query.get("flagged") == "1",
         )
         detail = working.opened.detail
         by = pick_dimension(detail, query.get("by", "")) if detail and detail.dimensions else ""

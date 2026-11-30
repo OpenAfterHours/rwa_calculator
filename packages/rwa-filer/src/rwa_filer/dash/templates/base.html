@@ -11,6 +11,7 @@
 {% block head_extra %}{% endblock %}
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to dashboard content</a>
 <header class="topbar">
   <a class="brand" href="/">
     <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="8" stroke="currentColor" stroke-width="1.6"></rect><path d="M9 7h7l4 4v10H9z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path><path d="M12 16l2 2 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
@@ -53,7 +54,8 @@
   </div>
 </header>
 <div class="layout">
-  <nav class="sidenav" aria-label="Sections">
+  <button type="button" id="sections-toggle" class="sections-toggle" aria-controls="sections" aria-expanded="false" hidden>Dashboard sections</button>
+  <nav class="sidenav" id="sections" aria-label="Sections">
     <a href="/"{% if not current and section == "" %} aria-current="page"{% endif %}>{{ icon("open") }}Open a return</a>
     <a href="/reference"{% if section == "reference" %} aria-current="page"{% endif %}>{{ icon("reference") }}Taxonomies &amp; rules</a>
     {% if current %}
@@ -78,7 +80,7 @@
     {% endif %}
     <div class="foot">Bank of England banking taxonomy {{ current.release.version ~ " (" ~ current.release.status ~ ")" if current else "releases " ~ (shipped_releases | join(", ")) }}<br>Nothing leaves this machine.</div>
   </nav>
-  <main class="page" id="main">
+  <main class="page" id="main" tabindex="-1">
     {% if current and section %}
     <details class="panel" id="review-filters">
       <summary><strong>Review filters</strong>{% if review.active %}
@@ -129,5 +131,13 @@
     </footer>
   </main>
 </div>
+<script>
+  const sectionToggle = document.getElementById("sections-toggle");
+  sectionToggle.hidden = false;
+  sectionToggle.addEventListener("click", () => {
+    const open = sectionToggle.getAttribute("aria-expanded") === "true";
+    sectionToggle.setAttribute("aria-expanded", String(!open));
+  });
+</script>
 </body>
 </html>

@@ -1,0 +1,74 @@
+/* The grid and evidence share a viewport; both follow the dashboard theme. */
+.inspector-sheets, .inspector-sheet {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.inspector-sheets summary { padding: 10px 16px; cursor: pointer; }
+.inspector-sheets summary > * { margin-left: 8px; }
+.inspector-sheets summary .mono { color: var(--muted); font-size: 13px; }
+.inspector-sheets .sheet-tabs { margin: 0 16px 16px; }
+.inspector-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr); gap: 16px; }
+.inspector-toolbar { padding: 14px 16px 6px; }
+.inspector-filters, .inspector-jumps, .inspector-sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.inspector-filters { margin: 10px 0 4px; }
+.inspector-filters input[type="search"] { flex: 1 1 155px; min-width: 0; }
+.inspector-filters .check { white-space: nowrap; font-size: 14px; }
+.inspector-filters .btn { min-height: 38px; }
+.inspector-legend { padding: 0 16px 8px; color: var(--muted); font-size: 13px; }
+.inspector-legend summary { width: fit-content; padding: 4px 0; cursor: pointer; }
+.inspector-legend .grid-legend { margin: 4px 0 8px; }
+.inspector-focus { padding: 6px 16px; color: var(--muted); border-top: 1px solid var(--line); }
+.inspector-focus strong { color: var(--fg); }
+.inspector-sheet .grid-wrap { border-width: 1px 0; border-radius: 0; max-height: 56vh; }
+.inspector-sheet table.grid th.corner, .inspector-sheet table.grid th.row-head {
+  min-width: 150px; max-width: clamp(160px, 17vw, 240px);
+}
+.inspector-sheet table.grid th.row-head { top: auto; }
+.inspector-sheet table.grid th[scope="col"] { vertical-align: top; z-index: 3; }
+.inspector-sheet table.grid th.corner { z-index: 4; }
+.inspector-column {
+  display: block;
+  max-width: 120px;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/1.4 var(--font-sans);
+}
+.inspector-sheet table.grid td a:focus-visible {
+  outline: 3px solid var(--info);
+  outline-offset: -3px;
+}
+.inspector-sheet table.grid td.inspector-empty { padding: 14px; color: var(--muted); }
+.inspector-sheet table.grid td.inspector-empty a {
+  display: inline; height: auto; min-width: 0; padding: 0; color: var(--accent-text); font: inherit;
+}
+.inspector-sheet-foot { justify-content: space-between; padding: 8px 16px; color: var(--muted); font-size: 13px; }
+.inspector-trace { border-top: 1px solid var(--line); padding: 12px 16px; background: var(--panel2); border-radius: 0 0 12px 12px; }
+.inspector-trace h3, .inspector-trace p { margin: 0; }
+.inspector-trace .panel-head .mono { color: var(--accent-text); font-size: 13px; }
+.inspector-trace ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 6px 0 0; }
+.inspector-trace li { font: 13px/1.5 var(--font-mono); overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; }
+.inspector-layout > .cell-panel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; gap: 12px; }
+.inspector-layout .coords { color: var(--accent-text); overflow-wrap: anywhere; }
+.inspector-labels { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: baseline; }
+.inspector-labels dt { color: var(--muted); font-size: 13px; }
+.inspector-labels dd { margin: 0; overflow-wrap: anywhere; font-size: 14px; }
+.inspector-jumps { font-size: 14px; }
+.inspector-jumps a { display: inline-flex; padding: 6px 10px; border-radius: 6px; background: var(--panel2); }
+@media (max-width: 1020px) {
+  .inspector-layout { grid-template-columns: minmax(0,1fr); }
+  .inspector-layout > .cell-panel { position: static; max-height: none; overflow: visible; }
+  .inspector-sheet .grid-wrap { max-height: 45vh; }
+}
+@media (max-width: 600px) {
+  .inspector-sheet table.grid th.corner, .inspector-sheet table.grid th.row-head { min-width: 105px; max-width: 124px; }
+  .inspector-toolbar, .inspector-trace, .inspector-sheet-foot { padding-left: 12px; padding-right: 12px; }
+}

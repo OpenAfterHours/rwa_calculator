@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from starlette.responses import RedirectResponse
+from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
 from rwa_filer.dash.compare import compare_page
@@ -35,6 +35,8 @@ from rwa_filer.dash.task_pages import follow, outcome
 from rwa_filer.dash.tasks import STATUS_DONE
 from rwa_filer.progress import PHASE_RULES
 from rwa_filer.release import release_packs, shipped_releases
+from rwa_filer.validate.report import status_line
+from rwa_filer.workflow.compare import render_text
 
 if TYPE_CHECKING:
     from starlette.requests import Request
@@ -87,6 +89,17 @@ class ComparePages:
             if task.status != STATUS_DONE:
                 waiting = RedirectResponse(f"/tasks/{task.task_id}", status_code=303)
                 return outcome(request, task) or waiting
+        comparison = workspace.comparison(earlier, later)
+        if query.get("download") == "brief":
+            snapshots = [
+                f"{role}: {item.name} | {status_line(item.validation)} | "
+                f"{len(item.validation.blocking)} blocking finding(s)"
+                for role, item in (("Earlier", earlier), ("Later", later))
+            ]
+            return PlainTextResponse(
+                "\n".join(["RWA-FILER REVISION REVIEW", *snapshots, "", render_text(comparison)]),
+                headers={"Content-Disposition": 'attachment; filename="revision-review.txt"'},
+            )
         view = compare_page(
             earlier,
             later,
@@ -95,7 +108,7 @@ class ComparePages:
             page=page_number(query.get("page")),
             category=query.get("category", ""),
             finding=page_number(query.get("finding")) if query.get("finding") else 0,
-            comparison=workspace.comparison(earlier, later),
+            comparison=comparison,
             review=review_of(request),
             review_currency=opened.ret.header.currency,
         )
@@ -106,6 +119,7 @@ class ComparePages:
             section="compare",
             view=view,
             swap=swap,
+            status_line=status_line,
         )
 
     async def open_other(self, request: Request) -> Response:

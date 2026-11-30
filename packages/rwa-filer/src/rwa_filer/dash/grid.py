@@ -153,6 +153,11 @@ class CellDetail:
     override: Adjustment | None = None
     rules: tuple[CellRule, ...] = ()
 
+    @property
+    def draft_text(self) -> str | None:
+        """The drafted value in the same units and format as the worksheet."""
+        return _override_text(self.override, self.data_type)
+
 
 @dataclass(frozen=True)
 class TemplateGrid:
@@ -168,6 +173,9 @@ class TemplateGrid:
     cell: CellDetail | None
     focus: str
     values: int
+    total_rows: int
+    row_query: str
+    flagged_only: bool
 
 
 def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
@@ -179,6 +187,8 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
     row: str = "",
     column: str = "",
     focus: str = "",
+    row_query: str = "",
+    flagged_only: bool = False,
     review: ReviewFilter = SHOW_ALL,
 ) -> TemplateGrid | None:
     """The grid for ``table`` (default: the first with a broken rule), or ``None``.
@@ -207,6 +217,7 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
         TableChoice(code=code, title=title_case(pack.tables[code].title), marks=marked[code])
         for code in codes
     )
+    requested_table = table
     if table not in codes:
         table = next((code for code in codes if marked[code]), codes[0])
     definition = pack.tables[table]
@@ -221,7 +232,20 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
         if place[0] == page.sheet and place[1] == page.open_key
     }
     columns = definition.entry_columns if definition.open_rows else definition.columns
-    rows = _row_labels(definition, page_facts)
+    all_rows = _row_labels(definition, page_facts)
+    highlighted = {
+        place
+        for place, found in page_marks.items()
+        if not focus or any(m.rule_id == focus for m in found)
+    }
+    flagged_rows = {code for code, _ in highlighted}
+    row_query = row_query.strip()
+    query = row_query.casefold()
+    rows = tuple(
+        (code, label)
+        for code, label in all_rows
+        if (not flagged_only or code in flagged_rows) and query in f"r{code} {label}".casefold()
+    )
     types = _data_types(pack, table, page.sheet)
     reportable = (
         {(code, column_code) for code, _ in rows for column_code, _ in columns}
@@ -239,9 +263,29 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
         for item in drafts
         if (item.table, item.sheet, item.open_key) == (table, page.sheet, page.open_key)
     }
-    picked = (row, column) if (row, column) in reportable | set(values) else None
-    if picked is None and page_marks:
-        picked = min(page_marks, key=lambda place: _order(rows, columns, place))
+    # A direct address can identify a genuine fact outside the taxonomy's axes.
+    # Never attach a correction form to a substitute cell when an address was supplied.
+    picked = None
+    if row or column:
+        exact_page = (page.sheet, page.open_key) == (sheet or None, key or None)
+        visible_row = row in dict(rows)
+        in_grid = visible_row and column in dict(columns)
+        visible_fact = (row, column) in values and (visible_row or not (row_query or flagged_only))
+        if (
+            (not requested_table or requested_table == table)
+            and exact_page
+            and (in_grid or visible_fact)
+        ):
+            picked = (row, column)
+    else:
+        # Use the first highlighted cell in the filtered sheet's taxonomy order.
+        if highlighted:
+            picked = next(
+                ((r, c) for r, _ in rows for c, _ in columns if (r, c) in highlighted),
+                None,
+            )
+        if picked is None and rows and columns and row_query:
+            picked = (rows[0][0], columns[0][0])
     picked_rules = (
         _cell_rules(
             working.current, (table, page.sheet, page.open_key, *picked), page_marks[picked], review
@@ -286,6 +330,9 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
         ),
         focus=focus,
         values=page_facts.height,
+        total_rows=len(all_rows),
+        row_query=row_query,
+        flagged_only=flagged_only,
     )
 
 
@@ -420,14 +467,6 @@ def _data_types(pack: TaxonomyPack, table: str, sheet: str | None) -> dict[tuple
         metric = pack.metrics.get(pack.datapoints[point].metric)
         types[(row, column)] = metric.data_type if metric else ""
     return types
-
-
-def _order(
-    rows: tuple[tuple[str, str], ...], columns: tuple[tuple[str, str], ...], place: tuple[str, str]
-) -> tuple[int, int]:
-    row_index = {code: index for index, (code, _) in enumerate(rows)}
-    column_index = {code: index for index, (code, _) in enumerate(columns)}
-    return row_index.get(place[0], len(row_index)), column_index.get(place[1], len(column_index))
 
 
 def _override_text(adjustment: Adjustment | None, data_type: str) -> str | None:

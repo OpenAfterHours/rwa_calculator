@@ -4,7 +4,7 @@
 {% block content %}
 {% set base = "/returns/" ~ current.return_id ~ "/rules" %}
 <div>
-  <a href="{{ link(base, severity=severity, template=template, q=query, by=report.dimension) }}">Back to Rules</a>
+  <a href="{{ link(base, severity=severity, template=template, q=query, by=report.dimension) }}">Back to break queue</a>
   <h1>Export failures</h1>
   <p class="lede">{{ report.occurrences | count }} occurrence{{ "s" if report.occurrences != 1 }} across {{ report.rules | length | count }} failed rule{{ "s" if report.rules | length != 1 }} on all matching pages.</p>
 </div>

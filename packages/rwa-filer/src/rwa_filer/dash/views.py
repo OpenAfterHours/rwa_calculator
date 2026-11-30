@@ -85,8 +85,7 @@ REASON_TEXT: Final = {
 RULES_PER_PAGE: Final = 100
 #: Broken rules quoted on the overview.
 BREAKS_SHOWN: Final = 8
-#: Breaks of the picked rule the rules page lists — as many as a report records.
-#: The workspace keeps every one, for the grid; the page says how many there are.
+#: Size of the selected rule's evidence window. The queue can open any recorded occurrence.
 FAILURES_LISTED: Final = MAX_FAILURES
 
 
@@ -227,6 +226,11 @@ class RulesPage:
     page: int
     pages: int
     selected: RuleDetail | None
+    previous_rule: tuple[str, int] | None
+    next_rule: tuple[str, int] | None
+    occurrence: int
+    occurrence_count: int
+    failure_offset: int
     review: ReviewFilter
     hidden_errors: int
     hidden_warnings: int
@@ -280,6 +284,7 @@ def rules_page(  # noqa: PLR0913 - one keyword per filter the page takes
     template: str = "",
     rule_id: str = "",
     page: int = 1,
+    occurrence: int = 1,
     review: ReviewFilter = SHOW_ALL,
 ) -> RulesPage:
     """The rules page: ``status`` filtered by severity, template and text, paged."""
@@ -301,18 +306,30 @@ def rules_page(  # noqa: PLR0913 - one keyword per filter the page takes
         hidden_warnings = sum(row.hidden for row in matched if not row.is_error)
         matched = [row for row in matched if row.unsatisfied > row.hidden]
     pages = max(1, math.ceil(len(matched) / RULES_PER_PAGE))
-    page = min(max(page, 1), pages)
+    position = next((i for i, row in enumerate(matched) if row.rule_id == rule_id), None)
+    page = position // RULES_PER_PAGE + 1 if position is not None else min(max(page, 1), pages)
     shown = matched[(page - 1) * RULES_PER_PAGE : page * RULES_PER_PAGE]
-    picked = next((row for row in matched if row.rule_id == rule_id), None)
+    picked = matched[position] if position is not None else None
     if picked is None and rule_id and not review.active:
         picked = next((row for row in rows if row.rule_id == rule_id), None)
     if picked is None and shown:
         picked = shown[0]
+        position = (page - 1) * RULES_PER_PAGE
     detail = (
         _detail(opened, picked, next(r for r in results if r.rule_id == picked.rule_id), review)
         if picked
         else None
     )
+    occurrence_count = len(detail.failures) if detail else 0
+    occurrence = min(max(occurrence, 1), occurrence_count) if occurrence_count else 0
+    offset = ((occurrence - 1) // FAILURES_LISTED) * FAILURES_LISTED if occurrence else 0
+
+    def neighbor(step: int) -> tuple[str, int] | None:
+        if position is None or not 0 <= position + step < len(matched):
+            return None
+        index = position + step
+        return matched[index].rule_id, index // RULES_PER_PAGE + 1
+
     return RulesPage(
         review=review,
         hidden_errors=hidden_errors,
@@ -327,7 +344,14 @@ def rules_page(  # noqa: PLR0913 - one keyword per filter the page takes
         matched=len(matched),
         page=page,
         pages=pages,
-        selected=_listed(detail) if detail else None,
+        selected=replace(detail, failures=detail.failures[offset : offset + FAILURES_LISTED])
+        if detail
+        else None,
+        previous_rule=neighbor(-1),
+        next_rule=neighbor(1),
+        occurrence=occurrence,
+        occurrence_count=occurrence_count,
+        failure_offset=offset,
     )
 
 
@@ -457,11 +481,6 @@ def _detail(
             if (issue := opened.release.issues.issue(note.issue_id)) is not None
         ),
     )
-
-
-def _listed(detail: RuleDetail) -> RuleDetail:
-    """``detail`` with its first ``FAILURES_LISTED`` breaks, as the rules page lists them."""
-    return replace(detail, failures=detail.failures[:FAILURES_LISTED])
 
 
 def _rule(version: str, module: str, rule_id: str) -> Rule | None:

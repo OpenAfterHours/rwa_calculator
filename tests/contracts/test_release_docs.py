@@ -6,6 +6,7 @@ import io
 import json
 import re
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -67,7 +68,7 @@ def test_unavailable_publication_stops_the_build(monkeypatch) -> None:
         release_docs._published_tags("v2.0.0")
 
 
-def test_independent_releases_compose_one_site(tmp_path: Path) -> None:
+def test_independent_releases_compose_one_site(tmp_path: Path, monkeypatch) -> None:
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -118,8 +119,17 @@ def test_independent_releases_compose_one_site(tmp_path: Path) -> None:
     snapshot("Next calculator ships with pending filer changes on the branch")
     git("tag", "v1.1.0")
 
-    first = tmp_path / "first"
-    release_docs.prepare_site(repo, first, "v1.0.0", "rwa-filer-v1.1.0")
+    monkeypatch.setattr(release_docs.deploy, "PROJECT_ROOT", repo)
+    monkeypatch.setattr(
+        release_docs,
+        "_published_tags",
+        lambda tag: {"rwa-calc": "v1.0.0", "rwa-filer": "rwa-filer-v1.1.0"},
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["prepare_release_docs", "--published-tag", "rwa-filer-v1.1.0"]
+    )
+    release_docs.main()
+    first = repo / "build" / "released-docs"
     assert (first / "docs/index.md").read_text() == "calculator release"
     assert (first / "src/example.py").read_text() == "calculator release"
     assert (first / "docs/plans/index.md").read_text() == "calculator release"

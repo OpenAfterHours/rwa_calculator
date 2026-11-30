@@ -3,8 +3,9 @@
 The calculator tag supplies its pages, source snippets and site configuration.
 The filer supplies its own guides, validation reference and source code. Shared
 development pages and the repository changelog come from the releases' common
-history. Run with `python -m scripts.prepare_release_docs OUTPUT` in a checkout
-with release tags and their history. OUTPUT is a fresh, detached Git worktree.
+history. Run `python -m scripts.prepare_release_docs` in a checkout with release
+tags and their history to create a detached worktree at `build/released-docs`.
+The staging directory must be absent when the build starts.
 """
 
 from __future__ import annotations
@@ -69,7 +70,7 @@ def prepare_site(repo: Path, output: Path, calc_tag: str, filer_tag: str) -> Non
     calc, filer = f"refs/tags/{calc_tag}", f"refs/tags/{filer_tag}"
     shared = _git(repo, "merge-base", calc, filer)
     if output.exists():
-        raise FileExistsError(f"Choose a new directory for the released site: {output}")
+        raise FileExistsError(f"The released documentation directory already exists: {output}")
     print(f"Building Pages from {calc_tag}, {filer_tag} and shared commit {shared}.", flush=True)
     _git(repo, "worktree", "add", "--detach", str(output.resolve()), calc)
     for ref, paths in [(shared, _SHARED_PATHS), (filer, _FILER_PATHS)]:
@@ -92,11 +93,11 @@ def prepare_site(repo: Path, output: Path, calc_tag: str, filer_tag: str) -> Non
 def main() -> None:
     """Resolve public versions, then prepare their source tree for Zensical."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
     parser.add_argument("--published-tag", default="")
     args = parser.parse_args()
     tags = _published_tags(args.published_tag)
-    prepare_site(deploy.PROJECT_ROOT, args.output, tags[deploy.ROOT_PACKAGE], tags[_FILER])
+    repo = deploy.PROJECT_ROOT
+    prepare_site(repo, repo / "build" / "released-docs", tags[deploy.ROOT_PACKAGE], tags[_FILER])
 
 
 if __name__ == "__main__":

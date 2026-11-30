@@ -51,15 +51,15 @@ jobs:
       - name: Prepare the installable package documentation
         env:
           PUBLISHED_TAG: ${{ inputs.published_tag }}
-        run: uv run --locked python -m scripts.prepare_release_docs "$RUNNER_TEMP/released-docs" --published-tag "$PUBLISHED_TAG"
+        run: uv run --locked python -m scripts.prepare_release_docs --published-tag "$PUBLISHED_TAG"
 
       - name: Build documentation
-        working-directory: ${{ runner.temp }}/released-docs
+        working-directory: build/released-docs
         run: PYTHONPATH="$PWD/src:$PWD/packages/rwa-filer/src" "$GITHUB_WORKSPACE/.venv/bin/zensical" build --clean
 
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: ${{ runner.temp }}/released-docs/site
+          path: build/released-docs/site
           name: ${{ env.PAGES_ARTIFACT }}
 
   deploy:

@@ -35,11 +35,11 @@ class FailureReport:
 
 
 def matched_traces(
-    rules: tuple[RuleDetail, ...], attribution: Attribution | None
+    rules: tuple[RuleDetail, ...], attribution: Attribution | None, *, offset: int = 0
 ) -> dict[tuple[str, int], TracedBreak]:
     """Pair visible occurrences in evaluation order, as Attribution.reviewed does.
 
-    The selected rule card may display just the first few visible occurrences.
+    The selected rule card may display a window of the visible occurrences.
     Verify the full count and the individual place before attaching a member's figures.
     """
     found: dict[tuple[str, int], TracedBreak] = {}
@@ -52,7 +52,7 @@ def matched_traces(
         traces = by_rule[rule.row.rule_id]
         if len(traces) != rule.row.unsatisfied - rule.row.hidden:
             continue
-        for index, failure in enumerate(rule.failures, 1):
+        for index, failure in enumerate(rule.failures, offset + 1):
             trace = traces[index - 1]
             if failure.place == trace.place_text:
                 found[rule.row.rule_id, index] = trace

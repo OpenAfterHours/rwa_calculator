@@ -13,6 +13,7 @@ and released independently of `rwa-calc`; its release tags are prefixed
 
 ### Changed
 
+- **Break queue** opens on searchable failures, **Cell inspector** on the worksheet, and **Revision review** on the verdict and changed values. Analysts can expand evidence, filters and draft controls as needed in either existing theme.
 - CSV and Parquet return readers now open the exact filename selected, including names with square brackets.
 
 ---

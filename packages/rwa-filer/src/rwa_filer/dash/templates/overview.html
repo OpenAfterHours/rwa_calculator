@@ -41,6 +41,30 @@
 </section>
 {% endif %}
 
+{% if view.structure %}
+<section class="panel" id="structure-findings">
+  <h2>Structure findings</h2>
+  <p class="small muted" style="margin: 0">What the taxonomy cannot express. A return with any of these cannot be written as XBRL at all.</p>
+  {% for finding in view.structure %}
+  <div class="failure"><div class="place"><span class="mono">{{ finding.code }}</span> · {{ finding.subject }}</div><ul><li style="font-family: var(--font-sans)">{{ finding.message }}</li></ul></div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if view.breaks %}
+<section class="panel" id="breaks">
+  <div class="panel-head"><h2>Breaks to resolve</h2><a class="small" href="{{ rules_url }}">Open break queue ({{ visible_rule_count | count }})</a></div>
+  <div class="rule-list">
+  {% for row in view.breaks %}
+    <a class="rule-item" href="{{ link(rules_url, rule=row.rule_id) }}">
+      <span class="top">{{ severity_chip(row.severity) }}{{ deny_chip(row) }}{{ issue_chip(row) }}<span class="mono small muted">{{ row.rule_id }}</span><span class="evals">{{ row.unsatisfied - row.hidden }}{% if row.hidden %} visible{% endif %} of {{ row.evaluations }} evaluation{{ "s" if row.evaluations != 1 }} break</span></span>
+      <span class="label">{{ row.label or "No label published" }}</span>
+    </a>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <div class="tiles">
   <div class="tile"><div class="label"><span class="swatch" style="background: var({{ '--pass' if not view.structure else '--fail' }})"></span>Structure findings</div><div class="value">{{ view.structure | length }}</div><div class="sub">{{ "every fact has a cell in the taxonomy" if not view.structure else "the taxonomy cannot express these" }}</div></div>
   <div class="tile"><div class="label"><span class="swatch" style="background: var({{ '--fail' if view.errors + view.warnings else '--pass' }})"></span>{{ "Filing rule breaks" if review.active else "Rule breaks" }}</div><div class="value">{{ view.errors + view.warnings }}</div><div class="sub">{{ view.errors }} error · {{ view.warnings }} warning</div></div>
@@ -77,16 +101,6 @@
 <section class="panel" id="breakdown-offer">
   <div class="panel-head"><h2>This file has columns that were not read</h2><a class="small" href="/returns/{{ current.return_id }}/investigate">Break the return down by them</a></div>
   <p class="small muted" style="margin: 0"><span class="mono">{{ current.reading.unread_columns | join(", ") }}</span>. Opened with one as a breakdown column, each break can be traced to the rows behind it.</p>
-</section>
-{% endif %}
-
-{% if view.structure %}
-<section class="panel" id="structure-findings">
-  <h2>Structure findings</h2>
-  <p class="small muted" style="margin: 0">What the taxonomy cannot express. A return with any of these cannot be written as XBRL at all.</p>
-  {% for finding in view.structure %}
-  <div class="failure"><div class="place"><span class="mono">{{ finding.code }}</span> · {{ finding.subject }}</div><ul><li style="font-family: var(--font-sans)">{{ finding.message }}</li></ul></div>
-  {% endfor %}
 </section>
 {% endif %}
 
@@ -172,18 +186,5 @@
 </section>
 {% endif %}
 
-{% if view.breaks %}
-<section class="panel" id="breaks">
-  <div class="panel-head"><h2>Breaks to resolve</h2><a class="small" href="{{ rules_url }}">All {{ visible_rule_count }} in Rules</a></div>
-  <div class="rule-list">
-  {% for row in view.breaks %}
-    <a class="rule-item" href="{{ link(rules_url, rule=row.rule_id) }}">
-      <span class="top">{{ severity_chip(row.severity) }}{{ deny_chip(row) }}{{ issue_chip(row) }}<span class="mono small muted">{{ row.rule_id }}</span><span class="evals">{{ row.unsatisfied - row.hidden }}{% if row.hidden %} visible{% endif %} of {{ row.evaluations }} evaluation{{ "s" if row.evaluations != 1 }} break</span></span>
-      <span class="label">{{ row.label or "No label published" }}</span>
-    </a>
-  {% endfor %}
-  </div>
-</section>
-{% endif %}
 {% endblock %}
 {% block command %}<div>Same check on the command line: <span class="mono" style="color: var(--fg)">rwa-filer validate {{ current.name }}</span></div>{% endblock %}

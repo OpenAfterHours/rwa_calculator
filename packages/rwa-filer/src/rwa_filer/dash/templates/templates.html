@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import failure_card, issue_callout, issue_chip, rule_text, severity_chip %}
-{% block title %}Templates · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/cell-inspector.css">{% endblock %}
+{% block title %}Cell inspector · {{ current.name }} — rwa-filer dash{% endblock %}
 {% block content %}
 {% set base = "/returns/" ~ current.return_id ~ "/templates" %}
 {% set rules_url = "/returns/" ~ current.return_id ~ "/rules" %}
@@ -11,54 +12,65 @@
   <p class="lede">The return holds no fact in any table the {{ current.pack.info.module }} taxonomy has.</p>
 </div>
 {% else %}
-<div class="page-head">
-  <div style="min-width: 0">
-    <div class="small muted">Templates</div>
-    <h1>{{ grid.table }}</h1>
-    <p class="lede">{{ grid.title }}</p>
-  </div>
-  <form method="get" action="{{ base }}" class="btn-row">
-    <label class="visually-hidden" for="table">Table</label>
-    <select id="table" name="table">
-      {% for choice in grid.choices %}<option value="{{ choice.code }}"{% if choice.code == grid.table %} selected{% endif %}>{{ choice.code }}{% if choice.marks %} — {{ choice.marks }} flagged{% endif %}</option>{% endfor %}
-    </select>
-    <button class="btn" type="submit">Show</button>
-  </form>
+<div class="page-head inspector-heading">
+  <h1>Cell inspector</h1>
+  <details class="inspector-picker">
+    <summary aria-label="Change table or sheet. Current worksheet: {{ grid.table }} · {{ grid.page.label }}"><span class="mono">{{ grid.table }}</span>{% if grid.page.sheet or grid.page.open_key %}<span> · {{ grid.page.label }}</span>{% endif %}</summary>
+    <div class="inspector-picker-menu">
+      <strong>{{ grid.title }}</strong>
+      {% if grid.choices | length > 1 %}
+      <form method="get" action="{{ base }}" class="btn-row">
+        <label for="table">Table</label>
+        <select id="table" name="table">
+          {% for choice in grid.choices %}<option value="{{ choice.code }}"{% if choice.code == grid.table %} selected{% endif %}>{{ choice.code }}{% if choice.marks %} · {{ choice.marks }} flagged{% endif %}</option>{% endfor %}
+        </select>
+        <button class="btn btn-small" type="submit">Show</button>
+      </form>
+      {% endif %}
+      {% if grid.pages | length > 1 or grid.page.sheet or grid.page.open_key %}
+      <nav class="inspector-sheet-list" aria-label="Sheets">
+        {% for page in grid.pages %}
+        <a href="{{ link(base, table=grid.table, sheet=page.sheet or '', key=page.open_key or '', by=by) }}"{% if page == grid.page %} aria-current="true"{% endif %}>
+          <span>{{ page.label }}{% if page.sheet %} <small class="mono">z{{ page.sheet }}</small>{% endif %}</span>
+          {% if page.marks %}<small>{{ page.marks }} flagged</small>{% endif %}
+        </a>
+        {% endfor %}
+      </nav>
+      {% endif %}
+    </div>
+  </details>
 </div>
 
 {% if flash %}
 <div class="callout callout-fail" role="alert" id="flash"><div class="body"><div class="title">The override was not drafted</div><p>{{ flash }}</p></div></div>
 {% endif %}
 
-{% if grid.pages | length > 1 or grid.page.sheet or grid.page.open_key %}
-<nav class="sheet-tabs" aria-label="Sheets">
-  {% for page in grid.pages %}
-  <a href="{{ link(base, table=grid.table, sheet=page.sheet or '', key=page.open_key or '', by=by) }}"{% if page == grid.page %} aria-current="true"{% endif %}>
-    <span class="code mono">{% if page.sheet %}z{{ page.sheet }}{% endif %}{% if page.open_key %} {{ page.open_key }}{% endif %} {% if page.marks %}<span class="chip chip-fail">{{ page.marks }} flagged</span>{% else %}<span class="chip {{ 'chip-ne' if review.active else 'chip-pass' }}">{{ "no visible flags" if review.active else "clean" }}</span>{% endif %}</span>
-    <span class="name">{{ page.label }}</span>
-  </a>
-  {% endfor %}
-</nav>
-{% endif %}
-
-<div class="grid-legend">
-  <span><span class="key key-locked"></span>not reportable</span>
-  <span><span class="key key-error"></span>read by a broken Error rule</span>
-  <span><span class="key key-warning"></span>read by a broken Warning rule</span>
-  <span><span class="key key-selected"></span>selected</span>
-  <span><span class="key key-adjusted"></span>drafted override</span>
-  {% if grid.focus %}<span>showing <span class="mono">{{ grid.focus }}</span> only · <a href="{{ link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '') }}">show every break</a></span>{% endif %}
-  <span style="margin-left: auto">{{ grid.values | count }} facts here · {{ grid.rows | length }} rows × {{ grid.columns | length }} columns, laid out from the taxonomy</span>
-</div>
-
-<div class="split">
+{% set scope = dict(table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', by=by, focus=grid.focus) %}
+{% set filters = dict(row_q=grid.row_query, flagged='1' if grid.flagged_only else '') %}
+{% set grid_params = dict(scope, **filters) %}
+{% set clear_rows = link(base, row=request.query_params.get('row', ''), col=request.query_params.get('col', ''), **scope) %}
+<div class="split inspector-layout">
   {% if by %}<div class="cell-loading" role="status" aria-live="polite" aria-atomic="true"></div>{% endif %}
-  <div class="grid-wrap">
-    <table class="grid">
+  <section class="inspector-sheet" aria-label="Worksheet">
+    <header class="inspector-toolbar">
+      <form method="get" action="{{ base }}#worksheet" class="inspector-filters">
+        {% for name, value in scope.items() if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+        <div class="inspector-search">
+          <label for="row-search" class="visually-hidden">Find a row by name or code</label>
+          <input type="search" name="row_q" id="row-search" value="{{ grid.row_query }}" placeholder="Find row or code">
+          <button type="submit" aria-label="Apply row filters" title="Apply row filters"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="m15 15 5 5"></path></svg></button>
+        </div>
+        <label class="check"><input type="checkbox" name="flagged" value="1"{% if grid.flagged_only %} checked{% endif %}> Flagged only</label>
+        {% if grid.row_query or grid.flagged_only %}<span class="inspector-result">{{ grid.rows | length | count }} of {{ grid.total_rows | count }} rows · <a href="{{ clear_rows }}">Clear</a></span>{% endif %}
+        {% if grid.focus %}<span class="inspector-result mono">{{ grid.focus }} <a aria-label="Clear highlighted rule" href="{{ link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', by=by, **filters) }}">×</a></span>{% endif %}
+      </form>
+    </header>
+  <div class="grid-wrap" id="worksheet" tabindex="-1">
+    <table class="grid" aria-label="{{ grid.table }} · {{ grid.page.label }}" aria-describedby="inspector-keys">
       <thead>
         <tr>
           <th scope="col" class="corner">Row</th>
-          {% for code, label in grid.columns %}<th scope="col" title="{{ label }}"{% if grid.cell and grid.cell.column == code %} class="picked-column"{% endif %}>{{ code }}</th>{% endfor %}
+          {% for code, label in grid.columns %}<th scope="col" title="{{ label }}"{% if grid.cell and grid.cell.column == code %} class="picked-column"{% endif %}><span>{{ code }}</span><span class="inspector-column">{{ label }}</span></th>{% endfor %}
         </tr>
       </thead>
       <tbody>
@@ -66,35 +78,66 @@
         <tr>
           <th scope="row" class="row-head" title="{{ row.label }}"><span class="code">{{ row.code }}</span>{{ row.label }}</th>
           {% for cell in row.cells %}
-          <td class="{% if not cell.reportable %}cell-locked{% endif %}{% if cell.tone %} cell-{{ cell.tone }}{% endif %}{% if cell.selected %} cell-selected{% endif %}{% if cell.override is not none %} cell-adjusted{% endif %}"{% if cell.override is not none %} title="Drafted: {{ cell.override }} (now {{ cell.text or 'empty' }})"{% endif %}><a href="{{ link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', row=row.code, col=cell.column, focus=grid.focus, by=by) }}" aria-label="Row {{ row.code }}, column {{ cell.column }}{% if cell.text %}, {{ cell.text }}{% elif not cell.reportable %}, not reportable{% else %}, empty{% endif %}{% if cell.marks %}, read by {{ cell.marks | length }} broken rule{{ 's' if cell.marks | length != 1 }}{% endif %}{% if cell.override is not none %}, override drafted{% endif %}">{{ cell.override if cell.override is not none else cell.text }}</a></td>
+          {% set working_value = cell.override if cell.override is not none else cell.text %}
+          <td class="{% if not cell.reportable %}cell-locked{% endif %}{% if cell.tone %} cell-{{ cell.tone }}{% endif %}{% if cell.selected %} cell-selected{% endif %}{% if cell.override is not none %} cell-adjusted{% endif %}"{% if cell.override is not none %} title="Drafted: {{ cell.override }} (opened: {{ cell.text or 'unreported' }})"{% endif %}>
+            <a href="{{ link(base, row=row.code, col=cell.column, **grid_params) }}"{% if cell.selected %} id="worksheet-cell"{% endif %}>
+              <span class="visually-hidden">Row {{ row.code }}, column {{ cell.column }}, </span>{{ working_value }}
+              <span class="visually-hidden">{% if not working_value %}{{ 'unreported' if cell.reportable else 'not reportable' }}{% endif %}{% if cell.marks %}, read by {{ cell.marks | length }} broken rule{{ 's' if cell.marks | length != 1 }}{% endif %}{% if cell.override is not none %}, override drafted{% endif %}</span>
+            </a>
+          </td>
           {% endfor %}
         </tr>
+        {% else %}
+        <tr><td colspan="{{ 1 + grid.columns | length }}" class="inspector-empty">No rows match these filters. <a href="{{ clear_rows }}">Show all rows</a></td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+    <div class="inspector-foot">
+      <details class="inspector-guide"><summary>Grid guide</summary>
+        <div class="grid-legend">
+          <span><span class="key key-locked"></span>Not reportable</span>
+          <span><span class="key key-error"></span>Error rule</span>
+          <span><span class="key key-warning"></span>Warning rule</span>
+          <span><span class="key key-selected"></span>Selected</span>
+          <span><span class="key key-adjusted"></span>Drafted override</span>
+        </div>
+        <p id="inspector-keys" hidden>Arrow keys move between cells. Enter opens the selected cell.</p>
+      </details><a class="inspector-mobile-link" href="#cell-evidence">Selected cell</a>
+    </div>
+  </section>
 
-  <aside class="narrow panel cell-panel" aria-label="Selected cell">
+  <aside class="narrow panel cell-panel" aria-label="Selected cell" id="cell-evidence" tabindex="-1">
+    <div class="inspector-cell-head"><h2>Selected cell</h2>{% if grid.cell %}<span class="coords" title="{{ grid.cell.row_label or 'Outside the published row layout' }}">r{{ grid.cell.row }} · c{{ grid.cell.column }}</span>{% endif %}</div>
     {% if grid.cell %}
     {% set cell = grid.cell %}
-    <div class="coords">{{ grid.table }}{% if grid.page.sheet %} · z{{ grid.page.sheet }}{% endif %}{% if grid.page.open_key %} · {{ grid.page.open_key }}{% endif %} · r{{ cell.row }} · c{{ cell.column }}</div>
-    <div><div class="small muted">Row {{ cell.row }}</div><div style="color: var(--strong)">{{ cell.row_label }}</div></div>
-    <div><div class="small muted">Column {{ cell.column }}</div><div style="color: var(--strong)">{{ cell.column_label }}</div></div>
-    <div class="stat">
-      <div class="small muted">{% if not cell.reportable %}Not reportable on this sheet{% elif cell.value %}Reported{% if cell.data_type %} · {{ cell.data_type }}{% endif %}{% else %}Reportable, not reported{% if cell.data_type %} · {{ cell.data_type }}{% endif %}{% endif %}</div>
-      <div class="value">{{ cell.value or "—" }}</div>
+    <div class="inspector-value">
+      {% if cell.override %}
+      <div class="small muted">Working value · drafted override</div>
+      <div class="value">{{ cell.draft_text }}</div>
+      <div class="small muted">Opened value · {{ cell.value or "unreported" }}</div>
+      {% else %}
+      <div class="value">{{ cell.value or ("Unreported" if cell.reportable else "—") }}</div>
+      {% if not cell.reportable %}<div class="small muted">Not reportable on this sheet</div>
+      {% elif cell.value and cell.data_type == "monetary" %}<div class="inspector-unit">{{ current.ret.header.currency }}</div>
+      {% elif cell.value and cell.data_type %}<div class="inspector-unit">{{ cell.data_type }}</div>{% endif %}
+      {% endif %}
+      <p class="inspector-label">{{ cell.column_label or "Outside the published column layout" }}</p>
+      <p class="inspector-row-label">{{ cell.row_label or "Outside the published row layout" }}</p>
     </div>
     {% if breakdown_failed %}
     <div class="callout callout-fail" role="alert">The reporting unit breakdown could not be calculated. <a href="{{ request.url.path }}?{{ request.url.query }}">Retry this cell</a></div>
     {% endif %}
     {% if breakdown and breakdown.split %}
     {% set split = breakdown.split %}
-    <section class="breakdown" aria-label="Where this figure comes from" id="cell-breakdown">
+    <details class="inspector-disclosure" id="cell-breakdown"{% if request.query_params.get('source') == '1' %} open{% endif %}>
+      <summary>Source breakdown</summary>
+      <div class="inspector-body breakdown">
       <div class="breakdown-head">
         <h3>{{ "Values by reporting unit" if split.show_values else "Where this figure comes from" }}</h3>
         {% if split.dimensions | length > 1 %}
         <nav class="seg" aria-label="Break down by">
-          {% for dimension in split.dimensions %}<a href="{{ link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', row=cell.row, col=cell.column, focus=grid.focus, by=dimension) }}"{% if dimension == split.dimension %} aria-current="true"{% endif %}>{{ dimension }}</a>{% endfor %}
+          {% for dimension in split.dimensions %}<a href="{{ link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', row=cell.row, col=cell.column, focus=grid.focus, by=dimension, source='1', **filters) }}"{% if dimension == split.dimension %} aria-current="true"{% endif %}>{{ dimension }}</a>{% endfor %}
         </nav>
         {% endif %}
       </div>
@@ -117,9 +160,12 @@
         {% endif %}
       </div>
       <p class="small muted" style="margin: 0">{{ split.detail_rows | count }} source row{{ "s" if split.detail_rows != 1 }}.{% if split.show_values %} Each value is shown as reported.{% elif current.detail.spec.group_code %} Percentages show each unit's share of the group figure where available.{% elif split.unexplained %} The figure differs from the rows' total by an override drafted on it.{% else %} They add up to the figure exactly.{% endif %}{% if split.rows | selectattr("flagged") | list %} A member marked in amber breaks a rule below on its own figures.{% endif %}</p>
-    </section>
+    </div></details>
     {% endif %}
-    <h3>{% if cell.marks %}Broken rules that read this cell{% elif review.active %}No visible breaks for this cell{% else %}No broken rule reads this cell{% endif %}</h3>
+    {% if cell.marks %}
+    <details class="inspector-disclosure inspector-rules" id="cell-rules">
+      <summary>Review {{ cell.marks | length }} broken rule{{ "s" if cell.marks | length != 1 }}</summary>
+      <div class="inspector-body">
     {% set cell_at = (grid.table, grid.page.sheet, grid.page.open_key, cell.row, cell.column) %}
     {% for item in cell.rules %}
     {% set mark = item.mark %}{% set rule = item.rule %}{% set focused = grid.focus == mark.rule_id %}
@@ -145,7 +191,7 @@
         {% if split.unexplained %}<p class="small" style="margin: 0">{{ split.unexplained }}</p>{% endif %}
       </section>
       {% endfor %}
-      <details class="mark-more" data-rule="{{ mark.rule_id }}"{% if focused %} open{% endif %}>
+      <details class="mark-more" data-rule="{{ mark.rule_id }}"{% if focused or cell.rules | length == 1 %} open{% endif %}>
         <summary>Read the rule</summary>
         <div class="mark-body">
           <div class="small muted">Breaks in {{ (rule.row.unsatisfied - rule.row.hidden) | count }}{% if rule.row.hidden %} visible{% endif %} of {{ rule.row.evaluations | count }} evaluation{{ "s" if rule.row.evaluations != 1 }}{% if rule.row.templates %} · reads {{ rule.row.templates | join(" · ") }}{% endif %}</div>
@@ -159,21 +205,24 @@
         </div>
       </details>
       <div class="mark-links">
-        <a href="{{ link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', row=cell.row, col=cell.column, focus='' if focused else mark.rule_id, by=by) }}"{% if focused %} aria-current="true"{% endif %}>{{ "Showing only its cells — show every break" if focused else "Show only this rule's cells" }}</a>
-        <a href="{{ link(rules_url, rule=mark.rule_id) }}">Open on the Rules page</a>
+        <a href="{{ link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', row=cell.row, col=cell.column, focus='' if focused else mark.rule_id, by=by, **filters) }}"{% if focused %} aria-current="true"{% endif %}>{{ "Showing only its cells — show every break" if focused else "Show only this rule's cells" }}</a>
+        <a href="{{ link(rules_url, rule=mark.rule_id) }}">Open in break queue</a>
         {% if breakdown %}<a href="{{ link('/returns/' ~ current.return_id ~ '/investigate', by=breakdown.dimension) }}">Every break, by {{ breakdown.dimension }}</a>{% endif %}
       </div>
     </div>
     {% endfor %}
-    {% set here = link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', row=cell.row, col=cell.column, focus=grid.focus) %}
-    <section aria-label="Override this cell" id="override" style="display: flex; flex-direction: column; gap: 10px; padding-top: 6px; border-top: 1px solid var(--line)">
-      <h3>Override this cell</h3>
-      {% if cell.override %}
-      <div class="stat">
-        <div class="small muted">Drafted{% if cell.override.remove %}: take the cell out{% endif %}</div>
-        {% if not cell.override.remove %}<div class="value">{{ cell.override.value if cell.override.value is not none else cell.override.text_value }}</div>{% endif %}
-        <div class="small">“{{ cell.override.reason }}”</div>
       </div>
+    </details>
+    {% elif cell.reportable or cell.value %}
+    <p class="inspector-rule-status">{{ "No visible breaks for this cell" if review.active else "No broken rule reads this cell" }}</p>
+    {% endif %}
+    {% set here = link(base, row=cell.row, col=cell.column, **grid_params) %}
+    {% if cell.reportable or cell.value or cell.override %}
+    <details class="inspector-disclosure" id="override"{% if flash %} open{% endif %}>
+      <summary>{{ "Manage draft" if cell.override else "Draft override" }}</summary>
+      <div class="inspector-body">
+      {% if cell.override %}
+      <p class="small">“{{ cell.override.reason }}”</p>
       <form method="post" action="/returns/{{ current.return_id }}/adjustments/drop">
         <input type="hidden" name="table" value="{{ grid.table }}"><input type="hidden" name="sheet" value="{{ grid.page.sheet or '' }}"><input type="hidden" name="key" value="{{ grid.page.open_key or '' }}"><input type="hidden" name="row" value="{{ cell.row }}"><input type="hidden" name="col" value="{{ cell.column }}"><input type="hidden" name="next" value="{{ here }}">
         <button class="btn" type="submit">Withdraw the override</button>
@@ -192,34 +241,21 @@
         <button class="btn btn-primary" type="submit">Draft the override</button>
         <p class="small muted" style="margin: 0">Applied when the package is built, and recorded with what the cell held before in the manifest and the audit ledger. <a href="/returns/{{ current.return_id }}/filing">Overrides drafted so far</a></p>
       </form>
-      {% else %}
-      <p class="small muted" style="margin: 0">The taxonomy does not accept a figure in this cell on this sheet.</p>
       {% endif %}
-    </section>
+      </div>
+    </details>
+    {% endif %}
+    <a class="inspector-mobile-link" href="#worksheet">Back to grid</a>
     {% else %}
-    <p class="muted" style="margin: 0">Pick a cell to see its row, its column and the rules that read it.</p>
+    {% if request.query_params.get('row') or request.query_params.get('col') %}
+    <p class="muted">The requested cell <span class="mono">r{{ request.query_params.get('row', '') }} c{{ request.query_params.get('col', '') }}</span> is unavailable in this worksheet with the current selection.</p>
+    {% else %}
+    <p class="muted" style="margin: 0">{{ "Pick a cell to see its row, its column and the rules that read it." if grid.rows else "Clear the row filters to inspect a cell." }}</p>
+    {% endif %}
     {% endif %}
   </aside>
 </div>
-<script>
-  // Bring the picked cell into view: a wide table would otherwise hide it.
-  document.querySelector(".cell-selected a")?.scrollIntoView({ block: "nearest", inline: "center" });
-  // Keep a rule's explanation open from cell to cell, for this tab only. Without
-  // script the sections still open and close; they just start closed on each cell.
-  (() => {
-    const key = "rwa-filer.open-rules";
-    let open = [];
-    try { open = JSON.parse(sessionStorage.getItem(key) || "[]"); } catch { open = []; }
-    for (const details of document.querySelectorAll("details.mark-more")) {
-      if (open.includes(details.dataset.rule)) details.open = true;
-      details.addEventListener("toggle", () => {
-        open = open.filter((rule) => rule !== details.dataset.rule);
-        if (details.open) open.push(details.dataset.rule);
-        try { sessionStorage.setItem(key, JSON.stringify(open)); } catch { /* storage off: fine */ }
-      });
-    }
-  })();
-</script>
+<script src="/static/cell-inspector.js"></script>
 {% if by %}<script src="/static/cell-loading.js"></script>{% endif %}
 {% endif %}
 {% endblock %}

@@ -61,7 +61,7 @@ PROGRESS_AFTER_SECONDS: Final = 1.0
 
 @dataclass(frozen=True)
 class Section:
-    """One page of an opened return, as the side navigation lists it."""
+    """One page of an opened return in the dashboard navigation."""
 
     key: str
     label: str
@@ -71,11 +71,11 @@ class Section:
 #: The pages of an opened return, in the order the navigation lists them.
 SECTIONS: Final = (
     Section("overview", "Overview", ""),
-    Section("rules", "Rules", "/rules"),
-    Section("templates", "Templates", "/templates"),
+    Section("rules", "Break queue", "/rules"),
+    Section("templates", "Cell inspector", "/templates"),
     Section("investigate", "Investigate", "/investigate"),
     Section("filing", "Build & sign off", "/filing"),
-    Section("compare", "Compare", "/compare"),
+    Section("compare", "Revision review", "/compare"),
     Section("referee", "Referee (Arelle)", "/referee"),
 )
 

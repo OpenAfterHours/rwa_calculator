@@ -129,6 +129,7 @@ class RuleChange:
     rule_id: str
     severity: str
     label: str
+    other_status: str | None
 
 
 @dataclass(frozen=True)
@@ -249,8 +250,8 @@ def compare_page(  # noqa: PLR0913 - the two returns and every filter of the pag
         table=table,
         page=page,
         pages=pages,
-        fixed=_rule_changes(info, visible_before, set(after_breaks)),
-        broken=_rule_changes(info, visible_after, set(before_breaks)),
+        fixed=_rule_changes(earlier.pack.info, visible_before, later),
+        broken=_rule_changes(info, visible_after, earlier),
         still_broken=len(
             before_breaks.keys()
             & after_breaks.keys()
@@ -382,10 +383,13 @@ def _broken(
 
 
 def _rule_changes(
-    info: PackInfo, breaks: dict[str, str], other: set[str]
+    info: PackInfo, breaks: dict[str, str], other: OpenedReturn
 ) -> tuple[RuleChange, ...]:
+    """Rules broken on one side, with their actual status in the other file."""
+    report = other.validation.report
+    outcomes = {result.rule_id: result.status for result in report.results} if report else {}
     return tuple(
-        RuleChange(rule_id, severity, rule_label(info, rule_id))
+        RuleChange(rule_id, severity, rule_label(info, rule_id), outcomes.get(rule_id))
         for rule_id, severity in sorted(breaks.items())
-        if rule_id not in other
+        if outcomes.get(rule_id) != STATUS_FAIL
     )

@@ -143,6 +143,11 @@ def apply_firb_lgd(
     CRR Art. 161(1)(a): Senior unsecured 45%, subordinated 75%
     Basel 3.1 Art. 161(1)(a)/(aa): FSE senior 45%, non-FSE senior 40%, sub 75%
 
+    FSE status is ``cp_is_financial_sector_entity`` as the classifier left it —
+    the effective status, which under Basel 3.1 includes an obligor flagged for
+    the Art. 153(2) multiplier (``classify.subtypes.derive_effective_fse_status``;
+    PS1/26 IRB Part rule 1.3).
+
     For F-IRB exposures with collateral, the CRM processor calculates
     the effective LGD (lgd_post_crm) based on collateral type and coverage.
     This function uses lgd_post_crm as the input LGD for risk weight calculation.

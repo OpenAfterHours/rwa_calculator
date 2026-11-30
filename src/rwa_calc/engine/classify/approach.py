@@ -210,7 +210,10 @@ def _apply_b31_approach_restrictions(
     if not resolved_pack.feature("approach_restrictions_b31_applicable"):
         return airb_expr, firb_expr, firb_clear_expr
 
-    # Art. 147(4C)(b)(i): FSE (null = not flagged as FSE)
+    # Art. 147(4C)(b)(i): FSE (null = not flagged as FSE). Reads the EFFECTIVE
+    # status ``subtypes.derive_effective_fse_status`` wrote, so an obligor
+    # flagged for the Art. 153(2) multiplier is blocked too (IRB Part rule
+    # 1.3); retail and natural-person rows keep the raw flag (P1.400).
     is_fse = (
         (pl.col("cp_is_financial_sector_entity") == True)  # noqa: E712
         .fill_null(False)

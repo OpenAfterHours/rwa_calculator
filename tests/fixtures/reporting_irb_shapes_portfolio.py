@@ -26,7 +26,8 @@ Composition — one row per shape:
     LN_CORP_ONB      | drawn corporate anchor (non-LFSE)       | F-IRB    | the residual control
     CT_CORP_GTEE     | ISSUED off-BS financial guarantee       | F-IRB    | C 08.01/02 0100,0120
     FAC_CORP_OC      | committed line with headroom -> undrawn | F-IRB    | C 08.03 0020,0030; CR6 c,d
-    LN_LFSE          | corporate flagged apply_fi_scalar       | F-IRB    | C 08.01/02 0030,0140,0240,0270
+    LN_LFSE          | corporate flagged apply_fi_scalar       | F-IRB    | C 08.01/02 0030,0140,0240,0270;
+                     |                                         |          | B31 OF 08.01 sheet 0022 (P1.400)
     LN_RET_CTRL      | retail_other, NOT defaulted             | A-IRB    | the 0265 live control
     LN_RET_DEF       | retail_other, defaulted, BEEL < LGD     | A-IRB    | C 08.01/02 0265; C 09.02 0120
     LN_LIFE          | retail_other + life-policy pledge       | A-IRB    | C 08.01/02 0170,0172
@@ -45,6 +46,8 @@ own LGD. Before P1.321 the revenue test read only the literal `corporate`, the
 row took A-IRB under Basel 3.1 too, and was folded into sheet 0011 (other general
 corporates, non-SME, AIRB). It is also the first financial-or-large obligor in
 the estate: sheet 0022 and row 0048 were dark in every registered run before it.
+Since P1.400 ``LN_LFSE`` shares that sheet and row with it under Basel 3.1 (see
+``_counterparties``), which is what keeps the LFSE sub-split there two-sided.
 Its PD sits in a different PD band from the F-IRB corporates so the C 08.03
 off-balance-sheet blend assertions keep reading the band they were written for.
 Pillar 3 CR9 does NOT yet agree with COREP on it: ``cr9._leaf_expr`` keys the
@@ -323,6 +326,15 @@ def _counterparties() -> pl.DataFrame:
     exactly one attribute — ``apply_fi_scalar`` — so the four LFSE sub-split
     cells can be read as the difference between two otherwise identical obligors.
 
+    Under Basel 3.1 that one attribute also moves the sheet (P1.400): an obligor
+    flagged for the Art. 153(2) multiplier is a financial sector entity (PS1/26
+    IRB Part rule 1.3), so ``LN_LFSE`` is a financial-and-large corporate
+    (Art. 147(4C)(b)(i)) at the 45% Art. 161(1)(a) LGD, filed on OF 08.01 sheet
+    0022 and OF 09.02 row 0048 rather than sheet 0012 / row 0055. It shares that
+    sheet with ``LN_LARGE_CO``, which carries no multiplier — the leg that must
+    stay OUTSIDE cols 0030 / 0140 / 0270 while ``LN_LFSE`` is inside them
+    (``LESSONS.md`` B5's two-leg rule).
+
     The four retail obligors carry ``is_natural_person`` / ``is_managed_as_retail``
     so the Art. 123 retail limbs pass. None of them is pledged residential
     property, so they classify ``retail_other`` rather than ``retail_mortgage``
@@ -348,7 +360,9 @@ def _counterparties() -> pl.DataFrame:
             # correlation multiplier. This is the ONLY carrier the C 08.01/02
             # LFSE sub-split reads (``reporting/corep/c08.py`` gates the four
             # cells on ``cp_apply_fi_scalar == True``), and no other portfolio in
-            # the estate sets it True.
+            # the estate sets it True. ``is_financial_sector_entity`` is left
+            # unset on purpose: under Basel 3.1 the flag alone makes the obligor
+            # an FSE (IRB Part rule 1.3), and the run says so with CLS018.
             "apply_fi_scalar": True,
         },
         *(

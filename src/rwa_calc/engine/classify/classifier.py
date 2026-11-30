@@ -69,6 +69,7 @@ from rwa_calc.engine.classify.permissions import (
 from rwa_calc.engine.classify.re_evidence import withhold_unevidenced_re_class
 from rwa_calc.engine.classify.subtypes import (
     classify_exposure_subtypes,
+    derive_effective_fse_status,
     derive_exposure_subclass,
     derive_purchased_receivables_pd,
     reclassify_corporate_to_retail,
@@ -156,6 +157,11 @@ class ExposureClassifier:
             classified, config, schema_names, pack=resolved_pack
         )
         classified = sync_irb_exposure_class(classified, pack=resolved_pack)
+        # PS1/26 IRB Part rule 1.3: an obligor flagged for the Art. 153(2)
+        # multiplier is an FSE. Needs the final classes; must precede every FSE
+        # consumer (the Art. 147A A-IRB block in assign_approach, the subclass,
+        # and the CRM / IRB supervisory LGDs downstream).
+        classified = derive_effective_fse_status(classified, pack=resolved_pack)
         # CRR Art. 160(2)/(6): the top-down PD for purchased corporate receivables
         # must land BEFORE assign_approach — the IRB gate is internal_pd non-null,
         # so without it a pool with no obligor PD falls to SA.

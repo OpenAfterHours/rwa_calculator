@@ -21,9 +21,10 @@ Key responsibilities:
   ``is_defaulted=False ∧ beel>0`` rows, CLS010 for revolving retail rows a
   QRRE gate kept out of QRRE, SA006 for project-finance rows whose phase
   was defaulted to pre-operational, CLS012 for slotted rows with no
-  recognised grade, RE005 for a mortgage label without evidence of security
-  and RE006 for an LTV derived from the property value (eager — must run
-  post-materialise).
+  recognised grade, RE005 for a mortgage label without evidence of security,
+  RE006 for an LTV derived from the property value, and CLS018 / CLS019 for
+  an ``apply_fi_scalar`` flag read as (or withheld from) FSE status under
+  Basel 3.1 (eager — must run post-materialise).
 - ``collect_group_threshold_warnings``: AGG004 aggregate warning for rows that
   failed the retail threshold only because of debt owed to other entities of
   the reporting group (solo / sub-consolidated runs; post-materialise).
@@ -52,6 +53,8 @@ References:
 - CRR / PS1/26 Art. 153(5): slotting weight by the assigned grade (CLS012)
 - CRR Art. 112 / PS1/26 Art. 112(2) Table A2: exposure-class assignment (CLS013)
 - CRR Art. 116(5) / PS1/26 Art. 116(3A): third-country PSE equivalence (SA011)
+- PS1/26 Art. 153(2) with IRB Part rule 1.3: the multiplier population is an
+  FSE population (CLS018 / CLS019)
 """
 
 from __future__ import annotations
@@ -63,6 +66,8 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.contracts.errors import (
+    ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE,
+    ERROR_FI_SCALAR_WITHOUT_FSE_FLAG,
     ERROR_GROUP_THRESHOLD_FROM_OTHER_ENTITIES,
     ERROR_LARGE_CORP_GROUP_ROLLUP,
     ERROR_LARGE_CORP_REVENUE_NULL,
@@ -92,6 +97,8 @@ from rwa_calc.engine.classify.attributes import (
 )
 from rwa_calc.engine.classify.re_evidence import re_evidence_count_exprs
 from rwa_calc.engine.classify.subtypes import (
+    FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN,
+    FSE_FROM_FI_SCALAR_COLUMN,
     qrre_undrawn_cancellable_expr,
     qrre_unsecured_expr,
 )
@@ -250,8 +257,14 @@ def collect_classified_frame_warnings(
     - **RE006** — an LTV the hierarchy derived from the linked property value
       (review RE-10). ``beel`` and ``ltv_derived`` are hierarchy_exit contract
       columns — always present.
+    - **CLS018** — Basel 3.1: a row whose FSE status was derived from
+      ``apply_fi_scalar`` because ``is_financial_sector_entity`` was not True
+      (``subtypes.derive_effective_fse_status``; IRB Part rule 1.3).
+    - **CLS019** — Basel 3.1: ``apply_fi_scalar`` on a natural-person or
+      retail-class row, where it is NOT read as FSE status. Both read the
+      scratch flags ``derive_effective_fse_status`` wrote (False under CRR).
 
-    One collect for all six: ``engine_eager_collect_sites`` is a
+    One collect for all eight: ``engine_eager_collect_sites`` is a
     non-increasing ratchet, so a new roll-up joins this select rather than
     adding a materialisation.
     """
@@ -275,6 +288,8 @@ def collect_classified_frame_warnings(
         pl.col("_sl_project_phase_defaulted").sum().alias("pf_phase_defaulted"),
         slotted_without_grade.sum().alias("slotting_grade_missing"),
         *[expr.alias(name) for name, expr in re_evidence_count_exprs().items()],
+        pl.col(FSE_FROM_FI_SCALAR_COLUMN).sum().alias("fse_from_fi_scalar"),
+        pl.col(FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN).sum().alias("fi_scalar_outside_fse_scope"),
     ).collect()
 
     errors: list[CalculationError] = []
@@ -299,6 +314,12 @@ def collect_classified_frame_warnings(
     re006_count = counts["re006"].item()
     if re006_count:
         errors.append(ltv_derived_warning(n=re006_count))
+    errors.extend(
+        _fi_scalar_fse_warnings(
+            derived=counts["fse_from_fi_scalar"].item(),
+            outside_scope=counts["fi_scalar_outside_fse_scope"].item(),
+        )
+    )
     return errors
 
 
@@ -604,6 +625,60 @@ def build_audit_trail(
 # =========================================================================
 # Private helpers
 # =========================================================================
+
+
+@cites("PS1/26, paragraph 153")
+@cites("PS1/26, paragraph 147A")
+def _fi_scalar_fse_warnings(*, derived: int, outside_scope: int) -> list[CalculationError]:
+    """Name the two ways Basel 3.1 resolves an ``apply_fi_scalar`` flag (CLS018 / CLS019).
+
+    PS1/26 IRB Part rule 1.3 defines the large and the unregulated FSE — the
+    whole Art. 153(2) multiplier population — as financial sector entities, so
+    ``subtypes.derive_effective_fse_status`` reads the flag as FSE status. Where
+    ``is_financial_sector_entity`` was not True the input contradicts itself and
+    the resolution moves capital, in either direction (CLS018); on a natural-person or
+    retail-class row the flag cannot describe an Art. 153 FSE and is withheld
+    (CLS019). Each is one aggregate with its row count, omitted when zero.
+    """
+    errors: list[CalculationError] = []
+    if derived:
+        errors.append(
+            classification_warning(
+                code=ERROR_FI_SCALAR_WITHOUT_FSE_FLAG,
+                message=(
+                    f"{derived} exposure row(s) are to obligors flagged apply_fi_scalar=True "
+                    "(the Art. 153(2) 1.25x multiplier, which applies only to large and "
+                    "unregulated financial sector entities) whose is_financial_sector_entity "
+                    "is not True. Both populations are financial sector entities (PS1/26 IRB "
+                    "Part rule 1.3), so the exposures were treated as exposures to FSEs. For "
+                    "a corporate exposure under the IRB approach that means the "
+                    "financial-and-large-corporates subclass, Foundation IRB only, and the "
+                    "45% senior supervisory LGD. Set is_financial_sector_entity=True to "
+                    "confirm, or clear apply_fi_scalar if the obligor is not an FSE."
+                ),
+                regulatory_reference=(
+                    "PS1/26 Art. 153(2), IRB Part rule 1.3, Art. 147(4C)(b)(i), "
+                    "147A(1)(e), 161(1)(a)"
+                ),
+            )
+        )
+    if outside_scope:
+        errors.append(
+            classification_warning(
+                code=ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE,
+                message=(
+                    f"{outside_scope} exposure row(s) carry apply_fi_scalar=True on a "
+                    "natural-person obligor or a retail exposure. A natural person is not a "
+                    "financial sector entity and a retail exposure is not an Art. 153 one, so "
+                    "the flag was NOT read as financial-sector-entity status (the approach "
+                    "and supervisory LGD are unchanged), but the 1.25x correlation "
+                    "multiplier it requests is still applied to the IRB correlation. Check "
+                    "the apply_fi_scalar input."
+                ),
+                regulatory_reference="PS1/26 Art. 153(2), IRB Part rule 1.3, Art. 147(5)",
+            )
+        )
+    return errors
 
 
 def _qrre_gate_demotion_warning(demoted_count: int) -> CalculationError:

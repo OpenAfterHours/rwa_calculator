@@ -282,6 +282,21 @@ ERROR_SME_REVENUE_NULL_B31 = "CLS015"
 # the SME test but the highest-consolidation group figures do not (PS1/26
 # glossary SME (1); CRR Art. 4(1)(128D) / Art. 153(4) "consolidated group").
 ERROR_SME_GROUP_SIZE_FLIP = "CLS016"
+# Basel 3.1: an obligor flagged ``apply_fi_scalar`` (the Art. 153(2) multiplier,
+# which applies only to large and unregulated FSEs) without
+# ``is_financial_sector_entity=True`` is treated as an FSE — PS1/26 IRB Part rule
+# 1.3 defines both populations as financial sector entities — so its corporate
+# exposures are financial-and-large (Art. 147(4C)(b)(i)), F-IRB only
+# (Art. 147A(1)(e)) and take the 45% senior LGD (Art. 161(1)(a)). The input
+# contradicts itself; the engine reads the flag as FSE status and says so. That
+# raises an F-IRB leg (40% -> 45% LGD) but lowers an A-IRB leg whose own LGD is
+# above 45%, which Art. 147A(1)(e) routes to F-IRB.
+ERROR_FI_SCALAR_WITHOUT_FSE_FLAG = "CLS018"
+# Basel 3.1: ``apply_fi_scalar`` on a natural-person or retail-class exposure. A
+# natural person is not a financial sector entity and a retail exposure is not
+# an Art. 153 one, so the flag is NOT read as FSE status there (the retail leg
+# keeps its approach and LGD; the 1.25 correlation multiplier still applies).
+ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE = "CLS019"
 
 # CRM error codes
 ERROR_INELIGIBLE_COLLATERAL = "CRM001"

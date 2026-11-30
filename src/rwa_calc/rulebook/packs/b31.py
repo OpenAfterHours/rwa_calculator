@@ -838,6 +838,20 @@ ENTRIES: dict[str, RuleEntry] = {
             "PS1/26", "153", "(2) large FSE per glossary: assets at highest consolidation"
         ),
     ),
+    # Art. 153(2) applies the 1.25 multiplier to "large financial sector entities
+    # and unregulated financial sector entities", and the IRB Part glossary (rule
+    # 1.3) defines both AS financial sector entities. So a non-retail obligor
+    # flagged ``apply_fi_scalar`` is an FSE for Art. 147(4C)(b)(i), 147A(1)(e) and
+    # 161(1)(a) (engine/classify/subtypes.py::derive_effective_fse_status).
+    "fi_scalar_population_is_fse": Feature(
+        name="fi_scalar_population_is_fse",
+        enabled=True,
+        citation=Citation(
+            "PS1/26",
+            "153",
+            "(2) with IRB Part rule 1.3: large and unregulated FSEs are financial sector entities",
+        ),
+    ),
     # Basel 3.1 SME correlation uses GBP-native turnover thresholds directly, no
     # EUR FX conversion (PRA PS1/26 Art. 153(4)). Overrides the CRR Feature.
     "irb_correlation_sme_gbp_native": Feature(

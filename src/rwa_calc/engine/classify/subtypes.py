@@ -18,6 +18,9 @@ Key responsibilities:
   because the IRB gate reads ``internal_pd``.
 - Re-align ``exposure_class_irb`` with the mutated ``exposure_class``
   (``sync_irb_exposure_class``), excluding RGLA / PSE entity types.
+- Derive the Basel 3.1 effective FSE status (``derive_effective_fse_status``):
+  an obligor flagged for the Art. 153(2) multiplier is a financial sector
+  entity (IRB Part rule 1.3), so every FSE consumer reads it as one.
 - Derive the Basel 3.1 corporate ``exposure_subclass``
   (``derive_exposure_subclass``).
 
@@ -30,6 +33,8 @@ References:
 - CRR Art. 160(2)(a)/(b) + 160(6) / PS1/26 Art. 160(2)/(6): purchased-receivables
   top-down PD (senior EL/LGD, subordinated EL, dilution-risk EL)
 - PS1/26, paragraph 147A.1: corporate exposure_subclass three-way split
+- PS1/26 Art. 153(2) with IRB Part rule 1.3: large and unregulated FSEs are
+  financial sector entities (Art. 147(4C)(b)(i), 147A(1)(e), 161(1)(a))
 - PRA PS1/26 Art. 124(3) / Art. 124K: ADC exclusion from CORPORATE_SME
 """
 
@@ -95,6 +100,13 @@ _QRRE_SCRATCH_COLUMNS: tuple[str, ...] = (
     _QRRE_UMBRELLA_LIMIT_COLUMN,
 )
 
+#: Scratch flags written by ``derive_effective_fse_status`` for the CLS018 /
+#: CLS019 roll-ups in ``audit.collect_classified_frame_warnings``. The classifier
+#: exit seal strips them (they are not declared on the edge), so the exit schema
+#: is unchanged — the same life cycle as ``_sl_project_phase_defaulted``.
+FSE_FROM_FI_SCALAR_COLUMN = "_fse_from_fi_scalar"
+FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN = "_fi_scalar_outside_fse_scope"
+
 
 # =========================================================================
 # Exposure subtype classification (4 .with_columns — three passes of QRRE
@@ -158,6 +170,10 @@ def classify_exposure_subtypes(
     FSE limb (Art. 142(1)(5), size-independent) needs a regulated-status input
     the schema does not carry and is deferred to a schema-enablement change;
     ``apply_fi_scalar`` is the interim override for known unregulated FSEs.
+    Because both populations are FSEs by definition (PS1/26 IRB Part rule 1.3),
+    Basel 3.1 also reads the flag as FSE status — see
+    ``derive_effective_fse_status``; ``requires_fi_scalar`` itself is NOT that
+    status (a sub-threshold FSE is an FSE without the multiplier).
 
     A non-SME RETAIL_OTHER row failing ``qualifies_as_retail`` leaves the retail
     class for CORPORATE only where the pack Feature
@@ -867,6 +883,95 @@ def sync_irb_exposure_class(
     )
 
 
+@cites("PS1/26, paragraph 153")
+@cites("PS1/26, paragraph 147")
+@cites("PS1/26, paragraph 147A")
+@cites("PS1/26, paragraph 161")
+def derive_effective_fse_status(
+    exposures: pl.LazyFrame,
+    *,
+    pack: ResolvedRulepack,
+) -> pl.LazyFrame:
+    """Read an obligor flagged for the Art. 153(2) multiplier as an FSE (Basel 3.1).
+
+    PS1/26 Art. 153(2) applies the 1.25 multiplier "for all exposures to large
+    financial sector entities and unregulated financial sector entities", and the
+    IRB Part glossary (rule 1.3) defines both AS financial sector entities ("large
+    financial sector entity means any financial sector entity whose total assets
+    ..."; "unregulated financial sector entity means a financial sector entity
+    that is not prudentially regulated ..."). An obligor the firm flags
+    ``apply_fi_scalar=True`` is therefore an FSE, whatever
+    ``is_financial_sector_entity`` says, so this overwrites
+    ``cp_is_financial_sector_entity`` with the effective status::
+
+        cp_is_financial_sector_entity := raw FSE flag
+                                         OR (apply_fi_scalar AND in scope)
+
+    (The derived large-FSE limb of ``requires_fi_scalar`` needs the raw flag, so
+    it adds nothing here.) The engine's readers of the OBLIGOR's FSE status read
+    this one column and so follow: the Art. 147(4C)(b)(i) subclass
+    (``derive_exposure_subclass``), the Art. 147A(1)(e) A-IRB block
+    (``approach._apply_b31_approach_restrictions``), the Art. 161(1)(a) 45%
+    supervisory LGD (``irb.transforms.apply_firb_lgd``) and the Foundation
+    Collateral Method LGDU (``crm.collateral``); the reporting readers downstream
+    (the Pillar 3 CR9 split) see the same value. A guarantor's FSE status is a
+    separate carrier (``guarantor_is_financial_sector_entity``) and is untouched.
+
+    In scope means a non-retail exposure to a non-natural-person obligor — the
+    Art. 153 population. A natural person is not a financial sector entity and a
+    retail exposure is not an Art. 153 one, and two of the consumers above are
+    not class-gated, so reading the flag there would push a retail leg off
+    A-IRB. Those rows keep the raw flag and are counted for CLS019; rows whose
+    status this derivation supplied are counted for CLS018
+    (``audit.collect_classified_frame_warnings``) — the input contradicts itself
+    and the engine resolves it by reading the flag as FSE status, never
+    silently. That is not conservative on every leg: an A-IRB leg whose own LGD
+    exceeds 45% is routed to F-IRB at 45% and falls.
+
+    Runs after ``sync_irb_exposure_class`` (the IRB class is final) and before
+    ``assign_approach``. Gated on the pack Feature ``fi_scalar_population_is_fse``:
+    off under CRR, where Art. 142(1)(5) does not define the unregulated FSE as
+    a subset of the Art. 4(1) FSE, so the column keeps the raw input and both
+    scratch flags are False. (The CRR Art. 153(2) large-FSE derivation,
+    ``is_large_fse``, does read the raw flag; it is unaffected because the
+    multiplier is computed before this derivation runs.)
+
+    Sets: cp_is_financial_sector_entity (Basel 3.1), and the scratch
+    ``FSE_FROM_FI_SCALAR_COLUMN`` / ``FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN``.
+    """
+    if not pack.feature("fi_scalar_population_is_fse"):
+        return exposures.with_columns(
+            pl.lit(value=False).alias(FSE_FROM_FI_SCALAR_COLUMN),
+            pl.lit(value=False).alias(FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN),
+        )
+
+    retail_classes = [
+        ExposureClass.RETAIL_MORTGAGE.value,
+        ExposureClass.RETAIL_QRRE.value,
+        ExposureClass.RETAIL_OTHER.value,
+    ]
+    # ``eq_missing(True)`` resolves a null (unknown flag, unknown class) to False
+    # without a fill: an unknown obligor is not read as a natural person and an
+    # unflagged one is not derived.
+    outside_scope = (
+        natural_person_expr()
+        | pl.col("exposure_class").is_in(retail_classes)
+        | pl.col("exposure_class_irb").is_in(retail_classes)
+    ).eq_missing(True)
+    flagged = pl.col("cp_apply_fi_scalar").eq_missing(True)
+    raw_fse = pl.col("cp_is_financial_sector_entity").eq_missing(True)
+    derived = flagged & ~outside_scope & ~raw_fse
+
+    return exposures.with_columns(
+        pl.when(derived)
+        .then(pl.lit(value=True))
+        .otherwise(pl.col("cp_is_financial_sector_entity"))
+        .alias("cp_is_financial_sector_entity"),
+        derived.alias(FSE_FROM_FI_SCALAR_COLUMN),
+        (flagged & outside_scope).alias(FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN),
+    )
+
+
 @cites("PS1/26, paragraph 147A.1")
 def derive_exposure_subclass(
     exposures: pl.LazyFrame,
@@ -879,9 +984,11 @@ def derive_exposure_subclass(
     Basel 3.1 only — under CRR the column is null. For rows whose
     ``exposure_class`` is corporate / corporate_sme, the three-way split is:
 
-      - ``corporate_financial_large`` — FSE (``cp_is_financial_sector_entity``)
-        OR large corporate (``cp_annual_revenue`` > the Art. 147(4C)(b)(ii) GBP 440m
-        threshold). Art. 147A(1)(e).
+      - ``corporate_financial_large`` — FSE (``cp_is_financial_sector_entity``,
+        the EFFECTIVE status ``derive_effective_fse_status`` wrote, so an obligor
+        flagged for the Art. 153(2) multiplier is one) OR large corporate
+        (``cp_annual_revenue`` > the Art. 147(4C)(b)(ii) GBP 440m threshold).
+        Art. 147(4C)(b), 147A(1)(e).
       - ``corporate_sme`` — ``is_sme`` (turnover <= GBP 44m). Art. 147A(1)(f).
       - ``corporate_other`` — otherwise. Art. 147A(1)(f).
 

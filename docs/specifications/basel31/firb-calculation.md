@@ -249,6 +249,14 @@ EUR 70bn) and all unregulated FSEs (Art. 153(2)). See
 [Model Permissions](model-permissions.md) for the distinction between the FI scalar
 (correlation multiplier) and Art. 147A approach restrictions (all FSEs → F-IRB only).
 
+Both multiplier populations are financial sector entities by definition (IRB Part rule 1.3),
+so an obligor flagged `apply_fi_scalar = True` is also treated as an FSE: the
+Art. 161(1)(a) FSE senior LGD (not the Art. 161(1)(aa) non-FSE value), the F-IRB-only
+restriction of Art. 147A(1)(e), and the financial-and-large-corporates subclass of
+Art. 147(4C)(b)(i). The converse does not hold — an FSE below the large-FSE size test takes
+the FSE LGD without the multiplier. Scoped to non-retail exposures to obligors that are not
+natural persons; see [Hierarchy & Classification](../common/hierarchy-classification.md).
+
 ### Effective Maturity (Art. 162)
 
 PRA PS1/26 substantially rewrites Art. 162, requiring **all** IRB firms (F-IRB and A-IRB)

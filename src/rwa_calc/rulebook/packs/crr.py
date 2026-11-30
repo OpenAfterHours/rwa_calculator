@@ -946,6 +946,17 @@ ENTRIES: dict[str, RuleEntry] = {
         enabled=False,
         citation=Citation("CRR", "142(1)(4)", "(a) assets on an individual or consolidated basis"),
     ),
+    # Basel 3.1 derives FSE status from the Art. 153(2) multiplier flag (IRB Part
+    # rule 1.3). CRR keeps the raw input: Art. 142(1)(5) defines the unregulated
+    # FSE as "an entity that is not a regulated financial sector entity", not as a
+    # subset of the Art. 4(1) FSE, and no CRR IRB treatment reads FSE status.
+    "fi_scalar_population_is_fse": Feature(
+        name="fi_scalar_population_is_fse",
+        enabled=False,
+        citation=Citation(
+            "CRR", "142(1)(5)", "unregulated FSE not defined as a subset of the Art. 4(1) FSE"
+        ),
+    ),
     # IRB SME-correlation turnover basis (Art. 153(4)): CRR converts GBP turnover
     # to EUR via eur_gbp_rate then clips EUR 5-50m; Basel 3.1 uses GBP-native
     # thresholds directly (no FX conversion). The Feature selects the branch in

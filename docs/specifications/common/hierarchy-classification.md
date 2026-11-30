@@ -647,7 +647,9 @@ The SME size test reads the same group figures (see [SME Detection](#sme-detecti
 - Applying the FI scalar (1.25x correlation multiplier)
 - Determining approach restrictions under Art. 147A(1)(e) (**all** FSEs → F-IRB only, not just large FSEs)
 
-The `cp_is_financial_sector_entity` flag is sourced from the counterparty schema and propagated through the classifier. It is used for the Art. 147A(1)(e) F-IRB-only block and for applying the 45% FSE LGD floor.
+The `cp_is_financial_sector_entity` flag is sourced from the counterparty schema and propagated through the classifier. It is used for the Art. 147(4C)(b)(i) subclass, the Art. 147A(1)(e) F-IRB-only block and the Art. 161(1)(a) 45% FSE LGD (supervisory LGD and Foundation Collateral Method LGDU).
+
+**The multiplier population is an FSE population (Basel 3.1).** Art. 153(2) applies the 1.25 multiplier "for all exposures to large financial sector entities and unregulated financial sector entities", and IRB Part rule 1.3 defines both as financial sector entities ("large financial sector entity means any financial sector entity whose total assets ..."; "unregulated financial sector entity means a financial sector entity that is not prudentially regulated ..."). `subtypes.derive_effective_fse_status` therefore overwrites `cp_is_financial_sector_entity` with the effective status — the raw flag OR `apply_fi_scalar` — for every row that is a non-retail exposure to an obligor that is not a natural person, before the approach is assigned, so every consumer above reads one status. Gated on the `fi_scalar_population_is_fse` pack Feature (off under CRR, where no IRB treatment reads FSE status). The scope matters: the A-IRB block and the F-IRB LGD are not class-gated, so reading the flag on a retail leg would move it off A-IRB. Scope is read on the **final** class — the derivation runs after the corporate-to-retail reclassification (Art. 147(5)) and `sync_irb_exposure_class`, so a flagged SME corporate that is managed as retail and reclassified to `retail_other` keeps A-IRB (it is counted under CLS019); a derivation placed beside `requires_fi_scalar` would still see the corporate class and push that leg to the Standardised Approach. Two warnings name the resolution: **CLS018** (rows whose FSE status came from `apply_fi_scalar` alone) and **CLS019** (`apply_fi_scalar` on a natural-person or retail row, not read as FSE status). The converse is not implied — `requires_fi_scalar` is not FSE status: a plain FSE below the large-FSE size test stays an FSE without the multiplier.
 
 ### Defaulted Exposures
 
@@ -975,7 +977,7 @@ Art. 147(2)(c)(ii)/(iii) split:
 | Sub-class | Trigger | Approach gate (Art. 147A) |
 |-----------|---------|---------------------------|
 | Large corporate | consolidated annual revenue > GBP 440m (EUR 500m) | Art. 147A(1)(e) — F-IRB only |
-| Financial sector entity (FSE) | `cp_is_financial_sector_entity == True` | Art. 147A(1)(e) — F-IRB only |
+| Financial sector entity (FSE) | `cp_is_financial_sector_entity == True` — the effective status, which includes an obligor flagged `apply_fi_scalar` (IRB Part rule 1.3) | Art. 147A(1)(e) — F-IRB only |
 | Other general corporate | Corporate not meeting the above | Art. 147A(1)(f) — F-IRB default; A-IRB with Art. 143(2A)/(2B) permission |
 
 Even though large corporate and FSE share the same approach restriction

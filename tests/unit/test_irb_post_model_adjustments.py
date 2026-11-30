@@ -716,8 +716,11 @@ class TestMortgageFloorScopeArt154_4Ab:
       carries no property evidence (``pad_property_security``: a null
       ``property_type``), so every row here is untouched by that narrowing.
 
-    The **UK** limb is not implementable — no property-country column reaches the
-    IRB branch — so ``ORC-142`` stays a recorded disagreement.
+    The third, **UK** residential property, is the PROPERTY's location (never the
+    obligor's) and is pinned separately since P1.337 gave it a carrier:
+    ``tests/unit/irb/test_p1_337_mortgage_floor_uk_property.py``. Every row here
+    omits that carrier, which reads as "location unknown" and keeps the floor —
+    so this table is unchanged by it.
 
     Direction: the floor can only ADD RWEA, so every limb of this narrowing
     REMOVES RWEA. That is why rows 2, 5, 6 and 8 are here: a change that moved

@@ -233,6 +233,71 @@ nothing else. The floor is the pack scalar `mortgage_rw_floor`. It reaches non-d
 `retail_mortgage` legs except those secured only on commercial property (see
 [Retail Secured Only on Commercial Property](#retail-secured-only-on-commercial-property-p1324)).
 
+The floor's scope has three cumulative limbs, and the gate
+(`engine/irb/adjustments.py::apply_post_model_adjustments`) reads one carrier per limb:
+
+| Limb | Carrier | A leg leaves the floor when |
+|------|---------|-----------------------------|
+| non-defaulted | `is_defaulted` | it is `True` (a null reads as not defaulted) |
+| retail secured by residential property | `exposure_class == retail_mortgage` | the leg is any other class (the class is over-inclusive of retail legs secured only on commercial property — conservative) |
+| **UK** residential property | `re_collateral_residential_non_uk_only` | it is `True` |
+
+The location is the **property's**, never the obligor's: a UK resident's mortgage on a
+house in Spain is out of scope, and a non-resident's mortgage on a house in London is
+in it. The hierarchy stage derives the carrier from the collateral
+`property_country_code` (P1.337, `engine/hierarchy/property_location.py`). A property
+"may be residential" unless its `property_type` is `commercial` — a null type counts.
+A location is evidence only when it is an **officially assigned** ISO 3166-1 alpha-2
+code other than `GB` (`data/schemas.py::ISO_3166_1_ALPHA2_ASSIGNED`; `UK` is read as
+`GB`; `JE` / `GG` / `IM` are not the UK). Null, `GB`, a malformed code such as `GBR`,
+and a correctly shaped code that names no place are not: the user-assigned codes `AA`,
+`QM`–`QZ`, `XA`–`XZ` and `ZZ` (CLDR's "Unknown Region"), which hold placeholders such
+as `XX` and `ZZ`, and Kosovo's user-assigned `XK`, all read as an unknown location. The
+carrier is `True` only when **both** hold:
+
+- **Release evidence** (read narrowly): a `real_estate` row that may be residential
+  and is located outside the UK is pledged, through its own `beneficiary_type` /
+  `beneficiary_reference`, to the exposure, its **immediate** parent facility or its
+  counterparty.
+- **Nothing keeps the floor on** (read on every route by which the CRM stage attaches
+  real estate to an exposure): no property that may be residential and is in the UK or
+  unlocated reaches the exposure through its own beneficiary **or any
+  `collateral_links` edge**, pledged to the exposure, to **any ancestor facility** or
+  to the counterparty, under **any real-estate `collateral_type` alias**
+  (`REAL_ESTATE_COLLATERAL_TYPES`: `rre`, `property`, `residential_property`, ...).
+  Property data on the **loan row** — a `property_type` other than `commercial`, or an
+  `ltv` with no `property_type` (the classifier reads either as evidence of property
+  security) — describes a property with no location and also keeps the floor on,
+  unless a real-estate row that may be residential is pledged to that loan itself (the
+  two are then read as one property).
+
+Each asymmetry errs toward keeping the floor: a non-UK property that reaches the
+exposure only through a link, a grandparent facility or an alias does not release it
+on its own. No property row at all reads `False`, so an unknown location never releases
+capital. The flags are not weighted by value, so an undrawn facility headroom row
+(allocated no collateral value) carries its facility's flag. Under CRR there is no
+paragraph 4A and the carrier has no effect.
+
+| Security of a non-defaulted A-IRB retail mortgage | Floor |
+|---------------------------------------------------|-------|
+| one residential property, `property_country_code = "US"` | off |
+| one residential property, `GB` / `UK` / null | on |
+| one residential property, `ZZ` / `XX` / `AA` / `QZ` (placeholder, no place) | on |
+| residential `ZZ` + residential `US` | on |
+| residential `US` + residential `GB` | on |
+| residential `US` + untyped `GB` | on |
+| one untyped property, `US` | off |
+| commercial `GB` + residential `US` | off |
+| residential `US` + a `GB` property linked through `collateral_links` | on |
+| residential `US` + a `GB` property pledged to a grandparent facility | on |
+| residential `US` + a `GB` property typed `rre` | on |
+| `US` property at counterparty level + loan-row `property_type = residential` | on |
+| `US` property at counterparty level + loan-row `ltv`, no `property_type` | on |
+| `US` property pledged to the loan + loan-row `property_type` or `ltv` | off |
+| `US` property reached only through a link, a grandparent facility or an alias | on |
+| commercial only (any location) | on (the class proxy above) |
+| no property row (classed by `product_type`) | on |
+
 !!! note "Sequencing corrected (P1.325)"
     An earlier revision of this page said the floor is applied first and both scalars
     multiply the floored amount. The article says the reverse: (a) and (c) multiply the

@@ -1415,7 +1415,9 @@ its risk weight.
 ## ORC-142 — Residential mortgage on non-UK property (PS1/26)
 
 **Inputs:** identical to ORC-100 — EAD £10,000,000; class `retail_mortgage`;
-PD 1%; own LGD 2% floored to 5% — but the property is outside the UK.
+PD 1%; own LGD 2% floored to 5% — but the residential property securing it is
+outside the UK. The obligor is a UK resident: the article locates the
+*property*, so the obligor's country must not decide the outcome.
 **Regulation:** Art. 154(3) for the correlation, Art. 164(4)(a) for the LGD
 floor, and Art. 154(4A)(b) **not** applying, because the property is not UK
 residential immovable property.
@@ -1429,13 +1431,20 @@ RWA                      = 10,000,000 × 0.06266547285 = 626,654.73
 floor adjustment (4A(b)) = 0.00   -- out of scope, property is not in the UK
 ```
 
-> **Known disagreement, and worse than a mis-gate.** The engine applies the
-> floor regardless, giving £1,000,000. This limb is not merely un-implemented
-> but **unrepresentable**: no module under `engine/irb/` reads any obligor or
-> property country column at all — the only country carrier there is
-> `guarantor_country_code`, for the guarantee substitution path — so no input
-> could switch the floor off. The oracle supplies `cp_country_code = "US"`,
-> which the IRB branch ignores. See `test_oracle.py::KNOWN_DISAGREEMENTS`.
+> **Was a known disagreement; resolved by P1.337.** The engine used to apply
+> the floor regardless, giving £1,000,000: the limb was unrepresentable, because
+> no input said where a property was and nothing under `engine/irb/` read any
+> location. The collateral input now carries `property_country_code`; the
+> hierarchy stage reduces it to the per-exposure carrier
+> `re_collateral_residential_non_uk_only` (True only where a possibly
+> residential property securing the exposure is positively located outside the
+> UK and no possibly residential property in the UK or unlocated reaches it by
+> any route the CRM attaches real estate by — an unknown location keeps the
+> floor), and the Art. 154(4A)(b) gate reads it. The oracle supplies that carrier directly as
+> `residential_property_outside_uk`, because its driver bypasses the hierarchy;
+> the derivation from collateral rows is pinned through the production
+> orchestrator in `tests/integration/test_p1_337_mortgage_floor_property_location.py`.
+> The engine now agrees at 0.00 and £626,654.73.
 
 ## ORC-101 — A-IRB non-transactor QRRE at both floors (PS1/26)
 

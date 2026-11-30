@@ -27,12 +27,14 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.contracts.edges import NON_UK_RESIDENTIAL_SECURITY_COL
 from rwa_calc.contracts.errors import (
     ERROR_MISSING_EXPECTED_LOSS,
     CalculationError,
     ErrorCategory,
     ErrorSeverity,
 )
+from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.domain.enums import ApproachType, ExposureClass
 from rwa_calc.engine.irb.formulas import commercial_only_property_security_expr
 from rwa_calc.rulebook import RulepackV0
@@ -171,10 +173,11 @@ def apply_post_model_adjustments(
     adjustments for known model deficiencies. Three RWEA components:
 
     1. Mortgage RW floor: min risk weight for **non-defaulted** retail
-       exposures secured by residential immovable property (Art. 154(4A)(b):
-       the ``retail_mortgage`` class LESS the rows secured only on commercial
-       property, which Art. 147(5C) puts in other retail — see the scope
-       comment below)
+       exposures secured by **UK** residential immovable property (Art.
+       154(4A)(b): the ``retail_mortgage`` class LESS the rows secured only on
+       commercial property, which Art. 147(5C) puts in other retail, and LESS
+       any exposure the hierarchy positively locates outside the UK — see the
+       scope comment below)
     2. General PMA: an additive amount, base x pma_rwa_scalar (Art. 146(3)(b))
     3. Unrecognised exposure: base x unrecognised_exposure_scalar, on Advanced
        IRB legs only (Art. 166D(6))
@@ -262,6 +265,15 @@ def apply_post_model_adjustments(
 
     schema = lf.collect_schema()
     cols = schema.names()
+    # The Art. 154(4A)(b) property-location carrier is written by the hierarchy
+    # stage and declared on every sealed edge to this branch, so production
+    # frames always carry it. A direct-call frame that never ran the hierarchy
+    # takes its False default — location not evidenced, the floor applies.
+    lf = ensure_columns(
+        lf,
+        {NON_UK_RESIDENTIAL_SECURITY_COL: ColumnSpec(pl.Boolean, default=False, required=False)},
+        present=cols,
+    )
 
     pma_rwa_scalar = float(pma_config.pma_rwa_scalar)
     pma_el_scalar = float(pma_config.pma_el_scalar)
@@ -270,7 +282,7 @@ def apply_post_model_adjustments(
     mortgage_rw_floor = float(resolved_pack.scalar("mortgage_rw_floor"))
     unrecognised_scalar = float(pma_config.unrecognised_exposure_scalar)
 
-    # Mortgage RW floor scope — Art. 154(4A)(b), two separable limbs:
+    # Mortgage RW floor scope — Art. 154(4A)(b), three separable limbs:
     #   1. "non-defaulted exposures" — is_defaulted is the carrier (a null reads as
     #      not-defaulted, the conservative side, matching apply_defaulted_treatment
     #      above). Modelled risk_weight/rwa are NOT proxies for it: an A-IRB
@@ -287,13 +299,20 @@ def apply_post_model_adjustments(
     #      synonym, keeps the floor. The earlier comment here called the
     #      over-inclusion "conservative"; it over-stated RWEA only, and removing
     #      it releases capital (sign-off P1.324).
-    # The third limb of (4A)(b) — UK-situated property — is not implementable: no
-    # property-country carrier exists on the sealed edge (P1.337).
+    #   3. "UK residential immovable property" — the PROPERTY's location, never the
+    #      obligor's (P1.337). ``re_collateral_residential_non_uk_only`` is True
+    #      only where the hierarchy stage (engine/hierarchy/property_location.py)
+    #      found a possibly-residential property securing the exposure positively
+    #      located outside the UK and NO possibly-residential property in the UK or
+    #      unlocated on any route the CRM attaches real estate by; no property row
+    #      at all reads False too, and keeps the floor. A null is read the same way
+    #      (eq_missing), the conservative side.
     # Adjustment = max(0, floor_rw - modelled_rw) × EAD
     is_mortgage = (
         (pl.col("exposure_class").cast(pl.String) == ExposureClass.RETAIL_MORTGAGE.value)
         & (pl.col("is_defaulted").eq_missing(True).not_())
         & commercial_only_property_security_expr().not_()
+        & (pl.col(NON_UK_RESIDENTIAL_SECURITY_COL).eq_missing(True).not_())
     )
 
     # Art. 154(4A) makes (a), (b) and (c) three ADDITIVE increases to one common

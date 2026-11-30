@@ -20,6 +20,8 @@ Layout:
   supplied without ``property_ltv``
 - ``re_links``         — the property-enrichment view of a real-estate item
   spread over several beneficiaries by ``collateral_links``
+- ``property_location`` — PS1/26 Art. 154(4A)(b) property-location carrier
+  (``re_collateral_residential_non_uk_only``), read on every CRM security route
 
 The ``run(ctx, rulepack, run_config)`` adapter that wires this domain into the
 fold lives at ``engine/stages/hierarchy.py``, not here: ``engine/stages/`` is

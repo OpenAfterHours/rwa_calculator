@@ -239,6 +239,13 @@ _INPUT_ALIASES = {
     "is_natural_person": "cp_is_natural_person",
     "is_social_housing": "cp_is_social_housing",
     "is_equivalent_jurisdiction": "cp_is_equivalent_jurisdiction",
+    # PS1/26 Art. 154(4A)(b): the hierarchy stage's per-exposure property-location
+    # carrier (P1.337). The IRB driver bypasses the hierarchy, so the oracle states
+    # the fact the hierarchy would have derived from the collateral rows'
+    # ``property_country_code`` — that derivation is pinned separately, through the
+    # production orchestrator, in
+    # tests/integration/test_p1_337_mortgage_floor_property_location.py.
+    "residential_property_outside_uk": "re_collateral_residential_non_uk_only",
 }
 
 #: Engine columns an oracle may legitimately set that are absent from the
@@ -258,6 +265,7 @@ _EXTRA_INPUT_COLUMNS = frozenset(
         "is_pre_operational",
         "has_short_term_ecai",
         "cp_eca_score",
+        "re_collateral_residential_non_uk_only",  # PS1/26 Art. 154(4A)(b) location
     }
 )
 

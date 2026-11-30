@@ -760,7 +760,13 @@ def _floor_scope_commercial() -> dict[str, Any]:
 
 
 def _floor_scope_non_uk() -> dict[str, Any]:
-    """Limb 3: the floor reaches only property located in the UK."""
+    """Limb 3: the floor reaches only property located in the UK.
+
+    The location is the PROPERTY's, so the record states it as a property fact
+    (``residential_property_outside_uk``) and gives the obligor a UK country on
+    purpose: an engine that read the obligor's country as a proxy would keep the
+    floor and fail this oracle.
+    """
     pd_value = 0.01
     lgd = B31_LGD_FLOOR_RETAIL_RRE
     risk_weight = irb_risk_weight_retail(
@@ -777,7 +783,8 @@ def _floor_scope_non_uk() -> dict[str, Any]:
         exposure_class="retail_mortgage",
         regulation="PS1/26 Art. 154(4A)(b): the 10% RWEA floor reaches only "
         "exposures secured by UK residential immovable property -- identical to "
-        "ORC-100 but for property outside the UK, so the modelled RWEA stands",
+        "ORC-100 but for residential property outside the UK (the obligor is a UK "
+        "resident), so the modelled RWEA stands",
         ead=EAD,
         risk_weight=risk_weight,
         rwa=EAD * risk_weight,
@@ -785,7 +792,8 @@ def _floor_scope_non_uk() -> dict[str, Any]:
             "exposure_class": "retail_mortgage",
             "pd_value": pd_value,
             "lgd": 0.02,
-            "country_code": "US",
+            "country_code": "GB",
+            "residential_property_outside_uk": True,
         },
         intermediate={
             "pd_applied": pd_value,

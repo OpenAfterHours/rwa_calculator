@@ -438,9 +438,11 @@ to a conversion factor of 10% or 100%"; Row 5 gives "any other commitment" 40%.
 Before RE-14 the flag defaulted to `False` and was never derived, so the undrawn
 limb of an ordinary UK mortgage facility took Row 5's 40% (limit 300,000, drawn
 200,000: CCF 40%, EAD 40,000, RWA 8,000 at 20%; Row 4(b) gives 50% / 50,000 /
-10,000). **"UK" is a proxy**: the data model carries no property location
-(IMPLEMENTATION_PLAN P1.337), so a row is derived only when both the obligor
-country and the denomination point to the UK; nothing else moves. Set the flag
+10,000). **"UK" is a proxy**: a row is derived only when both the obligor
+country and the denomination point to the UK; nothing else moves. The collateral
+`property_country_code` (P1.337) now states where a property is, but only the
+Art. 154(4A)(b) IRB mortgage floor reads it; moving Row 4(b) onto it changes the
+CCF in both directions and is a separate follow-up. Set the flag
 `True` for a UK mortgage to a non-GB obligor, and `False` for a GB obligor's
 mortgage on non-UK property. A contingent is an issued item by default and is
 never derived. The derivation is applied to the SA and IRB carriers alike

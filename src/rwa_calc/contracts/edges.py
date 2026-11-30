@@ -96,6 +96,22 @@ REPORTING_CLASS_PRE_DEFAULT_COL: str = "reporting_class_pre_default"
 # no swap.
 CROSS_APPROACH_CCF_OWN_EAD_COL: str = "ead_pre_cross_approach_ccf"
 
+# The PS1/26 Art. 154(4A)(b) property-location carrier (P1.337), named once for its
+# two sites: the hierarchy stage writes it from the collateral rows'
+# ``property_country_code`` (``engine/hierarchy/property_location.py``) and the IRB
+# post-model adjustments read it to keep the 10% mortgage RWEA floor off an exposure
+# that is not "secured by UK residential immovable property"
+# (``engine/irb/adjustments.py``). True only on POSITIVE evidence: a possibly-
+# residential (any ``property_type`` but commercial, null included) ``real_estate``
+# row located by an officially assigned non-GB ISO code (not a placeholder such as
+# "ZZ") is pledged to the exposure, its immediate parent facility or its
+# counterparty, AND no possibly-residential property that is in the UK or unlocated
+# reaches the exposure by ANY route the CRM attaches real estate by
+# (``collateral_links``, any ancestor facility, any real-estate alias, or property
+# data — ``property_type`` / ``ltv`` — on the loan row itself). Anything else reads
+# False — and the floor applies.
+NON_UK_RESIDENTIAL_SECURITY_COL: str = "re_collateral_residential_non_uk_only"
+
 
 class EdgeContractViolation(Exception):
     """A frame failed its edge contract, or a bundle field lacks its brand.
@@ -1034,6 +1050,18 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
             default=False,
             fill_null_default=True,
             citation="PS1/26 Art. 124E(1)(a)",
+        ),
+        # PS1/26 Art. 154(4A)(b) property location (P1.337; semantics at the
+        # constant). Optional with a False default for the same reason as the ADC
+        # flags above: synthetic CCR rows are concatenated after the hierarchy and
+        # carry no property. False — and a null filled to False — keeps the 10%
+        # mortgage RWEA floor ON, the conservative side of an unknown location.
+        NON_UK_RESIDENTIAL_SECURITY_COL: EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            default=False,
+            fill_null_default=True,
+            citation="PS1/26 Art. 154(4A)(b)",
         ),
         # True where ``ltv`` was derived from the linked property value because
         # no LTV was supplied (review RE-10; ``engine/hierarchy/re_ltv.py``).
@@ -2124,6 +2152,16 @@ IRB_BRANCH_EDGE: EdgeContract = EdgeContract(
         "maturity": EdgeColumn(dtype=pl.Float64),
         "maturity_adjustment": EdgeColumn(dtype=pl.Float64),
         "mortgage_rw_floor_adjustment": EdgeColumn(dtype=pl.Float64),
+        # The Art. 154(4A)(b) scope term the floor above was gated on (P1.337),
+        # kept on the branch exit so a leg's missing add-on is explainable from
+        # the leg itself. Same False default as at the hierarchy edge.
+        NON_UK_RESIDENTIAL_SECURITY_COL: EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            default=False,
+            fill_null_default=True,
+            citation="PS1/26 Art. 154(4A)(b)",
+        ),
         "pd_floored": EdgeColumn(dtype=pl.Float64),
         "post_model_adjustment_el": EdgeColumn(dtype=pl.Float64),
         "post_model_adjustment_rwa": EdgeColumn(dtype=pl.Float64),

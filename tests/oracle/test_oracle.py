@@ -102,22 +102,20 @@ TOLERANCE = PAYLOAD["tolerance_relative"]
 # A disagreement that appears only in test_oracle_pipeline.py is parked here
 # too, under the key "<id>@pipeline": same ratchet, same OWNER grammar, and the
 # key reaches that module's parametrisation only.
-_ART_154_4A_B_SCOPE = (
-    "PS1/26 Art. 154(4A)(b) confines the 10% RWEA floor to (i) NON-DEFAULTED, "
-    "(ii) RETAIL exposures secured by RESIDENTIAL immovable property, (iii) in "
-    "the UK. Since P1.319, engine/irb/adjustments.py gates on the first two and "
-    "not the third. Limb (i) is exact, off is_defaulted. Limb (ii) has been "
-    "gated since P1.324 on exposure_class == retail_mortgage AND NOT "
-    "commercial_only_property_security_expr, so a retail exposure positively "
-    "secured only on commercial property no longer takes the floor. Residual "
-    "(OWNER: P1.484): a commercial-only security reached only through "
-    "collateral_links, a non-parent ancestor facility, a contingent beneficiary "
-    "or a commercial collateral_type synonym leaves property_type null, so the "
-    "row stays on the residential limbs -- an UNDERSTATEMENT above a PD of "
-    "about 0.24%, not a conservative over-reach. Limb (iii) is UNREPRESENTABLE "
-    "(see ORC-142). Differing intermediate: mortgage_rwea_floor_adjustment."
-)
-
+#
+# DISCHARGED 2026-11-23 (P1.337) — ORC-142, PS1/26 Art. 154(4A)(b) limb (iii).
+# The 10% RWEA floor reached residential property outside the UK because no input
+# said where a property was. The collateral input now carries
+# `property_country_code`, the hierarchy stage reduces it to
+# `re_collateral_residential_non_uk_only`, and the gate reads it; the oracle
+# supplies that carrier as `residential_property_outside_uk`. ORC-140/141/142 —
+# all three out-of-scope limbs — now AGREE and run as ordinary passing cases. The
+# shared `_ART_154_4A_B_SCOPE` reason string lost its last consumer and was
+# deleted with it. The P1.324 residual that string also carried (a commercial-only
+# security reached only through collateral_links, a non-parent ancestor facility, a
+# contingent beneficiary or a commercial collateral_type synonym leaves property_type
+# null, so the row stays on the residential limbs) is tracked as P1.484 in
+# IMPLEMENTATION_PLAN.md.
 KNOWN_DISAGREEMENTS: dict[str, str] = {
     # ORC-105 (CQS 1), ORC-020 (CQS 2) and ORC-109 (CQS 6) were the Art. 121(1)
     # Table 5 entries until P1.316 wired the ladder. They now AGREE with the
@@ -125,20 +123,12 @@ KNOWN_DISAGREEMENTS: dict[str, str] = {
     # strings. Same mechanism as ORC-140/141 below: these marks are
     # xfail(strict=True), so leaving them would turn the fix into an XPASS.
     # ORC-140 (limb (i), defaulted) and ORC-141 (limb (ii), commercial real
-    # estate) were entries here until P1.319 narrowed the gate. They now AGREE
-    # with the oracle and must run as ordinary passing cases -- these marks are
-    # xfail(strict=True), so leaving them would turn the fix into an XPASS, i.e.
-    # a hard failure. Do not re-add them without an engine change that re-breaks
-    # them.
-    "ORC-142": (
-        f"OWNER: P1.337. {_ART_154_4A_B_SCOPE} Here: limb (iii). The floor is applied to "
-        "residential property outside the UK. Note this limb is not merely "
-        "mis-gated but UNREPRESENTABLE: no module under engine/irb/ reads any "
-        "obligor or property country column at all (the only country carrier "
-        "there is guarantor_country_code, for the guarantee substitution path), "
-        "so no input could switch it off. Oracle floor adjustment 0.00, engine "
-        "373,345.27."
-    ),
+    # estate) were entries here until P1.319 narrowed the gate, and ORC-142
+    # (limb (iii), property outside the UK) until P1.337 gave the gate a
+    # property location. All three now AGREE with the oracle and must run as
+    # ordinary passing cases -- these marks are xfail(strict=True), so leaving
+    # them would turn the fix into an XPASS, i.e. a hard failure. Do not re-add
+    # them without an engine change that re-breaks them.
 }
 
 

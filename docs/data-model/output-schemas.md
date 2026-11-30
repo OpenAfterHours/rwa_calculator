@@ -378,7 +378,7 @@ floor), Art. 158(6A) (EL monotonicity — PMA can only **increase** EL, never de
 | Column | Type | Description |
 |--------|------|-------------|
 | `rwa_pre_adjustments` | `Float64` | RWEA before post-model adjustments (the modelled, post-formula base) |
-| `mortgage_rw_floor_adjustment` | `Float64` | RWEA increase from the 10% residential mortgage RW floor (Art. 154(4A)(b)) |
+| `mortgage_rw_floor_adjustment` | `Float64` | RWEA increase from the 10% residential mortgage RW floor (Art. 154(4A)(b)): non-defaulted IRB `retail_mortgage` legs only, and not a leg the hierarchy positively shows to be secured by non-UK residential property and by no UK or unlocated property on any CRM route (collateral `property_country_code`; an unknown location keeps the floor) |
 | `post_model_adjustment_rwa` | `Float64` | General PMA add-on to RWEA (Art. 146(3) / Art. 153(5A) / Art. 154(4A)(a)) |
 | `unrecognised_exposure_adjustment` | `Float64` | Art. 166D(6) RWEA increase for facilities not captured in exposure values — `unrecognised_exposure_scalar` × modelled RWEA on **Advanced IRB legs only**, 0.0 on F-IRB legs (P1.399) |
 | `el_pre_adjustment` | `Float64` | Expected loss before post-model adjustments |

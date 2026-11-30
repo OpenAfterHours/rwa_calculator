@@ -1176,12 +1176,16 @@ def _derived_uk_residential_mortgage_commitment(denomination_ccy: pl.Expr) -> pl
       level collateral is allocated pro rata to DRAWN amounts, so a facility's
       undrawn row carries ``residential_collateral_value`` 0 even when the whole
       facility is secured on a house;
-    - UK. The data model carries no property location (P1.337), so "UK" is
-      evidenced by a GB obligor AND a GBP denomination — the engine's existing
+    - UK, evidenced by a GB obligor AND a GBP denomination — the engine's existing
       UK-domestic test (``engine/sa/risk_weights.py``), read on the pre-FX
       ``denomination_ccy``. A row failing either keeps its Row 5 40%: this never
       moves a commitment it cannot show to be UK. A UK mortgage to a non-GB
       obligor needs the flag set True; a GB obligor's non-UK property, False.
+      This is still a PROXY: since P1.337 the collateral input carries the
+      property's own location (``property_country_code``, reduced per exposure to
+      ``re_collateral_residential_non_uk_only`` for the Art. 154(4A)(b) floor),
+      but Row 4(b) does not read it yet. Switching it over moves the CCF in BOTH
+      directions (50% vs 40%) and is a separate, sign-off-gated follow-up.
 
     A null anywhere yields null or False, so an unevidenced row is left alone.
     """

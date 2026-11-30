@@ -8,9 +8,10 @@ Key responsibilities:
 - ``HierarchyResolver.resolve``: the stage recipe — the PS1/26 Art.
   138(1)(g) implicit-support ratings filter, counterparty lookup
   build, exposure unification, short-term rating override, FX conversion,
-  real-estate collateral-link expansion (``re_links``), LTV /
-  property-coverage / lending-group enrichment, lending_group_totals
-  aggregate, and the ``hierarchy_resolved`` producer seal.
+  real-estate collateral-link expansion (``re_links``), property location
+  (PS1/26 Art. 154(4A)(b)), LTV / property-coverage / lending-group
+  enrichment, lending_group_totals aggregate, and the
+  ``hierarchy_resolved`` producer seal.
 - Thin delegating private methods preserving the historical
   ``HierarchyResolver._*`` surface for tests and callers; the
   implementations live in the sibling sub-modules (``graph``, ``ratings``,
@@ -21,6 +22,8 @@ References:
 - CRR Art. 135 / 136 / 138 / 139 / 140: ECAI rating use and mapping
 - PS1/26 Art. 138(1)(g): implicit-government-support assessments (Basel 3.1)
 - CRR Art. 4(1)(39): Group of connected clients (hierarchy resolution)
+- PRA PS1/26 Art. 154(4A)(b): property location for the UK residential
+  mortgage RWEA floor (``property_location``)
 
 Usage:
     from rwa_calc.engine.hierarchy import HierarchyResolver
@@ -58,6 +61,7 @@ from rwa_calc.engine.hierarchy.graph import (
     build_facility_root_lookup,
     build_ultimate_parent_lazy,
 )
+from rwa_calc.engine.hierarchy.property_location import derive_property_location_security
 from rwa_calc.engine.hierarchy.ratings import (
     build_rating_inheritance_lazy,
     disregard_implicit_support_ratings,
@@ -178,6 +182,12 @@ class HierarchyResolver:
         equity_exposures = attach_obligor_country_to_equity(
             equity_exposures, counterparty_lookup.counterparties
         )
+
+        # PS1/26 Art. 154(4A)(b): where the properties securing each exposure are located
+        # (P1.337). Runs BEFORE the LTV lookup, which overwrites the loan row's own
+        # ``property_type`` with the collateral rows' — the carrier reads a property
+        # described only on the loan row as one it cannot locate.
+        exposures = derive_property_location_security(exposures, collateral, data.collateral_links)
 
         # P1.450 (review CL-13): the property enrichment reads a view in which
         # each real-estate item spread by ``collateral_links`` is one row per

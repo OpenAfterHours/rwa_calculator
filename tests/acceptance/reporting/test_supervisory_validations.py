@@ -287,8 +287,8 @@ Cost, and why every run is load-bearing:
     entry of ``RUNS`` (most portfolios under both regimes, a few under one only),
     one more for each IRB-permissioned entry's prior period, and two for leg (m)'s
     probe (``crr/rich`` and its prior, generated once more). Count ``RUNS``, not
-    this prose — on 2026-11-30 it held fifty-nine runs, thirty of them Basel
-    3.1 and thirty-four with a prior period. The gateway leg adds one canonical
+    this prose — on 2026-11-30 it held sixty runs, thirty of them Basel
+    3.1 and thirty-five with a prior period. The gateway leg adds one canonical
     return and one ``validate_return`` per Basel 3.1 run and no pipeline run: the
     pack is loaded once per process and the COREP bundle is the one the template
     leg already generated.
@@ -367,9 +367,16 @@ Cost, and why every run is load-bearing:
                            of Art. 129(5) through the classifier and the
                            covered-bond-sheet rows 0190 / 0200 / 0230 — which
                            its golden and the cell ratchets hold.
+    - ``c02-irb-rows``     the ONLY run with a figure in the F-IRB part of CRR
+                           C 02.00 r0290 (specialised lending), so the only
+                           one on which ``v0210_m`` can see that part go
+                           missing; and, beside ``irb-mdb``, the second run
+                           with one in r0330 (A-IRB institutions), the only
+                           one whose leg there is an institution obligor
+                           rather than an MDB relabelled into the class.
 
     Measured: ``sa-classes`` and ``irb-classes`` together move 53 CRR and 32
-    Basel 3.1 rules out of NOT_EVALUATED. The ten prior-period runs exist
+    Basel 3.1 rules out of NOT_EVALUATED. The prior-period runs exist
     because C 08.04 reports RWEA *flows* — COREP Annex II §3.3.6.1 ¶79 defines
     them against the PRIOR reference date — so without one, rows 0010-0080 are
     null by construction and the flow rules cannot be evaluated at all. Each
@@ -463,6 +470,7 @@ from tests.fixtures.facility_share_portfolio import (
     facility_share_config,
     facility_share_prior_config,
 )
+from tests.fixtures.reporting_c02_irb_rows_portfolio import build_reporting_c02_irb_rows_bundle
 from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
 from tests.fixtures.reporting_crm_substitution_portfolio import (
     build_reporting_crm_substitution_bundle,
@@ -1903,6 +1911,37 @@ RUNS: tuple[GateInput, ...] = (
         build_reporting_retail_cre_bundle,
         lambda: _irb_config("BASEL_3_1"),
         lambda: _prior_config("BASEL_3_1"),
+    ),
+    # C 02.00 row 0290's F-IRB part (specialised lending), plus a second witness
+    # for row 0330 (A-IRB institutions) — LESSONS B5, "registered portfolio, dead
+    # cell" (P5.75). Measured over every CRR run above before this one was
+    # registered: F-IRB specialised-lending RWEA 0.00 on every one. No CRR run's
+    # specialised lending routes F-IRB: it is on slotting (which the classifier
+    # takes before F-IRB for a slotting-permissioned obligor), on A-IRB where the
+    # obligor carries a PD and own LGD (``irb-specialised-lending``), or
+    # Standardised (the SA-only ``rw-ladder``). So r0290 carried no F-IRB part, ``v0210_m``
+    # (r0250 = r0260 + ... + r0300) never footed an F-IRB SL figure, and the
+    # catalogue mutant ``generic-firb-corporate-stranded`` moved nothing. Row 0330
+    # was live on ONE run, ``irb-mdb``, and there from an Art. 147(4)(c) MDB whose
+    # Art. 112 class ``mdb`` the reporting projection relabels; no run held an
+    # A-IRB leg whose own exposure class is ``institution``. Three legs: that
+    # native A-IRB institution, an F-IRB project-finance leg under a model id
+    # permissioned for F-IRB specialised lending ONLY, and a slotting leg, so
+    # r0290 has two non-zero parts (B5's two-leg pattern).
+    #
+    # Its OWN portfolio, not legs added to ``irb-classes`` / ``crm-substitution``:
+    # CRR C 08.01 sheets are keyed by class alone, so an A-IRB institution beside
+    # their F-IRB one would share one ``institution`` sheet. CRR ONLY: PS1/26
+    # Art. 147A(1)(b)(ii) withdraws A-IRB for institutions and both mutants sit on
+    # the CRR-only branch of ``c02.py::_irb_class_amounts``. Pinned directly by
+    # ``tests/acceptance/reporting/test_c02_irb_rows_reachable.py``.
+    GateInput(
+        "crr",
+        "CRR",
+        "c02-irb-rows",
+        build_reporting_c02_irb_rows_bundle,
+        lambda: _irb_config("CRR"),
+        lambda: _prior_config("CRR"),
     ),
 )
 

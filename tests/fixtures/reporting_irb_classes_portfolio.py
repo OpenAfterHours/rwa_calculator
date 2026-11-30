@@ -146,9 +146,16 @@ Deliberately OUT of scope:
   C 08.06 row 0095 — the row the blocked OF 08.06 rules address — does not exist
   in this estate's template at all (``templates.py::B31_C08_06_ROWS`` runs
   0010-0120), so no fixture row can emit it.
-- C 02.00 F-IRB / A-IRB class rows 0270-0360. This estate's CRR C 02.00 uses the
-  PS1/26 row numbering, so those refs are absent from the template rather than
-  unpopulated. A template gap, not a data one.
+- An A-IRB institution, for C 02.00 row 0330. CRR C 08.01 sheets are keyed by
+  exposure class alone, so one beside ``LN_INST`` (F-IRB) would share its
+  ``institution`` sheet. Row 0330 is reached on two other CRR runs instead:
+  ``reporting_crr_irb_mdb_portfolio.py`` (an Art. 147(4)(c) MDB the reporting
+  projection relabels into the institutions class) and
+  ``reporting_c02_irb_rows_portfolio.py`` (an obligor whose own class is
+  ``institution``), which also carries the F-IRB specialised lending of row
+  0290. (This entry used to say the CRR C 02.00 class rows 0270-0360 were absent
+  from the template. That stopped being true on 2026-11-13, when C 02.00 took
+  its published row codes.)
 - Off-balance-sheet items and CRM: ``reporting_offbs_portfolio.py`` and the rich
   portfolio own those axes. Every row here is drawn and unmitigated so a
   mis-banded exposure shows up in one cell.

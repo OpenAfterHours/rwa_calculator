@@ -296,8 +296,8 @@ control, and one does: in the banked run it is `DETECTED` on both ladders by
 That case makes the `skip_transitional` election itself and calls the production
 helper `engine/aggregator/aggregator.py::_output_floor_pct`, which reads
 `output_floor_pct_full` and fails on the renamed key. So the path is dead only to
-the probe's RUNS matrix, not to the test suite — the same situation as the six
-probe-unreachable mutants a gate catches (see
+the probe's RUNS matrix, not to the test suite — the same situation as the
+probe-unreachable mutants a gate caught (see
 [What the first bank was waiting on](#what-the-first-bank-was-waiting-on)). That
 is a detection, not a broken probe: the probe still finds that the mutant moves
 no template cell, which is all the control is there to show.
@@ -315,7 +315,7 @@ check only when it scores `UNREACHABLE`, meaning no gate caught it *and* the
 probe saw nothing. The reachable control is `DETECTED` on both ladders, so if the
 probe stopped seeing it, `--check` would still pass. The same rule is why the
 mutants that probe unreachable but are caught by a gate (six in the banked run,
-two since P5.76) do not block a bank (see
+none since P5.75) do not block a bank (see
 [What the first bank was waiting on](#what-the-first-bank-was-waiting-on)).
 
 The harness still records every probe result that contradicts its flag, in
@@ -736,9 +736,11 @@ these six did not block a bank. They were still coverage gaps in the
 `.claude/LESSONS.md` B5 sense (a registered portfolio, a dead cell), and four
 causes account for them:
 
-- **C 02.00 rows that are empty in every RUNS portfolio** (the A-IRB
-  institutions and F-IRB specialised-lending lookups). Still open; P5.75 owns
-  both mutants.
+- **C 02.00 rows that were empty in every RUNS portfolio** (the A-IRB
+  institutions and F-IRB specialised-lending lookups). Closed: r0330 is now
+  reached by `crr/irb-mdb` (P1.366) and `crr/c02-irb-rows` (P5.75), and the
+  F-IRB part of r0290 by `crr/c02-irb-rows` alone (see
+  [Reached since P5.75](#reached-since-p575-2026-11-30)).
 - **Dead code.** `engine/irb/formulas.py::calculate_irb_rwa` is a scalar wrapper
   the pipeline never calls. It is dead only to the pipeline: the CRR
   expected-output workbook calls it, through `workbooks/shared/irb_formulas.py`.
@@ -753,9 +755,34 @@ causes account for them:
 P5.76 re-targeted the four mutants behind the last three causes at live sites
 (see [Re-targeted under P5.76](#re-targeted-under-p576-2026-11-24)), and
 `--reachability-only` over those four now reports all of them reachable. That
-leaves `known-c02-phantom-class-key` and `generic-firb-corporate-stranded` on
-the mismatch list until P5.75 lands; a `tests/unit` gate catches each on both
-ladders, so neither fails the trust check.
+left `known-c02-phantom-class-key` and `generic-firb-corporate-stranded` on
+the mismatch list until P5.75 registered the runs that reach them (below); with
+it, neither remains.
+
+### Reached since P5.75 (2026-11-30)
+
+Both C 02.00 mutants now probe reachable, because a registered run puts a figure
+in the row each one mutates:
+
+| Mutant | Row it empties | Reached by |
+|---|---|---|
+| `known-c02-phantom-class-key` | r0330, A-IRB institutions | `crr/irb-mdb` (P1.366): an A-IRB MDB that the reporting projection relabels into the institutions class; and `crr/c02-irb-rows` (P5.75): an obligor whose own class is `institution`. |
+| `generic-firb-corporate-stranded` | the F-IRB part of r0290, specialised lending | `crr/c02-irb-rows` (P5.75) only: an F-IRB project-finance leg under a model permissioned for F-IRB specialised lending and nothing else. No other CRR run's specialised lending routes F-IRB: it is on slotting, on A-IRB where the obligor carries a PD and own LGD (`irb-specialised-lending`), or on SA (`rw-ladder`). |
+
+With both runs registered, the probe (`--reachability-only --mutants
+known-c02-phantom-class-key generic-firb-corporate-stranded`) reports both
+`REACHABLE`, and each mutant breaks the published footing over its row, so
+`test_supervisory_validations.py` goes red with it as a new break:
+
+- `known-c02-phantom-class-key`: `v0211_m` (r0310 = r0320 + ... + r0410) fails
+  on `irb-mdb` and on `c02-irb-rows`;
+- `generic-firb-corporate-stranded`: `v0210_m` (r0250 = r0260 + ... + r0300)
+  fails on `c02-irb-rows` alone, r0290 falling from 14,203,699.14 to its
+  slotting part, 3,290,000.00.
+
+Both mutants were already `DETECTED` on both ladders and still are, so the
+banked baseline does not move; only the `reachable` value in a scorecard
+changes. `tests/contracts/test_defect_catalogue_reach.py` pins neither.
 
 Two guards came with it, both in `tests/contracts/test_defect_catalogue_reach.py`:
 

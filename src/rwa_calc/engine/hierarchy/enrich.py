@@ -5,7 +5,8 @@ Pipeline position:
     Loader -> HierarchyResolver (engine/hierarchy) -> Classifier
     Sub-module of the hierarchy stage package; consumed by ``unify``
     (QRRE propagation + rating attach) and ``resolver`` (short-term
-    override, property coverage, LTV, lending group).
+    override, property coverage, LTV). The lending-group aggregates live in
+    ``lending_groups``.
 
 Key responsibilities:
 - Coalesce QRRE-relevant facility-level columns onto every exposure row
@@ -14,8 +15,9 @@ Key responsibilities:
   the root's currency, for the QRRE aggregate cap.
 - Attach counterparty rating fields (cqs / pd / internal_pd / model_id).
 - Apply the per-exposure short-term ECAI rating override.
-- Add property-collateral coverage, LTV metadata, and lending-group totals
-  to the unified frame via ``.over()`` window allocation.
+- Add property-collateral coverage and LTV metadata to the unified frame via
+  ``.over()`` window allocation (``exposure_for_retail_threshold`` is the
+  per-row amount ``lending_groups`` aggregates for the retail threshold).
 - Flag every exposure residential real estate may secure, along every route
   the CRM allocates collateral on (``re_collateral_may_be_residential``).
 - Carry the counterparty's country onto the equity exposures, which travel
@@ -26,7 +28,6 @@ References:
 - CRR Art. 135 / 136 / 138 / 139 / 140: ECAI rating use and mapping
 - CRR Art. 123(c): retail threshold exclusion (residential property)
 - CRR Art. 126: income-producing CRE risk-weight gate
-- CRR Art. 4(1)(39): group of connected clients (lending group totals)
 - CRR Art. 154(4)(c) / PS1/26 Art. 147(5A)(c): the root facility limit that
   caps the QRRE per-individual aggregate under a multi-option facility
 - PRA PS1/26 Art. 120(2B) Table 4A / Art. 122(3) Table 6A: short-term tables
@@ -602,93 +603,6 @@ def enrich_with_residential_security(
         ),
         flag_values={"re_collateral_may_be_residential": pl.col("_rs_present").any()},
     )
-
-
-def enrich_with_lending_group(
-    exposures: pl.LazyFrame,
-    lending_mappings: pl.LazyFrame | None,
-) -> pl.LazyFrame:
-    """
-    Add lending group reference and exposure totals to each exposure.
-
-    Uses .over() window functions to compute group totals inline instead of
-    group_by + join-back, avoiding plan tree branching.
-
-    Per CRR Art. 123(c), the adjusted_exposure (excluding residential property)
-    is used for retail threshold testing. When a counterparty is not part of
-    an explicit lending group, it is treated as a group-of-one per CRR Art.
-    4(1)(39) ("group of connected clients") — totals are aggregated across
-    the counterparty's own exposures rather than leaving the per-row value.
-
-    Args:
-        exposures: Exposures with property coverage columns already added
-        lending_mappings: Lending group parent-child mappings, or None when
-            no lending-group table was supplied — every counterparty is
-            then a group-of-one (identical to an empty mappings table)
-
-    Returns:
-        Exposures with lending_group_reference, lending_group_total_exposure,
-        and lending_group_adjusted_exposure columns added
-    """
-    if lending_mappings is None:
-        # No lending-group table: every row's group reference is null, so
-        # the null-partition fallback below aggregates per counterparty —
-        # exactly the empty-mappings behaviour.
-        exposures = exposures.with_columns(
-            pl.lit(None).cast(pl.String).alias("lending_group_reference")
-        )
-    else:
-        # Build lending group membership
-        lending_groups = lending_mappings.select(
-            [
-                pl.col("parent_counterparty_reference").alias("lending_group_reference"),
-                pl.col("child_counterparty_reference").alias("member_counterparty_reference"),
-            ]
-        )
-
-        parent_as_member = lending_mappings.select(
-            [
-                pl.col("parent_counterparty_reference").alias("lending_group_reference"),
-                pl.col("parent_counterparty_reference").alias("member_counterparty_reference"),
-            ]
-        ).unique()
-
-        all_members = pl.concat(
-            [lending_groups, parent_as_member],
-            how="vertical",
-        ).unique(subset=["member_counterparty_reference"], keep="first")
-
-        # Join to get lending group reference
-        exposures = exposures.join(
-            all_members,
-            left_on="counterparty_reference",
-            right_on="member_counterparty_reference",
-            how="left",
-        )
-
-    # .over() window functions for group totals (no self-join!).
-    # When no lending group, aggregate over counterparty_reference so the
-    # retail threshold test sees the obligor's full exposure, not a single
-    # line. lending_group_reference is left-join nullable, so the null-
-    # partition guard prevents pooling unrelated unmapped rows.
-    exposures = exposures.with_columns(
-        [
-            partition_by_nullable(
-                pl.col("drawn_amount").clip(lower_bound=0.0).sum().over("lending_group_reference")
-                + pl.col("nominal_amount").sum().over("lending_group_reference"),
-                "lending_group_reference",
-                pl.col("drawn_amount").clip(lower_bound=0.0).sum().over("counterparty_reference")
-                + pl.col("nominal_amount").sum().over("counterparty_reference"),
-            ).alias("lending_group_total_exposure"),
-            partition_by_nullable(
-                pl.col("exposure_for_retail_threshold").sum().over("lending_group_reference"),
-                "lending_group_reference",
-                pl.col("exposure_for_retail_threshold").sum().over("counterparty_reference"),
-            ).alias("lending_group_adjusted_exposure"),
-        ]
-    )
-
-    return exposures
 
 
 def attach_obligor_country_to_equity(

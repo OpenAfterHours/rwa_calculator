@@ -524,6 +524,30 @@ in both regimes.
   legs respectively), the probe's positive control. The SURVIVOR row keeps the QRRE sheet non-zero under all four, so
   each red is "the wrong legs are on the sheet", never "the sheet is empty".
 
+## The connected-clients shared-member set
+
+Written for P1.465 (2026-11-24): a counterparty in two groups of connected
+clients (`P1 -> Y`, `P2 -> Y`) counts toward each and is tested against the
+LARGEST group containing it, and on a solo run the largest is taken AFTER each
+group's whole-group increment is added. Every shared-member test before these
+used equal amounts, so all three mutations below survived them. Baseline for
+`tests/unit/engine/test_lending_group_closure.py`,
+`tests/integration/test_scope_group_obligor_aggregates.py`,
+`tests/unit/engine/test_group_obligor_increments.py` and
+`tests/unit/test_hierarchy.py` is **199 passed, 1 skipped**.
+
+| plugin | what it changes | red / green | reddens |
+|---|---|---|---|
+| `mutate_shared_member_takes_smallest_group` | the threshold ranking in `enrich_with_lending_group` prefers the smallest group | **8 / 191** | the largest-group test and the solo-run largest-after-increments test, 2 regimes x 2 row orders each |
+| `mutate_shared_member_takes_lowest_keyed_group` | the same ranking made equal on every group, so the lowest group reference wins | **4 / 195** | the largest-group test only (the larger group sits under the higher-sorted lead): L_Y 400,000, 75% retail, RWA 225,000 against 1,000,000, 100%, 300,000 |
+| `mutate_scoped_increment_keyed_on_representative` | `attach_out_of_scope_threshold` called with `memberships=None`, so the carrier takes the increment of the row's own-books representative group | **4 / 195** | the solo-run largest-after-increments test only: L_Y 600,000, retail, RWA 75,000 against 1,000,000, 100%, 100,000 |
+
+- **Each regime is red on its own** (LESSONS C7): every red set holds a CRR and
+  a Basel 3.1 parametrisation of each test.
+- **The lowest-keyed plugin is the deterministic form of the pre-fix
+  `keep="first"`.** On the unfixed tree the largest-group test is red only for
+  `p1_row_first`; the plugin is red in both orders.
+
 ## Writing another
 
 Five rules, all learned the expensive way in the batch that produced these:

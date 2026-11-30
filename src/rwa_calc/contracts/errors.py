@@ -244,6 +244,12 @@ ERROR_FACILITY_HEADROOM_FX_RATE_MISSING = "HIE005"
 # A facility with a null ``limit`` that is not an umbrella (MOF parent): its
 # undrawn commitment cannot be measured, so no undrawn row is generated.
 ERROR_FACILITY_LIMIT_MISSING = "HIE006"
+# ``lending_mappings`` that put a counterparty in more than one group of
+# connected clients, or that form a cycle (engine/hierarchy/lending_groups.py).
+# WARNING: the groups are resolved deterministically (a counterparty counts in
+# every group that reaches it and is tested against the largest; a cycle is one
+# group), and this names each case so the resolution is visible. CRR Art. 4(1)(39).
+ERROR_LENDING_GROUP_OVERLAP = "HIE007"
 
 # Classification error codes
 ERROR_UNKNOWN_EXPOSURE_CLASS = "CLS001"
@@ -1170,6 +1176,92 @@ def facility_mapping_cycle_warning(*, members: Sequence[str]) -> CalculationErro
         field_name="parent_facility_reference",
         expected_value="an acyclic facility hierarchy",
         actual_value=listed,
+    )
+
+
+def lending_group_overlap_warning(
+    *, counterparty_reference: str, groups: Sequence[str]
+) -> CalculationError:
+    """Create a HIE007 warning: a counterparty sits in more than one lending group.
+
+    ``lending_mappings`` reach the counterparty from two or more leads that do not
+    reach each other (``P1 -> Y`` and ``P2 -> Y``). Two leads sharing a member are
+    not thereby one group of connected clients (CRR Art. 4(1)(39)), so each group
+    keeps its own total and the counterparty counts in EVERY one of them; its own
+    retail-threshold and Art. 501 E* figure is the largest group containing it.
+    ``groups`` is the sorted list of group keys (each group's lowest-referenced
+    lead).
+
+    References:
+    - CRR Art. 4(1)(39); CRR Art. 123(c), 501(1); PS1/26 Art. 123A(1)(b)(ii)
+    """
+    listed = ", ".join(groups)
+    return CalculationError(
+        code=ERROR_LENDING_GROUP_OVERLAP,
+        message=(
+            f"[lending_mappings] counterparty '{counterparty_reference}' belongs to "
+            f"{len(groups)} groups of connected clients ({listed}). It is counted in "
+            "each group's total, and its own retail-threshold and SME-supporting-factor "
+            "figure is the largest group that contains it."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.HIERARCHY,
+        counterparty_reference=counterparty_reference,
+        regulatory_reference="CRR Art. 4(1)(39)",
+        field_name="parent_counterparty_reference",
+        expected_value="one group of connected clients per counterparty",
+        actual_value=listed,
+    )
+
+
+def lending_group_cycle_warning(*, members: Sequence[str]) -> CalculationError:
+    """Create a HIE007 warning: lending mappings form a cycle.
+
+    ``A -> B`` and ``B -> A`` (a household recorded both ways, say) name no lead.
+    Every member of the cycle reaches every other, so they are ONE group of
+    connected clients — with everything any of them reaches — keyed by the lowest
+    reference (``members[0]``; ``members`` is sorted).
+
+    References:
+    - CRR Art. 4(1)(39)(a): "directly or indirectly, has control over the other
+      or others"
+    """
+    listed = ", ".join(members)
+    key = members[0] if members else None
+    return CalculationError(
+        code=ERROR_LENDING_GROUP_OVERLAP,
+        message=(
+            f"[lending_mappings] counterparties {listed} are mapped in a cycle, so none "
+            "of them is the lead. They are treated as one group of connected clients, "
+            f"keyed '{key}' (the lowest reference)."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.HIERARCHY,
+        counterparty_reference=key,
+        regulatory_reference="CRR Art. 4(1)(39)",
+        field_name="parent_counterparty_reference",
+        expected_value="an acyclic lending-group mapping",
+        actual_value=listed,
+    )
+
+
+def lending_group_warning_summary(*, omitted: int, sample_cap: int) -> CalculationError:
+    """Create the one HIE007 summary that closes a sampled group of HIE007 warnings.
+
+    Follows the estate's ``sample_cap`` contract (as HIE004-HIE006): up to
+    ``sample_cap`` overlaps and ``sample_cap`` cycles are named one per warning,
+    then this single WARNING carries the truthful count of the rest.
+    ``actual_value`` holds the omitted count.
+    """
+    return CalculationError(
+        code=ERROR_LENDING_GROUP_OVERLAP,
+        message=(
+            f"{omitted} additional lending-group overlap / cycle warning(s) omitted "
+            f"beyond sample_cap={sample_cap}."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.HIERARCHY,
+        actual_value=str(omitted),
     )
 
 

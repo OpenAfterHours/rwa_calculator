@@ -20,8 +20,9 @@ Key responsibilities:
   securitisation lookup columns attached here).
 - On a solo / sub-consolidated run (``GROUP_POPULATION`` present), resolve the
   whole reporting group's population too and publish what the rest of the
-  group adds to each obligor's retail-threshold aggregate and Art. 501 E*
-  (``GROUP_OBLIGOR_INCREMENTS``); the threshold half rides on the exposures as
+  group adds to each group of connected clients' retail-threshold aggregate and
+  Art. 501 E* (``GROUP_OBLIGOR_INCREMENTS``, per ``lending_groups`` group, else
+  per obligor); the threshold half rides on the exposures as
   ``out_of_scope_group_adjusted_exposure``. The group pass's own diagnostics
   are not forwarded — they describe rows outside the run.
 - Forward hierarchy errors (HIE*, DQ004/DQ005) to the STAGE_ERRORS channel
@@ -46,6 +47,7 @@ from rwa_calc.engine.hierarchy.group_obligor import (
     attach_out_of_scope_threshold,
     whole_group_increments,
 )
+from rwa_calc.engine.hierarchy.lending_groups import resolve_lending_groups
 from rwa_calc.engine.hierarchy.namespace import (
     colliding_references,
     qualify_colliding_references,
@@ -113,8 +115,16 @@ def run(
         whole_group = components.hierarchy_resolver.resolve(
             group_population, run_config, pack=rulepack.pack
         )
-        increments = whole_group_increments(result.exposures, whole_group.exposures)
-        new_exposures = attach_out_of_scope_threshold(new_exposures, increments)
+        # One set of groups of connected clients for both sides: the mapping
+        # table is never scope-filtered, and a counterparty in two groups takes
+        # its increment per group, the largest group taken after adding it.
+        memberships = resolve_lending_groups(data.lending_mappings).memberships
+        increments = whole_group_increments(
+            result.exposures, whole_group.exposures, memberships=memberships
+        )
+        new_exposures = attach_out_of_scope_threshold(
+            new_exposures, increments, memberships=memberships
+        )
     result = replace(
         result,
         # Stage-exit edge: hierarchy output crosses to the CCR stage /

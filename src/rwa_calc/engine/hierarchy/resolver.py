@@ -9,8 +9,9 @@ Key responsibilities:
   138(1)(g) implicit-support ratings filter, counterparty lookup
   build, exposure unification, short-term rating override, FX conversion,
   real-estate collateral-link expansion (``re_links``), property location
-  (PS1/26 Art. 154(4A)(b)), LTV / property-coverage / lending-group
-  enrichment, lending_group_totals aggregate, and the
+  (PS1/26 Art. 154(4A)(b)), LTV / property-coverage enrichment, the groups
+  of connected clients (``lending_groups``: resolved once, HIE007 warnings,
+  the retail-threshold aggregates and the lending_group_totals frame), and the
   ``hierarchy_resolved`` producer seal.
 - Thin delegating private methods preserving the historical
   ``HierarchyResolver._*`` surface for tests and callers; the
@@ -50,7 +51,6 @@ from rwa_calc.engine.hierarchy.enrich import (
     add_collateral_ltv,
     apply_short_term_rating_override,
     attach_obligor_country_to_equity,
-    enrich_with_lending_group,
     enrich_with_property_coverage,
     enrich_with_residential_security,
 )
@@ -60,6 +60,11 @@ from rwa_calc.engine.hierarchy.graph import (
     build_facility_ancestor_closure,
     build_facility_root_lookup,
     build_ultimate_parent_lazy,
+)
+from rwa_calc.engine.hierarchy.lending_groups import (
+    enrich_with_lending_group,
+    lending_group_totals,
+    resolve_lending_groups,
 )
 from rwa_calc.engine.hierarchy.property_location import derive_property_location_security
 from rwa_calc.engine.hierarchy.ratings import (
@@ -208,27 +213,16 @@ class HierarchyResolver:
         # PS1/26 Art. 147(5B): residential security on every route the CRM
         # allocates collateral on, links and the facility cascade included (P1.324).
         exposures = enrich_with_residential_security(exposures, collateral, data.collateral_links)
-        exposures = self._enrich_with_lending_group(exposures, data.lending_mappings)
 
-        # Derive lending_group_totals for bundle API contract
-        lending_group_totals = (
-            exposures.filter(pl.col("lending_group_reference").is_not_null())
-            .group_by("lending_group_reference")
-            .agg(
-                [
-                    pl.col("drawn_amount").clip(lower_bound=0.0).sum().alias("total_drawn"),
-                    pl.col("nominal_amount").sum().alias("total_nominal"),
-                    (pl.col("drawn_amount").clip(lower_bound=0.0) + pl.col("nominal_amount"))
-                    .sum()
-                    .alias("total_exposure"),
-                    pl.col("exposure_for_retail_threshold").sum().alias("adjusted_exposure"),
-                    pl.col("residential_collateral_value")
-                    .sum()
-                    .alias("total_residential_coverage"),
-                    pl.len().alias("exposure_count"),
-                ]
-            )
-        )
+        # Groups of connected clients (CRR Art. 4(1)(39)): resolved ONCE from the
+        # mapping table, so the threshold aggregates, the bundle's per-group
+        # totals and the HIE007 warnings read the same groups. The calculators'
+        # Art. 501 E* and the scoped-run increments resolve the same table with
+        # the same function (``lending_groups.resolve_lending_groups``).
+        lending_groups = resolve_lending_groups(data.lending_mappings)
+        errors.extend(lending_groups.errors)
+        exposures = enrich_with_lending_group(exposures, lending_groups.memberships)
+        group_totals = lending_group_totals(exposures, lending_groups.memberships)
 
         return ResolvedHierarchyBundle(
             # Producer seal (Phase 3): pure plan-level conform + brand — no
@@ -245,7 +239,7 @@ class HierarchyResolver:
             ciu_holdings=data.ciu_holdings,
             specialised_lending=data.specialised_lending,
             model_permissions=data.model_permissions,
-            lending_group_totals=lending_group_totals,
+            lending_group_totals=group_totals,
             hierarchy_errors=errors,
         )
 
@@ -381,8 +375,13 @@ class HierarchyResolver:
         exposures: pl.LazyFrame,
         lending_mappings: pl.LazyFrame | None,
     ) -> pl.LazyFrame:
-        """Delegate to :func:`enrich.enrich_with_lending_group`."""
-        return enrich_with_lending_group(exposures, lending_mappings)
+        """Delegate to :func:`lending_groups.enrich_with_lending_group`.
+
+        Resolves ``lending_mappings`` first (its HIE007 warnings are dropped —
+        ``resolve`` is the path that reports them).
+        """
+        memberships = resolve_lending_groups(lending_mappings).memberships
+        return enrich_with_lending_group(exposures, memberships)
 
     def _add_collateral_ltv(
         self,

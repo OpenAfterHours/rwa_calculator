@@ -33,6 +33,7 @@ References:
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import polars as pl
@@ -171,15 +172,8 @@ def build_ultimate_parent_lazy(
       by ``build_counterparty_lookup`` to synthesise HIE003 WARNINGs and
       stripped before the LazyFrame is exposed on ``CounterpartyLookup``.
     """
-    edges = (
-        org_mappings.select(
-            [
-                "child_counterparty_reference",
-                "parent_counterparty_reference",
-            ]
-        )
-        .unique()
-        .collect()
+    edges = collect_distinct_edges(
+        org_mappings, ["child_counterparty_reference", "parent_counterparty_reference"]
     )
 
     resolved = _resolve_graph_eager(
@@ -230,20 +224,36 @@ def collect_facility_graph(facility_mappings: pl.LazyFrame) -> FacilityGraph:
         facility_mappings, {"parent_facility_reference", "child_reference"}
     ):
         return FacilityGraph(edges=None)
-    raw = (
+    raw = collect_distinct_edges(
         facility_mappings.filter(
             pl.col("child_type").fill_null("").str.to_lowercase() == "facility"
-        )
-        .select(
-            [
-                pl.col("child_reference").alias("child_facility_reference"),
-                pl.col("parent_facility_reference"),
-            ]
-        )
-        .unique()
-        .collect()
+        ),
+        [
+            pl.col("child_reference").alias("child_facility_reference"),
+            pl.col("parent_facility_reference"),
+        ],
     )
     return _resolve_facility_forest(raw)
+
+
+def collect_distinct_edges(
+    mappings: pl.LazyFrame, columns: Sequence[str | pl.Expr]
+) -> pl.DataFrame:
+    """Collect a mapping table's distinct edges once, for a walk in Python.
+
+    The org, facility and lending-group graphs are small tables walked eagerly
+    (reachability over a graph with cycles or several parents per node has no
+    fixed-depth lazy form), so each walk starts from one collected, de-duplicated
+    edge set. This is the one place they are collected.
+
+    Args:
+        mappings: The mapping table, already filtered to the rows that are edges.
+        columns: The edge's endpoint columns (names or aliased expressions).
+
+    Returns:
+        The distinct edges, in no particular order.
+    """
+    return mappings.select(columns).unique().collect()
 
 
 def collect_facility_edges(facility_mappings: pl.LazyFrame) -> pl.DataFrame | None:

@@ -22,13 +22,24 @@ A tiered discount applied to RWA for qualifying SME exposures.
 ### Eligibility
 
 - Turnover < EUR 50m (converted from GBP at the configured FX rate)
-- E* aggregated across the SME's group of connected clients
-  (`lending_group_reference`), with fallback to `counterparty_reference` when
-  no lending group is mapped, per CRR Art. 501. **The aggregation runs on
-  the unified frame before the SA / IRB / slotting branch split**, so
-  siblings under any approach contribute to E* — a lending group containing
-  both SA-treated and slotting- or IRB-treated members is summed correctly
-  for the tier threshold.
+- E* aggregated across the SME's group of connected clients, per CRR Art. 501.
+  The groups are the ones the retail threshold reads, resolved from the run's
+  `lending_mappings` by `engine/hierarchy/lending_groups.py` (see
+  [Hierarchy & Classification](../common/hierarchy-classification.md)): a
+  lead and everything reachable from it, so a chain or a cycle is one group.
+  A counterparty in two groups counts toward **each** group's E*, and its own
+  E* is the **largest** group containing it. A counterparty in no group is a
+  group of one (its own exposures). E* is therefore **not** a sum over the
+  rows' `lending_group_reference`: that column names one representative group
+  per counterparty and cannot express membership of two.
+  **The aggregation runs on the unified frame before the SA / IRB / slotting
+  branch split**, so siblings under any approach contribute to E* — a lending
+  group containing both SA-treated and slotting- or IRB-treated members is
+  summed correctly for the tier threshold. The CCR and SFT rows (added after
+  the hierarchy stage, so their `lending_group_reference` is null) carry
+  their counterparty and join its groups like any other row: their
+  `drawn_amount` (the exposure value) counts toward the group's E*, as it
+  already counted toward an unmapped obligor's own E*.
 - Claims secured on residential property collateral (e.g. BTL) are netted
   from E* per the Art. 501 carve-out: each row's contribution to E* is
   reduced by `residential_collateral_value` (capped at drawn so the
@@ -60,7 +71,7 @@ For exposures that span both tiers:
 SF = [min(D, threshold) x 0.7619 + max(D - threshold, 0) x 0.85] / D
 ```
 
-Where `D` (= E* in Art. 501) is the on-balance-sheet amount (`max(0, drawn_amount) + interest`) aggregated across the SME's group of connected clients (`lending_group_reference`, falling back to `counterparty_reference` when the lending group is null), with each row's contribution reduced by the residential-property collateral value (`residential_collateral_value`, capped at drawn) per the Art. 501 carve-out — mirroring the retail-threshold treatment in CRR Art. 123(c). `threshold` is EUR 2.5m (or GBP equivalent).
+Where `D` (= E* in Art. 501) is the on-balance-sheet amount (`max(0, drawn_amount) + interest`) aggregated across the SME's group of connected clients (the largest group containing the counterparty, as above; the counterparty alone when it is in no group), with each row's contribution reduced by the residential-property collateral value (`residential_collateral_value`, capped at drawn) per the Art. 501 carve-out — mirroring the retail-threshold treatment in CRR Art. 123(c). `threshold` is EUR 2.5m (or GBP equivalent).
 
 ## Infrastructure Supporting Factor (CRR Art. 501a)
 
@@ -122,7 +133,7 @@ When both factors apply to an exposure, the calculator uses the **minimum** (mos
 | CRR-F5 | Infrastructure — flat factor (not tiered) | 0.75 (Art. 501a) |
 | CRR-F6 | Large corporate — no SME factor (turnover > EUR 50m threshold) | 1.0 (no discount) |
 | CRR-F7 | Boundary — exposure exactly at EUR 2.5m (GBP ~£2.18m) threshold | Tier 1 factor (0.7619) applies up to threshold |
-| CRR-F8 | Lending group of two SMEs at GBP 1.5m drawn each — E* = 3m → blended factor (not pure Tier 1) | Blended (E* aggregated across `lending_group_reference`) |
+| CRR-F8 | Lending group of two SMEs at GBP 1.5m drawn each — E* = 3m → blended factor (not pure Tier 1) | Blended (E* aggregated across the group of connected clients) |
 
 !!! note "Combined Factors"
     When both SME and infrastructure factors apply, the calculator uses the minimum (most beneficial) factor. This is validated within CRR-F5 where infrastructure exposures may also qualify as SME.

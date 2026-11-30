@@ -73,10 +73,40 @@ threshold (CRR Art. 123(c); PS1/26 Art. 123(1)(b)(ii) / 123A(1)(b)(ii) /
 *turnover* is not a lending-group measure — it is sized on the org hierarchy's
 consolidated accounts (see [SME Detection](#sme-detection)).
 
-- Members are defined via `lending_mappings`
-- The parent counterparty is automatically included as a member
-- Duplicate membership is resolved (a counterparty appearing in multiple groups keeps only the first assignment)
+- Members are defined via `lending_mappings`. Each row is a directed edge: the
+  parent (lead) controls, or is connected to, the child.
+- A group is a lead **and every counterparty reachable from it**, directly or
+  through intermediate members — CRR Art. 4(1)(39)(a): "one of them, directly or
+  indirectly, has control over the other or others". A chain `G -> X -> Y` is one
+  group {G, X, Y}; X's own reach is part of it, not a separate group.
+- Mappings that form a **cycle** (`A -> B`, `B -> A`) name no lead: the members
+  form one group, keyed by the lowest reference, and `HIE007` names the cycle.
+- A counterparty reachable from two leads that do not reach each other
+  (`P1 -> Y`, `P2 -> Y`) belongs to **both** groups. The leads are *not* merged
+  through the shared member — sharing a dependant does not make one lead's
+  difficulties the other's (Art. 4(1)(39)(b)) — so each group keeps its own
+  total and Y counts in each. Y's own figure is the **largest** group containing
+  it. `HIE007` names every such counterparty. The result does not depend on the
+  order of the mapping rows.
+- Every consumer reads the same groups (`engine/hierarchy/lending_groups.py`):
+  the retail threshold (`lending_group_adjusted_exposure`), CRR Art. 501 E*
+  (`compute_e_star_group_drawn`, given the run's `lending_mappings`), the
+  scoped-run increments below, and `lending_group_totals` (one row per group; a
+  shared member counts in each). The row's `lending_group_reference` names the
+  group whose totals it carries — the largest by the threshold amount, ties to
+  the lowest reference; null for a counterparty in no group, which aggregates
+  its own exposures.
 - Residential property exposures are excluded from retail aggregation per CRR Art. 123(c)
+- `org_mappings` control edges are **not** unioned into these groups: the
+  Art. 4(1)(39)(a) presumption ("unless it is shown otherwise") is a firm
+  election, tracked as its own plan item.
+- A larger group moves RWA **either way**. An obligor pushed over the threshold
+  leaves the 75% retail weight: an unrated one weighs more, but a rated SME takes
+  its corporate rating weight, which can be lower (20% at CQS 1, 50% at CQS 2),
+  and the Basel 3.1 output floor's S-TREA falls with it. Under IRB an SME that
+  leaves retail is re-routed by the corporate permission, so an own-estimate
+  retail LGD can give way to the F-IRB supervisory LGD (lower RWA when the own
+  LGD was high, higher when it was low).
 
 #### Group-wide aggregates on solo and sub-consolidated runs
 
@@ -100,17 +130,22 @@ below the root:
    a consolidated run at the registry root sees.
 2. The hierarchy stage resolves that population with the same resolver (FX,
    facility and counterparty-level collateral allocation) and, per obligor-group
-   key (`lending_group_reference`, else `counterparty_reference`), publishes what
-   the rest of the group adds: `max(whole group − the run's own books, 0)` for
+   key (each group of connected clients above, else the counterparty), publishes
+   what the rest of the group adds: `max(whole group − the run's own books, 0)` for
    the retail-threshold amount (net of residential cover) and for E*
    (`engine/hierarchy/group_obligor.py`). Measuring both sides with one set of
    rules means a residential pledge whose exposures span the scope boundary is
-   allocated as the whole-group run allocates it.
+   allocated as the whole-group run allocates it. Both sides are keyed on the
+   groups resolved from the run's `lending_mappings` (never scope-filtered), not
+   on the rows' `lending_group_reference`: a shared member booked in another
+   entity counts toward each of its groups, not only the one its row reports.
 3. The threshold half rides on the exposures as
    `out_of_scope_group_adjusted_exposure`; the classifier tests
    `lending_group_adjusted_exposure + out_of_scope_group_adjusted_exposure`
-   against the limit. The E* half is added once per group key by
-   `compute_e_star_group_drawn`.
+   against the limit. The E* half is added to its group's total by
+   `compute_e_star_group_drawn`. For a counterparty in several groups each
+   group's increment is added **before** the largest group is taken, so the
+   carrier is that group-wide maximum less the run's own maximum.
 4. **AGG004** (WARNING) names the rows that failed the threshold only because of
    debt booked in other group entities. Only natural persons and SME-sized
    obligors are counted — the threshold governs those alone, so a large corporate
@@ -608,7 +643,7 @@ Under Basel 3.1, Art. 123A has a two-path structure:
 !!! note "Implementation Status"
     - **Condition 1 (product type)**: Not enforced — the calculator relies on input data for product type classification. A dedicated `product_type` field would be needed to validate this condition programmatically.
     - **Condition 2 (aggregate amount owed)**: Implemented — the GBP 880,000 threshold is enforced via lending group aggregation.
-    - **Optional 0.2% test**: a firm may evidence condition 3 quantitatively with the BCBS CRE20.66 test (no obligor above 0.2% of the candidate-retail portfolio) by setting `CalculationConfig.enforce_retail_granularity=True`. It is **off by default** (it was on by default until RE-04, applying a limb PS1/26 does not contain). An obligor failing it is non-regulatory retail at 100%.
+    - **Optional 0.2% test**: a firm may evidence condition 3 quantitatively with the BCBS CRE20.66 test (no obligor above 0.2% of the candidate-retail portfolio) by setting `CalculationConfig.enforce_retail_granularity=True`. It is **off by default** (it was on by default until RE-04, applying a limb PS1/26 does not contain). An obligor failing it is non-regulatory retail at 100%. Known limitation: the denominator adds each counterparty's `lending_group_adjusted_exposure` (its group's total), so a group of N members is counted N times. Larger groups therefore inflate the denominator and can let an unrelated small obligor pass. So resolving chains, cycles and shared members into larger groups (P1.465) can LOWER RWA for a firm that elects this test. Counting each obligor's own amount once in the denominator is left to a separate plan item.
     - **Condition 3 (pool management)**: Implemented under Basel 3.1 — non-SME entities must have `is_managed_as_retail=True` to qualify. The loader seals an omitted flag to `False`, so a feed that omits it makes every natural person non-regulatory retail (100%); the classifier's own null default (`True`) is reached only on hand-built frames. SME entities auto-qualify per Art. 123A(1)(a) and are not subject to this condition.
     - **Failure is not an exit from retail**: a natural person failing any condition stays RETAIL_OTHER at the Art. 123(3)(c) 100% weight (RE-03).
     - **SME auto-qualification (Art. 123A(1)(a))**: Explicitly implemented — SME counterparties bypass the three conditions under (b) and qualify for retail treatment directly.
@@ -1015,7 +1050,7 @@ All monetary values are converted to the base currency (GBP) using provided FX r
 | HIER-2 | Multi-level hierarchy — rating traversed upward through two or more parent levels |
 | HIER-3 | Lending group aggregation — turnover/exposure summed across group members |
 | HIER-4 | Facility hierarchy — sub-facility undrawn amount aggregated to root facility |
-| HIER-5 | Duplicate membership — counterparty in multiple lending groups keeps first assignment |
+| HIER-5 | Shared membership, chains and cycles — a counterparty in two lending groups counts in each and is tested against the largest; a chain or cycle is one group; `HIE007` names overlaps and cycles (`tests/unit/engine/test_lending_group_closure.py`) |
 | HIER-6 | Negative drawn amount clamping — negative balances do not increase undrawn headroom |
 | HIER-7 | Multi-rating resolution — CRR Art. 138 applied when ≥ 2 external ratings present |
 

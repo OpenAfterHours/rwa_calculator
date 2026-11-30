@@ -1417,6 +1417,15 @@ org_mapping = pl.DataFrame({
 | `parent_counterparty_reference` | `String` | Yes | Lending group lead reference |
 | `child_counterparty_reference` | `String` | Yes | Member counterparty reference |
 
+Each row is a directed edge: the parent controls (or is connected to) the child.
+A group of connected clients (CRR Art. 4(1)(39)) is a lead and **every
+counterparty reachable from it** — so `G -> X` plus `X -> Y` is one group
+{G, X, Y}, and `A -> B` plus `B -> A` is one group {A, B}. A counterparty mapped
+under two leads that do not reach each other (`P1 -> Y`, `P2 -> Y`) is in both
+groups: it counts toward each lead's total and is itself tested against the
+larger. Cycles and shared members raise the `HIE007` warning; row order does
+not matter.
+
 Exposures are aggregated to the group level for retail eligibility (threshold: EUR 1m CRR Art. 123(c) / GBP 880k Basel 3.1 Art. 123(1)(b)(ii)) and for the CRR Art. 501 SME supporting factor's E*. On a solo or sub-consolidated run both aggregates also count what the group owes to the reporting group's **other** registry entities (see [Multi-Entity Reporting](../features/multi-entity-reporting.md)).
 
 ---

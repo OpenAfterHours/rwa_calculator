@@ -52,7 +52,7 @@ def _frame(rows: list[tuple[str, str | None, str | None, float, float, float]]) 
 
 
 def _increments(own: pl.LazyFrame, whole: pl.LazyFrame) -> dict[str, tuple[float, float]]:
-    df = whole_group_increments(own, whole).collect()
+    df = whole_group_increments(own, whole, memberships=None).collect()
     return {
         r["obligor_group_key"]: (r["group_threshold_increment"], r["group_e_star_increment"])
         for r in df.to_dicts()
@@ -140,7 +140,7 @@ def test_attach_broadcasts_the_threshold_increment_to_every_row_of_the_key() -> 
         }
     )
 
-    df = attach_out_of_scope_threshold(own, increments).collect()
+    df = attach_out_of_scope_threshold(own, increments, memberships=None).collect()
 
     assert df["exposure_reference"].to_list() == ["L_P1", "L_P2", "L_Q"]
     assert df["out_of_scope_group_adjusted_exposure"].to_list() == [700_000.0, 700_000.0, None]

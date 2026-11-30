@@ -18,9 +18,11 @@ Formula:
 
 The tier threshold is applied to drawn (on-balance-sheet) amounts only,
 not the full post-CRM EAD which includes CCF-adjusted undrawn commitments.
-Drawn amounts are aggregated across the SME's group of connected clients
-(``lending_group_reference``), with fallback to ``counterparty_reference``
-when no lending group is mapped. The aggregation runs on the **unified
+Drawn amounts are aggregated across the SME's group of connected clients —
+the groups ``engine/hierarchy/lending_groups.py`` resolves from
+``lending_mappings`` (a chain or cycle is one group; a member of two groups
+counts in both and takes the larger), the obligor alone when it is in no
+group. The aggregation runs on the **unified
 frame before the SA / IRB / slotting branch split** (via the module-level
 helper ``compute_e_star_group_drawn`` called from the pipeline orchestrator),
 so siblings under any approach contribute to E*. Each branch's
@@ -75,7 +77,7 @@ References:
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 import polars as pl
 from watchfire import cites
@@ -87,6 +89,11 @@ from rwa_calc.contracts.errors import (
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity, ExposureClass
 from rwa_calc.engine.crm.own_funds_lines import own_funds_line_expr
+from rwa_calc.engine.hierarchy.lending_groups import (
+    OBLIGOR_GROUP_KEY,
+    attach_group_figures,
+    resolve_lending_groups,
+)
 from rwa_calc.engine.thresholds import regulatory_threshold
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import formula_float_map
@@ -96,10 +103,6 @@ if TYPE_CHECKING:
 
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.rulebook.resolve import ResolvedRulepack
-
-#: Column carrying :func:`obligor_group_key_expr` on the scoped-run
-#: ``GROUP_OBLIGOR_INCREMENTS`` frame (``engine/hierarchy/group_obligor.py``).
-OBLIGOR_GROUP_KEY: Final = "obligor_group_key"
 
 
 class SupportingFactorCalculator:
@@ -556,6 +559,7 @@ def compute_e_star_group_drawn(
     errors: list[CalculationError] | None = None,
     pack: ResolvedRulepack | None = None,
     group_increments: pl.LazyFrame | None = None,
+    lending_mappings: pl.LazyFrame | None = None,
 ) -> pl.LazyFrame:
     """
     Compute Art. 501 E* across the unified frame before the approach split.
@@ -573,23 +577,27 @@ def compute_e_star_group_drawn(
     The resulting ``e_star_group_drawn`` column is then read by
     ``apply_factors`` in each branch.
 
-    Population rules (mirroring the existing ``apply_factors`` logic):
+    Population rules:
     - per-row contribution = ``drawn_amount + interest`` (clipped at zero),
       minus ``min(residential_collateral_value, contribution)``
-      (Art. 501 residential carve-out)
-    - aggregation key = ``lending_group_reference`` if not null, else
-      ``counterparty_reference`` (mirrors the connected-clients pattern)
-    - written to every row (SME and non-SME) in a partition so all three
-      branch calculators can read it
+      (Art. 501 residential carve-out; :func:`e_star_contribution_expr`)
+    - grouping = the run's groups of connected clients, resolved from
+      ``lending_mappings`` by ``engine/hierarchy/lending_groups.py`` — the
+      groups the retail threshold reads. Each group's contributions are summed,
+      and a counterparty's E* is the LARGEST group containing it (a member of
+      two groups counts in both; CRR Art. 4(1)(39)). A counterparty in no group
+      is a group of one; a row with no counterparty is its own contribution.
+    - written to every row (SME and non-SME) so all three branch calculators
+      can read it
 
     Solo / sub-consolidated runs: Art. 501(1) counts the amount owed "to the
     institution, its subsidiaries, its parent undertakings and other
     subsidiaries of those parent undertakings", so the run's own books are not
     the whole of E*. ``group_increments`` (the hierarchy stage's
     ``GROUP_OBLIGOR_INCREMENTS``: per ``obligor_group_key``, the E* the rest of
-    the reporting group adds, never negative) is added ONCE per group key on top
-    of the windowed sum. None on an unscoped or whole-group run, where the
-    frame already holds every group book.
+    the reporting group adds, never negative) is added to each group's total
+    BEFORE the largest group is taken. None on an unscoped or whole-group run,
+    where the frame already holds every group book.
 
     No-ops:
     - if supporting factors are disabled (Basel 3.1), returns the frame
@@ -603,6 +611,11 @@ def compute_e_star_group_drawn(
         errors: Optional error accumulator for data-quality warnings
         group_increments: Per obligor-group key E* owed to the other entities
             of the reporting group (scoped runs), or None
+        lending_mappings: The run's ``lending_mappings`` table (the pipeline
+            passes it). None keys each row on :func:`obligor_group_key_expr` —
+            its ``lending_group_reference``, else its counterparty: one group per
+            counterparty, which is exact when no table was supplied (the column is
+            then null throughout) and for harnesses that build it by hand.
 
     Returns:
         LazyFrame with ``e_star_group_drawn`` column added
@@ -634,41 +647,38 @@ def compute_e_star_group_drawn(
             )
         return exposures
 
-    exposures = exposures.with_columns(obligor_group_key_expr().alias("_sme_group_key"))
-    exposures = exposures.with_columns(
-        e_star_contribution_expr(names).sum().over("_sme_group_key").alias("e_star_group_drawn")
+    # A scoped run's per-group increment (what the rest of the reporting group
+    # is owed) is added to its group's total before the largest group is
+    # taken; a key the group pass never saw adds nothing.
+    memberships = (
+        resolve_lending_groups(lending_mappings).memberships
+        if lending_mappings is not None
+        else None
     )
-    if group_increments is None:
-        return exposures.drop("_sme_group_key")
-
-    # Scoped run: add what the rest of the reporting group is owed, once per
-    # group key (the increment is a per-key constant broadcast by the join).
-    # A key the group pass never saw joins to null, which sum_horizontal
-    # reads as "nothing owed elsewhere".
-    exposures = exposures.join(
-        group_increments.select(
-            pl.col(OBLIGOR_GROUP_KEY).alias("_sme_group_key"),
-            pl.col("group_e_star_increment").alias("_grp_e_star_increment"),
+    return attach_group_figures(
+        exposures,
+        {"e_star_group_drawn": e_star_contribution_expr(names)},
+        memberships,
+        single_key=obligor_group_key_expr(),
+        key_additions=None
+        if group_increments is None
+        else group_increments.select(
+            pl.col(OBLIGOR_GROUP_KEY),
+            pl.col("group_e_star_increment").alias("e_star_group_drawn"),
         ),
-        on="_sme_group_key",
-        how="left",
-        maintain_order="left",
     )
-    exposures = exposures.with_columns(
-        pl.sum_horizontal("e_star_group_drawn", "_grp_e_star_increment").alias("e_star_group_drawn")
-    )
-    return exposures.drop("_sme_group_key", "_grp_e_star_increment")
 
 
 def obligor_group_key_expr() -> pl.Expr:
-    """The connected-clients aggregation key: the lending group, else the obligor.
+    """The row's representative connected-clients key: its lending group, else the obligor.
 
-    CRR Art. 4(1)(39) group of connected clients: ``lending_group_reference``
-    when the counterparty is mapped into a lending group, else its own
-    ``counterparty_reference`` (a group of one). A lending group's reference is
-    its parent counterparty, which is itself a member, so the two halves of the
-    key never collide. The key Art. 501 E* sums over, and the key the scoped-run
-    group increments (``engine/hierarchy/group_obligor.py``) are published on.
+    ``lending_group_reference`` names ONE group per counterparty (the hierarchy's
+    representative — the largest group containing it), else its own
+    ``counterparty_reference`` (a group of one). The key ``compute_e_star_group_drawn``
+    uses when it is given no ``lending_mappings``, and ``apply_factors``'s fallback
+    window for harnesses that bypass it. It cannot express a counterparty in two
+    groups, so the pipeline passes the mapping table and E* aggregates over the
+    membership pairs of ``engine/hierarchy/lending_groups.py`` instead.
     """
     return pl.coalesce(pl.col("lending_group_reference"), pl.col("counterparty_reference"))
 

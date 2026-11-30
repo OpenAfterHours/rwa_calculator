@@ -121,8 +121,8 @@ from the output data alone.
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `lending_group_reference` | `String` | Lending group parent if applicable |
-| `lending_group_total_exposure` | `Float64` | Aggregated exposure across group |
+| `lending_group_reference` | `String` | The representative group of connected clients: the largest group containing the counterparty (ties to the lowest reference), keyed by its lead; null when the counterparty is in no group. A counterparty in two groups counts in both, so this column is not an aggregation key |
+| `lending_group_total_exposure` | `Float64` | Aggregated exposure across that group (the counterparty's own exposures when it is in no group) |
 | `retail_threshold_applied` | `Float64` | £1m (CRR) or £880k (Basel 3.1) |
 | `retail_eligible_via_group` | `Boolean` | Whether retail classification based on group |
 

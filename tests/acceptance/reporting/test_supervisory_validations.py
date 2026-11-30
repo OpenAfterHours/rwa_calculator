@@ -287,8 +287,8 @@ Cost, and why every run is load-bearing:
     entry of ``RUNS`` (most portfolios under both regimes, a few under one only),
     one more for each IRB-permissioned entry's prior period, and two for leg (m)'s
     probe (``crr/rich`` and its prior, generated once more). Count ``RUNS``, not
-    this prose — on 2026-11-24 it held fifty-eight runs, thirty of them Basel
-    3.1 and thirty-three with a prior period. The gateway leg adds one canonical
+    this prose — on 2026-11-30 it held fifty-nine runs, thirty of them Basel
+    3.1 and thirty-four with a prior period. The gateway leg adds one canonical
     return and one ``validate_return`` per Basel 3.1 run and no pipeline run: the
     pack is loaded once per process and the COREP bundle is the one the template
     leg already generated.
@@ -485,6 +485,7 @@ from tests.fixtures.reporting_ig_election_portfolio import (
     ig_election_config,
     ig_election_prior_config,
 )
+from tests.fixtures.reporting_interbank_netting_portfolio import build_interbank_netting_bundle
 from tests.fixtures.reporting_intragroup_portfolio import (
     INTRAGROUP_DATE,
     build_reporting_intragroup_bundle,
@@ -940,6 +941,12 @@ def _sa_config(framework: str) -> CalculationConfig:
     )
 
 
+#: The reporting date of every IRB run built by ``_irb_config``, per framework. A
+#: portfolio whose maturities are stated relative to the reporting date is built
+#: with the same one.
+_IRB_REPORTING_DATE: dict[str, date] = {"CRR": date(2025, 12, 31), "BASEL_3_1": date(2027, 6, 1)}
+
+
 def _irb_config(framework: str) -> CalculationConfig:
     """IRB config, matching the IRB-classes goldens.
 
@@ -956,10 +963,10 @@ def _irb_config(framework: str) -> CalculationConfig:
     """
     if framework == "CRR":
         return CalculationConfig.crr(
-            reporting_date=date(2025, 12, 31), permission_mode=PermissionMode.IRB
+            reporting_date=_IRB_REPORTING_DATE[framework], permission_mode=PermissionMode.IRB
         )
     return CalculationConfig.basel_3_1(
-        reporting_date=date(2027, 6, 1),
+        reporting_date=_IRB_REPORTING_DATE[framework],
         permission_mode=PermissionMode.IRB,
         enforce_retail_granularity=False,
     )
@@ -1242,6 +1249,39 @@ RUNS: tuple[GateInput, ...] = (
         "netting-mismatch",
         partial(build_netting_mismatch_bundle, _SA_REPORTING_DATE["BASEL_3_1"]),
         lambda: _sa_config("BASEL_3_1"),
+    ),
+    # F-IRB interbank netting — LESSONS B5, third form. Both netting pairs above are
+    # SA-only, so until this run no IRB leg in the estate sat under a netting
+    # agreement at all: CRR C 08.01 / C 08.02 column 0180 ("on-balance sheet
+    # netting ... shall be treated as cash collateral", at C_VAM) had never carried
+    # a netted deposit, and the 2026-09-05 escape (a matched pair inside three
+    # months floored into a mismatch) was pinned only on the ledger. Ten F-IRB
+    # institution legs, each its own agreement and a different deposit: matched
+    # at 7 / 60 / 89 days, past-dated and six months (full); a seven-year
+    # deposit against a ten-year loan (full: Art. 239(2) caps T at five years
+    # and t at T — the row past the clamp); two zeroed legs against two-year
+    # loans, each failing one gate alone — a 30-day deposit (Art. 237(1)) and a
+    # four-month deposit with a 340-day original term (Art. 237(2)(a)), one
+    # CRM002 between them; and two partial (t - 0.25) / (T - 0.25) legs, one
+    # with T at the five-year cap. Every deposit is below its loan, so the book
+    # stays short of the Art. 239(2) cap on C_VA, which the engine applies only
+    # after the maturity factor (open item P1.482 owns the leg past it). The cells
+    # are asserted in ``test_c08_interbank_netting.py``.
+    #
+    # CRR ONLY, deliberately. On Basel 3.1 the same book exposes open item P2.75
+    # (OF 08.01 col 0035 sums the pre-mismatch allocation, col 0180 carries the
+    # deposit again, col 0110 is not net of col 0035), and a Basel 3.1 run must be
+    # banked in referee_differential_baseline.json, which needs Arelle. The builder
+    # is regime-agnostic, so the Basel 3.1 twin is the same entry with
+    # ``_IRB_REPORTING_DATE["BASEL_3_1"]``; the strict xfail on that arm of the
+    # registration test turns red the day it lands. Prior frame as for every IRB run.
+    GateInput(
+        "crr",
+        "CRR",
+        "interbank-netting",
+        partial(build_interbank_netting_bundle, _IRB_REPORTING_DATE["CRR"]),
+        lambda: _irb_config("CRR"),
+        lambda: _prior_config("CRR"),
     ),
     # Over-collateralised SA loans beside ordinary ones — LESSONS B5. No other
     # portfolio holds an SA exposure whose collateral EXCEEDS it, so C 07.00 /

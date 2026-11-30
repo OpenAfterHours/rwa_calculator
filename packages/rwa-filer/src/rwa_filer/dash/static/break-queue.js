@@ -10,72 +10,74 @@
   document.documentElement.classList.add("bq-enhanced");
   let pending;
   let timer;
-  let revision = 0;
 
   function cancel() {
     clearTimeout(timer);
     pending?.abort();
-    revision++;
     main.removeAttribute("aria-busy");
   }
 
-  async function navigate(url, { replace = false, focus = "" } = {}) {
-    cancel();
-    const request = revision;
-    const controller = new AbortController();
-    pending = controller;
-    main.setAttribute("aria-busy", "true");
-    try {
-      const response = await fetch(url, { signal: controller.signal });
-      if (!response.ok || response.redirected) throw Error("Use ordinary navigation");
-      const next = new DOMParser().parseFromString(await response.text(), "text/html");
-      if (request !== revision) return false;
-      const content = next.getElementById("main");
-      const header = next.querySelector(".topbar");
-      const sections = next.getElementById("sections");
-      if (!content?.querySelector("#break-queue") || !header || !sections) {
-        throw Error("Use ordinary navigation");
-      }
-      const input = document.activeElement;
-      const editing = input.id === "q";
-      const selection = editing ? [input.selectionStart, input.selectionEnd] : null;
-      for (const id of ["review-filter-menu", "queue-filters", "bq-coverage"]) {
-        const previous = document.getElementById(id);
-        const refreshed = next.getElementById(id);
-        if (previous && refreshed) refreshed.open = previous.open;
-      }
-      main.replaceChildren(...content.childNodes);
-      // Another tab can change the working return. Take its verdict, override
-      // and navigation counts from the same rendering as the queue evidence.
-      document.querySelector(".topbar").replaceWith(header);
-      document.getElementById("sections").replaceChildren(...sections.childNodes);
-      for (const theme of ["t-dark", "t-light"]) {
-        document.documentElement.classList.toggle(theme, next.documentElement.classList.contains(theme));
-      }
-      if (url.href !== location.href) {
-        history[replace ? "replaceState" : "pushState"](null, "", url);
-      }
-      document.title = next.title;
-      let target = document.getElementById(focus || input.id);
-      if (focus === "results") {
-        target = document.getElementById(url.hash.slice(1)) || document.getElementById("q");
-      } else if (focus === "first" || focus === "last") {
-        target = [...main.querySelectorAll("[data-rule]")].at(focus === "first" ? 0 : -1);
-      }
-      target?.focus({ preventScroll: true });
-      if (target && editing && target.id === "q") target.setSelectionRange(...selection);
-      if (focus && focus !== "q") target?.scrollIntoView({ block: "nearest" });
-      const result = main.querySelector("#queue-count")?.textContent || "";
-      const rule = main.querySelector(".bq-rule-meta .mono")?.textContent || "";
-      const occurrence = main.querySelector("[data-occurrence]")?.dataset.occurrence;
-      announce.textContent = [result, rule, occurrence && "Break " + occurrence].filter(Boolean).join(". ");
-      return true;
-    } catch (error) {
-      if (request === revision && !controller.signal.aborted) location.assign(url);
-      return false;
-    } finally {
-      if (request === revision) main.removeAttribute("aria-busy");
+  function restoreFocus(focus, input, selection, url) {
+    let target = document.getElementById(focus || input.id);
+    if (focus === "results") {
+      target = document.getElementById(url.hash.slice(1)) || document.getElementById("q");
+    } else if (focus === "first" || focus === "last") {
+      target = [...main.querySelectorAll("[data-rule]")].at(focus === "first" ? 0 : -1);
     }
+    target?.focus({ preventScroll: true });
+    if (selection && target?.id === "q") target.setSelectionRange(...selection);
+    if (focus && focus !== "q") target?.scrollIntoView({ block: "nearest" });
+  }
+
+  async function refreshQueue(url, signal, { replace = false, focus = "" } = {}) {
+    const response = await fetch(url, { signal });
+    if (!response.ok || response.redirected) throw new Error("Use ordinary navigation");
+    const markup = await response.text();
+    if (signal.aborted) return;
+    const next = new DOMParser().parseFromString(markup, "text/html");
+    const content = next.getElementById("main");
+    const header = next.querySelector(".topbar");
+    const sections = next.getElementById("sections");
+    if (!content?.querySelector("#break-queue") || !header || !sections) {
+      throw new Error("Use ordinary navigation");
+    }
+    const input = document.activeElement;
+    const selection = input.id === "q" ? [input.selectionStart, input.selectionEnd] : null;
+    for (const id of ["review-filter-menu", "queue-filters", "bq-coverage"]) {
+      const previous = document.getElementById(id);
+      const refreshed = next.getElementById(id);
+      if (previous && refreshed) refreshed.open = previous.open;
+    }
+    main.replaceChildren(...content.childNodes);
+    // Another tab can change the working return. Take its verdict, override
+    // and navigation counts from the same rendering as the queue evidence.
+    document.querySelector(".topbar").replaceWith(header);
+    document.getElementById("sections").replaceChildren(...sections.childNodes);
+    for (const theme of ["t-dark", "t-light"]) {
+      document.documentElement.classList.toggle(theme, next.documentElement.classList.contains(theme));
+    }
+    if (url.href !== location.href) {
+      history[replace ? "replaceState" : "pushState"](null, "", url);
+    }
+    document.title = next.title;
+    restoreFocus(focus, input, selection, url);
+    const result = main.querySelector("#queue-count")?.textContent || "";
+    const rule = main.querySelector(".bq-rule-meta .mono")?.textContent || "";
+    const occurrence = main.querySelector("[data-occurrence]")?.dataset.occurrence;
+    announce.textContent = [result, rule, occurrence && "Break " + occurrence].filter(Boolean).join(". ");
+  }
+
+  function navigate(url, options) {
+    cancel();
+    pending = new AbortController();
+    const { signal } = pending;
+    main.setAttribute("aria-busy", "true");
+    refreshQueue(url, signal, options).finally(() => {
+      if (!signal.aborted) main.removeAttribute("aria-busy");
+    }).catch(() => {
+      // Failed fetches or an unexpected page can still use the same server-rendered URL.
+      if (!signal.aborted) location.assign(url);
+    });
   }
 
   function submit(form, options) {
@@ -107,10 +109,48 @@
     const link = event.target.closest("a[data-queue-link]");
     if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
-    const focus = link.id === "back-to-results" ? "results" :
-      link.hasAttribute("data-rule") || link.hasAttribute("data-step") ? "rule-detail" : "first";
+    let focus = "first";
+    if (link.id === "back-to-results") focus = "results";
+    else if (link.dataset.rule || link.dataset.step) focus = "rule-detail";
     navigate(new URL(link.href), { focus });
   });
+
+  function focusSearch() {
+    const search = document.getElementById("q");
+    if (search) {
+      search.focus();
+      return;
+    }
+    const url = new URL(document.getElementById("back-to-results").href);
+    url.hash = "";
+    navigate(url, { focus: "q" });
+  }
+
+  function moveRule(event) {
+    const forward = event.key === "j";
+    const step = forward ? "next" : "previous";
+    const detail = document.getElementById("rule-detail");
+    if (detail) {
+      const link = detail.querySelector('[data-step="' + step + '"]');
+      if (link) {
+        event.preventDefault();
+        link.click();
+      }
+      return;
+    }
+    const rows = [...main.querySelectorAll("[data-rule]")];
+    if (!rows.length) return;
+    event.preventDefault();
+    const position = rows.indexOf(document.activeElement);
+    const offset = forward ? 1 : -1;
+    const target = rows[position === -1 ? 0 : position + offset];
+    if (target) {
+      target.focus();
+      return;
+    }
+    const page = main.querySelector('[data-page="' + step + '"]');
+    if (page) navigate(new URL(page.href), { focus: forward ? "first" : "last" });
+  }
 
   document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
@@ -118,35 +158,9 @@
         (event.target !== document.body && !event.target.closest("#break-queue"))) return;
     if (event.key === "/") {
       event.preventDefault();
-      const search = document.getElementById("q");
-      if (search) search.focus();
-      else {
-        const url = new URL(document.getElementById("back-to-results").href);
-        url.hash = "";
-        navigate(url, { focus: "q" });
-      }
+      focusSearch();
     } else if (event.key === "j" || event.key === "k") {
-      const forward = event.key === "j";
-      const step = forward ? "next" : "previous";
-      const detail = document.getElementById("rule-detail");
-      if (detail) {
-        const link = detail.querySelector('[data-step="' + step + '"]');
-        if (link) {
-          event.preventDefault();
-          navigate(new URL(link.href), { focus: "rule-detail" });
-        }
-        return;
-      }
-      const rows = [...main.querySelectorAll("[data-rule]")];
-      if (!rows.length) return;
-      event.preventDefault();
-      const position = rows.indexOf(document.activeElement);
-      const target = position === -1 ? rows[0] : rows[position + (forward ? 1 : -1)];
-      if (target) target.focus();
-      else {
-        const page = main.querySelector('[data-page="' + step + '"]');
-        if (page) navigate(new URL(page.href), { focus: forward ? "first" : "last" });
-      }
+      moveRule(event);
     }
   });
 

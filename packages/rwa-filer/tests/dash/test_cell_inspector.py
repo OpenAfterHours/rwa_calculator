@@ -24,7 +24,9 @@ CORPORATES = {"table": "OF07.00.01.01", "sheet": "0008"}
 
 def _visible_rows(page: str) -> set[str]:
     """Row codes in the worksheet itself, excluding links in the evidence panel."""
-    return set(re.findall(r'aria-label="Row ([^,]+), column ', page))
+    return set(
+        re.findall(r'<th scope="row" class="row-head"[^>]*><span class="code">([^<]+)</span>', page)
+    )
 
 
 def _override_fields(page: str, base: str) -> dict[str, str]:
@@ -76,7 +78,7 @@ def test_opening_a_cell_and_drafting_from_it_preserves_the_review_scope(
     base = f"/returns/{broken.return_id}"
     filters = {**CORPORATES, "row_q": "exposures", "flagged": "1"}
     page = client.get(f"{base}/templates", params=filters).text
-    link = re.search(r'<a [^>]*href="([^"]+)"[^>]*aria-label="Row 0010, column 0030,', page)
+    link = re.search(r'<a href="([^"]*/templates\?row=0010&amp;col=0030&amp;[^"]*)"', page)
     assert link is not None
     selected = client.get(unescape(link.group(1)))
     fields = _override_fields(selected.text, base)
@@ -98,8 +100,16 @@ def test_opening_a_cell_and_drafting_from_it_preserves_the_review_scope(
         assert {key: params[key] for key in filters} == {
             key: [value] for key, value in filters.items()
         }
-        assert params["row"] == ["0010"] and params["col"] == ["0030"]
+        assert params["row"] == ["0010"]
+        assert params["col"] == ["0030"]
         assert _visible_rows(response.text) == {"0010"}
+    selected_link = re.search(r'<a [^>]*id="worksheet-cell"[^>]*>(.*?)</a>', drafted.text, re.S)
+    assert selected_link is not None
+    spoken = " ".join(unescape(re.sub(r"<[^>]*>", "", selected_link.group(1))).split())
+    assert spoken.startswith("Row 0010, column 0030, -4,999")
+    assert spoken.count("-4,999") == 1
+    assert "-5,000" not in spoken
+    assert "override drafted" in spoken
     assert "Working value · drafted override" in drafted.text
     assert '<div class="value">-4,999</div>' in drafted.text
     assert "Opened value · -5,000" in drafted.text

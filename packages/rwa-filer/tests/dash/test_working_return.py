@@ -54,7 +54,7 @@ def _top_bar_verdict(page: str) -> str:
 def _cell_classes(page: str, column: str) -> str:
     """The classes of row 0010's cell in ``column`` on the grid."""
     match = re.search(
-        rf'<td class="([^"]*)"[^>]*><a [^>]*aria-label="Row 0010, column {column}[,"]', page
+        rf'<td class="([^"]*)"[^>]*>\s*<a href="[^"]*\?row=0010&amp;col={column}(?:&amp;|")', page
     )
     assert match is not None
     return match.group(1)

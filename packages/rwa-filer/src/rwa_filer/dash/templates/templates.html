@@ -78,7 +78,13 @@
         <tr>
           <th scope="row" class="row-head" title="{{ row.label }}"><span class="code">{{ row.code }}</span>{{ row.label }}</th>
           {% for cell in row.cells %}
-          <td class="{% if not cell.reportable %}cell-locked{% endif %}{% if cell.tone %} cell-{{ cell.tone }}{% endif %}{% if cell.selected %} cell-selected{% endif %}{% if cell.override is not none %} cell-adjusted{% endif %}"{% if cell.override is not none %} title="Drafted: {{ cell.override }} (now {{ cell.text or 'empty' }})"{% endif %}><a href="{{ link(base, row=row.code, col=cell.column, **grid_params) }}"{% if cell.selected %} id="worksheet-cell"{% endif %} aria-label="Row {{ row.code }}, column {{ cell.column }}{% if cell.text %}, {{ cell.text }}{% elif not cell.reportable %}, not reportable{% else %}, empty{% endif %}{% if cell.marks %}, read by {{ cell.marks | length }} broken rule{{ 's' if cell.marks | length != 1 }}{% endif %}{% if cell.override is not none %}, override drafted{% endif %}">{{ cell.override if cell.override is not none else cell.text }}</a></td>
+          {% set working_value = cell.override if cell.override is not none else cell.text %}
+          <td class="{% if not cell.reportable %}cell-locked{% endif %}{% if cell.tone %} cell-{{ cell.tone }}{% endif %}{% if cell.selected %} cell-selected{% endif %}{% if cell.override is not none %} cell-adjusted{% endif %}"{% if cell.override is not none %} title="Drafted: {{ cell.override }} (opened: {{ cell.text or 'unreported' }})"{% endif %}>
+            <a href="{{ link(base, row=row.code, col=cell.column, **grid_params) }}"{% if cell.selected %} id="worksheet-cell"{% endif %}>
+              <span class="visually-hidden">Row {{ row.code }}, column {{ cell.column }}, </span>{{ working_value }}
+              <span class="visually-hidden">{% if not working_value %}{{ 'unreported' if cell.reportable else 'not reportable' }}{% endif %}{% if cell.marks %}, read by {{ cell.marks | length }} broken rule{{ 's' if cell.marks | length != 1 }}{% endif %}{% if cell.override is not none %}, override drafted{% endif %}</span>
+            </a>
+          </td>
           {% endfor %}
         </tr>
         {% else %}

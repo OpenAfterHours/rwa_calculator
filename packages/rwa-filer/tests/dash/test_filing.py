@@ -52,7 +52,7 @@ def test_a_drafted_override_shows_on_the_grid_and_on_the_filing_page(
 
     # Assert
     cell = re.search(
-        r'<td class="([^"]*)"[^>]*><a [^>]*aria-label="Row 0010, column 0010[,"]', grid
+        r'<td class="([^"]*)"[^>]*>\s*<a href="[^"]*\?row=0010&amp;col=0010(?:&amp;|")', grid
     )
     assert cell is not None and "cell-adjusted" in cell.group(1)
     assert "OF07.00.01.01[z0008][r0010][c0010]" in filing

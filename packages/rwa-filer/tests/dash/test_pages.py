@@ -317,7 +317,7 @@ def test_the_grid_marks_a_cell_a_broken_rule_read(client: TestClient, broken: Op
 
     # Assert — the cell's <td> carries the error mark and the selection.
     cell = re.search(
-        rf'<td class="([^"]*)"><a [^>]*aria-label="Row {address.row}, column {address.column}[,"]',
+        rf'<td class="([^"]*)">\s*<a href="[^"]*\?row={address.row}&amp;col={address.column}(?:&amp;|")',
         page,
     )
     assert cell is not None
@@ -352,7 +352,8 @@ def test_the_grid_greys_cells_the_sheet_does_not_accept(
 
     # Assert
     cell = re.search(
-        rf'<td class="([^"]*)"><a [^>]*aria-label="Row {locked[0]}, column {locked[1]}[,"]', page
+        rf'<td class="([^"]*)">\s*<a href="[^"]*\?row={locked[0]}&amp;col={locked[1]}(?:&amp;|")',
+        page,
     )
     assert cell is not None and "cell-locked" in cell.group(1)
 
@@ -372,7 +373,7 @@ def test_focusing_one_rule_leaves_the_others_cells_unmarked(
     # Assert — boe_b0708 marks column 0040; boe_b0721 does not read it.
     def column_0040(page: str) -> str:
         match = re.search(
-            r'<td class="([^"]*)"><a [^>]*aria-label="Row 0010, column 0040[,"]', page
+            r'<td class="([^"]*)">\s*<a href="[^"]*\?row=0010&amp;col=0040(?:&amp;|")', page
         )
         assert match is not None
         return match.group(1)

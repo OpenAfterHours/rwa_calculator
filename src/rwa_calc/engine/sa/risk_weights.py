@@ -141,6 +141,10 @@ from rwa_calc.engine.sa.payroll_loan import (
     payroll_maturity_over_cap_expr,
 )
 from rwa_calc.engine.sa.re_class import is_commercial_re_class, is_residential_re_class
+from rwa_calc.engine.sa.re_obligor_rw import (
+    RE_OBLIGOR_UNSECURED_RW_COL,
+    with_re_obligor_unsecured_rw,
+)
 from rwa_calc.engine.sa.rgla import is_rgla_sovereign_expr, rgla_sovereign_rw_expr
 from rwa_calc.engine.sa.sovereign_derived import sovereign_derived_rw_expr
 from rwa_calc.engine.sa.sovereign_floor import apply_sovereign_floor_for_institutions
@@ -374,6 +378,59 @@ def apply_risk_weights(
     Branches in the override chain are order-sensitive (first match wins);
     the framework override helpers apply them in the sequence prescribed
     by the regulation.
+
+    Under Basel 3.1 a leg the RE splitter re-classed is first priced as an
+    unsecured exposure to its obligor, by this same pipeline, for the
+    Art. 124L(1)(d)(ii)/(e) counterparty weight that Art. 124J reads
+    (``engine/sa/re_obligor_rw.py``, P5.13). Both passes share one input
+    contract fill, one CQS table and one schema resolution, so the second pass
+    adds no materialisation of its own
+    (``tests/contracts/test_pipeline_collect_budget.py``).
+    """
+    resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
+    exposures = ensure_columns(lf, SA_INPUT_CONTRACT)
+    # The table is an eager build, and the names are read only to see which
+    # currency columns the frame carries, so both are resolved once per call.
+    rw_table = _cqs_risk_weight_table(resolved_pack)
+    schema_names = exposures.collect_schema().names()
+    # The carrier is read only by the Basel 3.1 Art. 124J branch of the override
+    # chain this Feature selects, so CRR runs never build it.
+    if resolved_pack.feature("sa_revised_risk_weight_overrides"):
+        exposures = with_re_obligor_unsecured_rw(
+            exposures,
+            priced=b31_real_estate_route(pl.col("exposure_class").str.to_uppercase()).other_re,
+            weigh=lambda shadow: _weigh_exposures(
+                shadow, config, resolved_pack, rw_table, schema_names
+            ),
+        )
+    weighted = _weigh_exposures(exposures, config, resolved_pack, rw_table, schema_names)
+
+    # Drop temporary columns used only during risk-weight application.
+    weighted_names = weighted.collect_schema().names()
+    temp_cols = [
+        "_lookup_class",
+        "_lookup_cqs",
+        "_upper_class",
+        "_cqs_risk_weight",
+        RE_OBLIGOR_UNSECURED_RW_COL,
+        "_sovereign_rw",
+        "risk_weight_rw",
+        PAYROLL_MATURITY_OVER_CAP_COL,
+    ]
+    return weighted.drop([c for c in temp_cols if c in weighted_names])
+
+
+def _weigh_exposures(
+    exposures: pl.LazyFrame,
+    config: CalculationConfig,
+    resolved_pack: ResolvedRulepack,
+    rw_table: pl.LazyFrame,
+    schema_names: list[str],
+) -> pl.LazyFrame:
+    """The three phases of ``apply_risk_weights`` on a frame that meets the SA contract.
+
+    ``rw_table`` and ``schema_names`` are the caller's, resolved once for every
+    pass it makes; the temporary columns are left for the caller to drop.
     """
     (
         exposures,
@@ -381,9 +438,10 @@ def apply_risk_weights(
         is_domestic_currency,
         is_domestic_currency_funded,
         is_uk_domestic_funded,
-    ) = _prepare_risk_weight_lookup(lf, config, pack=pack)
+    ) = _prepare_risk_weight_lookup(
+        exposures, config, pack=resolved_pack, rw_table=rw_table, schema_names=schema_names
+    )
 
-    resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     if resolved_pack.feature("sa_revised_risk_weight_overrides"):
         exposures = _apply_b31_risk_weight_overrides(
             exposures, uc, is_domestic_currency_funded, is_uk_domestic_funded, config
@@ -430,19 +488,7 @@ def apply_risk_weights(
                 _SA_B31_RW["corporate_ig"], _SA_B31_RW["corporate_nig"]
             ).alias(INVESTMENT_GRADE_ASSESSED_COL)
         )
-
-    # Drop temporary columns used only during risk-weight application.
-    schema_names = exposures.collect_schema().names()
-    temp_cols = [
-        "_lookup_class",
-        "_lookup_cqs",
-        "_upper_class",
-        "_cqs_risk_weight",
-        "_sovereign_rw",
-        "risk_weight_rw",
-        PAYROLL_MATURITY_OVER_CAP_COL,
-    ]
-    return exposures.drop([c for c in temp_cols if c in schema_names])
+    return exposures
 
 
 @cites("CRR Art. 140")
@@ -911,6 +957,17 @@ def _crr_append_corporate_maturity_branches(chain: _RWChain, uc: pl.Expr) -> Cha
 # ---------------------------------------------------------------------------
 
 
+def _cqs_risk_weight_table(pack: ResolvedRulepack) -> pl.LazyFrame:
+    """The CQS risk-weight table the lookup joins: Basel 3.1's revised one or CRR's.
+
+    An eager build (``tests/contracts/test_pipeline_collect_budget.py`` counts
+    its materialisations), so ``apply_risk_weights`` makes it once per call.
+    """
+    if pack.feature("sa_revised_risk_weight_tables"):
+        return get_b31_combined_cqs_risk_weights().lazy()
+    return get_combined_cqs_risk_weights().lazy()
+
+
 @cites("CRR Art. 115")
 @cites("PS1/26, paragraph 139")
 @cites("PS1/26, paragraph 122")
@@ -918,9 +975,16 @@ def _prepare_risk_weight_lookup(
     exposures: pl.LazyFrame,
     config: CalculationConfig,
     *,
-    pack: ResolvedRulepack | None = None,
+    pack: ResolvedRulepack,
+    rw_table: pl.LazyFrame,
+    schema_names: list[str],
 ) -> tuple[pl.LazyFrame, pl.Expr, pl.Expr, pl.Expr, pl.Expr]:
-    """Ensure required columns, classify for join, and attach CQS risk weights.
+    """Derive the lookup inputs, classify for join, and attach CQS risk weights.
+
+    ``exposures`` already meets ``SA_INPUT_CONTRACT``; ``rw_table`` is
+    ``_cqs_risk_weight_table(pack)`` and ``schema_names`` the frame's column
+    names, both resolved once by ``apply_risk_weights`` for every pass it makes
+    (the names are read only for which currency columns exist).
 
     Returns the exposures frame (with ``_lookup_class`` / ``_lookup_cqs`` /
     ``_upper_class`` / ``risk_weight`` columns added), the uppercase class
@@ -935,19 +999,6 @@ def _prepare_risk_weight_lookup(
       branch and the Art. 115(2) devolved-administration routing. EU-domestic
       RGLAs fall through to the Art. 115(1) rating tables.
     """
-    resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
-
-    # CQS-based risk weight table — Basel 3.1 uses revised corporate weights
-    if resolved_pack.feature("sa_revised_risk_weight_tables"):
-        rw_table = get_b31_combined_cqs_risk_weights().lazy()
-    else:
-        rw_table = get_combined_cqs_risk_weights().lazy()
-
-    # Fill missing optional columns (counterparty attrs, CRM outputs,
-    # classifier flags, defensive input-schema fallbacks) from the
-    # declarative contract.
-    exposures = ensure_columns(exposures, SA_INPUT_CONTRACT)
-
     # Derive original_maturity_years from (maturity_date - value_date) when
     # not supplied directly. Required by Art. 116(3) PSE short-term,
     # Art. 120(2)/(2A) B31 rated institution short-term, Art. 121(3) unrated
@@ -962,16 +1013,15 @@ def _prepare_risk_weight_lookup(
         .otherwise(pl.col("original_maturity_years"))
         .alias("original_maturity_years"),
         # Art. 123 payroll condition (d), read from the PRE-back-fill columns.
-        payroll_maturity_over_cap_expr(resolved_pack),
+        payroll_maturity_over_cap_expr(pack),
     )
-    schema = exposures.collect_schema()
 
     # CRR Art. 114(4)/(7): Domestic CGCB exposures -> 0% RW. Must compare
     # against the exposure's ORIGINAL denomination — the FX converter
     # overwrites `currency` with the reporting currency, so using it
     # directly would reject legitimate Art. 114(4) 0% treatment for any
     # non-base-currency exposure.
-    ccy_expr = denomination_currency_expr(schema.names())
+    ccy_expr = denomination_currency_expr(schema_names)
     is_uk_domestic = (pl.col("cp_country_code") == "GB") & (ccy_expr == "GBP")
     is_eu_domestic = build_eu_domestic_currency_expr("cp_country_code", ccy_expr)
     is_domestic_currency = is_uk_domestic | is_eu_domestic
@@ -981,7 +1031,7 @@ def _prepare_risk_weight_lookup(
     # Derived, never mutated in place: the UNFUNDED ``is_domestic_currency``
     # still feeds Art. 121(6) below, whose text ("is not in the local currency")
     # carries no funding limb.
-    funding_expr = funding_currency_expr(schema.names())
+    funding_expr = funding_currency_expr(schema_names)
     is_domestic_currency_funded = with_funding_limb(is_domestic_currency, ccy_expr, funding_expr)
     is_uk_domestic_funded = with_funding_limb(is_uk_domestic, ccy_expr, funding_expr)
 
@@ -994,7 +1044,7 @@ def _prepare_risk_weight_lookup(
     exposures = lift_institution_cqs(exposures, upper)
 
     # PS1/26 Art. 114(2A) — B31-Feature-gated; see engine/sa/central_bank.py.
-    exposures = lift_central_bank_cqs(exposures, resolved_pack)
+    exposures = lift_central_bank_cqs(exposures, pack)
 
     # PRA PS1/26 Art. 139(2B): for the purposes of Art. 122B(1) (the SA
     # specialised-lending routing), inferred / issuer-level (non-issue-specific)
@@ -1004,7 +1054,7 @@ def _prepare_risk_weight_lookup(
     # (``b31_sa_sl_rw_expr``) instead of the rated-corporate CQS table. Scoped
     # to Basel 3.1 SL exposures only — ordinary rated corporates (Art. 122(2))
     # are untouched.
-    if resolved_pack.feature("sa_sl_inferred_rating_disapplied"):
+    if pack.feature("sa_sl_inferred_rating_disapplied"):
         is_sl_exposure = pl.col("sl_type").fill_null("").str.len_chars() > 0
         rating_not_issue_specific = (
             pl.col("external_rating_is_issue_specific").fill_null(True) == False  # noqa: E712
@@ -1018,9 +1068,7 @@ def _prepare_risk_weight_lookup(
 
     # CRR Art. 139(2): a subordinated row keeps a borrowed (issuer-level)
     # rating only where it gives the higher weight; see issuer_rating_seniority.py.
-    exposures = apply_issuer_rating_seniority_test(
-        exposures, upper, resolved_pack, config.reporting_date
-    )
+    exposures = apply_issuer_rating_seniority_test(exposures, upper, pack, config.reporting_date)
 
     exposures = exposures.with_columns(
         [

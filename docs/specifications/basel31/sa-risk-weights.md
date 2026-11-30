@@ -1617,6 +1617,67 @@ Exposures that fail any Art. 124A criterion are "other real estate":
 | Residential, not income-dependent | Counterparty RW per Art. 124L | Art. 124J(2) |
 | Commercial, not income-dependent | max(60%, counterparty RW) | Art. 124J(3) |
 
+**Counterparty RW** is the Art. 124L(1) weight: 75% for a natural person (a) or a
+retail-qualifying SME (b), 85% for any other SME (c), max(75%, unsecured RW) for a
+residential exposure that is a social housing exposure (d), and for every other
+counterparty (e) "the risk weight that would be assigned to an unsecured exposure to that
+counterparty". Limb (d) is residential only: a social housing body's commercial property
+takes limb (e). For limbs (d)(ii) and (e) the engine reads that unsecured weight as
+follows:
+
+- **Leg the RE splitter re-classed** (`commercial_mortgage` whole loan,
+  `residential_mortgage` / `commercial_mortgage` secured leg): the leg is priced a
+  second time by the SA risk-weight pipeline itself as an unsecured loan to its obligor —
+  the obligor's pre-CRM class (`pre_crm_exposure_class`) with no property — and that
+  weight is carried onto the leg as `re_obligor_unsecured_rw`
+  (`engine/sa/re_obligor_rw.py`). A corporate takes its Art. 122 weight (incl. the
+  Art. 122(6) election and the Art. 122A-122B specialised-lending weights), an
+  institution its ECRA or SCRA weight (Art. 120 / 121), a sovereign its Art. 114 weight.
+  Before P5.13 the leg's own class, which has no CQS table, gave 100% whatever the
+  obligor's rating.
+- **Any other row** (an unsplit row in its obligor's class, e.g. income-producing or
+  unvalued property, and an IRB row's SA-equivalent for the output floor): the CQS-table
+  weight of the row's own class, unrated 100%. IRB rows are never re-classed, so their
+  SA-equivalent is unaffected by the re-classed-leg carrier.
+
+Worked example (400,000 loan, property worth 1,000,000, `is_qualifying_re = False`, not
+income-dependent):
+
+| Obligor | Property | Art. 124J weight | RWEA |
+|---------|----------|------------------|------|
+| Corporate CQS 5 (150%) | commercial | max(60%, 150%) = 150% | 600,000 |
+| Corporate CQS 1 (20%) | commercial | max(60%, 20%) = 60% | 240,000 |
+| Corporate CQS 1 (20%) | residential | 20% | 80,000 |
+| Institution, SCRA grade A (40%) | residential | 40% | 160,000 |
+| Institution, SCRA grade C (150%) | commercial | max(60%, 150%) = 150% | 600,000 |
+
+Each previously read 100% / 400,000. Pinned end to end in
+`tests/integration/test_re_other_re_obligor_weight_pipeline.py`.
+
+Known residuals (filed from the P5.13 review, not fixed here):
+
+- **The split residual leg ignores Art. 124L (capital-understating).** A residential loan
+  above 55% of the property value is split, on the Art. 124F path and on the Art. 124J
+  path alike, and the `_res` leg is weighted in the obligor's own class. Art. 124F(1)(b)
+  gives that part the Art. 124L weight, and Art. 124J(2) gives the whole exposure the
+  Art. 124L weight, so the leg is short wherever the Art. 124L weight exceeds the
+  obligor's class weight: limbs (b), (c) and (d). Measured, 900,000 loan on a 1,000,000
+  property, CQS 1 obligor: social housing, non-qualifying, 482,500 against 675,000 due
+  (620,000 before P5.13: the secured leg now correctly takes 75%, which removes the 100%
+  that partly hid the residual); social housing, qualifying, 180,000 against 372,500;
+  retail-qualifying SME classed `corporate_sme`, qualifying, 180,000 against 372,500.
+  For an "other" counterparty (limb (e)) and a natural person classed retail the class
+  weight equals the Art. 124L weight. P1.483 covers only a natural person booked as a
+  corporate.
+- **Limb (d) is applied to commercial property (conservative).**
+  `_b31_art_124l_cp_rw_expr` keys limb (d) on `cp_is_social_housing` alone, so on the
+  Art. 124J(3) route a social housing obligor takes max(60%, max(75%, cp)) where limb (e)
+  gives max(60%, cp). Measured: CQS 1 social housing, non-qualifying commercial 400,000
+  loan, 300,000 (75%) against 240,000 (60%) due (400,000 before P5.13). The commercial
+  Art. 124H routes do not reach the limb: the Art. 124H(1) residual is gated to a natural
+  person or SME, whom limbs (a)-(c) catch first, and Art. 124H(3) reads its own
+  counterparty weight (see Art. 124H(3) below).
+
 !!! warning "Input Field: `is_qualifying_re`"
     The calculator uses a single Boolean field `is_qualifying_re` in the input data.
     When `False`, the exposure is routed to Art. 124J treatment **before** the standard
@@ -2438,9 +2499,10 @@ class `commercial_mortgage`). Three inputs to the formula (review CL-10):
   unsecured exposure to that counterparty": the obligor's Art. 122(2) corporate weight by
   CQS. A `commercial_mortgage` row has no CQS table of its own, so the weight used to be
   the 100% null fill whatever the rating — the min() never bound on a CQS 5–6 obligor
-  and the 60% floor never reached a CQS 1–2 one. The re-classed row no longer carries
-  the obligor's original class, so the corporate table is applied to every obligor on
-  this path. That is exact only for an ordinary corporate: not unrated specialised
+  and the 60% floor never reached a CQS 1–2 one. This limb applies the corporate table
+  to every obligor on the re-classed row (Art. 124J reads the obligor's own weight from
+  the `re_obligor_unsecured_rw` carrier instead — see Other Real Estate above — but this
+  limb has not been moved onto it). That is exact only for an ordinary corporate: not unrated specialised
   lending (Art. 122A-122B) and outside the Art. 122(6) investment-grade election
   (65% / 135%). An institution, sovereign or PSE with commercial security is also
   whole-loaned, and for it the corporate table is an approximation, usually at or above

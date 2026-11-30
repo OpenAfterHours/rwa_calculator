@@ -61,6 +61,7 @@ from rwa_calc.engine.sa.re_class import (
     is_residential_property,
     is_residential_re_class,
 )
+from rwa_calc.engine.sa.re_obligor_rw import RE_OBLIGOR_UNSECURED_RW_COL
 from rwa_calc.rulebook.resolve import resolve
 
 # Basel 3.1 SA risk-weight values now live in packs/b31.py; the int-keyed CQS
@@ -789,29 +790,47 @@ def b31_other_re_rw_expr(counterparty_rw_col: str = "_cqs_risk_weight") -> pl.Ex
     - CRE non-dependent: max(60%, Art. 124L counterparty-type RW)
 
     The non-income residual resolves the counterparty RW through the full
-    Art. 124L type table via the shared ``_b31_art_124l_cp_rw_expr`` helper —
-    Art. 124J has no counterparty gate, so all four limbs are reachable,
+    Art. 124L(1) type table via the shared ``_b31_art_124l_cp_rw_expr`` helper —
+    Art. 124J has no counterparty gate, so every limb is reachable,
     including social housing and the "other" full unsecured fallback:
-      - Natural person / retail-qualifying SME: 75% (Art. 124L(a))
-      - Other SME (non-retail): 85% (Art. 124L(b))
-      - Social housing: max(75%, unsecured counterparty RW) (Art. 124L(c))
-      - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(d/e))
+      - Natural person: 75% (Art. 124L(1)(a))
+      - Retail-qualifying SME: 75% (Art. 124L(1)(b))
+      - Other SME (non-retail): 85% (Art. 124L(1)(c))
+      - Residential exposure that is a social housing exposure: max(75%,
+        unsecured counterparty RW) (Art. 124L(1)(d))
+      - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(1)(e))
+    The helper does not test the property type for limb (d), so a social
+    housing obligor's commercial property also takes max(75%, cp) where limb
+    (e) gives cp - conservative, a filed residual (see the helper).
+
+    The unsecured counterparty RW of limbs (d)(ii) and (e) is "the risk weight
+    that would be assigned to an unsecured exposure to that counterparty". On a
+    leg the RE splitter re-classed to ``commercial_mortgage`` /
+    ``residential_mortgage`` that is the carried ``RE_OBLIGOR_UNSECURED_RW_COL``
+    (``engine/sa/re_obligor_rw.py``): the leg's own class has no CQS table, so
+    ``counterparty_rw_col`` is empty there and used to give 100% whatever the
+    obligor's rating (P5.13). Every other row - an unsplit row in its obligor's
+    class, an IRB row's SA-equivalent - carries no carrier and reads its own
+    ``counterparty_rw_col``, null-filled to the unrated corporate 100%.
 
     Requires columns: has_income_cover (Boolean), property_type (String),
                       cp_is_natural_person (Boolean), is_sme (Boolean),
                       qualifies_as_retail (Boolean), cp_is_social_housing
-                      (Boolean), counterparty_rw_col (Float64)
+                      (Boolean), counterparty_rw_col (Float64); optionally
+                      RE_OBLIGOR_UNSECURED_RW_COL (Float64)
 
     Returns:
         Expression resolving to Art. 124J risk weight
     """
     is_income = pl.col("has_income_cover").fill_null(False)
-    cp_rw = pl.col(counterparty_rw_col).fill_null(1.0)
+    cp_rw = pl.coalesce(
+        cs.by_name(RE_OBLIGOR_UNSECURED_RW_COL, require_all=False), pl.col(counterparty_rw_col)
+    ).fill_null(1.0)
     is_resi = is_residential_property()
 
-    # Art. 124L — Counterparty type routing for the Art. 124J non-income residual.
-    # Art. 124J has no counterparty gate, so all four limbs of the shared
-    # Art. 124L helper are reachable (incl. social housing and the "other"
+    # Art. 124L(1) — Counterparty type routing for the Art. 124J non-income
+    # residual. Art. 124J has no counterparty gate, so every limb of the shared
+    # Art. 124L helper is reachable (incl. social housing and the "other"
     # full-unsecured fallback).
     cp_rw_for_re = _b31_art_124l_cp_rw_expr(cp_rw)
 
@@ -879,10 +898,21 @@ def _b31_art_124l_cp_rw_expr(cp_rw: pl.Expr) -> pl.Expr:
 
     Shared by the Art. 124F RRE, Art. 124H CRE and Art. 124J Other-RE routers —
     resolves the unsecured/residual leg RW from the counterparty type:
-      - Natural person / retail-qualifying SME: 75% (Art. 124L(a))
-      - Other SME (non-retail): 85% (Art. 124L(b))
-      - Social housing: max(75%, unsecured counterparty RW) (Art. 124L(c))
-      - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(d/e))
+      - Natural person: 75% (Art. 124L(1)(a))
+      - Retail-qualifying SME: 75% (Art. 124L(1)(b))
+      - Other SME (non-retail): 85% (Art. 124L(1)(c))
+      - Residential exposure that is a social housing exposure: max(75%,
+        unsecured counterparty RW) (Art. 124L(1)(d))
+      - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(1)(e))
+
+    Limb (d) reads "for residential real estate exposures that are social
+    housing exposures"; this helper keys it on ``cp_is_social_housing`` alone,
+    so on the Art. 124J(3) commercial route a social housing obligor takes
+    max(75%, cp) where limb (e) gives cp. Conservative wherever cp < 75%; a
+    filed residual (P5.13 review), not fixed here. The commercial Art. 124H
+    routes do not reach it: the Art. 124H(1) residual is gated to a natural
+    person or SME, whom limbs (a)-(c) catch first, and Art. 124H(3) reads
+    ``_b31_cre_other_counterparty_rw`` instead.
 
     The four type flags are optional pipeline columns (HIERARCHY_OUTPUT_SCHEMA /
     CLASSIFIER_OUTPUT_SCHEMA). They are resolved via coalesce against the schema
@@ -912,14 +942,14 @@ def _b31_art_124l_cp_rw_expr(cp_rw: pl.Expr) -> pl.Expr:
     ).fill_null(False)
     return (
         pl.when(is_natural | is_retail_sme)
-        .then(pl.lit(float(B31_RRE_RESIDUAL_RW_NATURAL_PERSON)))  # Art. 124L(a)
+        .then(pl.lit(float(B31_RRE_RESIDUAL_RW_NATURAL_PERSON)))  # Art. 124L(1)(a) / (b)
         .when(is_sme)
-        .then(pl.lit(float(B31_RRE_RESIDUAL_RW_OTHER_SME)))  # Art. 124L(b): other SME
+        .then(pl.lit(float(B31_RRE_RESIDUAL_RW_OTHER_SME)))  # Art. 124L(1)(c): other SME
         .when(is_social)
-        .then(  # Art. 124L(c): social housing floor
+        .then(  # Art. 124L(1)(d) (residential only - see docstring): max(75%, cp_rw)
             pl.max_horizontal(pl.lit(float(B31_RRE_RESIDUAL_RW_SOCIAL_HOUSING_FLOOR)), cp_rw)
         )
-        .otherwise(cp_rw)  # Art. 124L(d/e): full unsecured counterparty RW
+        .otherwise(cp_rw)  # Art. 124L(1)(e): full unsecured counterparty RW
     )
 
 
@@ -1016,6 +1046,11 @@ def _b31_cre_other_counterparty_rw(counterparty_rw_col: str) -> pl.Expr:
     always (an unrated SCRA grade C institution, 150%, reads 100% here). Before
     CL-10 every one of these rows read the same 100% null fill. A row whose own
     class has a CQS table (a corporate with commercial property) keeps it.
+
+    Art. 124J reads the obligor's weight from the pipeline itself instead
+    (``RE_OBLIGOR_UNSECURED_RW_COL``, P5.13), which prices institutions,
+    specialised lending and the Art. 122(6) election correctly; this limb has
+    not been moved onto it.
     """
     is_re_class = pl.col("exposure_class").str.to_uppercase().str.contains("MORTGAGE", literal=True)
     return (

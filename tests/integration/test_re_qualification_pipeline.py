@@ -11,7 +11,9 @@ Key responsibilities (each pinned in BOTH regimes, hand-calculated):
   Art. 125 / 126 preferential weights and takes Art. 124(1) — 100% on the part
   secured up to the property value — on a whole mortgage row and on the
   loan-split secured row alike. A null attestation keeps today's weight (P1.292
-  owns the null default). Basel 3.1 is the control: Art. 124J already applied.
+  owns the null default). Basel 3.1 takes Art. 124J; on the re-classed
+  loan-split row its counterparty weight is the obligor's own unsecured weight
+  (Art. 124L(1)(e), P5.13).
 - RE-17 (CRR, = P1.263): commercial property takes the Art. 126 50% only where
   repayment does NOT materially depend on its cash flows (collateral
   ``is_income_producing=False``); income-producing property takes Art. 124(1).
@@ -221,9 +223,15 @@ class TestNonQualifyingPropertyUnderCrr:
             # at 35% + 100,000 at 20% = 300,000.
             ("crr", False, 900_000.0, 300_000.0),
             ("crr", True, 300_000.0, 300_000.0),
-            # Basel 3.1 control: 550,000 secured row to Art. 124J at the null-fill
-            # 100%, 350,000 residual at 20% -> 620,000 (unchanged).
-            ("b31", False, 620_000.0, 620_000.0),
+            # Basel 3.1: the 550,000 secured row takes Art. 124J(2) - "the risk
+            # weight of the counterparty in accordance with Article 124L" - and
+            # Art. 124L(1)(e) names "the risk weight that would be assigned to an
+            # unsecured exposure to that counterparty": 20% for this CQS 1
+            # corporate. 550,000 x 20% + 350,000 residual x 20% -> 180,000.
+            # Re-pinned with owner sign-off (P5.13): the row is re-classed to
+            # residential_mortgage, which has no CQS table, so it read the 100%
+            # default -> 620,000.
+            ("b31", False, 180_000.0, 620_000.0),
         ],
     )
     def test_loan_split_secured_row(

@@ -1227,6 +1227,50 @@ ENTRIES: dict[str, RuleEntry] = {
             "denominated in the same currency",
         ),
     ),
+    # Whether on-balance-sheet netting sets the EXPOSURE VALUE of an SA exposure when
+    # the firm elects the Financial Collateral Simple Method (P1.462). UK CRR Art. 219
+    # (legislation.gov.uk onshored text, read verbatim from the watchfire snapshot of
+    # that page; docs/assets/crr.pdf was empty in the checkout): netted loans and deposits
+    # "are to be treated by that institution as cash collateral for the purpose of
+    # calculating the effect of funded credit protection". Under the Simple Method a
+    # netted deposit is therefore Simple-Method cash collateral (Art. 222: 0% on the
+    # covered part under the Art. 222(6) same-currency carve-out, subject to the
+    # Art. 239(1) maturity gate), not a reduction in the exposure value. Disabled
+    # here; enabled in packs/b31.py. Read by
+    # engine/crm/simple_method.py::compute_fcsm_columns / undo_sa_ead_reduction.
+    "on_bs_netting_sets_exposure_value_under_fcsm": Feature(
+        name="on_bs_netting_sets_exposure_value_under_fcsm",
+        enabled=False,
+        citation=Citation(
+            "CRR",
+            "219",
+            "netted loans and deposits are treated as cash collateral, so under the "
+            "Financial Collateral Simple Method a netted deposit is Simple-Method cash",
+        ),
+    ),
+    # Whether the Simple-Method Art. 239(1) gate compares a pledge with the
+    # exposure's maturity CAPPED at five years (common scalar
+    # ``crm_underlying_maturity_cap_years``) (P1.462). UK CRR Art. 238(1), read
+    # verbatim from legislation.gov.uk: "Subject to a maximum of five years, the
+    # effective maturity of the underlying shall be the longest possible remaining
+    # time before the obligor is scheduled to fulfil its obligations". CRR Art. 238
+    # is not scoped to any method, and Art. 239(1) - "under the Financial Collateral
+    # Simple Method, where there is a mismatch between the maturity of the exposure
+    # and the maturity of the protection, the collateral does not qualify" - reads
+    # the exposure maturity it defines. So a 6y pledge qualifies against an 8y loan,
+    # and a loan with no maturity date (no scheduled end: an unbounded longest
+    # remaining time) is taken at the five-year cap. Enabled here; disabled in
+    # packs/b31.py. Read by engine/crm/simple_method.py::compute_fcsm_columns.
+    "fcsm_maturity_gate_caps_underlying_maturity": Feature(
+        name="fcsm_maturity_gate_caps_underlying_maturity",
+        enabled=True,
+        citation=Citation(
+            "CRR",
+            "238",
+            "(1) the effective maturity of the underlying is subject to a maximum of five "
+            "years; Art. 238 is unscoped, so the Art. 239(1) Simple-Method gate reads it",
+        ),
+    ),
     # Liquidation period (business days) carried by every synthetic NETTING_ cash
     # row built in engine/crm/netting.py::generate_netting_collateral, feeding the
     # Art. 226(2) sqrt(T_m/10) scaling of its Table 4 currency-mismatch H_fx. CRR

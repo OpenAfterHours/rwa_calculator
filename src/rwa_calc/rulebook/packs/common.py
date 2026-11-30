@@ -133,6 +133,24 @@ ENTRIES: dict[str, RuleEntry] = {
         value=Decimal("0.10"),
         citation=Citation("CRR", "222(4)(b)", "SFT zero-haircut non-CMP 10% floor"),
     ),
+    # The five-year cap on the effective maturity of the underlying in a
+    # maturity-mismatch comparison (P1.462). UK CRR Art. 238(1), read verbatim
+    # from legislation.gov.uk (/eur/2013/575/article/238/data.xml; docs/assets/
+    # crr.pdf was empty in the checkout): "Subject to a maximum of five years, the
+    # effective maturity of the underlying shall be the longest possible remaining
+    # time before the obligor is scheduled to fulfil its obligations". PS1/26 Art.
+    # 238(1) keeps the same five years ("subject to a maximum of five years") for
+    # the methods its paragraph 1A lists. The VALUE is regime-invariant; whether the
+    # Simple-Method Art. 239(1) gate applies it is the regime Feature
+    # ``fcsm_maturity_gate_caps_underlying_maturity`` (CRR on, Basel 3.1 off). Read
+    # by engine/crm/simple_method.py::compute_fcsm_columns.
+    "crm_underlying_maturity_cap_years": ScalarParam(
+        name="crm_underlying_maturity_cap_years",
+        value=Decimal("5"),
+        citation=Citation(
+            "CRR", "238(1)", "effective maturity of the underlying, subject to a maximum of 5 years"
+        ),
+    ),
     # NOTE: ``fcsm_equity_collateral_rw`` is deliberately NOT here. Art. 222(3)
     # derives the collateralised portion's weight from what Chapter 2 would give
     # a direct exposure to the collateral instrument, and Chapter 2's equity

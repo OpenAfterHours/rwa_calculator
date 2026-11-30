@@ -1121,6 +1121,136 @@ apply to the FCSM — Art. 239(1) excludes FCSM from the maturity-mismatch formu
 the collateral simply does not qualify as eligible funded credit protection where any
 mismatch exists.
 
+!!! info "How the calculator applies the Art. 239(1) gate (P1.462)"
+    Each Simple-Method collateral item whose residual maturity is shorter than the
+    exposure's is removed whole. Both residuals are measured from the reporting date
+    on a days / 365.25 count (the Comprehensive Method's day count, so equal dates
+    compare equal): the exposure's from its `maturity_date`, the pledge's from a
+    supplied `residual_maturity_years` or else its `maturity_date`. A pledge that
+    states no maturity is not mismatched, and a pledge maturing on the exposure's
+    own date is not either (Art. 237(1) "less than"; the comparison allows 1e-9
+    years for float rounding). A facility- or counterparty-level pledge is compared
+    with the longest maturity in that pool. Before P1.462 the gate read an exposure
+    column no input carries before CRM and never fired.
+
+    Removing an item moves RWA **both ways**. Removing collateral weighted below
+    the obligor raises RWA. Removing collateral weighted **above** the obligor
+    lowers it, because Art. 222(3) sets no ceiling on the collateral's weight: the
+    item was raising its covered part, or pulling the whole Simple-Method leg into
+    the Art. 193(2A) decline. On a 6,000 loan (5y) to a CQS 1 corporate (20%) with
+    GBP cash (7y) and a CQS 3 corporate bond (75%) maturing in 3y: cash 4,000 plus
+    bond 500 goes from 675 to 400; cash 1,000 plus bond 3,000 from 1,200 (whole leg
+    declined) to 1,000.
+
+    The exposure's residual is **not** capped at five years. PS1/26 Art. 238(1)
+    caps the underlying's maturity only for *"An institution using any of the
+    methods set out in paragraph 1A"*, and paragraph 1A (like Art. 237 A1) leaves
+    the Simple Method out, so Art. 239(1) compares the plain maturities (pack
+    Feature `fcsm_maturity_gate_caps_underlying_maturity`, disabled in the Basel 3.1
+    pack; CRR caps it — see the CRR specification). That is the text, and it moves
+    RWA both ways. On a 6,000 loan maturing in 8y to a 100% corporate, a 4,000 CQS
+    1 sovereign bond maturing in 6y no longer counts (2,800 before P1.462, now
+    6,000). On the same loan to a CQS 1 corporate (20%) with 4,000 of GBP cash (9y), a 500 CQS 3
+    corporate bond maturing in 6y is rejected and RWA falls (675 to 400).
+
+    A loan with **no** maturity date is a different matter: PS1/26 gives the
+    Simple Method no maturity to compare a pledge with. The calculator treats such
+    a loan as outliving every dated pledge. That is a **policy choice** (owner
+    decision, 2026-11-30, P1.462), not the text, and it is not one-directional: it raises
+    RWA where the rejected pledge is weighted below the borrower (a 7y CQS 1
+    sovereign bond of 4,000 against an undated 6,000 loan to a 100% corporate: 2,800
+    to 6,000) and **lowers** it where the pledge is weighted above the borrower
+    (undated cash of 4,000 and a 6y CQS 3 bond of 500 against an undated 6,000 loan
+    to a CQS 1 corporate: 675 to 400). Because a pool-level pledge is compared with
+    the pool's longest maturity, one undated loan in a facility or counterparty
+    pool disqualifies a dated pool pledge for **every** loan in it: a 4,000 CQS 1
+    sovereign bond (7y) pledged at counterparty level against a 6,000 loan (5y) and
+    a 2,000 undated loan gives RWA 8,000 (4,800 before P1.462; a gate applied loan
+    by loan would give 5,600). The reading reaches ordinary pledges only. A netted
+    deposit is never put through the Art. 239(1) gate under Basel 3.1 (see Art.
+    222(3A) below), so an undated loan netted against a term deposit keeps the same
+    relief as one netted against an on-demand deposit.
+
+    The gate also reaches the **output floor**. An IRB exposure's SA-equivalent
+    (`sa_rwa`, summed into S-TREA) is weighted with the Simple-Method substitution,
+    so S-TREA and the floor threshold move the same ways; the IRB exposure's own
+    RWEA (U-TREA) does not move. They rise wherever lower-weighted Simple-Method
+    collateral matures before the loan. On an F-IRB 6,000 loan (5y, PD 1%) with a
+    4,000 CQS 1 sovereign bond maturing in 3y, `sa_rwa` and S-TREA go from 2,800 to
+    6,000. They fall where the rejected collateral is weighted above the obligor:
+    the two CQS 1-obligor cases above, on an F-IRB loan, go from 675 to 400 and from
+    1,200 to 1,000. An IRB exposure's **netted deposit** is not subject to the gate
+    (see Art. 222(3A) below), so its floor relief is unchanged.
+
+### Art. 222(3A) — On-Balance-Sheet Netting Sets the Exposure Value
+
+Art. 222(3A) (ps126app1.pdf pp.199–200): *"For the purposes of paragraph 3, the
+institution shall: (a) for an on-balance sheet exposure: (i) where Article 219
+applies, use the exposure value calculated in accordance with that Article"*.
+Appendix 1 Part Two (p.221) asks *"Is the funded credit protection on-balance
+sheet netting?"* before it asks whether the Simple Method is elected, and on YES:
+*"Institution shall determine the exposure value in accordance with Article 219"*.
+
+So under a Simple Method election a netted deposit **reduces the exposure value**
+— net of the Art. 219(2) Table 4 currency adjustment (10 business days) and
+the Art. 219(3) / 239(2) maturity scaling — and is **not** also Simple-Method
+cash. Other Simple-Method collateral is then weighted against the netted exposure
+value. The calculator applies this to SA exposures (pack Feature
+`on_bs_netting_sets_exposure_value_under_fcsm`, enabled in the Basel 3.1 pack).
+The deposit is reported in OF 07.00 column 0035, not column 0070.
+
+An IRB exposure's output-floor SA-equivalent still treats its netted deposit as
+Simple-Method cash, because the floor does not yet net the IRB exposure value
+(P2.27). That cash stands in for the Art. 219 reduction, so it is **not** put
+through the Art. 239(1) gate. Art. 219(3) reflects a netting maturity mismatch
+*"in accordance with paragraph 2 of Article 239"*, a scaling whose T is capped at
+five years, never the binary Simple-Method gate. Gating it would invert the relief.
+On a 6,000 F-IRB loan with no maturity date, netted against a 4,000 GBP deposit,
+an 8-year term deposit would lose all relief (S-TREA 6,000) while an on-demand
+deposit, whose netting row states no maturity, kept it (2,000). So S-TREA is 2,000
+in both cases, as it was before P1.462. The stand-in falls short of Art. 219 where
+the deposit matures before the loan or is on demand. For example, a 2-year deposit
+against a 6-year loan gives S-TREA 2,000, where Art. 219 gives 4,525.16. For a
+deposit in another currency it errs the other way: the netting row keeps the
+Art. 222(3) 20% floor (4,000 EUR deposit at par: S-TREA 2,800), where Art. 219 with
+the Art. 219(2) 8% FX haircut gives 2,320. Both gaps are unchanged by P1.462 and
+close with P2.27, which therefore moves S-TREA in either direction.
+
+| 6,000 loan (6y), 4,000 deposit, SA RW 100% | Before P1.462 | Art. 219 |
+|---|---|---|
+| GBP deposit maturing in 2y | 2,000 | 4,525.16 |
+| GBP deposit repayable on demand | 2,000 | 6,000 |
+| EUR deposit maturing in 8y | 2,800 | 2,320 |
+| GBP deposit maturing in 8y | 2,000 | 2,000 |
+| GBP deposit maturing in 8y, plus a 4,000 CQS 2 corporate bond (7y) | 1,500 | 1,000 |
+| GBP deposit maturing in 8y, plus a 1,000 CQS 2 corporate bond (7y) | 1,500 | 1,500 |
+| GBP deposit maturing in 8y, plus a 3,000 guarantee from a 100% corporate | 0 | 2,000 |
+| GBP deposit of 2,000 maturing in 8y, plus 2,000 of main-index equity | 5,200 | 4,000 |
+| GBP deposit maturing in 8y, plus 2,000 of main-index equity | 3,200 | 2,000 |
+| GBP deposit of 500 maturing in 8y, plus 3,000 of main-index equity | 6,000 | 5,500 |
+
+RWA falls in five of these rows. In the EUR row the Art. 219(2) 8% currency
+adjustment replaces the Simple Method's 20% floor. In the first bond row the
+deposit and the bond together exceed the 6,000 loan: before P1.462 the deposit was
+averaged at 0% against the bond's 50% over the gross 6,000 (a blended 25%); now
+the deposit comes off the exposure value first (6,000 − 4,000 = 2,000) and 2,000
+of the bond covers what is left at 50%. With a 1,000 bond nothing is
+over-collateralised and the figure is unchanged. In the three equity rows the
+equity weighs 160% in 2027, above the borrower's 100%, and no
+over-collateralisation is needed. Before P1.462 the deposit's 0% in the
+Simple-Method blend kept the blend below 100% in the first two (80% and 53%), so
+the equity was recognised. Without the deposit the equity is on its own, would
+raise the RWEA, and is disregarded under Art. 193(2A) (the P1.346 election). In
+the third the blend was above 100% already, so the whole Simple-Method leg,
+deposit included, was disregarded; the deposit now nets under Art. 219 whatever
+happens to the equity. In the guarantee row the 0 before
+P1.462 was the deposit's 4,000 of Simple-Method cash counted on both legs of the
+guarantee split; netted through Art. 219 the loan is 2,000 at 100%, the
+Comprehensive Method's figure.
+
+Under CRR, Art. 219 treats a netted deposit as cash collateral, so it remains
+Simple-Method cash (subject to the Art. 239(1) gate) — see the CRR specification.
+
 ---
 
 ## FCCM E* Formula (Art. 223(5))

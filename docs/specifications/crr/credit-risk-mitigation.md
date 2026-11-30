@@ -1428,6 +1428,57 @@ funded credit protection"* — the near-final PS9/24 text *"may not use"* was re
 do not apply to FCSM-collateralised exposures under either framework — the protection is
 simply not recognised.
 
+!!! info "How the calculator applies the Art. 239(1) gate (P1.462)"
+    Each Simple-Method collateral item whose residual maturity is shorter than the
+    exposure's is removed whole — including a netted deposit, which CRR Art. 219
+    makes cash collateral. Both residuals are measured from the reporting date on a
+    days / 365.25 count: the exposure's from its `maturity_date`, the pledge's from
+    a supplied `residual_maturity_years` or else its `maturity_date` (a netted
+    deposit's from the deposit's own maturity; an on-demand deposit has none and is
+    treated as withdrawable now). A pledge that states no maturity is not
+    mismatched, and neither is a pledge maturing on the exposure's own date (Art.
+    237(1) "less than"; the comparison allows 1e-9 years for float rounding).
+    Before P1.462 the gate read an exposure column no input carries before CRM and
+    never fired: a 2-year netted deposit against a 6-year loan was recognised as 0%
+    cash (RWA 2,000 on a 6,000 loan); it is now ineligible (6,000).
+
+    The gate does not only raise RWA. Art. 222(3) sets no ceiling on the
+    collateral's weight, so collateral weighted **above** the obligor raised its
+    covered part, or pulled the whole Simple-Method leg into the Art. 193(1)
+    decline; removing it lowers RWA. On a 6,000 loan (5y) to a CQS 1 corporate
+    (20%) with GBP cash (7y) and a CQS 3 corporate bond (100%) maturing in 3y:
+    cash 4,000 plus bond 500 goes from 800 to 400; cash 1,000 plus bond 3,000 from
+    1,200 (whole leg declined) to 1,000.
+
+    The exposure's residual is **capped at five years**. CRR Art. 238(1) reads
+    *"Subject to a maximum of five years, the effective maturity of the underlying
+    shall be the longest possible remaining time before the obligor is scheduled to
+    fulfil its obligations"*, and CRR Art. 238 — unlike PS1/26 Art. 238(1), which
+    reaches only the methods its paragraph 1A lists — is not scoped to particular
+    methods, so the Simple-Method gate compares with the capped maturity (pack
+    Feature `fcsm_maturity_gate_caps_underlying_maturity`, enabled in the CRR pack;
+    the five years is the common scalar `crm_underlying_maturity_cap_years`). On a
+    6,000 loan maturing in 8 years to a 100% corporate, a 4,000 CQS 1 sovereign bond
+    maturing in 6 years therefore counts (RWA 2,800), and one maturing in 4 years
+    does not (6,000). Rejecting a pledge weighted above the borrower lowers RWA, so
+    the cap matters both ways: on the same loan to a CQS 1 corporate (20%) with
+    4,000 of GBP cash (9 years), a 500 CQS 3 corporate bond (100%) maturing in 6
+    years counts and RWA is 800, where an uncapped comparison would reject it and
+    give 400.
+
+    A loan with **no** maturity date has no scheduled end, so its longest possible
+    remaining time is unbounded and the cap takes it at five years. A dated pledge
+    maturing in five years or more still counts against it (a 7-year sovereign bond:
+    RWA 2,800), a shorter one does not (3 years: 6,000). Two consequences follow,
+    both the same as for a loan of five years or more. In a facility or
+    counterparty pool, which is compared with its longest maturity, the undated
+    loan counts at five years and does not disqualify a pool pledge maturing in
+    five years or more (a 7-year CQS 1 sovereign bond of 4,000 against a 6,000 5-year loan and a
+    2,000 undated loan: RWA 4,800, unchanged by P1.462). And an undated overdraft
+    netted against a 4,000 deposit keeps its full relief (RWA 2,000 on 6,000)
+    whether the deposit is on demand (the netting row states no maturity) or for a
+    term of 8 years.
+
 ### FCSM Formula
 
 ```

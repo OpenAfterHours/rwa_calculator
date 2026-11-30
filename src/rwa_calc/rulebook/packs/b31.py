@@ -1248,6 +1248,84 @@ ENTRIES: dict[str, RuleEntry] = {
             "currency-mismatch volatility adjustment",
         ),
     ),
+    # Whether on-balance-sheet netting sets the EXPOSURE VALUE of an SA exposure when
+    # the firm elects the Financial Collateral Simple Method (P1.462). ps126app1.pdf
+    # page 199-200 of 492, Art. 222(3A), read verbatim: "For the purposes of
+    # paragraph 3, the institution shall: (a) for an on-balance sheet exposure: (i)
+    # where Article 219 applies, use the exposure value calculated in accordance with
+    # that Article". Appendix 1 Part Two (page 221 of 492) asks "Is the funded credit
+    # protection on-balance sheet netting?" BEFORE "Has the institution chosen to use
+    # the Financial Collateral Simple Method under Article 222(1)?", and on YES:
+    # "Institution shall determine the exposure value in accordance with Article
+    # 219". So under a Simple Method election the netted deposit reduces the exposure
+    # value - net of the Art. 219(2) Table 4 H_fx and the Art. 219(3)/239(2) maturity
+    # scaling - and is NOT Simple-Method cash. Enabled here; disabled in
+    # packs/crr.py. Applied to SA rows only: an IRB row's output-floor SA-equivalent
+    # keeps the deposit in the Simple-Method pool, because the IRB exposure value is
+    # not netted for the floor (P2.27) - and, enabled, keeps it outside the Art.
+    # 239(1) gate, since Art. 219(3) gives netting the Art. 239(2) scaling instead
+    # (so IRB S-TREA does not rise for it). Direction (measured, 6,000 loan / 4,000
+    # deposit, SA RW 100%): RWA-increasing for a shorter-dated deposit (2,000 ->
+    # 4,525.16) or an on-demand one (2,000 -> 6,000), and for a netted loan that
+    # also carries a guarantee (0 -> 2,000). RWA-REDUCING in three limbs: (1) a
+    # cross-currency deposit (2,800 -> 2,320, the 8% H_fx replacing the Art.
+    # 222(3) 20% floor); (2) a netted deposit beside other Simple-Method
+    # collateral weighted above 0% where the two together exceed the gross value
+    # (8y GBP deposit + 4,000 CQS 2 corporate bond: 1,500 -> 1,000) - the deposit
+    # now comes off the exposure value first, instead of being averaged at 0%
+    # against the higher-weighted pledge over the gross value; (3) a netted
+    # deposit beside a pledge weighted ABOVE the obligor's own weight, with or
+    # without over-collateralisation (main-index equity, 160% in 2027, on the 100%
+    # corporate). Without the deposit's 0% in the blend the pledge stands alone
+    # and the Art. 193(2A) decline (Feature fcsm_decline_non_beneficial) disregards
+    # it: deposit 2,000 + equity 2,000, 5,200 -> 4,000; deposit 4,000 + equity
+    # 2,000 (together equal to the loan), 3,200 -> 2,000. Where the blend was
+    # declined already, the decline had discarded the deposit with it, and Art.
+    # 219 now nets it regardless: deposit 500 + equity 3,000, 6,000 -> 5,500.
+    # Unchanged for a same-currency deposit that outlives the loan where nothing
+    # else is pledged (2,000), or where the other pledge is weighted at or below
+    # the obligor and the two together do not exceed the gross value (1,000 CQS 2
+    # bond: 1,500).
+    "on_bs_netting_sets_exposure_value_under_fcsm": Feature(
+        name="on_bs_netting_sets_exposure_value_under_fcsm",
+        enabled=True,
+        citation=Citation(
+            "PS1/26",
+            "222",
+            "(3A)(a)(i) where Art. 219 applies the Simple Method uses the Art. 219 "
+            "exposure value; Appendix 1 Part Two routes on-B/S netting to Art. 219 first",
+        ),
+    ),
+    # Whether the Simple-Method Art. 239(1) gate compares a pledge with the
+    # exposure's maturity CAPPED at five years (P1.462). ps126app1.pdf page 217-218
+    # of 492, Art. 238(1), read verbatim: "An institution using any of the methods
+    # set out in paragraph 1A shall take the effective maturity of the underlying to
+    # be the longest possible remaining time before the obligor is scheduled to
+    # fulfil its obligations, subject to a maximum of five years." Art. 238(1A):
+    # "The methods are: (a) on-balance sheet netting; (b) the Financial Collateral
+    # Comprehensive Method ...; (c) the Foundation Collateral Method; (d) the Other
+    # Funded Credit Protection Method; (e) the Risk-Weight Substitution Method; (f)
+    # the Parameter Substitution Method." The Simple Method is not on the list (nor
+    # in Art. 237 A1), so PS1/26 Art. 239(1) ("an institution using the Financial
+    # Collateral Simple Method shall not use the collateral as eligible funded credit
+    # protection") compares the plain maturities: a pledge must outlive the loan.
+    # Disabled here; enabled in packs/crr.py, whose Art. 238 is unscoped. Measured
+    # on a 6,000 loan maturing in 8y, against a capped comparison (which here equals
+    # the figure before P1.462): RWA-increasing for a 6y CQS 1 sovereign bond of 4,000
+    # (2,800 -> 6,000), RWA-REDUCING for a 6y CQS 3 corporate bond of 500 beside 4,000
+    # of cash on a CQS 1 (20%) obligor (675 -> 400) - the rejected bond was weighted
+    # above the obligor. Both follow from the text. Read by
+    # engine/crm/simple_method.py::compute_fcsm_columns.
+    "fcsm_maturity_gate_caps_underlying_maturity": Feature(
+        name="fcsm_maturity_gate_caps_underlying_maturity",
+        enabled=False,
+        citation=Citation(
+            "PS1/26",
+            "238",
+            "(1) caps the underlying's maturity at five years only for the methods in "
+            "(1A), which omits the Simple Method, so Art. 239(1) compares plain maturities",
+        ),
+    ),
     # Liquidation period (business days) carried by every synthetic NETTING_ cash
     # row built in engine/crm/netting.py::generate_netting_collateral, feeding the
     # Art. 226(2) sqrt(T_m/10) scaling of its Table 4 currency-mismatch H_fx.

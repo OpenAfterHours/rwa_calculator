@@ -135,7 +135,11 @@ def _bundle() -> Any:
                 "collateral_type": "corporate_bond",
                 "issuer_type": "corporate",
                 "issuer_cqs": 3,
-                "residual_maturity_years": 3.0,
+                # Its residual maturity is the pledge_base 2035 date, so it outlives
+                # the 2030 loan and the Art. 239(1) gate (P1.462) leaves it in the
+                # Simple Method for the decline to act on. A supplied 3.0y residual
+                # is shorter than the loan's 3.5y at the CRR reporting date and would
+                # be removed before any weight is compared.
                 "market_value": 500_000.0,
             },
             {

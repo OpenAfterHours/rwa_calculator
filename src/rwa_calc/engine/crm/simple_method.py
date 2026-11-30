@@ -14,21 +14,39 @@ Key responsibilities:
 - Apply the 20% floor per item (Art. 222(3))
 - Apply the same-currency 0% RW carve-out per item — CRR and PRA PS1/26
   Art. 222(6) — for cash and 0%-RW sovereign bonds
+- Remove whole collateral items whose maturity is shorter than the exposure's
+  (Art. 239(1)), both residuals derived from dates against the reporting date;
+  CRR caps the exposure's at five years (Art. 238(1)), PS1/26 does not (its Art.
+  238(1A) leaves the Simple Method out) - pack Feature
+  ``fcsm_maturity_gate_caps_underlying_maturity``
+- Basel 3.1: leave on-balance-sheet netting out of the Simple Method for SA rows —
+  PS1/26 Art. 222(3A)(a)(i) makes the Art. 219 netted value the exposure value, so
+  the netted deposit reduces EAD (pack Feature
+  ``on_bs_netting_sets_exposure_value_under_fcsm``), and an IRB row's netted
+  deposit, kept in the pool for the output floor (P2.27), is outside the Art.
+  239(1) gate (Art. 219(3)); CRR Art. 219 keeps netting as cash, gated
 - Set fcsm_* columns on exposure frame for SA calculator RW substitution
-- Do NOT reduce EAD (that is the Comprehensive Method's mechanism)
+- Do NOT reduce EAD by Simple-Method collateral (that is the Comprehensive
+  Method's mechanism)
 - Keep counterparty-credit-risk rows out of every pool, share and direct pledge
   (CRR Art. 223(5A) / PS1/26 Art. 191A(4)), as the Comprehensive path does
 
 References:
 - CRR Art. 222: Financial Collateral Simple Method
-- PRA PS1/26 Art. 222: Retained for SA exposures under Basel 3.1
+- PRA PS1/26 Art. 222: Retained for SA exposures under Basel 3.1; (3A) the
+  exposure value it weights
 - PRA PS1/26 Art. 133(3) and Credit Risk: General Provisions (CRR) Part rules
   4.1-4.2: the direct equity weight Art. 222(3) takes for equity collateral
+- CRR / PRA PS1/26 Art. 219: on-balance-sheet netting
+- CRR / PRA PS1/26 Art. 239(1): Simple-Method maturity-mismatch eligibility
+- CRR Art. 238(1): five-year cap on the underlying's maturity (unscoped); PRA
+  PS1/26 Art. 238(1)/(1A): the same cap, for methods other than the Simple Method
 - CRR Art. 191A / PRA PS1/26 Art. 191A: CRM method selection framework
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -41,8 +59,10 @@ from rwa_calc.engine.crm.eligibility import financial_collateral_ineligible_expr
 from rwa_calc.engine.crm.expressions import (
     art207_attested_expr,
     ccr_engine_row_expr,
+    on_bs_netting_reference_expr,
     sa_fccm_type_eligible_expr,
 )
+from rwa_calc.engine.crm.haircuts import residual_years_expr, with_derived_residual_maturity
 from rwa_calc.engine.equity_transitional import (
     had_irb_permission_at_2026_year_end,
     standardised_transitional_weights,
@@ -59,6 +79,7 @@ from rwa_calc.rulebook.compile import scalar_value
 
 if TYPE_CHECKING:
     from collections.abc import Collection
+    from datetime import date
 
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.rulebook.resolve import ResolvedRulepack
@@ -72,6 +93,15 @@ _FCSM_POOL_MEMBER = "_fcsm_pool_member"
 #: The exposure's own denomination (pre-FX-conversion ``original_currency``, else
 #: ``currency`` per row) the Art. 222(6) same-currency test reads. Scratch.
 _FCSM_EXP_DENOMINATION = "_fcsm_exp_denomination"
+#: The exposure's residual maturity in years for the Art. 239(1) gate
+#: (``_exposure_residual_years_expr``; null on a counterparty-credit-risk row, which
+#: no loan-table pledge reaches). Scratch.
+_FCSM_EXP_RESIDUAL = "_fcsm_exp_residual_years"
+#: The pack Feature selecting the Basel 3.1 netting route (module docstring).
+_NETTING_SETS_EXPOSURE_VALUE = "on_bs_netting_sets_exposure_value_under_fcsm"
+#: The pack Feature capping the exposure maturity of the Art. 239(1) gate at the
+#: Art. 238(1) five years (CRR on; PS1/26 Art. 238(1A) leaves the Simple Method out).
+_GATE_CAPS_UNDERLYING_MATURITY = "fcsm_maturity_gate_caps_underlying_maturity"
 
 
 @dataclass(frozen=True)
@@ -387,13 +417,67 @@ def compute_fcsm_columns(
     SA-equivalent ``sa_rwa`` the output floor reads — the Simple Method is
     SA-only per Art. 222(1), and the IRB row's own capital is unaffected.
 
+    Basel 3.1 (pack Feature ``on_bs_netting_sets_exposure_value_under_fcsm``): the
+    synthetic on-balance-sheet netting rows that secure an SA exposure are left
+    out of the pool. PS1/26 Art. 222(3A)(a)(i) weights "the exposure value
+    calculated in accordance with" Art. 219, so the netted deposit reduces the
+    exposure value (``undo_sa_ead_reduction`` keeps that part of the
+    Comprehensive deduction) instead of being Simple-Method cash. Any other
+    Simple-Method collateral then weights the netted exposure value. Beside a
+    cross-currency deposit (the Art. 219(2) 8% haircut replaces the 20% floor),
+    RWA falls in two more cases, both because the deposit's 0% has left the
+    Simple-Method blend: (a) where the deposit and a pledge weighted above 0%
+    together exceed the gross value, since the deposit is no longer averaged
+    against the pledge over the gross value (deposit 4,000 + CQS 2 bond 4,000 on
+    6,000: 1,500 -> 1,000); (b) where the pledge is weighted above the obligor's
+    own weight, over-collateralised or not, since it then stands alone and the
+    Art. 193(2A) decline in ``apply_fcsm_rw_substitution`` disregards it
+    (deposit 2,000 + 160% equity 2,000: 5,200 -> 4,000), or - where the blend
+    was declined already and the deposit discarded with it - the deposit now
+    nets regardless (deposit 500 + equity 3,000: 6,000 -> 5,500). An IRB row
+    keeps its netting row here: its output-floor SA-equivalent is weighted on an
+    exposure value the floor does not net (P2.27) - and, under Basel 3.1, outside
+    the Art. 239(1) gate below, so its relief (0%, or the Art. 222(3) 20% floor
+    for a deposit in another currency), and the IRB row's S-TREA, are what they
+    were before P1.462. CRR Art. 219 treats netting as cash collateral,
+    so under CRR every netting row stays in the pool and meets the gate.
+
+    Art. 239(1) gate: each collateral item whose residual maturity is shorter
+    than the exposure's is removed whole (binary — the Art. 239(2) scaling is not
+    a Simple-Method mechanism). Both residuals are derived from dates at the
+    reporting date: the exposure's from its ``maturity_date``
+    (``_exposure_residual_years_expr``: capped at five years under CRR Art.
+    238(1), uncapped under PS1/26, whose Art. 238(1) does not reach the Simple
+    Method - pack Feature ``fcsm_maturity_gate_caps_underlying_maturity``), the
+    pledge's from a supplied ``residual_maturity_years`` or else its
+    ``maturity_date`` (``haircuts.with_derived_residual_maturity``). A facility-
+    or counterparty-level pledge compares with the longest maturity in that
+    pool. Under Basel 3.1 an undated member counts as +infinity (an owner-policy
+    reading, P1.462), so it disqualifies a dated pool pledge for every member of
+    the pool; under CRR it counts at the five-year cap, as any loan of five years
+    or more does. The gate moves RWA BOTH ways. Removing an item weighted below
+    the obligor raises it; removing one weighted ABOVE the obligor lowers it, in
+    both regimes - Art. 222(3) sets no ceiling on the collateral's weight, so
+    such an item was raising its covered part (cash 4,000 + a 3y CQS 3 bond 500
+    on a 20% obligor: CRR 800 -> 400), or dragging the whole leg into the Art.
+    193 decline (cash 1,000 + the bond 3,000: 1,200 -> 1,000). Unlike the netting
+    reroute the gate has no approach filter, so under Basel 3.1 it moves an IRB
+    row's output-floor S-TREA (and the floor threshold) the same ways: up
+    wherever a lower-weighted pledge matures before the loan; down where a pledge
+    weighted above the obligor does. An IRB row's netted deposit is not gated
+    under Basel 3.1 (``_apply_maturity_eligibility_gate``: PS1/26 Art. 219(3)
+    gives netting the Art. 239(2) scaling, not Art. 239(1)). The IRB row's own
+    RWEA is unaffected.
+
     Args:
         exposures: Exposure frame with ead_gross, exposure_reference, etc.
         collateral: Collateral frame (may be None if no collateral).
-        config: Calculation configuration.
-        pack: Resolved rulepack supplying the Art. 222 floor scalars. Production
-            passes the run's pack; direct callers default to ``None``, which
-            resolves a pack from ``config`` (same regime/date).
+        config: Calculation configuration (``reporting_date`` dates both
+            residuals of the Art. 239(1) gate).
+        pack: Resolved rulepack supplying the Art. 222 floor scalars, the
+            netting Feature and the Art. 238(1) maturity cap. Production passes
+            the run's pack; direct callers default to ``None``, which resolves a
+            pack from ``config`` (same regime/date).
 
     Returns:
         Exposure frame with fcsm_collateral_value and fcsm_collateral_rw columns.
@@ -416,13 +500,28 @@ def compute_fcsm_columns(
     # Art. 223(5A); PS1/26 Art. 191A(4) disapplies the CRM articles to it), so no
     # loan-table pool, pro-rata share or direct pledge may substitute its weight.
     # The shares below are sized on this basis, so a pool goes wholly to the
-    # counterparty's other rows. A null ``risk_type`` is not a CCR row.
+    # counterparty's other rows. A null ``risk_type`` is not a CCR row. Nor is a
+    # CCR row's maturity what a pooled pledge is measured against (Art. 239(1)).
     is_ccr = ccr_engine_row_expr()
+    exposure_maturity_cap = (
+        scalar_value(resolved_pack.scalar_param("crm_underlying_maturity_cap_years"))
+        if resolved_pack.feature(_GATE_CAPS_UNDERLYING_MATURITY)
+        else None
+    )
     exposures = ensure_columns(
-        exposures, {"risk_type": ColumnSpec(pl.String, required=False)}, present=schema_names
+        exposures,
+        {
+            "risk_type": ColumnSpec(pl.String, required=False),
+            "maturity_date": ColumnSpec(pl.Date, required=False),
+        },
+        present=schema_names,
     ).with_columns(
         pl.when(is_ccr).then(pl.lit(0.0)).otherwise(pl.col(ead_col)).alias(_FCSM_POOL_BASIS),
         pl.when(is_ccr).then(pl.lit(0.0)).otherwise(pl.lit(1.0)).alias(_FCSM_POOL_MEMBER),
+        pl.when(is_ccr)
+        .then(pl.lit(None, dtype=pl.Float64))
+        .otherwise(_exposure_residual_years_expr(config.reporting_date, exposure_maturity_cap))
+        .alias(_FCSM_EXP_RESIDUAL),
     )
     if "currency" in schema_names:
         exposures = exposures.with_columns(
@@ -430,7 +529,6 @@ def compute_fcsm_columns(
         )
 
     schema_flags = _SchemaFlags(
-        has_exp_maturity="residual_maturity_years" in schema_names,
         sft_col=_resolve_sft_column(schema_names),
         has_cmp_col="cp_is_core_market_participant" in schema_names,
         has_currency="currency" in schema_names,
@@ -438,16 +536,33 @@ def compute_fcsm_columns(
         has_counterparty=cp_col in schema_names,
     )
 
+    # 0. Basel 3.1: an SA exposure's netted deposit is not Simple-Method collateral
+    #    (PS1/26 Art. 222(3A)(a)(i)); CRR Art. 219 keeps it as cash.
+    netting_sets_exposure_value = resolved_pack.feature(_NETTING_SETS_EXPOSURE_VALUE)
+    if netting_sets_exposure_value:
+        collateral = _without_sa_netting_rows(collateral, exposures, exp_ref_col, schema_names)
+
     # 1. Filter to eligible financial collateral + ensure zero-haircut flag
     # 2. Derive per-item RW. The institution (Art. 120 ECRA/SCRA) and corporate
     #    (Art. 122 Table 6) SA RW tables selected here are the SAME regime concept
     #    the SA calculator gates — reuse the cited `sa_revised_risk_weight_tables`
     #    Feature (S9b dedupe) rather than reading config.is_basel_3_1. The helper
     #    keeps its `is_b31` bool plumbing param (Option B).
-    eligible = _prepare_eligible_collateral(
-        collateral,
-        resolved_pack.feature("sa_revised_risk_weight_tables"),
-        floors.equity_collateral_rw,
+    # 2b. The pledge's residual maturity for the Art. 239(1) gate: a supplied
+    #    residual, else its maturity_date (null when it states neither).
+    eligible = with_derived_residual_maturity(
+        ensure_columns(
+            _prepare_eligible_collateral(
+                collateral,
+                resolved_pack.feature("sa_revised_risk_weight_tables"),
+                floors.equity_collateral_rw,
+            ),
+            {
+                "residual_maturity_years": ColumnSpec(pl.Float64, required=False),
+                "maturity_date": ColumnSpec(pl.Date, required=False),
+            },
+        ),
+        config.reporting_date,
     )
 
     # 3. Multi-level join (direct + facility + counterparty) to bring exposure
@@ -467,8 +582,12 @@ def compute_fcsm_columns(
         _secured_floor_expr(floors).alias("_fcsm_effective_rw"),
     )
 
-    # 6b. Art. 239(1) FCSM maturity-mismatch eligibility gate.
-    coll_with_exp = _apply_maturity_eligibility_gate(coll_with_exp)
+    # 6b. Art. 239(1) FCSM maturity-mismatch eligibility gate. Under Basel 3.1 the
+    #     netting rows still in the pool (an IRB row's floor basis) are outside it:
+    #     PS1/26 Art. 219(3) gives netting the Art. 239(2) scaling instead.
+    coll_with_exp = _apply_maturity_eligibility_gate(
+        coll_with_exp, netting_outside_gate=netting_sets_exposure_value
+    )
 
     # 7. Aggregate per beneficiary_reference.
     agg = _aggregate_per_beneficiary(coll_with_exp)
@@ -491,29 +610,49 @@ def compute_fcsm_columns(
     return result.drop(temp_cols)
 
 
-def undo_sa_ead_reduction(exposures: pl.LazyFrame) -> pl.LazyFrame:
+@cites("CRR Art. 219")
+@cites("PS1/26 Art. 219")
+@cites("PS1/26 Art. 222")
+def undo_sa_ead_reduction(exposures: pl.LazyFrame, *, pack: ResolvedRulepack) -> pl.LazyFrame:
     """Undo the Comprehensive Method's financial collateral EAD reduction for SA.
 
     Under the Simple Method, EAD is NOT reduced by financial collateral.
     The Comprehensive Method pipeline (which also runs for IRB LGD adjustment)
     sets ead_after_collateral = ead_gross - collateral_adjusted_value for SA.
-    This function restores ead_after_collateral = ead_gross for SA exposures.
+    This function restores ead_after_collateral = ead_gross for SA exposures —
+    less, under Basel 3.1, the on-balance-sheet netting part of that deduction.
 
     IRB exposures are unaffected (they already keep ead_gross in the
     Comprehensive pipeline because LGD adjustment handles collateral).
 
-    ``on_bs_netting_adjusted_value`` is undone in the same step. It is the
-    on-balance-sheet netting PART of ``collateral_adjusted_value`` (CRR Art. 219
-    makes the netted deposit cash collateral), and under the Simple Method that
-    deposit is recognised as Simple-Method cash instead (``fcsm_collateral_value``).
-    Left standing beside a zeroed collateral value it would have a reader that
-    takes one from the other report a negative collateral amount.
+    ``on_bs_netting_adjusted_value`` is the on-balance-sheet netting PART of
+    ``collateral_adjusted_value``, and what happens to it is the pack Feature
+    ``on_bs_netting_sets_exposure_value_under_fcsm``:
+
+    - Disabled (CRR): Art. 219 makes the netted deposit cash collateral, which the
+      Simple Method recognises as Simple-Method cash (``fcsm_collateral_value``),
+      so the netting part is undone with the rest. Left standing beside a zeroed
+      collateral value it would have a reader that takes one from the other
+      report a negative collateral amount.
+    - Enabled (Basel 3.1): PS1/26 Art. 222(3A)(a)(i) weights "the exposure value
+      calculated in accordance with" Art. 219, so the netting part stays deducted
+      — net of the Art. 219(2) currency haircut and the Art. 219(3) / 239(2)
+      maturity scaling the Comprehensive step already applied — and
+      ``collateral_adjusted_value`` keeps exactly that part. ``compute_fcsm_columns``
+      left the netted deposit out of the Simple-Method pool, so it is counted once.
+
+    Either way the Simple-Method collateral of an SA row is then capped at the
+    exposure value it is weighting (Art. 222(3) "portions of exposure values that
+    are collateralised"): ``compute_fcsm_columns`` capped it at the gross value
+    before the netting was valued.
 
     Args:
         exposures: Exposure frame after Comprehensive Method processing.
+        pack: Resolved rulepack supplying the netting Feature. Required: a
+            default would pick a regime's netting route for the caller.
 
     Returns:
-        Exposure frame with SA EAD restored to pre-collateral values.
+        Exposure frame with SA EAD restored to its Simple-Method exposure value.
     """
     schema = exposures.collect_schema()
     if "ead_after_collateral" not in schema.names():
@@ -526,22 +665,38 @@ def undo_sa_ead_reduction(exposures: pl.LazyFrame) -> pl.LazyFrame:
     exposures = ensure_columns(
         exposures, {netting: ColumnSpec(pl.Float64, required=False)}, present=schema.names()
     )
+    if pack.feature(_NETTING_SETS_EXPOSURE_VALUE):
+        # A frame that never valued netting has no netting part to keep.
+        kept_netting = pl.col(netting)
+        netting_part = pl.coalesce(netting, pl.lit(0.0))
+        sa_ead = (pl.col("ead_gross") - netting_part).clip(lower_bound=0.0)
+    else:
+        kept_netting = netting_part = pl.lit(0.0)
+        sa_ead = pl.col("ead_gross")
 
-    return exposures.with_columns(
-        pl.when(is_sa).then(pl.lit(0.0)).otherwise(pl.col(netting)).alias(netting),
+    exposures = exposures.with_columns(
+        pl.when(is_sa).then(kept_netting).otherwise(pl.col(netting)).alias(netting),
         pl.when(is_sa)
-        .then(pl.col("ead_gross"))
+        .then(sa_ead)
         .otherwise(pl.col("ead_after_collateral"))
         .alias("ead_after_collateral"),
-        # Also zero out collateral_adjusted_value for SA (no EAD reduction)
+        # collateral_adjusted_value for SA keeps only the netting part kept above
         pl.when(is_sa)
-        .then(pl.lit(0.0))
+        .then(netting_part)
         .otherwise(
             pl.col("collateral_adjusted_value")
             if "collateral_adjusted_value" in schema.names()
             else pl.lit(0.0)
         )
         .alias("collateral_adjusted_value"),
+    )
+    if "fcsm_collateral_value" not in schema.names():
+        return exposures
+    return exposures.with_columns(
+        pl.when(is_sa)
+        .then(pl.min_horizontal("fcsm_collateral_value", "ead_after_collateral"))
+        .otherwise(pl.col("fcsm_collateral_value"))
+        .alias("fcsm_collateral_value"),
     )
 
 
@@ -560,10 +715,11 @@ class _SchemaFlags:
     Captures which optional columns are present on the exposure frame plus
     the resolved name of the SFT flag — ``exposure_is_sft`` if the CRM
     processor has already normalised, otherwise the raw ``is_sft`` if present,
-    otherwise ``None`` so a literal False is substituted.
+    otherwise ``None`` so a literal False is substituted. (The exposure maturity
+    the Art. 239(1) gate reads is not optional: ``compute_fcsm_columns`` derives
+    it on every frame from ``maturity_date``.)
     """
 
-    has_exp_maturity: bool
     sft_col: str | None
     has_cmp_col: bool
     has_currency: bool
@@ -634,6 +790,60 @@ def _prepare_eligible_collateral(
     )
 
 
+@cites("PS1/26 Art. 219")
+@cites("PS1/26 Art. 222")
+def _without_sa_netting_rows(
+    collateral: pl.LazyFrame,
+    exposures: pl.LazyFrame,
+    exp_ref_col: str,
+    exposure_columns: Collection[str],
+) -> pl.LazyFrame:
+    """Drop the synthetic netting rows that secure an SA exposure (PS1/26 Art. 222(3A)).
+
+    PS1/26 Art. 222(3A)(a)(i): for an on-balance-sheet exposure "where Article
+    219 applies, use the exposure value calculated in accordance with that
+    Article", and Appendix 1 Part Two settles on-balance-sheet netting by Art.
+    219 before it asks whether the Simple Method is elected. So the netted
+    deposit of an SA exposure reduces that exposure's value and is not
+    Simple-Method collateral too. A netting row is the one whose reference is
+    ``on_bs_netting_reference_expr`` of the loan it secures — the shape
+    ``generate_netting_collateral`` gives it (``flag_netting_rows`` recognises
+    the same shape). Rows securing a non-SA exposure stay: the output-floor
+    SA-equivalent of an IRB row weights an exposure value that is not netted
+    (P2.27). A collateral frame without ``collateral_reference`` holds no
+    netting row; a null approach is not SA.
+    """
+    sa_netting_rows = (
+        ensure_columns(
+            exposures, {"approach": ColumnSpec(pl.String, required=False)}, present=exposure_columns
+        )
+        .filter(pl.col("approach") == ApproachType.SA.value)
+        .select(
+            on_bs_netting_reference_expr(exp_ref_col).alias("collateral_reference"),
+            pl.col(exp_ref_col).alias("beneficiary_reference"),
+        )
+    )
+    collateral = ensure_columns(
+        collateral, {"collateral_reference": ColumnSpec(pl.String, required=False)}
+    )
+    return collateral.join(
+        sa_netting_rows, on=["collateral_reference", "beneficiary_reference"], how="anti"
+    )
+
+
+def _is_netting_row_expr() -> pl.Expr:
+    """True on a synthetic netting row: reference ``on_bs_netting_reference_expr`` of its loan.
+
+    The shape ``flag_netting_rows`` recognises, made definite where the reference
+    is null (a row without one is never a netting row) so that negating it
+    cannot turn a gate decision null and fail it open.
+    """
+    reference = pl.col("collateral_reference")
+    return reference.is_not_null() & (
+        reference == on_bs_netting_reference_expr("beneficiary_reference")
+    )
+
+
 def _currency_expr(present: bool, alias: str) -> pl.Expr:
     """Exposure denomination for the given level, defaulting to GBP if absent.
 
@@ -656,11 +866,61 @@ def _denomination_expr(schema_names: Collection[str]) -> pl.Expr:
     return pl.col("currency")
 
 
-def _maturity_expr(present: bool, alias: str) -> pl.Expr:
-    """Residual-maturity-years column, defaulting to null Float64 if absent."""
-    if present:
-        return pl.col("residual_maturity_years").alias(alias)
-    return pl.lit(None).cast(pl.Float64).alias(alias)
+@cites("CRR Art. 238")
+@cites("CRR Art. 239")
+@cites("PS1/26 Art. 238")
+@cites("PS1/26 Art. 239")
+def _exposure_residual_years_expr(reporting_date: date, cap_years: float | None) -> pl.Expr:
+    """The exposure's residual maturity in years for the Art. 239(1) gate.
+
+    Years from the reporting date to the exposure's ``maturity_date`` on the
+    /365.25 day count the Comprehensive Method's maturity-mismatch step uses for
+    both sides (``haircuts.residual_years_expr``), so a pledge and a loan sharing
+    one maturity date compare equal - to within the one ulp Polars' division can
+    leave between two frames, which ``_apply_maturity_eligibility_gate``
+    tolerates. Before P1.462 the gate read an exposure
+    ``residual_maturity_years`` that no frame reaching the CRM stage carries (it
+    first appears on the SA branch edge, after CRM), so it never fired.
+
+    The two regimes compare with a different exposure maturity (``cap_years``,
+    from the pack Feature ``fcsm_maturity_gate_caps_underlying_maturity`` and the
+    common scalar ``crm_underlying_maturity_cap_years``):
+
+    - CRR (``cap_years`` 5): Art. 238(1) "Subject to a maximum of five years, the
+      effective maturity of the underlying shall be the longest possible
+      remaining time before the obligor is scheduled to fulfil its obligations"
+      is not scoped to any method, so the Art. 239(1) Simple-Method gate reads
+      the capped maturity: a 6y pledge qualifies against an 8y loan. A loan with
+      NO maturity date has no scheduled end, so its longest possible remaining
+      time is unbounded and the cap takes it at five years. That is the text;
+      no owner policy is involved.
+    - Basel 3.1 (``cap_years`` None): PS1/26 Art. 238(1) binds only "An
+      institution using any of the methods set out in paragraph 1A", and Art.
+      238(1A) and 237 A1 leave the Simple Method out, so PS1/26 Art. 239(1)
+      compares the plain maturities, uncapped: a pledge must outlive the loan.
+      For a loan with NO maturity date PS1/26 gives the Simple Method no
+      maturity to compare with. It is taken as outliving every dated pledge
+      (+infinity), so only a pledge that states no maturity either still
+      qualifies. That is an owner-policy reading (P1.462 plan note), NOT the
+      text and NOT one-directional: it raises RWA where the rejected pledge is
+      weighted below the obligor (a 7y CQS 1 sovereign bond of 4,000 on a 100%
+      obligor's 6,000: 2,800 -> 6,000) and LOWERS it where the pledge is weighted
+      above the obligor, as every rejection of such a pledge does (cash 4,000 + a
+      6y CQS 3 bond 500 on a 20% obligor: 675 -> 400). Through the pool MAX
+      (``_build_facility_lookup`` / ``_build_counterparty_lookup``) one undated
+      member disqualifies a dated pool pledge for every member of the pool. The
+      reading reaches ordinary pledges only: a Basel 3.1 netted deposit is never
+      gated (``_apply_maturity_eligibility_gate``), so it cannot strip a term
+      deposit's relief from an undated loan while an on-demand one keeps it.
+    """
+    residual = (
+        pl.when(pl.col("maturity_date").is_null())
+        .then(pl.lit(math.inf))
+        .otherwise(residual_years_expr("maturity_date", reporting_date))
+    )
+    if cap_years is None:
+        return residual
+    return residual.clip(upper_bound=cap_years)
 
 
 def _sft_expr(sft_col: str | None, alias: str, *, aggregated: bool) -> pl.Expr:
@@ -691,7 +951,7 @@ def _build_exposure_lookup(
         pl.col(exp_ref_col).alias("_exp_ref"),
         _currency_expr(sf.has_currency, "_exp_currency"),
         pl.col(ead_col).alias("_exp_ead"),
-        _maturity_expr(sf.has_exp_maturity, "_exp_residual_maturity_years"),
+        pl.col(_FCSM_EXP_RESIDUAL).alias("_exp_residual_maturity_years"),
         _sft_expr(sf.sft_col, "_exp_is_sft", aggregated=False),
         _cmp_expr(sf.has_cmp_col, "_exp_cp_is_cmp", aggregated=False),
     ).unique(subset=["_exp_ref"])
@@ -706,9 +966,7 @@ def _build_facility_lookup(
         if sf.has_currency
         else pl.lit("GBP").alias("_fac_currency"),
         pl.col(ead_col).sum().alias("_fac_total_ead"),
-        pl.col("residual_maturity_years").max().alias("_fac_residual_maturity_years")
-        if sf.has_exp_maturity
-        else pl.lit(None).cast(pl.Float64).alias("_fac_residual_maturity_years"),
+        pl.col(_FCSM_EXP_RESIDUAL).max().alias("_fac_residual_maturity_years"),
         _sft_expr(sf.sft_col, "_fac_is_sft", aggregated=True),
         _cmp_expr(sf.has_cmp_col, "_fac_cp_is_cmp", aggregated=True),
     ]
@@ -724,9 +982,7 @@ def _build_counterparty_lookup(
         if sf.has_currency
         else pl.lit("GBP").alias("_cp_currency"),
         pl.col(ead_col).sum().alias("_cp_total_ead"),
-        pl.col("residual_maturity_years").max().alias("_cp_residual_maturity_years")
-        if sf.has_exp_maturity
-        else pl.lit(None).cast(pl.Float64).alias("_cp_residual_maturity_years"),
+        pl.col(_FCSM_EXP_RESIDUAL).max().alias("_cp_residual_maturity_years"),
         _sft_expr(sf.sft_col, "_cp_is_sft", aggregated=True),
         _cmp_expr(sf.has_cmp_col, "_cp_cp_is_cmp", aggregated=True),
     ]
@@ -877,23 +1133,74 @@ def _apply_currency_and_sovereign_discount(
     )
 
 
-def _apply_maturity_eligibility_gate(coll_with_exp: pl.LazyFrame) -> pl.LazyFrame:
+@cites("CRR Art. 239")
+@cites("PS1/26 Art. 219")
+@cites("PS1/26 Art. 239")
+def _apply_maturity_eligibility_gate(
+    coll_with_exp: pl.LazyFrame, *, netting_outside_gate: bool
+) -> pl.LazyFrame:
     """Zero-suppress collateral whose residual maturity is < exposure's.
 
-    CRR Art. 239(1) FCSM maturity-mismatch eligibility gate is binary — the
-    Art. 239(2) (t-0.25)/(T-0.25) partial adjustment applies to FCCM/IRB only.
-    Only enforced when both maturities are populated; missing data on either
-    side preserves the pre-existing (permissive) behaviour.
-    """
-    coll_schema_names = coll_with_exp.collect_schema().names()
-    if "residual_maturity_years" not in coll_schema_names:
-        return coll_with_exp
+    CRR Art. 239(1): "where there is a mismatch between the maturity of the
+    exposure and the maturity of the protection, the collateral does not qualify
+    as eligible funded credit protection"; PS1/26 Art. 239(1) likewise ("shall
+    not use the collateral as eligible funded credit protection"), with Art.
+    237(1)'s mismatch: "the residual maturity of the credit protection is less
+    than that of the protected exposure". The gate is binary — the Art. 239(2)
+    (t-0.25)/(T-0.25) partial adjustment is not a Simple-Method mechanism.
 
+    ``netting_outside_gate`` (pack Feature
+    ``on_bs_netting_sets_exposure_value_under_fcsm``, Basel 3.1): the synthetic
+    netting rows still in the pool are not gated. ``compute_fcsm_columns`` has
+    already taken an SA row's netting out; what remains secures an IRB row, kept
+    only as the output floor's stand-in for the Art. 219 reduction the floor does
+    not yet apply to an IRB exposure value (P2.27). PS1/26 never puts netting
+    through Art. 239(1): Art. 222(3A)(a)(i) makes it an Art. 219 exposure value,
+    and Art. 219(3) reflects a netting maturity mismatch "in accordance with
+    paragraph 2 of Article 239" - a scaling whose T is capped at five years
+    (Art. 239(2), Art. 238(1A)(a)), never the uncapped binary comparison. Gating
+    the stand-in inverted the relief: a dated deposit on an undated loan (T =
+    +infinity) lost it all while an on-demand one (null t) kept it (S-TREA 6,000
+    against 2,000 on a 6,000 F-IRB loan netted against 4,000). Left ungated, an
+    IRB row's netted deposit keeps the full 0% relief it had before P1.462 - so
+    IRB S-TREA does not rise for it (the P1.462 sign-off condition) - and the
+    stand-in stays short of Art. 219 wherever the deposit matures first or is on
+    demand (6y loan, 2y deposit: 2,000 against Art. 219's 4,525.16), as it was
+    before P1.462 (P2.27). For a deposit in another currency it errs the other
+    way: the netting row keeps the Art. 222(3) 20% floor (6,000 loan, 4,000 EUR
+    deposit: S-TREA 2,800) where Art. 219 with the Art. 219(2) 8% FX haircut gives
+    2,320 - so P2.27 moves S-TREA in either direction. Under CRR (disabled) Art. 219 makes the
+    netted deposit "cash collateral", and the gate reaches it like any other.
+
+    Reads the pledge's ``residual_maturity_years`` (a supplied residual, else
+    derived from its ``maturity_date`` in ``compute_fcsm_columns``) and the
+    exposure's resolved residual (``_exposure_residual_years_expr``: from
+    ``maturity_date``; under CRR capped at five years, an undated loan at the
+    cap; under Basel 3.1 uncapped, an undated loan +infinity). A pledge that states no
+    maturity at all has no date at which the protection terminates and is not
+    mismatched; neither is one whose beneficiary matched no exposure.
+
+    Equal maturities are no mismatch ("less than"), and the comparison allows
+    1e-9 years (about 0.03 seconds, far below the one-day resolution of a date)
+    for float dust. Both sides are days / 365.25, but Polars divides a column by
+    a scalar either exactly or as a multiply by its reciprocal depending on the
+    frame, so one date can land one ulp apart on the loan frame and the
+    collateral frame: 2,192 days gave 6.0013689253935665 on a one-row loan
+    frame and 6.001368925393566 on a two-row collateral frame, and an exact
+    ``<`` removed a pledge maturing on the loan's own date (P1.462).
+    """
     coll_residual = pl.col("residual_maturity_years")
     exp_residual = pl.col("_resolved_exp_residual_maturity_years")
     is_maturity_ineligible = (
-        coll_residual.is_not_null() & exp_residual.is_not_null() & (coll_residual < exp_residual)
+        coll_residual.is_not_null()
+        & exp_residual.is_not_null()
+        & ((exp_residual - coll_residual) > 1e-9)
     )
+    if netting_outside_gate:
+        coll_with_exp = ensure_columns(
+            coll_with_exp, {"collateral_reference": ColumnSpec(pl.String, required=False)}
+        )
+        is_maturity_ineligible = is_maturity_ineligible & _is_netting_row_expr().not_()
     return coll_with_exp.with_columns(
         pl.when(is_maturity_ineligible)
         .then(pl.lit(0.0))

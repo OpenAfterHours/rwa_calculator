@@ -679,11 +679,11 @@ class CRMProcessor:
             exposures, collateral, config, errors, pack=pack
         )
 
-        # Step 4b: Under Simple Method, undo SA financial collateral EAD reduction.
-        # The Comprehensive pipeline reduced SA EAD by collateral_adjusted_value,
-        # but Art. 222 does not reduce EAD — it substitutes risk weights instead.
+        # Step 4b: Under Simple Method, undo SA financial collateral EAD reduction:
+        # Art. 222 substitutes risk weights instead. PS1/26 Art. 222(3A) keeps the
+        # Art. 219 netting part deducted (pack Feature; CRR Art. 219 undoes it).
         if use_simple_method:
-            exposures = undo_sa_ead_reduction(exposures)
+            exposures = undo_sa_ead_reduction(exposures, pack=netting_pack)
 
         # ONE schema resolution for the whole Art. 200(1) block (steps 4/4c/4d
         # below). ``collect_schema()`` is O(plan NODES), not O(rows), so the three

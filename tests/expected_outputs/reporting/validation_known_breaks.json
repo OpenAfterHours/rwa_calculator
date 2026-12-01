@@ -1,7 +1,7 @@
 {
   "notes": {
     "what_this_is": "Known supervisory validation breaks, coverage holes and VACUOUS rules of the template-level engine, and the gateway engine's breaks and the two engines' disagreements on each filed Basel 3.1 return, ratcheted by tests/acceptance/reporting/test_supervisory_validations.py. An entry is a LIABILITY, not a waiver: an ERROR-severity break rejects the entire return at submission.",
-    "reading_the_two_engines": "Two engines read the Bank's rules here. known_broken_rules, known_uncovered_templates and known_vacuous_rules come from rwa-filer's TEMPLATE-LEVEL engine (rwa_filer.validate) reading our template frames, under both regimes. known_gateway_breaks comes from the GATEWAY engine (rwa_filer.boe, pinned to Arelle rule by rule) reading the canonical return filed from the same Basel 3.1 COREP, with the Bank's validations deny list as it stands on the run date: it is what export_filing_package blocks on and what the Bank's gateway runs, so on anything the canonical return carries it is the authority, and an ERROR there is a rejected return. A rule the deny list deactivates is not evaluated and never appears; a downgraded one appears at WARNING. known_engine_disagreements lists every (rule, portfolio) on which one engine breaks a rule the other holds. The template-level engine differs from the gateway in five measured ways (design record O-03): it skips where a row, column or sheet is absent instead of applying each reference's default; it refuses 67 Bank rules on grammar (isNull, if/then, and/or, dimensional filters); it adds up a multi-cell reference the formula tests one cell at a time; it cannot see one data point shown in two tables; and it sets the missing-value policy per rule rather than per reference. O-03 measured a sixth, a break at a place where none of the rule's cells is reported; it is gone - since O-03a (Bank rules) and O-14b (EBA rules) such a place is NOT_EVALUATED (nothing_reported) unless the extract marks the rule 'Always execute', as the XBRL formula skips it. So a break only the gateway shows is usually one the template-level engine cannot see (each gateway entry's by_portfolio.template_level says why), and a disagreement is triaged before it is blamed on our output. The template-level engine remains the only reading under CRR, the only one of what the canonical return does not carry (OF 08.02, C 08.04, OF08.05.01.01, OF 08.06, C 34.02), and the only source of the vacuity register. Both gateway sections are keyed per (rule, portfolio), so a rule that breaks on one more portfolio is a new entry; known_gateway_breaks is keyed on the severity too, so a break the deny list moves to another severity is a new entry and its reason is written again. Each known_gateway_breaks pair's by_portfolio unsatisfied count may not rise: a banked pair that fails in more places fails the gate, naming the pair and the new count, and one that fails in fewer passes with a warning so that a regeneration banks the lower count as the new ceiling (the reason is kept, so read it against the new places). The ERROR half of known_gateway_breaks equals scripts/filing_mapping_baseline.json error_rules_by_rule rule for rule (tests/contracts/test_gateway_break_registers_agree.py): re-bank the two together.",
+    "reading_the_two_engines": "Two engines read the Bank's rules here. known_broken_rules, known_uncovered_templates and known_vacuous_rules come from rwa-filer's TEMPLATE-LEVEL engine (rwa_filer.validate) reading our template frames, under both regimes. known_gateway_breaks comes from the GATEWAY engine (rwa_filer.boe, pinned to Arelle rule by rule) reading the canonical return filed from the same Basel 3.1 COREP, with the Bank's validations deny list as it stands on the run date: it is what export_filing_package blocks on and what the Bank's gateway runs, so on anything the canonical return carries it is the authority, and an ERROR there is a rejected return. A rule the deny list deactivates is not evaluated and never appears; a downgraded one appears at WARNING. known_engine_disagreements lists every (rule, portfolio) on which one engine breaks a rule the other holds. The template-level engine differs from the gateway in five measured ways (design record O-03): it skips where a row, column or sheet is absent instead of applying each reference's default; it refuses 67 Bank rules on grammar (isNull, if/then, and/or, dimensional filters); it adds up a multi-cell reference the formula tests one cell at a time; it cannot see one data point shown in two tables; and it sets the missing-value policy per rule rather than per reference. O-03 measured a sixth, a break at a place where none of the rule's cells is reported; it is gone - since O-03a (Bank rules) and O-14b (EBA rules) such a place is NOT_EVALUATED (nothing_reported) unless the extract marks the rule 'Always execute', as the XBRL formula skips it. So a break only the gateway shows is usually one the template-level engine cannot see (each gateway entry's by_portfolio.template_level says why), and a disagreement is triaged before it is blamed on our output. The template-level engine remains the only reading under CRR, the only one of any figures the canonical return cannot place, and the only source of the vacuity register. Both gateway sections are keyed per (rule, portfolio), so a rule that breaks on one more portfolio is a new entry; known_gateway_breaks is keyed on the severity too, so a break the deny list moves to another severity is a new entry and its reason is written again. Each known_gateway_breaks pair's by_portfolio unsatisfied count may not rise: a banked pair that fails in more places fails the gate, naming the pair and the new count, and one that fails in fewer passes with a warning so that a regeneration banks the lower count as the new ceiling (the reason is kept, so read it against the new places). The ERROR half of known_gateway_breaks equals scripts/filing_mapping_baseline.json error_rules_by_rule rule for rule (tests/contracts/test_gateway_break_registers_agree.py): re-bank the two together.",
     "reading_publisher_issue_labels": "A Bank rule can itself be wrong. rwa-filer's publisher-issue register (rwa_filer.boe.issues, release 4.1.1; shared as docs/rwa-filer/publisher-issues.md) holds each known case with its evidence, and a Basel 3.1 entry here says in its reason whether that is its cause. 'publisher issue PI-nn: ...' means the published rule is the cause: a return that follows the instructions breaks it, so the fix is the Bank's and our figures stay as they are; PI-nn names the entry's rule as its SUBJECT. A reason that STARTS 'not PI-nn - ...' says the issue names this rule but this break is not that issue, and what follows says whose it is: ours or our engine's, fixed here, or rarely another issue's, cited in the same reason (boe_b0737: not PI-08, publisher issue PI-24); PI-nn names the rule as its subject (the issue would otherwise explain the break) or as a control (the issue's evidence is that a correct return satisfies the rule). On a break, a cited issue's effect is fails_correct_returns: an issue saying a rule passes wrong returns or never runs cannot be why it fails. A (rule, portfolio) pair whose places have two causes - some the issue's case, the rest ours - has one reason, so it reads 'publisher issue PI-nn, in part: <the issue's places> ...; <the rest> our defect, OWNER: P<n>.<n> ...': the citation keeps the Bank's share findable, and naming ours in the same reason keeps it from hiding behind the citation. Every Basel 3.1 break on a rule that a fails_correct_returns issue names as its subject carries one of the labels - open or fixed in a later release alike, since this register is release 4.1.1's - and no reason may call its break a limit of the published rule without citing the issue: tests/contracts/test_register_publisher_issues.py enforces all of it on this file. To read the labels: grep -n 'publisher issue PI-' lists the Bank's share (whole, or ', in part'); grep -n 'reason.: .not PI-' lists the breaks on a rule an issue names that are not that issue (a reason sits after the reason key in the JSON, so a bare '^not PI-' matches nothing). An entry with neither label is one of two kinds: a break on a rule that no fails_correct_returns issue names as its subject (ours, or 'unattributed - needs investigation', either with its OWNER - see reading_an_owner), or an entry the requirement does not cover - a vacuous rule (known_vacuous_rules is not a break, so a rule an issue names may sit there unlabelled), or a break on a rule an issue names only as related or contradicting, about whose breaks the issue claims nothing. CRR entries are EBA rules and carry no PI label. A label never changes a verdict: an ERROR labelled with an issue still rejects the return at the gateway until the Bank changes or deactivates the rule.",
     "reading_an_owner": "A break of ours names who fixes it. Every reason in known_broken_rules, known_gateway_breaks and known_engine_disagreements that is not wholly a publisher issue's - one that says 'our defect', cites an issue only 'in part', or cites none in full ('unattributed - needs investigation', a 'not PI-nn - ' rebuttal that cites no other issue, and every CRR entry, whose EBA rule no issue covers) - carries 'OWNER: P<n>.<n>' after its label, naming the IMPLEMENTATION_PLAN.md bullet that owns the fix ('our defect, OWNER: P<n>.<n>: ...'). 'plan item P<n>.<n>' is prose, not an owner: reasons cite closed bullets as history. The trigger is who the cause is, not whether the reason says 'capital': of the four reasons that once parked a capital defect with no owner, two said so and two pointed at it with '(see boe_b0283)'. Every OWNER here, in a reason or a note, names a bullet the plan holds open (any status box but [x]; closed bullets are pruned, so a missing one is closed), so the change that closes or prunes an owning bullet removes the entries it fixed, re-owns the ones it did not, or reopens the bullet. tests/contracts/test_register_owners.py enforces both halves on this file and the plan; scripts/check_parked_registers.py holds the oracle and classification registers to the same open-owner rule. grep -n 'OWNER: P' lists every owned entry.",
     "what_a_vacuity_entry_MEANS": "known_vacuous_rules lists rules that REACH a verdict on at least one registered run and reach it only VACUOUSLY - every operand was null or exactly zero, so the comparison held at 0 = 0 and asserted nothing about our figures. It is not a break and not a coverage hole; it is a check we are not getting. Membership is the union over portfolios: a rule PASSing or FAILing anywhere is NOT here, which also makes this list disjoint from known_broken_rules. It is ratcheted BOTH ways, exactly like a break - a rule that falls to vacuous outside this list fails the gate (the PASS -> VACUOUS regression, which moves neither the break set nor template coverage and was invisible before), and a listed rule that stops being vacuous on every run must be REMOVED from the list.",
@@ -31,12 +31,12 @@
       "templates_covered": 11
     },
     "b31/rich": {
-      "PASS": 256,
-      "FAIL": 2,
-      "VACUOUS": 219,
-      "NOT_EVALUATED": 318,
+      "PASS": 265,
+      "FAIL": 3,
+      "VACUOUS": 217,
+      "NOT_EVALUATED": 310,
       "rules_enforced": 795,
-      "rules_executed": 477,
+      "rules_executed": 485,
       "templates_emitted": 12,
       "templates_covered": 12
     },
@@ -111,8 +111,8 @@
       "templates_covered": 8
     },
     "b31/irb-classes": {
-      "PASS": 188,
-      "FAIL": 3,
+      "PASS": 187,
+      "FAIL": 4,
       "VACUOUS": 213,
       "NOT_EVALUATED": 391,
       "rules_enforced": 795,
@@ -131,12 +131,12 @@
       "templates_covered": 11
     },
     "b31/crm-substitution": {
-      "PASS": 199,
+      "PASS": 209,
       "FAIL": 4,
-      "VACUOUS": 207,
-      "NOT_EVALUATED": 385,
+      "VACUOUS": 205,
+      "NOT_EVALUATED": 377,
       "rules_enforced": 795,
-      "rules_executed": 410,
+      "rules_executed": 418,
       "templates_emitted": 12,
       "templates_covered": 12
     },
@@ -191,12 +191,12 @@
       "templates_covered": 9
     },
     "b31/irb-shapes": {
-      "PASS": 164,
-      "FAIL": 4,
-      "VACUOUS": 58,
-      "NOT_EVALUATED": 569,
+      "PASS": 175,
+      "FAIL": 6,
+      "VACUOUS": 53,
+      "NOT_EVALUATED": 561,
       "rules_enforced": 795,
-      "rules_executed": 226,
+      "rules_executed": 234,
       "templates_emitted": 10,
       "templates_covered": 10
     },
@@ -391,8 +391,8 @@
       "templates_covered": 10
     },
     "b31/declined-guarantee": {
-      "PASS": 165,
-      "FAIL": 2,
+      "PASS": 164,
+      "FAIL": 3,
       "VACUOUS": 224,
       "NOT_EVALUATED": 404,
       "rules_enforced": 795,
@@ -411,24 +411,24 @@
       "templates_covered": 5
     },
     "b31/slotting-maturity": {
-      "PASS": 64,
+      "PASS": 73,
       "FAIL": 0,
-      "VACUOUS": 54,
-      "NOT_EVALUATED": 677,
+      "VACUOUS": 55,
+      "NOT_EVALUATED": 667,
       "rules_enforced": 795,
-      "rules_executed": 118,
-      "templates_emitted": 6,
-      "templates_covered": 6
+      "rules_executed": 128,
+      "templates_emitted": 7,
+      "templates_covered": 7
     },
     "b31/slotting-maturity-elected": {
-      "PASS": 64,
-      "FAIL": 0,
-      "VACUOUS": 54,
-      "NOT_EVALUATED": 677,
+      "PASS": 79,
+      "FAIL": 1,
+      "VACUOUS": 51,
+      "NOT_EVALUATED": 664,
       "rules_enforced": 795,
-      "rules_executed": 118,
-      "templates_emitted": 6,
-      "templates_covered": 6
+      "rules_executed": 131,
+      "templates_emitted": 7,
+      "templates_covered": 7
     },
     "crr/default-populations": {
       "PASS": 84,
@@ -451,8 +451,8 @@
       "templates_covered": 5
     },
     "b31/ig-election": {
-      "PASS": 155,
-      "FAIL": 2,
+      "PASS": 154,
+      "FAIL": 3,
       "VACUOUS": 233,
       "NOT_EVALUATED": 405,
       "rules_enforced": 795,
@@ -491,8 +491,8 @@
       "templates_covered": 8
     },
     "b31/qrre-mof": {
-      "PASS": 137,
-      "FAIL": 1,
+      "PASS": 136,
+      "FAIL": 2,
       "VACUOUS": 73,
       "NOT_EVALUATED": 584,
       "rules_enforced": 795,
@@ -551,8 +551,8 @@
       "templates_covered": 8
     },
     "b31/irb-coverage": {
-      "PASS": 184,
-      "FAIL": 7,
+      "PASS": 183,
+      "FAIL": 8,
       "VACUOUS": 59,
       "NOT_EVALUATED": 545,
       "rules_enforced": 795,
@@ -571,12 +571,12 @@
       "templates_covered": 9
     },
     "b31/irb-specialised-lending": {
-      "PASS": 113,
-      "FAIL": 0,
-      "VACUOUS": 93,
-      "NOT_EVALUATED": 589,
+      "PASS": 122,
+      "FAIL": 1,
+      "VACUOUS": 91,
+      "NOT_EVALUATED": 581,
       "rules_enforced": 795,
-      "rules_executed": 206,
+      "rules_executed": 214,
       "templates_emitted": 10,
       "templates_covered": 10
     },
@@ -591,8 +591,8 @@
       "templates_covered": 8
     },
     "b31/irb-pairings": {
-      "PASS": 118,
-      "FAIL": 1,
+      "PASS": 117,
+      "FAIL": 2,
       "VACUOUS": 88,
       "NOT_EVALUATED": 588,
       "rules_enforced": 795,
@@ -681,12 +681,12 @@
       "templates_covered": 11
     },
     "b31/s-trea-basis": {
-      "PASS": 228,
-      "FAIL": 3,
-      "VACUOUS": 184,
-      "NOT_EVALUATED": 380,
+      "PASS": 237,
+      "FAIL": 4,
+      "VACUOUS": 182,
+      "NOT_EVALUATED": 372,
       "rules_enforced": 795,
-      "rules_executed": 415,
+      "rules_executed": 423,
       "templates_emitted": 12,
       "templates_covered": 12
     }
@@ -778,15 +778,17 @@
       "regime": "b31",
       "rule_id": "boe_b0395",
       "severity": "ERROR",
-      "reason": "publisher issue PI-04 (a limitation of the published rule, not of our output): the OF 08.02 restatement of boe_b0380. EBA Q&A 2017_3509 states that C 08.01/C 08.02 c0280 must reflect eligible CRM with substitution effects and says the c0020-versus-c0280 interdependency does not exist when substitution reassigns an exposure to another class; c0020 stays on the original obligor grade while post-CRM c0280 moves to the resultant obligor grade, where c0020 is zero. Measured on the guarantor's grade row (our 'Unassigned' row) of OF 08.02 sheets 0002 (Total, FIRB and slotting) and 0006 (institutions, FIRB): c0280 5,700 against c0020 0 on crm-substitution, 38.4 against 0 on irb-coverage. Template-level only: OF 08.02 is not in the canonical return (its rows are not mapped to the taxonomy's typed grade dimension, P2.71), so the gateway does not evaluate it. Plan item P2.66 weighed PI-04's open counter-reading and closed on 2026-11-16 as the rule's, not ours.",
+      "reason": "publisher issue PI-04: EBA Q&A 2017_3509 requires post-substitution EL while original exposure remains on the original obligor grade. On crm-substitution four typed grade/sheet coordinates fail the filed rule, including EL of GBP 3,300 against zero origin exposure. On irb-coverage the template engine also flags GBP 38.40 against zero on the provider grade. Both engines run the rule.",
       "portfolios": [
         "crm-substitution",
         "irb-coverage"
       ],
-      "failing_coordinates": 2,
+      "failing_coordinates": 4,
       "coordinates": [
-        "OF08.02.01.01[total_firb_slotting][rUnassigned]",
-        "OF08.02.01.01[institution_firb][rUnassigned]"
+        "OF08.02.01.01[total_firb_slotting][r{\"model\":\"TEST_FULL_IRB\",\"grade\":\"G04\"}]",
+        "OF08.02.01.01[total_firb_slotting][r{\"model\":\"TEST_FULL_IRB\",\"grade\":\"G08\"}]",
+        "OF08.02.01.01[institution_firb][r{\"model\":\"TEST_FULL_IRB\",\"grade\":\"G04\"}]",
+        "OF08.02.01.01[corporate_non_sme_firb][r{\"model\":\"TEST_FULL_IRB\",\"grade\":\"G08\"}]"
       ],
       "expression": "{t: OF08.02.01.01, c: 0280} <= {t: OF08.02.01.01, c: 0020}"
     },
@@ -963,6 +965,44 @@
         "OF07.00.01.01[total]"
       ],
       "expression": "{t: OF07.00.01.01, r: 0261, c: 0220} >= {t: OF07.00.01.01, r: 0261, c: 0200} * 4"
+    },
+    {
+      "regime": "b31",
+      "rule_id": "boe_b1043",
+      "severity": "ERROR",
+      "reason": "publisher issue PI-16: the published rule equates the slotting exposure-value change due to FCCM with off-balance-sheet exposure. The irb-shapes book has GBP 5.4m off balance sheet and no FCCM change. The elected maturity book has a negative GBP 2m FCCM change on an on-balance-sheet loan and no off-balance-sheet position. Annex II OF08.06 r0095 c0031 and OF08.01 r0080 c0100 require these different amounts.",
+      "portfolios": [
+        "irb-shapes",
+        "slotting-maturity-elected"
+      ],
+      "failing_coordinates": 1,
+      "coordinates": [
+        "OF08.01.01.02"
+      ],
+      "expression": "sum({t: OF08.06.01.01, r: 0095, c: 0031}) = sum({t: OF08.01.01.02, r: 0080, c: 0100, z: 0002; 0010}) * 0.5"
+    },
+    {
+      "regime": "b31",
+      "rule_id": "v09779_m",
+      "severity": "WARNING",
+      "reason": "source data gap, OWNER: P2.73: ten paired registered runs have a change between IRB credit RWEA stocks and no independent period movement ledger. The return reports the measured stocks, leaves unsourced driver amounts blank, raises a filing gap, and fails this published WARNING. Supply dated cause amounts with entity, basis and evidence references to reconcile the stocks.",
+      "portfolios": [
+        "declined-guarantee",
+        "ig-election",
+        "irb-classes",
+        "irb-coverage",
+        "irb-pairings",
+        "irb-shapes",
+        "irb-specialised-lending",
+        "qrre-mof",
+        "rich",
+        "s-trea-basis"
+      ],
+      "failing_coordinates": 1,
+      "coordinates": [
+        "C08.04.01.01"
+      ],
+      "expression": "{t: C08.04.01.01, r: 0090, c: 0010} = {t: C08.04.01.01, r: 0010, c: 0010} + {t: C08.04.01.01, r: 0020, c: 0010} + {t: C08.04.01.01, r: 0030, c: 0010} + {t: C08.04.01.01, r: 0040, c: 0010} + {t: C08.04.01.01, r: 0050, c: 0010} + {t: C08.04.01.01, r: 0060, c: 0010} + {t: C08.04.01.01, r: 0070, c: 0010} + {t: C08.04.01.01, r: 0080, c: 0010}"
     }
   ],
   "known_uncovered_templates": [
@@ -1099,106 +1139,6 @@
         "OF09.01.01.01"
       ],
       "expression": "{t: OF07.00.01.01, r: 0015, c: 0010, z: 0016} = {t: OF09.01.01.01, r: 0150, c: 0020, filter: [eba_dim:CEG] = [eba_GA:x1]}"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0311",
-      "severity": "WARNING",
-      "reason": "unattributed - needs investigation: an OF 08.06 specialised-lending (slotting) sign or footing rule; the columns ARE populated and read exactly 0.00 on the only two portfolios that emit the template; vacuity is driven by cells that are EMITTED AND EXACTLY 0.00 - 8 measured, so the bound holds against a genuinely zero figure rather than against nothing. Measured: OF08.06.01.01[project_finance] r0015 c0031 = exact_zero, OF08.06.01.01[project_finance] r0015 c0100 = exact_zero, OF08.06.01.01[project_finance] r0025 c0031 = exact_zero.",
-      "portfolios": [
-        "crm-substitution",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "rich",
-        "s-trea-basis",
-        "slotting-maturity",
-        "slotting-maturity-elected"
-      ],
-      "vacuous_coordinates": 4,
-      "tables": [
-        "OF08.06.01.01"
-      ],
-      "expression": "{t: OF08.06.01.01} <= 0"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0319",
-      "severity": "WARNING",
-      "reason": "unattributed - needs investigation: an OF 08.06 specialised-lending (slotting) sign or footing rule; the columns ARE populated and read exactly 0.00 on the only two portfolios that emit the template; vacuity is driven by cells that are EMITTED AND EXACTLY 0.00 - 32 measured, so the bound holds against a genuinely zero figure rather than against nothing. Measured: OF08.06.01.01[project_finance] r0015 c0010 = exact_zero, OF08.06.01.01[project_finance] r0015 c0020 = exact_zero, OF08.06.01.01[project_finance] r0015 c0030 = exact_zero.",
-      "portfolios": [
-        "crm-substitution",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "rich",
-        "s-trea-basis",
-        "slotting-maturity",
-        "slotting-maturity-elected"
-      ],
-      "vacuous_coordinates": 16,
-      "tables": [
-        "OF08.06.01.01"
-      ],
-      "expression": "{t: OF08.06.01.01} >= 0"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0351",
-      "severity": "WARNING",
-      "reason": "unattributed - needs investigation: an OF 08.06 specialised-lending (slotting) sign or footing rule; the columns ARE populated and read exactly 0.00 on the only two portfolios that emit the template; every operand is EMITTED AND EXACTLY 0.00 - 8 cell(s) measured - so the comparison holds at 0 = 0 with populated cells; usually a portfolio artefact (no exposure of the kind the column measures) but equally consistent with a column nothing ever writes a non-zero figure to. Measured: OF08.06.01.01[project_finance] r0015 c0020 = exact_zero, OF08.06.01.01[project_finance] r0015 c0030 = exact_zero, OF08.06.01.01[project_finance] r0025 c0020 = exact_zero.",
-      "portfolios": [
-        "crm-substitution",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "rich",
-        "s-trea-basis",
-        "slotting-maturity",
-        "slotting-maturity-elected"
-      ],
-      "vacuous_coordinates": 2,
-      "tables": [
-        "OF08.06.01.01"
-      ],
-      "expression": "{t: OF08.06.01.01, c: 0020} >= {t: OF08.06.01.01, c: 0030}"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0352",
-      "severity": "WARNING",
-      "reason": "unattributed - needs investigation: an OF 08.06 specialised-lending (slotting) sign or footing rule; the columns ARE populated and read exactly 0.00 on the only two portfolios that emit the template; every operand is EMITTED AND EXACTLY 0.00 - 8 cell(s) measured - so the comparison holds at 0 = 0 with populated cells; usually a portfolio artefact (no exposure of the kind the column measures) but equally consistent with a column nothing ever writes a non-zero figure to. Measured: OF08.06.01.01[project_finance] r0015 c0040 = exact_zero, OF08.06.01.01[project_finance] r0015 c0050 = exact_zero, OF08.06.01.01[project_finance] r0025 c0040 = exact_zero.",
-      "portfolios": [
-        "crm-substitution",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "rich",
-        "s-trea-basis",
-        "slotting-maturity",
-        "slotting-maturity-elected"
-      ],
-      "vacuous_coordinates": 2,
-      "tables": [
-        "OF08.06.01.01"
-      ],
-      "expression": "{t: OF08.06.01.01, c: 0040} >= {t: OF08.06.01.01, c: 0050}"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0353",
-      "severity": "WARNING",
-      "reason": "unattributed - needs investigation: an OF 08.06 specialised-lending (slotting) sign or footing rule; the columns ARE populated and read exactly 0.00 on the only two portfolios that emit the template; every operand is EMITTED AND EXACTLY 0.00 - 8 cell(s) measured - so the comparison holds at 0 = 0 with populated cells; usually a portfolio artefact (no exposure of the kind the column measures) but equally consistent with a column nothing ever writes a non-zero figure to. Measured: OF08.06.01.01[project_finance] r0015 c0040 = exact_zero, OF08.06.01.01[project_finance] r0015 c0060 = exact_zero, OF08.06.01.01[project_finance] r0025 c0040 = exact_zero.",
-      "portfolios": [
-        "crm-substitution",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "rich",
-        "s-trea-basis",
-        "slotting-maturity",
-        "slotting-maturity-elected"
-      ],
-      "vacuous_coordinates": 2,
-      "tables": [
-        "OF08.06.01.01"
-      ],
-      "expression": "{t: OF08.06.01.01, c: 0040} >= {t: OF08.06.01.01, c: 0060}"
     },
     {
       "regime": "b31",
@@ -3163,6 +3103,27 @@
     },
     {
       "regime": "b31",
+      "rule_id": "boe_b0821",
+      "severity": "ERROR",
+      "reason": "None of the registered slotted exposures is a CCR transaction. OF08.06 r0095 c0060 and OF08.01 r0080 c0130 therefore have no positive CCR observations in this matrix. The slotting regression separately exercises an explicitly identified CCR population.",
+      "portfolios": [
+        "crm-substitution",
+        "irb-shapes",
+        "irb-specialised-lending",
+        "rich",
+        "s-trea-basis",
+        "slotting-maturity",
+        "slotting-maturity-elected"
+      ],
+      "vacuous_coordinates": 1,
+      "tables": [
+        "OF08.01.01.02",
+        "OF08.06.01.01"
+      ],
+      "expression": "sum({t: OF08.06.01.01, r: 0095, c: 0060}) = sum({t: OF08.01.01.02, r: 0080, c: 0130, z: 0002; 0010}) / 2"
+    },
+    {
+      "regime": "b31",
       "rule_id": "boe_b0895",
       "severity": "WARNING",
       "reason": "unattributed - needs investigation: an OF 07.00 collateral / exposure-value relation on rows or columns the estate emits and leaves unpopulated; every operand is EMITTED BUT UNREPORTED (null) - 54 cell(s) measured - and this rule's treat-missing-as-zero policy coalesces each to 0.0, so the comparison holds at 0 = 0. That is the LESSONS B1/B5 dead-cell signature: the layout has the cell and nothing writes to it. Measured: OF07.00.01.01[institution] r0100 c0200 = null, OF07.00.01.02[institution] r0100 c0210 = null, OF07.00.01.01[corporate] r0100 c0200 = null.",
@@ -3880,72 +3841,17 @@
     },
     {
       "regime": "b31",
-      "rule_id": "boe_b1036",
+      "rule_id": "boe_b1038",
       "severity": "ERROR",
-      "reason": "attributed - OF 08.01 cols 0102 / 0103 (financial collateral adjusted value under slotting, and its volatility and maturity adjustment) are never populated: the FCCM-under-slotting carrier is not sealed (scripts/template_cell_coverage_baseline.json, corep/c08_01/0102 and /0103, ENGINE_CANNOT_PRODUCE). NOT_EVALUATED until 2026-11-13 because the OF 08.01 sheets could not be addressed; with the published sheet axis the cells are emitted and empty, so the rule runs and has nothing to test.",
+      "reason": "The registered slotting FCCM positive control is a same-currency GBP cash pledge with matched maturity. Its volatility and maturity adjustment is zero, so the non-positive sign test in OF08.01 c0103 is vacuous on this matrix.",
       "portfolios": [
-        "art199",
-        "crm-substitution",
-        "declined-guarantee",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "ig-election",
-        "irb-classes",
-        "irb-coverage",
-        "irb-pairings",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "qrre-mof",
-        "rich",
-        "s-trea-basis",
-        "slotting-maturity",
         "slotting-maturity-elected"
       ],
-      "vacuous_coordinates": 26,
+      "vacuous_coordinates": 6,
       "tables": [
         "OF08.01.01.01"
       ],
-      "expression": "{t: OF08.01.01.01, c: 0102} <= {t: OF08.01.01.01, c: 0103}"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b1042",
-      "severity": "ERROR",
-      "reason": "unattributed - needs investigation: an OF 08.06 specialised-lending (slotting) sign or footing rule; the columns ARE populated and read exactly 0.00 on the only two portfolios that emit the template; every operand is EMITTED AND EXACTLY 0.00 - 12 cell(s) measured - so the comparison holds at 0 = 0 with populated cells; usually a portfolio artefact (no exposure of the kind the column measures) but equally consistent with a column nothing ever writes a non-zero figure to. Measured: OF08.06.01.01[project_finance] r0015 c0040 = exact_zero, OF08.06.01.01[project_finance] r0015 c0020 = exact_zero, OF08.06.01.01[project_finance] r0015 c0031 = exact_zero.",
-      "portfolios": [
-        "crm-substitution",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "rich",
-        "s-trea-basis",
-        "slotting-maturity",
-        "slotting-maturity-elected"
-      ],
-      "vacuous_coordinates": 2,
-      "tables": [
-        "OF08.06.01.01"
-      ],
-      "expression": "{t: OF08.06.01.01, c: 0040} = sum({t: OF08.06.01.01, c: 0020; 0031})"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b1044",
-      "severity": "ERROR",
-      "reason": "unattributed - needs investigation: an OF 08.06 specialised-lending (slotting) sign or footing rule; the columns ARE populated and read exactly 0.00 on the only two portfolios that emit the template; vacuity is driven by cells that are EMITTED AND EXACTLY 0.00 - 4 measured, so the bound holds against a genuinely zero figure rather than against nothing. Measured: OF08.06.01.01[project_finance] r0015 c0031 = exact_zero, OF08.06.01.01[project_finance] r0025 c0031 = exact_zero.",
-      "portfolios": [
-        "crm-substitution",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "rich",
-        "s-trea-basis",
-        "slotting-maturity",
-        "slotting-maturity-elected"
-      ],
-      "vacuous_coordinates": 2,
-      "tables": [
-        "OF08.06.01.01"
-      ],
-      "expression": "{t: OF08.06.01.01} <= 0"
+      "expression": "{t: OF08.01.01.01} <= 0"
     },
     {
       "regime": "b31",
@@ -4855,7 +4761,7 @@
           "place": "CEG GB, row 0150"
         }
       },
-      "example": "irb-shapes: CEG GB, row 0150 :: OF09.02.01.01 c0090 = 0.432265 | OF09.02.01.01 c0100 = 0.45"
+      "example": "irb-shapes: CEG GB, row 0150 :: OF09.02.01.01 c0090 = 0.410664 | OF09.02.01.01 c0100 = 0.45"
     },
     {
       "regime": "b31",
@@ -5006,6 +4912,24 @@
         }
       },
       "example": "crm-substitution: row 0190, sheet 0006 :: OF08.01.01.01 c0280 = 5,700 | OF08.01.01.01 c0020 = 0"
+    },
+    {
+      "regime": "b31",
+      "rule_id": "boe_b0395",
+      "severity": "ERROR",
+      "reason": "publisher issue PI-04: EBA Q&A 2017_3509 requires post-substitution EL while original exposure remains on the original obligor grade. On crm-substitution four typed grade/sheet coordinates fail the filed rule, including EL of GBP 3,300 against zero origin exposure. On irb-coverage the template engine also flags GBP 38.40 against zero on the provider grade. Both engines run the rule.",
+      "portfolios": [
+        "crm-substitution"
+      ],
+      "by_portfolio": {
+        "crm-substitution": {
+          "satisfied": 12,
+          "unsatisfied": 4,
+          "template_level": "FAIL (4 failing coordinate(s))",
+          "place": "OGR 1, sheet 0002"
+        }
+      },
+      "example": "crm-substitution: OGR 1, sheet 0002 :: OF08.02.01.01 c0280 = 3,300 | OF08.02.01.01 c0020 = 0"
     },
     {
       "regime": "b31",
@@ -5874,6 +5798,31 @@
     },
     {
       "regime": "b31",
+      "rule_id": "boe_b1043",
+      "severity": "ERROR",
+      "reason": "publisher issue PI-16: the published rule equates the slotting exposure-value change due to FCCM with off-balance-sheet exposure. The irb-shapes book has GBP 5.4m off balance sheet and no FCCM change. The elected maturity book has a negative GBP 2m FCCM change on an on-balance-sheet loan and no off-balance-sheet position. Annex II OF08.06 r0095 c0031 and OF08.01 r0080 c0100 require these different amounts.",
+      "portfolios": [
+        "irb-shapes",
+        "slotting-maturity-elected"
+      ],
+      "by_portfolio": {
+        "irb-shapes": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "slotting-maturity-elected": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        }
+      },
+      "example": "irb-shapes:  :: OF08.06.01.01 r0095 c0031 = 0 cell(s), sum 0 | OF08.01.01.02 r0080 c0100 z0002;0010 = 2 cell(s), sum 10,800,000"
+    },
+    {
+      "regime": "b31",
       "rule_id": "boe_b1053",
       "severity": "ERROR",
       "reason": "not PI-15 - publisher issue PI-02: OF 09.02 row 0055 (other general corporates non-SME, all-countries sheet) is the whole non-SME population. With both approaches in use it equals OF 08.01 sheet 0011 (AIRB) plus sheet 0012 (FIRB). The formula compares it with each sheet separately ($v1 bindAsSequence=false, fallback 0), so a return reporting both sheets can satisfy neither evaluation (Arelle 2.47.5: [0,2]). Measured, row 0055 c0010 (original exposure) against row 0010 c0020: declined-guarantee 3,100,000 against 750,000 (DG-AIRB, sheet 0011) and 2,350,000 (the three F-IRB obligors, sheet 0012), whose sum it is. irb-pairings, which holds the pairing deliberately (P5.81): 5,700,000 against 3,100,000 and 2,600,000. Row 0049 (corporate purchased receivables) is empty on both returns, so PI-15's chain, which runs through that row, does not arise. Our figures follow the instructions. The controls hold: boe_b0282 (row 0030 = the corporate sheets) on both, and the SME twin boe_b0288, which sums its two sheets, on irb-pairings. ERROR: it rejects the return until the Bank changes or deactivates the rule. The template-level engine passes it, because it adds the two-sheet reference up (known_engine_disagreements).",
@@ -5946,6 +5895,87 @@
         }
       },
       "example": "declined-guarantee: sheet of v1 0011 :: OF09.02.01.01 r0055 c0110 = 1,021,455.667528 | OF08.01.01.01 r0010 c0260 z0011;0012 = 375,679.60849"
+    },
+    {
+      "regime": "b31",
+      "rule_id": "v09779_m",
+      "severity": "WARNING",
+      "reason": "source data gap, OWNER: P2.73: ten paired registered runs have a change between IRB credit RWEA stocks and no independent period movement ledger. The return reports the measured stocks, leaves unsourced driver amounts blank, raises a filing gap, and fails this published WARNING. Supply dated cause amounts with entity, basis and evidence references to reconcile the stocks.",
+      "portfolios": [
+        "declined-guarantee",
+        "ig-election",
+        "irb-classes",
+        "irb-coverage",
+        "irb-pairings",
+        "irb-shapes",
+        "irb-specialised-lending",
+        "qrre-mof",
+        "rich",
+        "s-trea-basis"
+      ],
+      "by_portfolio": {
+        "declined-guarantee": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "ig-election": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "irb-classes": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "irb-coverage": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "irb-pairings": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "irb-shapes": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "irb-specialised-lending": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "qrre-mof": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "rich": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        },
+        "s-trea-basis": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": ""
+        }
+      },
+      "example": "declined-guarantee:  :: C08.04.01.01 r0090 c0010 = 1,021,455.667528 | C08.04.01.01 r0010 c0010 = 1,100,795.547763 | C08.04.01.01 r0020 c0010 not reported | C08.04.01.01 r0030 c0010 not reported"
     },
     {
       "regime": "b31",
@@ -6031,6 +6061,23 @@
         "irb-coverage": {
           "template_level": "FAIL (5 failing coordinate(s))",
           "gateway": "PASS (0 unsatisfied / 48 satisfied)"
+        }
+      }
+    },
+    {
+      "regime": "b31",
+      "rule_id": "boe_b0395",
+      "template_level": "FAIL",
+      "gateway": "PASS",
+      "severity": "ERROR",
+      "reason": "publisher issue PI-04, in part: EL of GBP 38.40 against zero original exposure on the substituted G03 grade gives the template-level FAIL. Our defect, OWNER: P2.98: the template comparator does not reproduce the filed interval comparison at the monetary facts\u2019 declared precision. The gateway correctly passes all 16 comparisons on irb-coverage under the published i<= operator.",
+      "portfolios": [
+        "irb-coverage"
+      ],
+      "by_portfolio": {
+        "irb-coverage": {
+          "template_level": "FAIL (2 failing coordinate(s))",
+          "gateway": "PASS (0 unsatisfied / 16 satisfied)"
         }
       }
     },
@@ -6597,6 +6644,14 @@
       "boe_b0814_19",
       "boe_b0814_20",
       "boe_b0814_21",
+      "boe_b0815",
+      "boe_b0816",
+      "boe_b0817",
+      "boe_b0818",
+      "boe_b0819",
+      "boe_b0820",
+      "boe_b0821",
+      "boe_b0822",
       "boe_b0892",
       "boe_b0893",
       "boe_b0895",
@@ -6675,8 +6730,11 @@
       "boe_b1033",
       "boe_b1034",
       "boe_b1036",
+      "boe_b1037",
+      "boe_b1038",
       "boe_b1040",
       "boe_b1042",
+      "boe_b1043",
       "boe_b1044",
       "boe_b1045",
       "boe_b1050",

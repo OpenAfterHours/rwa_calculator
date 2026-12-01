@@ -199,6 +199,30 @@ DATA_SOURCES = [
         requirement=RequirementLevel.OPTIONAL,
         description="Netting-set-keyed collateral inputs for SA-CCR (CRR Art. 275(1)).",
     ),
+    DataSourceFile(
+        id="ccr_failed_trades",
+        relative_path=Path("ccr/failed_trades"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Failed settlement and free delivery transactions for settlement risk.",
+    ),
+    DataSourceFile(
+        id="ccr_default_fund_contributions",
+        relative_path=Path("ccr/default_fund_contributions"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Default fund contributions to central counterparties.",
+    ),
+    DataSourceFile(
+        id="cva_counterparties",
+        relative_path=Path("cva/cva_counterparties"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Counterparty scope, maturity, sector and credit quality for BA-CVA.",
+    ),
+    DataSourceFile(
+        id="cva_hedges",
+        relative_path=Path("cva/cva_hedges"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Eligible and ineligible hedge instruments for full BA-CVA.",
+    ),
     # Securities Financing Transactions (SFT / FCCM) — SFT/FCCM separation
     # Phase 4. The FCCM EAD method (CRR Art. 220-223, 271(2)) for repos /
     # securities lending, peer to the SA-CCR derivative book. Composed into

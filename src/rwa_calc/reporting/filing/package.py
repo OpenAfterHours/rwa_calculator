@@ -69,6 +69,7 @@ class FilingOutcome:
 
     mapping: CanonicalMapping
     package: FilingPackage | None
+    missing_reporting_inputs: tuple[str, ...] = ()
 
     @property
     def written(self) -> bool:
@@ -79,7 +80,9 @@ class FilingOutcome:
     def blocked_by(self) -> str | None:
         """Why nothing was written: ``"unplaced_figures"``, ``"structure"``, ``"rules"``."""
         if self.package is None:
-            return BLOCKED_BY_UNPLACED
+            return (
+                "missing_reporting_inputs" if self.missing_reporting_inputs else BLOCKED_BY_UNPLACED
+            )
         return self.package.blocked_by
 
     @property
@@ -90,7 +93,7 @@ class FilingOutcome:
     @property
     def is_complete(self) -> bool:
         """Whether every non-zero figure of the estate has a place in the taxonomy."""
-        return self.unplaced_figures.is_empty()
+        return self.unplaced_figures.is_empty() and not self.missing_reporting_inputs
 
     @property
     def is_submittable(self) -> bool:
@@ -141,6 +144,16 @@ def build_filing_package(
     """
     mapping = build_canonical_return(corep, header, pack=pack)
     missing = mapping.unplaced_figures.height
+    if corep.missing_reporting_inputs:
+        logger.warning(
+            "Filing lacks source controls: %s", "; ".join(corep.missing_reporting_inputs)
+        )
+        if not allow_incomplete:
+            return FilingOutcome(
+                mapping=mapping,
+                package=None,
+                missing_reporting_inputs=tuple(corep.missing_reporting_inputs),
+            )
     if missing and not allow_incomplete:
         logger.warning(
             "filing package not written: %d non-zero figure(s) have no place in the taxonomy",
@@ -163,4 +176,8 @@ def build_filing_package(
             "taxonomy",
             missing,
         )
-    return FilingOutcome(mapping=mapping, package=package)
+    return FilingOutcome(
+        mapping=mapping,
+        package=package,
+        missing_reporting_inputs=tuple(corep.missing_reporting_inputs),
+    )

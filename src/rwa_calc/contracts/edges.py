@@ -1141,6 +1141,33 @@ HIERARCHY_EXIT_EDGE: EdgeContract = EdgeContract(
 )
 
 
+# SA-CCR and FCCM regulatory return inputs at netting-set grain.
+def _ccr_report_columns() -> dict[str, EdgeColumn]:
+    return {
+        "ccr_trade_count": EdgeColumn(dtype=pl.Int64, required=False, inject=False),
+        "ccr_gross_notional": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_cmv": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_margined": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "ccr_df_exposure": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_trade_detail": EdgeColumn(
+            dtype=pl.List(
+                pl.Struct(
+                    {
+                        "trade_id": pl.String,
+                        "asset_class": pl.String,
+                        "notional": pl.Float64,
+                        "mtm_value": pl.Float64,
+                        "currency": pl.String,
+                        "hedging_set": pl.String,
+                    }
+                )
+            ),
+            required=False,
+            inject=False,
+        ),
+    }
+
+
 CCR_EXIT_EDGE: EdgeContract = EdgeContract(
     name="ccr_exit",
     columns={
@@ -1148,6 +1175,7 @@ CCR_EXIT_EDGE: EdgeContract = EdgeContract(
         # CCR synthetic-row provenance (CRR Art. 274-280 SA-CCR): present on
         # the post-concat frame for every run with a derivatives book —
         # diagonal_relaxed fills them as nulls on traditional lending rows.
+        **_ccr_report_columns(),
         "source_netting_set_id": EdgeColumn(dtype=pl.String),
         "ccr_method": EdgeColumn(dtype=pl.String),
         "cp_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean),
@@ -2175,6 +2203,7 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "pre_crm_risk_weight": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "provision_on_drawn": EdgeColumn(dtype=pl.Float64, required=False),
         "provision_on_nominal": EdgeColumn(dtype=pl.Float64, required=False),
+        **_ccr_report_columns(),
         "source_netting_set_id": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "ccr_method": EdgeColumn(dtype=pl.String, required=False, inject=False),
         # Settlement-risk / default-fund audit band (Art. 308/309/378/379) —
@@ -2800,6 +2829,22 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         "retained_position_cet1_deduction": EdgeColumn(
             dtype=pl.Float64, required=False, inject=False
         ),
+        "reporting_credit_model_permission": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
+        "reporting_any_model_permission": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
+        "reporting_floor_applicable": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "cva_capital": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_reduced": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_systematic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_idiosyncratic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_hedged": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_hedged_systematic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_hedged_idiosyncratic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_misalignment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_full": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "cva_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
     },
 )

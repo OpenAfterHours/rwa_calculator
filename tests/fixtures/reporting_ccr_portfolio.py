@@ -84,11 +84,16 @@ def build_reporting_ccr_bundle() -> RawDataBundle:
     the derivative rows surface as synthetic ``ccr__<netting_set_id>`` exposures
     carrying ``risk_type == "CCR_DERIVATIVE"``.
     """
+    from tests.fixtures.p8_60.cva_a1_builder import create_cva_a1_counterparty_frame
+
     return make_raw_bundle(
         counterparties=_counterparties(),
         loans=_loans(),
         ratings=_ratings(),
         ccr=_ccr_bundle(),
+        cva_counterparties=create_cva_a1_counterparty_frame()
+        .with_columns(pl.lit(CP_INST).alias("counterparty_reference"))
+        .lazy(),
     )
 
 

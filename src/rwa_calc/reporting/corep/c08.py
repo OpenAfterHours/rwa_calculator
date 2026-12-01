@@ -1340,6 +1340,8 @@ def c08_03_plans(
     cols: set[str],
     framework: str,
     errors: list[str],
+    *,
+    total_pd_row: bool = False,
 ) -> dict[str, SheetPlan]:
     """Build the per-class C 08.03 execution plans for lineage (sparse PD rows).
 
@@ -1351,16 +1353,12 @@ def c08_03_plans(
     Pre-CRM columns key the sealed ``reporting_class_origin`` and the obligor's
     own PD band over the IRB NON-slotting book; post-CRM columns key
     ``reporting_class``, the post-substitution population and the band of the PD
-    that risk-weighted the leg (``corep/c08_03_cells.py``). BOTH axes are the
-    union of the two bases, so a guarantee can create a guarantor-class sheet
+    that risk-weighted the leg. The union of the two axes can create a guarantor-class sheet
     with no native exposure AND move a band without moving a sheet. A covered IRB
     leg treated as standardised leaves this template for C 07.00.
     ``negative_cols`` is ``_C08_03_NEGATIVE_COLS``: col 0110 has no "(-)" label
     but is reported <= 0, so lineage and return_recon negate its drill-down too.
-    The provisions ladder (col 0110) is the post-execute pass, on the REPORTED
-    frame (``generate_c08_03``), which the drill-down reads a cell's value from.
-    Cols 0010/0020 sum the sealed per-side gross carriers directly (row-level,
-    null outside their side, so an empty side sums 0.0)."""
+    """
     ec_col = pick(cols, "reporting_class_origin")
     ead_col = pick(cols, "ead_final")
     rwa_col = own_rwea(cols, "rwa_final", "rwa_post_factor", "rwa")
@@ -1393,6 +1391,10 @@ def c08_03_plans(
             origin_flag=BASIS.basis_origin,
             post_flag=BASIS.basis_post,
         )
+        if total_pd_row:
+            # OF 34.07 r0180 spans all PD bands, including defaulted obligors.
+            banded = banded.with_columns(pl.lit("Total").alias("ccr_pd_total"))
+            band_rows.append(("0180", "Total", "ccr_pd_total", "ccr_pd_total"))
         cells = build_c08_03_cells(
             band_rows,
             data_cols,
@@ -1427,16 +1429,12 @@ def generate_c08_03(
     errors: list[str],
     *,
     totals: bool = False,
+    total_pd_row: bool = False,
 ) -> dict[str, pl.DataFrame]:
-    """Execute C 08.03 per class sheet over sparse PD-range rows.
-
-    Iterates ``c08_03_plans`` and applies the post-execute passes on the reported
-    frame the drill-down reads: the provisions ladder (col 0110), then the sign of
-    ``_C08_03_NEGATIVE_COLS``, the plan's ``negative_cols``. Row predicates come
-    from ``row_terms`` (``c08_pd_range`` / ``c08_pd_parent``), the ORIGIN pair."""
+    """Execute C 08.03 per class sheet over sparse PD-range rows."""
     column_refs = tuple(col.ref for col in get_c08_03_columns(framework))
     result: dict[str, pl.DataFrame] = {}
-    plans = c08_03_plans(results, cols, framework, errors)
+    plans = c08_03_plans(results, cols, framework, errors, total_pd_row=total_pd_row)
     for ec, plan in plans.items():
         if not plan.spec.rows:
             result[ec] = _empty_frame(column_refs)

@@ -261,6 +261,21 @@ class _Provider:
 # sheet axis. The ONLY template absent from this map is C 02.00 (a kernel-plus-
 # thin-shell hybrid with no TemplateSpec to read); the whole COREP C 34 family
 # (R27a/R27b) and the Pillar 3 CCR1/2/3/8 family (R27c) are now instrumented.
+# These returns use portfolio controls or a different measurement grain from the
+# exposure-ledger drilldown. The API reports that limitation explicitly.
+SOURCE_CONTROL_TEMPLATES = frozenset(
+    {
+        "c34_03",
+        "c34_10",
+        "of34_07",
+        "of25_methods",
+        "of25_notional",
+        "of25_summary",
+        "of25_full",
+        "of25_reduced",
+    }
+)
+
 LINEAGE_PLANS: dict[str, _Provider] = {
     "c07_00": _Provider(
         plans=c07_plans,
@@ -1275,6 +1290,10 @@ def sheet_lineage(
     if registered is None:
         return None
     canonical_id, provider = registered
+    # The archived CRR plans bind different concepts (e.g. C34.04 formerly
+    # stood for CVA). They cannot explain a PRA001 fact at the same coordinate.
+    if source.framework == "BASEL_3_1" and canonical_id in {"c34_01", "c34_02", "c34_04", "c34_08"}:
+        return None
 
     results = source.scan_results()
     cols = available_columns(results)

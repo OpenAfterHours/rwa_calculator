@@ -512,7 +512,10 @@ def test_retained_positions_reconcile_to_pool_and_own_funds(
     expected_own: int,
     expected_sa: int,
 ) -> None:
-    cfg = _config_for(framework)
+    # The firm uses an internal model outside credit risk, so OF 02.01 and
+    # CMS1 are applicable even when its retained position is 1,250%-weighted
+    # or deducted and the underlying loans use SA.
+    cfg = replace(_config_for(framework), uses_non_credit_internal_models=True)
     raw = _srt_bundle(srt=srt)
     assert raw.securitisation_allocations is not None
     allocations = reseal_with(
@@ -707,6 +710,7 @@ def test_dated_parquet_position_is_counted_once_for_two_underlyings(tmp_path: Pa
         (files.facilities_file, raw.facilities),
         (files.counterparties_file, raw.counterparties),
         (files.facility_mappings_file, raw.facility_mappings),
+        (files.lending_mappings_file, raw.lending_mappings),
         (files.securitisation_allocations_file, allocations),
         (files.securitisation_positions_file, positions),
     ]:

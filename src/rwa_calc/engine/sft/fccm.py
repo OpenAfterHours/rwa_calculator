@@ -529,6 +529,9 @@ def _build_sft_exposure_rows(
                 covered_term("cva_effective_maturity_years"),
                 covered_term("cva_covered_ead"),
                 pl.col("_e_times_one_plus_he").sum().alias("_e_grossed"),
+                pl.col("is_margined").first().fill_null(False).alias("ccr_margined"),
+                pl.col("trade_id").n_unique().cast(pl.Int64).alias("ccr_trade_count"),
+                pl.col("notional").abs().sum().alias("ccr_gross_notional"),
                 pl.col("currency").first().alias("_trade_currency"),
                 pl.col("maturity_date").max().alias("_trade_max_maturity"),
                 # Exact: after the netting gate every set names one counterparty.
@@ -670,6 +673,9 @@ def _build_sft_exposure_rows(
         pl.col("cva_effective_maturity_years"),
         pl.col("netting_set_id").alias("source_netting_set_id"),
         pl.lit("fccm_sft").alias("ccr_method"),
+        pl.col("ccr_trade_count"),
+        pl.col("ccr_gross_notional"),
+        pl.col("ccr_margined"),
         pl.col("ead_ccr"),
         # Art. 162 effective-maturity carrier for IRB routing (null off the MNA
         # carve-out — date-derived 1y catch-all applies downstream).

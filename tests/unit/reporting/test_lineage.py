@@ -192,7 +192,10 @@ def test_every_catalogued_template_except_c02_is_instrumented() -> None:
     # instrument-or-record decision instead of silent no-lineage drift.
     from rwa_calc.reporting import catalog
 
-    assert set(catalog._BY_ID) - set(lineage.LINEAGE_PLANS) == {"c_02_00"}
+    assert (
+        set(catalog._BY_ID) - set(lineage.LINEAGE_PLANS)
+        == {"c_02_00"} | lineage.SOURCE_CONTROL_TEMPLATES
+    )
 
 
 # R20 — the four single-frame Pillar 3 templates (cr4/cr6a/cr7/cr8) instrumented.

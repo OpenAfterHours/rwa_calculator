@@ -97,6 +97,11 @@ _CRR_TABLES: Final[Mapping[str, TableBinding]] = {
 #: The Basel 3.1 (BoE) table codes. The trailing ``.01.0N`` segments are DPM
 #: variants of one template, exactly as the EBA ``.a``/``.b`` suffixes are.
 _B31_TABLES: Final[Mapping[str, TableBinding]] = {
+    "OF25.01.01.01": TableBinding("of25_methods", per_sheet=False),
+    "OF25.01.01.02": TableBinding("of25_notional", per_sheet=False),
+    "OF25.01.01.03": TableBinding("of25_summary", per_sheet=False),
+    "OF25.02.01.01": TableBinding("of25_full", per_sheet=False),
+    "OF25.02.01.02": TableBinding("of25_reduced", per_sheet=False),
     "OF02.00.01.01": TableBinding("c_02_00", per_sheet=False),
     "OF02.01.01.01": TableBinding("of_02_01", per_sheet=False),
     "OF02.01.01.02": TableBinding("of_02_01", per_sheet=False),
@@ -118,8 +123,10 @@ _B31_TABLES: Final[Mapping[str, TableBinding]] = {
     "OF09.01.01.01": TableBinding("c09_01", per_sheet=True),
     "OF09.02.01.01": TableBinding("c09_02", per_sheet=True),
     "C34.01.01.01": TableBinding("c34_01", per_sheet=False),
-    "C34.02.01.01": TableBinding("c34_02", per_sheet=True),
-    "C34.04.01.01": TableBinding("c34_04", per_sheet=False),
+    "C34.02.01.01": TableBinding("c34_02", per_sheet=True, sheet_map="c34_02"),
+    "C34.03.01.01": TableBinding("c34_03", per_sheet=True, sheet_map="c34_03"),
+    "C34.10.01.01": TableBinding("c34_10", per_sheet=False),
+    "OF34.07.01.01": TableBinding("of34_07", per_sheet=True, sheet_map="of08"),
     "C34.08.01.01": TableBinding("c34_08", per_sheet=False),
     "C34.08.01.02": TableBinding("c34_08", per_sheet=False),
 }

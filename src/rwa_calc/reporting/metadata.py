@@ -30,10 +30,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+import polars as pl
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-    import polars as pl
 
     from rwa_calc.contracts.bundles import OutputFloorSummary
     from rwa_calc.rulebook.model import ReportingTemplateSet
@@ -48,6 +48,49 @@ SUBSTITUTION_INFLOW_RW_PREFIX = "substitution_inflow_rw::"
 # row (OF 08.01 rows 0031, 0032, 0001, 0033, 0034, 0035 — ``corep/ccf_buckets.py``):
 # the suffix is a row ref, and a row the sheet did not receive resolves to 0.0.
 SUBSTITUTION_INFLOW_CCF_PREFIX = "substitution_inflow_ccf::"
+
+
+def model_reporting_scope(results: pl.LazyFrame, cols: set[str], carrier: str) -> bool:
+    """Read the firm-level permission recorded with the run; for older ledgers
+    a modelled exposure is affirmative evidence of model use."""
+    if carrier in cols:
+        return bool(results.select(pl.col(carrier).any()).collect().item())
+    approach = next(
+        (name for name in ("reporting_approach_origin", "approach_applied") if name in cols), None
+    )
+    if approach is None:
+        return False
+    return bool(
+        results.select(pl.col(approach).is_in(["foundation_irb", "advanced_irb", "slotting"]).any())
+        .collect()
+        .item()
+    )
+
+
+def with_ba_cva_risk_row(
+    ledger: pl.LazyFrame, cols: set[str], *, own: str, modelled: str
+) -> pl.LazyFrame:
+    """Add the separately calculated BA-CVA amount once for comparison templates.
+
+    The synthetic reporting row has no credit exposure or CCR discriminator.
+    BA-CVA contributes equally to standardised portfolios and the full-SA basis.
+    """
+    if "cva_rwa" not in cols:
+        return ledger.with_columns(pl.lit(False).alias("is_ba_cva_risk"))
+    row = (
+        ledger.select(pl.col("cva_rwa").first())
+        .filter(pl.col("cva_rwa").is_not_null())
+        .select(
+            pl.lit("BA-CVA").alias("exposure_reference"),
+            pl.lit(True).alias("is_ba_cva_risk"),
+            pl.lit(False).alias(modelled),
+            pl.col("cva_rwa").alias(own),
+            pl.col("cva_rwa").alias("sa_rwa"),
+        )
+    )
+    return pl.concat(
+        [ledger.with_columns(pl.lit(False).alias("is_ba_cva_risk")), row], how="diagonal_relaxed"
+    )
 
 
 class ResultsSource(Protocol):

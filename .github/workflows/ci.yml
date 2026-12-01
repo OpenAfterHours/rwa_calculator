@@ -131,7 +131,7 @@ jobs:
         run: >-
           uv run python -m pytest tests/ --benchmark-disable
           -m 'not slow and not benchmark and not robustness'
-          -p scripts.ci_test_shard --ci-shard "$SHARD/$SHARDS" -n auto --dist=loadfile
+          -p scripts.ci_test_shard --ci-shard "$SHARD/$SHARDS" -n auto --dist=loadfile --durations=10
 
   test:
     name: Tests
@@ -427,14 +427,12 @@ jobs:
           RESULT: ${{ needs.reporting-observations.result }}
         run: test "$RESULT" = success
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
-      - run: uv sync
       - uses: actions/download-artifact@v4
         with:
           name: reporting-observations
           path: ci-reporting
       - name: Check numbers against the committed expectations
-        run: uv run python scripts/reporting_ci.py --check numbers --output-dir ci-reporting
+        run: python scripts/reporting_ci.py --check numbers --output-dir ci-reporting
 
   template-coverage:
     name: Template Cell Coverage
@@ -447,14 +445,12 @@ jobs:
           RESULT: ${{ needs.reporting-observations.result }}
         run: test "$RESULT" = success
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
-      - run: uv sync
       - uses: actions/download-artifact@v4
         with:
           name: reporting-observations
           path: ci-reporting
       - name: Check template against the committed expectations
-        run: uv run python scripts/reporting_ci.py --check template --output-dir ci-reporting
+        run: python scripts/reporting_ci.py --check template --output-dir ci-reporting
 
   branch-census:
     name: Branch Census
@@ -518,14 +514,12 @@ jobs:
           RESULT: ${{ needs.reporting-observations.result }}
         run: test "$RESULT" = success
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
-      - run: uv sync
       - uses: actions/download-artifact@v4
         with:
           name: reporting-observations
           path: ci-reporting
       - name: Check filing against the committed expectations
-        run: uv run python scripts/reporting_ci.py --check filing --output-dir ci-reporting
+        run: python scripts/reporting_ci.py --check filing --output-dir ci-reporting
 
   coverage-ratchet:
     name: Reporting Coverage Ratchet
@@ -538,11 +532,9 @@ jobs:
           RESULT: ${{ needs.reporting-observations.result }}
         run: test "$RESULT" = success
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
-      - run: uv sync
       - uses: actions/download-artifact@v4
         with:
           name: reporting-observations
           path: ci-reporting
       - name: Check coverage against the committed expectations
-        run: uv run python scripts/reporting_ci.py --check coverage --output-dir ci-reporting
+        run: python scripts/reporting_ci.py --check coverage --output-dir ci-reporting

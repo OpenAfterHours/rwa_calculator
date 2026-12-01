@@ -11,7 +11,10 @@ Key responsibilities:
 - Join exposures with ``model_permissions`` and resolve per-row permission
   flags (``resolve_model_permissions``): model_id match, exposure-class /
   geography / book-code filters, SA-precedence (PPU carve-out), and the
-  ``_model_permission_diagnostic`` scratch column.
+  ``_model_permission_diagnostic`` scratch column — plus the A-IRB flag for
+  the class an own LGD would have given the row
+  (``_model_airb_permitted_with_own_lgd``), read only by the CLS017
+  counterfactual in ``approach`` (P1.348).
 - Build the five permission expressions consumed by the approach ladder
   (``build_permission_exprs``) from model-level / IRB-mode / org-wide
   sources, plus the specialised-lending IRB-permission gate on the Basel 3.1
@@ -48,6 +51,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Scratch column (stripped by the classifier-exit seal): the row's A-IRB model
+#: permission resolved on the class an own LGD would have given it — the retail
+#: class ``subtypes.reclassify_corporate_to_retail`` withheld for want of an LGD
+#: (passed in as ``own_lgd_class``), otherwise ``exposure_class_irb``, so it equals
+#: ``model_airb_permitted`` on every other row. Read only by the CLS017
+#: counterfactual ladder in ``approach`` (P1.348); the real ladder reads
+#: ``model_airb_permitted``.
+MODEL_AIRB_PERMITTED_WITH_OWN_LGD_COLUMN = "_model_airb_permitted_with_own_lgd"
+
 # =========================================================================
 # Model-level permission resolution (optional)
 # =========================================================================
@@ -59,6 +71,8 @@ logger = logging.getLogger(__name__)
 def resolve_model_permissions(
     exposures: pl.LazyFrame,
     model_permissions: pl.LazyFrame,
+    *,
+    own_lgd_class: pl.Expr | None = None,
 ) -> pl.LazyFrame:
     """
     Join exposures with model_permissions to produce per-row permission flags.
@@ -72,10 +86,22 @@ def resolve_model_permissions(
     - Book code exclusion: excluded_book_codes is null OR book_code NOT in the list
 
     Priority: AIRB > FIRB. If a model has both, AIRB wins for exposures that
-    also have modelled LGD; otherwise FIRB is used if the exposure has internal_pd.
+    also have an A-IRB LGD (own estimate, or a value the rule supplies on A-IRB —
+    see ``approach._rule_set_airb_lgd_expr``); otherwise FIRB is used if the
+    exposure has internal_pd.
 
     Sets: model_airb_permitted (bool), model_firb_permitted (bool),
-          model_slotting_permitted (bool)
+          model_slotting_permitted (bool), and the scratch
+          ``_model_airb_permitted_with_own_lgd`` (bool): the same A-IRB test
+          (filters and SA-precedence included) on the class an own LGD would
+          have given the row — ``own_lgd_class`` where it is non-null (the
+          classifier passes ``_retail_class_with_own_lgd``, which
+          ``reclassify_corporate_to_retail`` writes), else
+          ``exposure_class_irb``; with ``own_lgd_class`` None, always
+          ``exposure_class_irb``. Without an LGD a managed-as-retail SME stays
+          corporate, so its model permission is matched on the corporate class;
+          the CLS017 counterfactual asks whether the retail class it would have
+          taken holds an A-IRB permission instead (P1.348).
 
     Exposures without a model_id get all flags as False (→ SA fallback).
 
@@ -162,6 +188,15 @@ def resolve_model_permissions(
     )
 
     permission_valid = exposure_class_match & geo_passes & book_not_excluded
+    # The same filters on the class an own LGD would have given the row (P1.348).
+    irb_class_with_own_lgd = (
+        pl.col("exposure_class_irb")
+        if own_lgd_class is None
+        else pl.coalesce(own_lgd_class, pl.col("exposure_class_irb"))
+    )
+    permission_valid_with_own_lgd = (
+        (irb_class_with_own_lgd == pl.col("mp_exposure_class")) & geo_passes & book_not_excluded
+    )
 
     # Compute per-row permission flags
     airb_permitted = (permission_valid & (pl.col("mp_approach") == ApproachType.AIRB.value)).alias(
@@ -181,6 +216,12 @@ def resolve_model_permissions(
     sa_block = (permission_valid & (pl.col("mp_approach") == ApproachType.SA.value)).alias(
         "_sa_block_match"
     )
+    airb_permitted_with_own_lgd = (
+        permission_valid_with_own_lgd & (pl.col("mp_approach") == ApproachType.AIRB.value)
+    ).alias("_airb_match_with_own_lgd")
+    sa_block_with_own_lgd = (
+        permission_valid_with_own_lgd & (pl.col("mp_approach") == ApproachType.SA.value)
+    ).alias("_sa_block_match_with_own_lgd")
 
     # CRR Art. 150(1) PPU / Art. 148 roll-out provenance: capture the ppu_reason
     # from the surviving SA-precedence row only. Null on non-SA rows so the
@@ -194,7 +235,13 @@ def resolve_model_permissions(
     # take max of the match flags (any valid AIRB/FIRB/slotting permission → True),
     # then AND-NOT the SA block to apply the SA-precedence rule.
     result = joined.with_columns(
-        airb_permitted, firb_permitted, slotting_permitted, sa_block, sa_ppu_reason
+        airb_permitted,
+        firb_permitted,
+        slotting_permitted,
+        sa_block,
+        sa_ppu_reason,
+        airb_permitted_with_own_lgd,
+        sa_block_with_own_lgd,
     )
 
     # Aggregate back to one row per exposure using .over() to avoid group_by.
@@ -204,7 +251,15 @@ def resolve_model_permissions(
         pl.col("_sa_block_match").max().over("_mp_exposure_row").alias("_sa_block"),
         pl.col("_mp_row_joined").max().over("_mp_exposure_row").alias("_mp_joined_any"),
         pl.col("_sa_ppu_reason").max().over("_mp_exposure_row").alias("ppu_reason"),
+        pl.col("_sa_block_match_with_own_lgd")
+        .max()
+        .over("_mp_exposure_row")
+        .alias("_sa_block_with_own_lgd"),
     ).with_columns(
+        (
+            pl.col("_airb_match_with_own_lgd").max().over("_mp_exposure_row")
+            & ~pl.col("_sa_block_with_own_lgd")
+        ).alias(MODEL_AIRB_PERMITTED_WITH_OWN_LGD_COLUMN),
         (pl.col("_airb_match").max().over("_mp_exposure_row") & ~pl.col("_sa_block")).alias(
             "model_airb_permitted"
         ),
@@ -291,6 +346,9 @@ def resolve_model_permissions(
                 "_slotting_match",
                 "_sa_block_match",
                 "_sa_block",
+                "_airb_match_with_own_lgd",
+                "_sa_block_match_with_own_lgd",
+                "_sa_block_with_own_lgd",
                 "_mp_row_joined",
                 "_mp_joined_any",
                 "_diagnostic_priority",
@@ -334,17 +392,32 @@ def build_permission_exprs(
     config: CalculationConfig,
     *,
     has_internal_rating: pl.Expr,
-    has_modelled_lgd: pl.Expr,
+    has_airb_lgd: pl.Expr,
     has_model_permissions: bool,
+    irb_class: pl.Expr,
+    model_airb_permitted: pl.Expr,
 ) -> tuple[pl.Expr, pl.Expr, pl.Expr, pl.Expr, pl.Expr]:
     """Build the five permission expressions consumed by the approach ladder.
 
     Returns ``(airb_expr, firb_expr, firb_clear_expr, sl_airb, sl_slotting)``.
 
+    ``irb_class`` (the IRB class the org-wide map is keyed on) and
+    ``model_airb_permitted`` (the row's A-IRB model permission) are the real
+    ``exposure_class_irb`` / ``model_airb_permitted`` columns on the real ladder,
+    and their own-LGD counterparts on the CLS017 counterfactual
+    (``approach._with_own_lgd_inputs``, P1.348).
+
     Three permission sources:
     - **Model-level** (``has_model_permissions=True``): per-row flags set
       by ``resolve_model_permissions``, already filtered by exposure_class,
-      geography, and book code. AIRB additionally requires modelled LGD.
+      geography, and book code. AIRB additionally requires ``has_airb_lgd`` —
+      an own LGD estimate (``lgd`` / ``ccr_modelled_lgd``), or one the rule
+      supplies on A-IRB (``approach._rule_set_airb_lgd_expr``: a purchased
+      receivable whose PD the Art. 160(2)/(6) or 163(3) method supplied, both
+      regimes — CRR Art. 161(2) / 164(1), PS1/26 Art. 161(2)(a) / 164(1)(b)).
+      A row without either falls to F-IRB if an F-IRB row also matches,
+      otherwise down the ladder; the classifier names that demotion (CLS017)
+      but does not change it (P1.348).
     - **IRB mode without model_permissions**: no exposure can be granted
       IRB — every flag is ``pl.lit(False)``, falling back to SA.
     - **Org-wide** (default): booleans pre-computed from
@@ -355,14 +428,14 @@ def build_permission_exprs(
     rows that also qualify for AIRB.
     """
     if has_model_permissions:
-        sl_airb = pl.col("model_airb_permitted")
+        sl_airb = model_airb_permitted
         sl_slotting = pl.col("model_slotting_permitted")
-        airb_expr = pl.col("model_airb_permitted") & has_internal_rating & has_modelled_lgd
+        airb_expr = model_airb_permitted & has_internal_rating & has_airb_lgd
         firb_expr = pl.col("model_firb_permitted") & has_internal_rating
         firb_clear_expr = (
             pl.col("model_firb_permitted")
             & has_internal_rating
-            & ~(pl.col("model_airb_permitted") & has_modelled_lgd)
+            & ~(model_airb_permitted & has_airb_lgd)
         )
         return airb_expr, firb_expr, firb_clear_expr, sl_airb, sl_slotting
 
@@ -387,7 +460,7 @@ def build_permission_exprs(
         )
     )
     airb_expr, firb_expr, firb_clear_expr = _build_orgwide_permission_exprs(
-        config, has_internal_rating
+        config, has_internal_rating, irb_class
     )
     return airb_expr, firb_expr, firb_clear_expr, sl_airb, sl_slotting
 
@@ -447,10 +520,13 @@ def build_sl_irb_permission_expr(
 def _build_orgwide_permission_exprs(
     config: CalculationConfig,
     has_internal_rating: pl.Expr,
+    irb_class: pl.Expr,
 ) -> tuple[pl.Expr, pl.Expr, pl.Expr]:
     """Build org-wide permission expressions (backward compat when no model_permissions).
 
-    Returns (airb_permitted_expr, firb_permitted_expr, firb_clear_expr).
+    Returns (airb_permitted_expr, firb_permitted_expr, firb_clear_expr), keyed on
+    ``irb_class`` (``exposure_class_irb``, or its own-LGD counterpart on the CLS017
+    counterfactual).
     """
     # irb_permissions is derived non-None in CalculationConfig.__post_init__.
     perms = config.irb_permissions.permissions  # ty: ignore[unresolved-attribute]
@@ -467,9 +543,9 @@ def _build_orgwide_permission_exprs(
     # (CRR Art. 147(4)(b)) and rgla_sovereign / pse_sovereign via CGCB
     # (CRR Art. 147(3)). exposure_class is the SA class and would otherwise
     # exclude these rows from IRB permission entries keyed on INSTITUTION / CGCB.
-    airb_expr = pl.col("exposure_class_irb").is_in(airb_classes) & has_internal_rating
-    firb_expr = pl.col("exposure_class_irb").is_in(firb_classes) & has_internal_rating
-    firb_clear = pl.col("exposure_class_irb").is_in(firb_only_classes) & has_internal_rating
+    airb_expr = irb_class.is_in(airb_classes) & has_internal_rating
+    firb_expr = irb_class.is_in(firb_classes) & has_internal_rating
+    firb_clear = irb_class.is_in(firb_only_classes) & has_internal_rating
 
     return airb_expr, firb_expr, firb_clear
 

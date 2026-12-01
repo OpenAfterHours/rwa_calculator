@@ -1572,10 +1572,17 @@ book_entity_mapping = pl.DataFrame({
 | Condition | Result |
 |-----------|--------|
 | AIRB permission + `internal_pd` + modelled `lgd` | **A-IRB** |
-| AIRB permission + `internal_pd` + no `lgd` | **SA** (falls back unless FIRB permission also exists) |
+| AIRB permission + `internal_pd` + no `lgd` | **SA** (falls back unless FIRB permission also exists), with a **CLS017** warning |
 | FIRB permission + `internal_pd` + no `lgd` | **F-IRB** (uses regulatory LGD floors) |
 | Both AIRB + FIRB permissions + `internal_pd` + `lgd` | **A-IRB** (higher approach wins) |
-| Both AIRB + FIRB permissions + `internal_pd` + no `lgd` | **F-IRB** (fallback) |
+| Both AIRB + FIRB permissions + `internal_pd` + no `lgd` | **F-IRB** (fallback), with a **CLS017** warning |
+| AIRB permission + `internal_pd` + no `lgd` + a retail `dilution_risk` receivable | As any row without `lgd` (SA), with CLS017, both regimes — the supervisory dilution LGD (CRR Art. 164(1) 75%, PS1/26 Art. 164(1)(b) 100%) goes with PD = the EL estimates for dilution risk (CRR Art. 163(3), PS1/26 Art. 163(3)(a)), and a retail row's PD is its obligor rating PD (no retail PD is derived) |
+| AIRB permission + a PD **derived** from `el_estimate` / `el_dilution_estimate` (Art. 160(2)(a)/(b), 160(6)) + no `lgd` + a purchased corporate receivable (`senior` / `subordinated` / `dilution_risk`), obligor not in default | **A-IRB** at the Art. 161(1)(e)-(g) LGD, both regimes (PS1/26 Art. 161(2)(a); CRR Art. 161(2): own LGD only on a reliable EL decomposition) |
+| The same, obligor in default (`default_status` on the counterparty, or `is_defaulted` on the row) | As any row without `lgd` (SA, or F-IRB beside an F-IRB permission), with CLS017, both regimes — Art. 160(3) sets the PD at 100%, which is not the PD the receivables LGD pairs with, so an own LGD-in-default is owed (Art. 181(1)(h)). CRR `dilution_risk` on F-IRB: no CLS017 (Art. 161(1)(g) has no PD condition) |
+| Any permission + no `lgd` + an obligor with `is_managed_as_retail` that qualifies as retail (an SME's derived-PD receivable included) | **SA** (the managed-as-retail rung), both regimes, on every permission map — an SME meets Art. 147(5)(a)(ii), so with an own LGD the row is retail, not a purchased corporate receivable, and retail LGDs are own estimates (CRR Art. 164(1); PS1/26 Art. 164(1)(a)). CLS017 only where an own LGD would have taken it to A-IRB: an own LGD reclassifies an SME to retail, where no receivables PD is derived, so an SME's derived-PD receivable is not named and a firm-PD row only where the retail class holds an A-IRB permission |
+| AIRB permission + a **derived** PD + no `lgd` + a purchased corporate receivable of an obligor with `is_managed_as_retail` that is **not an SME** (turnover above the SME test; under CRR also no turnover and no balance sheet), not in default | **A-IRB** at the Art. 161(1)(e)-(g) LGD, no CLS017, both regimes — the obligor fails Art. 147(5)(a)(ii), so the row is corporate (CRR Art. 147(7); PS1/26 Art. 147(4A)) and the managed-as-retail rung lets it past to the A-IRB rung. Not on an F-IRB-only map, or where Basel 3.1 Art. 147A blocks A-IRB: SA there, as above, without CLS017 |
+| AIRB permission + an `internal_pd` already on the row (**firm-supplied, or the obligor's own PD from its rating**) + no `lgd` + a corporate `senior` / `subordinated` / `dilution_risk` subtype | As any row without `lgd` (F-IRB or SA), with CLS017 — that PD wins the derivation, so it is not the Art. 160(2) / 160(6) first-sentence PD (PS1/26 Art. 161(1)(e)-(g), 161(2)(a); CRR Art. 160(6), 161(1)(e)/(f), 161(2)) |
+| CRR: AIRB + FIRB permissions + an `internal_pd` already on the row + no `lgd` + a corporate `dilution_risk` subtype | **F-IRB** at the Art. 161(1)(g) 75%, no CLS017 — CRR (g) has no PD condition (the PD itself is a separate residual) |
 | Slotting permission + `internal_pd` | **Slotting** |
 | No `model_id` on internal rating | **SA** (default) |
 

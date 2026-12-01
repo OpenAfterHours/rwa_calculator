@@ -6,8 +6,8 @@ Every cited regulatory value in the rulepack packs `src/rwa_calc/rulebook/packs/
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — 235 entries, content hash `9d88900a865f688f`
-- **Basel 3.1** (`b31` @ 2027-01-01) — 271 entries, content hash `ea6d4945501fdd2e`
+- **CRR** (`crr` @ 2026-01-01) — 237 entries, content hash `fdedbd66ce18c88c`
+- **Basel 3.1** (`b31` @ 2027-01-01) — 273 entries, content hash `637a89f0aba31a1d`
 
 ## Regime features
 
@@ -18,6 +18,7 @@ On/off behaviour switches (`Feature`).
 | `airb_ead_floor_applies` | off | on | CRR Art. 166 / PS1/26, paragraph 166D |
 | `airb_lgd_collateral_method_applicable` | off | on | CRR Art. 181 / PS1/26, paragraph 169A |
 | `airb_lgd_floor` | off | on | CRR Art. 164 / PS1/26, paragraph 161 |
+| `airb_purchased_corporate_receivables_supervisory_lgd` | on | on | CRR Art. 161(2) / PS1/26, paragraph 161 |
 | `airb_ucp_outside_art_201` | on | off | CRR Art. 108(2) / PS1/26, paragraph 194 |
 | `approach_restrictions_b31_applicable` | off | on | CRR Art. 147 / PS1/26, paragraph 147A |
 | `b31_art_124e_three_property_limit_applies` | off | on | CRR Art. 124 / PS1/26, paragraph 124E |
@@ -58,6 +59,7 @@ On/off behaviour switches (`Feature`).
 | `one_day_maturity_floor` | on | on | CRR Art. 162(3) / PS1/26, paragraph 162 |
 | `output_floor` | off | on | CRR Art. 92 / PS1/26, paragraph 92 |
 | `post_model_adjustments` | off | on | CRR Art. 153 / PS1/26, paragraph 154 |
+| `purchased_dilution_supervisory_lgd_requires_el_pd` | off | on | CRR Art. 161(1)(g) / PS1/26, paragraph 161 |
 | `regulatory_thresholds_fx_derived` | on | off | CRR Art. 123 / PS1/26, paragraph 147 |
 | `retail_art_123a_two_path_applicable` | off | on | CRR Art. 123 / PS1/26, paragraph 123A |
 | `revolving_uses_termination_maturity` | off | on | CRR Art. 162 / PS1/26, paragraph 162 |

@@ -76,14 +76,14 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/aggregator/aggregator.py:1011:1307"
     ```
 
-??? quote "`_null_entity_type_warnings` — src/rwa_calc/engine/classify/audit.py:700"
+??? quote "`_null_entity_type_warnings` — src/rwa_calc/engine/classify/audit.py:723"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:700:731"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:723:754"
     ```
 
 ??? quote "`classify` — src/rwa_calc/engine/classify/classifier.py:111"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/classifier.py:111:211"
+    --8<-- "src/rwa_calc/engine/classify/classifier.py:111:217"
     ```
 
 ??? quote "`apply_risk_weights` — src/rwa_calc/engine/sa/risk_weights.py:358"
@@ -364,14 +364,14 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:888:998"
     ```
 
-??? quote "`collect_group_threshold_warnings` — src/rwa_calc/engine/classify/audit.py:326"
+??? quote "`collect_group_threshold_warnings` — src/rwa_calc/engine/classify/audit.py:349"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:326:387"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:349:410"
     ```
 
-??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:123"
+??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:138"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:120:371"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:135:386"
     ```
 
 ??? quote "`whole_group_increments` — src/rwa_calc/engine/hierarchy/group_obligor.py:79"
@@ -672,17 +672,17 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 142 — Definitions
 
-??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:121"
+??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:136"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:120:371"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:135:386"
     ```
 
 
 ### CRR Art. 143 — Permission to use the IRB Approach
 
-??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:56"
+??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:68"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/permissions.py:56:302"
+    --8<-- "src/rwa_calc/engine/classify/permissions.py:68:360"
     ```
 
 ??? quote "`record_guarantor_model_permission_misses` — src/rwa_calc/engine/crm/guarantor_eligibility.py:563"
@@ -718,19 +718,34 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/aggregator/aggregator.py:1310:1365"
     ```
 
-??? quote "`_align_irb_exposure_class` — src/rwa_calc/engine/classify/approach.py:389"
+??? quote "`_with_own_lgd_inputs` — src/rwa_calc/engine/classify/approach.py:325"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/approach.py:389:461"
+    --8<-- "src/rwa_calc/engine/classify/approach.py:325:367"
     ```
 
-??? quote "`_align_irb_exposure_class` — src/rwa_calc/engine/classify/approach.py:390"
+??? quote "`_retail_rung_exempt_expr` — src/rwa_calc/engine/classify/approach.py:489"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/approach.py:389:461"
+    --8<-- "src/rwa_calc/engine/classify/approach.py:489:532"
     ```
 
-??? quote "`_align_irb_exposure_class` — src/rwa_calc/engine/classify/approach.py:391"
+??? quote "`_retail_rung_exempt_expr` — src/rwa_calc/engine/classify/approach.py:490"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/approach.py:389:461"
+    --8<-- "src/rwa_calc/engine/classify/approach.py:489:532"
+    ```
+
+??? quote "`_align_irb_exposure_class` — src/rwa_calc/engine/classify/approach.py:900"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:900:972"
+    ```
+
+??? quote "`_align_irb_exposure_class` — src/rwa_calc/engine/classify/approach.py:901"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:900:972"
+    ```
+
+??? quote "`_align_irb_exposure_class` — src/rwa_calc/engine/classify/approach.py:902"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:900:972"
     ```
 
 ??? quote "`derive_independent_flags` — src/rwa_calc/engine/classify/attributes.py:336"
@@ -745,22 +760,22 @@ Last generated: 2026-12-01.
 
 ??? quote "`classify` — src/rwa_calc/engine/classify/classifier.py:112"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/classifier.py:111:211"
+    --8<-- "src/rwa_calc/engine/classify/classifier.py:111:217"
     ```
 
-??? quote "`sync_irb_exposure_class` — src/rwa_calc/engine/classify/subtypes.py:793"
+??? quote "`sync_irb_exposure_class` — src/rwa_calc/engine/classify/subtypes.py:855"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:793:886"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:855:948"
     ```
 
-??? quote "`sync_irb_exposure_class` — src/rwa_calc/engine/classify/subtypes.py:794"
+??? quote "`sync_irb_exposure_class` — src/rwa_calc/engine/classify/subtypes.py:856"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:793:886"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:855:948"
     ```
 
-??? quote "`sync_irb_exposure_class` — src/rwa_calc/engine/classify/subtypes.py:795"
+??? quote "`sync_irb_exposure_class` — src/rwa_calc/engine/classify/subtypes.py:857"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:793:886"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:855:948"
     ```
 
 ??? quote "`derive_guarantor_irb_class` — src/rwa_calc/engine/crm/guarantor_eligibility.py:644"
@@ -781,9 +796,9 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 148 — Conditions for implementing the IRB Approach across different classes of exposure and business units
 
-??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:57"
+??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:69"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/permissions.py:56:302"
+    --8<-- "src/rwa_calc/engine/classify/permissions.py:68:360"
     ```
 
 
@@ -794,13 +809,23 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 150 — Conditions for permanent partial use
 
-??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:58"
+??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:70"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/permissions.py:56:302"
+    --8<-- "src/rwa_calc/engine/classify/permissions.py:68:360"
     ```
 
 
 ### CRR Art. 151 — Treatment by exposure class
+
+??? quote "`_flag_airb_lgd_demotion` — src/rwa_calc/engine/classify/approach.py:578"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:578:631"
+    ```
+
+??? quote "`_flag_airb_lgd_demotion` — src/rwa_calc/engine/classify/approach.py:579"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:578:631"
+    ```
 
 ??? quote "`apply_irb_formulas` — src/rwa_calc/engine/irb/formulas.py:644"
     ```python
@@ -877,9 +902,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:840:868"
     ```
 
-??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:120"
+??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:135"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:120:371"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:135:386"
     ```
 
 ??? quote "`had_irb_permission_at_2026_year_end` — src/rwa_calc/engine/equity_transitional.py:44"
@@ -955,24 +980,24 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 154 — Risk-weighted exposure amounts for retail exposures
 
-??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:122"
+??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:137"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:120:371"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:135:386"
     ```
 
-??? quote "`qrre_unsecured_expr` — src/rwa_calc/engine/classify/subtypes.py:379"
+??? quote "`qrre_unsecured_expr` — src/rwa_calc/engine/classify/subtypes.py:394"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:379:394"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:394:409"
     ```
 
-??? quote "`qrre_undrawn_cancellable_expr` — src/rwa_calc/engine/classify/subtypes.py:397"
+??? quote "`qrre_undrawn_cancellable_expr` — src/rwa_calc/engine/classify/subtypes.py:412"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:397:422"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:412:437"
     ```
 
-??? quote "`qrre_obligor_aggregate_limit_expr` — src/rwa_calc/engine/classify/subtypes.py:425"
+??? quote "`qrre_obligor_aggregate_limit_expr` — src/rwa_calc/engine/classify/subtypes.py:440"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:425:621"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:440:636"
     ```
 
 ??? quote "`_join_root_facility_limit` — src/rwa_calc/engine/hierarchy/enrich.py:849"
@@ -1062,14 +1087,19 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 160 — Probability of default (PD)
 
-??? quote "`derive_purchased_receivables_pd` — src/rwa_calc/engine/classify/subtypes.py:629"
+??? quote "`_rule_paired_pd_expr` — src/rwa_calc/engine/classify/approach.py:634"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:629:724"
+    --8<-- "src/rwa_calc/engine/classify/approach.py:634:656"
     ```
 
-??? quote "`derive_purchased_receivables_pd` — src/rwa_calc/engine/classify/subtypes.py:630"
+??? quote "`derive_purchased_receivables_pd` — src/rwa_calc/engine/classify/subtypes.py:644"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:629:724"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:644:774"
+    ```
+
+??? quote "`derive_purchased_receivables_pd` — src/rwa_calc/engine/classify/subtypes.py:645"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:644:774"
     ```
 
 ??? quote "`apply_defaulted_treatment` — src/rwa_calc/engine/irb/adjustments.py:54"
@@ -1084,6 +1114,16 @@ Last generated: 2026-12-01.
 
 
 ### CRR Art. 161 — Loss Given Default (LGD)
+
+??? quote "`_rule_set_airb_lgd_expr` — src/rwa_calc/engine/classify/approach.py:370"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:370:486"
+    ```
+
+??? quote "`_firb_rule_lgd_expr` — src/rwa_calc/engine/classify/approach.py:535"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:535:575"
+    ```
 
 ??? quote "`apply_firb_supervisory_lgd_no_collateral` — src/rwa_calc/engine/crm/collateral.py:361"
     ```python
@@ -1151,6 +1191,11 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 163 — Probability of default (PD)
 
+??? quote "`_rule_set_airb_lgd_expr` — src/rwa_calc/engine/classify/approach.py:371"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:370:486"
+    ```
+
 ??? quote "`apply_defaulted_treatment` — src/rwa_calc/engine/irb/adjustments.py:55"
     ```python
     --8<-- "src/rwa_calc/engine/irb/adjustments.py:54:152"
@@ -1172,6 +1217,11 @@ Last generated: 2026-12-01.
 ??? quote "`check_retail_re_portfolio_lgd_floors` — src/rwa_calc/engine/aggregator/_lgd_floor_check.py:46"
     ```python
     --8<-- "src/rwa_calc/engine/aggregator/_lgd_floor_check.py:46:127"
+    ```
+
+??? quote "`_rule_set_airb_lgd_expr` — src/rwa_calc/engine/classify/approach.py:372"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:370:486"
     ```
 
 ??? quote "`_lgd_floor_expression` — src/rwa_calc/engine/irb/formulas.py:296"
@@ -2265,9 +2315,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 112 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_null_entity_type_warnings` — src/rwa_calc/engine/classify/audit.py:701"
+??? quote "`_null_entity_type_warnings` — src/rwa_calc/engine/classify/audit.py:724"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:700:731"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:723:754"
     ```
 
 
@@ -2440,9 +2490,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 123 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:126"
+??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:141"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:120:371"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:135:386"
     ```
 
 ??? quote "`payroll_loan_35pct_expr` — src/rwa_calc/engine/sa/payroll_loan.py:80"
@@ -2468,9 +2518,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:888:998"
     ```
 
-??? quote "`collect_group_threshold_warnings` — src/rwa_calc/engine/classify/audit.py:327"
+??? quote "`collect_group_threshold_warnings` — src/rwa_calc/engine/classify/audit.py:350"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:326:387"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:349:410"
     ```
 
 ??? quote "`whole_group_increments` — src/rwa_calc/engine/hierarchy/group_obligor.py:81"
@@ -2761,9 +2811,19 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 147 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_align_irb_exposure_class` — src/rwa_calc/engine/classify/approach.py:392"
+??? quote "`_with_own_lgd_inputs` — src/rwa_calc/engine/classify/approach.py:326"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/approach.py:389:461"
+    --8<-- "src/rwa_calc/engine/classify/approach.py:325:367"
+    ```
+
+??? quote "`_retail_rung_exempt_expr` — src/rwa_calc/engine/classify/approach.py:491"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:489:532"
+    ```
+
+??? quote "`_align_irb_exposure_class` — src/rwa_calc/engine/classify/approach.py:903"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:900:972"
     ```
 
 ??? quote "`derive_independent_flags` — src/rwa_calc/engine/classify/attributes.py:337"
@@ -2786,34 +2846,34 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:683:724"
     ```
 
-??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:125"
+??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:140"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:120:371"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:135:386"
     ```
 
-??? quote "`qrre_unsecured_expr` — src/rwa_calc/engine/classify/subtypes.py:380"
+??? quote "`qrre_unsecured_expr` — src/rwa_calc/engine/classify/subtypes.py:395"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:379:394"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:394:409"
     ```
 
-??? quote "`qrre_undrawn_cancellable_expr` — src/rwa_calc/engine/classify/subtypes.py:398"
+??? quote "`qrre_undrawn_cancellable_expr` — src/rwa_calc/engine/classify/subtypes.py:413"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:397:422"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:412:437"
     ```
 
-??? quote "`qrre_obligor_aggregate_limit_expr` — src/rwa_calc/engine/classify/subtypes.py:426"
+??? quote "`qrre_obligor_aggregate_limit_expr` — src/rwa_calc/engine/classify/subtypes.py:441"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:425:621"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:440:636"
     ```
 
-??? quote "`sync_irb_exposure_class` — src/rwa_calc/engine/classify/subtypes.py:796"
+??? quote "`sync_irb_exposure_class` — src/rwa_calc/engine/classify/subtypes.py:858"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:793:886"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:855:948"
     ```
 
-??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:890"
+??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:952"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:889:975"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:951:1037"
     ```
 
 ??? quote "`derive_guarantor_irb_class` — src/rwa_calc/engine/crm/guarantor_eligibility.py:646"
@@ -2844,19 +2904,19 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 147A — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_fi_scalar_fse_warnings` — src/rwa_calc/engine/classify/audit.py:631"
+??? quote "`_fi_scalar_fse_warnings` — src/rwa_calc/engine/classify/audit.py:654"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:630:681"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:653:704"
     ```
 
-??? quote "`build_sl_irb_permission_expr` — src/rwa_calc/engine/classify/permissions.py:395"
+??? quote "`build_sl_irb_permission_expr` — src/rwa_calc/engine/classify/permissions.py:468"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/permissions.py:395:444"
+    --8<-- "src/rwa_calc/engine/classify/permissions.py:468:517"
     ```
 
-??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:891"
+??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:953"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:889:975"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:951:1037"
     ```
 
 ??? quote "`_guarantor_airb_blocked_expr` — src/rwa_calc/engine/crm/guarantor_eligibility.py:904"
@@ -2872,27 +2932,35 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 147A.1 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`derive_exposure_subclass` — src/rwa_calc/engine/classify/subtypes.py:978"
+??? quote "`derive_exposure_subclass` — src/rwa_calc/engine/classify/subtypes.py:1040"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:978:1034"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:1040:1096"
+    ```
+
+
+### PS1/26, paragraph 151 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
+
+??? quote "`_flag_airb_lgd_demotion` — src/rwa_calc/engine/classify/approach.py:580"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:578:631"
     ```
 
 
 ### PS1/26, paragraph 153 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_fi_scalar_fse_warnings` — src/rwa_calc/engine/classify/audit.py:630"
+??? quote "`_fi_scalar_fse_warnings` — src/rwa_calc/engine/classify/audit.py:653"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:630:681"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:653:704"
     ```
 
-??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:124"
+??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:139"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:120:371"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:135:386"
     ```
 
-??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:889"
+??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:951"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:889:975"
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:951:1037"
     ```
 
 ??? quote "`with_group_size_figures` — src/rwa_calc/engine/hierarchy/graph.py:513"
@@ -2970,9 +3038,14 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 160 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`derive_purchased_receivables_pd` — src/rwa_calc/engine/classify/subtypes.py:631"
+??? quote "`_rule_paired_pd_expr` — src/rwa_calc/engine/classify/approach.py:635"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:629:724"
+    --8<-- "src/rwa_calc/engine/classify/approach.py:634:656"
+    ```
+
+??? quote "`derive_purchased_receivables_pd` — src/rwa_calc/engine/classify/subtypes.py:646"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:644:774"
     ```
 
 ??? quote "`apply_defaulted_treatment` — src/rwa_calc/engine/irb/adjustments.py:56"
@@ -2983,9 +3056,19 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 161 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:892"
+??? quote "`_rule_set_airb_lgd_expr` — src/rwa_calc/engine/classify/approach.py:373"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/subtypes.py:889:975"
+    --8<-- "src/rwa_calc/engine/classify/approach.py:370:486"
+    ```
+
+??? quote "`_firb_rule_lgd_expr` — src/rwa_calc/engine/classify/approach.py:536"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:535:575"
+    ```
+
+??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:954"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/subtypes.py:951:1037"
     ```
 
 ??? quote "`_lgd_floor_blended_expression` — src/rwa_calc/engine/irb/formulas.py:432"
@@ -3031,6 +3114,11 @@ Last generated: 2026-12-01.
 
 
 ### PS1/26, paragraph 164 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
+
+??? quote "`_rule_set_airb_lgd_expr` — src/rwa_calc/engine/classify/approach.py:374"
+    ```python
+    --8<-- "src/rwa_calc/engine/classify/approach.py:370:486"
+    ```
 
 ??? quote "`_lgd_floor_expression` — src/rwa_calc/engine/irb/formulas.py:297"
     ```python

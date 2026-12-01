@@ -32,15 +32,15 @@ Articles are grouped by the citing instrument and keyed by *base* article (`122`
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — content hash `9d88900a865f688f`
-- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `ea6d4945501fdd2e`
+- **CRR** (`crr` @ 2026-01-01) — content hash `fdedbd66ce18c88c`
+- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `637a89f0aba31a1d`
 
 ## Summary
 
 | Instrument | HIGH | MEDIUM | LOW | UNCITED | GAP | Total |
 |---|---|---|---|---|---|---|
 | CRR (Capital Requirements Regulation) | 35 | 72 | 11 | 30 | 15 | 163 |
-| PS1/26 (PRA Policy Statement) | 27 | 52 | 6 | 26 | 9 | 120 |
+| PS1/26 (PRA Policy Statement) | 27 | 53 | 6 | 26 | 9 | 121 |
 
 ## CRR (Capital Requirements Regulation)
 
@@ -48,7 +48,7 @@ Package version `0.3.34`. Resolved packs:
 |---|---|---|---|---|---|---|
 | 1 | 0 | 0 | 0 | 0 | 1 | GAP |
 | 2 | 0 | 0 | 0 | 0 | 1 | GAP |
-| 4 | 3 | 1 | 17 | 0 | 9 | MEDIUM |
+| 4 | 3 | 1 | 17 | 0 | 10 | MEDIUM |
 | 6 | 0 | 0 | 8 | 0 | 6 | UNCITED |
 | 34 | 0 | 0 | 3 | 0 | 3 | UNCITED |
 | 36 | 0 | 0 | 0 | 0 | 6 | GAP |
@@ -94,10 +94,10 @@ Package version `0.3.34`. Resolved packs:
 | 141 | 1 | 0 | 1 | 0 | 0 | LOW |
 | 142 | 1 | 2 | 4 | 0 | 9 | MEDIUM |
 | 143 | 3 | 0 | 9 | 0 | 11 | MEDIUM |
-| 147 | 7 | 6 | 24 | 0 | 38 | MEDIUM |
+| 147 | 9 | 6 | 25 | 0 | 40 | MEDIUM |
 | 148 | 2 | 0 | 9 | 0 | 5 | MEDIUM |
 | 150 | 1 | 0 | 4 | 0 | 8 | MEDIUM |
-| 151 | 2 | 0 | 4 | 0 | 10 | MEDIUM |
+| 151 | 3 | 0 | 6 | 0 | 11 | MEDIUM |
 | 153 | 17 | 12 | 35 | 15 | 88 | HIGH |
 | 154 | 7 | 0 | 7 | 4 | 40 | HIGH |
 | 155 | 10 | 4 | 11 | 3 | 27 | HIGH |
@@ -105,19 +105,19 @@ Package version `0.3.34`. Resolved packs:
 | 157 | 2 | 0 | 1 | 0 | 3 | MEDIUM |
 | 158 | 0 | 4 | 11 | 0 | 18 | MEDIUM |
 | 159 | 2 | 0 | 8 | 0 | 13 | MEDIUM |
-| 160 | 3 | 1 | 12 | 2 | 25 | HIGH |
-| 161 | 4 | 2 | 15 | 4 | 55 | HIGH |
-| 162 | 7 | 18 | 16 | 3 | 38 | HIGH |
-| 163 | 3 | 4 | 5 | 0 | 8 | MEDIUM |
-| 164 | 4 | 5 | 9 | 0 | 14 | MEDIUM |
+| 160 | 4 | 1 | 12 | 2 | 27 | HIGH |
+| 161 | 6 | 4 | 19 | 4 | 58 | HIGH |
+| 162 | 7 | 18 | 16 | 3 | 39 | HIGH |
+| 163 | 4 | 4 | 8 | 0 | 11 | MEDIUM |
+| 164 | 5 | 5 | 11 | 0 | 16 | MEDIUM |
 | 165 | 2 | 3 | 3 | 0 | 3 | MEDIUM |
 | 166 | 4 | 6 | 10 | 1 | 37 | HIGH |
 | 169 | 0 | 0 | 0 | 0 | 2 | GAP |
 | 169A | 0 | 0 | 1 | 0 | 1 | UNCITED |
 | 171 | 0 | 0 | 1 | 0 | 0 | UNCITED |
-| 178 | 1 | 0 | 3 | 0 | 7 | MEDIUM |
+| 178 | 1 | 0 | 3 | 0 | 9 | MEDIUM |
 | 180 | 0 | 0 | 1 | 0 | 0 | UNCITED |
-| 181 | 0 | 1 | 5 | 0 | 3 | MEDIUM |
+| 181 | 0 | 1 | 6 | 0 | 3 | MEDIUM |
 | 191A | 0 | 0 | 2 | 0 | 3 | UNCITED |
 | 192 | 0 | 0 | 1 | 0 | 1 | UNCITED |
 | 193 | 10 | 1 | 15 | 1 | 18 | HIGH |
@@ -207,7 +207,7 @@ Package version `0.3.34`. Resolved packs:
 | 444 | 4 | 0 | 7 | 0 | 1 | MEDIUM |
 | 452 | 2 | 0 | 4 | 0 | 0 | LOW |
 | 453 | 2 | 0 | 3 | 0 | 0 | LOW |
-| 501 | 7 | 2 | 21 | 2 | 41 | HIGH |
+| 501 | 7 | 2 | 21 | 2 | 42 | HIGH |
 | 501a | 3 | 0 | 4 | 1 | 10 | HIGH |
 
 ## PS1/26 (PRA Policy Statement)
@@ -265,22 +265,23 @@ Package version `0.3.34`. Resolved packs:
 | 140 | 4 | 0 | 6 | 0 | 8 | MEDIUM |
 | 143 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 146 | 0 | 0 | 1 | 0 | 1 | UNCITED |
-| 147 | 21 | 4 | 24 | 0 | 68 | MEDIUM |
-| 147A | 6 | 2 | 22 | 0 | 52 | MEDIUM |
+| 147 | 23 | 4 | 25 | 0 | 70 | MEDIUM |
+| 147A | 6 | 2 | 22 | 0 | 54 | MEDIUM |
 | 147B | 0 | 0 | 2 | 0 | 1 | UNCITED |
 | 150 | 0 | 0 | 0 | 0 | 1 | GAP |
+| 151 | 1 | 0 | 4 | 0 | 2 | MEDIUM |
 | 153 | 7 | 11 | 20 | 11 | 56 | HIGH |
-| 154 | 3 | 2 | 7 | 6 | 17 | HIGH |
+| 154 | 3 | 2 | 7 | 6 | 18 | HIGH |
 | 155 | 0 | 0 | 1 | 0 | 5 | UNCITED |
 | 156 | 0 | 0 | 0 | 0 | 1 | GAP |
 | 157 | 1 | 0 | 2 | 0 | 2 | MEDIUM |
 | 158 | 2 | 3 | 7 | 0 | 4 | MEDIUM |
 | 159 | 3 | 0 | 4 | 0 | 11 | MEDIUM |
-| 160 | 2 | 1 | 6 | 2 | 21 | HIGH |
-| 161 | 3 | 4 | 7 | 5 | 54 | HIGH |
-| 162 | 2 | 7 | 9 | 1 | 12 | HIGH |
-| 163 | 3 | 4 | 4 | 2 | 12 | HIGH |
-| 164 | 5 | 1 | 3 | 3 | 7 | HIGH |
+| 160 | 3 | 1 | 7 | 2 | 23 | HIGH |
+| 161 | 5 | 6 | 10 | 5 | 57 | HIGH |
+| 162 | 2 | 7 | 9 | 1 | 13 | HIGH |
+| 163 | 3 | 4 | 6 | 2 | 15 | HIGH |
+| 164 | 6 | 1 | 6 | 3 | 9 | HIGH |
 | 166 | 3 | 0 | 2 | 0 | 0 | LOW |
 | 166A | 0 | 3 | 8 | 0 | 12 | MEDIUM |
 | 166C | 1 | 1 | 1 | 1 | 12 | HIGH |

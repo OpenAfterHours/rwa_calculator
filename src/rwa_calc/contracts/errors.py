@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity
+from rwa_calc.domain.enums import ApproachType, ErrorCategory, ErrorSeverity
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -288,6 +288,11 @@ ERROR_SME_REVENUE_NULL_B31 = "CLS015"
 # the SME test but the highest-consolidation group figures do not (PS1/26
 # glossary SME (1); CRR Art. 4(1)(128D) / Art. 153(4) "consolidated group").
 ERROR_SME_GROUP_SIZE_FLIP = "CLS016"
+# An exposure the Advanced IRB rung would have taken had it carried an own LGD
+# estimate, demoted to F-IRB / SA / slotting because ``lgd`` and
+# ``ccr_modelled_lgd`` are both null (CRR Art. 151(7)/(9); PS1/26 Art. 151(7)(b)).
+# The routing is unchanged; one WARNING per landed approach carries the count.
+ERROR_AIRB_OWN_LGD_MISSING = "CLS017"
 # Basel 3.1: an obligor flagged ``apply_fi_scalar`` (the Art. 153(2) multiplier,
 # which applies only to large and unregulated FSEs) without
 # ``is_financial_sector_entity=True`` is treated as an FSE — PS1/26 IRB Part rule
@@ -1553,6 +1558,94 @@ def pf_phase_unevidenced_warning(*, n: int) -> CalculationError:
     )
 
 
+def airb_own_lgd_missing_warning(*, n: int, approach: str) -> CalculationError:
+    """Create the CLS017 warning for A-IRB-permitted rows demoted for want of an own LGD.
+
+    CRR Art. 151(7) (retail) and 151(9) (non-retail), and PS1/26 Art. 151(7)(b),
+    require an institution permitted to use the Advanced IRB Approach to provide
+    its own LGD estimates for the exposures within that permission. A row the
+    A-IRB rung would have taken had ``lgd`` (or, on a CCR row, ``ccr_modelled_lgd``)
+    been populated is routed instead to the next rung its permissions allow —
+    Foundation IRB where an F-IRB permission also matches, otherwise the
+    Standardised Approach or slotting. No article prescribes a per-row fallback
+    for the missing estimate, so the routing is left as it is (P1.348); this
+    aggregate warning, one per landed ``approach``, makes it visible.
+
+    Rows whose A-IRB LGD the rule itself supplies take the A-IRB rung and are
+    not counted: in both regimes, a purchased corporate receivable whose PD the
+    Art. 160(2)(a)/(b) or Art. 160(6) first-sentence method supplied (CRR
+    Art. 161(2): own LGD only on a reliable EL decomposition; PS1/26
+    Art. 161(2)(a)), on an obligor not in default. A defaulted obligor's PD is the
+    Art. 160(3) 100%, not that one, so its receivable needs an own LGD-in-default
+    (Art. 181(1)(h)) and IS counted where it lands on SA or, beside an F-IRB
+    permission, on F-IRB (the CRR dilution row on F-IRB excepted, below).
+
+    The managed-as-retail-without-LGD rung (an obligor managed as retail, the row
+    qualifying as retail, no ``lgd``) holds a row on SA for want of an own LGD, above
+    the F-IRB rung. Retail is natural persons or SMEs only (CRR / PS1/26
+    Art. 147(5)(a)), so the population splits on the obligor:
+
+    - A purchased corporate receivable of a NON-SME obligor managed as retail fails
+      the Art. 147(5)(a)(ii) SME limb and is corporate with an own LGD or without
+      (CRR Art. 147(7); PS1/26 Art. 147(4A)). Where its A-IRB LGD is the rule's
+      (derived PD, not in default) it passes the rung wherever the A-IRB rung takes
+      it, and is not counted. On an F-IRB-only map, or where Basel 3.1 Art. 147A
+      blocks A-IRB, it stays on SA, not counted: an own LGD would not have reached
+      A-IRB either. On a firm PD, or in default, its LGD is not the rule's, so the
+      rung holds it on SA and it IS counted where an own LGD would have taken it to
+      A-IRB.
+    - An SME's receivable does not pass: with an own LGD it is reclassified to retail
+      (``reclassify_corporate_to_retail``), whose default-risk LGD is an own estimate
+      (CRR Art. 164(1); PS1/26 Art. 164(1)(a)). So without one it stays on SA on every
+      permission map, and IS counted only where an own LGD would have taken it to
+      A-IRB — judged on that retail class, where no receivables PD is derived. An
+      SME's derived-PD receivable is therefore not counted, and a firm-PD row is
+      counted only where the retail class holds an A-IRB permission.
+
+    Retail dilution risk takes its supervisory LGD only on a PD set equal to the
+    dilution EL (CRR Art. 163(3) / 164(1); PS1/26 Art. 163(3)(a) / 164(1)(b)),
+    and no retail PD is derived, so a retail dilution row without
+    an own LGD that the ladder demotes IS counted, in both regimes. A CRR corporate
+    dilution row on F-IRB takes the Art. 161(1)(g) 75% whatever its PD (no PD
+    condition there; an obligor in default included), so it is not counted; PS1/26
+    Art. 161(1)(g) binds the 100% to the EL PD, so the Basel 3.1 one on a
+    non-derived PD, or on a defaulted obligor, is. A CCR row whose own
+    estimate is on ``ccr_modelled_lgd`` is never counted: it has an own LGD.
+
+    Scope: only a row the ladder actually demoted is counted. On the
+    model-permission path that is every row the A-IRB rung would have taken with an
+    A-IRB LGD and did not. The org-wide A-IRB rung carries no LGD term, so on the
+    org-wide path a row is demoted only by the managed-as-retail-without-LGD rung or
+    by the specialised-lending A-IRB rung, whose LGD term applies on both paths (the
+    row falls to slotting, and is counted there, unless Basel 3.1 Art. 147A(1)(c)
+    slots it whatever its LGD as IPRE / HVCRE). An org-wide row with a
+    ``purchased_receivables_subtype``, no own LGD and a PD the derivation did not
+    supply (retail dilution not managed as retail, corporate dilution on the
+    obligor PD, senior / subordinated on a firm PD) therefore stays on A-IRB at
+    the supervisory subtype LGD and is NOT counted, and BR001 does not name it
+    either (its LGD reason is ``supervisory_subtype``). That is P1.348 residual (d).
+    An org-wide defaulted receivable on a derived PD likewise stays on A-IRB, at
+    K = LGD with its null BEEL read as 0 (EL 0), uncounted: residual (f).
+    """
+    landing = _airb_demotion_landing(approach)
+    return CalculationError(
+        code=ERROR_AIRB_OWN_LGD_MISSING,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.CLASSIFICATION,
+        message=(
+            f"{n} exposure(s) covered by an Advanced IRB permission carry no own LGD "
+            f"estimate (lgd and ccr_modelled_lgd both null), so they were routed to "
+            f"{approach} instead of the Advanced IRB Approach ({landing}). CRR "
+            "Art. 151(7)/(9) and PS1/26 Art. 151(7)(b) require own LGD estimates within "
+            "the A-IRB scope: supply lgd, or correct the permission map. The routing "
+            "is unchanged."
+        ),
+        regulatory_reference="CRR Art. 151(7)/(9); PS1/26 Art. 151(7)(b)",
+        field_name="lgd",
+        actual_value=approach,
+    )
+
+
 def slotting_category_missing_warning(*, n: int) -> CalculationError:
     """Create the CLS012 warning for slotted rows with no recognised grade.
 
@@ -2708,4 +2801,29 @@ def reconciliation_warning(
         category=ErrorCategory.DATA_QUALITY,
         field_name=field_name,
         actual_value=actual_value,
+    )
+
+
+def _airb_demotion_landing(approach: str) -> str:
+    """Say why a CLS017 row landed on ``approach`` rather than on another IRB rung.
+
+    F-IRB is reached only where an F-IRB permission also matched (the documented
+    A-IRB + F-IRB convention), and slotting only where a slotting permission did.
+    A row on SA either held no other IRB permission that matched, or was stopped
+    by the managed-as-retail-without-LGD rung, which sits above the F-IRB and
+    slotting rungs, so a row it holds (an obligor managed as retail, no own LGD, and
+    not a non-SME's receivable whose A-IRB LGD is the rule's) lands on SA whatever
+    other IRB permission it holds. Without an own LGD an SME managed as
+    retail also keeps its corporate class (``reclassify_corporate_to_retail``), so
+    a retail-class permission can read as filtered out by class (CLS006).
+    """
+    if approach == ApproachType.FIRB.value:
+        return "an F-IRB permission also matched, so the Art. 161(1) supervisory LGDs apply"
+    if approach == ApproachType.SLOTTING.value:
+        return "a slotting permission also matched"
+    return (
+        "either no F-IRB or slotting permission matched, or the obligor is managed as "
+        "retail and qualifies as retail, which keeps an exposure without an own LGD on "
+        "SA whatever other IRB permission it holds (and keeps an SME in the corporate "
+        "class, out of the retail class an own LGD would give it)"
     )

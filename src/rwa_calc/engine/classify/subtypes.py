@@ -108,6 +108,21 @@ _QRRE_SCRATCH_COLUMNS: tuple[str, ...] = (
 #: is unchanged — the same life cycle as ``_sl_project_phase_defaulted``.
 FSE_FROM_FI_SCALAR_COLUMN = "_fse_from_fi_scalar"
 FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN = "_fi_scalar_outside_fse_scope"
+#: Scratch column (stripped by the classifier-exit seal): True where
+#: ``derive_purchased_receivables_pd`` itself supplied ``internal_pd`` by the
+#: Art. 160(2)(a)/(b) or Art. 160(6) first-sentence method. PS1/26 Art. 161(2)(a)
+#: binds the A-IRB supervisory receivables LGD to "where PD is determined in
+#: accordance with" those methods (CRR Art. 161(2) / 160(6) the same), and a
+#: firm-supplied PD is no evidence of that, so ``approach._rule_set_airb_lgd_expr``
+#: reads this provenance (P1.348).
+PURCHASED_RECEIVABLES_PD_DERIVED_COLUMN = "_pr_pd_derived"
+#: Scratch column (stripped by the classifier-exit seal): the retail class
+#: ``reclassify_corporate_to_retail`` would have given the row had it carried an
+#: own ``lgd`` — set only where every other limb of that test holds and ``lgd`` is
+#: null, null otherwise. The CLS017 counterfactual (``approach`` and
+#: ``permissions``) reads it, so a row the missing LGD alone kept out of retail is
+#: judged on the class an LGD would have given it (P1.348).
+RETAIL_CLASS_WITH_OWN_LGD_COLUMN = "_retail_class_with_own_lgd"
 
 
 # =========================================================================
@@ -673,12 +688,40 @@ def derive_purchased_receivables_pd(
     Class scope: purchased *corporate* receivables only — CORPORATE /
     CORPORATE_SME on ``exposure_class_irb``. Art. 160(2) and Art. 160(6) both name
     the corporate population, and the (a) denominator is a corporate supervisory
-    LGD (Art. 161(1)(e)); retail IRB is own-estimate only, with no supervisory LGD
-    and no Art. 163 senior EL/LGD limb to authorise the division. A retail row
-    carrying a subtype therefore derives nothing and keeps its existing route.
+    LGD (Art. 161(1)(e)); retail IRB is own-estimate only for default risk, with no
+    supervisory LGD and no Art. 163 senior EL/LGD limb to authorise the division. A
+    retail row carrying a subtype therefore derives nothing and keeps its existing
+    route. That holds for senior / subordinated only: CRR Art. 163(3) and PS1/26
+    Art. 163(3)(a) DO set the retail dilution PD equal to the EL estimates for
+    dilution risk, and that derivation is not implemented (P1.348 residual (b)), so a
+    retail row's ``el_dilution_estimate`` is ignored in both regimes and its
+    ``_pr_pd_derived`` is always False — which keeps the A-IRB dilution LGD (CRR
+    Art. 164(1) / PS1/26 Art. 164(1)(b)) closed to retail rows in both regimes
+    wherever the A-IRB rung needs an LGD (``approach._rule_set_airb_lgd_expr``: the
+    model-permission path), and keeps the managed-as-retail-without-LGD rung, on
+    either path, holding a retail dilution row without an ``lgd`` (that rung lets a
+    row past only where its A-IRB LGD is the rule's — ``approach._retail_rung_exempt_expr``,
+    which today opens it only for a non-SME's derived-PD corporate receivable). The
+    org-wide A-IRB rung needs none, so an org-wide dilution row whose obligor is not
+    managed as retail still reaches A-IRB at the supervisory dilution LGD on its
+    rating PD — CRR retail at 75%, Basel 3.1 IRB-classed corporate at 100% (P1.348
+    residual (d)).
 
     Regime scope: both. PS1/26 Art. 160(2)(a)-(c) and 160(6) carry the CRR text
     over, so there is no regime Feature — only the pack's regime-keyed LGD values.
+
+    Provenance: ``_pr_pd_derived`` (``PURCHASED_RECEIVABLES_PD_DERIVED_COLUMN``)
+    is True exactly where this transform supplied the PD — the row had no
+    ``internal_pd`` and the method produced one. The approach ladder reads it:
+    PS1/26 Art. 161(2)(a)(i)/(ii) supply the A-IRB senior / subordinated LGD only
+    "where PD is determined in accordance with point (a)/(b) of Article 160(2)",
+    and CRR Art. 161(2) keeps the Art. 161(1)(e)/(f) value on A-IRB for the same
+    population, so a row whose firm-supplied PD won needs an own LGD for A-IRB
+    (P1.348); the dilution LGD binds the same way to the Art. 160(6) first-sentence
+    PD (PS1/26 Art. 161(2)(a)(iii); CRR Art. 160(6) / 161(2)). The flag is set on a
+    defaulted obligor too — the derivation still runs, so the F-IRB rung has a PD —
+    but CRR / PS1/26 Art. 160(3) replaces that PD with 100%, so the ladder reads the
+    flag only together with ``~is_defaulted`` (``approach._rule_paired_pd_expr``).
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     lgd_table = firb_supervisory_lgd_values(resolved_pack)
@@ -719,8 +762,15 @@ def derive_purchased_receivables_pd(
     # coalesce, not fill_null: the firm's own PD outranks the derivation, and a
     # null derivation leaves the column untouched (no Float null ever filled).
     derived_pd = pl.coalesce([pl.col("internal_pd"), top_down_pd])
+    # Every expression reads the INPUT internal_pd, so this is "the derivation
+    # supplied the PD", never null (is_null / is_not_null are total).
+    pd_derived_here = pl.col("internal_pd").is_null() & top_down_pd.is_not_null()
     return exposures.with_columns(
-        [derived_pd.alias("internal_pd"), pl.coalesce([pl.col("pd"), top_down_pd]).alias("pd")]
+        [
+            derived_pd.alias("internal_pd"),
+            pl.coalesce([pl.col("pd"), top_down_pd]).alias("pd"),
+            pd_derived_here.alias(PURCHASED_RECEIVABLES_PD_DERIVED_COLUMN),
+        ]
     )
 
 
@@ -751,12 +801,17 @@ def reclassify_corporate_to_retail(
     Reclassification is an exposure-class decision, independent of
     approach permissions. The approach (AIRB/FIRB/SA) is determined
     later by _assign_approach using model_permissions.
+
+    A row that meets limbs 1, 2 and 4 but carries no ``lgd`` keeps its
+    corporate class; the retail class it would have taken is written to the
+    scratch ``_retail_class_with_own_lgd`` (``RETAIL_CLASS_WITH_OWN_LGD_COLUMN``)
+    so the CLS017 counterfactual judges its A-IRB route on that class (P1.348).
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     is_sme_by_size = is_sme_by_size_expr(config, pack=resolved_pack)
 
-    # Reclassification eligibility expression (inlined — not a column ref)
-    reclassification_expr = (
+    # Limbs 1, 2 and 4 (inlined — not a column ref); limb 3 is the LGD.
+    retail_but_for_lgd = (
         (
             pl.col("exposure_class").is_in(
                 [
@@ -767,12 +822,17 @@ def reclassify_corporate_to_retail(
         )
         & (pl.col("cp_is_managed_as_retail") == True)  # noqa: E712
         & (pl.col("qualifies_as_retail") == True)  # noqa: E712
-        & (pl.col("lgd").is_not_null())
         & is_sme_by_size
     )
+    reclassification_expr = retail_but_for_lgd & pl.col("lgd").is_not_null()
 
     # Has property collateral expression (inlined)
     has_property_expr = _build_has_property_expr(schema_names)
+    retail_class = (
+        pl.when(has_property_expr)
+        .then(pl.lit(ExposureClass.RETAIL_MORTGAGE.value))
+        .otherwise(pl.lit(ExposureClass.RETAIL_OTHER.value))
+    )
 
     # Single .with_columns: reclassified_to_retail, has_property_collateral,
     # exposure_class update — all using inlined expressions (not column refs)
@@ -780,12 +840,14 @@ def reclassify_corporate_to_retail(
         [
             reclassification_expr.alias("reclassified_to_retail"),
             has_property_expr.alias("has_property_collateral"),
-            pl.when(reclassification_expr & has_property_expr)
-            .then(pl.lit(ExposureClass.RETAIL_MORTGAGE.value))
-            .when(reclassification_expr)
-            .then(pl.lit(ExposureClass.RETAIL_OTHER.value))
+            pl.when(reclassification_expr)
+            .then(retail_class)
             .otherwise(pl.col("exposure_class"))
             .alias("exposure_class"),
+            pl.when(retail_but_for_lgd & pl.col("lgd").is_null())
+            .then(retail_class)
+            .otherwise(pl.lit(None, dtype=pl.String))
+            .alias(RETAIL_CLASS_WITH_OWN_LGD_COLUMN),
         ]
     )
 

@@ -22,9 +22,10 @@ Key responsibilities:
   QRRE gate kept out of QRRE, SA006 for project-finance rows whose phase
   was defaulted to pre-operational, CLS012 for slotted rows with no
   recognised grade, RE005 for a mortgage label without evidence of security,
-  RE006 for an LTV derived from the property value, and CLS018 / CLS019 for
-  an ``apply_fi_scalar`` flag read as (or withheld from) FSE status under
-  Basel 3.1 (eager — must run post-materialise).
+  RE006 for an LTV derived from the property value, CLS017 (one per landed
+  approach) for rows demoted from A-IRB because no own LGD was supplied, and
+  CLS018 / CLS019 for an ``apply_fi_scalar`` flag read as (or withheld from)
+  FSE status under Basel 3.1 (eager — must run post-materialise).
 - ``collect_group_threshold_warnings``: AGG004 aggregate warning for rows that
   failed the retail threshold only because of debt owed to other entities of
   the reporting group (solo / sub-consolidated runs; post-materialise).
@@ -53,6 +54,8 @@ References:
 - CRR / PS1/26 Art. 153(5): slotting weight by the assigned grade (CLS012)
 - CRR Art. 112 / PS1/26 Art. 112(2) Table A2: exposure-class assignment (CLS013)
 - CRR Art. 116(5) / PS1/26 Art. 116(3A): third-country PSE equivalence (SA011)
+- CRR Art. 151(7)/(9) / PS1/26 Art. 151(7)(b): A-IRB requires own LGD
+  estimates (CLS017)
 - PS1/26 Art. 153(2) with IRB Part rule 1.3: the multiplier population is an
   FSE population (CLS018 / CLS019)
 """
@@ -79,6 +82,7 @@ from rwa_calc.contracts.errors import (
     CalculationError,
     ErrorCategory,
     ErrorSeverity,
+    airb_own_lgd_missing_warning,
     beel_on_non_defaulted_exposure_warning,
     classification_warning,
     ltv_derived_warning,
@@ -88,6 +92,7 @@ from rwa_calc.contracts.errors import (
     slotting_category_missing_warning,
 )
 from rwa_calc.domain.enums import ApproachType, ExposureClass, SlottingCategory
+from rwa_calc.engine.classify.approach import AIRB_LGD_DEMOTED_COLUMN
 from rwa_calc.engine.classify.attributes import (
     group_size_exprs,
     is_sme_by_size_expr,
@@ -257,6 +262,10 @@ def collect_classified_frame_warnings(
     - **RE006** — an LTV the hierarchy derived from the linked property value
       (review RE-10). ``beel`` and ``ltv_derived`` are hierarchy_exit contract
       columns — always present.
+    - **CLS017** — a row the A-IRB rung would have taken had it carried an own
+      LGD, demoted for want of one (``_airb_lgd_demoted``, set by
+      ``approach.assign_approach``; CRR Art. 151(7)/(9), PS1/26 Art. 151(7)(b)).
+      One warning per landed approach, in ``ApproachType`` order. Both regimes.
     - **CLS018** — Basel 3.1: a row whose FSE status was derived from
       ``apply_fi_scalar`` because ``is_financial_sector_entity`` was not True
       (``subtypes.derive_effective_fse_status``; IRB Part rule 1.3).
@@ -264,7 +273,7 @@ def collect_classified_frame_warnings(
       retail-class row, where it is NOT read as FSE status. Both read the
       scratch flags ``derive_effective_fse_status`` wrote (False under CRR).
 
-    One collect for all eight: ``engine_eager_collect_sites`` is a
+    One collect for all nine: ``engine_eager_collect_sites`` is a
     non-increasing ratchet, so a new roll-up joins this select rather than
     adding a materialisation.
     """
@@ -276,6 +285,10 @@ def collect_classified_frame_warnings(
         & pl.col("is_revolving")
         & pl.col("qualifies_as_retail")
     )
+    # The approaches an A-IRB demotion can land on (never A-IRB itself).
+    demotion_targets = [
+        approach.value for approach in ApproachType if approach != ApproachType.AIRB
+    ]
     grade = pl.col("slotting_category").str.to_lowercase()
     slotted_without_grade = (pl.col("approach") == ApproachType.SLOTTING.value) & (
         grade.is_null() | ~grade.is_in([member.value for member in SlottingCategory])
@@ -288,6 +301,12 @@ def collect_classified_frame_warnings(
         pl.col("_sl_project_phase_defaulted").sum().alias("pf_phase_defaulted"),
         slotted_without_grade.sum().alias("slotting_grade_missing"),
         *[expr.alias(name) for name, expr in re_evidence_count_exprs().items()],
+        *[
+            (pl.col(AIRB_LGD_DEMOTED_COLUMN) & (pl.col("approach") == approach))
+            .sum()
+            .alias(f"airb_lgd_demoted_{approach}")
+            for approach in demotion_targets
+        ],
         pl.col(FSE_FROM_FI_SCALAR_COLUMN).sum().alias("fse_from_fi_scalar"),
         pl.col(FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN).sum().alias("fi_scalar_outside_fse_scope"),
     ).collect()
@@ -320,6 +339,10 @@ def collect_classified_frame_warnings(
             outside_scope=counts["fi_scalar_outside_fse_scope"].item(),
         )
     )
+    for approach in demotion_targets:
+        demoted = counts[f"airb_lgd_demoted_{approach}"].item()
+        if demoted:
+            errors.append(airb_own_lgd_missing_warning(n=demoted, approach=approach))
     return errors
 
 

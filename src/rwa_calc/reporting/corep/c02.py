@@ -553,7 +553,7 @@ def _aggregate(
     sa_mask = collected["_approach"].is_in(_SA_APPROACHES)
     # The equity approach is excluded from the IRB class group-bys entirely: it
     # reports at ``EQUITY_IRB`` and the IRB total, never a per-class IRB row.
-    sec_mask = pl.col("_approach").is_in(["securitisation_irba", "securitisation_standardised"])
+    sec_mask = pl.col("_approach").is_in(["securitisation_modelled", "securitisation_standardised"])
     modelled = collected.filter(~sa_mask & ~equity_mask & ~sec_mask)
     multipliers = collected["_pct"].drop_nulls()
     return _Ledger(
@@ -561,7 +561,7 @@ def _aggregate(
         final_total=float(collected["_final"].sum()),
         multiplier=float(multipliers[0]) if multipliers.len() else None,
         modelled_legs=modelled.height
-        + collected.filter(pl.col("_approach") == "securitisation_irba").height,
+        + collected.filter(pl.col("_approach") == "securitisation_modelled").height,
         by_approach={
             str(key[0]): amount for key, amount in _grouped(collected, "_approach").items()
         },
@@ -661,7 +661,7 @@ def _amounts_by_slot(ledger: _Ledger, framework: str) -> dict[rows.Slot, _Amount
     # Credit risk is the whole ledger (the only risk type in scope) in column
     # 0010. Its column 0020 is S-TREA as ``boe_b0716`` states it — the SA total
     # as reported plus the modelled book on SA — and not a second flat sum.
-    sec_approaches = ("securitisation_irba", "securitisation_standardised")
+    sec_approaches = ("securitisation_modelled", "securitisation_standardised")
     sec = _add(by_approach.get(approach, _NOTHING) for approach in sec_approaches)
     if any(approach in by_approach for approach in sec_approaches):
         amounts[rows.SECURITISATION] = sec

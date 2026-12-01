@@ -889,9 +889,9 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 109 — Treatment of securitisation positions
 
-??? quote "`allocate` — src/rwa_calc/engine/securitisation/allocator.py:126"
+??? quote "`allocate` — src/rwa_calc/engine/securitisation/allocator.py:127"
     ```python
-    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:126:371"
+    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:127:372"
     ```
 
 
@@ -1905,17 +1905,17 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 244 — Traditional securitisation
 
-??? quote "`_with_recognition_evidence` — src/rwa_calc/engine/securitisation/allocator.py:511"
+??? quote "`_with_recognition_evidence` — src/rwa_calc/engine/securitisation/allocator.py:512"
     ```python
-    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:511:579"
+    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:512:585"
     ```
 
 
 ### CRR Art. 245 — Synthetic securitisation
 
-??? quote "`_with_recognition_evidence` — src/rwa_calc/engine/securitisation/allocator.py:512"
+??? quote "`_with_recognition_evidence` — src/rwa_calc/engine/securitisation/allocator.py:513"
     ```python
-    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:511:579"
+    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:512:585"
     ```
 
 
@@ -2985,9 +2985,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:904:962"
     ```
 
-??? quote "`allocate` — src/rwa_calc/engine/securitisation/allocator.py:128"
+??? quote "`allocate` — src/rwa_calc/engine/securitisation/allocator.py:129"
     ```python
-    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:126:371"
+    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:127:372"
     ```
 
 

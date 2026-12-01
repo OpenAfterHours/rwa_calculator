@@ -87,8 +87,8 @@ Hand-calculation, per parent (before the fix -> the Art. 235 figure, CRR / Basel
   RE-split at all, so its secured part takes 35% / 20% and the "unprotected" figure
   is above the sovereign's own 0%. If that reading is changed (the loan kept whole
   at 0%), these absolutes move to 0 and this row is NOT a guard against that fix;
-  the two invariants below still hold. OWNER: unfiled - P1.492 residual (b),
-  filed by the orchestrator; write its P-code here when it is.
+  the two invariants below still hold. OWNER: P1.518 (premise audit first:
+  PS1/26 Art. 112(2) Table A2 may make the Basel 3.1 split the literal rule).
 - ``NQ50`` ``CP_C2`` (CQS 2, 50%), ``CP_GB`` 400,000, property attested
   non-qualifying: CRR 1,000,000 -> 812,500, REDUCING. CRR Art. 124(1) weights the
   part "fully secured by mortgage on immovable property" at 100% where the Art. 125

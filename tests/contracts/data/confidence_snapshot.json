@@ -5356,7 +5356,6 @@
         "tests/acceptance/reporting/test_c07_ccr_derivative_rows.py",
         "tests/acceptance/reporting/test_ov1_ccr.py",
         "tests/acceptance/reporting/test_reporting_ccr_golden.py",
-        "tests/acceptance/reporting/test_reporting_sft_c07_0090.py",
         "tests/contracts/test_ccr_bundles_contract.py",
         "tests/contracts/test_ccr_engine_scaffold.py",
         "tests/contracts/test_ccr_sa_ccr_ead.py",

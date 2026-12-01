@@ -136,7 +136,7 @@ jobs:
   test:
     name: Tests
     needs: [test-shards, push-evidence]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require every test shard
@@ -339,7 +339,7 @@ jobs:
   benchmarks:
     name: Benchmarks
     needs: [benchmark-samples, push-evidence]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require this run's samples or an identical successful push
@@ -419,7 +419,7 @@ jobs:
   reporting-numbers:
     name: Reporting Numbers
     needs: reporting-observations
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require this run's measured observations
@@ -437,7 +437,7 @@ jobs:
   template-coverage:
     name: Template Cell Coverage
     needs: reporting-observations
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require this run's measured observations
@@ -506,7 +506,7 @@ jobs:
   filing-mapping:
     name: Filing Mapping Ratchet
     needs: reporting-observations
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require this run's measured observations
@@ -524,7 +524,7 @@ jobs:
   coverage-ratchet:
     name: Reporting Coverage Ratchet
     needs: reporting-observations
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require this run's measured observations

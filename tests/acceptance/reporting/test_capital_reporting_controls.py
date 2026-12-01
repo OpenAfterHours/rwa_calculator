@@ -231,6 +231,7 @@ def test_quarter_controls_place_derivatives_ccp_and_cva_at_the_published_facts(t
     unfed = generator.generate_from_lazyframe(result.results, framework="BASEL_3_1")
     assert unfed.c34_01 is None and unfed.c34_08 is None
     assert any("C 34.01" in message for message in unfed.missing_reporting_inputs)
+    assert any("signed netting-set CMV" in message for message in unfed.missing_reporting_inputs)
     book = result.results.filter(pl.col("risk_type") == "CCR_DERIVATIVE").collect()
     sfts = result.results.filter(pl.col("risk_type") == "CCR_SFT").collect()
     assert sfts.height == 1
@@ -367,7 +368,7 @@ def test_quarter_controls_place_derivatives_ccp_and_cva_at_the_published_facts(t
     assert not checked.structure
     assert checked.report is not None
     outcomes = {r.rule_id: r.status for r in checked.report.results}
-    for rule in ("v09801_m", "v09804_m", "v09845_m", "v09849_m"):
+    for rule in ("v09801_m", "v09804_m", "v09808_m", "v09845_m", "v09849_m"):
         assert outcomes[rule] == "PASS", rule
     assert not [
         r.rule_id

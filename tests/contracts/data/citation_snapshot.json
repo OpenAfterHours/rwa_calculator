@@ -1333,9 +1333,6 @@
   "rwa_calc.reporting.corep.c34::generate_c34_02": [
     "CRR Art. 274"
   ],
-  "rwa_calc.reporting.corep.c34::generate_c34_04": [
-    "PS1/26, paragraph 4.2"
-  ],
   "rwa_calc.reporting.corep.c34::generate_c34_08": [
     "CRR Art. 306"
   ],
@@ -1357,6 +1354,9 @@
   "rwa_calc.reporting.corep.crm_substitution::covered_pre_ccf": [
     "CRR Art. 235",
     "PS1/26, paragraph 235"
+  ],
+  "rwa_calc.reporting.corep.cva::generate_cva": [
+    "PS1/26, paragraph 4.2"
   ],
   "rwa_calc.reporting.corep.of02::generate_of_02_01": [
     "PS1/26, paragraph 1.3"

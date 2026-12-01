@@ -1626,9 +1626,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
     ```
 
-??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:661"
+??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:667"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:661:700"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:667:706"
     ```
 
 
@@ -2075,7 +2075,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`compute_dfc_capital` — src/rwa_calc/engine/ccr/default_fund.py:76"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:176"
+    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:177"
     ```
 
 
@@ -2083,7 +2083,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`compute_dfc_capital` — src/rwa_calc/engine/ccr/default_fund.py:77"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:176"
+    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:177"
     ```
 
 
@@ -2091,7 +2091,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`compute_dfc_capital` — src/rwa_calc/engine/ccr/default_fund.py:78"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:176"
+    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:177"
     ```
 
 
@@ -3385,9 +3385,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
     ```
 
-??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:662"
+??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:668"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:661:700"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:667:706"
     ```
 
 

@@ -1,8 +1,4 @@
-# Securitisation Pool Allocation — Phase 1 (Flag & Exclude)
-
-**Status:** Phase 1 (flag + exclude) shipped.
-**Out of scope (phase 2+):** SEC-SA / SEC-IRBA / SEC-ERBA RWA calculation,
-significant risk transfer assessment, tranche-level capital, retained interest.
+# Securitisation pool allocation and retained positions
 
 ## Purpose
 
@@ -14,9 +10,9 @@ the securitised portion from standard credit-risk RWA and instead
 calculates RWA under the securitisation framework (CRR Art. 248–264 /
 SEC-SA, SEC-IRBA — PS1/26 Art. 147A(1)(j)).
 
-Phase 1 lets users **flag** the securitised portion so downstream
-reporting can carve it out of standard RWA totals. The securitisation
-RWA framework itself is deferred to phase 2.
+The originator supplies its approved assessment of the transaction and its retained
+positions. The calculator reconciles the underlying exposures and brings the external
+tranche assessments into the ledger once per position.
 
 ## Input schema
 
@@ -31,9 +27,41 @@ via the data source registry.
 | `exposure_type` | String | Yes | One of `loan`, `contingent`, `facility`. Validated by `COLUMN_VALUE_CONSTRAINTS`. |
 | `pool_reference` | String | Yes | Free-text pool / SPV identifier. |
 | `allocation_pct` | Float64 | Yes | Fraction transferred to this pool. Each row must be in `(0, 1]`; per-exposure sums must be in `[0, 1]`. |
-| `transfer_type` | String | No | `traditional` (default) or `synthetic`. Carried for future use; not consumed in phase 1. |
-| `significant_risk_transfer` | Boolean | No | SRT assertion by the firm (default `True` — a null or absent value is read as `True`; changing that default is an owner decision). An explicit `False` carves **nothing** out: CRR Art. 244(1) / 245(1) permit the exclusion only where significant credit risk has been transferred (limb (a)) or every retained position takes 1,250% / is deducted (limb (b)), and the engine has no securitisation-position route to evidence limb (b). The row is reported as `SEC006` and its share stays on balance sheet at full weight. The engine does not validate the Art. 244–246 conditions behind a `True`. |
-| `effective_date` | Date | No | Carried for audit trail. |
+| `transfer_type` | String | No | `traditional` (default) or `synthetic`. Each current allocation in the pool must identify the same transaction form. |
+| `significant_risk_transfer` | Boolean | No | The firm attests that the effective transaction qualifies under Article 244(1)(a) or 245(1)(a), including applicable conditions. Missing or false supplies no SRT evidence. |
+| `all_retained_1250_or_deducted` | Boolean | No | The firm attests to the alternative route in Article 244(1)(b) or 245(1)(b). Each retained position must have the full 1,250% risk weight or a full CET1 deduction. |
+| `no_retained_positions` | Boolean | No | An explicit declaration of zero retained positions at the reporting date. Any matching position in the external inventory conflicts with this declaration. |
+| `effective_date` | Date | No | The transfer enters the calculation on this date. For an undated allocation the assertion describes the reporting date. |
+
+Supply either an affirmative zero-retention declaration or a complete external
+inventory for each recognised pool. Legacy allocations that omitted evidence remain
+in the underlying credit calculation. To migrate a recognised transfer, supply the
+firm's approved recognition route and its current inventory or zero-retention declaration.
+
+### Retained positions
+
+`securitisation/securitisation_positions.parquet` accepts one assessed retained
+position per `(reporting_date, pool_reference, position_reference)`, in reporting
+currency. The fields below are required on each row.
+
+| Fields | Meaning |
+|---|---|
+| `pool_reference`, `position_reference`, `reporting_date` | Originated pool, unique tranche identifier within that pool, and exact reporting date. |
+| `inventory_complete` | The firm attests that the feed contains every retained position for the pool at this date. |
+| `treatment` | `sec_irba`, `sec_iaa`, `sec_sa`, `sec_erba`, `1250` or `deducted`. SEC-IRBA and the Internal Assessment Approach require a separate standardised comparator under Article 92(3A)(b)(iii). |
+| `exposure_value`, `own_rwea`, `standardised_rwea` | Assessed exposure, own-approach RWEA and output-floor standardised RWEA. For a standardised position, both RWEA amounts reflect the standardised treatment. |
+| `cet1_deduction` | Full exposure value for `deducted`, zero for risk-weighted positions. A deducted position carries zero RWEA. |
+
+The pool remains in ordinary credit risk if its inventory is missing, incomplete,
+duplicated, inconsistent or fails the asserted alternative route. Positions reach
+the ledger only for pools whose underlying exposures passed allocation controls.
+RWEA reaches C/OF 02.00 row 0470 and the credit-risk subtotal. OF 02.01 and CMS1
+carry securitisation on row 0040. OV1 row 16 reports retained positions and rows 17–19 / UK19a show the method. [PRA Annex II overview disclosures](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2026/january/annex-ii-output-floor-and-capital-summaries-disclosure-instructions.pdf#page=4)
+
+The ledger records the position and its CET1
+deduction separately for the own-funds process. The per-pool summary reconciles
+`total_ead` removed with `retained_exposure_value`, `retained_own_rwea`,
+`retained_standardised_rwea` and `retained_cet1_deduction` when positions are supplied.
 
 When `exposure_type = "facility"`, the allocation applies to the
 synthetic `facility_undrawn` exposure derived from that facility's
@@ -51,9 +79,7 @@ on_balance_sheet_el   = expected_loss × securitisation_residual_pct
 ```
 
 where `securitisation_residual_pct = 1 - sum(allocation_pct)` over the
-rows that assert significant risk transfer, clipped to `[0, 1]` (a row
-with `significant_risk_transfer = False` is not a carve-out — see
-`SEC006`). Per-pool contributions are derived by exploding the
+recognised slices, clipped to `[0, 1]`. Per-pool contributions are derived by exploding the
 `securitisation_pool_allocations` struct list and multiplying by each
 `allocation_pct`:
 
@@ -63,7 +89,7 @@ pool_X_ead = ead_final × allocation_pct_X     # for each pool in the struct lis
 
 The two sets reconcile: `residual + sum(pool_pct) = 1` (when not
 over-allocated) implies `on_balance_sheet_ead + sum(pool_ead) = ead_final`.
-The struct list carries only the carved-out (SRT-asserting) slices, so the
+The struct list carries only the recognised slices, so the
 identity holds with a `SEC006` row present; its share is in the residual.
 
 ## Why late multiplication (not pre-CRM scaling)?
@@ -100,7 +126,7 @@ The allocator stage runs six validation checks in order:
 | `SEC002` | `allocation_pct <= 0` or `> 1` or null | ERROR | Row dropped before per-exposure aggregation. |
 | `SEC003` | `exposure_reference` does not resolve to any loan / contingent / facility | WARNING | Row dropped. |
 | `SEC004` | Duplicate `(exposure_reference, pool_reference)` | WARNING | First row kept, others dropped. |
-| `SEC006` | `significant_risk_transfer` is explicitly `False` | WARNING | No carve-out for that row: it is excluded from the residual and the pool slices (but still counted by `SEC001`); `audit_status = "no_significant_risk_transfer"`. CRR Art. 244(1) / 245(1). One rolled-up warning naming up to five exposures. |
+| `SEC006` | An effective recognition route and complete inventory are unevidenced | WARNING | No carve-out for that row: it is excluded from the residual and the pool slices (but still counted by `SEC001`); `audit_status = "no_significant_risk_transfer"`. CRR Art. 244(1) / 245(1). One rolled-up warning naming up to five exposures. |
 | `SEC001` | Per-exposure sum > 1 (after dedup, every valid row including `SEC006` rows) | ERROR | All pool slices dropped for that exposure; residual_pct = 1.0; `audit_status = "over_allocated"`. |
 | `SEC005` | Per-exposure carved-out sum == 1 (residual = 0) | WARNING | Exposure flows through pipeline with zero on-balance-sheet contribution; `audit_status = "fully_securitised"`. |
 
@@ -140,7 +166,7 @@ any input amounts — its sole job is to resolve the allocations table
 into the per-exposure columns and emit the audit frame. Every other
 pipeline stage runs unmodified; the new columns ride through.
 
-## Known limitations (phase 1)
+## Scope of the assessment
 
 - **Shared collateral re-allocation**: counterparty-level or facility-
   level collateral that the CRM stage pro-rates across multiple
@@ -153,23 +179,8 @@ pipeline stage runs unmodified; the new columns ride through.
   understates the residual book's secured ratio. Fixing this properly
   requires re-running the CRM allocation against the residual amounts —
   deferred to phase 2.
-- **No SRT validation**: the engine trusts the firm's
-  `significant_risk_transfer` flag. Art. 244–246 conditions (operational
-  requirements, third-party investor, etc.) are not checked. It does honour
-  an explicit `False` (no carve-out, `SEC006`); a null keeps the `True`
-  default.
-- **No limb (b) route**: Art. 244(1)(b) / 245(1)(b) also allow the exclusion
-  where the originator weights every retained securitisation position at
-  1,250% or deducts it. With no securitisation-position input the engine
-  cannot evidence that, so a firm relying on limb (b) alone is refused the
-  carve-out (conservative; tracked with the securitisation framework, P7.4).
-- **No securitisation-framework RWA**: pool slices carry a placeholder
-  `total_rwa_placeholder = standard_rwa × allocation_pct` for memorandum
-  reporting only. SEC-SA / SEC-IRBA / SEC-ERBA calculation, retained
-  interest treatment, and tranche-level capital are deferred to phase 2.
-- **No COREP / Pillar 3 templates**: the per-pool summary is exposed on
-  the bundle but is not yet wired into the regulatory reporting
-  templates (OF 02.01, Pillar 3 SEC tables).
+- The firm assesses the legal, operational and risk-transfer conditions, including any required supervisory permission. Its assertions must be supported by its files. The calculator verifies the supplied inventory and monetary treatment.
+- Firms supply assessed SEC-SA, SEC-IRBA and SEC-ERBA position RWEA. The per-pool `total_rwa_placeholder` remains a memorandum of the removed underlying credit RWEA. The ledger's retained positions supply the amount for the own-funds return.
 
 ## References
 
@@ -178,4 +189,5 @@ pipeline stage runs unmodified; the new columns ride through.
 - **CRR Art. 245** — synthetic securitisation.
 - **CRR Art. 246** — early-amortisation operational safeguards.
 - **CRR Art. 248–264** — securitisation RWA framework (phase 2).
-- **PRA PS1/26 Art. 147A(1)(j)** — securitisation positions excluded from IRB.
+- **PRA PS1/26 Art. 147A(1)(j)** — retained positions are outside the ordinary credit IRB approach.
+- The PRA Securitisation (CRR) Part sets the recognition routes in Articles 244 and 245. [PS3/26 instrument](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy/pra-rulebook-instruments-2026.pdf#page=512)

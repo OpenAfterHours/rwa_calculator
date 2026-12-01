@@ -98,6 +98,7 @@ def run(
         equity_bundle=ctx.get(EQUITY_RESULT),
         config=run_config,
         securitisation_audit=crm_adjusted.securitisation_audit,
+        securitisation_positions=ctx.get(RAW_DATA).securitisation_positions,
         pack=rulepack.pack,
         cva_rwa=cva_rwea if cva_rwea is not None else 0.0,
     )

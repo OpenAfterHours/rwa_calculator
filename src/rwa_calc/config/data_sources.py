@@ -164,6 +164,12 @@ DATA_SOURCES = [
             "RWA totals (CRR Art. 244-246 / PS1/26 Art. 147A(1)(j))."
         ),
     ),
+    DataSourceFile(
+        id="securitisation_positions",
+        relative_path=Path("securitisation/securitisation_positions"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Dated complete inventory of retained securitisation positions, RWEA and CET1 deductions in reporting currency.",
+    ),
     # Counterparty Credit Risk (CCR) — P8.5
     # Four optional parquet-backed tables consumed by the SA-CCR pipeline
     # (CRR Art. 271-272). Composed into ``RawCCRBundle`` and attached to

@@ -5071,18 +5071,20 @@
       "article": "244",
       "code_functions": [
         "rwa_calc.engine.securitisation.allocator::SecuritisationAllocator.allocate",
-        "rwa_calc.engine.securitisation.allocator::_srt_asserted_expr"
+        "rwa_calc.engine.securitisation.allocator::_with_recognition_evidence"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
-      "layer_count": 3,
+      "layer_count": 4,
       "oracle_cases": [],
-      "pack_entries": [],
+      "pack_entries": [
+        "securitisation_retained_full_rw@b31",
+        "securitisation_retained_full_rw@crr"
+      ],
       "source_files": [
         "config/data_sources.py",
         "contracts/bundles.py",
         "contracts/edges.py",
-        "contracts/errors.py",
         "data/schemas.py",
         "engine/securitisation/allocator.py"
       ],
@@ -5097,7 +5099,7 @@
     {
       "article": "245",
       "code_functions": [
-        "rwa_calc.engine.securitisation.allocator::_srt_asserted_expr"
+        "rwa_calc.engine.securitisation.allocator::_with_recognition_evidence"
       ],
       "confidence": "LOW",
       "framework": "CRR",
@@ -5133,8 +5135,7 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
-        "contracts/protocols.py",
-        "engine/aggregator/_securitisation.py"
+        "contracts/protocols.py"
       ],
       "test_files": [],
       "watchfire_index_gap": false
@@ -8147,7 +8148,7 @@
     {
       "article": "124E",
       "code_functions": [
-        "rwa_calc.engine.classify.attributes::_build_has_income_cover_expr",
+        "rwa_calc.engine.classify.attributes::_property_dependence_exprs",
         "rwa_calc.engine.hierarchy.enrich::_single_primary_residence_expr"
       ],
       "confidence": "MEDIUM",
@@ -8162,6 +8163,7 @@
         "contracts/edges.py",
         "data/schemas.py",
         "engine/classify/attributes.py",
+        "engine/classify/audit.py",
         "engine/hierarchy/enrich.py"
       ],
       "test_files": [
@@ -8200,6 +8202,7 @@
         "engine/crm/guarantees.py",
         "engine/hierarchy/enrich.py",
         "engine/re_split/carriers.py",
+        "engine/re_split/charge_terms.py",
         "engine/re_split/flagging.py",
         "engine/re_split/params.py",
         "engine/re_split/splitter.py",
@@ -9170,11 +9173,13 @@
     {
       "article": "153",
       "code_functions": [
+        "rwa_calc.engine.classify.approach::reconcile_slotting_default",
         "rwa_calc.engine.classify.audit::_fi_scalar_fse_warnings",
         "rwa_calc.engine.classify.subtypes::classify_exposure_subtypes",
         "rwa_calc.engine.classify.subtypes::derive_effective_fse_status",
         "rwa_calc.engine.hierarchy.graph::with_group_size_figures",
         "rwa_calc.engine.irb.adjustments::apply_post_model_adjustments",
+        "rwa_calc.engine.slotting.transforms::apply_slotting_adjustments",
         "rwa_calc.engine.slotting.transforms::apply_slotting_weights",
         "rwa_calc.reporting.kernel.columns::slotting_maturity_band"
       ],
@@ -9213,6 +9218,7 @@
         "contracts/edges.py",
         "contracts/errors.py",
         "data/schemas.py",
+        "engine/classify/approach.py",
         "engine/classify/audit.py",
         "engine/classify/subtypes.py",
         "engine/hierarchy/graph.py",
@@ -9401,8 +9407,10 @@
     {
       "article": "158",
       "code_functions": [
+        "rwa_calc.engine.classify.approach::reconcile_slotting_default",
         "rwa_calc.engine.irb.adjustments::art_159_expected_loss",
-        "rwa_calc.engine.slotting.transforms::apply_el_rates"
+        "rwa_calc.engine.slotting.transforms::apply_el_rates",
+        "rwa_calc.engine.slotting.transforms::apply_slotting_adjustments"
       ],
       "confidence": "MEDIUM",
       "framework": "PS1/26",
@@ -9416,8 +9424,8 @@
       "source_files": [
         "contracts/bundles.py",
         "engine/aggregator/_el_summary.py",
-        "engine/aggregator/_securitisation.py",
         "engine/aggregator/aggregator.py",
+        "engine/classify/approach.py",
         "engine/irb/adjustments.py",
         "engine/irb/guarantee.py",
         "engine/slotting/transforms.py"
@@ -10992,8 +11000,7 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
-        "data/schemas.py",
-        "engine/aggregator/_securitisation.py"
+        "data/schemas.py"
       ],
       "test_files": [],
       "watchfire_index_gap": false
@@ -11141,8 +11148,8 @@
     }
   ],
   "pack_content_hashes": {
-    "b31": "637a89f0aba31a1d6fbf310165ce0c9ab341a22aca8ea2b6b76d79aad3d902cc",
-    "crr": "fdedbd66ce18c88cd188df14280c733971526d8c577d0f257a7b52d821fedcef"
+    "b31": "68bc5baa1454e4bd259af89a019021e7a9f4067e24d3d097c60ebe8553a99edb",
+    "crr": "6dfdb1c2e44f1d510dd0a9474468084ca967fcf8cb6e95ceb424c409fddbe667"
   },
   "package_version": "0.3.34",
   "scoring_rule": {

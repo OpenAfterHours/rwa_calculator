@@ -80,6 +80,7 @@ from rwa_calc.data.schemas import (
 from rwa_calc.domain.enums import (
     ApproachType,
     ExposureClass,
+    SlottingCategory,
     SpecialisedLendingType,
 )
 from rwa_calc.engine.classify.attributes import (
@@ -116,6 +117,35 @@ _B31_SLOTTING_ONLY_SL_TYPES = {
 # the A-IRB rung had it carried an own LGD, and did not. Read by
 # ``audit.collect_classified_frame_warnings`` for the CLS017 roll-up.
 AIRB_LGD_DEMOTED_COLUMN = "_airb_lgd_demoted"
+SLOTTING_DEFAULT_MISMATCH_COLUMN = "_slotting_default_mismatch"
+
+
+@cites("PS1/26, paragraph 153")
+@cites("PS1/26, paragraph 158")
+def reconcile_slotting_default(lf: pl.LazyFrame, pack: ResolvedRulepack) -> pl.LazyFrame:
+    """Use one default determination for Tables A/B, Art. 159 and slotting disclosures."""
+    lf = lf.with_columns(
+        pl.col("slotting_category").alias("_slotting_input_grade"),
+        pl.col("is_defaulted").alias("_slotting_input_default"),
+    )
+    if not pack.feature("slotting_revised_tables"):
+        return lf.with_columns(pl.lit(False).alias(SLOTTING_DEFAULT_MISMATCH_COLUMN))
+    slotted = pl.col("approach") == ApproachType.SLOTTING.value
+    default_grade = (
+        pl.col("slotting_category").str.to_lowercase().eq_missing(SlottingCategory.DEFAULT.value)
+    )
+    default_flag = pl.col("is_defaulted").eq_missing(True)
+    in_default = slotted & (default_grade | default_flag)
+    return lf.with_columns(
+        (slotted & (default_grade != default_flag)).alias(SLOTTING_DEFAULT_MISMATCH_COLUMN),
+        pl.when(in_default)
+        .then(pl.lit(SlottingCategory.DEFAULT.value))
+        .otherwise(pl.col("slotting_category"))
+        .alias("slotting_category"),
+        pl.when(in_default).then(True).otherwise(pl.col("is_defaulted")).alias("is_defaulted"),
+    )
+
+
 # Scratch column, dropped by ``_flag_airb_lgd_demotion``: the counterfactual ladder.
 _COUNTERFACTUAL_APPROACH_COLUMN = "_airb_counterfactual_approach"
 

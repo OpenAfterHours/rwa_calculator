@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, cast
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.contracts.edges import NON_UK_RESIDENTIAL_SECURITY_COL
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.domain.enums import ExposureClass, PropertyType
 from rwa_calc.engine.crm.expressions import lgd_star_exposure_basis_expr
@@ -201,8 +202,8 @@ def _pd_floor_expression(
     retail exposures" floor (P1.324). The predicate is read only where the pack
     gives the two subclasses different floors — under CRR's flat Art. 163(1)
     0.03% it could not change the result, so the CRR expression is unchanged.
-    The UK-location limb of (b) is not implementable (no property-country
-    carrier, P1.337).
+    Exclusively non-UK residential security also takes the other-retail floor.
+    A mixed or unlocated security set retains the UK treatment.
 
     Args:
         config: Calculation configuration
@@ -265,11 +266,15 @@ def _pd_floor_expression(
     institution_value = ExposureClass.INSTITUTION.value.upper()
     retail_mortgage_value = ExposureClass.RETAIL_MORTGAGE.value.upper()
 
-    # Art. 163(1)(c): a retail_mortgage secured only on commercial property is
-    # "other retail" for the PD floor (P1.324). Not read where the two floors
-    # coincide (CRR), nor for a guarantor's class.
-    commercial_only_mortgage = (
-        (exp_class == retail_mortgage_value) & commercial_only_property_security_expr()
+    # Art. 163(1)(b)/(c): exclusively commercial or exclusively overseas
+    # residential security takes the other-retail floor. The borrower's security
+    # cannot determine the floor for a guarantor.
+    other_retail_mortgage = (
+        (exp_class == retail_mortgage_value)
+        & (
+            commercial_only_property_security_expr()
+            | pl.col(NON_UK_RESIDENTIAL_SECURITY_COL).eq_missing(True)
+        )
         if read_property_security and floors["retail_mortgage"] != floors["retail_other"]
         else pl.lit(False)
     )
@@ -277,7 +282,7 @@ def _pd_floor_expression(
     return (
         pl.when(exp_class.str.contains("QRRE"))
         .then(qrre_floor)
-        .when(commercial_only_mortgage)
+        .when(other_retail_mortgage)
         .then(pl.lit(floors["retail_other"]))
         .when(exp_class.str.contains("MORTGAGE") | exp_class.str.contains("RESIDENTIAL"))
         .then(pl.lit(floors["retail_mortgage"]))

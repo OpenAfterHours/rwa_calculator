@@ -11,13 +11,16 @@ References:
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import polars as pl
 import pytest
 
 from rwa_calc.contracts.bundles import RawDataBundle
 from rwa_calc.contracts.config import CalculationConfig
+from rwa_calc.contracts.edges import RAW_TABLE_EDGES, reseal_with, seal
 from rwa_calc.contracts.errors import (
     ERROR_SEC_FULLY_SECURITISED,
     ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER,
@@ -26,6 +29,8 @@ from rwa_calc.contracts.errors import (
 )
 from rwa_calc.domain.enums import PermissionMode
 from rwa_calc.engine.pipeline import PipelineOrchestrator
+from rwa_calc.reporting.corep.generator import COREPGenerator
+from rwa_calc.reporting.pillar3.generator import Pillar3Generator
 from tests.fixtures.raw_bundle import make_raw_bundle
 
 _REPORTING_DATE = date(2025, 12, 31)
@@ -157,6 +162,8 @@ def _allocs(rows: list[dict]) -> pl.LazyFrame:
             "exposure_type": [r.get("exposure_type", "loan") for r in rows],
             "pool_reference": [r["pool_reference"] for r in rows],
             "allocation_pct": [r["allocation_pct"] for r in rows],
+            "significant_risk_transfer": [True] * len(rows),
+            "no_retained_positions": [True] * len(rows),
         }
     )
 
@@ -413,7 +420,7 @@ def _config_for(framework: str) -> CalculationConfig:
     )
 
 
-def _srt_bundle(*, srt: bool) -> RawDataBundle:
+def _srt_bundle(*, srt: bool | None) -> RawDataBundle:
     allocs = pl.LazyFrame(
         {
             "exposure_reference": ["L001"],
@@ -421,6 +428,7 @@ def _srt_bundle(*, srt: bool) -> RawDataBundle:
             "pool_reference": ["POOL_A"],
             "allocation_pct": [1.0],
             "significant_risk_transfer": [srt],
+            "no_retained_positions": [True],
         }
     )
     return _bundle(
@@ -476,3 +484,293 @@ def test_iv04_srt_true_still_carves_the_loan_out(framework: str) -> None:
     codes = {e.code for e in result.errors}
     assert ERROR_SEC_FULLY_SECURITISED in codes
     assert ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER not in codes
+
+
+@pytest.mark.parametrize("framework", ["CRR", "BASEL_3_1"])
+def test_unknown_srt_retains_the_underlying(framework: str) -> None:
+    # Art. 244(1)(a) requires that significant credit risk has been transferred.
+    result = _run(_srt_bundle(srt=None), _config_for(framework))
+    row = result.results.filter(pl.col("exposure_reference") == "L001").collect().row(0, named=True)
+    assert row["ead_final"] == row["rwa_final"] == pytest.approx(1_000_000)
+    assert any(err.code == "SEC006" for err in result.errors)
+
+
+@pytest.mark.parametrize("framework", ["CRR", "BASEL_3_1"])
+@pytest.mark.parametrize(
+    ("treatment", "srt", "alternative", "expected_own", "expected_sa"),
+    [
+        ("sec_irba", True, False, 60_000, 90_000),
+        ("sec_iaa", True, False, 30_000, 65_000),
+        ("sec_sa", True, False, 16_000, 16_000),
+        ("sec_erba", True, False, 12_000, 12_000),
+        ("1250", False, True, 250_000, 250_000),
+        ("deducted", False, True, 0, 0),
+    ],
+)
+def test_retained_positions_reconcile_to_pool_and_own_funds(
+    framework: str,
+    treatment: str,
+    srt: bool,
+    alternative: bool,
+    expected_own: int,
+    expected_sa: int,
+) -> None:
+    cfg = _config_for(framework)
+    raw = _srt_bundle(srt=srt)
+    assert raw.securitisation_allocations is not None
+    allocations = reseal_with(
+        raw.securitisation_allocations,
+        {
+            "allocation_pct": pl.lit(0.5),
+            "all_retained_1250_or_deducted": pl.lit(alternative),
+            "no_retained_positions": pl.lit(False),
+        },
+        RAW_TABLE_EDGES["securitisation_allocations"],
+    )
+    pos = pl.LazyFrame(
+        {
+            "pool_reference": ["POOL_A"],
+            "position_reference": ["TR1"],
+            "reporting_date": [cfg.reporting_date],
+            "inventory_complete": [True],
+            "treatment": [treatment],
+            "exposure_value": [20_000.0],
+            "own_rwea": [float(expected_own)],
+            "standardised_rwea": [float(expected_sa)],
+            "cet1_deduction": [20_000.0 if treatment == "deducted" else 0.0],
+        }
+    )
+    position_feed = seal(pos, RAW_TABLE_EDGES["securitisation_positions"])
+    result = _run(
+        replace(
+            raw, securitisation_allocations=allocations, securitisation_positions=position_feed
+        ),
+        cfg,
+    )
+    ledger = result.results.collect()
+    assert ledger.filter(pl.col("exposure_reference") == "L001")[
+        "ead_final"
+    ].item() == pytest.approx(500_000)
+    assert result.securitisation_summary is not None
+    summary = result.securitisation_summary.collect().row(0, named=True)
+    assert summary["total_ead"] == pytest.approx(500_000)
+    assert summary["retained_exposure_value"] == pytest.approx(20_000)
+    assert summary["retained_own_rwea"] == pytest.approx(expected_own)
+    assert summary["retained_cet1_deduction"] == pytest.approx(
+        20_000 if treatment == "deducted" else 0
+    )
+    report = COREPGenerator().generate_from_lazyframe(
+        result.results, framework=framework, output_floor_summary=result.output_floor_summary
+    )
+    c02 = report.c_02_00
+    assert c02.filter(pl.col("row_ref") == "0470")["0010"].item() == pytest.approx(expected_own)
+    assert c02.filter(pl.col("row_ref") == "0040")["0010"].item() == pytest.approx(
+        1_500_000 + expected_own
+    )
+    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+    assert pillar3.ov1 is not None
+    ov1 = pillar3.ov1
+    assert ov1.filter(pl.col("row_ref") == "1")["a"].item() == pytest.approx(1_500_000)
+    method_ref = {
+        "sec_irba": "17",
+        "sec_erba": "18",
+        "sec_iaa": "18",
+        "sec_sa": "19",
+        "1250": "UK19a",
+        "deducted": "UK19a",
+    }[treatment]
+    for ref in ("16", method_ref):
+        assert ov1.filter(pl.col("row_ref") == ref)["a"].item() == pytest.approx(expected_own)
+    if framework == "BASEL_3_1":
+        assert c02.filter(pl.col("row_ref") == "0470")["0020"].item() == pytest.approx(expected_sa)
+        floor = report.of_02_01
+        assert floor is not None
+        assert floor.filter(pl.col("row_ref") == "0040")["0030"].item() == pytest.approx(
+            expected_own
+        )
+        assert floor.filter(pl.col("row_ref") == "0040")["0040"].item() == pytest.approx(
+            expected_sa
+        )
+
+        assert result.output_floor_summary is not None
+        assert result.output_floor_summary.u_trea == pytest.approx(1_500_000 + expected_own)
+        assert result.output_floor_summary.s_trea == pytest.approx(1_500_000 + expected_sa)
+        assert pillar3.cms1 is not None
+        sec = pillar3.cms1.filter(pl.col("row_ref") == "0040").row(0, named=True)
+        assert (sec["c"], sec["d"]) == pytest.approx((expected_own, expected_sa))
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        "missing_status",
+        "missing_inventory",
+        "incomplete",
+        "wrong_date",
+        "duplicate",
+        "short_deduction",
+        "partial_weight",
+        "non_finite",
+        "inconsistent_zero_retention",
+        "no_alternative_election",
+        "future_transfer",
+        "invalid_form",
+    ],
+)
+def test_unevidenced_transfers_keep_the_whole_underlying(issue: str) -> None:
+    # Inspect the allocator output directly, including the as-of date and per-pool inventory check.
+    from rwa_calc.engine.securitisation.allocator import SecuritisationAllocator
+
+    cfg = _config_for("BASEL_3_1")
+    raw = _srt_bundle(srt=False)
+    assert raw.securitisation_allocations is not None
+    allocations = reseal_with(
+        raw.securitisation_allocations,
+        {
+            "significant_risk_transfer": pl.lit(
+                None if issue == "missing_status" else False, dtype=pl.Boolean
+            ),
+            "all_retained_1250_or_deducted": pl.lit(
+                issue not in {"no_alternative_election", "missing_status"}
+            ),
+            "no_retained_positions": pl.lit(issue == "inconsistent_zero_retention"),
+            "transfer_type": pl.lit("invalid" if issue == "invalid_form" else "traditional"),
+            "effective_date": pl.lit(
+                date(2028, 1, 1) if issue == "future_transfer" else cfg.reporting_date
+            ),
+        },
+        RAW_TABLE_EDGES["securitisation_allocations"],
+    )
+    position = pl.LazyFrame(
+        {
+            "pool_reference": ["POOL_A"],
+            "position_reference": ["A"],
+            "reporting_date": [cfg.reporting_date],
+            "inventory_complete": [True],
+            "treatment": ["1250"],
+            "exposure_value": [20_000.0],
+            "own_rwea": [250_000.0],
+            "standardised_rwea": [250_000.0],
+            "cet1_deduction": [0.0],
+        }
+    )
+    changes = {
+        "incomplete": {"inventory_complete": False},
+        "wrong_date": {"reporting_date": date(2026, 1, 1)},
+        "short_deduction": {
+            "treatment": "deducted",
+            "own_rwea": 0.0,
+            "standardised_rwea": 0.0,
+            "cet1_deduction": 19_999.0,
+        },
+        "partial_weight": {"own_rwea": 249_999.0},
+        "non_finite": {"standardised_rwea": float("nan")},
+    }
+    position = position.with_columns(
+        pl.lit(value).alias(key) for key, value in changes.get(issue, {}).items()
+    )
+    if issue == "duplicate":
+        position = pl.concat([position, position])
+    feed = (
+        None
+        if issue == "missing_inventory"
+        else seal(position, RAW_TABLE_EDGES["securitisation_positions"])
+    )
+    _, resolved, errors = SecuritisationAllocator().allocate(
+        replace(raw, securitisation_allocations=allocations, securitisation_positions=feed), cfg
+    )
+    assert resolved is not None
+    assert resolved.collect()["securitisation_residual_pct"].item() == 1.0
+    assert "SEC006" in {err.code for err in errors}
+
+
+@pytest.mark.parametrize("second_form", ["synthetic", "invalid"])
+def test_inconsistent_pool_form_keeps_both_underlyings(second_form: str) -> None:
+    from rwa_calc.engine.securitisation.allocator import SecuritisationAllocator
+
+    cfg = _config_for("BASEL_3_1")
+    raw = _srt_bundle(srt=True)
+    assert raw.securitisation_allocations is not None
+    second = reseal_with(
+        raw.securitisation_allocations,
+        {"exposure_reference": pl.lit("L002"), "transfer_type": pl.lit(second_form)},
+        RAW_TABLE_EDGES["securitisation_allocations"],
+    )
+    allocations = seal(
+        pl.concat([raw.securitisation_allocations, second]),
+        RAW_TABLE_EDGES["securitisation_allocations"],
+    )
+    _, resolved, errors = SecuritisationAllocator().allocate(
+        replace(raw, securitisation_allocations=allocations), cfg
+    )
+    assert resolved is not None
+    assert resolved.collect()["securitisation_residual_pct"].to_list() == [1.0, 1.0]
+    assert "SEC006" in {err.code for err in errors}
+
+
+def test_dated_parquet_position_is_counted_once_for_two_underlyings(tmp_path: Path) -> None:
+    """The external file contains both 2027 returns and one tranche against two loans."""
+    from rwa_calc.engine.loader import DataSourceConfig, ParquetLoader
+
+    raw = _srt_bundle(srt=True)
+    files = DataSourceConfig.from_registry()
+    march = date(2027, 3, 31)
+    june = date(2027, 6, 30)
+    allocations = pl.LazyFrame(
+        {
+            "exposure_reference": ["L001", "L002"],
+            "exposure_type": ["loan", "loan"],
+            "pool_reference": ["POOL_A", "POOL_A"],
+            "allocation_pct": [0.5, 0.5],
+            "significant_risk_transfer": [True, True],
+        }
+    )
+    positions = pl.LazyFrame(
+        {
+            "pool_reference": ["POOL_A", "POOL_A"],
+            "position_reference": ["A", "A"],
+            "reporting_date": [march, june],
+            "inventory_complete": [True, True],
+            "treatment": ["sec_irba", "sec_irba"],
+            "exposure_value": [20_000.0, 20_000.0],
+            "own_rwea": [60_000.0, 40_000.0],
+            "standardised_rwea": [90_000.0, 75_000.0],
+            "cet1_deduction": [0.0, 0.0],
+        }
+    )
+    for path, frame in [
+        (files.loans_file, raw.loans),
+        (files.facilities_file, raw.facilities),
+        (files.counterparties_file, raw.counterparties),
+        (files.facility_mappings_file, raw.facility_mappings),
+        (files.securitisation_allocations_file, allocations),
+        (files.securitisation_positions_file, positions),
+    ]:
+        assert path is not None
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        frame.collect().write_parquet(target)
+    for date_of_return, own, standardised in ((march, 60_000, 90_000), (june, 40_000, 75_000)):
+        result = PipelineOrchestrator(loader=ParquetLoader(tmp_path)).run(
+            replace(_config_for("BASEL_3_1"), reporting_date=date_of_return)
+        )
+        assert result.securitisation_summary is not None
+        pool = result.securitisation_summary.collect().row(0, named=True)
+        assert (
+            pool["total_ead"],
+            pool["retained_exposure_value"],
+            pool["retained_own_rwea"],
+            pool["retained_standardised_rwea"],
+        ) == pytest.approx((1_000_000, 20_000, own, standardised))
+        ledger = result.results.collect()
+        assert ledger.filter(pl.col("risk_type") == "SECURITISATION").height == 1
+        report = COREPGenerator().generate_from_lazyframe(
+            result.results, framework="BASEL_3_1", output_floor_summary=result.output_floor_summary
+        )
+        c02 = report.c_02_00
+        assert c02.filter(pl.col("row_ref") == "0470").select("0010", "0020").row(
+            0
+        ) == pytest.approx((own, standardised))
+        assert c02.filter(pl.col("row_ref") == "0040").select("0010", "0020").row(
+            0
+        ) == pytest.approx((1_000_000 + own, 1_000_000 + standardised))

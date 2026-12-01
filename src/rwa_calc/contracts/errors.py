@@ -613,6 +613,11 @@ ERROR_CCR_FX_SECOND_LEG_NOTIONAL_MISSING = "CCR037"
 # row-named entry per trade up to a sample cap; raised instead of CCR035.
 ERROR_CCR_NO_ADJUSTED_NOTIONAL = "CCR038"
 
+# Basel 3.1 regulatory netting-set inputs and covered SFT scope.
+ERROR_CCR_OPENING_ALPHA_NOT_SUPPLIED = "CCR039"
+ERROR_CVA_NETTING_SET_TERMS_INVALID = "CCR040"
+ERROR_CVA_SFT_SCOPE_UNKNOWN = "CCR041"
+
 # Counterparty credit risk / CVA codes reserved for the 2026-11 review's ccp_cva
 # cluster (CCR030-CCR034). The other CCR codes (CCR001 / CCR010 / CCR011 /
 # CCR020) are declared beside their producers under engine/ccr/.

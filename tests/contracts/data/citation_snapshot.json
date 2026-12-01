@@ -128,6 +128,12 @@
   "rwa_calc.engine.ccr.pfe::pfe_multiplier": [
     "CRR Art. 278"
   ],
+  "rwa_calc.engine.ccr.pipeline_adapter::_attach_transitional_add_on": [
+    "PS1/26 Art. 274"
+  ],
+  "rwa_calc.engine.ccr.pipeline_adapter::attach_alpha_applied": [
+    "PS1/26 Art. 274"
+  ],
   "rwa_calc.engine.ccr.risk_categories::compute_addon_other": [
     "CRR Art. 280"
   ],
@@ -529,6 +535,10 @@
     "PS1/26, paragraph 108",
     "PS1/26, paragraph 191A"
   ],
+  "rwa_calc.engine.crm.simple_method::_allocate_fcsm_pledges": [
+    "CRR Art. 222(3)",
+    "PS1/26 Art. 222"
+  ],
   "rwa_calc.engine.crm.simple_method::_apply_maturity_eligibility_gate": [
     "CRR Art. 239",
     "PS1/26 Art. 219",
@@ -568,6 +578,12 @@
   "rwa_calc.engine.crm.third_party_deposit::drop_third_party_deposit_links": [
     "CRR Art. 232",
     "PS1/26, paragraph 193"
+  ],
+  "rwa_calc.engine.cva.ba_cva::_covered_rows": [
+    "PS1/26, paragraph 1.2"
+  ],
+  "rwa_calc.engine.cva.ba_cva::_scva_per_counterparty": [
+    "PS1/26, paragraph 4.3"
   ],
   "rwa_calc.engine.equity.calculator::EquityCalculator._apply_b31_equity_weights_sa": [
     "PS1/26, paragraph 133"

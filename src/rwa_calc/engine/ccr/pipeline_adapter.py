@@ -41,6 +41,7 @@ import logging
 from datetime import date
 
 import polars as pl
+from watchfire import cites
 
 from rwa_calc.contracts.bundles import (
     CCRCollateralBundle,
@@ -51,7 +52,11 @@ from rwa_calc.contracts.bundles import (
 from rwa_calc.contracts.config import CalculationConfig, CCRConfig
 from rwa_calc.contracts.errors import CalculationError
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
-from rwa_calc.data.schemas import CCR_ALPHA_CARVE_OUT_COUNTERPARTY_TYPES, NETTING_SET_SCHEMA
+from rwa_calc.data.schemas import (
+    CCR_ALPHA_CARVE_OUT_COUNTERPARTY_TYPES,
+    NETTING_SET_SCHEMA,
+    TRADE_SCHEMA,
+)
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity
 from rwa_calc.engine.ccr.adjusted_notional import (
     compute_adjusted_notional_commodity,
@@ -386,8 +391,12 @@ def ccr_rows_to_exposures(
     # of its trades is legacy CVA-exempt), exactly as ``is_client_cleared`` is
     # collapsed above. Absent column (Python-bundle path / older fixtures) ->
     # all-False aggregate so the add-on never fires.
+    trades_lf = ensure_columns(trades_lf, {"trade_date": TRADE_SCHEMA["trade_date"]})
+    legacy_trade = pl.col("trade_date").is_null() | (pl.col("trade_date") < date(2027, 1, 1))
     legacy_cva_exempt_agg = (
-        pl.col("is_legacy_cva_exempt").fill_null(False).any().alias("_ns_is_legacy_cva_exempt")
+        (pl.col("is_legacy_cva_exempt").fill_null(False) & legacy_trade)
+        .any()
+        .alias("_ns_is_legacy_cva_exempt")
         if "is_legacy_cva_exempt" in trade_cols
         else pl.lit(False).alias("_ns_is_legacy_cva_exempt")
     )
@@ -455,6 +464,7 @@ def ccr_rows_to_exposures(
     ns_frame = ensure_columns(
         ns_frame,
         {
+            "cva_effective_maturity_years": NETTING_SET_SCHEMA["cva_effective_maturity_years"],
             "wwr_lgd_override": NETTING_SET_SCHEMA["wwr_lgd_override"],
             "intragroup_zero_rw_eligible": NETTING_SET_SCHEMA["intragroup_zero_rw_eligible"],
         },
@@ -465,7 +475,7 @@ def ccr_rows_to_exposures(
     # discriminator (keyed on counterparty_reference, NOT cross-joined — the NS
     # frame is already at counterparty grain via NETTING_SET_SCHEMA) and reduces
     # it to a per-NS ``alpha_applied`` scalar. compute_pfe reads this column.
-    ns_frame = _attach_alpha_applied(ns_frame, counterparties, alpha_nfc_carve_out_applicable)
+    ns_frame = attach_alpha_applied(ns_frame, counterparties, alpha_nfc_carve_out_applicable)
 
     # Art. 274(2)/(3), 275, 278: RC, PFE and the exposure value on the
     # unmargined basis, the margined basis capped at it, or the Art. 275(3)
@@ -474,7 +484,7 @@ def ccr_rows_to_exposures(
 
     # PRA PS1/26 Art. 274(2A): transitional alpha add-on. For legacy
     # CVA-exempt netting sets on the α=1.0 carve-out, phase a fraction of the
-    # full alpha add-on (= (α=1.4 − α=1.0) × (RC + PFE) = 0.4 × (RC + PFE))
+    # opening netting set alpha difference, frozen at 1 January 2027,
     # into ``ead_ccr`` across 2027-2029, zero from 2030. Basel 3.1 only — never
     # under CRR (the framework gate resolves the phase factor to 0).
     ns_with_ead = _attach_transitional_add_on(ns_with_ead, reporting_date, is_basel_3_1)
@@ -562,6 +572,7 @@ def ccr_rows_to_exposures(
             # date). Surfaced so downstream tests / COREP exports can reconcile
             # the uplift back out of ead_ccr.
             pl.col("transitional_add_on"),
+            pl.col("cva_effective_maturity_years"),
             pl.col("ead_ccr"),
         ]
     )
@@ -759,7 +770,8 @@ def _default_haircut_config(
     return CalculationConfig.crr(reporting_date, base_currency=base_currency)
 
 
-def _attach_alpha_applied(
+@cites("PS1/26 Art. 274")
+def attach_alpha_applied(
     ns_frame: pl.LazyFrame,
     counterparties: pl.LazyFrame | None,
     carve_out_applicable: bool,
@@ -823,70 +835,35 @@ def _attach_alpha_applied(
     )
 
 
+@cites("PS1/26 Art. 274")
 def _attach_transitional_add_on(
     ns_with_ead: pl.LazyFrame,
     reporting_date: date,
     is_basel_3_1: bool,
 ) -> pl.LazyFrame:
-    """Attach the PRA PS1/26 Art. 274(2A) transitional alpha add-on.
+    """Add the phased opening alpha difference to today's eligible netting-set EAD.
 
-    Computes a ``transitional_add_on`` column and folds it into ``ead_ccr``.
-    The add-on is the phased fraction of the full alpha add-on, where the full
-    add-on equals the difference between EAD at α=1.4 and EAD at α=1.0::
-
-        add_on = phase × (SA_CCR_ALPHA − SA_CCR_ALPHA_CARVE_OUT) × (rc + pfe_addon)
-               = phase × 0.4 × (rc + pfe_addon)
-
-    Folding ``add_on`` into the base ``ead_ccr`` (which for an in-scope NFC is
-    ``1.0 × (rc + pfe_addon)``) yields ``(rc + pfe_addon) × (1 + 0.4 × phase)``.
-
-    Gate (all must hold, else ``transitional_add_on = 0.0``):
-        1. ``is_basel_3_1`` — Basel 3.1 only (CRR has no Art. 274(2A)).
-        2. ``phase_factor > 0`` — reporting year in {2027, 2028, 2029}.
-        3. ``_ns_is_legacy_cva_exempt == True`` — legacy CVA-exempt netting set.
-        4. ``alpha_applied == SA_CCR_ALPHA_CARVE_OUT`` (1.0) — coherence: an
-           α=1.4 financial counterparty receives nothing.
-
-    Conditions (1) and (2) are scalar / Python-resolved at build time, so under
-    CRR or at a 2030+ reporting date the phase factor is 0 and the add-on is a
-    constant 0.0 for every netting set — preserving pre-P8.29 ``ead_ccr``.
-
-    Art. 274(2B) (leverage-ratio exclusion) is moot: this engine exposes no
-    leverage-ratio EAD path, so there is no bifurcation to build.
-
-    Args:
-        ns_with_ead: Netting-set-grain LazyFrame carrying ``rc``, ``pfe_addon``,
-            ``alpha_applied``, ``ead_ccr`` and ``_ns_is_legacy_cva_exempt``.
-        reporting_date: As-of date; ``reporting_date.year`` selects the phase.
-        is_basel_3_1: Framework flag; the add-on is Basel 3.1 only.
-
-    Returns:
-        ``ns_with_ead`` with a new ``transitional_add_on: Float64`` column and
-        an ``ead_ccr`` updated to include the (possibly zero) add-on.
-
-    References:
-        PRA PS1/26 Art. 274(2A)-(2B); CRR Art. 274(2).
+    The opening amount is fixed at 1 January 2027 (CCR Part 1.2, Art. 274(2A)).
+    A missing or invalid required opening amount yields null and a stage error.
     """
-    # Phase factor is resolved at build time: 0 under CRR or for years not in
-    # the Art. 274(2A) schedule (e.g. 2030+).
-    phase_factor = _TRANSITIONAL_ADDON_PHASE.get(reporting_date.year, 0.0) if is_basel_3_1 else 0.0
-    alpha_uplift = _SA_CCR_ALPHA - _SA_CCR_ALPHA_CARVE_OUT
-    carve_out = _SA_CCR_ALPHA_CARVE_OUT
-
-    if phase_factor <= 0.0:
-        # Framework / year gate closed — add-on is a constant 0.0 and ead_ccr
-        # is unchanged. No row qualifies, so no fold is applied.
+    phase = _TRANSITIONAL_ADDON_PHASE.get(reporting_date.year, 0.0) if is_basel_3_1 else 0.0
+    if not phase:
         return ns_with_ead.with_columns(pl.lit(0.0).alias("transitional_add_on"))
-
-    in_scope = pl.col("_ns_is_legacy_cva_exempt").fill_null(False) & (
-        pl.col("alpha_applied") == carve_out
+    ns_with_ead = ensure_columns(
+        ns_with_ead,
+        {
+            name: NETTING_SET_SCHEMA[name]
+            for name in ("opening_alpha_add_on", "cva_transition_cessation_date")
+        },
     )
-    add_on_expr = (
-        pl.when(in_scope)
-        .then(phase_factor * alpha_uplift * (pl.col("rc") + pl.col("pfe_addon")))
-        .otherwise(0.0)
-        .alias("transitional_add_on")
+    cessation = pl.col("cva_transition_cessation_date")
+    eligible = (
+        pl.col("_ns_is_legacy_cva_exempt").fill_null(False)
+        & (pl.col("alpha_applied") == _SA_CCR_ALPHA_CARVE_OUT)
+        & (cessation.is_null() | (cessation > reporting_date))
     )
-    return ns_with_ead.with_columns(add_on_expr).with_columns(
-        (pl.col("ead_ccr") + pl.col("transitional_add_on")).alias("ead_ccr")
-    )
+    opening = pl.col("opening_alpha_add_on")
+    valid_opening = pl.when(opening.is_finite() & (opening >= 0)).then(opening)
+    return ns_with_ead.with_columns(
+        pl.when(eligible).then(phase * valid_opening).otherwise(0.0).alias("transitional_add_on")
+    ).with_columns((pl.col("ead_ccr") + pl.col("transitional_add_on")).alias("ead_ccr"))

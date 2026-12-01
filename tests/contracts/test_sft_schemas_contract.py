@@ -53,6 +53,10 @@ def _spec(schema: dict[str, ColumnSpec], col: str) -> ColumnSpec:
 # ===========================================================================
 
 _SFT_TRADE_COLUMNS = {
+    "cva_fair_valued",
+    "cva_risk_material",
+    "cva_effective_maturity_years",
+    "cva_covered_ead",
     "trade_id",
     "netting_set_id",
     "counterparty_reference",

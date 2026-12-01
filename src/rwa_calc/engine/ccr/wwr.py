@@ -196,6 +196,19 @@ def apply_wwr_gate(raw_ccr: RawCCRBundle) -> RawCCRBundle:
     affected_ns_df = netting_sets_df.filter(
         netting_sets_df["netting_set_id"].is_in(affected_ns_ids)
     )
+    # A parent opening valuation or M_NS cannot be assigned to each child.
+    # A one-trade re-key preserves the regulatory population.
+    multi_trade_ids = (
+        trades_df.group_by("netting_set_id")
+        .len()
+        .filter(pl.col("len") > 1)["netting_set_id"]
+        .to_list()
+    )
+    affected_ns_df = affected_ns_df.with_columns(
+        pl.when(~pl.col("netting_set_id").is_in(multi_trade_ids)).then(pl.col(name)).alias(name)
+        for name in ("opening_alpha_add_on", "cva_effective_maturity_years")
+        if name in affected_ns_df.columns
+    )
     unaffected_ns_df = netting_sets_df.filter(
         ~netting_sets_df["netting_set_id"].is_in(affected_ns_ids)
     )

@@ -646,6 +646,8 @@ class CCRConfig:
     enable_ccp_exposures: bool = True
     mpor_floor_days: int = 10
     recognise_im: bool = True
+    # PRA CVA Risk Part 4.3: firms with Article 283 permission use DF_NS = 1.
+    cva_has_imm_permission: bool = False
 
 
 @cites("CRR Art. 220")

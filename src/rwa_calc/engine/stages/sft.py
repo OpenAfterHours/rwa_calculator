@@ -122,6 +122,7 @@ def run(
         rulepack=rulepack.pack,
         rates=rates,
         base_currency=run_config.base_currency,
+        counterparties=data.counterparties,
     )
     ctx = append_stage_errors(ctx, *sft_errors)
     # Inherit the resolved counterparty rating columns onto each SFT synthetic

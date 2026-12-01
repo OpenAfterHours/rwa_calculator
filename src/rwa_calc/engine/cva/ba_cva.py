@@ -48,9 +48,8 @@ set (CC-15, 2026-11 review):
   Art. 274(2) sets to 1 for a non-financial or pension-scheme counterparty and
   1.4 otherwise. Dividing every netting set by 1.4 understated an NFC's SCVA_c
   by 1 - 1/1.4 = 28.6%.
-- FCCM SFT rows share the ``ccr__`` prefix but are excluded: an SFT is a covered
-  transaction only if it is fair-valued AND its CVA risk is material (1.2
-  "covered transaction" (2)), neither of which the input carries.
+- A fair-valued SFT with material CVA risk enters with its certified Section 4.3
+  covered-set exposure value, independently of its FCCM credit exposure.
 
 CVA hedges (when present) are matched to counterparties via
 ``counterparty_reference``. ``uncovered_cva_counterparty_errors`` (CC-16) names
@@ -80,8 +79,15 @@ import math
 from typing import TYPE_CHECKING, NamedTuple
 
 import polars as pl
+from watchfire import cites
 
-from rwa_calc.contracts.errors import ERROR_CVA_COUNTERPARTY_NOT_SUPPLIED, CalculationError
+from rwa_calc.contracts.errors import (
+    ERROR_CVA_COUNTERPARTY_NOT_SUPPLIED,
+    ERROR_CVA_NETTING_SET_TERMS_INVALID,
+    CalculationError,
+)
+from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
+from rwa_calc.data.schemas import CVA_COUNTERPARTY_SCHEMA
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity, RiskType
 from rwa_calc.engine.sa.ccp_exposures import qccp_trade_exposure_expr
 from rwa_calc.rulebook.compile import scalar_value
@@ -114,6 +120,8 @@ def compute_ba_cva_rwa(
     ccr_exposures: pl.LazyFrame,
     pack: ResolvedRulepack,
     cva_hedges: pl.LazyFrame | None = None,
+    *,
+    has_imm_permission: bool = False,
 ) -> BaCvaResult:
     """Compute the BA-CVA portfolio RWEA_CVA (reduced or full version).
 
@@ -126,8 +134,8 @@ def compute_ba_cva_rwa(
         ccr_exposures: The aggregated results frame restricted (by the caller)
             to the synthetic ``ccr__`` rows. Read: ``risk_type``,
             ``source_netting_set_id``, ``counterparty_reference``, ``ead_ccr``
-            (EAD_NS) and ``alpha_applied`` (alpha). Only CCR_DERIVATIVE rows
-            are used, one per netting set.
+            (EAD_NS) and ``alpha_applied`` (alpha). CCR_DERIVATIVE rows
+            and expressly covered SFTs enter, once per netting set.
         pack: The run's resolved rulepack. Sources DS_BA-CVA, rho, beta, the
             discount rate, alpha, the supervisory RW table, the r_hc correlation
             table, the index diversification factor and the own-funds -> RWA
@@ -157,7 +165,12 @@ def compute_ba_cva_rwa(
 
     # SCVA_c per counterparty from the live SA-CCR EAD (PS1/26 4.3).
     scva = _scva_per_counterparty(
-        cva_counterparties, _covered_netting_sets(ccr_exposures), rw_rows, rw_default, discount_rate
+        cva_counterparties,
+        _covered_netting_sets(ccr_exposures),
+        rw_rows,
+        rw_default,
+        discount_rate,
+        has_imm_permission,
     )
 
     # Reduced path when no hedge frame is supplied OR every supplied hedge is
@@ -203,45 +216,25 @@ def uncovered_cva_counterparty_errors(
     ccr_exposures: pl.LazyFrame,
     cva_counterparties: pl.LazyFrame | None,
 ) -> list[CalculationError]:
-    """Name every derivative counterparty that has no BA-CVA input row (CC-16).
-
-    PS1/26 CVA Part 4.1 requires own funds for CVA risk on all covered
-    transactions, and 1.2 makes every derivative a covered transaction except,
-    among others, "(a) derivatives transacted directly with a qualifying central
-    counterparty". Without a row in ``cva_counterparties`` a counterparty has no
-    sector, credit quality or M_NS, so ``_scva_per_counterparty``'s inner join
-    drops it and its CVA charge is silently zero. This returns one WARNING per
-    such counterparty (code CCR030), in counterparty order.
-
-    Not warned: QCCP derivatives (exclusion (1)(a); ``cp_is_qccp`` null reads as
-    qualifying, the SA pin's convention), SFT rows (covered only when
-    fair-valued and material), and counterparties listed with
-    ``cva_in_scope=False`` — an explicit statement, e.g. a 3.2 exemption or a
-    client-clearing exclusion (1)(b)-(d) the input cannot otherwise carry.
-    """
-    # The QCCP test is the SA pin's own predicate (engine/sa/ccp_exposures.py),
-    # null-total by construction, so an unknown entity type is warned rather than
-    # silently filtered out and the two QCCP readings cannot drift apart.
-    derivative_counterparties = ccr_exposures.filter(
-        pl.col("risk_type").eq_missing(RiskType.CCR_DERIVATIVE.value) & ~qccp_trade_exposure_expr()
-    ).select("counterparty_reference")
+    """Name each covered counterparty with no BA-CVA classification (PRA CVA 1.2)."""
+    covered_counterparties = _covered_rows(ccr_exposures).select("counterparty_reference")
     if cva_counterparties is not None:
-        derivative_counterparties = derivative_counterparties.join(
+        covered_counterparties = covered_counterparties.join(
             cva_counterparties.select("counterparty_reference"),
             on="counterparty_reference",
             how="anti",
         )
-    missing = _collect_sums(derivative_counterparties.unique().sort("counterparty_reference"))
+    missing = _collect_sums(covered_counterparties.unique().sort("counterparty_reference"))
     if missing is None:
         return []
     return [
         CalculationError(
             code=ERROR_CVA_COUNTERPARTY_NOT_SUPPLIED,
             message=(
-                f"Counterparty {ref!r} has OTC derivative netting sets but no row in the "
+                f"Counterparty {ref!r} has covered netting sets but no row in the "
                 "BA-CVA counterparty input, so no CVA own funds are calculated for it. "
                 "Supply its CVA sector, credit quality and M_NS, or list it with "
-                "cva_in_scope=False if its derivatives are not covered transactions."
+                "cva_in_scope=False if its transactions are exempt."
             ),
             severity=ErrorSeverity.WARNING,
             category=ErrorCategory.DATA_QUALITY,
@@ -269,30 +262,71 @@ def _supervisory_rw_rows(pack: ResolvedRulepack) -> tuple[dict[tuple[str, str], 
     return rw_rows, rw_default
 
 
-def _covered_netting_sets(ccr_exposures: pl.LazyFrame) -> pl.LazyFrame:
-    """One row per derivative netting set: counterparty, EAD_NS and alpha (CC-15).
+class CvaNettingSetInputError(ValueError):
+    """Incomplete covered sets make the portfolio CVA requirement indeterminate."""
 
-    Guarantee substitution splits a netting set into legs that each carry the
-    netting set's ``ead_ccr``; collapsing on ``source_netting_set_id`` counts the
-    exposure value once. FCCM SFT rows are dropped (not covered by default).
-    """
-    return (
-        ccr_exposures.filter(pl.col("risk_type") == RiskType.CCR_DERIVATIVE.value)
-        .group_by("source_netting_set_id")
-        .agg(
-            pl.col("counterparty_reference").first(),
-            pl.col("ead_ccr").first(),
-            pl.col("alpha_applied").first(),
-        )
+    def __init__(self, missing: pl.DataFrame) -> None:
+        self.errors = [
+            CalculationError(
+                code=ERROR_CVA_NETTING_SET_TERMS_INVALID,
+                severity=ErrorSeverity.ERROR,
+                category=ErrorCategory.DATA_QUALITY,
+                counterparty_reference=counterparty,
+                exposure_reference=reference,
+                field_name=field,
+                regulatory_reference="PRA CVA Risk Part 4.3",
+                message=f"Covered netting set {reference!r} requires a valid {field}. No portfolio BA-CVA requirement calculated.",
+            )
+            for counterparty, reference, field in missing.iter_rows()
+        ]
+        super().__init__(self.errors[0].message)
+
+
+@cites("PS1/26, paragraph 1.2")
+def _covered_rows(ccr_exposures: pl.LazyFrame) -> pl.LazyFrame:
+    """Apply CVA Part 1.2 to each product before selecting its exposure basis."""
+    ccr_exposures = ensure_columns(
+        ccr_exposures,
+        {
+            "cva_sft_covered": ColumnSpec(pl.Boolean, default=False, required=False),
+            "cp_entity_type": ColumnSpec(pl.String, required=False),
+            "cp_is_qccp": ColumnSpec(pl.Boolean, required=False),
+        },
+    )
+    derivative = pl.col("risk_type").eq_missing(RiskType.CCR_DERIVATIVE.value)
+    sft = pl.col("risk_type").eq_missing(RiskType.CCR_SFT.value)
+    return ccr_exposures.filter(
+        (derivative & ~qccp_trade_exposure_expr()) | (sft & pl.col("cva_sft_covered"))
     )
 
 
+def _covered_netting_sets(ccr_exposures: pl.LazyFrame) -> pl.LazyFrame:
+    """One row per counterparty/product/regulatory set, regardless of CRM legs."""
+    rows = ensure_columns(
+        _covered_rows(ccr_exposures),
+        {
+            "cva_effective_maturity_years": CVA_COUNTERPARTY_SCHEMA["cva_effective_maturity_years"],
+            "cva_covered_ead": ColumnSpec(pl.Float64, required=False),
+        },
+    )
+    return rows.group_by("counterparty_reference", "risk_type", "source_netting_set_id").agg(
+        pl.when(pl.first("risk_type") == RiskType.CCR_SFT.value)
+        .then(pl.first("cva_covered_ead"))
+        .otherwise(pl.first("ead_ccr"))
+        .alias("ead_ccr"),
+        pl.first("alpha_applied"),
+        pl.first("cva_effective_maturity_years"),
+    )
+
+
+@cites("PS1/26, paragraph 4.3")
 def _scva_per_counterparty(
     cva_counterparties: pl.LazyFrame,
     netting_sets: pl.LazyFrame,
     rw_rows: dict[tuple[str, str], float],
     rw_default: float,
     discount_rate: float,
+    has_imm_permission: bool,
 ) -> pl.LazyFrame:
     """SCVA_c = RW_c . SUM_NS[ M_NS . EAD_NS . DF_NS / alpha_NS ] (PS1/26 4.3).
 
@@ -309,21 +343,60 @@ def _scva_per_counterparty(
     )
 
     m_ns = pl.col("cva_effective_maturity_years")
-    df_ns = (1.0 - (-discount_rate * m_ns).exp()) / (discount_rate * m_ns)
-    per_ns_term = (
-        m_ns * pl.coalesce(pl.col("ead_ccr"), pl.lit(0.0)) * df_ns / pl.col("alpha_applied")
-    ).alias("_cva_ns_term")
+    df_ns = (
+        pl.lit(1.0)
+        if has_imm_permission
+        else (1.0 - (-discount_rate * m_ns).exp()) / (discount_rate * m_ns)
+    )
+    per_ns_term = (m_ns * pl.col("ead_ccr") * df_ns / pl.col("alpha_applied")).alias("_cva_ns_term")
 
-    in_scope = cva_counterparties.filter(pl.col("cva_in_scope")).select(
-        "counterparty_reference",
-        "cva_rw_sector",
-        "cva_rw_rating_band",
-        "cva_effective_maturity_years",
+    in_scope = (
+        ensure_columns(
+            cva_counterparties,
+            {
+                "cva_effective_maturity_years": CVA_COUNTERPARTY_SCHEMA[
+                    "cva_effective_maturity_years"
+                ]
+            },
+        )
+        .filter(pl.col("cva_in_scope"))
+        .select(
+            "counterparty_reference",
+            "cva_rw_sector",
+            "cva_rw_rating_band",
+            pl.col("cva_effective_maturity_years").alias("_legacy_maturity"),
+        )
     )
 
+    sets = netting_sets.join(in_scope, on="counterparty_reference", how="inner").with_columns(
+        pl.coalesce(
+            m_ns,
+            pl.when(pl.len().over("counterparty_reference") == 1).then(pl.col("_legacy_maturity")),
+        ).alias("cva_effective_maturity_years")
+    )
+    ead = pl.col("ead_ccr")
+    alpha = pl.col("alpha_applied")
+    invalid = (
+        pl.when(~(m_ns.is_finite() & (m_ns > 0)).fill_null(False))
+        .then(pl.lit("cva_effective_maturity_years"))
+        .when(~(ead.is_finite() & (ead >= 0)).fill_null(False))
+        .then(
+            pl.when(pl.col("risk_type") == RiskType.CCR_SFT.value)
+            .then(pl.lit("cva_covered_ead"))
+            .otherwise(pl.lit("ead_ccr"))
+        )
+        .when(~(alpha.is_finite() & (alpha > 0)).fill_null(False))
+        .then(pl.lit("alpha_applied"))
+    )
+    missing = _collect_sums(
+        sets.select(
+            "counterparty_reference", "source_netting_set_id", invalid.alias("field")
+        ).drop_nulls("field")
+    )
+    if missing is not None:
+        raise CvaNettingSetInputError(missing)
     return (
-        netting_sets.join(in_scope, on="counterparty_reference", how="inner")
-        .join(rw_frame, on=["cva_rw_sector", "cva_rw_rating_band"], how="left")
+        sets.join(rw_frame, on=["cva_rw_sector", "cva_rw_rating_band"], how="left")
         .with_columns(pl.coalesce(pl.col("_cva_rw_c"), pl.lit(rw_default)).alias("_cva_rw_c"))
         .with_columns(per_ns_term)
         .group_by("counterparty_reference")

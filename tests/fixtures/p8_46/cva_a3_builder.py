@@ -17,8 +17,7 @@ Scenario design:
 
         K_reduced = sqrt[(ρ·SCVA_c)² + (1−ρ²)·SCVA_c²] = SCVA_c
 
-    The engine join is keyed by counterparty_reference, so both NS rows inherit
-    M=4.0 and DF from the single CVA-counterparty row.
+    Netting sets supply their own M_NS (3 and 5 years) and discount factors.
 
     EAD_NS1 != EAD_NS2 (different tenors → different SA-CCR adjusted notionals).
 
@@ -32,7 +31,7 @@ Source-verified (ps126app1.pdf — effective from 1 January 2027):
     - RWEA = OFR_CVA x 12.5 (Art. 92(4)(b))      [page 15, section 4]
 
 SCVA_c formula (one counterparty, two NS):
-    SCVA_c = (1/alpha) * RW_c * M * DF * (EAD_NS1 + EAD_NS2)
+    SCVA_c = (1/alpha) * RW_c * SUM_NS(M_NS * DF_NS * EAD_NS)
            = SCVA_NS1 + SCVA_NS2            (additivity invariant)
 
 K_reduced formula (single counterparty, n=1):
@@ -134,10 +133,10 @@ CVA_A3_RATING_VALUE: str = "A"  # S&P "A" = CQS 2
 CVA_A3_RATING_CQS: int = 2
 CVA_A3_RATING_DATE: _date = _date(2027, 1, 15)
 
-# CVA counterparty attributes — ONE row, shared M=4.0 applied to BOTH NS.
+# CVA counterparty attributes — ONE row, legacy M=4.0 is ignored where per-set inputs are supplied.
 CVA_A3_CVA_RW_SECTOR: str = "FINANCIAL"  # Financials IG row in 4.4 table
 CVA_A3_CVA_RW_RATING_BAND: str = "IG"
-CVA_A3_CVA_EFFECTIVE_MATURITY: float = 4.0  # shared M; both NS inherit this
+CVA_A3_CVA_EFFECTIVE_MATURITY: float = 4.0  # legacy CP fallback, ignored by the two-set book
 CVA_A3_CVA_IN_SCOPE: bool = True
 
 # ---------------------------------------------------------------------------
@@ -152,7 +151,7 @@ def compute_cva_a3_golden(ead_ns1: float, ead_ns2: float) -> dict[str, float]:
     Compute the CVA-A3 golden values from confirmed EADs for the two netting sets.
 
     Implements the BA-CVA reduced-K formula for one counterparty with two netting
-    sets.  The per-NS SCVA contributions are additive (shared M and DF), and the
+    sets.  The per-NS SCVA contributions are additive (distinct M and DF), and the
     single-CP K collapse produces:
 
         K_reduced = SCVA_c  (exactly, by algebraic identity for n=1)
@@ -160,7 +159,7 @@ def compute_cva_a3_golden(ead_ns1: float, ead_ns2: float) -> dict[str, float]:
     Structural invariants:
         1. scva_c == scva_ns1 + scva_ns2   (cross-NS additivity)
         2. k_reduced == scva_c              (single-CP K collapse)
-        3. scva_ns1 / scva_ns2 == ead_ns1 / ead_ns2  (shared M*DF => EAD ratio preserved)
+        3. SCVA per unit EAD increases from the 3y set to the 5y set.
 
     Uses regulatory scalars from the CVA-A1 builder (single source of truth).
 
@@ -170,7 +169,7 @@ def compute_cva_a3_golden(ead_ns1: float, ead_ns2: float) -> dict[str, float]:
 
     Returns:
         Dict with keys:
-            df_ns     -- supervisory discount factor for M=4.0 (shared by both NS)
+            df_ns1 and df_ns2 -- supervisory discount factors for the 3y and 5y sets
             scva_ns1  -- SCVA contribution from NS_CVA_A3_1
             scva_ns2  -- SCVA contribution from NS_CVA_A3_2
             scva_c    -- total SCVA for counterparty CP_CVA_A3 (= scva_ns1 + scva_ns2)
@@ -187,14 +186,11 @@ def compute_cva_a3_golden(ead_ns1: float, ead_ns2: float) -> dict[str, float]:
     rate = CVA_SUPERVISORY_DISCOUNT_RATE  # 0.05
     rw_c = CVA_RW_FINANCIALS_IG  # 0.05
     alpha = CVA_ALPHA  # 1.4
-    m = CVA_A3_CVA_EFFECTIVE_MATURITY  # 4.0 — shared by both NS
-
-    # DF_NS = (1 - e^(-rate * M)) / (rate * M)
-    df_ns = (1.0 - math.exp(-rate * m)) / (rate * m)
-
-    # Per-NS SCVA contributions: (1/alpha) * RW_c * M * EAD_NS * DF_NS
-    scva_ns1 = (1.0 / alpha) * rw_c * m * ead_ns1 * df_ns
-    scva_ns2 = (1.0 / alpha) * rw_c * m * ead_ns2 * df_ns
+    m1, m2 = 3.0, 5.0
+    df_ns1 = -math.expm1(-rate * m1) / (rate * m1)
+    df_ns2 = -math.expm1(-rate * m2) / (rate * m2)
+    scva_ns1 = rw_c / alpha * m1 * ead_ns1 * df_ns1
+    scva_ns2 = rw_c / alpha * m2 * ead_ns2 * df_ns2
 
     # SCVA_c = sum of per-NS terms (additivity invariant)
     scva_c = scva_ns1 + scva_ns2
@@ -210,7 +206,8 @@ def compute_cva_a3_golden(ead_ns1: float, ead_ns2: float) -> dict[str, float]:
     cva_rwa = ofr_cva * CVA_RWEA_MULTIPLIER
 
     return {
-        "df_ns": df_ns,
+        "df_ns1": df_ns1,
+        "df_ns2": df_ns2,
         "scva_ns1": scva_ns1,
         "scva_ns2": scva_ns2,
         "scva_c": scva_c,
@@ -231,7 +228,7 @@ def create_cva_a3_counterparty_frame() -> pl.DataFrame:
 
     LOAD-BEARING: exactly ONE row keyed by CP_CVA_A3.  The engine joins M and
     RW_c by counterparty_reference, so both NS_CVA_A3_1 and NS_CVA_A3_2 inherit
-    M=4.0 and RW_c=5.0%.
+    legacy counterparty M=4.0 and RW_c=5.0%.
 
     Columns match CVA_COUNTERPARTY_SCHEMA:
         counterparty_reference       String   — FK to both netting set rows
@@ -245,7 +242,7 @@ def create_cva_a3_counterparty_frame() -> pl.DataFrame:
 
     References:
         - PS1/26 App.1 CVA Part 4.3 (SCVA_c inputs: M_NS, EAD_NS, DF_NS; engine
-          applies M_NS from the counterparty row to every NS row via join)
+          reads M_NS from each netting set)
         - PS1/26 App.1 CVA Part 4.4 (sector / rating-band RW table)
     """
     rows: list[dict[str, object]] = [
@@ -326,7 +323,9 @@ def create_cva_a3_trades() -> pl.DataFrame:
 
 def create_cva_a3_netting_sets() -> pl.DataFrame:
     """Return the two-row netting-sets DataFrame for CVA-A3 (both linked to CP_CVA_A3)."""
-    return create_netting_sets([_cva_a3_netting_set1(), _cva_a3_netting_set2()])
+    return create_netting_sets([_cva_a3_netting_set1(), _cva_a3_netting_set2()]).with_columns(
+        pl.Series("cva_effective_maturity_years", [3.0, 5.0])
+    )
 
 
 def create_cva_a3_margin_agreements() -> pl.DataFrame:
@@ -589,8 +588,8 @@ def save_p846_cva_a3_fixtures(output_dir: Path | None = None) -> list[tuple[str,
         9.  compute_cva_a3_golden returns self-consistent values for illustrative EADs.
         10. Additivity invariant: scva_c == scva_ns1 + scva_ns2.
         11. Single-CP K collapse: k_reduced == scva_c (to floating-point precision).
-        12. EAD-ratio invariant: scva_ns1 / scva_ns2 == ead_ns1 / ead_ns2
-            (shared M*DF means ratio is preserved).
+        12. Ratio of discounted maturity-weighted exposures
+            (distinct M*DF means ratio is preserved).
 
     Returns:
         List of (filename, row_count) tuples for the master report.
@@ -691,7 +690,7 @@ def save_p846_cva_a3_fixtures(output_dir: Path | None = None) -> list[tuple[str,
     test_ead_ns2 = 7_800_000.0  # illustrative 5y EAD
     golden = compute_cva_a3_golden(test_ead_ns1, test_ead_ns2)
 
-    df_val = golden["df_ns"]
+    df_val = golden["df_ns1"]
     if not (0.0 < df_val <= 1.0):
         raise AssertionError(f"CVA-A3: df_ns={df_val} must be in (0,1]")
 
@@ -710,9 +709,9 @@ def save_p846_cva_a3_fixtures(output_dir: Path | None = None) -> list[tuple[str,
             f"scva_c={golden['scva_c']}"
         )
 
-    # Invariant 12: EAD ratio preserved (shared M*DF)
+    # Invariant 12: ratio of discounted maturity-weighted exposures
     ratio_scva = golden["scva_ns1"] / golden["scva_ns2"]
-    ratio_ead = test_ead_ns1 / test_ead_ns2
+    ratio_ead = (test_ead_ns1 * 3 * golden["df_ns1"]) / (test_ead_ns2 * 5 * golden["df_ns2"])
     if abs(ratio_scva - ratio_ead) > 1e-9 * abs(ratio_ead):
         raise AssertionError(
             f"CVA-A3: EAD-ratio invariant violated: scva ratio={ratio_scva} != "
@@ -755,7 +754,7 @@ def main() -> None:
 
     print()
     print(f"Illustrative golden (EAD_NS1={ead_ns1:,.0f}, EAD_NS2={ead_ns2:,.0f}):")
-    print(f"  DF_NS     = {golden['df_ns']:.10f}  (M=4.0, rate=0.05)")
+    print(f"  DF_NS     = {golden['df_ns1']:.10f}  (M=3.0, rate=0.05)")
     print(f"  SCVA_NS1  = {golden['scva_ns1']:.4f}")
     print(f"  SCVA_NS2  = {golden['scva_ns2']:.4f}")
     print(f"  SCVA_c    = {golden['scva_c']:.4f}  (= SCVA_NS1 + SCVA_NS2)")
@@ -767,7 +766,13 @@ def main() -> None:
     print("Structural invariants:")
     additivity_ok = abs(golden["scva_c"] - (golden["scva_ns1"] + golden["scva_ns2"])) < 1e-9
     k_collapse_ok = abs(golden["k_reduced"] - golden["scva_c"]) < 1e-9
-    ratio_ok = abs(golden["scva_ns1"] / golden["scva_ns2"] - ead_ns1 / ead_ns2) < 1e-9
+    ratio_ok = (
+        abs(
+            golden["scva_ns1"] / golden["scva_ns2"]
+            - ead_ns1 * 3 * golden["df_ns1"] / (ead_ns2 * 5 * golden["df_ns2"])
+        )
+        < 1e-9
+    )
     print(f"  scva_c == scva_ns1+scva_ns2: {'PASS' if additivity_ok else 'FAIL'}")
     print(f"  k_reduced == scva_c:         {'PASS' if k_collapse_ok else 'FAIL'}")
     print(f"  scva ratio == ead ratio:     {'PASS' if ratio_ok else 'FAIL'}")

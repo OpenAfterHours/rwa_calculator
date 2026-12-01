@@ -28,7 +28,7 @@ post-input-floor ``pd_floored`` its averages report. The firm's own estimate
 stays on ``internal_pd``.
 
 Every assertion below is absolute. ``irb-classes``' retail-mortgage sheet holds
-the defaulted leg beside two performing legs at the same PD (the two-leg control
+the defaulted leg beside three performing legs at the same PD (the multi-leg control
 LESSONS B5 asks for), so a fix that drops the defaulted leg, or one that zeroes
 the sheet, cannot pass. The ``crm-substitution`` limb runs the IRB guarantee
 stage, which reseals the post-CRM PD carriers; ``irb-classes`` has no guarantee
@@ -63,9 +63,11 @@ from tests.fixtures.reporting_irb_classes_portfolio import (
     DRAWN_RRE,
     DRAWN_RRE_DEF,
     DRAWN_RRE_FLOOR,
+    DRAWN_RRE_NON_UK,
     LN_RRE,
     LN_RRE_DEF,
     LN_RRE_FLOOR,
+    LN_RRE_NON_UK,
     PD_QRRE,
     PD_RRE,
     build_reporting_irb_classes_bundle,
@@ -100,10 +102,12 @@ PD_DEFAULT: float = 1.0
 EAD_DEFAULTED: float = DRAWN_RRE_DEF
 EL_DEFAULTED: float = BEEL_RRE_DEF * DRAWN_RRE_DEF
 
-#: The two performing legs that share the sheet and the obligor grade.
-EAD_PERFORMING: float = DRAWN_RRE + DRAWN_RRE_FLOOR
+#: The performing legs that share the sheet and the obligor grade. P1.337 added
+#: ``LN_RRE_NON_UK`` (225,000, PD_RRE) to ``irb-classes`` after this test was written.
+PERFORMING_LEGS: tuple[str, ...] = (LN_RRE, LN_RRE_FLOOR, LN_RRE_NON_UK)
+EAD_PERFORMING: float = DRAWN_RRE + DRAWN_RRE_FLOOR + DRAWN_RRE_NON_UK
 
-#: The exposure-weighted PD of the three retail-mortgage legs, the defaulted one at 100%.
+#: The exposure-weighted PD of the four retail-mortgage legs, the defaulted one at 100%.
 RRE_AVERAGE_PD: float = (EAD_PERFORMING * PD_RRE + EAD_DEFAULTED * PD_DEFAULT) / (
     EAD_PERFORMING + EAD_DEFAULTED
 )
@@ -146,7 +150,7 @@ def test_defaulted_irb_leg_carries_a_pd_of_100pct_on_both_bases(framework: str) 
     # Assert
     assert carriers == {"pd": PD_DEFAULT, "pd_floored": PD_DEFAULT, band_carrier: PD_DEFAULT}
     assert leg["internal_pd"] == pytest.approx(PD_RRE)
-    for reference in (LN_RRE, LN_RRE_FLOOR):
+    for reference in PERFORMING_LEGS:
         assert _leg(run.results, reference)["pd_floored"] == pytest.approx(PD_RRE)
 
 
@@ -170,7 +174,7 @@ def test_defaulted_leg_capital_is_unchanged_by_the_pd(framework: str) -> None:
 @pytest.mark.parametrize("framework", REGIMES)
 def test_c08_03_reports_the_defaulted_leg_in_the_100pct_row(framework: str) -> None:
     """C / OF 08.03: row 0170 holds the defaulted leg at PD 100%; row 0060 keeps
-    the two performing legs. On Basel 3.1 the A-IRB Total sheet 0002 agrees."""
+    the three performing legs. On Basel 3.1 the A-IRB Total sheet 0002 agrees."""
     # Arrange
     run = _irb_classes(framework)
     _assert_adequate(run.results)
@@ -195,7 +199,7 @@ def test_c08_03_reports_the_defaulted_leg_in_the_100pct_row(framework: str) -> N
 def test_c08_05_reports_the_defaulted_obligor_in_the_100pct_row(framework: str) -> None:
     """C / OF 08.05: "All defaulted exposures shall be included in the bucket
     representing PD of 100%." Row 0170 counts the defaulted obligor at PD 100%;
-    row 0060 keeps the two performing obligors and no default."""
+    row 0060 keeps the three performing obligors (one per leg) and no default."""
     # Arrange
     run = _irb_classes(framework)
     _assert_adequate(run.results)
@@ -208,7 +212,7 @@ def test_c08_05_reports_the_defaulted_obligor_in_the_100pct_row(framework: str) 
     assert (default["0010"], default["0020"], default["0030"]) == pytest.approx((1.0, 1.0, 1.0))
     performing = _row(frame, ROW_PERFORMING)
     assert (performing["0010"], performing["0020"], performing["0030"]) == pytest.approx(
-        (PD_RRE, 2.0, 0.0)
+        (PD_RRE, float(len(PERFORMING_LEGS)), 0.0)
     )
 
 
@@ -378,10 +382,10 @@ def _with_tables(bundle: RawDataBundle, **tables: pl.LazyFrame) -> RawDataBundle
 
 
 def _assert_adequate(results: pl.DataFrame) -> None:
-    """The retail-mortgage sheet holds the defaulted leg beside two performing
+    """The retail-mortgage sheet holds the defaulted leg beside three performing
     legs at the SAME obligor PD, so the band split is visible on one sheet."""
     assert _leg(results, LN_RRE_DEF)["is_defaulted"], "LN_RRE_DEF is no longer defaulted"
-    for reference in (LN_RRE, LN_RRE_FLOOR):
+    for reference in PERFORMING_LEGS:
         assert not _leg(results, reference)["is_defaulted"], f"{reference} is defaulted"
         assert _leg(results, reference)["internal_pd"] == pytest.approx(PD_RRE)
     assert _leg(results, LN_RRE_DEF)["internal_pd"] == pytest.approx(PD_RRE), (

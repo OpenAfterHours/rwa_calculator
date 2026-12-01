@@ -86,6 +86,17 @@ review returns `revise`, that field and its `Verified red` are what must be
 re-checked, and a red produced against a revised gate is not evidence for the
 gate that shipped.
 
+## 2026-12-01 — IRB grades, slotting, movement and geography in PRA001
+
+The previous reporting fixtures exercised numbers on internal rows while the PRA001 filing omitted the entire grade, slotting and movement grids. Geography included slotted exposure in its parameter denominator.
+
+| Review | Escape class | Gate change and observed failure before the fix |
+|---|---|---|
+| R03 | no-assertion-of-presence | `tests/unit/reporting/corep/test_pra_irb_returns.py` found zero OGR keys where three ordered identifiers were expected. It also checks the provider’s source grade and the serialized XBRL dimension. |
+| R04 | test-shared-the-assumption | The same test module found the project-finance amounts in `open_key_not_a_member`. It checks the published type and row, overlapping preferential conditions, and the total. |
+| R05 | no-gate-exists | The previous report had no dated movement input. The new flow regression could not import a bridge and the historic per-class return generated no PRA001 movement facts. It checks signed independent sources, the single grid and CCR exclusion. |
+| R08 | test-shared-the-assumption | The mixed geographic fixture reported 4.678344% instead of 0.826389% PD, with slotting and missing-parameter exposure in the calculation. It now checks separate denominators for both geography sheets. |
+
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
 - **Defect**: The four C 07.00 off-balance-sheet defects recorded in

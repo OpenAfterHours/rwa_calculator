@@ -186,4 +186,5 @@ def _internal(counterparty_reference: str, *, pd: float | None) -> dict:
     }
     if pd is not None:
         row["pd"] = pd
+        row["internal_rating_grade"] = "SL3"
     return row

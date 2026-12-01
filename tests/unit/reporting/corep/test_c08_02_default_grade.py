@@ -133,6 +133,7 @@ def _leg(
         "ead_final": ead,
         "rwa_final": 0.0 if defaulted else ead * 0.7,
         "pd_floored": pd_floored,
+        "pd": pd_floored,
         "lgd_floored": 0.45,
         "irb_maturity_m": 2.5,
         "expected_loss": pd_floored * 0.45 * ead,

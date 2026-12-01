@@ -103,6 +103,7 @@ from rwa_calc.domain.enums import PermissionMode, Seniority
 from rwa_calc.rulebook.resolve import resolve
 from tests.fixtures.irb_test_helpers import _TEST_MODEL_ID, create_firb_only_model_permissions
 from tests.fixtures.raw_bundle import make_raw_bundle
+from tests.fixtures.reporting_grade_scale import TEST_GRADE
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for test assertions.
@@ -447,6 +448,7 @@ def _internal(reference: str, counterparty_reference: str, *, pd: float) -> dict
         "rating_reference": reference,
         "counterparty_reference": counterparty_reference,
         "rating_type": "internal",
+        "internal_rating_grade": TEST_GRADE[pd],
         "pd": pd,
         "model_id": _TEST_MODEL_ID,
         "rating_date": _RATING_DATE,

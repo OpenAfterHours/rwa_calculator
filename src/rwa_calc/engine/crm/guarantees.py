@@ -468,13 +468,18 @@ def _join_guarantor_ratings(
     ri_names = rating_inheritance.collect_schema().names()
     rating_inheritance = ensure_columns(
         rating_inheritance,
-        {"internal_model_id": ColumnSpec(pl.String, required=False)},
+        {
+            name: ColumnSpec(pl.String, required=False)
+            for name in ("internal_model_id", "internal_grade", "grade_model_id")
+        },
         present=ri_names,
     )
     ri_cols = [
         pl.col("counterparty_reference"),
         pl.col("cqs").alias("guarantor_cqs"),
         pl.col("internal_model_id").alias(GUARANTOR_MODEL_ID),
+        pl.col("internal_grade").alias("guarantor_internal_grade"),
+        pl.col("grade_model_id").alias("guarantor_grade_model_id"),
     ]
     # Guarantor PD needed for Basel 3.1 parameter substitution (CRE22.70-85)
     if "pd" in ri_names:

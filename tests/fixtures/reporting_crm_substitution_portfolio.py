@@ -507,6 +507,7 @@ from rwa_calc.data.schemas import (
 )
 from tests.fixtures.irb_test_helpers import create_full_irb_model_permissions
 from tests.fixtures.raw_bundle import make_raw_bundle
+from tests.fixtures.reporting_grade_scale import TEST_GRADE
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for test assertions.
@@ -1512,6 +1513,7 @@ def _internal(counterparty_reference: str, *, pd: float) -> dict:
         "rating_reference": f"CSUB-RTG-{counterparty_reference}",
         "counterparty_reference": counterparty_reference,
         "rating_type": "internal",
+        "internal_rating_grade": TEST_GRADE[pd],
         "pd": pd,
         "model_id": _MODEL_ID,
         "rating_date": _VALUE_DATE,

@@ -60,7 +60,7 @@ PI-25) mis-states, so that rule breaks on both Basel 3.1 runs of this book exact
 as it does on the other IRB books — a register entry to bank, never a figure to
 bend.
 
-What it is NOT: an HVCRE, pre-operational or Art. 153(5)(e)/(f) book.
+The Basel 3.1 elected run adds a fifth Strong project eligible under Article 153(5)(f), secured by financial collateral.
 
 References:
 - PRA PS1/26 Art. 153(5)(c)-(d) Table A; Art. 158(6) Table B
@@ -126,19 +126,45 @@ MOVING_LEGS: tuple[str, ...] = (LN_STRONG_SHORT, LN_GOOD_SHORT)
 # ---------------------------------------------------------------------------
 
 
-def build_reporting_slotting_maturity_bundle(reporting_date: date) -> RawDataBundle:
-    """Assemble the four-leg slotting book as a sealed ``RawDataBundle``.
+LN_STRONG_FCCM = "SLM-LN-STRONG-FCCM"
 
-    Maturities are stated relative to ``reporting_date`` so the short legs are
-    short in whichever regime the bundle is run; register each run with
-    ``functools.partial`` over its own date. Run it with ``slotting_maturity_config``.
-    """
+
+def build_reporting_slotting_maturity_bundle(
+    reporting_date: date, *, include_fccm: bool = False
+) -> RawDataBundle:
+    """The four maturity positions and, on the elected Basel book, a secured project."""
+    legs = dict(LEGS)
+    collateral = None
+    if include_fccm:
+        # Distinct position eligible under both Article 153(5)(d) and (f).
+        # £8m nominal less £2m eligible, maturity-matched GBP cash gives
+        # £6m EAD at 50%, £3m RWEA and zero expected loss.
+        legs[LN_STRONG_FCCM] = ("strong", _SHORT_MONTHS, 8_000_000.0)
+        collateral = pl.DataFrame(
+            [
+                {
+                    "collateral_reference": "SLM-CASH-1",
+                    "collateral_type": "cash",
+                    "beneficiary_reference": LN_STRONG_FCCM,
+                    "beneficiary_type": "loan",
+                    "currency": "GBP",
+                    "market_value": 2_000_000.0,
+                    "nominal_value": 2_000_000.0,
+                    "is_eligible_financial_collateral": True,
+                    "valuation_type": "market",
+                    "valuation_date": reporting_date,
+                    "residual_maturity_years": 10.0,
+                    "original_maturity_years": 15.0,
+                }
+            ]
+        )
     return make_raw_bundle(
-        counterparties=_counterparties(),
-        loans=_loans(reporting_date),
-        ratings=_ratings(),
+        counterparties=_counterparties(legs),
+        loans=_loans(reporting_date, legs),
+        ratings=_ratings(legs),
         model_permissions=create_full_irb_model_permissions(),
-        specialised_lending=_specialised_lending(),
+        specialised_lending=_specialised_lending(legs),
+        collateral=collateral,
     )
 
 
@@ -190,19 +216,19 @@ def _counterparty(loan_reference: str) -> str:
     return loan_reference.replace("-LN-", "-CP-")
 
 
-def _counterparties() -> pl.DataFrame:
+def _counterparties(legs: dict[str, tuple[str, int, float]]) -> pl.DataFrame:
     rows = [
         {
             "counterparty_reference": _counterparty(ref),
             "entity_type": "specialised_lending",
             "country_code": "GB",
         }
-        for ref in LEGS
+        for ref in legs
     ]
     return pl.DataFrame(rows, schema_overrides=dtypes_of(COUNTERPARTY_SCHEMA))
 
 
-def _ratings() -> pl.DataFrame:
+def _ratings(legs: dict[str, tuple[str, int, float]]) -> pl.DataFrame:
     """Internal ratings with ``model_id`` and NO PD — the slotting routing pair."""
     rows = [
         {
@@ -212,15 +238,16 @@ def _ratings() -> pl.DataFrame:
             "model_id": _MODEL_ID,
             "rating_date": date(2024, 12, 31),
         }
-        for ref in LEGS
+        for ref in legs
     ]
     return pl.DataFrame(rows, schema_overrides=dtypes_of(RATINGS_SCHEMA))
 
 
-def _loans(reporting_date: date) -> pl.DataFrame:
+def _loans(reporting_date: date, legs: dict[str, tuple[str, int, float]]) -> pl.DataFrame:
     rows = [
         {
             "loan_reference": ref,
+            "slotting_stronger_treatment": ref == LN_STRONG_FCCM,
             "counterparty_reference": _counterparty(ref),
             "product_type": "term_loan",
             "drawn_amount": drawn,
@@ -229,12 +256,12 @@ def _loans(reporting_date: date) -> pl.DataFrame:
             "maturity_date": _add_months(reporting_date, months),
             "seniority": "senior",
         }
-        for ref, (_grade, months, drawn) in LEGS.items()
+        for ref, (_grade, months, drawn) in legs.items()
     ]
     return pl.DataFrame(rows, schema_overrides=dtypes_of(LOAN_SCHEMA))
 
 
-def _specialised_lending() -> pl.DataFrame:
+def _specialised_lending(legs: dict[str, tuple[str, int, float]]) -> pl.DataFrame:
     rows = [
         {
             "counterparty_reference": _counterparty(ref),
@@ -243,7 +270,7 @@ def _specialised_lending() -> pl.DataFrame:
             "slotting_category": grade,
             "is_hvcre": False,
         }
-        for ref, (grade, _months, _drawn) in LEGS.items()
+        for ref, (grade, _months, _drawn) in legs.items()
     ]
     return pl.DataFrame(rows)
 

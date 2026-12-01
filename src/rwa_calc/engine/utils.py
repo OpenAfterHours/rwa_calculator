@@ -64,6 +64,16 @@ def partition_by_nullable(
     return pl.when(pl.col(key).is_not_null()).then(agg_expr).otherwise(else_expr)
 
 
+def effective_property_qualification(reporting_date: date) -> pl.Expr:
+    """An affirmative undated snapshot or dated assessment by the reporting date is effective."""
+    return (
+        pl.when(pl.col("qualification_assessment_date") > reporting_date)
+        .then(pl.lit(None, dtype=pl.Boolean))
+        .otherwise(pl.col("is_qualifying_re"))
+        .alias("is_qualifying_re")
+    )
+
+
 def exact_fractional_years_expr(
     start_date: date,
     end_col: str,

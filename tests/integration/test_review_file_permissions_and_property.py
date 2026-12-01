@@ -97,3 +97,33 @@ def test_whole_mortgage_requires_all_pledged_properties_to_qualify(unknown_first
     row = result.results.filter(pl.col("exposure_reference") == "RP-LN-RRE").collect()
     assert row["ead_final"].item() == pytest.approx(400_000)
     assert row["rwa_final"].item() == pytest.approx(300_000)
+
+
+@pytest.mark.parametrize(
+    ("assessment", "expected_weight"),
+    [(date(2027, 3, 31), 0.20), (date(2027, 4, 1), 0.75), (None, 0.20)],
+)
+def test_direct_sa_property_assessment_is_effective_on_the_calculation_date(
+    assessment: date | None, expected_weight: float
+) -> None:
+    from rwa_calc.engine.sa import SACalculator
+
+    exposure = pl.LazyFrame(
+        {
+            "exposure_reference": ["M"],
+            "exposure_class": ["retail_mortgage"],
+            "ead_final": [100_000.0],
+            "cqs": [None],
+            "is_sme": [False],
+            "is_infrastructure": [False],
+            "ltv": [0.50],
+            "property_type": ["residential"],
+            "cp_is_natural_person": [True],
+            "is_qualifying_re": [True],
+            "qualification_assessment_date": [assessment],
+        },
+        schema_overrides={"qualification_assessment_date": pl.Date, "cqs": pl.Int8},
+    )
+    config = CalculationConfig.basel_3_1(reporting_date=date(2027, 3, 31))
+    result = SACalculator().calculate_branch(exposure, config).collect()
+    assert result["risk_weight"].item() == pytest.approx(expected_weight)

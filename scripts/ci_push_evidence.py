@@ -3,7 +3,7 @@
 import json
 import os
 import subprocess
-from pathlib import Path
+import sys
 
 
 def main() -> None:
@@ -38,14 +38,18 @@ def main() -> None:
             artifacts = api(f"{run_path}/artifacts?name=benchmark-results")["artifacts"]
             if not any(a["name"] == "benchmark-results" and not a["expired"] for a in artifacts):
                 continue
-            with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
-                print(f"run_id={int(run['id'])}", file=out)
-            print(f"Successful Tests and Benchmarks on the identical tree: {run['html_url']}")
+            print(f"run_id={int(run['id'])}")
+            print(
+                f"Tests and Benchmarks passed on the identical tree: {run['html_url']}",
+                file=sys.stderr,
+            )
             return
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
         # Optional reuse must never suppress independent checks when Actions data
         # expires or cannot be read. An empty output runs the entire matrix.
-        print(f"Push evidence unavailable ({type(error).__name__}); running the checks.")
+        print(
+            f"Push evidence unavailable ({type(error).__name__}); running checks.", file=sys.stderr
+        )
 
 
 def api(path: str) -> dict:

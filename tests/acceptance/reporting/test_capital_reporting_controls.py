@@ -171,7 +171,7 @@ def test_quarter_controls_place_derivatives_ccp_and_cva_at_the_published_facts(t
     from rwa_calc.reporting.filing.canonical import build_canonical_return
     from rwa_filer.model import ReturnHeader
     from rwa_filer.release import resolve_release
-    from rwa_filer.validate.structure import check_structure
+    from rwa_filer.validate.returns import validate_return
 
     end = date(2027, 3, 31)
     source = CCRReportingInputs(
@@ -362,11 +362,17 @@ def test_quarter_controls_place_derivatives_ccp_and_cva_at_the_published_facts(t
     assert value("OF25.01.01.03", "0010", "0010") == pytest.approx(result.cva_rwa)
     assert value("OF25.02.01.02", "0040", "0010") == pytest.approx(result.cva_rwa / 12.5)
     assert facts.filter(pl.col("table").str.starts_with("C34.04")).is_empty()
-    structure = check_structure(canonical, resolve_release("PRA001", "4.1.1").pack)
-    assert not any(
-        finding.code == "STR006" and ("C34" in str(finding) or "OF25" in str(finding))
-        for finding in structure
-    )
+    checked = validate_return(canonical, resolve_release("PRA001", "4.1.1").pack)
+    assert not checked.structure
+    assert checked.report is not None
+    outcomes = {r.rule_id: r.status for r in checked.report.results}
+    for rule in ("v09801_m", "v09804_m", "v09845_m", "v09849_m"):
+        assert outcomes[rule] == "PASS", rule
+    assert not [
+        r.rule_id
+        for r in checked.report.results
+        if r.status == "FAIL" and any(t.startswith(("C34", "OF25")) for t in r.tables)
+    ]
     with pytest.raises(ValueError, match="cover every calculated trade"):
         generator.generate_from_lazyframe(
             result.results,

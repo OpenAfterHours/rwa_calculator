@@ -433,6 +433,7 @@ def _mapped_backtest_facts(frame: pl.DataFrame, sheet_key: str, table: Table) ->
             )
     return pl.from_dicts(facts, schema=_PLACED_SCHEMA)
 
+
 def _ccr_currency_facts(
     frame: pl.DataFrame, numeric: pl.DataFrame, pack: TaxonomyPack
 ) -> pl.DataFrame:

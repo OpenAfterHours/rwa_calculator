@@ -873,7 +873,7 @@ provisions = pl.DataFrame({
 | `rating_reference` | `String` | Yes | Unique identifier |
 | `counterparty_reference` | `String` | Yes | Link to counterparty |
 | `rating_type` | `String` | Yes | `internal` or `external` |
-| `rating_agency` | `String` | Yes | Rating source |
+| `rating_agency` | `String` | No | Rating source. Identifies independent external assessments. |
 | `rating_value` | `String` | Yes | Rating value (e.g., `AAA`, `Aa1`) |
 | `cqs` | `Int8` | Yes | Credit Quality Step (1-6) |
 | `pd` | `Float64` | No | Probability of Default (internal ratings) |
@@ -884,6 +884,8 @@ provisions = pl.DataFrame({
 | `scope_type` | `String` | No | Which exposure the short-term rating attaches to: `facility`, `loan`, or `contingent`. Must be populated when `is_short_term=True`; must be null otherwise. |
 | `scope_id` | `String` | No | Matching `facility_reference` / `loan_reference` / `contingent_reference`. Must be populated when `is_short_term=True`; must be null otherwise. |
 | `rating_incorporates_government_support` | `Boolean` | No | **Basel 3.1 only. External (ECAI) assessments only** (`rating_type = "external"`): a flag on an `internal` rating row is ignored, and its `pd` / `model_id` stay in use. `True` where the assessment incorporates assumptions of implicit government support (e.g. a support-uplifted long-term rating rather than the agency's stand-alone one). Under PS1/26 Art. 138(1)(g) such an assessment is not used for an exposure to an institution (a bank / institution, a `financial_institution`, or a qualifying CCP) unless the counterparty is `is_government_owned_or_sponsored`: it is removed before the Art. 138 multi-rating selection and before the short-term override, so the remaining assessments are selected as usual, or the institution is unrated (SCRA) when none remain. The removal also precedes the per-agency "most recent" reduction, so each agency's latest *unflagged* assessment is used (the intended result for an agency's concurrent support-uplifted and stand-alone ratings) — do not carry superseded assessments, or a stale unflagged one is revived. Applies to guarantor substitution too. **No default**: null means no ECAI methodology review is recorded and the assessment stays usable. Ignored under CRR. |
+
+Current ratings are selected separately by counterparty, issue where applicable, and agency. For historical data with an absent agency field, unidentified observations share one agency group. Supply the agency to distinguish independent assessments.
 
 **Short-term ECAI assessments (Art. 120(2B) / Art. 122(3)):**
 Short-term assessments are issue-specific — they attach to a particular exposure

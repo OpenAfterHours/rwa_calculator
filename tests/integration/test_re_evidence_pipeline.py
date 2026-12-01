@@ -77,6 +77,7 @@ _INDIVIDUAL: dict[str, Any] = {
     "total_assets": None,
     "default_status": False,
     "is_natural_person": True,
+    "qualifying_property_count": 1,
     "is_managed_as_retail": True,
 }
 
@@ -118,6 +119,7 @@ def _property(
         "beneficiary_reference": "L1",
         "property_type": property_type,
         "property_ltv": ltv,
+        "is_income_producing": False,
         "is_qualifying_re": True,
         **extra,
     }

@@ -1,7 +1,7 @@
 {
   "_comment": "Table-key census ratchet (scripts/check_table_key_census.py --check). Ids are <site>::<key> from rwa_calc.domain.table_keys: the SA site that priced a row and the exact table key it read there (DEFAULT = the site's residual). `reached` is a COVERAGE population: REMOVALS ARE A HARD FAILURE and --update-baseline refuses to make one. `unrealised` is a TOLERATED-FINDINGS population: ADDITIONS ARE A HARD FAILURE and must be hand-edited into this file with a reason and an OWNER, because a table key no registered portfolio reaches can carry a wrong value with every cell and rule green (IMPLEMENTATION_PLAN.md P5.42; the P1.316 escape).",
-  "runs": 75,
-  "reached_count": 56,
+  "runs": 79,
+  "reached_count": 58,
   "reached": [
     "b31_art114_cgcb::CQS2",
     "b31_art114_cgcb::DEFAULT",
@@ -22,6 +22,7 @@
     "b31_art121_2_institution_scra::A",
     "b31_art121_2_institution_scra::A_ENHANCED",
     "b31_art121_2_institution_scra::DEFAULT",
+    "b31_art121_3_institution_scra_short_term::A",
     "b31_art122_2_corporate::CQS1",
     "b31_art122_2_corporate::CQS2",
     "b31_art122_2_corporate::CQS3",
@@ -46,6 +47,7 @@
     "crr_art120_1_institution::CQS2",
     "crr_art120_1_institution::CQS3",
     "crr_art121_1_institution_unrated::CQS1",
+    "crr_art121_1_institution_unrated::CQS4",
     "crr_art121_1_institution_unrated::CQS6",
     "crr_art121_1_institution_unrated::DEFAULT",
     "crr_art122_1_corporate::CQS1",
@@ -60,7 +62,7 @@
     "crr_art129_4_covered_bond::CQS1",
     "crr_art129_4_covered_bond::CQS2"
   ],
-  "unrealised_count": 156,
+  "unrealised_count": 154,
   "unrealised": [
     {
       "id": "b31_art114_cgcb::CQS1",
@@ -281,10 +283,6 @@
     {
       "id": "b31_art121_2_institution_scra::C",
       "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with more than three months to run and cp_scra_grade = C, so PS1/26 Art. 121(2) Table 5; A_ENHANCED is Art. 121(5) (b31:b31_scra_risk_weights, read on cp_scra_grade) is never read at C end to end; the grade is an input no registered portfolio supplies at this maturity. OWNER: P5.93"
-    },
-    {
-      "id": "b31_art121_3_institution_scra_short_term::A",
-      "reason": "NO_FIXTURE (input domain). No census-matrix row is an unrated institution with an original maturity of three months or less (six for movement of goods) and cp_scra_grade = A, so PS1/26 Art. 121(3)/(4) Table 5A (b31:b31_scra_short_term_risk_weights, read on cp_scra_grade) is never read at A end to end; the grade is an input no registered portfolio supplies at this maturity. OWNER: P5.93"
     },
     {
       "id": "b31_art121_3_institution_scra_short_term::A_ENHANCED",
@@ -581,10 +579,6 @@
     {
       "id": "crr_art121_1_institution_unrated::CQS3",
       "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated institution with more than three months to run and outside Art. 121(4) whose sovereign carries CQS3, so CRR Art. 121(1) Table 5; DEFAULT is Art. 121(2) (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS3: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
-    },
-    {
-      "id": "crr_art121_1_institution_unrated::CQS4",
-      "reason": "NO_FIXTURE (input domain), the P1.316 escape class. No census-matrix row is an unrated institution with more than three months to run and outside Art. 121(4) whose sovereign carries CQS4, so CRR Art. 121(1) Table 5; DEFAULT is Art. 121(2) (crr:institution_rw_sovereign_derived, read on cp_sovereign_cqs) is never read at CQS4: a wrong cell there ships with every template cell, rule and branch-census limb green. Reached the moment a registered portfolio carries such a row with a non-null sovereign_cqs. OWNER: P5.93"
     },
     {
       "id": "crr_art121_1_institution_unrated::CQS5",

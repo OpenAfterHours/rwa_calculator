@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Loan balances and lending-group data are now required before the calculator can produce a return. Repeated identical currency quotes count once, conflicting quotes stop the run, and the provision feed uses the latest observation per ID as of the reporting date. DQ024 identifies each excluded future provision ID and date. [Input schemas](../data-model/input-schemas.md)
 
 Basel 3.1 SA now applies Table 6A to short-term rated corporate SMEs and combines
-current short-term assessments per agency and issue under Article 138. Materially
+current short-term assessments per agency and issue under Article 138. Sparse rating frames retain their most recent unidentified assessment. Materially
 dependent corporate residential property uses the whole-loan risk weight.
 Where an assessment and exception are both missing, the calculator applies
 the Article 124E default and reports RE007. Basel 3.1 SA can also use ranked claim amounts in the collateral tank for Articles 124C and 124F–I. An equal-ranking or own senior lien stacks in LTV without attracting the external senior-lien surcharge.

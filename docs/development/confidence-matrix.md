@@ -88,7 +88,7 @@ Package version `0.3.34`. Resolved packs:
 | 135 | 1 | 0 | 3 | 0 | 0 | LOW |
 | 136 | 1 | 0 | 4 | 0 | 0 | LOW |
 | 137 | 3 | 2 | 5 | 0 | 9 | MEDIUM |
-| 138 | 1 | 1 | 5 | 0 | 3 | MEDIUM |
+| 138 | 2 | 1 | 5 | 0 | 3 | MEDIUM |
 | 139 | 2 | 1 | 5 | 0 | 2 | MEDIUM |
 | 140 | 5 | 0 | 6 | 0 | 8 | MEDIUM |
 | 141 | 1 | 0 | 1 | 0 | 0 | LOW |
@@ -261,7 +261,7 @@ Package version `0.3.34`. Resolved packs:
 | 133 | 6 | 5 | 15 | 2 | 33 | HIGH |
 | 134 | 0 | 0 | 2 | 1 | 4 | UNCITED |
 | 136 | 0 | 0 | 1 | 0 | 0 | UNCITED |
-| 138 | 1 | 1 | 4 | 0 | 2 | MEDIUM |
+| 138 | 2 | 1 | 4 | 0 | 2 | MEDIUM |
 | 139 | 2 | 1 | 7 | 0 | 4 | MEDIUM |
 | 140 | 4 | 0 | 6 | 0 | 8 | MEDIUM |
 | 143 | 0 | 0 | 1 | 0 | 0 | UNCITED |

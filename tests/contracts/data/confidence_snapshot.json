@@ -2035,7 +2035,8 @@
     {
       "article": "138",
       "code_functions": [
-        "rwa_calc.engine.hierarchy.enrich::attach_counterparty_rating"
+        "rwa_calc.engine.hierarchy.enrich::attach_counterparty_rating",
+        "rwa_calc.engine.hierarchy.ratings::applicable_external_assessments"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
@@ -8769,6 +8770,7 @@
     {
       "article": "138",
       "code_functions": [
+        "rwa_calc.engine.hierarchy.ratings::applicable_external_assessments",
         "rwa_calc.engine.hierarchy.ratings::disregard_implicit_support_ratings"
       ],
       "confidence": "MEDIUM",

@@ -32,16 +32,16 @@ The assertions:
    lands on the wrong sheet or row fails by its amount, not only by its presence.
 3. **The inflow-only sheet** carries the guarantor's inflow and nothing native, in
    BOTH regimes, with a non-zero crossing RWEA (LESSONS C2).
-4. **The substitution columns on Annex II's basis, in both regimes** — strict xfails,
-   one defect each, each naming the plan item that owns it, so the fix turns them
-   XPASS and cannot land unseen:
+4. **The substitution columns on Annex II's basis, in both regimes** — strict xfails
+   where a defect is open, each naming the plan item that owns it, so the fix turns
+   them XPASS and cannot land unseen:
 
-   - **R0**: C 08.01 / OF 08.01 c0040 (Basel 3.1), c0070-c0080 and c0090 split an
+   - **R0** (P1.490, fixed by master's 46f4d8d2; its cases are plain assertions): C 08.01 / OF 08.01 c0040 (Basel 3.1), c0070-c0080 and c0090 split an
      exposure "prior to the application of conversion factors" and report "the
      covered part of the original exposure pre-conversion factors". Ours read the
      guarantee's covered EXPOSURE VALUE (``guaranteed_portion``, after the 20%
-     conversion factor), so the trade item's covered part files as 96,000 where
-     Annex II asks for 480,000, and the SME keeps 704,000 where 320,000 remains.
+     conversion factor), so the trade item's covered part filed as 96,000 where
+     Annex II asks for 480,000, and the SME kept 704,000 where 320,000 remains.
    - **R1**: c0100 ("of which: off balance sheet items", an of-which of c0090) leaves
      the substitution inflow out on C 08.01 and C 08.02 in both regimes, while c0090
      carries it. The Total row's c0100 is row 0030's c0090 by identity: one PRA001
@@ -173,14 +173,13 @@ OFF_BS_NOMINAL_FIRB = LIMIT_LARGE_UCC + NOMINAL_SME_TRADE
 #: parked test per census id and reads the owner from the source (P5.56), so a mark on
 #: a parametrized test, or a reason held in a constant, is refused there.
 #:
-#: - **R0 — OWNER P1.490.** The IRB substitution columns c0040 / c0070 / c0080 / c0090
-#:   of C 08.01 and C 08.02 (both regimes) bind
-#:   ``reporting/corep/crm_substitution.py::irb_protection_exprs``, which reads
-#:   ``guaranteed_portion`` - "EAD covered by guarantee" (``data/schemas.py``), the
-#:   covered part AFTER the conversion factor (96,000 on the trade item). Annex II
-#:   (PS1/26 OF 08.01 c0040 p.103, c0070-c0080 and c0090 p.104; CRR C 08.01
-#:   c0070-c0090 p.100) asks for the covered part of the original exposure
-#:   pre-conversion factors: 480,000. C 07.00 reads the same carrier (``corep/c07.py``).
+#: - **R0 — P1.490, fixed.** The IRB substitution columns c0040 / c0070 / c0080 / c0090
+#:   of C 08.01 and C 08.02 (both regimes) read the covered part AFTER the conversion
+#:   factor (96,000 on the trade item); Annex II (PS1/26 OF 08.01 c0040 p.103,
+#:   c0070-c0080 and c0090 p.104; CRR C 08.01 c0070-c0090 p.100) asks for the covered
+#:   part of the original exposure pre-conversion factors: 480,000. Master's
+#:   46f4d8d2 (``reporting/corep/crm_substitution.py::covered_pre_ccf``) books it, so
+#:   the R0 cases below are plain assertions now; C 07.00 reads the same carrier.
 #: - **R1 — OWNER P1.491.** C 08.01 / OF 08.01 and C 08.02 / OF 08.02 c0100 ("of
 #:   which: off balance sheet items", an of-which of c0090, so post-substitution and
 #:   pre-conversion factors; CRR Annex II p.100, PS1/26 p.104) leave the
@@ -188,9 +187,7 @@ OFF_BS_NOMINAL_FIRB = LIMIT_LARGE_UCC + NOMINAL_SME_TRADE
 #:   (``corep/postpass.py::c08_off_bs_pre_ccf``, recorded decision) while c0090 carries
 #:   it. PRA001 makes OF08.01.01.02 r0010 c0100 and OF08.01.01.01 r0030 c0090 ONE data
 #:   point, so the Basel 3.1 return files two values (STR007) and ``boe_b0307`` fails
-#:   on sheets 0002 and 0006. Sheet 0002 waits on R1 alone (outflow and inflow both
-#:   land there); every inflow sheet waits on R1 AND R0 - adding today's post-CCF
-#:   96,000 inflow would still be 384,000 short of 480,000.
+#:   on sheets 0002 and 0006. Every sheet waits on R1 alone since R0 landed.
 
 #: The registered portfolio that lights each published class sheet with original
 #: exposure, and that exposure where this item wrote it by hand. ``None`` marks a
@@ -367,7 +364,7 @@ def test_the_guarantor_sheet_holds_the_inflow_and_nothing_native(framework: str)
     off-balance-sheet leg (CRR's ``irb-mdb`` corporate sheet is fed by a drawn one).
 
     Every limb here holds on either basis of the substitution columns; the inflow's
-    AMOUNT is pinned by the R0 xfail below."""
+    AMOUNT is pinned by the R0 cases below."""
     # Arrange
     generated = _generated(framework, IRB_COVERAGE)
     sheet = generated.corep.c08_01[INFLOW_SHEET[framework]]
@@ -392,41 +389,21 @@ def test_the_guarantor_sheet_holds_the_inflow_and_nothing_native(framework: str)
         pytest.param(
             CRR,
             "0080",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="CRR-0080",
         ),
         pytest.param(
             CRR,
             "0090",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="CRR-0090",
         ),
         pytest.param(
             B31,
             "0080",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="BASEL_3_1-0080",
         ),
         pytest.param(
             B31,
             "0090",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="BASEL_3_1-0090",
         ),
     ],
@@ -456,11 +433,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             TWENTY_PERCENT_ROW,
             "0040",
             -COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="BASEL_3_1-outflow-0032-0040",
         ),
         pytest.param(
@@ -469,11 +441,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             TWENTY_PERCENT_ROW,
             "0070",
             -COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="BASEL_3_1-outflow-0032-0070",
         ),
         pytest.param(
@@ -482,11 +449,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             TWENTY_PERCENT_ROW,
             "0090",
             RETAINED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="BASEL_3_1-outflow-0032-0090",
         ),
         pytest.param(
@@ -495,11 +457,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             TOTAL_ROW,
             "0100",
             RETAINED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="BASEL_3_1-outflow-0010-0100",
         ),
         pytest.param(
@@ -508,11 +465,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             TWENTY_PERCENT_ROW,
             "0080",
             COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="BASEL_3_1-inflow-0032-0080",
         ),
         pytest.param(
@@ -521,11 +473,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             TWENTY_PERCENT_ROW,
             "0090",
             COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="BASEL_3_1-inflow-0032-0090",
         ),
         pytest.param(
@@ -534,11 +481,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             OFF_BS_ROW,
             "0070",
             -COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="CRR-outflow-0030-0070",
         ),
         pytest.param(
@@ -547,11 +489,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             OFF_BS_ROW,
             "0090",
             RETAINED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="CRR-outflow-0030-0090",
         ),
         pytest.param(
@@ -560,11 +497,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             TOTAL_ROW,
             "0100",
             RETAINED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="CRR-outflow-0010-0100",
         ),
         pytest.param(
@@ -573,11 +505,6 @@ def test_the_guarantor_sheet_inflow_is_the_covered_part_pre_conversion_factors(
             OFF_BS_ROW,
             "0080",
             COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.490 (R0) - covered part read after the conversion factor",
-            ),
             id="CRR-inflow-0030-0080",
         ),
     ],
@@ -623,10 +550,7 @@ def test_the_substitution_columns_split_the_trade_item_before_conversion_factors
             marks=pytest.mark.xfail(
                 strict=True,
                 raises=AssertionError,
-                reason=(
-                    "OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out; and "
-                    "OWNER: P1.490 (R0) - the inflow is read after the conversion factor"
-                ),
+                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
             ),
             id="BASEL_3_1-institution_firb",
         ),
@@ -637,10 +561,7 @@ def test_the_substitution_columns_split_the_trade_item_before_conversion_factors
             marks=pytest.mark.xfail(
                 strict=True,
                 raises=AssertionError,
-                reason=(
-                    "OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out; and "
-                    "OWNER: P1.490 (R0) - the inflow is read after the conversion factor"
-                ),
+                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
             ),
             id="CRR-institution",
         ),
@@ -658,8 +579,8 @@ def test_the_off_balance_sheet_memo_counts_the_inflow(
     c0100 on rows 0010 / 0015 / 0016 / 0070 / 0080 / 0160 / 0170 (EBA ``v0333_m``),
     not on row 0030 (LESSONS B4). Pinned to Annex II's AMOUNT rather than to row
     0030's c0090 alone: a c0100 that matched today's c0090 on the inflow sheet
-    (96,000, the R0 basis) would still be wrong. Sheet 0002 waits on R1 alone; the
-    others on R0 too."""
+    (96,000, the R0 basis before P1.490) would be wrong. Every sheet waits on R1
+    alone."""
     # Arrange
     sheet = _generated(framework, IRB_COVERAGE).corep.c08_01[key]
 
@@ -692,10 +613,7 @@ def test_the_off_balance_sheet_memo_counts_the_inflow(
             marks=pytest.mark.xfail(
                 strict=True,
                 raises=AssertionError,
-                reason=(
-                    "OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out; and "
-                    "OWNER: P1.490 (R0) - the inflow is read after the conversion factor"
-                ),
+                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
             ),
             id="BASEL_3_1-institution_firb",
         ),
@@ -706,10 +624,7 @@ def test_the_off_balance_sheet_memo_counts_the_inflow(
             marks=pytest.mark.xfail(
                 strict=True,
                 raises=AssertionError,
-                reason=(
-                    "OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out; and "
-                    "OWNER: P1.490 (R0) - the inflow is read after the conversion factor"
-                ),
+                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
             ),
             id="CRR-institution",
         ),
@@ -744,7 +659,7 @@ def test_the_off_balance_sheet_memo_holds_where_no_inflow_arrives(framework: str
     on the SME's sheet.
 
     A consistency check, true on either basis: the SME sheet's AMOUNT (320,000 pre
-    -conversion factors) is pinned by the R0 xfail above."""
+    -conversion factors) is pinned by the R0 cases above."""
     # Arrange
     sheet = _generated(framework, IRB_COVERAGE).corep.c08_01[key]
 

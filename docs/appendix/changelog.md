@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The rwa-filer dashboard adds a searchable **Break queue**, a worksheet-led **Cell inspector**, and **Revision review** with the filing verdict above the changed figures. All three keep the existing dark and light themes and open detailed evidence on demand. [Dashboard guide](../rwa-filer/dash.md)
+
+RWA Filer agents can now launch `rwa-filer mcp` over stdio, open returns from a configured folder and trace a blocking finding to its reported cells. The setup guide covers GitHub Copilot, Claude Desktop and Codex. [Desktop agent setup](../rwa-filer/desktop-agents.md)
+
+RWA Filer’s local dashboard can share selected returns and their current draft validation with an agent over MCP. [Dashboard guide](../rwa-filer/dash.md#connect-an-agent-to-the-open-dashboard)
+
+RWA Filer can export the Rules tab's filtered failures as Markdown or Excel,
+including the reported cell values and an optional reporting-unit breakdown.
+
+The RWA Filer dashboard now prepares reporting unit breakdowns when opening a
+return and shows which template cell is loading during longer calculations.
+
+The public documentation now follows successful PyPI releases. Calculator and
+filer guides each use their own published version. [Documentation releases](../development/workspace.md#publishing-the-documentation)
+
 ### Added
 - (Next release changes will go here)
 - **New error and warning codes from the plan validation (2026-11-23)** (errors
@@ -269,10 +284,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     off-balance-sheet item whose covered part lands on a sheet with no other
     exposure. The Bank's faulty rules that fail a correct return with sheets 0011
     and 0012 together, or with two non-retail A-IRB sheets, are banked with
-    reasons (publisher issues PI-02 and PI-31). Two reporting defects in the
-    C 08.01 / C 08.02 substitution columns for guaranteed off-balance-sheet items
-    are pinned by strict expected-failure tests until P1.490 and P1.491 fix
-    them (P5.81).
+    reasons (publisher issues PI-02 and PI-31). It found two reporting defects in
+    the C 08.01 / C 08.02 substitution columns for guaranteed off-balance-sheet
+    items: the flows are now booked before conversion factors (P1.490; see Fixed),
+    and the off-balance-sheet memo column's omission of the inflow is pinned by
+    strict expected-failure tests until P1.491 fixes it (P5.81).
   - **`c02-irb-rows`** (CRR only) carries an A-IRB institution, an F-IRB
     project-finance leg (under a model permissioned for F-IRB specialised lending
     only) and a slotting leg. The F-IRB part of C 02.00 row 0290 carries a figure
@@ -1159,7 +1175,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     an SA exposure RWEA could exceed the unprotected amount (CRR Art. 193(1);
     Basel 3.1 Art. 193(2A), 235(1)). An undrawn 1,000,000 commitment at a 50%
     CCF, with a 50% guarantor for 500,000 and a rejected one for 1,000,000,
-    falls from 583,333 to 375,000 (unprotected 500,000).
+    falls from 583,333 to 375,000 (unprotected 500,000). On the same shape as a
+    loan (institution CQS 2 covering 50%, a declined corporate covering 100%) the
+    loan was 916,667 under CRR / 816,667 under Basel 3.1 and is now 750,000 /
+    650,000 (review GT-09; `tests/integration/test_multi_guarantor_decline_pipeline.py`).
   - A real-estate-split SA exposure takes one guarantee benefit test against the
     whole loan's unprotected weight (PS1/26 Art. 235(1)(b) rn, weighted by
     exposure over the secured and residual parts) instead of one test per part.
@@ -1173,7 +1192,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Art. 235 figure because of a known real-estate-splitter gap, filed
     separately.
   - Under Basel 3.1 the SA-equivalent pass no longer moves IRB or slotting legs
-    by the SA benefit test (P1.458).
+    by the SA benefit test: it had zeroed an SA-declined guarantor's cover on an
+    IRB leg, so the IRB calculator lost a guarantee it found beneficial (one IRB
+    case: 1,177,004 RWEA against 900,000). The S-TREA input `sa_rwa` alone is
+    sized on the SA benefit test, as an SA-only run would size it (P1.458).
 - **An SA guarantee covers what the financial collateral leaves.** Both regimes;
   RWA down. When an SA exposure carries both FCCM collateral (or Art. 219
   on-balance-sheet netting) and a guarantee, the guarantee's covered part is
@@ -2040,6 +2062,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   left blank, and the number 113(7) is reused for an unrelated rule. The
   `PpuReason` class docstring and the CRR model-permissions spec state each
   regime's status for the Art. 150(1) points. No calculation impact (P5.58).
+- **COREP books a guarantee's substitution flows before conversion factors when
+  the covered part includes an undrawn or issued amount.** C 07.00 / OF 07.00
+  cols 0050, 0060, 0090 and 0100 and C 08.01 / C 08.02 / OF 08.01 / OF 08.02
+  cols 0040, 0050, 0070 and 0080 carried the covered exposure value, after the
+  conversion factor, beside a pre-conversion col 0010 / 0020. Annex II defines
+  every one of them as "the covered part of the Original Exposure pre-conversion
+  factors". A 70% guarantee of a 1,000,000 commitment drawn to 600,000 now moves
+  700,000 rather than 560,000. On C 07.00, an IRB leg covered by an SA guarantor
+  is now reported in the conversion-factor column of the SA factor its exposure
+  value was computed with; under CRR it was left out of cols 0160-0190, because
+  its F-IRB 75% has no column there. Together these clear `v6364_m` (CRR) and
+  `boe_b0471` (Basel 3.1) wherever a covered part includes an off-balance-sheet
+  amount. Drawn legs are unchanged, collateralised ones included, and no exposure
+  value, RWEA or capital figure moves. `boe_b0735` still breaks on such a return
+  (OF 08.01 col 0100 is post-substitution, OF 08.03 col 0020 is not), now by the
+  pre-conversion amount.
 - **Validating a Basel 3.1 filing package no longer slows down with the square
   of the countries it reports.** The Bank of England rule checks that
   `export_filing_package` runs through `rwa-filer` took 12 s on a return with

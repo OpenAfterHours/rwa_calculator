@@ -809,6 +809,11 @@ see below). Where a parent has both declined and beneficial legs,
    the obligor's risk weight, as a declined single guarantee does. The remainder
    leg is not touched.
 
+| Example (SA, loan E = 1,000,000) | A: institution CQS 2, 50% of E | B: corporate CQS 5, 100% of E (declined) | RWEA |
+|---|---|---|---|
+| CRM split (pro-rated) | 333,333 | 666,667 | — |
+| After the decline (CRR) | 500,000 at 50% | 500,000 at the obligor's 100% | 750,000 |
+
 **One benefit test per real-estate-split exposure (owner decision
 2026-11-30).** The RE splitter runs before the calculators and splits every leg
 into a property-secured part (`re_split_role` `secured`, or `secured_rre` /

@@ -5700,3 +5700,102 @@ and each gate was observed red against the code as it shipped before the fix.
   value) and the Art. 232 life-insurance and third-party-deposit paths keep the
   gross split; their interaction with a guarantee is unmeasured (audit hazard 6,
   to be filed by the orchestrator).
+
+## 2026-11-25 · PRA001 filing boundaries and monetary accuracy
+
+**Escape classes.** The inclusive penny boundary and the sub-penny XBRL round
+trip were `path-never-exercised`. The existing Arelle rounding fixtures used
+larger denominations and the writer test expected currency to round to pence.
+The missing monetary accuracy floor was `no-gate-exists`. Accuracy tests
+exercised changes to defaults without checking the Banking Filing Manual's
+permitted range.
+
+**New gate.** `packages/rwa-filer/tests/boe/test_filing_materiality.py` exercises
+both sides of the one-penny boundary of `boe_b0768`, a two-penny break, a
+positive sub-penny fact on `boe_b1037` before and after writing, and an invalid
+PRA001 accuracy supplied per fact or as the default. Structure finding STR012
+blocks a monetary fact below the module's floor. The independent reference is
+the Bank's v4.1.1 formula evaluated with Arelle 2.47.5 and Filing Manual §2.18.
+
+**Observed red.** On the original 0.1.6 package the new gate gave five failures
+and one pass. Both one-penny boundaries failed, the writer returned 0 instead
+of 0.004, and both inputs at decimals -6 produced no blocking accuracy finding.
+The two-penny break was correctly identified.
+
+## 2026-11-25 — RWA Filer showed hidden rule occurrences again on Templates
+
+In 0.1.7 the Rules tab kept warning thresholds and the zero-only error setting
+in its own URL. Following the Templates link rebuilt the grid from every
+failure, so a cell the reviewer had just hidden was flagged again.
+
+**Escape class.** `path-never-exercised`. Dashboard tests exercised the Rules
+filter and the template grid independently. They never followed one return
+through both tabs with a mix of zero and nonzero failures under the same rule.
+
+**New gate.** `packages/rwa-filer/tests/dash/test_pages.py::test_review_settings_follow_the_return_through_tabs_and_reset`
+covers that journey, a warning below materiality, the complete filing evidence,
+isolation between open returns, and restoring the flags.
+
+**Observed red.** Running the two review-filter tests against 0.1.7 produced
+two failures. A plain Rules URL redisplayed the hidden column and saving a
+return-wide preference returned HTTP 404.
+
+## 2026-11-25 — The zero filter kept must-be-empty warnings in the working list
+
+In rwa-filer 0.1.8 the CLI and dashboard kept zero-only occurrences of PRA001
+warning `boe_b0430` after the reviewer selected the zero filter. The engine
+identified the zero correctly, but the shared review filter required Error severity.
+
+**Escape class.** `test-shared-the-assumption`. The materiality test used
+`boe_b1039` and expected the zero to reappear when its severity was set to Warning.
+
+**New gate.** `packages/rwa-filer/tests/test_cli_accuracy.py::test_cli_hides_only_the_reported_zero_for_b0430`
+uses the published rule on sheets 0002 and 0003. Both occurrences must appear in
+the JSON report, and only the penny occurrence in the filtered list.
+`packages/rwa-filer/tests/dash/test_pages.py::test_zero_only_b0430_warning_disappears_from_rules_and_templates`
+checks that applying the filter on Rules also removes the warning from its template cell.
+
+**Observed red.** On 0.1.8 the CLI test found no hidden occurrence and the dashboard
+test found no hidden warning. The severity test also failed when updated to require
+the same visible nonzero occurrence at both severities.
+
+### 2026-11-27 · Numeric open-row identifiers were summed by the detail reader
+
+In rwa-filer 0.1.9, two units supplying obligor grade 1 on OF 08.02's same
+local row produced grade 2, which passed the structure check. The monetary
+aggregation check looked up data-point metrics. Row identifiers live in the
+taxonomy's open-key definitions and consequently had no metric to check.
+
+**Escape class** `path-never-exercised`. The existing percentage test covered
+non-additive metrics only. **Gate change** in
+`packages/rwa-filer/tests/test_group_breakdown.py` exercises the published grade
+key in detail-only mode and separately checks explicitly supplied groups with
+different local row numbers. **Verified red** with
+`pytest packages/rwa-filer/tests/test_group_breakdown.py -k numeric_open`,
+which reported `Failed: DID NOT RAISE ValueError` on the unguarded reader.
+
+### 2026-11-27 · Referee could show a completed run before its disagreements
+
+PR #570's isolated filer job saw a Referee page marked done without the table
+for a known disagreement. The handler read the running status and the template
+later read the same mutable job after its worker had finished.
+
+**Escape class** `path-never-exercised`. **Gate change** in
+`packages/rwa-filer/tests/dash/test_referee.py` holds the worker until the first
+page captures the running job, then checks that page's snapshot and the
+completed page's disagreement. **Observed red** on the mutable job with
+`pytest packages/rwa-filer/tests/dash/test_referee.py -k built_instance`:
+`AssertionError: assert 'done' == 'running'`.
+
+### 2026-11-30 · Selecting a bracketed return filename could read a different return
+
+During the stdio filer check, selecting `draft[2].csv` returned the figures
+from `draft2.csv` in the same folder. Parquet behaved the same way. The
+single-file reader passed the selected path to Polars with globbing enabled.
+
+**Escape class** `path-never-exercised`. The reader fixtures used filenames
+without pattern characters. **Gate change** in
+`packages/rwa-filer/tests/readers/test_tabular.py` places both files together
+with distinguishable columns and checks both the facts and column lookup.
+**Observed red** with `pytest packages/rwa-filer/tests/readers/test_tabular.py -k literal`.
+Both formats reported `AssertionError: assert ['other'] == ['selected']` before the fix.

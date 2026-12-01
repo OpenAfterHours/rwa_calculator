@@ -104,9 +104,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/factors_output.py:50:61"
     ```
 
-??? quote "`apply_intragroup_zero_rw` — src/rwa_calc/engine/sa/rw_adjustments.py:1129"
+??? quote "`apply_intragroup_zero_rw` — src/rwa_calc/engine/sa/rw_adjustments.py:1130"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1129:1222"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1130:1223"
     ```
 
 ??? quote "`_set_cug_eligibility` — src/rwa_calc/engine/scope/resolver.py:371"
@@ -1331,9 +1331,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:498:770"
     ```
 
-??? quote "`_covers_after_funded_protection` — src/rwa_calc/engine/sa/rw_adjustments.py:1334"
+??? quote "`_covers_after_funded_protection` — src/rwa_calc/engine/sa/rw_adjustments.py:1335"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1334:1382"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1335:1383"
     ```
 
 
@@ -1830,9 +1830,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:498:770"
     ```
 
-??? quote "`_whole_exposure_unprotected_rw` — src/rwa_calc/engine/sa/rw_adjustments.py:1449"
+??? quote "`_whole_exposure_unprotected_rw` — src/rwa_calc/engine/sa/rw_adjustments.py:1450"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1449:1471"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1450:1472"
     ```
 
 ??? quote "`apply_guarantee_substitution` — src/rwa_calc/engine/slotting/transforms.py:209"
@@ -2020,12 +2020,12 @@ Last generated: 2026-12-01.
 
 ??? quote "`compute_supervisory_delta_option` — src/rwa_calc/engine/ccr/supervisory_delta.py:109"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/supervisory_delta.py:109:250"
+    --8<-- "src/rwa_calc/engine/ccr/supervisory_delta.py:109:252"
     ```
 
-??? quote "`compute_supervisory_delta_cdo_tranche` — src/rwa_calc/engine/ccr/supervisory_delta.py:253"
+??? quote "`compute_supervisory_delta_cdo_tranche` — src/rwa_calc/engine/ccr/supervisory_delta.py:255"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/supervisory_delta.py:253:296"
+    --8<-- "src/rwa_calc/engine/ccr/supervisory_delta.py:255:298"
     ```
 
 
@@ -2289,12 +2289,12 @@ Last generated: 2026-12-01.
 
 ??? quote "`due_diligence_census_exprs` — src/rwa_calc/engine/sa/rw_adjustments.py:1040"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1040:1080"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1040:1081"
     ```
 
-??? quote "`due_diligence_not_performed_warnings` — src/rwa_calc/engine/sa/rw_adjustments.py:1092"
+??? quote "`due_diligence_not_performed_warnings` — src/rwa_calc/engine/sa/rw_adjustments.py:1093"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1092:1126"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1093:1127"
     ```
 
 
@@ -2361,9 +2361,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 113 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`apply_intragroup_zero_rw` — src/rwa_calc/engine/sa/rw_adjustments.py:1130"
+??? quote "`apply_intragroup_zero_rw` — src/rwa_calc/engine/sa/rw_adjustments.py:1131"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1129:1222"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1130:1223"
     ```
 
 ??? quote "`_set_cug_eligibility` — src/rwa_calc/engine/scope/resolver.py:372"
@@ -2602,9 +2602,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 123B.3 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_unknown_income_mismatch_expr` — src/rwa_calc/engine/sa/rw_adjustments.py:1547"
+??? quote "`_unknown_income_mismatch_expr` — src/rwa_calc/engine/sa/rw_adjustments.py:1548"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1547:1570"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1548:1571"
     ```
 
 
@@ -3324,9 +3324,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:498:770"
     ```
 
-??? quote "`_covers_after_funded_protection` — src/rwa_calc/engine/sa/rw_adjustments.py:1335"
+??? quote "`_covers_after_funded_protection` — src/rwa_calc/engine/sa/rw_adjustments.py:1336"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1334:1382"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1335:1383"
     ```
 
 
@@ -3454,9 +3454,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:498:770"
     ```
 
-??? quote "`_whole_exposure_unprotected_rw` — src/rwa_calc/engine/sa/rw_adjustments.py:1450"
+??? quote "`_whole_exposure_unprotected_rw` — src/rwa_calc/engine/sa/rw_adjustments.py:1451"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1449:1471"
+    --8<-- "src/rwa_calc/engine/sa/rw_adjustments.py:1450:1472"
     ```
 
 ??? quote "`apply_guarantee_substitution` — src/rwa_calc/engine/slotting/transforms.py:210"

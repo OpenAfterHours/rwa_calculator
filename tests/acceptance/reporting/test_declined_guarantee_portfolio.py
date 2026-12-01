@@ -168,17 +168,21 @@ def test_c08_01_exposure_value_reports_the_irb_retained_value(
 def test_only_the_recognised_guarantee_books_a_substitution_outflow(
     run: tuple[str, pl.DataFrame, dict[str, pl.DataFrame]],
 ) -> None:
-    """Cols 0040 / 0070 carry DG-KEPT's covered exposure value and nothing else.
+    """Cols 0040 / 0070 carry DG-KEPT's covered part pre-CCF and nothing else.
 
     A declined guarantee books no outflow (``reporting/corep/crm_substitution.py``
     gates on the beneficial flag), so the sheet's outflow is exactly the recognised
-    covered part: 0.7 x (600,000 + 400,000 x 50%) = 560,000 in both regimes.
+    covered part. Annex II reads every substitution flow as "the covered part of
+    the Original Exposure pre-conversion factors" (CRR Annex II p.100; PS1/26
+    Annex II pp.103-104; P1.490, fixed by ``crm_substitution.covered_pre_ccf``):
+    0.7 x (600,000 + 400,000) = 700,000 in both regimes, not the 560,000 covered
+    exposure value after the 50% factor.
     """
     # Arrange
     framework, _, c08_01 = run
     sheet = "corporate" if framework == "CRR" else "corporate_non_sme_firb"
     _, drawn, _, cover, _ = LEGS[CP_KEPT]
-    covered = cover * (drawn + _SA_MEDIUM_RISK_CCF * _undrawn(CP_KEPT))
+    covered = cover * (drawn + _undrawn(CP_KEPT))
 
     # Act
     total = c08_01[sheet].filter(pl.col("row_ref") == "0010")

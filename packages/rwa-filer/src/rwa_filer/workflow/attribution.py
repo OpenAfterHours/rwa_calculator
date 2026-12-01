@@ -27,8 +27,8 @@ Key responsibilities:
 How the work is kept small: only the rules that matter are run again — the
 broken ones, plus those that hold when the search for hidden breaks is asked
 for, or only the ones a caller names — and every run goes through the engine's
-public ``trace_rules``, so it gains from whatever makes the engine faster.
-Members are run one after another, on the caller's thread.
+indexed trace. One-shot callers index one member at a time. The dashboard can
+prepare those indexes once and trace further rules as cells are selected.
 
 References:
 - rwa_filer.boe.engine.trace_rules — the evaluations, and the cells each read
@@ -39,21 +39,26 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Final
 
-from rwa_filer.boe.engine import STATUS_FAIL, STATUS_PASS, trace_rules
+from rwa_filer.boe import grammar
+from rwa_filer.boe.engine import STATUS_FAIL, STATUS_PASS, _Store, _trace_indexed, evaluation_place
 from rwa_filer.model import CanonicalReturn
 from rwa_filer.progress import PHASE_BREAKDOWN, Progress, notify
 from rwa_filer.readers.detail import SUMMABLE_TYPE, address, cell_data_types
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Iterable, Iterator, Mapping
 
+    from rwa_filer.boe.catalogue import Rule
     from rwa_filer.boe.engine import CellAddress, Evaluation
     from rwa_filer.progress import ProgressCallback
     from rwa_filer.readers.detail import Cell, Member, ReturnDetail
-    from rwa_filer.validate.returns import ReturnValidation
+    from rwa_filer.taxonomy.pack import TaxonomyPack
+    from rwa_filer.validate.returns import ReturnValidation, RuleReport
+    from rwa_filer.validate.review import ReviewFilter
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +70,6 @@ logger = logging.getLogger(__name__)
 NO_MEMBER_PREFIX: Final = "no "
 #: Below this, a gap is rounding dust in a sum of floats, not an amount.
 _DUST: Final = 1e-6
-_AXIS_NAMES: Final = {"r": "row", "c": "column", "z": "sheet"}
 
 #: An evaluation's identity in two returns: its rule and its place.
 type _Key = tuple[str, tuple[tuple[str, str], ...]]
@@ -140,6 +144,7 @@ class TracedBreak:
     standings: tuple[Standing, ...]
     left_cells: tuple[Cell, ...] = ()
     right_cells: tuple[Cell, ...] = ()
+    additive: bool = True
 
     @property
     def gap(self) -> float | None:
@@ -154,6 +159,8 @@ class TracedBreak:
     @property
     def explained(self) -> float | None:
         """The members' gaps added up; ``None`` where a member's has no number."""
+        if not self.additive:
+            return None
         gaps = [standing.gap for standing in self.standings]
         if any(gap is None for gap in gaps):
             return None
@@ -208,6 +215,31 @@ class Attribution:
     hidden: tuple[TracedBreak, ...] = ()
     searched_hidden: bool = False
     rules_run: int = 0
+    group_code: str | None = None
+
+    def reviewed(self, validation: ReturnValidation, review: ReviewFilter) -> Attribution:
+        """Select breaks for display while retaining the full attribution for evidence."""
+        report = validation.report
+        if not review.active or report is None:
+            return self
+        # Both paths record occurrences in evaluation order. Display labels can repeat.
+        hidden = {
+            (result.rule_id, index)
+            for result in report.results
+            if result.status == STATUS_FAIL and not review.hides_severity(result.severity)
+            for index, failure in enumerate(result.failures)
+            if review.hides(result.severity, failure)
+        }
+        return replace(
+            self,
+            broken=tuple(
+                item
+                for rule_id, occurrences in _by_rule(self.broken)
+                for index, item in enumerate(occurrences)
+                if not review.hides_severity(item.severity) and (rule_id, index) not in hidden
+            ),
+            hidden=tuple(item for item in self.hidden if not review.hides_severity(item.severity)),
+        )
 
     @property
     def traced(self) -> int:
@@ -250,7 +282,7 @@ def attribute(  # noqa: PLR0913 - the return, its detail, and how much of it to 
     dimension: str,
     *,
     rule_ids: Collection[str] | None = None,
-    search_hidden: bool = True,
+    search_hidden: bool | None = None,
     progress: ProgressCallback | None = None,
 ) -> Attribution:
     """Set every break of ``ret`` against each member of ``dimension``.
@@ -272,62 +304,66 @@ def attribute(  # noqa: PLR0913 - the return, its detail, and how much of it to 
     Raises:
         KeyError: ``dimension`` is not one of the detail's breakdown columns.
     """
-    members = detail.members(dimension)
-    report, rulebook = validation.report, validation.rulebook
-    if report is None or rulebook is None:
-        return Attribution(dimension=dimension, members=members, broken=())
-    wanted = {STATUS_FAIL, STATUS_PASS} if search_hidden else {STATUS_FAIL}
-    results = {
-        result.rule_id: result
-        for result in report.results
-        if result.status in wanted and (rule_ids is None or result.rule_id in rule_ids)
-    }
-    enforced = rulebook.enforced(validation.pack.info.module)
-    rules = [rule for rule in enforced if rule.rule_id in results]
-    severity = {rule_id: result.severity for rule_id, result in results.items()}
+    base, rules, severity = _plan(validation, detail, dimension, rule_ids, search_hidden)
+    stores = _stores(ret, validation, detail, base)
+    return _attribute_rules(base, validation, rules, severity, stores, progress)
 
-    steps = len(members) + 1
-    notify(progress, Progress(PHASE_BREAKDOWN, 0, steps, subject="the return"))
-    whole = _evaluations(ret, validation, rules)
-    by_member: list[dict[_Key, Evaluation]] = []
-    for done, member in enumerate(members, start=1):
-        facts = detail.member_facts(dimension, member)
-        member_ret = CanonicalReturn.from_frame(ret.header, facts)
-        by_member.append(_evaluations(member_ret, validation, rules))
-        notify(
-            progress,
-            Progress(PHASE_BREAKDOWN, done, steps, subject=member_label(dimension, member)),
+
+class PreparedAttribution:
+    """Reusable inputs and completed rule results for one validated return and column."""
+
+    def __init__(
+        self,
+        ret: CanonicalReturn,
+        validation: ReturnValidation,
+        detail: ReturnDetail,
+        dimension: str,
+    ) -> None:
+        self._base, self._rules, self._severity = _plan(validation, detail, dimension, None, None)
+        self._validation = validation
+        self._stores = tuple(_stores(ret, validation, detail, self._base)) if self._rules else ()
+        self._results: dict[str, Attribution] = {}
+        self._lock = threading.Lock()
+
+    def select(
+        self, rule_ids: Collection[str] | None, progress: ProgressCallback | None = None
+    ) -> Attribution:
+        """Trace missing rules together, then assemble completed results in publisher order."""
+        rules = [r for r in self._rules if rule_ids is None or r.rule_id in rule_ids]
+        # Finished rules are immutable and never removed. Reading them need not wait for
+        # Investigate to finish a different batch on the same stores.
+        if any(rule.rule_id not in self._results for rule in rules):
+            self._trace_missing(rules, progress)
+        parts = [self._results[r.rule_id] for r in rules]
+        return replace(
+            self._base,
+            broken=tuple(item for part in parts for item in part.broken),
+            hidden=tuple(item for part in parts for item in part.hidden),
+            rules_run=len(parts),
         )
 
-    broken: list[TracedBreak] = []
-    candidates: list[tuple[Evaluation, tuple[Standing, ...]]] = []
-    for key, evaluation in whole.items():
-        standings = tuple(
-            _standing(member, found.get(key))
-            for member, found in zip(members, by_member, strict=True)
-        )
-        if not evaluation.holds:
-            broken.append(_traced(evaluation, severity[evaluation.rule_id], standings))
-        elif search_hidden and any(standing.breaks for standing in standings):
-            candidates.append((evaluation, standings))
-
-    hidden = _over_amounts(candidates, validation, severity)
-    logger.info(
-        "attributed %d break(s) by %s over %d member(s), %d rule(s) run; %d hidden",
-        len(broken),
-        dimension,
-        len(members),
-        len(rules),
-        len(hidden),
-    )
-    return Attribution(
-        dimension=dimension,
-        members=members,
-        broken=tuple(broken),
-        hidden=hidden,
-        searched_hidden=search_hidden,
-        rules_run=len(rules),
-    )
+    def _trace_missing(self, rules: list[Rule], progress: ProgressCallback | None) -> None:
+        # Only one trace uses these stores' lazy address indexes at once. Recheck what
+        # is missing after taking the lock: another cell may just have traced it.
+        with self._lock:
+            missing = [rule for rule in rules if rule.rule_id not in self._results]
+            if not missing:
+                return
+            batch = _attribute_rules(
+                self._base, self._validation, missing, self._severity, self._stores, progress
+            )
+            broken, hidden = dict(_by_rule(batch.broken)), dict(_by_rule(batch.hidden))
+            self._results.update(
+                {
+                    rule.rule_id: replace(
+                        self._base,
+                        broken=tuple(broken.get(rule.rule_id, ())),
+                        hidden=tuple(hidden.get(rule.rule_id, ())),
+                        rules_run=1,
+                    )
+                    for rule in missing
+                }
+            )
 
 
 # =============================================================================
@@ -345,10 +381,7 @@ def place_text(place: tuple[tuple[str, str], ...]) -> str:
 
     Empty for an evaluation over the whole template.
     """
-    return ", ".join(
-        f"{_AXIS_NAMES.get(axis, axis.rsplit(':', 1)[-1])} {value.rsplit(':', 1)[-1]}"
-        for axis, value in sorted(place)
-    )
+    return evaluation_place(place)
 
 
 def amount_text(value: float | None, *, signed: bool = False) -> str:
@@ -379,6 +412,7 @@ def describe(attribution: Attribution, *, labels: Mapping[str, str] | None = Non
         if label := labels.get(rule_id):
             lines.append(f"    {label}")
         lines.extend(f"    {text}" for text in _members_line(attribution, items))
+        lines.extend(_incomplete_lines(attribution, items))
         unexplained = [item.unexplained for item in items if item.unexplained]
         if unexplained:
             lines.append(
@@ -407,7 +441,7 @@ def as_record(attribution: Attribution) -> dict[str, Any]:
             "holds": item.holds,
             "left": item.left,
             "right": item.right,
-            "gap": item.gap,
+            "gap": item.gap if item.evaluated or attribution.group_code is None else None,
         }
 
     def traced(item: TracedBreak) -> dict[str, Any]:
@@ -441,18 +475,120 @@ def as_record(attribution: Attribution) -> dict[str, Any]:
 # =============================================================================
 
 
-def _evaluations(
-    ret: CanonicalReturn, validation: ReturnValidation, rules: list[Any]
-) -> dict[_Key, Evaluation]:
-    """Every evaluation of ``rules`` over ``ret``, by rule and place."""
+def _plan(
+    validation: ReturnValidation,
+    detail: ReturnDetail,
+    dimension: str,
+    rule_ids: Collection[str] | None,
+    search_hidden: bool | None,
+) -> tuple[Attribution, list[Rule], dict[str, str]]:
+    base = Attribution(
+        dimension, detail.members(dimension), broken=(), group_code=detail.spec.group_code
+    )
+    report, rulebook = validation.report, validation.rulebook
+    if report is None or rulebook is None:
+        return base, [], {}
+    if search_hidden is None:
+        search_hidden = detail.spec.group_code is None
+    severity = _rule_severities(report, rule_ids, search_hidden)
+    enforced = rulebook.enforced(validation.pack.info.module)
+    rules = [rule for rule in enforced if rule.rule_id in severity]
+    return replace(base, searched_hidden=search_hidden), rules, severity
+
+
+def _stores(
+    ret: CanonicalReturn, validation: ReturnValidation, detail: ReturnDetail, base: Attribution
+) -> Iterator[_Store]:
+    yield _Store(ret, validation.pack, validation.accuracy)
+    for member in base.members:
+        facts = detail.member_facts(base.dimension, member)
+        yield _Store(
+            CanonicalReturn.from_frame(ret.header, facts), validation.pack, validation.accuracy
+        )
+
+
+def _attribute_rules(  # noqa: PLR0913 - one batch over the return and its members
+    base: Attribution,
+    validation: ReturnValidation,
+    rules: list[Rule],
+    severity: Mapping[str, str],
+    stores: Iterable[_Store],
+    progress: ProgressCallback | None,
+) -> Attribution:
     if not rules:
-        return {}
-    trace = trace_rules(ret, validation.pack, rules, accuracy=validation.accuracy, max_failures=0)
+        return base
+    dimension, members = base.dimension, base.members
+    steps = len(members) + 1
+    notify(progress, Progress(PHASE_BREAKDOWN, 0, steps, subject="the return"))
+    indexed = iter(stores)
+    whole = _evaluations(next(indexed), rules)
+    group_mode = base.group_code is not None
+    additive_checks = _additive_checks(rules, whole, validation.pack) if group_mode else set()
+    by_member: list[dict[_Key, Evaluation]] = []
+    for done, (member, store) in enumerate(zip(members, indexed, strict=True), start=1):
+        by_member.append(_evaluations(store, rules))
+        notify(
+            progress,
+            Progress(PHASE_BREAKDOWN, done, steps, subject=member_label(dimension, member)),
+        )
+
+    broken: list[TracedBreak] = []
+    candidates: list[tuple[Evaluation, tuple[Standing, ...]]] = []
+    for key, evaluation in whole.items():
+        required = _reported(evaluation.cells) if group_mode else None
+        standings = tuple(
+            _standing(member, found.get(key), required)
+            for member, found in zip(members, by_member, strict=True)
+        )
+        if not evaluation.holds:
+            broken.append(
+                _traced(
+                    evaluation,
+                    severity[evaluation.rule_id],
+                    standings,
+                    additive=not group_mode or key in additive_checks,
+                )
+            )
+        elif base.searched_hidden and any(standing.breaks for standing in standings):
+            candidates.append((evaluation, standings))
+
+    hidden = _over_amounts(candidates, validation, severity)
+    logger.info(
+        "attributed %d break(s) by %s over %d member(s), %d rule(s) run; %d hidden",
+        len(broken),
+        dimension,
+        len(members),
+        len(rules),
+        len(hidden),
+    )
+    return replace(base, broken=tuple(broken), hidden=hidden, rules_run=len(rules))
+
+
+def _rule_severities(
+    report: RuleReport, rule_ids: Collection[str] | None, search_hidden: bool
+) -> dict[str, str]:
+    """Select the rules to trace and retain their reported severities."""
+    wanted = {STATUS_FAIL, STATUS_PASS} if search_hidden else {STATUS_FAIL}
+    return {
+        result.rule_id: result.severity
+        for result in report.results
+        if result.status in wanted and (rule_ids is None or result.rule_id in rule_ids)
+    }
+
+
+def _evaluations(store: _Store, rules: list[Rule]) -> dict[_Key, Evaluation]:
+    """Every evaluation of the selected rules over these indexed facts, by rule and place."""
+    trace = _trace_indexed(store, rules, max_failures=0)
     return {(item.rule_id, item.place): item for item in trace.evaluations}
 
 
-def _standing(member: Member, evaluation: Evaluation | None) -> Standing:
-    if evaluation is None:
+def _standing(
+    member: Member, evaluation: Evaluation | None, required: set[Cell] | None
+) -> Standing:
+    if evaluation is None or (
+        required is not None
+        and (not required or not required.issubset(_reported(evaluation.cells)))
+    ):
         return Standing(member=member, evaluated=False, holds=None)
     return Standing(
         member=member,
@@ -463,7 +599,56 @@ def _standing(member: Member, evaluation: Evaluation | None) -> Standing:
     )
 
 
-def _traced(evaluation: Evaluation, severity: str, standings: tuple[Standing, ...]) -> TracedBreak:
+def _additive_checks(
+    rules: list[Rule], whole: dict[_Key, Evaluation], pack: TaxonomyPack
+) -> set[_Key]:
+    """Group breaks whose reported inputs and rule both permit summing unit gaps."""
+    additive_rules = {rule.rule_id for rule in rules if _additive_rule(rule.expression)}
+    cells = {
+        key: _reported(evaluation.cells)
+        for key, evaluation in whole.items()
+        if not evaluation.holds and evaluation.rule_id in additive_rules
+    }
+    types = cell_data_types(pack, {cell for required in cells.values() for cell in required})
+    return {
+        key
+        for key, required in cells.items()
+        if required and all(types.get(cell) == SUMMABLE_TYPE for cell in required)
+    }
+
+
+def _additive_rule(expression: str) -> bool:
+    """Only sum unit gaps for comparisons of sums and differences of amounts."""
+
+    def additive(node: grammar.Node) -> bool:
+        match node:
+            case grammar.Reference():
+                return True
+            case grammar.Number(value=0):
+                return True
+            case grammar.Negate(operand):
+                return additive(operand)
+            case grammar.Binary(operator="+" | "-", left=left, right=right):
+                return additive(left) and additive(right)
+            case grammar.Call(name="sum" | "isum", arguments=args):
+                return all(additive(arg) for arg in args)
+            case _:
+                return False
+
+    try:
+        tree = grammar.parse_expression(expression)
+    except grammar.GrammarError:
+        return False
+    return (
+        isinstance(tree, grammar.Binary)
+        and tree.operator in grammar.COMPARISONS
+        and (additive(tree.left) and additive(tree.right))
+    )
+
+
+def _traced(
+    evaluation: Evaluation, severity: str, standings: tuple[Standing, ...], *, additive: bool = True
+) -> TracedBreak:
     return TracedBreak(
         rule_id=evaluation.rule_id,
         severity=severity,
@@ -474,6 +659,7 @@ def _traced(evaluation: Evaluation, severity: str, standings: tuple[Standing, ..
         right=evaluation.right_value,
         cells=tuple(sorted(_reported(evaluation.cells), key=_sort_key)),
         standings=standings,
+        additive=additive,
         left_cells=tuple(_coordinates(cell) for cell in evaluation.left),
         right_cells=tuple(_coordinates(cell) for cell in evaluation.right),
     )
@@ -524,6 +710,20 @@ def _by_rule(items: tuple[TracedBreak, ...]) -> list[tuple[str, list[TracedBreak
     for item in items:
         grouped.setdefault(item.rule_id, []).append(item)
     return list(grouped.items())
+
+
+def _incomplete_lines(attribution: Attribution, items: list[TracedBreak]) -> list[str]:
+    if attribution.group_code is None:
+        return []
+    lines = []
+    for member in attribution.members:
+        incomplete = sum(1 for item in items if (s := item.standing(member)) and not s.evaluated)
+        if incomplete:
+            lines.append(
+                f"    {attribution.label(member)}: insufficient detail for "
+                f"{incomplete} of {len(items)} evaluation(s)"
+            )
+    return lines
 
 
 def _members_line(attribution: Attribution, items: list[TracedBreak]) -> list[str]:

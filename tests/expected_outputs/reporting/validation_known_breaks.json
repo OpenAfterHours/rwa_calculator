@@ -381,18 +381,18 @@
       "templates_covered": 10
     },
     "crr/declined-guarantee": {
-      "PASS": 103,
-      "FAIL": 1,
-      "VACUOUS": 94,
-      "NOT_EVALUATED": 543,
+      "PASS": 106,
+      "FAIL": 0,
+      "VACUOUS": 93,
+      "NOT_EVALUATED": 542,
       "rules_enforced": 741,
-      "rules_executed": 198,
+      "rules_executed": 199,
       "templates_emitted": 10,
       "templates_covered": 10
     },
     "b31/declined-guarantee": {
-      "PASS": 164,
-      "FAIL": 3,
+      "PASS": 165,
+      "FAIL": 2,
       "VACUOUS": 224,
       "NOT_EVALUATED": 404,
       "rules_enforced": 795,
@@ -696,7 +696,7 @@
       "regime": "b31",
       "rule_id": "boe_b0307",
       "severity": "WARNING",
-      "reason": "our defect, OWNER: P1.491: OF 08.01 column 0100 ('of which: off balance sheet items', an of-which of column 0090, so post-substitution and pre-conversion factors; PS1/26 Annex II p.104) leaves the off-balance-sheet substitution inflow out while column 0090 carries it - corep/postpass.py::c08_off_bs_pre_ccf drops column 0080 on a recorded decision that the inflow lands only on the total row, which this portfolio refutes. The rule ties OF08.01.01.01 r0030 c0090 to OF08.01.01.02 r0010 c0100. Measured on irb-coverage: institution_firb (sheet 0006), which holds only the covered part of the SME's institution-guaranteed 20% trade item substituted in from sheet 0024, 96,000 against 0; total_firb_slotting (sheet 0002) 2,700,000 against 2,604,000 - the same 96,000 missing. No publisher issue names the rule. Putting the inflow in column 0100 closes both places; the inflow's amount is itself wrong (plan item P1.490: 96,000 after the 20% conversion factor where Annex II asks for the 480,000 covered part before it) but that moves both operands together. WARNING. The gateway breaks it too (known_gateway_breaks), and the filed return carries two values for the one PRA001 data point these cells share (STR007, ERROR, on sheets 0002 and 0006).",
+      "reason": "our defect, OWNER: P1.491: OF 08.01 column 0100 ('of which: off balance sheet items', an of-which of column 0090, so post-substitution and pre-conversion factors; PS1/26 Annex II p.104) leaves the off-balance-sheet substitution inflow out while column 0090 carries it - corep/postpass.py::c08_off_bs_pre_ccf drops column 0080 on a recorded decision that the inflow lands only on the total row, which this portfolio refutes. The rule ties OF08.01.01.01 r0030 c0090 to OF08.01.01.02 r0010 c0100. Measured on irb-coverage: institution_firb (sheet 0006), which holds only the covered part of the SME's institution-guaranteed 20% trade item substituted in from sheet 0024, 480,000 against 0; total_firb_slotting (sheet 0002) 2,700,000 against 2,220,000 - the same 480,000 missing. No publisher issue names the rule. Putting the inflow in column 0100 closes both places; the inflow is the 480,000 covered part before the 20% conversion factor, as Annex II asks, since P1.490 (master 46f4d8d2; 96,000 after it before), which moved both operands together. WARNING. The gateway breaks it too (known_gateway_breaks), and the filed return carries two values for the one PRA001 data point these cells share (STR007, ERROR, on sheets 0002 and 0006).",
       "portfolios": [
         "irb-coverage"
       ],
@@ -789,24 +789,6 @@
         "OF08.02.01.01[institution_firb][rUnassigned]"
       ],
       "expression": "{t: OF08.02.01.01, c: 0280} <= {t: OF08.02.01.01, c: 0020}"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0471",
-      "severity": "ERROR",
-      "reason": "our defect, OWNER: P1.490: OF 07.00 carries the substitution inflow of DG-KEPT's covered undrawn amount after the conversion factor. DG-KEPT is an F-IRB loan (drawn 600,000) and commitment (undrawn 400,000), 70% guaranteed by a CQS 1 corporate that the IRB stage recognises and routes to the SA. Its covered part therefore arrives on the Corporates sheet as an inflow at 20%: drawn 420,000 and undrawn nominal 280,000 at the 50% factor. Column 0100 (inflows) binds guaranteed_portion, the covered part after conversion (420,000 + 140,000). So c0110 and c0150 (E*) read 560,000 on row 0010 and 140,000 on row 0080, while bucket c0180 rightly holds the 280,000 nominal and c0200 the 560,000 / 140,000 exposure value. PS1/26 Annex II pp.84-85 ask for the inflow as 'the covered part of the Original Exposure pre-conversion factors' and for E* 'prior to the application of any applicable conversion factors'. So c0150 is due at 700,000 and 280,000, and then c0150 - 0.5 x c0180 = c0200 holds (700,000 - 140,000 = 560,000; 280,000 - 140,000 = 140,000). As filed, it reads 560,000 against 420,000 on rows 0010 and 0180 (the 20% row) and 140,000 against 0 on row 0080, on the Total and Corporates sheets (6 coordinates). Exposure value and RWEA (112,000) are right; c0100 / c0110 / c0150 are 140,000 short. It is the same carrier as P1.490's OF 08.01 half (DG-KEPT's outflow, 140,000 where 280,000 is due). P1.490's 2026-12-01 note records this C 07.00 half from the P1.458 review (F_SA_UNDRAWN: boe_b0471 PASS -> FAIL), and declined-guarantee is the registered return that shows it. ERROR: it rejects the return. The gateway breaks it too, at the same 6 places.",
-      "portfolios": [
-        "declined-guarantee"
-      ],
-      "failing_coordinates": 6,
-      "coordinates": [
-        "OF07.00.01.01[total][r0010]",
-        "OF07.00.01.01[total][r0080]",
-        "OF07.00.01.01[total][r0180]",
-        "OF07.00.01.01[corporate][r0010]",
-        "OF07.00.01.01[corporate][r0080]"
-      ],
-      "expression": "{t: OF07.00.01.01, c: 0200} = {t: OF07.00.01.01, c: 0150} - (0.9 * {t: OF07.00.01.01, c: 0160}) - (0.8 * {t: OF07.00.01.01, c: 0170}) - (0.6 * {t: OF07.00.01.01, c: 0171}) - (0.5 * {t: OF07.00.01.01, c: 0180})"
     },
     {
       "regime": "b31",
@@ -981,21 +963,6 @@
         "OF07.00.01.01[total]"
       ],
       "expression": "{t: OF07.00.01.01, r: 0261, c: 0220} >= {t: OF07.00.01.01, r: 0261, c: 0200} * 4"
-    },
-    {
-      "regime": "crr",
-      "rule_id": "v6364_m",
-      "severity": "ERROR",
-      "reason": "our defect, OWNER: P1.490: C 07.00.a row 0080 on the Total and Corporates sheets reads c0150 140,000 against c0160 + c0170 + c0180 + c0190 = 0 (2 coordinates). The row holds one item: the substitution inflow of DG-KEPT's covered undrawn amount. DG-KEPT is an F-IRB commitment (undrawn 400,000), 70% guaranteed by a CQS 1 corporate that the IRB stage recognises and routes to the SA, so a nominal of 280,000 arrives on the Corporates sheet valued at the SA 50% (exposure value 140,000). Two defects of ours meet on it. (1) Column 0100 (inflows), and through it c0110 and c0150 (E*), binds guaranteed_portion, the covered part after conversion (140,000). CRR Annex II pp.88-89 ask for 'the covered part of the original exposure pre-conversion factors', and cols 0160-0190 break E* down 'before application of the conversion factor', so c0150 is due at 280,000. This is P1.490's C 07.00 half, the same carrier as boe_b0471 on the Basel 3.1 return. (2) The buckets key each row on the sealed ccf. On this covered sub-row (DG-FAC-KEPT_UNDRAWN__G_DG-GTOR-CQS1) ccf is the obligor's own F-IRB factor of 75% (Art. 166(8)(d)), while its exposure value was struck at ccf_guaranteed, 50% (the cross-approach swap in engine/crm/guarantees.py). 75% is no C 07.00 bucket (0% / 20% / 50% / 100%), so the 280,000 falls in none, OWNER: P1.526. Fixing (1) alone leaves the row at 280,000 against 0, still failing; with both fixed, c0150 280,000 = c0180 280,000. Under Basel 3.1 both factors are 50% (Art. 166C(1)), so the bucket is filled there and only (1) shows (boe_b0471). ERROR.",
-      "portfolios": [
-        "declined-guarantee"
-      ],
-      "failing_coordinates": 2,
-      "coordinates": [
-        "C 07.00.a[total][r0080]",
-        "C 07.00.a[corporate][r0080]"
-      ],
-      "expression": "{c0150} = {c0160} + {c0170} + {c0180} + {c0190}"
     }
   ],
   "known_uncovered_templates": [
@@ -4858,7 +4825,7 @@
       "regime": "b31",
       "rule_id": "boe_b0307",
       "severity": "WARNING",
-      "reason": "our defect, OWNER: P1.491: OF 08.01 column 0100 ('of which: off balance sheet items', an of-which of column 0090, so post-substitution and pre-conversion factors; PS1/26 Annex II p.104) leaves the off-balance-sheet substitution inflow out while column 0090 carries it - corep/postpass.py::c08_off_bs_pre_ccf drops column 0080 on a recorded decision that the inflow lands only on the total row, which this portfolio refutes. The rule ties OF08.01.01.01 r0030 c0090 to OF08.01.01.02 r0010 c0100, which PRA001 makes one data point, so the filed return also carries two values for it at both places (STR007, ERROR). Measured on irb-coverage: sheet 0006 (institutions), which holds only the covered part of the SME's institution-guaranteed 20% trade item substituted in from sheet 0024, 96,000 against 0; the FIRB-and-slotting Total sheet 0002, 2,700,000 against 2,604,000 - the same 96,000 missing. No publisher issue names the rule. Putting the inflow in column 0100 closes both places; the inflow's amount is itself wrong (plan item P1.490: 96,000 after the 20% conversion factor where Annex II asks for the 480,000 covered part before it) but that moves both operands together. WARNING. The template-level engine breaks it too.",
+      "reason": "our defect, OWNER: P1.491: OF 08.01 column 0100 ('of which: off balance sheet items', an of-which of column 0090, so post-substitution and pre-conversion factors; PS1/26 Annex II p.104) leaves the off-balance-sheet substitution inflow out while column 0090 carries it - corep/postpass.py::c08_off_bs_pre_ccf drops column 0080 on a recorded decision that the inflow lands only on the total row, which this portfolio refutes. The rule ties OF08.01.01.01 r0030 c0090 to OF08.01.01.02 r0010 c0100, which PRA001 makes one data point, so the filed return also carries two values for it at both places (STR007, ERROR). Measured on irb-coverage: sheet 0006 (institutions), which holds only the covered part of the SME's institution-guaranteed 20% trade item substituted in from sheet 0024, 480,000 against 0; the FIRB-and-slotting Total sheet 0002, 2,700,000 against 2,220,000 - the same 480,000 missing. No publisher issue names the rule. Putting the inflow in column 0100 closes both places; the inflow is the 480,000 covered part before the 20% conversion factor, as Annex II asks, since P1.490 (master 46f4d8d2; 96,000 after it before), which moved both operands together. WARNING. The template-level engine breaks it too.",
       "portfolios": [
         "irb-coverage"
       ],
@@ -4870,7 +4837,7 @@
           "place": "sheet 0002"
         }
       },
-      "example": "irb-coverage: sheet 0002 :: OF08.01.01.01 r0030 c0090 = 2,700,000 | OF08.01.01.02 r0010 c0100 = 2,604,000"
+      "example": "irb-coverage: sheet 0002 :: OF08.01.01.01 r0030 c0090 = 2,700,000 | OF08.01.01.02 r0010 c0100 = 2,220,000"
     },
     {
       "regime": "b31",
@@ -4937,7 +4904,7 @@
       "regime": "b31",
       "rule_id": "boe_b0356",
       "severity": "WARNING",
-      "reason": "not PI-29 - this book has no slotting exposure, so PI-29's case (a row holding only slotted exposure) cannot arise; our defect, OWNER: P2.81: the institutions sheet 0006 holds only the covered part of the SME's institution-guaranteed 20% trade item, substituted in from sheet 0024 (c0020 0, inflow c0080 96,000), and column 0010 averages PD over the origin-basis legs, those whose obligor sits on the sheet, of which there are none, so it is not reported beside c0110 96,000 on rows 0010, 0030, 0032, 0070 and 0190 (5 places; row 0190, unrated corporates, holds the leg because it keys on the obligor's exposure class, the obligor-keyed placement P2.81 investigates). The same mechanism as crm-substitution's sheet 0006 row 0190 (design record O-09). The inflow amount is itself wrong (plan item P1.490: 96,000 after the conversion factor where Annex II asks for 480,000), which does not move the verdict. The template-level engine cannot see it (it refuses if/then). WARNING.",
+      "reason": "not PI-29 - this book has no slotting exposure, so PI-29's case (a row holding only slotted exposure) cannot arise; our defect, OWNER: P2.81: the institutions sheet 0006 holds only the covered part of the SME's institution-guaranteed 20% trade item, substituted in from sheet 0024 (c0020 0, inflow c0080 480,000 pre-conversion factors), and column 0010 averages PD over the origin-basis legs, those whose obligor sits on the sheet, of which there are none, so it is not reported beside c0110 96,000 on rows 0010, 0030, 0032, 0070 and 0190 (5 places; row 0190, unrated corporates, holds the leg because it keys on the obligor's exposure class, the obligor-keyed placement P2.81 investigates). The same mechanism as crm-substitution's sheet 0006 row 0190 (design record O-09). The inflow moved from 96,000 after the conversion factor to Annex II's 480,000 before it with P1.490 (master 46f4d8d2); the exposure value c0110 stays 96,000 and the verdict did not move. The template-level engine cannot see it (it refuses if/then). WARNING.",
       "portfolios": [
         "irb-coverage"
       ],
@@ -5111,24 +5078,6 @@
         }
       },
       "example": "intragroup: row of v0 0140 :: OF07.00.01.02 r0140;0170;0171;.. c0210 z0008 = 1,706,695.114841"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0471",
-      "severity": "ERROR",
-      "reason": "our defect, OWNER: P1.490: OF 07.00 carries the substitution inflow of DG-KEPT's covered undrawn amount after the conversion factor. DG-KEPT is an F-IRB loan (drawn 600,000) and commitment (undrawn 400,000), 70% guaranteed by a CQS 1 corporate that the IRB stage recognises and routes to the SA. Its covered part therefore arrives on sheet 0008 (Corporates) as an inflow at 20%: drawn 420,000 and undrawn nominal 280,000 at the 50% factor. Column 0100 (inflows) binds guaranteed_portion, the covered part after conversion (420,000 + 140,000). So c0150 (E*) reads 560,000 on row 0010 and 140,000 on row 0080, while c0180 rightly holds the 280,000 nominal and c0200 the 560,000 / 140,000 exposure value. PS1/26 Annex II pp.84-85 ask for the inflow as 'the covered part of the Original Exposure pre-conversion factors' and for E* 'prior to the application of any applicable conversion factors'. So c0150 is due at 700,000 and 280,000, and then c0200 = c0150 - 0.5 x c0180 holds (560,000 = 700,000 - 140,000; 140,000 = 280,000 - 140,000). As filed: rows 0010, 0080 and 0180 (the 20% row) on sheets 0001 and 0008, 6 places, none held (row 0010: c0200 560,000 against 560,000 - 0.5 x 280,000). Exposure value and RWEA (112,000) are right; c0100 / c0110 / c0150 are 140,000 short. It is the same carrier as P1.490's OF 08.01 half (DG-KEPT's outflow, 140,000 where 280,000 is due). P1.490's 2026-12-01 note records this C 07.00 half from the P1.458 review (F_SA_UNDRAWN: boe_b0471 PASS -> FAIL), and declined-guarantee is the registered return that shows it. ERROR: it rejects the return. The template-level engine breaks it too, at the same 6 coordinates.",
-      "portfolios": [
-        "declined-guarantee"
-      ],
-      "by_portfolio": {
-        "declined-guarantee": {
-          "satisfied": 0,
-          "unsatisfied": 6,
-          "template_level": "FAIL (6 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        }
-      },
-      "example": "declined-guarantee: row 0010, sheet 0001 :: OF07.00.01.01 c0200 = 560,000 | OF07.00.01.01 c0150 = 560,000 | OF07.00.01.01 c0160 not reported | OF07.00.01.01 c0170 not reported"
     },
     {
       "regime": "b31",
@@ -5342,7 +5291,7 @@
       "regime": "b31",
       "rule_id": "boe_b0735",
       "severity": "ERROR",
-      "reason": "not PI-24 - this book has no slotting exposure, so PI-24's case cannot arise. Two places, two causes. Sheet 0002 (OF08.01.01.02 r0010 c0100 2,604,000 against OF 08.03 c0020 2,700,000) is our defect, OWNER: P1.491: column 0100 leaves out the 96,000 off-balance-sheet substitution inflow on the institutions sheet 0006 while column 0090 carries it; with it the Total sheet reads 2,700,000, the substitution nets out across its class sheets, and the place holds. Sheet 0024 (the F-IRB SME sheet, 704,000 against 800,000) is unattributed - needs investigation, OWNER: P2.111: column 0100 is post-substitution, net of the covered part's outflow to the institution guarantor, while OF 08.03 c0020 reads the obligor's pre-substitution population by recorded decision (corep/c08.py, c08_03_cells.py; Annex II allocates OF 08.03 to PD rows 'without considering ... any substitution effects due to CRM'), so the rule fails wherever an off-balance-sheet item's covered part changes sheet. With plan item P1.490's 480,000 outflow it reads 320,000 against 800,000 and still fails. Measured with c0100 corrected by hand: once it carries the inflow, sheet 0002 holds and sheet 0006 fails instead (96,000, or 480,000 on Annex II's basis, against 0), so P1.491 alone leaves the count at 2 and moves a place onto P2.111. A publisher-issue candidate, not yet one. The template-level engine cannot see it (row_not_emitted). ERROR.",
+      "reason": "not PI-24 - this book has no slotting exposure, so PI-24's case cannot arise. Two places, two causes. Sheet 0002 (OF08.01.01.02 r0010 c0100 2,220,000 against OF 08.03 c0020 2,700,000) is our defect, OWNER: P1.491: column 0100 leaves out the 480,000 off-balance-sheet substitution inflow on the institutions sheet 0006 while column 0090 carries it; with it the Total sheet reads 2,700,000, the substitution nets out across its class sheets, and the place holds. Sheet 0024 (the F-IRB SME sheet, 320,000 against 800,000) is unattributed - needs investigation, OWNER: P2.111: column 0100 is post-substitution, net of the covered part's outflow to the institution guarantor, while OF 08.03 c0020 reads the obligor's pre-substitution population by recorded decision (corep/c08.py, c08_03_cells.py; Annex II allocates OF 08.03 to PD rows 'without considering ... any substitution effects due to CRM'), so the rule fails wherever an off-balance-sheet item's covered part changes sheet. It read 704,000 against 800,000 while the outflow was the 96,000 after the conversion factor; P1.490 (master 46f4d8d2) made it the 480,000 before it and the place still fails. Measured with c0100 corrected by hand: once it carries the inflow, sheet 0002 holds and sheet 0006 fails instead (480,000 against 0), so P1.491 alone leaves the count at 2 and moves a place onto P2.111. A publisher-issue candidate, not yet one. The template-level engine cannot see it (row_not_emitted). ERROR.",
       "portfolios": [
         "irb-coverage"
       ],
@@ -5354,13 +5303,13 @@
           "place": "sheet 0002"
         }
       },
-      "example": "irb-coverage: sheet 0002 :: OF08.01.01.02 r0010 c0100 = 2,604,000 | OF08.03.01.01 r0010;0040;0050;.. c0020 = 2 cell(s), sum 2,700,000"
+      "example": "irb-coverage: sheet 0002 :: OF08.01.01.02 r0010 c0100 = 2,220,000 | OF08.03.01.01 r0010;0040;0050;.. c0020 = 2 cell(s), sum 2,700,000"
     },
     {
       "regime": "b31",
       "rule_id": "boe_b0735",
       "severity": "ERROR",
-      "reason": "not PI-24 - this book has no slotting exposure, so PI-24's case cannot arise; unattributed - needs investigation, OWNER: P2.111: OF08.01.01.02 r0010 c0100 is post-substitution, so on the corporates sheet 0012 and the Total sheet 0002 it is net of DG-KEPT's covered undrawn amount, which the recognised guarantee moves to the SA (810,000 against 950,000: the 140,000 outflow), while OF 08.03 c0020 reads the obligor's pre-substitution population by recorded decision (corep/c08.py, c08_03_cells.py; Annex II allocates OF 08.03 to PD rows 'without considering ... any substitution effects due to CRM'). On Annex II's basis the outflow is the 280,000 covered nominal (plan item P1.490: we file it after the conversion factor) and both places read 670,000 against 950,000, so they break either way. A publisher-issue candidate, not yet one; the rule's CRR twin v09773_m has been deactivated since 2021-03-10. The template-level engine cannot see it (row_not_emitted). ERROR.",
+      "reason": "not PI-24 - this book has no slotting exposure, so PI-24's case cannot arise; unattributed - needs investigation, OWNER: P2.111: OF08.01.01.02 r0010 c0100 is post-substitution, so on the corporates sheet 0012 and the Total sheet 0002 it is net of DG-KEPT's covered undrawn amount, which the recognised guarantee moves to the SA (670,000 against 950,000: the 280,000 outflow, the covered nominal before the conversion factor), while OF 08.03 c0020 reads the obligor's pre-substitution population by recorded decision (corep/c08.py, c08_03_cells.py; Annex II allocates OF 08.03 to PD rows 'without considering ... any substitution effects due to CRM'). Before P1.490 (master 46f4d8d2) the outflow was the 140,000 after the conversion factor and both places read 810,000 against 950,000, so they break on either basis. A publisher-issue candidate, not yet one; the rule's CRR twin v09773_m has been deactivated since 2021-03-10. The template-level engine cannot see it (row_not_emitted). ERROR.",
       "portfolios": [
         "declined-guarantee"
       ],
@@ -5372,7 +5321,7 @@
           "place": "sheet 0002"
         }
       },
-      "example": "declined-guarantee: sheet 0002 :: OF08.01.01.02 r0010 c0100 = 810,000 | OF08.03.01.01 r0010;0040;0050;.. c0020 = 1 cell(s), sum 950,000"
+      "example": "declined-guarantee: sheet 0002 :: OF08.01.01.02 r0010 c0100 = 670,000 | OF08.03.01.01 r0010;0040;0050;.. c0020 = 1 cell(s), sum 950,000"
     },
     {
       "regime": "b31",
@@ -6074,7 +6023,7 @@
       "template_level": "FAIL",
       "gateway": "PASS",
       "severity": "ERROR",
-      "reason": "publisher issue PI-04: the template-level engine is right about the figures and the gateway about the return as filed; neither verdict is a defect of ours. On irb-coverage the only exposure on OF 08.01 sheet 0006 (institutions) is the covered part of the SME's institution-guaranteed 20% trade item, substituted in from sheet 0024 under Art. 236: its expected loss c0280 is 38.4 (exposure value 96,000 x the guarantor's PD 0.10% x LGD 40%) on rows 0010, 0030, 0032, 0070 and 0190, against c0020 0, because original exposure stays with the obligor - PI-04's case, a correct return the published inequality rejects (EBA Q&A 2017_3509). The template-level engine compares the unrounded figures (relative 1e-9 / absolute 1e-6) and fails all five places. The gateway (rwa_filer.boe, pinned to Arelle) gives each fact the rounding allowance of its decimals, and the return files monetary facts at decimals -3 (the XBRL writer's default, the Filing Manual's floor), so 38.4 lies within c0280's +/-500 and the rule holds (0 unsatisfied / 48 satisfied). Re-run with monetary facts at decimals -1, 0, 1 or 2 the gateway fails exactly the same five places, as it fails crm-substitution's 5,700 at -3 (known_gateway_breaks). So the gateway's PASS is the rounding allowance, not a different figure: the return as filed is not rejected on this rule here, and a filer stating expected loss to units would be. c0280 and c0020 are what Annex II asks for, and P1.490's pre-conversion-factor inflow moves neither.",
+      "reason": "publisher issue PI-04: the template-level engine is right about the figures and the gateway about the return as filed; neither verdict is a defect of ours. On irb-coverage the only exposure on OF 08.01 sheet 0006 (institutions) is the covered part of the SME's institution-guaranteed 20% trade item, substituted in from sheet 0024 under Art. 236: its expected loss c0280 is 38.4 (exposure value 96,000 x the guarantor's PD 0.10% x LGD 40%) on rows 0010, 0030, 0032, 0070 and 0190, against c0020 0, because original exposure stays with the obligor - PI-04's case, a correct return the published inequality rejects (EBA Q&A 2017_3509). The template-level engine compares the unrounded figures (relative 1e-9 / absolute 1e-6) and fails all five places. The gateway (rwa_filer.boe, pinned to Arelle) gives each fact the rounding allowance of its decimals, and the return files monetary facts at decimals -3 (the XBRL writer's default, the Filing Manual's floor), so 38.4 lies within c0280's +/-500 and the rule holds (0 unsatisfied / 48 satisfied). Re-run with monetary facts at decimals -1, 0, 1 or 2 the gateway fails exactly the same five places, as it fails crm-substitution's 5,700 at -3 (known_gateway_breaks). So the gateway's PASS is the rounding allowance, not a different figure: the return as filed is not rejected on this rule here, and a filer stating expected loss to units would be. c0280 and c0020 are what Annex II asks for, and the pre-conversion-factor inflow (P1.490, master 46f4d8d2) moved neither.",
       "portfolios": [
         "irb-coverage"
       ],

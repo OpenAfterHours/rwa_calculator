@@ -33,6 +33,8 @@ The `[Unreleased]` -> new-version promotion logic lives in
 - Pushes the branch and the release tag to `origin` in one atomic push
 - Creates the GitHub Release from the promoted changelog section, which runs
   `publish.yml` and uploads to PyPI
+- Queues the public documentation build after successful publication.
+  [Documentation release and retry procedure](../docs/development/workspace.md#publishing-the-documentation)
 - Names those irreversible steps up front and asks for confirmation (`--yes`
   skips the prompt for non-interactive callers such as `/release`)
 - Or uploads from this machine with `--publish` instead of via the release

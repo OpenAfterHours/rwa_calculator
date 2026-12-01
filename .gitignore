@@ -12,6 +12,7 @@ __pycache__/
 !.agents/skills/regulation-text/index/*.csv
 
 site/
+/build/released-docs/
 tests/benchmarks/data/
 .pypirc
 dist/

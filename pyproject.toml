@@ -217,6 +217,7 @@ dev = [
     "ty",  # `uv run ty check ...` in the validation gate and CI's typecheck job
     "marimo>=0.19.6",  # the expected-output workbooks under workbooks/
     "zensical>=0.0.30",
+    "tomlkit>=0.13",  # Assemble the released packages' Zensical navigation
     "mkdocstrings[python]>=1.0.0",
     "pytest-benchmark>=5.2.3",
     "pytest-xdist>=3.5.0",  # addopts pass -n auto --dist=loadfile; must be in the default-synced group

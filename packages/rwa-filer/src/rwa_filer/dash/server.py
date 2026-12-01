@@ -62,13 +62,14 @@ def serve(
     *,
     port: int = DEFAULT_PORT,
     open_browser: bool = True,
+    mcp: bool = False,
     start_path: str = "/",
     announce: Callable[[str], None] = logger.info,
 ) -> None:
     """Serve the dashboard over ``workspace`` on this machine until interrupted."""
     token = new_token()
     bound = free_port(port)
-    app = create_app(workspace, token=token)
+    app = create_app(workspace, token=token, mcp_token=new_token() if mcp else None)
     address = session_address(bound, start_path, token)
     announce(f"rwa-filer dash is running at {address}")
     announce("The address carries this session's token: keep it to yourself. Ctrl+C stops it.")

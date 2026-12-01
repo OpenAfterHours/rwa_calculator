@@ -96,6 +96,22 @@ class SessionGate(BaseHTTPMiddleware):
         return HTMLResponse(_LOCKED_PAGE, status_code=403)
 
 
+class AgentGate(BaseHTTPMiddleware):
+    """Authenticate the MCP route with its own session-scoped bearer credential."""
+
+    def __init__(self, app: ASGIApp, token: str) -> None:
+        super().__init__(app)
+        self.token = token.encode()
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        scheme, _, credential = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() == "bearer" and secrets.compare_digest(credential.encode(), self.token):
+            return await call_next(request)
+        return PlainTextResponse(
+            "Agent credential required", status_code=401, headers={"WWW-Authenticate": "Bearer"}
+        )
+
+
 class SameOriginGate(BaseHTTPMiddleware):
     """Refuse a state-changing request that a page on another origin sent."""
 

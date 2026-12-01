@@ -581,13 +581,38 @@ def _dash_through_the_entry(folder: Path) -> dict[str, Any]:
         str(folder / "work"),
     )
     assert child.code == EXIT_OK, child.err
+    assert child.probe["returns_open"] == 1
+    assert child.probe["collector_on_while_opening"] is False
+    return child.probe
+
+
+def _mcp_through_the_entry(folder: Path) -> dict[str, Any]:
+    """Check the collector at the point the MCP server takes over the process."""
+    probe = f"""
+import gc, json, sys
+from mcp.server.fastmcp import FastMCP
+from rwa_filer.entry import run
+
+def serve(self, transport):
+    assert transport == "stdio"
+    sys.stderr.write({PROBE!r} + json.dumps({{"collector_on_while_serving": gc.isenabled()}}) + "\\n")
+
+FastMCP.run = serve
+sys.argv = [{SCRIPT!r}, *sys.argv[1:]]
+run()
+"""
+    child = _child(probe, "mcp", "--root", str(folder))
+    assert child.code == EXIT_OK, child.err
     return child.probe
 
 
 #: Commands that go on running after their start-up work, each with the probe
 #: that shows what its collector does. A command added here without a probe
 #: cannot be written down; one added nowhere fails the test below.
-LONG_LIVED: dict[str, Callable[[Path], dict[str, Any]]] = {"dash": _dash_through_the_entry}
+LONG_LIVED: dict[str, Callable[[Path], dict[str, Any]]] = {
+    "dash": _dash_through_the_entry,
+    "mcp": _mcp_through_the_entry,
+}
 
 
 def test_every_sub_command_is_listed_as_one_shot_or_long_lived() -> None:
@@ -614,10 +639,6 @@ def test_a_long_lived_command_has_its_collector_back_before_it_serves(
     # Act
     seen = LONG_LIVED[command](tmp_path)
 
-    # Assert — the start-up work (a file opened and validated) ran with the
-    # collector off; the server started with it on.
-    assert seen["returns_open"] == 1, "no file was opened: the start-up work did not run"
-    assert seen["collector_on_while_opening"] is False
     assert seen["collector_on_while_serving"] is True
 
 

@@ -78,6 +78,7 @@ def _run(
             "country_code": ["GB"],
             "default_status": [False],
             "is_natural_person": [True],
+            "qualifying_property_count": [1],
             "is_managed_as_retail": [True],
             "borrower_income_currency": [income],
         },

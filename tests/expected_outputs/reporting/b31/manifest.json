@@ -625,7 +625,7 @@
     "corep__c08_02__corporate_non_sme_firb": {
       "row_ref": "String",
       "row_name": "String",
-      "0005": "String",
+      "0005": "Int64",
       "0010": "Float64",
       "0020": "Float64",
       "0030": "Float64",
@@ -641,6 +641,8 @@
       "0102": "Float64",
       "0103": "Float64",
       "0104": "Float64",
+      "0105": "Float64",
+      "0106": "Float64",
       "0110": "Float64",
       "0120": "Float64",
       "0125": "Float64",
@@ -666,8 +668,6 @@
       "0260": "Float64",
       "0265": "Float64",
       "0270": "Float64",
-      "0275": "Float64",
-      "0276": "Float64",
       "0280": "Float64",
       "0281": "Float64",
       "0282": "Float64",
@@ -678,7 +678,7 @@
     "corep__c08_02__corporate_sme_airb": {
       "row_ref": "String",
       "row_name": "String",
-      "0005": "String",
+      "0005": "Int64",
       "0010": "Float64",
       "0020": "Float64",
       "0030": "Float64",
@@ -694,6 +694,8 @@
       "0102": "Float64",
       "0103": "Float64",
       "0104": "Float64",
+      "0105": "Float64",
+      "0106": "Float64",
       "0110": "Float64",
       "0120": "Float64",
       "0125": "Float64",
@@ -719,8 +721,6 @@
       "0260": "Float64",
       "0265": "Float64",
       "0270": "Float64",
-      "0275": "Float64",
-      "0276": "Float64",
       "0280": "Float64",
       "0281": "Float64",
       "0282": "Float64",
@@ -731,7 +731,7 @@
     "corep__c08_02__retail_other_non_sme_airb": {
       "row_ref": "String",
       "row_name": "String",
-      "0005": "String",
+      "0005": "Int64",
       "0010": "Float64",
       "0020": "Float64",
       "0030": "Float64",
@@ -747,6 +747,8 @@
       "0102": "Float64",
       "0103": "Float64",
       "0104": "Float64",
+      "0105": "Float64",
+      "0106": "Float64",
       "0110": "Float64",
       "0120": "Float64",
       "0125": "Float64",
@@ -772,8 +774,6 @@
       "0260": "Float64",
       "0265": "Float64",
       "0270": "Float64",
-      "0275": "Float64",
-      "0276": "Float64",
       "0280": "Float64",
       "0281": "Float64",
       "0282": "Float64",
@@ -784,7 +784,7 @@
     "corep__c08_02__total_airb": {
       "row_ref": "String",
       "row_name": "String",
-      "0005": "String",
+      "0005": "Int64",
       "0010": "Float64",
       "0020": "Float64",
       "0030": "Float64",
@@ -800,6 +800,8 @@
       "0102": "Float64",
       "0103": "Float64",
       "0104": "Float64",
+      "0105": "Float64",
+      "0106": "Float64",
       "0110": "Float64",
       "0120": "Float64",
       "0125": "Float64",
@@ -825,8 +827,6 @@
       "0260": "Float64",
       "0265": "Float64",
       "0270": "Float64",
-      "0275": "Float64",
-      "0276": "Float64",
       "0280": "Float64",
       "0281": "Float64",
       "0282": "Float64",
@@ -837,7 +837,7 @@
     "corep__c08_02__total_firb_slotting": {
       "row_ref": "String",
       "row_name": "String",
-      "0005": "String",
+      "0005": "Int64",
       "0010": "Float64",
       "0020": "Float64",
       "0030": "Float64",
@@ -853,6 +853,8 @@
       "0102": "Float64",
       "0103": "Float64",
       "0104": "Float64",
+      "0105": "Float64",
+      "0106": "Float64",
       "0110": "Float64",
       "0120": "Float64",
       "0125": "Float64",
@@ -878,8 +880,6 @@
       "0260": "Float64",
       "0265": "Float64",
       "0270": "Float64",
-      "0275": "Float64",
-      "0276": "Float64",
       "0280": "Float64",
       "0281": "Float64",
       "0282": "Float64",
@@ -962,17 +962,7 @@
       "0100": "Float64",
       "0110": "Float64"
     },
-    "corep__c08_04__corporate": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64"
-    },
-    "corep__c08_04__corporate_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64"
-    },
-    "corep__c08_04__retail_other": {
+    "corep__c08_04__TOTAL": {
       "row_ref": "String",
       "row_name": "String",
       "0010": "Float64"
@@ -987,7 +977,6 @@
       "0040": "Float64",
       "0050": "Float64",
       "0060": "Float64",
-      "0070": "Float64",
       "0080": "Float64",
       "0090": "Float64",
       "0100": "Float64"
@@ -1339,9 +1328,7 @@
       "c08_04": {
         "kind": "dict",
         "keys": [
-          "corporate",
-          "corporate_sme",
-          "retail_other"
+          "TOTAL"
         ]
       },
       "c08_05": {

@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+from watchfire import cites
 
 if TYPE_CHECKING:
     from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
 
 
+@cites("PS1/26, paragraph 4.2")
 def generate_cva(
     results: pl.LazyFrame, cols: set[str], framework: str, inputs: CCRReportingInputs | None = None
 ) -> dict[str, pl.DataFrame]:

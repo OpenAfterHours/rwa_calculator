@@ -101,6 +101,8 @@ The source-to-filing regression also checks £2m of eligible cash on an £8m Str
 
 The elected short-maturity book preserves its four original loans and adds an £8m Strong project loan with £2m eligible GBP cash. The fifth exposure contributes £6m EAD, £3m RWEA and zero expected loss. Its £2m exposure-value relief was also incorrectly published in OF08.01 c0180 on the total rows. The regression checks that those rows exclude FCCM collateral from the CRM-in-LGD block.
 
+The period-source control now rejects a missing opening book and a flat balance with no movement ledger. The REST filing regression submits offsetting £200 movements through the dated request model. A separate 81-run census found that OF08.02 c0005 is a string in CRR and the numeric typed ordinal in Basel 3.1. The census now counts the numeric coordinate once; 263 of 339 column coordinates are live.
+
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
 - **Defect**: The four C 07.00 off-balance-sheet defects recorded in
@@ -5846,7 +5848,7 @@ The Basel 3.1 snapshot comparison covers all 33 registered books. Four change on
 | Finding | Earlier result | Regression control |
 | --- | --- | --- |
 | D04 | The generated CCR netting set referenced an absent institution. The IRB permission file was outside its registered path and the example internal ratings had no model linkage. | The file-to-OF 08 test checks the permitted model, approach, PD, LGD and class sheet. Filing tests exercise both missing required fields and unresolved references. |
-| D05 | An unknown property qualification could receive the Article 124F preference. With two pledges, reversing the same records changed RWA between £98,333.33 and £300,000. | The £400,000 mortgage tests cover true, false, missing and future assessments and both orderings. Both mixed cases take Article 124J and give £300,000. |
+| D05 | An unknown property qualification could receive the Article 124F preference. With two pledges, reversing the same records changed RWA between £98,333.33 and £300,000. | The £400,000 mortgage tests cover true, false, missing and future assessments and both orderings. Both mixed cases take Article 124J and give £300,000. A direct SA branch with a future-dated affirmative assessment previously returned 20% for a low-LTV mortgage. The direct calculation now prices it at the natural person’s 75%, while an assessment effective on the reporting date gives 20%. |
 | D07 | The file run counted 64 internal assessments as unsolicited external ratings. | The mixed-agency test checks the count and agency, and the internal-only control produces no DQ015. |
 | C18 | A qualifying short-term UK PSE guarantee received 100%. Using a day-count fraction also excluded a July-to-October claim of exactly three months. | The comparable direct and guaranteed claims each produce £200,000 RWA on £1m up to the calendar boundary and £1m after it. |
 

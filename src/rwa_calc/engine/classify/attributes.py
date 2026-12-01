@@ -796,7 +796,7 @@ def _property_dependence_exprs() -> tuple[pl.Expr, pl.Expr]:
     """
     person = pl.col("cp_is_natural_person").fill_null(False)
     count = pl.col("cp_qualifying_property_count")
-    home = pl.col("re_collateral_is_primary_residence")
+    home = pl.col("re_collateral_is_primary_residence").eq_missing(True)
     commercial = pl.col("property_type").eq_missing("commercial")
     residential = ~commercial & (
         pl.col("property_type").eq_missing("residential")

@@ -368,32 +368,40 @@ commercial rows of half the value each (the first carries ``property_ltv``), LTV
   level first: the Art. 124E(1) exceptions turn on the obligor and the exposure,
   not on each property.
 
-The commercial default and the each-property rule can LOWER RWA (review round 8,
-F3). Read verbatim (ps126app1.pdf p. 56-57): Art. 124H(1) gives a not-dependent
-exposure "to a natural person or SME" "(a) the part of the exposure up to 55% of
-the value of the property shall be assigned a risk weight of 60%; and (b) the risk
-weight of the counterparty shall be assigned to the residual part of the exposure,
-if any" — with no cap — while Art. 124H(3), for every other obligor, assigns "the
-higher of: (a) 60%; and (b) the lower of: (i) the risk weight of the counterparty
-...; and (ii) the risk weight that would be assigned to the exposure under Article
-124I if the exposure was materially dependent". Art. 124I: "(1) ... a risk weight
-of 100% to the entirety of a regulatory commercial real estate exposure that is
-materially dependent ... where the LTV is less than or equal to 80%"; "(2) ... a
-risk weight of 110% ... where the LTV is greater than 80%". So only the 124H(1)
-blend can exceed the dependent weight: for an SME weighted 150% (a CQS 5 or 6
-rating, Art. 122) with no prior charge, 60% x 0.55 / LTV + 150% x (1 - 0.55 / LTV)
-> 110% once LTV > 1.2375. Pinned, Basel 3.1, EAD 400,000:
+The commercial default and the each-property rule LOWERED RWA against the
+pre-P1.262 base for an SME weighted 150% at a high LTV (review round 8, F3); since
+P1.496 they raise it. Read verbatim (ps126app1.pdf p. 56-57): Art. 124H(1) gives a
+not-dependent exposure "to a natural person or SME" "(a) the part of the exposure up
+to 55% of the value of the property shall be assigned a risk weight of 60%; and (b)
+the risk weight of the counterparty shall be assigned to the residual part of the
+exposure, if any, in accordance with Article 124L" — while Art. 124H(3), for every
+other obligor, assigns "the higher of: (a) 60%; and (b) the lower of: (i) the risk
+weight of the counterparty ...; and (ii) the risk weight that would be assigned to
+the exposure under Article 124I if the exposure was materially dependent". Art.
+124I: "(1) ... a risk weight of 100% to the entirety of a regulatory commercial real
+estate exposure that is materially dependent ... where the LTV is less than or equal
+to 80%"; "(2) ... a risk weight of 110% ... where the LTV is greater than 80%". The
+base gave the residual part the SME's own class weight, uncapped, so only the
+124H(1) blend could exceed the dependent weight: for an SME weighted 150% (a CQS 5 or
+6 rating, Art. 122) with no prior charge, 60% x 0.55 / LTV + 150% x (1 - 0.55 / LTV)
+> 110% once LTV > 1.2375. Art. 124L(1)(c) gives "an SME that does not satisfy the
+criteria in point (b)" 85%, which P1.496 applies to that part, so on the current
+engine the blend is at most 85%, below every Art. 124I weight, and the default
+raises RWA. Pinned, Basel 3.1, EAD 400,000:
     CRE_SME5_NULL_150      CQS 5 SME, LTV 1.50 (value 266,666.67), flag null ->
                            dependent -> 124I(2) 110% -> 440,000, RE007
                            (pre-P1.262: 146,666.67 x 60% + 253,333.33 x 150% =
-                           468,000)
+                           468,000; attested not dependent now: 146,666.67 x 60%
+                           + 253,333.33 x 85% = 303,333.33)
     CRE2_SME5_FALSE_TRUE_150  same SME, two rows of 133,333.33 [False, True] ->
                               dependent -> 440,000 (pre-P1.262 and round 7: the
                               keep-first False, 468,000)
     CRE_SME6_NULL_200      CQS 6 SME, LTV 2.00 (value 200,000), flag null ->
                            440,000, RE007 (pre-P1.262: 110,000 x 60% + 290,000 x
-                           150% = 501,000)
-  At LTV <= 1.2375 the same SME rises instead (LTV 1.00: 402,000 -> 440,000).
+                           150% = 501,000; attested not dependent now: 110,000 x
+                           60% + 290,000 x 85% = 312,500)
+  Against the base, at LTV <= 1.2375 the same SME rose instead (LTV 1.00: 402,000
+  -> 440,000; attested not dependent now 285,000).
 
 A property row with NO ``property_type`` (review round 9). The property-value
 allocation reads an untyped ``real_estate`` row as commercial (its value is the
@@ -1185,8 +1193,9 @@ CREX_SME_NULL_LOANFALSE = Case(
     annual_revenue=10_000_000.0,
     loan_row_flag=False,
 )
-# Review round 8, F3 — where the commercial default / each-property rule LOWERS RWA:
-# an SME weighted 150% (CQS 5 / 6) above LTV 1.2375 (hand calculation above).
+# Review round 8, F3 — an SME weighted 150% (CQS 5 / 6) above LTV 1.2375, where the
+# commercial default / each-property rule LOWERED RWA against the pre-P1.262 base and,
+# since P1.496, raises it (hand calculation above).
 CRE_SME5_NULL_150 = Case(
     "CRE_SME5_NULL_150",
     "corporate",
@@ -1309,7 +1318,7 @@ IRB_COMMERCIAL_EACH_PROPERTY_CASES: tuple[Case, ...] = (
     IRB_CRE2_Q1_NULL_FALSE,
     IRB_CRE2_Q1_FALSE_FALSE,
 )
-COMMERCIAL_REDUCING_CASES: tuple[Case, ...] = (
+COMMERCIAL_HIGH_LTV_SME_CASES: tuple[Case, ...] = (
     CRE_SME5_NULL_150,
     CRE2_SME5_FALSE_TRUE_150,
     CRE_SME6_NULL_200,

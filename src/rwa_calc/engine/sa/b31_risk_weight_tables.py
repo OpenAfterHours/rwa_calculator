@@ -813,7 +813,7 @@ def b31_other_re_rw_expr(counterparty_rw_col: str = "_cqs_risk_weight") -> pl.Ex
       - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(1)(e))
     The commercial branch does not pass the property test to the helper, so a
     social housing obligor's commercial property also takes max(75%, cp) where
-    limb (e) gives cp - conservative, a filed residual (see the helper).
+    limb (e) gives cp - conservative, a filed residual (P1.517; see the helper).
 
     The unsecured counterparty RW of limbs (d)(ii) and (e) is "the risk weight
     that would be assigned to an unsecured exposure to that counterparty". On a
@@ -852,7 +852,7 @@ def b31_other_re_rw_expr(counterparty_rw_col: str = "_cqs_risk_weight") -> pl.Ex
     # residual. Art. 124J has no counterparty gate, so every limb of the shared
     # Art. 124L helper is reachable (incl. social housing and the "other"
     # full-unsecured fallback). The residential weight passes the property test
-    # (limb (d)); the commercial one does not (residual R2). A social housing SME
+    # (limb (d)); the commercial one does not (P1.517). A social housing SME
     # takes the higher of its SME limb and limb (d) where cp_rw is the obligor's
     # own unsecured weight: the carried one, or a rated corporate row's CQS join.
     resi_rw = _b31_art_124l_cp_rw_expr(
@@ -915,13 +915,26 @@ def with_b31_re_split_residual_rw(lf: pl.LazyFrame, uc: pl.Expr) -> pl.LazyFrame
     "residential real estate exposures", so it is gated on a residential or mixed
     parent; Art. 124J(3)'s 60% floor applies to a non-qualifying commercial or
     mixed parent. A mixed parent's residual covers both kinds, and each is
-    applied to all of it. That is conservative on the share the limb does not
-    cover, and a filed residual, not an intended reading: Art. 124(4) splits a
-    mixed exposure pro rata, and the commercial part of an obligor that is not a
-    natural person or SME takes Art. 124H(3). Measured on a CQS 1 social housing
-    body, qualifying, 900,000 on 600,000 residential + 400,000 commercial: ``_res``
-    262,500 (limb (d) on all of it), the loan 460,500 against the 439,500 the
-    pro-rata reading gives - 21,000 over.
+    applied to all of it. That is a filed residual (P1.539), not an intended reading, and
+    conservative on the share the limb does not cover only where the commercial
+    property is attested not dependent: Art. 124(4) splits a mixed exposure pro
+    rata, and the commercial part of an obligor that is not a natural person or
+    SME takes Art. 124H(3). Measured on a CQS 1 social housing body, qualifying,
+    900,000 on 600,000 residential + 400,000 commercial, attested not dependent:
+    ``_res`` 262,500 (limb (d) on all of it), the loan 460,500 against the 439,500
+    the pro-rata reading gives - 21,000 over. With the flag unreported the loan is
+    the same 460,500, but its commercial part is then materially dependent (Art.
+    124E(6)) and due Art. 124I: 619,500, 159,000 short. The engine has no per-part
+    dependent route, so such a loan is kept not dependent and split (``RE008``),
+    and this step's Art. 124L weight - right for a loan that is not dependent -
+    moves it wherever the limb differs from the class weight it replaces: down
+    against the rule where the limb is lower (a CQS 5 SME 723,000 -> 495,500
+    against 720,000, from 3,000 over to 224,500 short; an unrated sole trader
+    548,000 -> 460,500 against 619,500), up where it is higher (a CQS 1 SME
+    268,000 -> 495,500). Limb (e) leaves the loan on either side of the rule (a
+    CQS 1 corporate 268,000, a CQS 5 one 811,000, against 720,000). That residual,
+    in either direction, is owned by P1.533 and pinned in
+    ``tests/integration/test_re_split_residual_art_124l_pipeline.py``.
     (The split admits a commercial-only parent only for a natural person or SME,
     re_split/flagging.py, whom limbs (a)-(c) catch first at 75% / 85%, so on a
     commercial-only residual from the pipeline limb (d) is not reached and the
@@ -1077,7 +1090,7 @@ def _b31_art_124l_cp_rw_expr(
     this helper keys limb (d) on ``cp_is_social_housing`` alone, so on the
     Art. 124J(3) commercial route a social housing obligor takes max(75%, cp)
     where limb (e) gives cp. Conservative wherever cp < 75%; a filed residual
-    (P5.13 review, R2), not fixed here. The commercial Art. 124H routes do not
+    (P1.517, from the P5.13 review), not fixed here. The commercial Art. 124H routes do not
     reach it: the Art. 124H(1) residual is gated to a natural person or SME and
     passes ``residential`` False, and Art. 124H(3) reads
     ``_b31_cre_other_counterparty_rw`` instead. Limb (d) also covers "residential real
@@ -1112,7 +1125,7 @@ def _b31_art_124l_cp_rw_expr(
     Art. 123 regulatory retail 75%. In the last two cases the SME limb is also the
     higher-of on the real weight (85% / 75%). A non-SME social housing body on
     mortgage-class rows reads the same 100% through limb (d) alone - a filed
-    residual (F2), unchanged here.
+    residual (P1.540), unchanged here.
 
     The type flags are optional pipeline columns (HIERARCHY_OUTPUT_SCHEMA /
     CLASSIFIER_OUTPUT_SCHEMA). They are resolved via coalesce against the schema

@@ -171,6 +171,20 @@ CQS 5 one, qualifying, 462,500 against 611,250 (690,000, over the rule, before P
 ``TestCurrencyMismatchMissesTheResidualLeg`` pins the current figures so the gap is
 recorded, not accidental.
 
+Pinned known residual, either direction (OWNER: P1.533, the per-part dependent route):
+every case above attests its property not dependent (``is_income_producing`` False). A
+loan on mixed residential + commercial security with the flag unreported is due Art.
+124(4)'s per-part weights with its commercial part materially dependent (Art. 124E(6)),
+but the engine has no such route, so P1.262 keeps it not dependent (``RE008``) and splits
+it. The ``_res`` leg's Art. 124L weight then moves the loan wherever the limb differs
+from the class weight it replaces. 900,000 on 600,000 residential + 400,000 commercial:
+a CQS 5 SME 723,000 -> 495,500 against 720,000 (from 3,000 over to 224,500 short), an
+unrated sole trader 548,000 -> 460,500 against 619,500 (71,500 -> 159,000 short), but a
+CQS 1 SME 268,000 -> 495,500 (452,000 -> 224,500 short). Limb (e) does not move: a CQS 1
+corporate stays 452,000 short (268,000), and a CQS 5 corporate stays 91,000 OVER (811,000
+against 720,000), so the route that fixes this lowers RWA for that obligor.
+``TestMixedSecurityUnreportedFlagResidualLeg`` pins them.
+
 References:
 - PS1/26 Art. 123(1)-(2), 123B(1), 124F(1), 124H(1), 124J(2)-(3), 124L(1)(a)-(e)
 - CRR Art. 124(1)
@@ -217,6 +231,10 @@ _RETAIL_RW = float(_B31.scalar("retail_risk_weight"))
 _DRAWN = 900_000.0
 _PROPERTY_VALUE = 1_000_000.0
 _SECURED_EAD = _SECURED_RATIO * _PROPERTY_VALUE  # 550,000
+#: Mixed security (Art. 124(4)): an ``_Obligor`` whose ``property_type`` is "mixed" pledges
+#: a residential and a commercial property to the one loan, together worth 1,000,000.
+_MIXED = "mixed"
+_MIXED_VALUES = {"residential": 600_000.0, "commercial": 400_000.0}
 #: Must match ``create_firb_only_model_permissions`` / ``create_full_irb_model_permissions``.
 _MODEL_ID = "TEST_FULL_IRB"
 
@@ -247,6 +265,9 @@ class _Obligor:
     sl_phase: str | None = None
     #: The currency of the obligor's income (``borrower_income_currency``); None omits it.
     income_currency: str | None = None
+    #: The property rows' ``is_income_producing`` (Art. 124E): False is the attested
+    #: not-dependent assessment every split case above relies on; None leaves it unreported.
+    income_flag: bool | None = False
 
     @property
     def residual_ead(self) -> float:
@@ -439,8 +460,26 @@ def _property(ob: _Obligor) -> dict[str, Any]:
         "property_type": ob.property_type,
         "property_ltv": ob.drawn / _PROPERTY_VALUE if ob.valued else None,
         "is_qualifying_re": ob.qualifying,
-        "is_income_producing": False,
+        "is_income_producing": ob.income_flag,
     }
+
+
+def _properties(ob: _Obligor) -> list[dict[str, Any]]:
+    """The loan's property rows: one, or for ``property_type == "mixed"`` the two of the
+    Art. 124(4) shape - a residential and a commercial property worth 1,000,000 together.
+    """
+    if ob.property_type != _MIXED:
+        return [_property(ob)]
+    return [
+        {
+            **_property(ob),
+            "collateral_reference": f"C_{ob.ref}_{property_type[0].upper()}",
+            "market_value": value,
+            "nominal_value": value,
+            "property_type": property_type,
+        }
+        for property_type, value in _MIXED_VALUES.items()
+    ]
 
 
 def _specialised_lending(ob: _Obligor) -> dict[str, Any]:
@@ -510,7 +549,7 @@ def _run_bundle(
     bundle = make_raw_bundle(
         counterparties=_frame([_counterparty(ob) for ob in obligors]),
         loans=_frame(loans),
-        collateral=_frame([_property(ob) for ob in obligors]),
+        collateral=_frame([row for ob in obligors for row in _properties(ob)]),
         ratings=_frame(ratings),
         facility_mappings=pl.DataFrame(
             schema={
@@ -1171,3 +1210,303 @@ class TestCurrencyMismatchMissesTheResidualLeg:
         # Assert
         assert rwea == pytest.approx(pinned)
         assert rule - rwea == pytest.approx(shortfall), "the recorded shortfall"
+
+
+#: Art. 124G Table 6B and Art. 124I(1)/(2): the dependent weights by LTV.
+_RRE_DEPENDENT_BANDS = _B31.banded("b31_residential_income_ltv_bands").bands
+_CRE_DEPENDENT_BANDS = _B31.banded("b31_commercial_income_ltv_bands").bands
+#: (obligor, its Art. 124L(1) weight, the loan's RWEA now, its shortfall against Art. 124(4)).
+#: Every property row leaves ``is_income_producing`` unreported. OWNER: P1.533 on each.
+_MIXED_UNREPORTED: tuple[tuple[_Obligor, float, float, float], ...] = (
+    # OWNER: P1.533. (c) 85%: 495,500 (723,000 before P1.496) against 720,000.
+    (
+        _Obligor("MIXSME5", _MIXED, True, income_flag=None, **{**_SME, "cqs": 5}),
+        _OTHER_SME,
+        495_500.0,
+        224_500.0,
+    ),
+    # OWNER: P1.533. (a) 75%: 460,500 (548,000 before) against 619,500.
+    (
+        _Obligor("MIXST", _MIXED, True, income_flag=None, **_SOLE_TRADER),
+        _NATURAL_PERSON,
+        460_500.0,
+        159_000.0,
+    ),
+    # OWNER: P1.533. (c) 85%: 495,500 (723,000 before) against 640,500.
+    (
+        _Obligor(
+            "MIXSTSME5",
+            _MIXED,
+            True,
+            income_flag=None,
+            is_natural_person=True,
+            annual_revenue=1_000_000.0,
+            cqs=5,
+        ),
+        _OTHER_SME,
+        495_500.0,
+        145_000.0,
+    ),
+    # OWNER: P1.533. (c) 85%: 495,500 (268,000 before) against 720,000.
+    (
+        _Obligor("MIXSME1", _MIXED, True, income_flag=None, **_SME),
+        _OTHER_SME,
+        495_500.0,
+        224_500.0,
+    ),
+    # OWNER: P1.533. (d) max(75%, 20%) = 75%: 460,500 (268,000 before) against 619,500.
+    (
+        _Obligor("MIXSOC1", _MIXED, True, income_flag=None, **_SOCIAL),
+        max(_SOCIAL_HOUSING_FLOOR, _CORPORATE_RW[1]),
+        460_500.0,
+        159_000.0,
+    ),
+)
+_MIXED_IDS = [case[0].ref for case in _MIXED_UNREPORTED]
+#: Controls, OWNER: P1.533: the Art. 124L weight is the class weight (limb (e), or (d)(ii)
+#: where the unsecured weight binds), so P1.496 does not move them - 268,000 / 811,000 on
+#: every tree. (obligor, its Art. 124L(1) weight, the loan's RWEA, the Art. 124(4) RWEA.)
+#: Two are OVER the rule, so the per-part route (P1.533) must LOWER them: it is not
+#: capital-raising on every obligor.
+_MIXED_UNMOVED: tuple[tuple[_Obligor, float, float, float], ...] = (
+    # OWNER: P1.533. (e) CQS 1 20%: 268,000, 452,000 SHORT of 720,000.
+    (
+        _Obligor("MIXCORP1", _MIXED, True, income_flag=None, cqs=1),
+        _CORPORATE_RW[1],
+        268_000.0,
+        720_000.0,
+    ),
+    # OWNER: P1.533. (e) CQS 5 150%: 811,000, 91,000 OVER 720,000 (a CQS 6 is the same).
+    (
+        _Obligor("MIXCORP5", _MIXED, True, income_flag=None, cqs=5),
+        _CORPORATE_RW[5],
+        811_000.0,
+        720_000.0,
+    ),
+    # OWNER: P1.533. (d)(ii) max(75%, 150%) = 150%: 811,000, 34,000 OVER 777,000.
+    (
+        _Obligor("MIXSOC5", _MIXED, True, income_flag=None, **{**_SOCIAL, "cqs": 5}),
+        max(_SOCIAL_HOUSING_FLOOR, _CORPORATE_RW[5]),
+        811_000.0,
+        777_000.0,
+    ),
+)
+_MIXED_UNMOVED_IDS = [case[0].ref for case in _MIXED_UNMOVED]
+#: The CQS 1 social housing body's twin with every property row attested not dependent.
+_MIXED_SOCIAL_ATTESTED = _Obligor("MIXSOC1F", _MIXED, True, **_SOCIAL)
+
+
+def _band_rw(bands: tuple[tuple[Any, Any], ...], ltv: float) -> float:
+    """The weight of the first LTV band whose upper bound holds ``ltv`` (None: unbounded)."""
+    return next(float(rw) for upper, rw in bands if upper is None or ltv <= float(upper))
+
+
+def _mixed_rule_rwa(ob: _Obligor, art_124l_rw: float, *, commercial_dependent: bool) -> float:
+    """Art. 124(4): split the loan by the property values, then Art. 124F-124I on each part.
+
+    Each part's LTV is the loan's (the split is by value). The residential part is
+    dependent (Art. 124G Table 6B) unless the obligor is a natural person (Art.
+    124E(1)(a)/(b), on the engine's ``RE008`` reading of an unknown property count) or
+    social housing (Art. 124E(1)(d)); then Art. 124F: 55% of its property's value at
+    20%, the rest at Art. 124L. The commercial part is dependent (Art. 124I) unless
+    attested not dependent, when Art. 124H(3) applies to an obligor that is neither a
+    natural person nor an SME.
+    """
+    total = sum(_MIXED_VALUES.values())
+    ltv = ob.drawn / total
+    residential_part = ob.drawn * _MIXED_VALUES["residential"] / total
+    commercial_part = ob.drawn - residential_part
+    if ob.is_natural_person or ob.is_social_housing:
+        secured = min(residential_part, _SECURED_RATIO * _MIXED_VALUES["residential"])
+        residential = secured * _RRE_SECURED_RW + (residential_part - secured) * art_124l_rw
+    else:
+        residential = residential_part * _band_rw(_RRE_DEPENDENT_BANDS, ltv)
+    dependent_cre_rw = _band_rw(_CRE_DEPENDENT_BANDS, ltv)
+    if commercial_dependent:
+        return residential + commercial_part * dependent_cre_rw
+    # Art. 124H(3) for a body that is not a natural person or an SME: the higher of 60%
+    # and the lower of its Art. 124L(1)(e) weight and the Art. 124I weight.
+    assert ob.cqs is not None, "the attested case is a rated body: Art. 122(2) Table 6"
+    cre_rw = max(_CRE_SECURED_RW, min(_CORPORATE_RW[ob.cqs], dependent_cre_rw))
+    return residential + commercial_part * cre_rw
+
+
+def _assert_mixed_split_shape(legs: pl.DataFrame, ob: _Obligor) -> pl.DataFrame:
+    """Adequacy: the loan is loan-split NOT dependent into three legs. Returns ``_res``."""
+    assert sorted(legs["re_split_role"].to_list()) == ["residual", "secured_cre", "secured_rre"], (
+        f"{ob.ref}: the mixed loan was not split into _rre + _cre + _res legs"
+    )
+    assert set(legs["re_split_property_type"]) == {_MIXED}
+    assert set(legs["has_income_cover"]) == {False}, "resolved not dependent (RE008)"
+    residual = _residual(legs)
+    assert "mortgage" not in residual["exposure_class"][0]
+    assert residual["ead_final"][0] == pytest.approx(ob.residual_ead)
+    return residual
+
+
+@pytest.fixture(scope="module")
+def b31_mixed_unreported_run() -> AggregatedResultBundle:
+    """Act: the mixed-security loans, flag unreported, under the Basel 3.1 Standardised run."""
+    obligors = [case[0] for case in (*_MIXED_UNREPORTED, *_MIXED_UNMOVED)]
+    return _run_bundle("b31", [*obligors, _MIXED_SOCIAL_ATTESTED])
+
+
+class TestMixedSecurityUnreportedFlagResidualLeg:
+    """KNOWN RESIDUAL, either direction: no per-part dependent route. OWNER: P1.533.
+
+    PS1/26 Art. 124(4) splits a mixed exposure "into a residential real estate exposure
+    and a commercial real estate exposure according to the ratio of the values" and gives
+    each part its own article. With ``is_income_producing`` unreported, Art. 124E(6)
+    makes the commercial part materially dependent ("except where each property ... is
+    predominantly used by the borrower for its own business purpose" - no obligor
+    exception), so it takes Art. 124I on its entirety: 360,000 at LTV 0.9, 110% under
+    Art. 124I(2). The residential part is dependent too (Table 6B 80-90% band, 60%) unless
+    an Art. 124E(1) exception applies. The engine has no route that splits a mixed
+    exposure into dependent parts, so P1.262 keeps it NOT dependent (``RE008``) and the
+    splitter cuts it at 55% of each property's value: ``_rre`` 330,000 at 20%, ``_cre``
+    220,000 at 60% (100% for a corporate or social housing body weighted 100% or more, on
+    the engine's Art. 124H(3)), and one ``_res`` leg of 350,000 in its obligor's class.
+
+    P1.496 then gives that ``_res`` leg the Art. 124L weight - correct for a loan that is
+    not dependent - and so moves the loan wherever the limb differs from the class weight
+    it replaces: DOWN for an SME rated CQS 4-6 (limb (c) 85%, was 100% / 150%) and an
+    unrated sole trader (limb (a) 75%, was 100%), UP for a CQS 1-3 SME (85%, was 20% /
+    50% / 75%) and a CQS 1 social housing body (limb (d) 75%, was 20%). Limb (e), and
+    limb (d) where the unsecured weight binds, is the class weight, so those do not move.
+    Measured through PipelineOrchestrator, 900,000 qualifying on 600,000 residential +
+    400,000 commercial, the flag unreported on both rows ("before" = the P1.262-only
+    tree, which matches the tree without either item; P1.496 alone gives "now"):
+
+    | obligor (limb)                  | before  | now (pinned) | Art. 124(4) | now vs rule   |
+    |---------------------------------|---------|--------------|-------------|---------------|
+    | SME outside a pool, CQS 5 (c)   | 723,000 | 495,500      | 720,000     | 224,500 short |
+    | sole trader, unrated (a)        | 548,000 | 460,500      | 619,500     | 159,000 short |
+    | SME sole trader, CQS 5 (c)      | 723,000 | 495,500      | 640,500     | 145,000 short |
+    | SME outside a pool, CQS 1 (c)   | 268,000 | 495,500      | 720,000     | 224,500 short |
+    | social housing, CQS 1 (d)       | 268,000 | 460,500      | 619,500     | 159,000 short |
+    | corporate, CQS 1 (e), control   | 268,000 | 268,000      | 720,000     | 452,000 short |
+    | corporate, CQS 5 (e), control   | 811,000 | 811,000      | 720,000     | 91,000 OVER   |
+    | social housing, CQS 5 (d)(ii)   | 811,000 | 811,000      | 777,000     | 34,000 OVER   |
+
+    The Art. 124(4) column: an SME or corporate, both parts dependent, 540,000 x 60% +
+    360,000 x 110% = 720,000 whatever its rating. A natural person keeps its residential
+    part not dependent on the engine's ``RE008`` reading of an unknown property count, and
+    a social housing body on Art. 124E(1)(d): 330,000 x 20% + 210,000 x Art. 124L +
+    396,000 (640,500 at 85%, 619,500 at 75%, 777,000 at 150%). Before P1.496 the CQS 5 SME
+    was 3,000 over the rule and the SME sole trader 82,500 over; both are now short. The
+    unrated sole trader's shortfall widens (71,500 -> 159,000); the CQS 1 SME's and the
+    CQS 1 social housing body's narrow (452,000 -> 224,500, 351,500 -> 159,000). The fix
+    is the per-part dependent route (P1.533), which must move every pin to the Art. 124(4)
+    column: UP for the first six rows and DOWN for the two OVER controls (both weighted
+    150%, under limb (e) and limb (d)(ii)), so it needs sign-off for that reduction.
+
+    The twin with every property row attested not dependent takes the same 460,500 (a
+    social housing body): its rule is 439,500 (the commercial part under Art. 124H(3),
+    max(60%, min(20%, 110%)) = 60%), so the engine is 21,000 over there - the
+    conservative case of limb (d) on the commercial share of a mixed ``_res`` leg - and
+    159,000 short with the flag unreported. The engine figure cannot tell them apart.
+    """
+
+    @pytest.mark.parametrize(
+        ("obligor", "art_124l_rw", "pinned", "shortfall"), _MIXED_UNREPORTED, ids=_MIXED_IDS
+    )
+    def test_residual_leg_takes_the_art_124l_weight(
+        self,
+        b31_mixed_unreported_run: AggregatedResultBundle,
+        obligor: _Obligor,
+        art_124l_rw: float,
+        pinned: float,
+        shortfall: float,
+    ) -> None:
+        """P1.496's limb on the ``_res`` leg of a loan that should be dependent. OWNER: P1.533."""
+        # Arrange
+        legs = _legs(b31_mixed_unreported_run.results.collect(), f"L_{obligor.ref}")
+
+        # Act
+        residual = _assert_mixed_split_shape(legs, obligor).row(0, named=True)
+
+        # Assert
+        assert residual["risk_weight"] == pytest.approx(art_124l_rw)
+
+    @pytest.mark.parametrize(
+        ("obligor", "art_124l_rw", "pinned", "shortfall"), _MIXED_UNREPORTED, ids=_MIXED_IDS
+    )
+    def test_loan_rwea_is_short_of_the_rule(
+        self,
+        b31_mixed_unreported_run: AggregatedResultBundle,
+        obligor: _Obligor,
+        art_124l_rw: float,
+        pinned: float,
+        shortfall: float,
+    ) -> None:
+        """The loan's RWEA, and how far it is below Art. 124(4) (see the table). OWNER: P1.533."""
+        # Arrange
+        legs = _legs(b31_mixed_unreported_run.results.collect(), f"L_{obligor.ref}")
+        rule = _mixed_rule_rwa(obligor, art_124l_rw, commercial_dependent=True)
+
+        # Act
+        rwea = float(legs["rwa_final"].sum())
+
+        # Assert
+        assert rwea == pytest.approx(pinned)
+        assert rule - rwea == pytest.approx(shortfall), "the recorded shortfall"
+
+    @pytest.mark.parametrize(
+        ("obligor", "art_124l_rw", "pinned", "rule_rwa"), _MIXED_UNMOVED, ids=_MIXED_UNMOVED_IDS
+    )
+    def test_control_keeps_its_class_weight_on_either_side_of_the_rule(
+        self,
+        b31_mixed_unreported_run: AggregatedResultBundle,
+        obligor: _Obligor,
+        art_124l_rw: float,
+        pinned: float,
+        rule_rwa: float,
+    ) -> None:
+        """Limb (e) / (d)(ii) is the class weight: short or OVER the rule. OWNER: P1.533."""
+        # Arrange
+        legs = _legs(b31_mixed_unreported_run.results.collect(), f"L_{obligor.ref}")
+        residual = _assert_mixed_split_shape(legs, obligor).row(0, named=True)
+        rule = _mixed_rule_rwa(obligor, art_124l_rw, commercial_dependent=True)
+
+        # Act
+        rwea = float(legs["rwa_final"].sum())
+
+        # Assert
+        assert residual["risk_weight"] == pytest.approx(art_124l_rw)
+        assert rwea == pytest.approx(pinned)
+        assert rule == pytest.approx(rule_rwa), "the Art. 124(4) figure P1.533 must reach"
+
+    def test_attested_twin_takes_the_same_figure(
+        self, b31_mixed_unreported_run: AggregatedResultBundle
+    ) -> None:
+        """An attested False and an unreported flag give one figure. OWNER: P1.533."""
+        # Arrange
+        results = b31_mixed_unreported_run.results.collect()
+        twin = _MIXED_SOCIAL_ATTESTED
+        legs = _legs(results, f"L_{twin.ref}")
+        _assert_mixed_split_shape(legs, twin)
+        limb_d = max(_SOCIAL_HOUSING_FLOOR, _CORPORATE_RW[1])
+        rule = _mixed_rule_rwa(twin, limb_d, commercial_dependent=False)
+
+        # Act
+        rwea = float(legs["rwa_final"].sum())
+        unreported = float(_legs(results, "L_MIXSOC1")["rwa_final"].sum())
+
+        # Assert
+        assert rwea == pytest.approx(460_500.0)
+        assert unreported == pytest.approx(rwea), "the unreported flag gives the same figure"
+        assert rwea - rule == pytest.approx(21_000.0), "over the 439,500 of Art. 124H(3)"
+
+    def test_raises_re008_for_each_unreported_mixed_loan(
+        self, b31_mixed_unreported_run: AggregatedResultBundle
+    ) -> None:
+        """Adequacy: the input leaves the flag unreported, and RE008 names each such loan."""
+        # Arrange
+        unreported = len(_MIXED_UNREPORTED) + len(_MIXED_UNMOVED)
+
+        # Act
+        re008 = [e for e in b31_mixed_unreported_run.errors if e.code == "RE008"]
+
+        # Assert
+        assert len(re008) == 1
+        assert f"{unreported} with mixed residential and commercial security" in re008[0].message

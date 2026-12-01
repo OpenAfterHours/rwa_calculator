@@ -110,9 +110,14 @@ loan split, but lowers it for a 150% obligor at an LTV of about 0.65 to 1.0, and
 an unrated corporate or SME whose loan ranks behind large charges held by other
 lenders: Art. 124F(2) shrinks the 20% band by those charges, while Art. 124G(2) only
 multiplies the Table 6B weight by 1.25. Treating commercial lending as materially
-dependent likewise usually raises RWA, but lowers it for an SME weighted 150% (a CQS 5
-or 6 rating) above an LTV of about 1.24, where the Art. 124I 110% is below the
-Art. 124H(1) split (60% up to 55% of the property value, the SME's 150% on the rest).
+dependent never lowers RWA for an SME or a natural person: the Art. 124H(1) split it
+replaces weights the part above 55% of the property value at the Art. 124L counterparty
+weight, 75% or 85% whatever the rating, which is below every Art. 124I weight (100% or
+110%). For a CQS 5 SME at an LTV of 1.5 the default gives 440,000 on a 400,000 loan,
+against 303,333.33 with the property attested not dependent. (Before the engine applied
+Art. 124L to that part it used the SME's own weight there, 150% for a CQS 5 or 6 rating,
+so above an LTV of about 1.24 the default lowered RWA: 468,000 to 440,000 in the same
+example.)
 Under Basel 3.1, on residential security an
 unset flag on one property row no longer hides a value reported for the same exposure
 elsewhere (a second property row pledged to the same loan, a property pledged to a
@@ -127,7 +132,11 @@ flagged `False`, or when the loan row's own `has_income_cover` is `False` and no
 property row is flagged `True`. Where the exposure is secured by both residential
 and commercial property, the loan-level row's unset flag still stands (mixed
 security has no materially dependent route yet, so the loan split is kept, with an
-`RE008` warning). A property row with no `property_type` is counted as commercial, so
+`RE008` warning). Against the dependent weights Art. 124(4) gives each part, that split
+is short for most obligors and over for some: on 900,000 borrowed against 600,000 of
+residential and 400,000 of commercial property, a CQS 5 SME is 224,500 short, but a
+corporate weighted 150% (a CQS 5 or 6 rating) is 91,000 over. A property row with no
+`property_type` is counted as commercial, so
 a materially dependent loan on it takes the Art. 124I whole-loan weight in the
 real-estate class — which lowers RWA for a loan flagged `True` to an obligor weighted
 above that weight (a CQS 5 or 6 corporate or SME, or an institution, at 150%: 600,000

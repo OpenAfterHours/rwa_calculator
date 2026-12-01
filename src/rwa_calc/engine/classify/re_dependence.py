@@ -113,8 +113,14 @@ Resolution under Basel 3.1 (``re_unassessed_material_dependence_is_dependent``):
   124G if residential, Art. 124I if commercial — so the same security gives
   120,000 or 400,000 by row order (EAD 400,000, LTV 0.5, equal values; the same
   before P1.262), against about 260,000 for the dependent split (a residual,
-  with the per-part route). The not-dependent split mostly
-  understates that (residual, see the P1.262 notes). For the same reason the
+  with the per-part route, OWNER: P1.533). The not-dependent split mostly
+  understates that (the same residual). Above 55% of each property's value its
+  ``_res`` leg takes the Art. 124L weight (P1.496), which moves the loan wherever
+  the limb differs from the class weight it replaces - down for an SME rated
+  CQS 4-6 or an unrated sole trader (900,000 on 600,000 residential + 400,000
+  commercial: a CQS 5 SME 723,000 -> 495,500 against 720,000), up for a CQS 1-3
+  SME - while limb (e) leaves a corporate weighted 150% over the rule (811,000
+  against 720,000). For the same reason the
   hierarchy does not let a True reported at a less specific level or on the
   loan row replace a mixed exposure's null
   (``engine/hierarchy/re_income_flag.py::settle_income_flag_by_security``);

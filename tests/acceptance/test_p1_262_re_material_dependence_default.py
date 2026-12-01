@@ -64,8 +64,8 @@ What is under test:
     they alone pin Art. 124G(2) on the whole-loan route. Mixed residential +
     commercial security with the flag unreported is pinned as a residual: not
     dependent, 240,000 / 160,000 against about 260,000 under the dependent
-    Art. 124(4) split, for want of a per-part dependent route. For the same
-    reason the Basel 3.1 level precedence stops at mixed security: a True
+    Art. 124(4) split, for want of a per-part dependent route (OWNER: P1.533).
+    For the same reason the Basel 3.1 level precedence stops at mixed security: a True
     reported only at a less specific level or on the loan row does not reach it
     (letting it through LOWERED a CQS 1 corporate's 160,000 / 133,333.33 to
     80,000), so those rows keep the pre-P1.262 split too. The ADC and default
@@ -82,26 +82,32 @@ What is under test:
     CRR is unchanged. RE007 says what the engine read, never "not supplied".
 
     The commercial default — and the round-8 each-property rule, under which a
-    True beside a False makes the exposure dependent — can also LOWER RWA (review
-    round 8). Art. 124H(3), for obligors other than natural persons and SMEs, is
-    capped at the Art. 124I weight, but the Art. 124H(1) split for an SME is not:
-    60% up to 55% of the property value and the counterparty weight on the rest.
-    For an SME weighted 150% (CQS 5 / 6) above LTV 1.2375 that split exceeds the
-    Art. 124I(2) 110%, so a CQS 5 SME at LTV 1.5 falls from 468,000 to 440,000
-    (unreported, or [False, True]) and a CQS 6 SME at LTV 2.0 from 501,000 to
-    440,000. Art. 124E(6) is mandatory; the reductions are pinned absolutely.
+    True beside a False makes the exposure dependent — LOWERED RWA against the
+    pre-P1.262 base for an SME weighted 150% at a high LTV (review round 8). Art.
+    124H(3), for obligors other than natural persons and SMEs, is capped at the
+    Art. 124I weight; the Art. 124H(1) split for an SME is 60% up to 55% of the
+    property value and the counterparty weight "in accordance with Article 124L"
+    on the rest. The base gave that rest the SME's own class weight, so for an SME
+    weighted 150% (CQS 5 / 6) above LTV 1.2375 its split exceeded the Art. 124I(2)
+    110%, and a CQS 5 SME at LTV 1.5 fell from 468,000 to 440,000 (unreported, or
+    [False, True]) and a CQS 6 SME at LTV 2.0 from 501,000 to 440,000. Since P1.496
+    the rest takes Art. 124L(1)(c) 85% (Art. 124L(1)(a)-(c) do not depend on a
+    rating), so the split is at most 85% and below every Art. 124I weight: on the
+    current engine the same loans attested not dependent are 303,333.33 / 312,500,
+    and the default RAISES them to 440,000. The 440,000 pins are absolute;
+    "pre-P1.262" in their comments is that base.
 
     The output floor (LESSONS D1): the SA risk-weight transforms also price the
     Standardised-equivalent RWA of IRB rows, so the commercial default moves the
     S-TREA of IRB rows with commercial security from Art. 124H to Art. 124I, and
     non-qualifying residential security from Art. 124J(2) to 124J(1). Both moves
     increase S-TREA for the IRB legs pinned here — corporates that are not SMEs,
-    under Art. 124H(3), and Art. 124J — but an IRB SME takes the uncapped Art.
-    124H(1) split, so its S-TREA falls wherever its Standardised-equivalent
-    weight puts that split above Art. 124I, as for the SA SMEs above (the F-IRB
-    CQS 5 SME probed in review round 8 rose instead: its Standardised-equivalent
-    counterparty weight is 75%). The residential route goes through the
-    splitter, which never touches IRB rows, so a corporate's qualifying residential
+    under Art. 124H(3), and Art. 124J — and, on the current engine, for an IRB SME
+    too: its Standardised-equivalent Art. 124H(1) split takes the same Art. 124L
+    weight on the rest (the F-IRB CQS 5 SME at LTV 1.5: ``sa_rwa`` 303,333.33
+    attested not dependent, 440,000 unreported; the pre-P1.262 base gave 278,000
+    either way, its rest at the Art. 124L(1)(b) 75%). The residential route goes
+    through the splitter, which never touches IRB rows, so a corporate's qualifying residential
     exposure's Standardised-equivalent weight stays the counterparty's. The
     loan-row fallback LOWERS S-TREA for a CQS 5 corporate (above).
 
@@ -157,7 +163,8 @@ What is under test:
     overridden: Art. 124I 100% (400,000) instead of Art. 124H(1) 60% (240,000), on
     main too. That leg now falls to 240,000 (DOWN, the rule's result); the
     entity-type legs stay at 400,000, not dependent, because the Art. 124H(1)
-    natural-person choice reads the flag alone (a residual). CRR is unchanged.
+    natural-person choice reads the flag alone (a residual, OWNER: P1.534). CRR is
+    unchanged.
 
     Review round 14 pins the output-floor side of rounds 12 and 13 (LESSONS D1). A
     natural person's row is in ``retail_mortgage`` before any splitter, and the SA
@@ -196,7 +203,7 @@ from tests.fixtures.p1_262.p1_262 import (
     B31_REPORTING_DATE,
     COLLATERAL_CASES,
     COMMERCIAL_EACH_PROPERTY_CASES,
-    COMMERCIAL_REDUCING_CASES,
+    COMMERCIAL_HIGH_LTV_SME_CASES,
     CONTINGENT_SUPPLIED_CASES,
     CONTINGENT_TYPED_CASES,
     CORP5_RRE_NULL,
@@ -899,6 +906,14 @@ class TestB31MixedSecurityUnreportedFlagResidual:
     the counterparty weight (``MIX_RRE_CRE_TRUE``). Art. 124(4) with both parts
     dependent gives about 260,000, so these UNDERSTATE (-20,000 / -100,000).
     Unchanged from before P1.262; the pins flip when a per-part route exists.
+    OWNER: P1.533 (the per-part dependent route). These loans sit inside 55% of each
+    property's value, so they have no ``_res`` leg. Above it P1.496's Art. 124L weight
+    on that leg moves the loan, down for a CQS 5 SME (723,000 -> 495,500 against
+    720,000) and up for a CQS 1 SME, and a corporate weighted 150% stays OVER the
+    rule (811,000 against 720,000), so the per-part route is not capital-raising on
+    every obligor (pinned in
+    ``tests/integration/test_re_split_residual_art_124l_pipeline.py``,
+    ``TestMixedSecurityUnreportedFlagResidualLeg``).
     """
 
     @pytest.mark.parametrize("case", MIXED_NULL_CASES, ids=lambda c: c.ref)
@@ -1518,11 +1533,12 @@ class TestCommercialSecurityReadsEachProperty:
 
 
 # ---------------------------------------------------------------------------
-# Commercial security — where the Art. 124E(6) default LOWERS RWA (round 8, F3)
+# Commercial security — a 150% SME at a high LTV (round 8, F3): the Art. 124E(6)
+# default LOWERED RWA against the pre-P1.262 base and raises it since P1.496
 # ---------------------------------------------------------------------------
 
-# Hand calculations in the fixture docstring (the commercial default can LOWER RWA).
-_COMMERCIAL_REDUCING_EXPECTED_RWA = {
+# Hand calculations in the fixture docstring (a 150% SME at a high LTV).
+_COMMERCIAL_HIGH_LTV_SME_EXPECTED_RWA = {
     CRE_SME5_NULL_150.ref: 440_000.0,  # 124I(2) 110% (pre-P1.262 124H(1) 468,000)
     CRE2_SME5_FALSE_TRUE_150.ref: 440_000.0,  # 124I(2) 110% (pre-P1.262 468,000)
     CRE_SME6_NULL_200.ref: 440_000.0,  # 124I(2) 110% (pre-P1.262 124H(1) 501,000)
@@ -1530,38 +1546,41 @@ _COMMERCIAL_REDUCING_EXPECTED_RWA = {
 
 
 @pytest.fixture(scope="module")
-def b31_commercial_reducing_run() -> tuple[pl.DataFrame, list[CalculationError]]:
+def b31_commercial_high_ltv_sme_run() -> tuple[pl.DataFrame, list[CalculationError]]:
     """Basel 3.1 SA run over the 150%-SME high-LTV commercial cases."""
-    return _run("b31", COMMERCIAL_REDUCING_CASES)
+    return _run("b31", COMMERCIAL_HIGH_LTV_SME_CASES)
 
 
-class TestB31CommercialDefaultLowersRwaForA150PercentSme:
-    """Basel 3.1: dependent commercial RE can weigh LESS than the not-dependent split.
+class TestB31CommercialDefaultTakesArt124IForA150PercentSme:
+    """Basel 3.1: a 150% SME's commercial loan at a high LTV takes Art. 124I(2) 110%.
 
     Art. 124H(1) gives a not-dependent exposure to an SME 60% up to 55% of the
-    property value and the counterparty's weight on the rest, uncapped; Art.
-    124H(3) caps every other obligor at the Art. 124I weight. So for an SME weighted
-    150% (CQS 5 / 6) above LTV 1.2375 the Art. 124I(2) 110% of a dependent exposure
-    is BELOW the split, and treating an unreported flag (or a True beside a False)
-    as dependent LOWERS RWA: 468,000 / 501,000 -> 440,000. Art. 124E(6) is
-    mandatory, so the reduction is the rule, pinned absolutely here.
+    property value and the counterparty's weight "in accordance with Article 124L" on
+    the rest; Art. 124H(3) caps every other obligor at the Art. 124I weight. The
+    pre-P1.262 base gave that rest the SME's own 150% class weight (CQS 5 / 6), so
+    above LTV 1.2375 its split was ABOVE the Art. 124I(2) 110% of a dependent
+    exposure, and treating an unreported flag (or a True beside a False) as dependent
+    LOWERED RWA against that base: 468,000 / 501,000 -> 440,000. Since P1.496 the rest
+    takes Art. 124L(1)(c) 85%, so on the current engine the same loans attested not
+    dependent are 303,333.33 / 312,500, and the default RAISES them to 440,000. Art.
+    124E(6) is mandatory; the 440,000 is pinned absolutely here.
     """
 
-    @pytest.mark.parametrize("case", COMMERCIAL_REDUCING_CASES, ids=lambda c: c.ref)
-    def test_absolute_rwa(self, b31_commercial_reducing_run, case) -> None:
+    @pytest.mark.parametrize("case", COMMERCIAL_HIGH_LTV_SME_CASES, ids=lambda c: c.ref)
+    def test_absolute_rwa(self, b31_commercial_high_ltv_sme_run, case) -> None:
         # Arrange
-        df, _ = b31_commercial_reducing_run
+        df, _ = b31_commercial_high_ltv_sme_run
         # Act
         rwa = _rwa(df, case)
         # Assert
-        assert rwa == pytest.approx(_COMMERCIAL_REDUCING_EXPECTED_RWA[case.ref])
+        assert rwa == pytest.approx(_COMMERCIAL_HIGH_LTV_SME_EXPECTED_RWA[case.ref])
 
-    @pytest.mark.parametrize("case", COMMERCIAL_REDUCING_CASES, ids=lambda c: c.ref)
+    @pytest.mark.parametrize("case", COMMERCIAL_HIGH_LTV_SME_CASES, ids=lambda c: c.ref)
     def test_each_leg_is_a_dependent_sme_weighted_110_percent(
-        self, b31_commercial_reducing_run, case
+        self, b31_commercial_high_ltv_sme_run, case
     ) -> None:
         # Arrange — adequacy (LESSONS C11): an SME, not split, at the 124I(2) 110%.
-        df, _ = b31_commercial_reducing_run
+        df, _ = b31_commercial_high_ltv_sme_run
         # Act
         leg = _priced_leg(df, case)
         # Assert
@@ -1569,9 +1588,9 @@ class TestB31CommercialDefaultLowersRwaForA150PercentSme:
         assert leg["has_income_cover"] is True
         assert leg["risk_weight"] == pytest.approx(1.10)
 
-    def test_the_unreported_legs_raise_re007(self, b31_commercial_reducing_run) -> None:
+    def test_the_unreported_legs_raise_re007(self, b31_commercial_high_ltv_sme_run) -> None:
         # Arrange
-        _, errors = b31_commercial_reducing_run
+        _, errors = b31_commercial_high_ltv_sme_run
         # Act
         re007 = [e for e in errors if e.code == "RE007"]
         # Assert — two legs report nothing; the [False, True] leg reports True.
@@ -2215,11 +2234,13 @@ _THREE_PROPERTY_BREACH_EXPECTED = {
         # Commercial, attested not dependent: Art. 124E(6) decides, not the count.
         # Art. 124H(1) 60%; main and round 12 400,000 (the breach overrode it).
         NP_CRE_C4_F.ref: (240_000.0, "retail_mortgage", False),
-        # Art. 124H(3) 100%, OWNER: unfiled - P1.262 residual (the Art. 124H(1)
-        # natural-person choice reads cp_is_natural_person alone; rule 240,000).
+        # Art. 124H(3) 100%, OWNER: P1.534 (the Art. 124H(1) natural-person choice
+        # reads cp_is_natural_person alone; rule 240,000).
         # Main 400,000 not dependent; round 12 400,000 dependent (Art. 124I).
         NPU_CRE_C4_F.ref: (400_000.0, "retail_mortgage", False),
-        # Art. 124H(3) 100%, same residual; round 12 Art. 124I(2) 110% -> 440,000.
+        # Art. 124H(3) 100%, OWNER: P1.534, both halves: the rule's 263,333.33 needs the
+        # Art. 124H(1) choice AND the Art. 124L(1)(a) 75% limb to read entity_type
+        # (the choice alone would give 302,222.22); round 12 Art. 124I(2) 110% -> 440,000.
         NPU_CRE_C4_F90.ref: (400_000.0, "retail_mortgage", False),
     },
     "crr": {  # no three-property limit: unchanged by P1.262
@@ -2315,7 +2336,8 @@ class TestThreePropertyBreachIsForResidentialSecurityOnly:
     and round 12 extended that to natural persons by entity type (440,000 at LTV
     0.9). The flagged leg's fall is the rule's result. The entity-type legs stay at
     400,000 because the Art. 124H(1) natural-person choice reads the flag alone
-    (a P1.262 residual). CRR has no three-property limit and is unchanged.
+    (a P1.262 residual, OWNER: P1.534). CRR has no three-property limit and is
+    unchanged.
     """
 
     @pytest.mark.parametrize("case", THREE_PROPERTY_BREACH_CRE_CASES, ids=lambda c: c.ref)
@@ -2360,8 +2382,8 @@ _IRB_BREACH_EXPECTED_SA_RWA = {
     NP_RRE_C4_JR.loan_ref: 200_000.0,  # the flagged control, both trees
     # Art. 124H(1) 60% (pre-P1.262 Art. 124I 100% 400,000: DOWN).
     NP_CRE_C4_F.loan_ref: 240_000.0,
-    # Art. 124H(3) 100% on both trees, OWNER: unfiled - P1.262 residual (the Art.
-    # 124H(1) natural-person choice reads cp_is_natural_person alone; rule 240,000).
+    # Art. 124H(3) 100% on both trees, OWNER: P1.534 (the Art. 124H(1)
+    # natural-person choice reads cp_is_natural_person alone; rule 240,000).
     NPU_CRE_C4_F.loan_ref: 400_000.0,
 }
 _IRB_BREACH_EXPECTED_S_TREA = 1_240_000.0  # pre-P1.262 1,542,476.19

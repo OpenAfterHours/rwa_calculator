@@ -1748,8 +1748,10 @@ then re-weights it at the Art. 124L(1) weight of that class weight:
 - Art. 124J(3) (non-qualifying commercial): the whole exposure takes max(60%, Art. 124L).
 
 Limb (d) is applied only where the split's parent is residential (or mixed residential +
-commercial, where the whole residual takes it — conservative on its commercial share, and a
-filed residual, below, not an intended reading), and
+commercial, where the whole residual takes it — a filed residual (P1.539), below, not an intended
+reading, and conservative on its commercial share only where the commercial property is
+attested not dependent; with the flag unreported the same loan is short of the rule, see
+*A mixed parent with the flag unreported* below), and
 the Art. 124J(3) 60% floor only where it is commercial (or mixed) and non-qualifying. A
 subordinated debt instrument keeps the Art. 133(5) 150% (PS1/26 Art. 112 Table A2 ranks
 it above real estate). CRR is unchanged — CRR Art. 124(1) gives the part above the
@@ -1880,7 +1882,16 @@ Art. 124J weighs it whole in its obligor's class): a CQS 5 social housing SME
 75%, its unsecured weight being the regulatory retail 75%, not the join's 150%.
 
 Worked example (900,000 loan, property worth 1,000,000: `_sec` 550,000, `_res` 350,000;
-the commercial rows borrow 800,000, `_res` 250,000):
+the commercial rows borrow 800,000, `_res` 250,000). Every figure here, and in the tables
+above, is for property attested not dependent (`is_income_producing` `False`). With the
+flag unreported P1.262's Art. 124E default decides first: a natural person or a social
+housing body stays on the split (the sole trader and the CQS 1 social housing body below
+are 372,500 either way), but an SME is materially dependent on residential property, and
+commercial property is dependent for every obligor. A dependent qualifying loan is weighted
+whole by Art. 124G Table 6B (residential) or Art. 124I (commercial) — the CQS 1 SME outside
+a pool, qualifying: 540,000 at 60%, not 407,500 — and a dependent non-qualifying loan by
+Art. 124J(1) 150% (the CQS 1 SME, residential, non-qualifying: 1,350,000, not 765,000; the
+CQS 6 SME, commercial, non-qualifying, 800,000: 1,200,000, not 680,000).
 
 | Obligor (Art. 124L limb) | Property | Qualifying | `_res` weight | RWEA | Before |
 |--------------------------|----------|------------|---------------|------|--------|
@@ -1954,15 +1965,16 @@ Known residuals (not fixed here):
     Pinned at the current figures in
     `tests/integration/test_re_split_residual_art_124l_pipeline.py::TestCurrencyMismatchMissesTheResidualLeg`.
 - **Limb (d) does not reach an association or cooperative of natural persons
-  (pre-existing; filed from the P1.496 review).** Art. 124L(1)(d) covers "residential
+  (pre-existing; OWNER: P1.541, filed from the P1.496 review).** Art. 124L(1)(d) covers "residential
   real estate exposures that are social housing exposures under point (d) of Article
   124E(1), or residential real estate exposures to an association or cooperative of
   natural persons under point (e) of Article 124E(1)". The engine carries a
   social-housing flag (`cp_is_social_housing`) but none for an Art. 124E(1)(e)
   association or cooperative, so such an obligor takes limb (e), its unsecured weight,
   where limb (d) floors it at 75%. Unchanged by P1.496.
-- **Limb (d) covers the commercial share of a mixed parent's `_res` leg (conservative;
-  filed from the P1.496 review).** `with_b31_re_split_residual_rw` gates limb (d) on a
+- **Limb (d) covers the commercial share of a mixed parent's `_res` leg (conservative
+  only where the commercial property is attested not dependent; OWNER: P1.539, filed
+  from the P1.496 review).** `with_b31_re_split_residual_rw` gates limb (d) on a
   residential or mixed parent and applies it to the whole `_res` leg, because the leg
   does not carry its residential and commercial shares separately. Art. 124(4) splits a
   mixed exposure pro rata by property value, and the commercial part of an obligor that
@@ -1971,9 +1983,73 @@ Known residuals (not fixed here):
   `_res` 350,000 at max(75%, 20%) = 75%, 70,000 → 262,500, the loan 268,000 → 460,500,
   against 439,500 on the pro-rata reading (residential 540,000 under Art. 124F: 330,000
   at 20% + 210,000 at 75%; commercial 360,000 at Art. 124H(3) 60%) — 21,000 over. Before
-  P1.496 the same loan was 171,500 short of that figure.
+  P1.496 the same loan was 171,500 short of that figure. That is the attested-`False`
+  case only. With the flag unreported the engine gives the same 460,500, but the
+  commercial part is then materially dependent (Art. 124E(6) has no obligor exception)
+  and takes Art. 124I(2) 110% on its 360,000: 223,500 + 396,000 = 619,500, so the loan is
+  159,000 SHORT (268,000 before P1.496, 351,500 short) — the next entry.
+- **A mixed parent with the flag unreported is not weighted under Art. 124(4) — short of
+  it for most obligors, over it for one whose Art. 124L weight is 150% — and the `_res`
+  weight moves the loan in either direction (OWNER: P1.533, the per-part dependent
+  route).** With `is_income_producing` unreported on mixed residential + commercial
+  security, Art. 124E(6) makes the commercial part materially dependent for every
+  obligor, and Art. 124E(1) the residential part for an obligor that is neither a natural
+  person nor social housing. The engine has no route that splits a mixed exposure into
+  dependent parts, so P1.262 keeps the loan not dependent (`RE008`) and the splitter cuts
+  it at 55% of each property's value (see *Mixed residential + commercial security* under
+  the Art. 124E Known residuals). Above that, P1.496 gives the one `_res` leg the
+  Art. 124L weight, which is right for a loan that is not dependent but moves this one
+  wherever the limb differs from the class weight it replaced: down for an SME rated
+  CQS 4-6 (limb (c) 85%, was 100% / 150%) and a sole trader unrated or rated CQS 5
+  (limb (a) 75%, was 100% / 150%), up for an SME rated CQS 1-3 (85%, was 20% / 50% /
+  75%), a CQS 1 sole trader and a CQS 1 social housing body (75%, was 20%). Limb (e), and
+  limb (d)(ii) where the unsecured weight binds, is the class weight and does not move.
+  Measured through `PipelineOrchestrator`, 900,000 qualifying on 600,000 residential +
+  400,000 commercial, the flag unreported on both property rows (Art. 124(4): 540,000
+  residential and 360,000 commercial, each at LTV 0.9):
+
+    | Obligor (limb) | Before P1.496 | Now | Art. 124(4) | Now against the rule |
+    |----------------|---------------|-----|-------------|----------------------|
+    | SME outside a pool, CQS 5 (c) | 723,000 | 495,500 | 720,000 (540,000 × Table 6B 60% + 360,000 × Art. 124I(2) 110%) | 224,500 short (was 3,000 over) |
+    | SME outside a pool, CQS 4 (c) | 548,000 | 495,500 | 720,000 | 224,500 short (was 172,000) |
+    | SME outside a pool, CQS 1 (c) | 268,000 | 495,500 | 720,000 | 224,500 short (was 452,000) |
+    | SME outside a pool, unrated (c) | 495,500 | 495,500 | 720,000 | 224,500 short |
+    | sole trader, unrated (a) | 548,000 | 460,500 | 619,500 (330,000 × 20% + 210,000 × 75% + 396,000) | 159,000 short (was 71,500) |
+    | sole trader, CQS 5 (a) | 723,000 | 460,500 | 619,500 | 159,000 short (was 103,500 over) |
+    | SME sole trader, CQS 5 (c) | 723,000 | 495,500 | 640,500 (330,000 × 20% + 210,000 × 85% + 396,000) | 145,000 short (was 82,500 over) |
+    | social housing, CQS 1 (d) | 268,000 | 460,500 | 619,500 | 159,000 short (was 351,500) |
+    | social housing, CQS 5 (d)(ii) | 811,000 | 811,000 | 777,000 (330,000 × 20% + 210,000 × 150% + 396,000) | **34,000 over** |
+    | corporate, CQS 1 (e) | 268,000 | 268,000 | 720,000 | 452,000 short |
+    | corporate, unrated or CQS 4 (e) | 636,000 | 636,000 | 720,000 | 84,000 short |
+    | corporate, CQS 5 or 6 (e) | 811,000 | 811,000 | 720,000 | **91,000 over** |
+
+    A CQS 2 / 3 SME is 373,000 / 460,500 before and 495,500 now (the same 720,000 due).
+    The sole traders' residential part follows the engine's `RE008` reading of a natural
+    person whose property count is unknown (not dependent), and the social housing
+    bodies' Art. 124E(1)(d); on the strict reading the sole traders' figure is 720,000
+    too. An obligor that is neither a natural person nor an SME and is weighted 100% or
+    more also has its `_cre` leg at 100% (the engine's Art. 124H(3)); with its `_res` leg
+    at 150% that puts the loan over the rule. The move comes from P1.496 alone: the tree with P1.262 alone gives the
+    "before" figures (as does the tree with neither item) and the tree with P1.496 alone
+    the "now" figures, on every row. The fix is the per-part dependent route (P1.533): a
+    dependent residential part at Art. 124G and a dependent commercial part at Art. 124I
+    where the property qualifies, and Art. 124J(1) 150% on both parts where it does not.
+    The non-qualifying case is the residual's largest instance: 900,000 non-qualifying on
+    the same 600,000 + 400,000, flag unreported, is due 1,350,000, against 324,000 for a CQS 1
+    corporate (540,000 at 20% + 360,000 at 60%; 1,026,000 short), 765,000 for a CQS 5 SME
+    (675,000 before P1.496; 585,000 short) and 675,000 for a sole trader or a CQS 1 social
+    housing body; a CQS 5 corporate is on the rule at 1,350,000.
+    It raises RWA for every row above except the two marked over, which it LOWERS (the
+    CQS 5 / 6 corporate 811,000 → 720,000, the CQS 5 social housing body 811,000 →
+    777,000), so it is not capital-raising throughout and needs sign-off for that slice.
+    Pinned at the current figures in
+    `tests/integration/test_re_split_residual_art_124l_pipeline.py::TestMixedSecurityUnreportedFlagResidualLeg`
+    (the CQS 5 and CQS 1 SMEs, the unrated sole trader, the CQS 5 SME sole trader, the
+    CQS 1 social housing body, and as controls the CQS 1 and CQS 5 corporates and the
+    CQS 5 social housing body), with the attested-`False` twin of the CQS 1 social housing
+    body (460,500, the same figure).
 - **Limb (d)(ii) on a whole loan in a mortgage class reads the 100% fill (conservative;
-  filed from the P1.496 review).** On the Art. 124F whole-loan route and the Art. 124J
+  OWNER: P1.540, filed from the P1.496 review).** On the Art. 124F whole-loan route and the Art. 124J
   route on a mortgage-class row without the carrier, the counterparty weight is the
   row's own CQS join — absent for a mortgage class, so null-filled to 100% upstream (the `fill_null(0.75)` in
   `_b31_rre_split_terms` never sees a null) — not the obligor's unsecured weight. A
@@ -1982,15 +2058,15 @@ Known residuals (not fixed here):
   1,000,000 property, before and after P1.496. Where its real unsecured weight is below
   100% the figure is too high.
 - **An IRB row's SA-equivalent on qualifying property ignores Art. 124F (both
-  directions; filed from the P1.496 review, pre-existing).** A qualifying RE-secured
+  directions; OWNER: P1.538, filed from the P1.496 review, pre-existing).** A qualifying RE-secured
   F-IRB row stays in its obligor's class and is never split, and the Art. 124F / 124H
   branches route on a mortgage class, so its `sa_rwa` is the class weight on the whole
   loan. Measured on a 900,000 loan against a 1,000,000 residential property (F-IRB vs the
   same loan under SA): CQS 1 SME outside a pool 180,000 vs 407,500; CQS 1 social housing
   body 180,000 vs 372,500 (both understating the output floor's S-TREA); unrated sole
   trader 900,000 vs 372,500 (overstating).
-- **Limb (d) is applied to commercial property (conservative; filed from the P5.13
-  review).**
+- **Limb (d) is applied to commercial property (conservative; OWNER: P1.517, filed from
+  the P5.13 review).**
   `_b31_art_124l_cp_rw_expr` keys limb (d) on `cp_is_social_housing` alone, so on the
   Art. 124J(3) route a social housing obligor takes max(60%, max(75%, cp)) where limb (e)
   gives max(60%, cp). Measured: CQS 1 social housing, non-qualifying commercial 400,000
@@ -2713,7 +2789,8 @@ twin's on both trees):
 The junior-charge reductions are the result Art. 124G(2) prescribes for a natural
 person above the limit; two pre-existing defects in the "before" figures make them
 larger (the Art. 124F(2) share divides by the whole LTV, and the Art. 124L(1)(a) 75%
-residual reads `is_natural_person` alone, so the residual took the counterparty 100%). An
+residual reads `is_natural_person` alone, so the residual took the counterparty 100%;
+P1.534). An
 A-IRB `retail_mortgage` row's Standardised-equivalent (output-floor) figure moves the
 same way, and so does the commercial leg below: see *IRB rows already in a real-estate
 class*.
@@ -2729,7 +2806,8 @@ security, for its residential part, and to property with no `property_type`, whe
 `null` is dependent under either paragraph and an attested `False` is resolved as before
 P1.262 (dependent). An `individual` with the flag unset and commercial property attested
 `False` takes 400,000 at LTV 0.5, not 240,000, because the Art. 124H(1)
-natural-person-or-SME choice reads `is_natural_person` alone (see *Known residuals*).
+natural-person-or-SME choice reads `is_natural_person` alone (see *Known residuals*;
+OWNER: P1.534).
 
 An explicit `False` that reaches the exposure (*Which property rows are read*, below) is
 the institution's own assessment and stands, apart from the residential breach above;
@@ -2802,9 +2880,13 @@ others rank ahead, with no counterparty term. Two populations fall:
   400,000). The first three such rows are pinned in
   `tests/acceptance/test_p1_262_re_material_dependence_default.py`
   (`TestPropertyWithNoPropertyType`).
-- *An unreported flag of an SME weighted 150% above LTV 1.2375*, which before P1.262 took
-  the uncapped Art. 124H(1) split — the same move as on typed commercial security
-  (*Direction of the commercial default* below).
+- *An unreported flag of an SME weighted 150% above LTV 1.2375*, against the pre-P1.262
+  base only: there it took the uncapped Art. 124H(1) split with its 150% class weight on
+  the residual part — the same move as on typed commercial security (*Direction of the
+  commercial default* below; a CQS 5 SME at LTV 1.5, 468,000 to 440,000). Since P1.496
+  that residual part takes the Art. 124L(1)(c) 85%, so the same loan attested not
+  dependent is 303,333.33 on the current engine, and the unreported flag's 440,000 is a
+  rise from it.
 
 Art. 124I is mandatory for a dependent exposure, so these reductions are the rule, not a
 defect. The route is for Standardised-Approach rows only (the splitter never touches IRB
@@ -2906,28 +2988,41 @@ weight of the counterparty ...; and (ii) the risk weight that would be assigned 
 exposure under Article 124I if the exposure was materially dependent". Art. 124H(1), for a
 natural person or an SME, has no such cap — "(a) the part of the exposure up to 55% of the
 value of the property shall be assigned a risk weight of 60%; and (b) the risk weight of
-the counterparty shall be assigned to the residual part" — so the move **lowers** RWA
-wherever that split is above the Art. 124I weight. A natural person's weight (75% / 100%)
-never gets there; an SME weighted 150% (a CQS 5 / 6 rating) with no prior charge does once
-LTV > 1.2375 (`60% x 0.55 / LTV + 150% x (1 - 0.55 / LTV) > 110%`). Measured through
+the counterparty shall be assigned to the residual part" — but "in accordance with
+Article 124L", and since P1.496 the engine gives that residual part the Art. 124L(1)
+weight: 75% for a natural person (limb (a)) or an SME within the retail conditions
+(limb (b)), 85% for any other SME (limb (c)), whatever the rating. The split is then at
+most 85%, below every Art. 124I weight (100% / 110%, and 100% / 125% / 137.5% under
+Art. 124I(3)), so on the current engine treating commercial security as dependent
+**never lowers** RWA for an SME or a natural person either (a natural person known by
+`entity_type` alone is sent to Art. 124H(3) instead, which is capped at the Art. 124I
+weight — P1.534). Against the pre-P1.262 base
+it did: the base gave the residual part the SME's class weight, so an SME weighted 150%
+(a CQS 5 / 6 rating) with no prior charge was above Art. 124I(2) once LTV > 1.2375
+(`60% x 0.55 / LTV + 150% x (1 - 0.55 / LTV) > 110%`). Measured through
 `PipelineOrchestrator` on a 400,000 loan (the first three rows pinned in
-`tests/acceptance/test_p1_262_re_material_dependence_default.py`):
+`tests/acceptance/test_p1_262_re_material_dependence_default.py`); "before P1.262" is
+the base, and the last column is the same loan with its property attested not dependent
+on the current engine (P1.262 and P1.496):
 
-| Obligor | LTV | Commercial property rows | Before P1.262 (Art. 124H(1)) | Now (Art. 124I) |
-|---|---|---|---|---|
-| CQS 5 SME | 1.5 | one, unreported | 468,000 | 440,000 (110%, `RE007`) |
-| CQS 5 SME | 1.5 | two, `False` and `True` | 468,000 | 440,000 |
-| CQS 6 SME | 2.0 | one, unreported | 501,000 | 440,000 (`RE007`) |
-| CQS 5 SME | 1.0 | one, unreported | 402,000 | 440,000 (an increase) |
+| Obligor | LTV | Commercial property rows | Before P1.262 (Art. 124H(1)) | Now (Art. 124I) | Attested `False` now (Art. 124H(1)) |
+|---|---|---|---|---|---|
+| CQS 5 SME | 1.5 | one, unreported | 468,000 | 440,000 (110%, `RE007`) | 303,333.33 |
+| CQS 5 SME | 1.5 | two, `False` and `True` | 468,000 | 440,000 | — |
+| CQS 6 SME | 2.0 | one, unreported | 501,000 | 440,000 (`RE007`) | 312,500 |
+| CQS 5 SME | 1.0 | one, unreported | 402,000 | 440,000 (an increase) | 285,000 |
 
-Prior charges move the crossover (Art. 124H(2) shrinks the 60% part; Art. 124I(3) weights
-100% / 125% / 137.5%); not separately measured. An IRB SME's Standardised-equivalent
-(output-floor) weight follows the same articles, so its S-TREA would fall the same way where
-its Standardised-equivalent counterparty weight is 150%; the F-IRB CQS 5 SME probed in
-review round 8 (LTV 1.5) rose instead, `sa_rwa` 278,000 -> 440,000, because the engine gives
-that row a 75% Standardised-equivalent counterparty weight (a separate observation, not
-P1.262). Art. 124E(6) is mandatory, so the reduction is the rule, not a defect. CRR is
-unchanged.
+Prior charges do not change that on the current engine: Art. 124H(2) shrinks the 60% part,
+which takes the split towards the 85% at most, and Art. 124I(3) weights 100% / 125% /
+137.5%. Against the base they moved the crossover (not separately measured). An IRB SME's
+Standardised-equivalent (output-floor) weight follows the same articles and rises with the
+default: the F-IRB CQS 5 SME at LTV 1.5 has `sa_rwa` 440,000 with the flag unreported (Art. 124I(2)) against
+303,333.33 attested not dependent (the Art. 124H(1) split, limb (c) 85%). The base gave
+that row 278,000 either way, and the tree with P1.262 alone 278,000 attested: its
+Art. 124H(1) residual read limb (b) 75% on the GBP 880,000 limit alone, which P1.496
+corrected to limb (c) for an SME outside a retail pool (*The split `_res` leg (P1.496)*
+above). Art. 124E(6) is mandatory, so the SA reduction against the base is the rule, not a
+defect. CRR is unchanged.
 
 **IRB rows already in a real-estate class (output floor).** The default changes the flag,
 not the class, so an IRB row in `retail_mortgage` takes the dependent weights in its
@@ -2958,7 +3053,7 @@ A-IRB `retail_mortgage` loans (own LGD 20%, PD 1%, EAD 400,000 each, Basel 3.1;
 | the same at LTV 0.70 behind prior charges of 0.50 of the value | 377,142.86 (Art. 124F) | 200,000 (Art. 124G 40% x 1.25) | down |
 | its `is_natural_person` twin | 200,000 | 200,000 | — |
 | `is_natural_person`, commercial LTV 0.5, attested `False` | 400,000 (Art. 124I) | 240,000 (Art. 124H(1) 60%) | down |
-| its entity-type twin | 400,000 (Art. 124H(3)) | 400,000 (Art. 124H(3); residual, rule 240,000) | — |
+| its entity-type twin | 400,000 (Art. 124H(3)) | 400,000 (Art. 124H(3); residual P1.534, rule 240,000) | — |
 
 S-TREA falls 1,542,476.19 -> 1,240,000. U-TREA is 501,323.78 on both trees (the A-IRB
 RWEA does not move) and OF-ADJ is -50,000 (the expected-loss shortfall). The threshold
@@ -3186,16 +3281,28 @@ it exists the precedence stays as it was.
   corporate's 20% UNDERSTATES it, so S-TREA is too low there. Commercial security needs
   no route, so the default does move IRB rows' S-TREA from Art. 124H to Art. 124I (a
   CQS 1 corporate at LTV 0.5, Art. 124H(3): 240,000 to 400,000 on 400,000; an SME under
-  Art. 124H(1) can fall instead — *Direction of the commercial default* above).
-- *Natural persons by entity type in the weights (Basel 3.1, pre-existing).* Art. 124E
-  reads a natural person by flag or `entity_type` (`natural_person_expr`), but three
-  readers downstream still read `is_natural_person` alone: the Art. 124L(1)(a) 75% on
-  the residual of an Art. 124F split, the Art. 124H(1) natural-person-or-SME choice
-  (`engine/sa/b31_risk_weight_tables.py`) and the RE split's `is_npsme`
-  (`engine/re_split/flagging.py`). An `individual` with the flag unset therefore takes
-  the counterparty 100% on an Art. 124F residual, and Art. 124H(3) rather than
-  Art. 124H(1) on commercial property: at LTV 0.5, attested not dependent, 400,000
-  against its flagged twin's 240,000 (EAD 400,000; unchanged by P1.262).
+  Art. 124H(1) rises too, `sa_rwa` 303,333.33 attested to 440,000 unreported at LTV 1.5,
+  and it rose against the pre-P1.262 base as well (278,000 -> 440,000), because the base's
+  Standardised-equivalent split already put the residual part at Art. 124L 75% / 85% —
+  *Direction of the commercial default* above).
+- *Natural persons by entity type in the weights (Basel 3.1, pre-existing; OWNER:
+  P1.534).* Art. 124E reads a natural person by flag or `entity_type`
+  (`natural_person_expr`), but two readers downstream that move a figure still read
+  `is_natural_person` alone, both in `engine/sa/b31_risk_weight_tables.py`: the
+  Art. 124H(1) natural-person-or-SME choice (`_b31_cre_person_or_sme`) and the
+  Art. 124L(1)(a) 75% limb (`_b31_art_124l_limbs`, where P1.496 moved it; it serves the
+  residual of an Art. 124F / 124H(1) split and Art. 124J). An `individual` with the flag
+  unset therefore takes the counterparty 100% where limb (a) gives 75%, and Art. 124H(3)
+  rather than Art. 124H(1) on commercial property: at LTV 0.5, attested not dependent,
+  400,000 against its flagged twin's 240,000 (EAD 400,000; unchanged by P1.262 and
+  P1.496). At LTV 0.9 (400,000 now) the rule's 263,333.33 needs both readers fixed; the
+  Art. 124H(1) choice alone would give 302,222.22 (derived). The RE split's `is_npsme`
+  (`engine/re_split/flagging.py`) reads the flag alone too, but no figure reaches it
+  today (re-measured after P1.496): an `individual` with the flag unset whose commercial
+  property is pledged to the loan, the facility, the counterparty or a contingent is
+  classed `retail_mortgage` (`engine/classify/subtypes.py`), which the splitter
+  excludes, and the review's probes found the `natural_person` and `retail` entity types
+  the same. The P1.496 `_res` leg cannot reach these obligors for the same reason.
 - *Dependent residential under CRR.* See the CRR paragraph above: a materially dependent
   residential exposure outside the mortgage class keeps its counterparty weight instead
   of CRR Art. 124(1) 100% (either direction; RWA-understating below 35%).
@@ -3226,7 +3333,7 @@ it exists the precedence stays as it was.
   property of 1,000,000 each and a 400,000 loan, that dependent split is 200,000 x 30%
   (part LTV 0.2) + 200,000 x 100% = 260,000. The fix is a per-part dependent route in
   the RE splitter (and a per-part flag where an institution assesses the parts
-  differently). Until then two cases fall short of the dependent split:
+  differently) — OWNER: P1.533. Until then two cases miss the dependent split:
     - *Flag `True` at the most specific level that links a property.* Not split; it
       stays at its counterparty weight: unrated corporate
       100%, RWA 400,000 (overstated); CQS 1 corporate 20%, 80,000 (understated).
@@ -3239,7 +3346,24 @@ it exists the precedence stays as it was.
       corporate 240,000, CQS 1 corporate 160,000 (Art. 124H(3) 60%) — both understated
       against 260,000. Unchanged from before P1.262, and so is a mixed exposure whose
       `True` is reported only at a less specific level or on the loan row (the
-      *Except on mixed security* carve-out above).
+      *Except on mixed security* carve-out above). Those loans sit inside 55% of each
+      property's value. Above it the split has a `_res` leg, which P1.496 weights at the
+      Art. 124L counterparty weight; that moves the loan wherever the limb differs from
+      the class weight it replaced, in either direction (the move is P1.496's alone: the
+      tree with P1.262 alone gives the pre-P1.496 figures, the tree with P1.496 alone the
+      current ones). 900,000 qualifying on 600,000 residential + 400,000 commercial, flag
+      unreported: a CQS 5 SME 723,000 → 495,500 against 720,000 (540,000 × Table 6B 60% +
+      360,000 × Art. 124I(2) 110%), from 3,000 over to 224,500 short; an unrated sole
+      trader 548,000 → 460,500 against 619,500 (its residential part not dependent on the
+      `RE008` reading: 330,000 × 20% + 210,000 × 75% + 396,000), from 71,500 to 159,000
+      short; a CQS 5 SME sole trader 723,000 → 495,500 against 640,500, from 82,500 over
+      to 145,000 short. A CQS 1 SME (268,000 → 495,500, 720,000 due) and a CQS 1 social
+      housing body (268,000 → 460,500, 619,500 due) rise but stay short. Limb (e) does not
+      move, and leaves the loan on either side of the rule: a CQS 1 corporate 268,000,
+      452,000 short; a CQS 5 or 6 corporate 811,000, 91,000 **over** (and a CQS 5 social
+      housing body, limb (d)(ii), 811,000 against 777,000, 34,000 over), so the per-part
+      route lowers RWA there. All figures and the pins are in *The split `_res` leg
+      (P1.496)* Known residuals above.
     - *Dependent, already in a real-estate class.* A natural person's mortgage is in
       `retail_mortgage` before the splitter runs, so a `True` (or a breached
       three-property limit) on mixed security is not split either: the row is weighted

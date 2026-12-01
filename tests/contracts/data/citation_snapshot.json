@@ -746,6 +746,10 @@
   "rwa_calc.engine.hierarchy.property_location::derive_property_location_security": [
     "PS1/26, paragraph 154"
   ],
+  "rwa_calc.engine.hierarchy.ratings::applicable_external_assessments": [
+    "CRR Art. 138",
+    "PS1/26, paragraph 138"
+  ],
   "rwa_calc.engine.hierarchy.ratings::disregard_implicit_support_ratings": [
     "PS1/26, paragraph 138"
   ],
@@ -1361,9 +1365,6 @@
   "rwa_calc.reporting.corep.c34::generate_c34_02": [
     "CRR Art. 274"
   ],
-  "rwa_calc.reporting.corep.c34::generate_c34_04": [
-    "PS1/26, paragraph 4.2"
-  ],
   "rwa_calc.reporting.corep.c34::generate_c34_08": [
     "CRR Art. 306"
   ],
@@ -1385,6 +1386,9 @@
   "rwa_calc.reporting.corep.crm_substitution::covered_pre_ccf": [
     "CRR Art. 235",
     "PS1/26, paragraph 235"
+  ],
+  "rwa_calc.reporting.corep.cva::generate_cva": [
+    "PS1/26, paragraph 4.2"
   ],
   "rwa_calc.reporting.corep.irb_movements::generate_c08_04": [
     "PS1/26, paragraph 1.3"

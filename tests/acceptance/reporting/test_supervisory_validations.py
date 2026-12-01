@@ -92,8 +92,7 @@ Why there is a GATEWAY leg, (h)-(l), and why it keys on (rule, portfolio):
     Which engine is authoritative where: the gateway engine on everything the
     canonical return carries — it is what ``export_filing_package`` blocks on.
     The template-level engine is the only reading under CRR, the only reading
-    of what the canonical return does not carry (OF 08.02, C 08.04,
-    OF08.05.01.01, OF 08.06 and C 34.02 as measured for O-03), and the only
+    of figures the canonical return cannot place, and the only
     source of the vacuity legs (f)/(g), which the gateway engine has no notion
     of. Its five differences above are why a disagreement is triaged, not
     assumed to be our output's fault.
@@ -430,17 +429,12 @@ Cost, and why every run is load-bearing:
     If this must be trimmed, drop whole portfolios deliberately and record the
     rules that go dark; do not silently reduce the matrix.
 
-A rule that cannot fail is close to no coverage at all:
-    C 08.04's flow rules (``v09779_m`` and its Basel 3.1 twin) are the worked
-    example. ``generate_c08_04`` puts the signed residual ``closing - opening``
-    in row 0080 "Other" precisely so the statement foots, so once a prior frame
-    exists ``{r0090} = {r0010}+…+{r0080}`` reduces to ``r0090 = r0090`` and can
-    never fail at any figure. That is the CORRECT Annex II construction — r0080
-    is the row that absorbs unexplained movement — so the pass is legitimate and
-    the rule belongs in the run. But it is a STRUCTURAL pass, not evidence the
-    flows are right, and it should not be read as coverage of the six
-    attributable driver rows (0020-0070), which stay null. Recorded here rather
-    than banked as a win.
+C 08.04 movement checks:
+    The CRR generator reports the residual in row 0080, so its balance check alone
+    provides no independent evidence of flow attribution. Under Basel 3.1 the
+    opening and closing stocks are independently computed and signed period flows
+    require a dated source bridge. The published v09779_m warning fires when
+    stocks move and the source of the movement is unavailable.
 
 Baseline format:
     ``tests/expected_outputs/reporting/validation_known_breaks.json`` — a JSON
@@ -719,8 +713,8 @@ REGISTER_NOTES: dict[str, str] = {
         "gateway shows is usually one the template-level engine "
         "cannot see (each gateway entry's by_portfolio.template_level says why), and a "
         "disagreement is triaged before it is blamed on our output. The template-level engine "
-        "remains the only reading under CRR, the only one of what the canonical return does not "
-        "carry (OF 08.02, C 08.04, OF08.05.01.01, OF 08.06, C 34.02), and the only source of the "
+        "remains the only reading under CRR, the only one of any figures the canonical return "
+        "cannot place, and the only source of the "
         "vacuity register. Both gateway sections are keyed per (rule, portfolio), so a rule that "
         "breaks on one more portfolio is a new entry; known_gateway_breaks is keyed on the "
         "severity too, so a break the deny list moves to another severity is a new entry and "

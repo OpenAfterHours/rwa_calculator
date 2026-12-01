@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.domain.enums import ExposureClass
 from rwa_calc.engine.entity_class_maps import entity_types_by_sa_class
 
@@ -317,12 +318,15 @@ def _art_138_1_g_obligor(pack: ResolvedRulepack) -> pl.Expr:
     )
 
 
+@cites("CRR Art. 138")
+@cites("PS1/26, paragraph 138")
 def applicable_external_assessments(ratings: pl.LazyFrame, scope: list[str]) -> pl.LazyFrame:
     """Article 138 selects the worse of the two best current agency assessments per scope.
 
     Taking the current assessment for each ECAI first prevents historical
     grades from giving an agency a second vote. The CQS schedules are monotone.
     """
+    ratings = ensure_columns(ratings, {"rating_agency": ColumnSpec(pl.String, required=False)})
     latest = (
         ratings.filter(
             (pl.col("rating_type") == "external")
@@ -333,11 +337,7 @@ def applicable_external_assessments(ratings: pl.LazyFrame, scope: list[str]) -> 
         .group_by([*scope, "rating_agency"])
         .first()
     )
-    return (
-        latest.with_columns(
-            pl.col("cqs").rank(method="ordinal").over(scope).alias("_rank"),
-            pl.len().over(scope).alias("_n"),
-        )
-        .filter(pl.col("_rank") == pl.min_horizontal(pl.col("_n"), pl.lit(2)))
-        .drop("_rank", "_n")
-    )
+    # Keep one complete assessment, including its issue-specific evidence. A
+    # single agency supplies its own grade; otherwise take the second-best CQS.
+    selected_index = pl.min_horizontal(pl.len(), 2) - 1
+    return latest.sort("cqs", "rating_reference").group_by(scope).agg(pl.all().get(selected_index))

@@ -121,6 +121,7 @@ def _property(market_value: float, property_type: str, ltv: float, **extra: Any)
         "beneficiary_reference": "L1",
         "property_type": property_type,
         "property_ltv": ltv,
+        "is_income_producing": False,
         "is_qualifying_re": True,
         **extra,
     }

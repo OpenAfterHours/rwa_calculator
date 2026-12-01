@@ -138,14 +138,19 @@ def create_slotting_only_model_permissions() -> pl.LazyFrame:
     )
 
 
-def enrich_ratings_with_model_id(ratings: pl.LazyFrame) -> pl.LazyFrame:
-    """Add model_id to all internal ratings that lack one.
+def enrich_ratings_with_model_id(
+    ratings: pl.LazyFrame, *, replace_existing: bool = False
+) -> pl.LazyFrame:
+    """Assign the synthetic permission register's model to internal test ratings.
 
-    Internal ratings (rating_type='internal') get the test model_id
-    so they can be matched against model_permissions.
+    Preserve existing model IDs unless building a scenario that explicitly uses
+    the one-model test register in place of the file-based permission register.
     """
+    internal = pl.col("rating_type") == "internal"
+    if not replace_existing:
+        internal = internal & pl.col("model_id").is_null()
     return ratings.with_columns(
-        pl.when((pl.col("rating_type") == "internal") & pl.col("model_id").is_null())
+        pl.when(internal)
         .then(pl.lit(_TEST_MODEL_ID))
         .otherwise(pl.col("model_id"))
         .alias("model_id")

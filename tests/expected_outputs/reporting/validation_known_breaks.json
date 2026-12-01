@@ -321,9 +321,9 @@
       "templates_covered": 4
     },
     "b31/row-scope": {
-      "PASS": 64,
+      "PASS": 65,
       "FAIL": 1,
-      "VACUOUS": 152,
+      "VACUOUS": 151,
       "NOT_EVALUATED": 578,
       "rules_enforced": 795,
       "rules_executed": 217,
@@ -5030,7 +5030,7 @@
       "regime": "b31",
       "rule_id": "boe_b0703",
       "severity": "WARNING",
-      "reason": "our defect, plan item P2.1 (OF 07.00 columns 0230/0235/0240 are not produced under Basel 3.1): the rule asks RWEA (c0220) to equal its two 'of which' determinants (c0230 + c0235), and we report the total with neither determinant, so every row with RWEA breaks (e.g. rich sheet 0001 row 0010: 51,355,833.33 against nothing). The template-level engine breaks it too. WARNING. OWNER: P2.1.",
+      "reason": "our defect, plan item P2.1 (OF 07.00 columns 0230/0235/0240 are not produced under Basel 3.1): the rule asks RWEA (c0220) to equal its two 'of which' determinants (c0230 + c0235), and we report the total with neither determinant, so every row with RWEA breaks (e.g. rich sheet 0001 row 0010: 51,355,833.33 against nothing). The template-level engine breaks it too. WARNING. OWNER: P2.1. On row-scope the GBP 2m residential IPRE loan at 40% LTV carries GBP 600,000 RWEA (Article 124G). This appears in r0182 on sheets 0001 and 0010, adding two failing places; c0230 and c0235 both lack the with/without-ECAI split.",
       "portfolios": [
         "ccr",
         "crm-substitution",
@@ -5161,8 +5161,8 @@
         },
         "row-scope": {
           "satisfied": 13,
-          "unsatisfied": 7,
-          "template_level": "FAIL (7 failing coordinate(s))",
+          "unsatisfied": 9,
+          "template_level": "FAIL (9 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "rw-ladder": {

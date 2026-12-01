@@ -313,6 +313,10 @@ def _build_trade(
     return trades_df.with_columns(pl.lit(is_legacy_cva_exempt).alias("is_legacy_cva_exempt"))
 
 
+# Independent 1 January 2027 valuation fixture, in GBP.
+P829_OPENING_ALPHA_ADD_ON = 40_000.0
+
+
 def _build_netting_set(netting_set_id: str, cp_ref: str) -> pl.DataFrame:
     """Return a single-row netting-sets DataFrame (unmargined, legally enforceable)."""
     ns = make_netting_set(
@@ -321,7 +325,9 @@ def _build_netting_set(netting_set_id: str, cp_ref: str) -> pl.DataFrame:
         is_legally_enforceable=CCR_A1_IS_LEGALLY_ENFORCEABLE,
         is_margined=CCR_A1_IS_MARGINED,
     )
-    return create_netting_sets([ns])
+    return create_netting_sets([ns]).with_columns(
+        pl.lit(P829_OPENING_ALPHA_ADD_ON).alias("opening_alpha_add_on")
+    )
 
 
 def _build_empty_ccr_collateral() -> pl.DataFrame:

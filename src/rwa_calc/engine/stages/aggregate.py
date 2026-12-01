@@ -88,7 +88,9 @@ def run(
 
     # BA-CVA first: its RWEA is an input to the output floor (module docstring).
     branches = pl.concat([sa_results, irb_results, slotting_results], how="diagonal_relaxed")
-    cva, cva_errors = _ba_cva_roll_up(ctx, rulepack, branches)
+    cva, cva_errors = _ba_cva_roll_up(
+        ctx, rulepack, branches, run_config.ccr.cva_has_imm_permission
+    )
     cva_rwea = cva.rwea if cva is not None else None
 
     result = components.output_aggregator.aggregate(
@@ -142,16 +144,16 @@ def _ba_cva_roll_up(
     ctx: PipelineContext,
     rulepack: RulepackV0,
     branches: pl.LazyFrame,
+    has_imm_permission: bool = False,
 ) -> tuple[BaCvaResult | None, list[CalculationError]]:
     """Compute the portfolio BA-CVA result and its coverage warnings.
 
     Out of scope — ``(None, [])`` — when the regime disables the ``cva_ba_cva``
     pack Feature (CRR; the regime gate is a cited pack Feature, never a
-    ``config.is_basel_3_1`` branch) or the firm has no SA-CCR derivatives book.
-    With a derivatives book, every derivative counterparty missing from the
+    ``config.is_basel_3_1`` branch) or the firm has no derivative or SFT book.
+    A covered counterparty missing from the
     BA-CVA counterparty input is named by a CCR030 WARNING (CC-16) — including
-    the case where no CVA input was supplied at all, which used to return
-    nothing. The returned :class:`BaCvaResult` carries both the RWEA and the
+    the case where no CVA input was supplied at all. The returned :class:`BaCvaResult` carries both the RWEA and the
     single ``hedges_recognised`` discriminator (``True`` when at least one
     eligible hedge fed the full-K path) so the roll-up never re-derives the
     full-vs-reduced condition. ``branches`` is the concatenated calculator
@@ -163,7 +165,7 @@ def _ba_cva_roll_up(
         Own Funds Part 4(b).
     """
     data = ctx.get(RAW_DATA)
-    if data.ccr is None:
+    if data.ccr is None and data.sft is None:
         return None, []
     if not rulepack.pack.feature("cva_ba_cva"):
         logger.debug("cva_ba_cva feature disabled for regime - skipping BA-CVA roll-up")
@@ -175,13 +177,24 @@ def _ba_cva_roll_up(
     errors = uncovered_cva_counterparty_errors(ccr_rows, data.cva_counterparties)
     if errors:
         logger.warning(
-            "%d derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
+            "%d covered counterparty(ies) have no BA-CVA input row - no CVA charge for them",
             len(errors),
         )
     if data.cva_counterparties is None:
         return None, errors
 
-    cva = compute_ba_cva_rwa(data.cva_counterparties, ccr_rows, rulepack.pack, data.cva_hedges)
+    from rwa_calc.engine.cva.ba_cva import CvaNettingSetInputError
+
+    try:
+        cva = compute_ba_cva_rwa(
+            data.cva_counterparties,
+            ccr_rows,
+            rulepack.pack,
+            data.cva_hedges,
+            has_imm_permission=has_imm_permission,
+        )
+    except CvaNettingSetInputError as exc:
+        return None, [*errors, *exc.errors]
     if cva.rwea is not None:
         logger.info(
             "BA-CVA RWEA computed: %.2f (hedges_recognised=%s)",

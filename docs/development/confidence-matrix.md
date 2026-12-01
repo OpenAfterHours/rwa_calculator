@@ -143,7 +143,7 @@ Package version `0.3.34`. Resolved packs:
 | 219 | 3 | 2 | 12 | 0 | 19 | MEDIUM |
 | 220 | 2 | 0 | 9 | 0 | 13 | MEDIUM |
 | 221 | 0 | 0 | 2 | 0 | 1 | UNCITED |
-| 222 | 3 | 9 | 5 | 22 | 15 | HIGH |
+| 222 | 4 | 9 | 5 | 22 | 15 | HIGH |
 | 223 | 6 | 0 | 27 | 30 | 36 | HIGH |
 | 224 | 6 | 13 | 11 | 33 | 48 | HIGH |
 | 226 | 2 | 0 | 4 | 0 | 19 | MEDIUM |
@@ -173,7 +173,7 @@ Package version `0.3.34`. Resolved packs:
 | 275 | 0 | 0 | 8 | 0 | 45 | UNCITED † |
 | 277 | 4 | 0 | 8 | 0 | 30 | MEDIUM |
 | 277a | 0 | 6 | 9 | 0 | 25 | MEDIUM † |
-| 278 | 3 | 4 | 6 | 0 | 30 | MEDIUM |
+| 278 | 3 | 4 | 6 | 0 | 29 | MEDIUM |
 | 279 | 9 | 0 | 3 | 0 | 0 | LOW |
 | 279a | 3 | 22 | 5 | 0 | 11 | MEDIUM |
 | 279b | 0 | 4 | 5 | 0 | 39 | MEDIUM † |
@@ -214,8 +214,8 @@ Package version `0.3.34`. Resolved packs:
 
 | para. | Code fns | Pack | Src | Oracle | Tests | Confidence |
 |---|---|---|---|---|---|---|
-| 1 | 18 | 0 | 8 | 0 | 0 | LOW |
-| 4 | 9 | 14 | 7 | 0 | 0 | LOW |
+| 1 | 19 | 0 | 9 | 0 | 0 | LOW |
+| 4 | 10 | 14 | 8 | 0 | 0 | LOW |
 | 36 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 62 | 0 | 0 | 2 | 0 | 0 | UNCITED |
 | 92 | 7 | 4 | 40 | 0 | 76 | MEDIUM |
@@ -311,7 +311,7 @@ Package version `0.3.34`. Resolved packs:
 | 218 | 0 | 0 | 1 | 0 | 1 | UNCITED |
 | 219 | 5 | 2 | 5 | 0 | 17 | MEDIUM |
 | 220 | 1 | 0 | 2 | 0 | 4 | MEDIUM |
-| 222 | 3 | 2 | 5 | 0 | 13 | MEDIUM |
+| 222 | 4 | 2 | 5 | 0 | 13 | MEDIUM |
 | 223 | 2 | 0 | 7 | 0 | 13 | MEDIUM |
 | 224 | 2 | 2 | 5 | 0 | 19 | MEDIUM |
 | 226 | 0 | 0 | 1 | 0 | 2 | UNCITED |
@@ -330,7 +330,7 @@ Package version `0.3.34`. Resolved packs:
 | 239 | 2 | 0 | 3 | 0 | 5 | MEDIUM |
 | 261 | 0 | 0 | 2 | 0 | 0 | UNCITED |
 | 271 | 0 | 0 | 0 | 0 | 1 | GAP |
-| 274 | 0 | 4 | 8 | 0 | 8 | MEDIUM |
+| 274 | 2 | 4 | 8 | 0 | 8 | MEDIUM |
 | 306 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 430 | 0 | 1 | 0 | 0 | 0 | LOW |
 | 452 | 0 | 0 | 3 | 0 | 0 | UNCITED |

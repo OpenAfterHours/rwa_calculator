@@ -1187,6 +1187,15 @@ CCR_EXIT_EDGE: EdgeContract = EdgeContract(
             citation=_CITE_CRR_143,
             null_meaning="null = lending row / off-carve-out CCR row — no modelled LGD",
         ),
+        "cva_effective_maturity_years": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 CVA Risk Part 4.3"
+        ),
+        "cva_sft_covered": EdgeColumn(
+            dtype=pl.Boolean, required=False, citation="PS1/26 CVA Risk Part 4.3"
+        ),
+        "cva_covered_ead": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 CVA Risk Part 4.3"
+        ),
         "addon_aggregate": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 278"),
         "addon_by_asset_class": EdgeColumn(
             dtype=pl.Struct(
@@ -2187,6 +2196,9 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
             required=False,
             inject=False,
         ),
+        "cva_effective_maturity_years": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_sft_covered": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "cva_covered_ead": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "pfe_multiplier": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "pfe_addon": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "rc_unmargined": EdgeColumn(dtype=pl.Float64, required=False, inject=False),

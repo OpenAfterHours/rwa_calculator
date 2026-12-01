@@ -1347,18 +1347,20 @@ def redistribute_non_beneficial(
     # A leg with no share has no carriers to grow, so it offers no spare protection.
     can_absorb = beneficial & (share > 0) & pl.col("original_guarantee_amount").is_not_null()
 
-    # A null parent cannot be a guarantee sub-leg, so it contributes zero
-    # freed/spare cover. Within a known parent a null role groups unsplit legs.
-    def per_parent(expr: pl.Expr, order_by: list[str] | None = None) -> pl.Expr:
-        if "re_split_role" in cols:
-            return expr.over("parent_exposure_reference", "re_split_role", order_by=order_by)
-        return expr.over("parent_exposure_reference", order_by=order_by)
+    # A missing split-role carrier means there is one unsplit group per parent.
+    # Use the same window for fully sealed and older ledger shapes. Null parents
+    # cannot be guarantee sub-legs and contribute zero freed/spare cover.
+    exposures = exposures.with_columns(
+        pl.coalesce(
+            pl.selectors.by_name("re_split_role", require_all=False), pl.lit(None, dtype=pl.String)
+        ).alias("_redistribution_part")
+    )
 
     # Per parent and RE part: the declined share to free, and each beneficial
     # leg's spare protection — both on the CCF=100% basis.
     freed = pl.when(declined & share.is_not_null()).then(share.clip(lower_bound=0.0)).otherwise(0.0)
     exposures = exposures.with_columns(
-        per_parent(freed.sum()).alias("_freed_share"),
+        freed.sum().over("parent_exposure_reference", "_redistribution_part").alias("_freed_share"),
         pl.when(can_absorb)
         .then((pl.col("original_guarantee_amount") - share).clip(lower_bound=0.0))
         .otherwise(pl.lit(0.0))
@@ -1368,10 +1370,18 @@ def redistribute_non_beneficial(
     # allocation is deterministic). Non-beneficial rows carry no spare, so they
     # add nothing to the running total.
     exposures = exposures.with_columns(
-        per_parent(pl.col("_spare_share").cum_sum(), ["guarantor_rw", "exposure_reference"]).alias(
-            "_cum_spare"
-        ),
-        per_parent(pl.col("_spare_share").sum()).alias("_total_spare"),
+        pl.col("_spare_share")
+        .cum_sum()
+        .over(
+            "parent_exposure_reference",
+            "_redistribution_part",
+            order_by=["guarantor_rw", "exposure_reference"],
+        )
+        .alias("_cum_spare"),
+        pl.col("_spare_share")
+        .sum()
+        .over("parent_exposure_reference", "_redistribution_part")
+        .alias("_total_spare"),
     )
     absorbed = pl.min_horizontal(
         pl.col("_spare_share"),
@@ -1408,7 +1418,14 @@ def redistribute_non_beneficial(
         )
     return _drop_columns_if_present(
         exposures,
-        ["_freed_share", "_spare_share", "_cum_spare", "_total_spare", "_redistribution_scale"],
+        [
+            "_redistribution_part",
+            "_freed_share",
+            "_spare_share",
+            "_cum_spare",
+            "_total_spare",
+            "_redistribution_scale",
+        ],
     )
 
 

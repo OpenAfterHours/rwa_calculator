@@ -362,7 +362,7 @@
         "keys": []
       },
       "missing_reporting_inputs": [
-        "C 34.02: pre/post-CRM exposure before CVA deductions and specific wrong-way risk controls",
+        "C 34.02: supply signed netting-set CMV, agreement-level VM and NICA, pre/post-CRM exposure before CVA deductions and specific wrong-way risk controls",
         "C 34.03: source-confirmed material risk mappings, hedging sets and ranked breakdowns",
         "C 34.10: CCP trade venue and initial-margin exposure/RWEA reconciliation",
         "C 34.01: three month-end derivative-size and accounting asset controls",

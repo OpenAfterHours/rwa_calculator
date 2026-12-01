@@ -273,6 +273,34 @@ def test_bridge_rejects_wrong_scope_unreconciled_movements_and_unattributed_fili
     assert bundle.c08_04["TOTAL"].filter(pl.col("row_ref") == "0080")["0010"][0] is None
 
 
+@pytest.mark.parametrize("difference", [-0.02, -0.005, -7.45e-9, 0.0, 7.45e-9, 0.005, 0.02])
+def test_irb_movement_diagnostic_uses_the_filing_reconciliation_precision(
+    difference: float,
+) -> None:
+    from rwa_calc.reporting.corep.irb_movements import flow_statement
+    from rwa_calc.reporting.filing.canonical import build_canonical_return
+    from tests.unit.reporting.filing._builders import build_corep
+    from tests.unit.reporting.filing.test_canonical import header
+
+    opening = 48_155_302.45679554
+    closing = opening + difference
+    previous = pl.LazyFrame({"reporting_approach": ["foundation_irb"], "rwa_final": [opening]})
+    current = previous.with_columns(pl.lit(closing).alias("rwa_final"))
+    errors: list[str] = []
+    statement = flow_statement(current, previous, None, errors)
+    stocks = dict(statement["TOTAL"].select("row_ref", "0010").iter_rows())
+    assert (stocks["0010"], stocks["0090"]) == (opening, closing)
+    mapping = build_canonical_return(build_corep("BASEL_3_1", c08_04=statement), header())
+    if abs(difference) > 0.01:
+        assert errors == [
+            "C08.04: supply the dated movement bridge to attribute the change in IRB RWEA."
+        ]
+        assert mapping.unplaced_figures["reason"].to_list() == ["unattributed_irb_movement"]
+    else:
+        assert errors == []
+        assert mapping.missing_sources["reason"].to_list() == ["missing_irb_movement_ledger"]
+
+
 def test_other_funded_deposit_can_mitigate_assumed_sa_but_not_own_slotting() -> None:
     from rwa_calc.engine.pipeline import PipelineOrchestrator
     from rwa_calc.reporting.corep.generator import COREPGenerator

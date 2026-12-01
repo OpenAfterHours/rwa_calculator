@@ -8441,7 +8441,6 @@
         "tests/acceptance/basel31/test_p1_142_three_property_income_dependent.py",
         "tests/acceptance/basel31/test_p1_473_primary_residence_exception.py",
         "tests/acceptance/crr/test_p1_294_art_124_1_unsecured_counterparty_rw.py",
-        "tests/acceptance/reporting/test_re_split_template_coverage.py",
         "tests/fixtures/p1_142/p1_142.py",
         "tests/fixtures/reporting_re_split_portfolio.py",
         "tests/integration/test_re_split_carrier_conservation.py",

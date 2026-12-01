@@ -5860,6 +5860,12 @@ The IRB-shapes snapshot reported an opening obligor, a new default, a one-year r
 
 **Escape class** `path-never-exercised`. The positive-path fixtures supplied closing positions with current default flags. **Gate change** adds separately dated cohorts, default events, complete observation intervals and two agency-specific approved grades to the reporting estate. The integration suite checks distinct opening units, entrants, repeat defaults, incomplete annual observations, an SA-only closing book under two different firm permissions, the geographic threshold, same-basis external contributions and a typed-range XBRL round trip. **Observed red** on the pre-change worktree: `pytest tests/integration/test_historical_reporting_evidence.py` failed during collection with `ModuleNotFoundError: No module named 'rwa_calc.reporting.evidence'`. The previous registered IRB-shapes run independently reproduces the unsupported historical values.
 
+## 2026-12-01 — UKB CR5 mortgage bands and standardised equity
+
+- **Escape class** — `path-never-exercised`. Existing disclosure tests exercised physical mortgage splits and the loan branch. They did not reconcile an unsplit mortgage carrying a blended weight or the dedicated equity ledger to OF 07.00.
+- **Verified red** — The rich portfolio put the entire £400,000 mortgage in the CR5 25% band. OF 07.00 disclosed £366,666.67 at 20% and £33,333.33 at 75%. The June 2027 equity fixture reported zero standardised holdings on CR5 despite the holdings’ OF 07.00 figures. The original £2m corporate anchor was the only amount visible there.
+- **Gate change** — `tests/acceptance/reporting/test_ukb_cr5_review.py` compares the normal pipeline’s CR5 bands with OF 07.00 and CR4 with the applicable RWEA. It also checks mixed collateral, senior-lien income-dependent and corporate whole loans, origin and post-CRM approach transfers, and net exposure after a specific adjustment. Annex XX pages 2–8 define the expected amounts.
+
 ## Basel 3.1 CCR, CVA and pre-floor model comparisons
 
 A structural address and a live numeric cell allowed the wrong economic measure to pass the reporting checks. A quarterly CCR exposure or a CVA charge could land in a monthly derivative position, collateral, or OEM transaction-count cell. Model comparisons could also pick up the post-floor allocation. The four capital feeds had worked in constructed bundles while file-backed calculations omitted them.

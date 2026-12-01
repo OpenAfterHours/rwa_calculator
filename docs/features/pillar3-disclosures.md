@@ -303,6 +303,12 @@ exposure class. It reveals the distribution of risk across the portfolio.
     an unrated corporate counts as *unrated*. The column always satisfies
     `unrated ≤ Total`, and `rated + unrated == Total` per row.
 
+### UKB mortgage and equity amounts
+
+Regulatory residential and commercial mortgages that qualify for loan splitting enter CR5 at the weight of each portion. For example, on a £400,000 mortgage at 60% LTV, £366,666.67 enters the 20% band and £33,333.33 enters the 75% band. Both portions belong to the property class. Mixed collateral is apportioned by residential and commercial property value. Rows 9a–9d distinguish the property type and income dependence, and row 9e covers ADC.
+
+CR5 bands exclude the currency-mismatch multiplier and the external senior-lien treatment, including the commercial whole-loan cap. Standardised equity uses the Article 133 end-state weight. CR4 column e retains the RWEA calculated using the applicable weight. For pre-CRM exposure use the obligor’s class and approach after specific credit adjustments. For post-CRM exposure use the protected leg’s applicable class and approach. The weighted average conversion factor uses the corresponding pre-conversion off-balance-sheet amounts. [PRA PS1/26 disclosure instructions, Annex XX, pp. 2–8](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2026/january/annex-xx-credit-risk-sa-disclosure-instructions.pdf)
+
 ### Row Structure
 
 Rows 1-16 by SA exposure class. Basel 3.1 adds the same "of which" real estate and

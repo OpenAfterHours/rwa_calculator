@@ -56,6 +56,11 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from rwa_calc.reporting.cellspec import RowPredicate
+from rwa_calc.reporting.corep.re_limbs import re_limb_exprs
+from rwa_calc.reporting.corep.templates import EQUITY_IRB_METHODS
+from rwa_calc.reporting.kernel.bases import substituted_leg
+
 if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
 
@@ -71,7 +76,9 @@ _EXCLUDED_EXPOSURE_TYPES: tuple[str, ...] = (
 )
 
 
-def sa_credit_risk_population(results: pl.LazyFrame, cols: AbstractSet[str]) -> pl.LazyFrame:
+def sa_credit_risk_population(
+    results: pl.LazyFrame, cols: AbstractSet[str], framework: str
+) -> pl.LazyFrame:
     """Narrow the sealed ledger to the CR4/CR5 SA credit-risk population.
 
     Drops the non-credit-risk synthetic legs (CCR + settlement) and reclassifies
@@ -83,6 +90,14 @@ def sa_credit_risk_population(results: pl.LazyFrame, cols: AbstractSet[str]) -> 
     carries it. A null ``exposure_type`` is never excluded (only an explicit
     match against the non-credit-risk set removes a row).
     """
+    if framework == "BASEL_3_1":
+        if {"reporting_approach_origin", "equity_method"} <= cols:
+            is_irb_equity = (pl.col("reporting_approach_origin") == "equity") & pl.col(
+                "equity_method"
+            ).is_in(EQUITY_IRB_METHODS)
+            results = results.filter(~is_irb_equity.fill_null(False))
+        results = _net_of_specific_adjustments(results, cols)
+        results = _with_property_rows(results, cols)
     if "exposure_type" not in cols:
         return results
     exposure_type = pl.col("exposure_type")
@@ -96,3 +111,135 @@ def sa_credit_risk_population(results: pl.LazyFrame, cols: AbstractSet[str]) -> 
         .otherwise(pl.col("reporting_on_balance_sheet"))
         .alias("reporting_on_balance_sheet")
     )
+
+
+def property_membership(classes: tuple[str, ...], *, origin: bool = False) -> RowPredicate:
+    """Include residuals whose mortgage class is certain but whose property type is unknown."""
+    classified = RowPredicate(classes_origin=classes) if origin else RowPredicate(classes=classes)
+    flag = "ukb_untyped_property_origin" if origin else "ukb_untyped_property_post"
+    return RowPredicate(any_of=(classified, RowPredicate(equals=((flag, True),))))
+
+
+def _net_of_specific_adjustments(results: pl.LazyFrame, cols: AbstractSet[str]) -> pl.LazyFrame:
+    """Annex XX: the pre-CRM/CF amounts are after the specific adjustment.
+
+    Use the actual, capped deduction. The original drawn/nominal breakdown
+    supplies the split between sides; the deduction on the sealed leg already
+    includes any guarantee or property allocation.
+    """
+    required = {
+        "reporting_gross_on_bs",
+        "reporting_gross_off_bs",
+        "provision_deducted",
+        "provision_on_drawn",
+        "provision_on_nominal",
+    }
+    if not required <= cols:
+        return results
+    original = pl.sum_horizontal("provision_on_drawn", "provision_on_nominal")
+    deducted = pl.coalesce("provision_deducted", pl.lit(0.0))
+    return results.with_columns(
+        (
+            pl.col(gross)
+            - pl.when(original > 0).then(deducted * pl.col(side) / original).otherwise(0.0)
+        )
+        .clip(lower_bound=0.0)
+        .alias(gross)
+        for gross, side in (
+            ("reporting_gross_on_bs", "provision_on_drawn"),
+            ("reporting_gross_off_bs", "provision_on_nominal"),
+        )
+    )
+
+
+def _with_property_rows(results: pl.LazyFrame, cols: AbstractSet[str]) -> pl.LazyFrame:
+    """Assign the Annex XX property categories and retain the property class of a residual.
+
+    The engine prices a physical residual at its counterparty weight under Art.
+    124L. Both parts of a regulatory mortgage are disclosed in the same Art. 112
+    class. A guaranteed part still reports against the guarantor after substitution.
+    For mixed security Art. 124(4) apportions the loan by the two property values.
+    """
+    limbs = re_limb_exprs(set(cols), prefix="ukb")
+    if limbs:
+        results = results.with_columns(limbs)
+    classified = {"re_split_role", "reporting_class_origin", "reporting_class"} <= cols
+    valued = {"re_split_residential_value", "re_split_commercial_value"} <= cols
+    if classified and limbs and valued:
+        results = _physical_property_parts(results, cols)
+    elif classified:
+        # An older ledger can identify a physical residual even when it did
+        # not record a property type or value. Preserve only that known class.
+        residual = pl.col("re_split_role") == "residual"
+        substituted = substituted_leg(set(cols))
+        post = residual if substituted is None else residual & ~substituted
+        results = results.with_columns(
+            residual.alias("ukb_untyped_property_origin"),
+            post.alias("ukb_untyped_property_post"),
+            pl.when(residual)
+            .then(pl.lit(None, dtype=pl.String))
+            .otherwise(pl.col("reporting_class_origin"))
+            .alias("reporting_class_origin"),
+            pl.when(post)
+            .then(pl.lit(None, dtype=pl.String))
+            .otherwise(pl.col("reporting_class"))
+            .alias("reporting_class"),
+        )
+    if not limbs:
+        return results
+    evidence = [
+        name for name in ("materially_dependent_on_property", "has_income_cover") if name in cols
+    ]
+    dependent = pl.coalesce(evidence) if evidence else pl.lit(None, dtype=pl.Boolean)
+    side = pl.col("ukb_re_property")
+    return results.with_columns(
+        pl.when(pl.col("ukb_re_limb") == "adc")
+        .then(pl.lit("9e"))
+        .when((side == "residential") & ~dependent)
+        .then(pl.lit("9a"))
+        .when((side == "residential") & dependent)
+        .then(pl.lit("9b"))
+        .when((side == "commercial") & ~dependent)
+        .then(pl.lit("9c"))
+        .when((side == "commercial") & dependent)
+        .then(pl.lit("9d"))
+        .alias("ukb_re_subrow")
+    )
+
+
+def _physical_property_parts(results: pl.LazyFrame, cols: AbstractSet[str]) -> pl.LazyFrame:
+    """Preserve the 124F/H class and component on the counterparty-weighted residual."""
+    residential = pl.coalesce("re_split_residential_value", pl.lit(0.0))
+    commercial = pl.coalesce("re_split_commercial_value", pl.lit(0.0))
+    residual = (pl.col("re_split_role") == "residual") & ((residential + commercial) > 0)
+    mixed = residual & (residential > 0) & (commercial > 0)
+    results = results.with_columns(
+        pl.when(mixed).then(pl.lit([True, False])).otherwise(pl.lit([True])).alias("_ukb_first")
+    ).explode("_ukb_first")
+    first = pl.col("_ukb_first")
+    rre = (residential > 0) & first
+    share = (
+        pl.when(mixed)
+        .then(pl.when(first).then(residential).otherwise(commercial) / (residential + commercial))
+        .otherwise(1.0)
+    )
+    cls = pl.when(rre).then(pl.lit("residential_mortgage")).otherwise(pl.lit("commercial_mortgage"))
+    guaranteed = substituted_leg(set(cols))
+    post = residual if guaranteed is None else residual & ~guaranteed
+    amounts = ("reporting_ead", "reporting_gross_on_bs", "reporting_gross_off_bs", "rwa_final")
+    return results.with_columns(
+        *[(pl.col(name) * share).alias(name) for name in amounts if name in cols],
+        pl.when(residual)
+        .then(cls)
+        .otherwise(pl.col("reporting_class_origin"))
+        .alias("reporting_class_origin"),
+        pl.when(post).then(cls).otherwise(pl.col("reporting_class")).alias("reporting_class"),
+        pl.when(residual)
+        .then(pl.when(rre).then(pl.lit("residential")).otherwise(pl.lit("commercial")))
+        .otherwise(pl.col("ukb_re_property"))
+        .alias("ukb_re_property"),
+        pl.when(residual)
+        .then(pl.lit("regulatory"))
+        .otherwise(pl.col("ukb_re_limb"))
+        .alias("ukb_re_limb"),
+    ).drop("_ukb_first")

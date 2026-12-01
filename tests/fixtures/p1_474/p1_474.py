@@ -829,7 +829,9 @@ def _provisions() -> pl.DataFrame:
             "ifrs9_stage": 2,
             "currency": "GBP",
             "amount": amount,
-            "as_of_date": REPORTING_DATE,
+            # This booked balance is common to the CRR and Basel 3.1 snapshots,
+            # including the earliest C 08.04 opening balance.
+            "as_of_date": CRR_PRIOR_REPORTING_DATE,
             "beneficiary_type": beneficiary_type,
             "beneficiary_reference": beneficiary,
         }

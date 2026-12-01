@@ -1117,6 +1117,13 @@ class TestLoaderEdgeSeal:
 
     @pytest.fixture()
     def sealed_dir(self, tmp_path: Path) -> Path:
+        (tmp_path / "mapping").mkdir()
+        pl.DataFrame(
+            schema={
+                "parent_counterparty_reference": pl.String,
+                "child_counterparty_reference": pl.String,
+            }
+        ).write_parquet(tmp_path / "mapping" / "lending_mapping.parquet")
         (tmp_path / "counterparty").mkdir()
         (tmp_path / "exposures").mkdir()
         pl.DataFrame(

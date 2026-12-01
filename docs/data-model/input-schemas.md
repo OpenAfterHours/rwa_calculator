@@ -399,7 +399,7 @@ facilities = pl.DataFrame({
 | `value_date` | `Date` | No | Loan origination date |
 | `maturity_date` | `Date` | No | Loan maturity date. On a **deposit** row (negative `drawn_amount` under a `netting_agreement_reference`) it is the earliest date the deposit can be withdrawn — notice, break or term date — which is the netted protection's maturity (CRR/PS1-26 Art. 238(1)). A deposit with **no** `maturity_date` is repayable on demand: residual maturity 0, so against a later-maturing loan the Art. 237(1) three-month gate removes the netting relief and a **CRM024** warning names the agreement. An on-demand loan (null `maturity_date`) still nets in full against an on-demand deposit |
 | `currency` | `String` | No | ISO 4217 currency code |
-| `drawn_amount` | `Float64` | No | Outstanding principal balance (default `0.0`). For a **finance lease** this must arrive already discounted — see [Lease exposures](#lease-exposures-the-drawn_amount-convention) below |
+| `drawn_amount` | `Float64` | Yes | Sourced outstanding principal balance. Enter `0.0` for a genuine zero. An absent value on any loan blocks the portfolio calculation (DQ001). For a **finance lease** this must arrive already discounted — see [Lease exposures](#lease-exposures-the-drawn_amount-convention) below |
 | `interest` | `Float64` | No | Accrued interest (adds to on-balance-sheet EAD) |
 | `lgd` | `Float64` | No | Internal LGD estimate (A-IRB) |
 | `lgd_unsecured` | `Float64` | No | A-IRB unsecured LGD estimate, applied to the residual EAD after eligible collateral (CRR Art. 181) |
@@ -796,9 +796,11 @@ guarantees = pl.DataFrame({
 | `ifrs9_stage` | `Int8` | No | IFRS 9 stage (1, 2, or 3) |
 | `currency` | `String` | Yes | ISO 4217 currency code |
 | `amount` | `Float64` | Yes | Provision amount |
-| `as_of_date` | `Date` | Yes | Provision as-of date |
+| `as_of_date` | `Date` | For version history | The latest observation on or before the reporting date applies for each provision ID. A single undated observation denotes a preselected snapshot. |
 | `beneficiary_type` | `String` | Yes | Level of allocation |
 | `beneficiary_reference` | `String` | Yes | Reference to counterparty/facility/loan |
+
+The calculator discloses each excluded future provision ID and date (DQ024). Identical current records count once. Different records at the latest date, or an undated record competing with an eligible dated record, block calculation (DQ004).
 
 **Valid `provision_type` values:**
 
@@ -943,6 +945,7 @@ ratings = pl.DataFrame({
 | `rate` | `Float64` | Yes | Conversion multiplier: `target_amount = source_amount * rate` |
 
 **Usage:**
+- Provide the reporting-date quote for each direction used. Identical quotes for a direction count once and raise DQ004. Competing rates for the same direction block calculation. The reverse direction is a separate quote.
 - Rates should be provided for all currency pairs needed (source → target)
 - Include identity rates (e.g., GBP→GBP = 1.0) for the target currency
 - The target currency should match `CalculationConfig.base_currency`
@@ -1456,6 +1459,8 @@ org_mapping = pl.DataFrame({
 |--------|------|----------|-------------|
 | `parent_counterparty_reference` | `String` | Yes | Lending group lead reference |
 | `child_counterparty_reference` | `String` | Yes | Member counterparty reference |
+
+Supply the mandatory lending-group table for every run. When there are no links, supply its two headers and zero rows (or a sealed empty table in memory). A missing feed blocks classification.
 
 Each row is a directed edge: the parent controls (or is connected to) the child.
 A group of connected clients (CRR Art. 4(1)(39)) is a lead and **every

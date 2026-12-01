@@ -62,7 +62,8 @@ class Provision:
         }
 
 
-VALUE_DATE = date(2026, 1, 1)
+# The same assessed provision book supports the 2025-12-31 CRR control and later Basel returns.
+VALUE_DATE = date(2025, 12, 31)
 
 
 def create_provisions() -> pl.DataFrame:

@@ -26,7 +26,14 @@ from rwa_calc.engine.loader import ParquetLoader
 
 
 def _write_required_tables(base: Path) -> None:
-    """Write the four mandatory input tables with their required columns."""
+    """Write the five mandatory input tables with their required columns."""
+    (base / "mapping").mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(
+        schema={
+            "parent_counterparty_reference": pl.String,
+            "child_counterparty_reference": pl.String,
+        }
+    ).write_parquet(base / "mapping" / "lending_mapping.parquet")
     (base / "counterparty").mkdir(parents=True, exist_ok=True)
     (base / "exposures").mkdir(parents=True, exist_ok=True)
 
@@ -36,9 +43,9 @@ def _write_required_tables(base: Path) -> None:
     pl.DataFrame({"facility_reference": ["FAC1"], "counterparty_reference": ["CP1"]}).write_parquet(
         base / "exposures" / "facilities.parquet"
     )
-    pl.DataFrame({"loan_reference": ["LN1"], "counterparty_reference": ["CP1"]}).write_parquet(
-        base / "exposures" / "loans.parquet"
-    )
+    pl.DataFrame(
+        {"loan_reference": ["LN1"], "counterparty_reference": ["CP1"], "drawn_amount": [0.0]}
+    ).write_parquet(base / "exposures" / "loans.parquet")
     pl.DataFrame({"parent_facility_reference": ["FAC1"], "child_reference": ["LN1"]}).write_parquet(
         base / "exposures" / "facility_mapping.parquet"
     )

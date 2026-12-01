@@ -549,7 +549,7 @@ class ResultExporter:
             ``rwa-filer``'s filing package (validation, and the written files).
 
         Raises:
-            ValueError: the run is not a Basel 3.1 run.
+            ValueError: the calculation failed or the run uses another framework.
             ReleaseNotFoundError: rwa-filer does not ship the taxonomy release
                 the estate is laid out for (``FILING_TAXONOMY``).
 
@@ -563,6 +563,10 @@ class ResultExporter:
         from rwa_filer.rules.catalogue import FRAMEWORK_BASEL_3_1
         from rwa_filer.xbrl.writer import InstanceOptions
 
+        if not response.success:
+            raise ValueError(
+                "A filing package requires a successful calculation. Resolve calculation errors and rerun."
+            )
         if response.framework != FRAMEWORK_BASEL_3_1:
             raise ValueError(
                 f"A filing package is written for a Basel 3.1 run ({FILING_MODULE}); this run "

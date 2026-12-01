@@ -1229,7 +1229,7 @@ def create_empty_raw_data_bundle() -> RawDataBundle:
         loans=RAW_TABLE_EDGES["loans"].empty_frame(),
         counterparties=RAW_TABLE_EDGES["counterparties"].empty_frame(),
         facility_mappings=RAW_TABLE_EDGES["facility_mappings"].empty_frame(),
-        lending_mappings=None,
+        lending_mappings=RAW_TABLE_EDGES["lending_mappings"].empty_frame(),
         org_mappings=None,
         contingents=None,
         collateral=None,

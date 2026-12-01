@@ -128,6 +128,7 @@ if TYPE_CHECKING:
 
     from rwa_calc.contracts.bundles import AggregatedResultBundle, RawDataBundle
     from rwa_calc.contracts.config import CalculationConfig
+    from rwa_calc.contracts.reporting_intake import ReportingInputCheck
     from rwa_calc.data.column_spec import (
         ColumnDomain,
         ForeignKey,
@@ -553,6 +554,7 @@ def validate_bundle_values(
     constraints: dict[str, dict[str, set[str]]] | None = None,
     *,
     config: CalculationConfig | None = None,
+    reporting_input: ReportingInputCheck | None = None,
 ) -> list[CalculationError]:
     """
     Validate the input domain of every column in a RawDataBundle.
@@ -619,6 +621,8 @@ def validate_bundle_values(
     columns = _table_column_names(frames)
 
     checks: list[_TableCheck] = []
+    if reporting_input is not None:
+        checks.append(_TableCheck(plan=reporting_input.plan(bundle), decode=reporting_input.decode))
     for table_name, lf in frames.items():
         if lf is None:
             continue
@@ -832,6 +836,9 @@ def scrub_non_finite_values(bundle: RawDataBundle) -> RawDataBundle:
     new_errors: list[CalculationError] = []
 
     for field_name, edge in RAW_TABLE_EDGES.items():
+        # The mandatory group-feed contract contains only two string IDs.
+        if field_name == "lending_mappings":
+            continue
         frame = getattr(bundle, field_name, None)
         if frame is None:
             continue

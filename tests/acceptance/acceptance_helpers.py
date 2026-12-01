@@ -232,7 +232,7 @@ def build_raw_bundle(
     if enrich:
         from tests.fixtures.irb_test_helpers import enrich_ratings_with_model_id
 
-        ratings = enrich_ratings_with_model_id(ratings)
+        ratings = enrich_ratings_with_model_id(ratings, replace_existing=True)
 
     return make_raw_bundle(
         facilities=fixtures.facilities,

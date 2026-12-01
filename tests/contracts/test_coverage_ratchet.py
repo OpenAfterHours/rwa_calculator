@@ -197,7 +197,7 @@ CI_JOB = "coverage-ratchet"
 #: normalised to one line by ``run_commands``, so any amount of whitespace, a
 #: block scalar and a shell continuation all reduce to the same subject — the three
 #: working reformats that reddened the old substring form.
-_INVOKES_CHECK = re.compile(re.escape(SCRIPT_REL) + r"[^\n]*?--check")
+_INVOKES_CHECK = re.compile(r"scripts/reporting_ci\.py\s+--check\s+coverage\b")
 
 #: Non-metric keys the baseline is allowed to carry alongside its metrics. Anything
 #: else in the file must be a metric with a declared direction, so a number cannot

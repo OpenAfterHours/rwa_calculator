@@ -35,9 +35,9 @@ import logging
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
-from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.domain.enums import ExposureClass
 from rwa_calc.engine.entity_class_maps import entity_types_by_sa_class
 
@@ -326,7 +326,13 @@ def applicable_external_assessments(ratings: pl.LazyFrame, scope: list[str]) -> 
     Taking the current assessment for each ECAI first prevents historical
     grades from giving an agency a second vote. The CQS schedules are monotone.
     """
-    ratings = ensure_columns(ratings, {"rating_agency": ColumnSpec(pl.String, required=False)})
+    # Older in-memory ratings can omit the agency. Resolve that optional column
+    # in the plan for both the issuer and short-term issue lookups.
+    ratings = ratings.with_columns(
+        pl.coalesce(
+            cs.by_name("rating_agency", require_all=False), pl.lit(None, dtype=pl.String)
+        ).alias("rating_agency")
+    )
     latest = (
         ratings.filter(
             (pl.col("rating_type") == "external")

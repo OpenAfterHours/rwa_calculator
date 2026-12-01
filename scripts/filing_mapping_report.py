@@ -101,16 +101,15 @@ import time
 from datetime import date
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from tests.acceptance.reporting.test_supervisory_validations import RUNS  # noqa: E402
+from tests.fixtures.reporting_outputs import ReportingOutputs  # noqa: E402
 
-from rwa_calc.engine.pipeline import PipelineOrchestrator  # noqa: E402
-from rwa_calc.reporting.corep.generator import COREPGenerator  # noqa: E402
 from rwa_calc.reporting.filing.canonical import (  # noqa: E402
     FILING_MODULE,
     FILING_TAXONOMY,
@@ -124,6 +123,8 @@ from rwa_filer.rules.catalogue import FRAMEWORK_BASEL_3_1  # noqa: E402
 from rwa_filer.validate.returns import validate_return  # noqa: E402
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from rwa_calc.reporting.corep.generator import COREPTemplateBundle
     from rwa_calc.reporting.filing.canonical import CanonicalMapping
     from rwa_filer.taxonomy.pack import TaxonomyPack
@@ -195,20 +196,25 @@ def main() -> int:
         print(f"\nWrote {BASELINE_PATH.relative_to(_REPO_ROOT).as_posix()}")
         return 0
     if args.check:
-        baseline = load_baseline()
-        problems = check_against_baseline(measured, baseline)
-        improvements = improvements_over_baseline(measured, baseline)
-        print("\nFiling-mapping ratchet")
-        for improvement in improvements:
-            print(f"  [IMPROVED] {improvement}")
-        if problems:
-            for problem in problems:
-                print(f"  [FAIL] {problem}")
-            return 1
-        if improvements:
-            print(REBANK_IMPROVEMENT)
-        else:
-            print("  [OK] no metric moved")
+        return check_measurement(measured)
+    return 0
+
+
+def check_measurement(measured: dict[str, Any]) -> int:
+    baseline = load_baseline()
+    problems = check_against_baseline(measured, baseline)
+    improvements = improvements_over_baseline(measured, baseline)
+    print("\nFiling-mapping ratchet")
+    for improvement in improvements:
+        print(f"  [IMPROVED] {improvement}")
+    if problems:
+        for problem in problems:
+            print(f"  [FAIL] {problem}")
+        return 1
+    if improvements:
+        print(REBANK_IMPROVEMENT)
+    else:
+        print("  [OK] no metric moved")
     return 0
 
 
@@ -224,46 +230,61 @@ def measure() -> dict[str, Any]:
     populate counts once: the numbers are properties of the estate's layout, not
     of how many portfolios happen to exercise it.
     """
-    pack = filing_pack()
-    runs = filed_runs()
-    placed: set[tuple[str, str | None, str | None, str, str]] = set()
+
+    def measurements():
+        runs = filed_runs()
+        for index, run in enumerate(runs, start=1):
+            print(f"  [{index}/{len(runs)}] {run.regime}/{run.portfolio} ...", flush=True)
+            yield observe_filing(ReportingOutputs(run).corep(prior=False))
+            gc.collect()
+
+    return combine_filings(measurements())
+
+
+class FilingObservation(NamedTuple):
+    placed: set[tuple[str, str | None, str | None, str, str]]
+    unplaced: dict[tuple[str, str], set[tuple[str | None, str, str]]]
+    structure: dict[str, int]
+    failed_rules: set[str]
+
+
+def observe_filing(corep: COREPTemplateBundle) -> FilingObservation:
+    mapping, validation = file_on_gateway(corep)
+    placed = set(
+        mapping.canonical.facts.select("table", "sheet", "open_key", "row", "column").iter_rows()
+    )
+    unplaced: dict[tuple[str, str], set[tuple[str | None, str, str]]] = {}
+    for template, sheet, row, column, reason in mapping.unplaced_figures.select(
+        "template", "sheet", "row", "column", "reason"
+    ).iter_rows():
+        unplaced.setdefault((template, reason), set()).add((sheet, row, column))
+    structure = {}
+    for finding in validation.structure:
+        key = f"{finding.code}|{finding.subject}"
+        structure[key] = max(structure.get(key, 0), _offending_facts(finding.actual))
+    if validation.report is None:
+        raise SystemExit(f"no rule book is packaged for module {FILING_MODULE}")
+    failed = {
+        x.rule_id
+        for x in validation.report.results
+        if x.status == STATUS_FAIL and x.severity == SEVERITY_ERROR
+    }
+    return FilingObservation(placed, unplaced, structure, failed)
+
+
+def combine_filings(observations: Iterable[FilingObservation]) -> dict[str, Any]:
+    placed = set()
     unplaced: dict[tuple[str, str], set[tuple[str | None, str, str]]] = {}
     structure: dict[str, int] = {}
     rule_breaks: dict[str, int] = {}
-
-    for index, run in enumerate(runs, start=1):
-        print(f"  [{index}/{len(runs)}] {run.regime}/{run.portfolio} ...", flush=True)
-        result = PipelineOrchestrator().run_with_data(run.build_bundle(), run.build_config())
-        # With the run's own floor summary, as ``export_filing_package`` files it:
-        # without one OF 02.00 cannot state the output floor (OF-ADJ is not on the
-        # ledger), and the measured return would not be the filed one.
-        corep = COREPGenerator().generate_from_lazyframe(
-            result.results,
-            framework=run.framework,
-            output_floor_summary=result.output_floor_summary,
-        )
-        mapping, validation = file_on_gateway(corep, pack)
-
-        placed.update(
-            mapping.canonical.facts.select(
-                "table", "sheet", "open_key", "row", "column"
-            ).iter_rows()
-        )
-        for template, sheet, row, column, reason in mapping.unplaced_figures.select(
-            "template", "sheet", "row", "column", "reason"
-        ).iter_rows():
-            unplaced.setdefault((template, reason), set()).add((sheet, row, column))
-        for finding in validation.structure:
-            key = f"{finding.code}|{finding.subject}"
-            structure[key] = max(structure.get(key, 0), _offending_facts(finding.actual))
-        if validation.report is None:
-            raise SystemExit(f"no rule book is packaged for module {FILING_MODULE}")
-        for outcome in validation.report.results:
-            if outcome.status == STATUS_FAIL and outcome.severity == SEVERITY_ERROR:
-                rule_breaks[outcome.rule_id] = rule_breaks.get(outcome.rule_id, 0) + 1
-
-        del result, corep, mapping, validation
-        gc.collect()
+    for obs in observations:
+        placed.update(obs.placed)
+        for key, values in obs.unplaced.items():
+            unplaced.setdefault(key, set()).update(values)
+        for key, count in obs.structure.items():
+            structure[key] = max(structure.get(key, 0), count)
+        for rule in obs.failed_rules:
+            rule_breaks[rule] = rule_breaks.get(rule, 0) + 1
 
     breakdown = {
         f"{template}|{reason}": len(cells) for (template, reason), cells in sorted(unplaced.items())

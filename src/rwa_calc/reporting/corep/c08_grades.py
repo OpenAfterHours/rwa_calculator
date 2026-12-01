@@ -49,7 +49,11 @@ def assigned_grades(data: pl.DataFrame) -> tuple[list[str], pl.DataFrame]:
             "post_crm_exposure_class_guaranteed"
         ).is_not_null()
     origin = _grade(cols, "cp_internal_rating_grade", "cp_grade_model_id", default)
-    provider = _grade(cols, "guarantor_internal_grade", "guarantor_grade_model_id", dest_pd == 1.0)
+    # The published default grade is the exact 100% endpoint; a near-default
+    # provider retains its own grade. Null is not evidence of default.
+    provider = _grade(
+        cols, "guarantor_internal_grade", "guarantor_grade_model_id", dest_pd.eq_missing(1.0)
+    )
     keyed = data.with_columns(
         origin.alias("c08_02_key"),
         pl.when(migrated).then(provider).otherwise(origin).alias("c08_02_key_post"),
@@ -113,15 +117,12 @@ def number_grades(
                     for key, pd in members.items():
                         if pd is not None:
                             ranks[key] = min(ranks.get(key, pd), pd)
-        valid = sorted(
-            (
-                row
-                for row in frame["row_ref"]
-                if row != MISSING_GRADE and ranks.get(row) is not None
-            ),
-            key=lambda row: (ranks[row], row),
+        ordered = sorted(
+            (pd, grade)
+            for grade in frame["row_ref"]
+            if grade != MISSING_GRADE and (pd := ranks.get(grade)) is not None
         )
-        identifiers = {grade: i for i, grade in enumerate(valid, 1)}
+        identifiers = {grade: i for i, (_, grade) in enumerate(ordered, 1)}
         frame = frame.with_columns(
             pl.col("row_ref")
             .replace_strict(identifiers, default=None, return_dtype=pl.Int64)

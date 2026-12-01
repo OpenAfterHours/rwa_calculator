@@ -24,7 +24,7 @@ def test_current_observations_are_required(job: str, gate: str) -> None:
     assert block is not None
     for line in (
         "needs: reporting-observations",
-        "if: ${{ always() }}",
+        "if: ${{ !cancelled() }}",
         "RESULT: ${{ needs.reporting-observations.result }}",
         'run: test "$RESULT" = success',
         "uses: actions/download-artifact@v4",

@@ -260,7 +260,7 @@ class ReportingEvidence:
                     raise ValueError(
                         f"{table}: missing reporting evidence columns {sorted(missing)}"
                     )
-                values[table] = ledger.cast(schema)
+                values[table] = ledger.cast(pl.Schema(schema))
         return cls(**values)
 
 

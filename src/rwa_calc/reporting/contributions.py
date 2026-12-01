@@ -42,7 +42,9 @@ def apply_external_contributions(
 
     totals = tuple(sum(amount[i] for amount in adds.values()) for i in range(3))
     model, sa, sta = totals
-    modifications = {(row, "0010"): v[0] + v[1] for row, v in adds.items()}
+    modifications: dict[tuple[str, str], float | None] = {
+        (row, "0010"): v[0] + v[1] for row, v in adds.items()
+    }
     if "0520" in adds:
         modifications[("0520", "0020")] = adds["0520"][2]
     new_own = (get(own, "0010", "0010") or 0.0) + model + sa

@@ -1855,50 +1855,12 @@ under CRR, 18 under Basel 3.1). Defaulted exposures are assigned to the 100% buc
 
 ### Implementation Notes
 
-C 08.05 / OF 08.05 is implemented in the generator. The template requires
-multi-year historical data that a single pipeline run cannot produce, so two columns
-fall back to current-period approximations when historical inputs are absent:
+Basel 3.1 OF 08.05 uses dated opening obligors, default events and signed observation windows. Column 0010 averages opening post-floor PDs. Columns 0020 and 0030 count the separately rated opening population and its new defaults. Column 0040 divides new defaults by opening performing obligors. Column 0050 needs each annual observation in the approved historical period. Missing historical evidence is recorded in the reporting findings. [Historical reporting evidence](../data-model/reporting-evidence.md)
 
-- **Col 0010** (arithmetic average PD): populated from `irb_pd_floored` per PD bucket.
-  CRR uses the floored PD for both reporting and allocation; Basel 3.1 uses
-  `irb_pd_original` for allocation and `irb_pd_floored` for the col 0010 value.
-- **Col 0020** (prior-year obligor count): falls back to current-period obligor count
-  (`counterparty_reference.n_unique()`) when `prior_year_obligor_count` is not provided.
-- **Col 0030** (defaulted during year): obligor-level count from `is_defaulted`, falling
-  back to PD ≥ 1.0 when the default flag is absent.
-- **Defaulted obligors sit in row 0170** ("100 (Default)"), in both regimes: the engine
-  sets a defaulted IRB leg's PD to 100% on both bases (CRR / PS1/26 Art. 160(3), 163(2)),
-  and Annex II says "All defaulted exposures shall be included in the bucket representing
-  PD of 100%". Because default status is known only at the reporting date, an obligor that
-  defaulted during the year is counted there (cols 0030 and 0040 of row 0170) rather than in
-  its start-of-year band — a recorded decision (P1.381), the same position Pillar 3 CR9
-  takes. The firm's own estimate stays on `internal_pd`.
-- **Col 0040** (observed default rate): col 0030 / col 0020.
-- **Col 0050** (historical annual default rate): falls back to col 0040 (current-period
-  observed rate) when `historical_annual_default_rate` is not provided.
-- Slotting exposures excluded (covered by C 08.06); CCR exposures excluded
-  (covered by C 34.07 / OF 34.07).
-- Template definitions: `CRR_C08_05_COLUMNS`, `B31_C08_05_COLUMNS` in
-  `src/rwa_calc/reporting/corep/templates.py`.
-- Generator: `_generate_all_c08_05()`, `_generate_c08_05_for_class()`,
-  `_compute_c08_05_values()` in `src/rwa_calc/reporting/corep/generator.py`.
-- Bundle field: `COREPTemplateBundle.c08_05: dict[str, pl.DataFrame]` (one entry per
-  IRB exposure class).
-- Excel sheet prefix: `C 08.05` (CRR) / `OF 08.05` (Basel 3.1), one sheet per exposure
-  class.
+For Article 180(1)(f) models, OF 08.05.1 adds the firm's approved PD ranges and each nominated ECAI's applicable rating equivalent. The PRA001 filing uses separate open-row tables for the range and the agency-specific text. [PRA Annex II, sections 3.3.7 and 3.3.8](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/annex-ii-reporting-instructions.pdf)
 
-To populate cols 0020 and 0050 with true multi-year data, callers can supply the
-optional `prior_year_obligor_count` and `historical_annual_default_rate` columns
-on the input LazyFrame; the generator will use them in preference to the
-single-period fallbacks.
+The CRR C 08.05 generator reads its existing `prior_year_obligor_count` and `historical_annual_default_rate` columns when available and uses its single-period estimates otherwise.
 
-!!! warning "OF 08.05.1 (ECAI variant) not implemented"
-    PRA PS1/26 Annex II §3.3.8 defines a **second** back-testing template, OF 08.05.1
-    (CR IRB 5B), required where Art. 180(1)(f) ECAI-based PD estimation is used. It
-    extends OF 08.05 with col 0005 (firm-defined PD ranges instead of fixed buckets)
-    and col 0006 (one column per ECAI considered). This calculator does not currently
-    generate OF 08.05.1 — see [output-reporting.md](../specifications/output-reporting.md#missing-templates-not-yet-documented)
-    for the missing-templates list.
 
 ---
 

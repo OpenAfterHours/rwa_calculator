@@ -23,12 +23,12 @@ implemented, and the firm elections were left open with the question recorded on
 
 | Status | Items |
 |---|---|
-| Implemented | 112 |
+| Implemented | 115 |
 | Open: awaiting owner decision | 26 |
 | Closed: already fixed at HEAD | 20 |
 | Open: blocked | 5 |
-| Open: deferred | 5 |
-| Open: implementation in review | 3 |
+| Open: deferred | 4 |
+| Open: implementation in review | 1 |
 | Closed: refuted | 1 |
 
 ## Items
@@ -119,7 +119,7 @@ implemented, and the firm elections were left open with the question recorded on
 
 **Verifier's correction.** fix_outline step 1: drop the `default=False` on `has_income_cover` in LOAN_SCHEMA (schemas.py:756) and CONTINGENTS_SCHEMA (:841) as well as on collateral `is_income_producing` (:1153). Replace or correct the inverted "conservative" comment at :750-755. fix_outline step 2: - Save a `_loan_has_income_cover` (and `_loan_property_type`) fallback before the coalesce at enrich.py:703-715, mirroring `_loan_ltv` and `_loan_qualifying_re`, so property …
 
-**Outcome.** Fix in final review; lands in the stacked follow-up PR (branch claude/gallant-fermi-sr5bvr-final), not in this one.
+**Outcome.** In final review; lands in a further stacked PR.
 
 ### P1.263
 
@@ -187,7 +187,7 @@ implemented, and the firm elections were left open with the question recorded on
 
 ### P1.348
 
-**Status:** Open: implementation in review · **Verdict:** rescoped · **Regime:** both · **RWA direction:** either · **Plan section:** Tier 1 — Calculation Correctness (must fix for regulatory accuracy) / Tier 1 — follow-ups raised by the 2026-07-24 plan drain (batch plan-drain-2026-07-24)
+**Status:** Implemented (8465e2a9) · **Verdict:** rescoped · **Regime:** both · **RWA direction:** either · **Plan section:** Tier 1 — Calculation Correctness (must fix for regulatory accuracy) / Tier 1 — follow-ups raised by the 2026-07-24 plan drain (batch plan-drain-2026-07-24)
 
 **Finding.** Both regimes say a firm with A-IRB permission must supply its own LGD estimates (CRR Art. 151(9)/151(7); PS1/26 Art. 151(7)(b)). Art. 149(1)/(2) set the conditions for a FIRM to stop using an approach for a class or type of exposures. No article in either regime says what to do with one row whose LGD is missing. At HEAD the model-permission path still requires an LGD for A-IRB (permissions.py:360) and still demotes such a row with no error at all: to F-IRB when an F-IRB permission also matches, otherwise to SA. I measured errors=[] under CRR and only the unrelated SA004 under B31. The org-wide path handles the same row differently: it stays …
 
@@ -197,7 +197,7 @@ implemented, and the firm elections were left open with the question recorded on
 
 **Verifier's correction.** **corrected_premise, limb 2.** Split out the purchased-receivables population as its own limb (2a): rows with purchased_receivables_subtype set and lgd and ccr_modelled_lgd both null. - Under PS1/26 Art. 151(7)(b) (exception), 161(2)(a) and 164(1)(b), and CRR Art. 161(1)(e)-(g) / 164(1) as engine/irb/transforms.py:210-224 records them, these rows belong on A-IRB at the supervisory subtype LGD. That route is set by the rule, not chosen by an …
 
-**Outcome.** Fix in final review; lands in the stacked follow-up PR (branch claude/gallant-fermi-sr5bvr-final), not in this one.
+**Outcome.** Merged on the stacked follow-up branch claude/gallant-fermi-sr5bvr-final.
 
 ### P1.300
 
@@ -1881,7 +1881,7 @@ implemented, and the firm elections were left open with the question recorded on
 
 ### P1.461
 
-**Status:** Open: deferred · **Verdict:** rescoped · **Regime:** B31 · **RWA direction:** REDUCING · **Plan section:** Product & structure review — action list (opened 2026-11-18)
+**Status:** Implemented (6850a11b) · **Verdict:** rescoped · **Regime:** B31 · **RWA direction:** REDUCING · **Plan section:** Product & structure review — action list (opened 2026-11-18)
 
 **Finding.** The gap is real. With the default Comprehensive method, a Basel 3.1 IRB or slotting row gets sa_rwa = ead_final x SA RW (sa/calculator.py:148-152). For those rows ead_final is the unreduced ead_gross (crm/collateral.py:1413-1421), so S-TREA leaves out on-balance-sheet netting. PS1/26 Art. 92(3A)(b)(ii) requires the SA basis, and Annex II OF 08.01 col 0275 covers "all credit risk mitigants" under Arts 218-239. The bullet has the wrong site and the wrong formula. Under PS1/26, netting sets the exposure value for every approach (Appendix 1 Part Two, Art. 219(4), Art. 166A(3)), so the fix belongs upstream in IRB/slotting EAD, which is P7.39 and …
 
@@ -1889,9 +1889,7 @@ implemented, and the firm elections were left open with the question recorded on
 
 **Corrected premise.** What is actually wrong at HEAD: in a Basel 3.1 run with the default Comprehensive method, IRB and slotting rows give a sa_rwa, and so an S-TREA, built on an exposure value that excludes on-balance-sheet netting. PS1/26 requires netting to reduce the exposure value under every approach: Appendix 1 Part Two asks "is it on-balance sheet netting?" before branching by approach, and then Art. 219(1), 219(4) and 166A(3) apply. So the netting slice belongs at the exposure value of IRB and slotting rows. That is P7.39 (A-IRB and slotting: reduce ead_after_collateral by on_bs_netting_adjusted_value and take NETTING_ rows out of the LGD* blend) plus the F-IRB owner decision recorded in P2.75. Once that lands, sa_rwa = ead_final x SA RW picks up the …
 
-**Decision needed.** Do you agree to close P1.461 as a standalone fix and fold it into P7.39/P2.75 (netting reduces IRB/slotting exposure value) and P1.474 (SA-equivalent exposure carrier), with the S-TREA reduction signed off when those land?
-
-**Outcome.** Deferred: Do you agree to close P1.461 as a standalone fix and fold it into P7.39/P2.75 (netting reduces IRB/slotting exposure value) and P1.474 (SA-equivalent exposure carrier), with the S-TREA reduction signed off when those land?
+**Outcome.** Absorbed by P1.474 (S-TREA on the SA Art. 111 exposure value nets on-balance-sheet netting), stacked follow-up branch.
 
 ### P1.462
 
@@ -1959,7 +1957,7 @@ implemented, and the firm elections were left open with the question recorded on
 
 ### P1.474
 
-**Status:** Open: implementation in review · **Verdict:** rescoped · **Regime:** B31 · **RWA direction:** either · **Plan section:** Product & structure review — action list (opened 2026-11-18)
+**Status:** Implemented (6850a11b) · **Verdict:** rescoped · **Regime:** B31 · **RWA direction:** either · **Plan section:** Product & structure review — action list (opened 2026-11-18)
 
 **Finding.** PS1/26 Art. 92(3A)(b)(ii) says S-TREA is calculated as if IRB permission had not been granted. So an IRB or slotting row's SA-equivalent must use the SA Art. 111 exposure value: nominal net of specific credit risk adjustments (SCRAs) times the Table A1 conversion factor, plus whatever SA CRM the firm recognises. CRR has no output floor, so this is Basel 3.1 only. At HEAD the gap is real and still open. engine/sa/calculator.py:148-152 builds sa_rwa = ead_final x SA risk_weight on every row. For IRB rows ead_final is the IRB EAD: A-IRB own CCF or own EAD, gross of provisions, collateral not deducted. OF 08.01 col 0275 sums that same IRB EAD. …
 
@@ -1969,7 +1967,7 @@ implemented, and the firm elections were left open with the question recorded on
 
 **Verifier's correction.** Corrected premise, component (3). Replace it with: "S-TREA's recognition of SA funded CRM on IRB and slotting rows is an Art. 108(1)/111(3)/191A election. At HEAD the engine has made it inconsistently: - Under FCSM it is ALREADY recognised. compute_fcsm_columns is ungated by approach, and calculate_unified's apply_fcsm_rw_substitution blends every row. Measured on an F-IRB 1,000,000 loan with 500,000 cash: sa_rwa is 500,000. - Art. 232 life …
 
-**Outcome.** Fix in final review; lands in the stacked follow-up PR (branch claude/gallant-fermi-sr5bvr-final), not in this one.
+**Outcome.** Merged on the stacked follow-up branch claude/gallant-fermi-sr5bvr-final; absorbs P1.461 and P2.27.
 
 ### P1.475
 

@@ -591,7 +591,7 @@ def _stronger_treatment(*, is_crr: bool) -> pl.Expr:
         & col("slotting_category").str.to_lowercase().eq_missing("strong")
         & (
             kind.eq_missing("project_finance")
-            | (kind.eq_missing("ipre") & ~col("is_hvcre").fill_null(False))
+            | (kind.eq_missing("ipre") & col("is_hvcre").ne_missing(True))
         )
     )
 

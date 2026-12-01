@@ -529,7 +529,7 @@ def _build_sft_exposure_rows(
                 covered_term("cva_effective_maturity_years"),
                 covered_term("cva_covered_ead"),
                 pl.col("_e_times_one_plus_he").sum().alias("_e_grossed"),
-                pl.col("is_margined").first().fill_null(False).alias("ccr_margined"),
+                pl.col("is_margined").first().eq_missing(True).alias("ccr_margined"),
                 pl.col("trade_id").n_unique().cast(pl.Int64).alias("ccr_trade_count"),
                 pl.col("notional").abs().sum().alias("ccr_gross_notional"),
                 pl.col("currency").first().alias("_trade_currency"),

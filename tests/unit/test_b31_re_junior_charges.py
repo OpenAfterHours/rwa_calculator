@@ -40,6 +40,7 @@ from rwa_calc.engine.sa.b31_risk_weight_tables import (
     B31_RRE_RESIDUAL_RW_OTHER_SME,
     B31_RRE_RESIDUAL_RW_RETAIL_SME,
     B31_RRE_RESIDUAL_RW_SOCIAL_HOUSING_FLOOR,
+    PropertyChargeRatios,
     lookup_b31_commercial_rw,
     lookup_b31_residential_rw,
 )
@@ -930,3 +931,32 @@ class TestMixedBatch:
         # Junior CRE income at LTV 90%: Art. 124I(3)(c) absolute 137.5%
         rw_cre = results.filter(pl.col("exposure_reference") == "JUNIOR_CRE_INC")["risk_weight"][0]
         assert float(rw_cre) == pytest.approx(1.375, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("external", "equal", "own", "other", "cap"),
+    [
+        (0, 40, 0, 0, 176 * 200 / 240),
+        (40, 0, 0, 0, 136),
+        (0, 0, 40, 0, 176),
+        (10, 10, 15, 5, 166 - 151 * 10 / 215),
+    ],
+)
+def test_ranked_charge_scalar_consistency(
+    external: int, equal: int, own: int, other: int, cap: float
+) -> None:
+    charges = PropertyChargeRatios(*(Decimal(n) / 320 for n in (external, own, equal, other)))
+    for lookup, secured_weight in [
+        (lookup_b31_residential_rw, 0.2),
+        (lookup_b31_commercial_rw, 0.6),
+    ]:
+        weight, _ = lookup(Decimal("0.75"), counterparty_rw=Decimal(1), ranked_charges=charges)
+        assert float(weight) == pytest.approx((secured_weight * cap + 200 - cap) / 200)
+    rre, _ = lookup_b31_residential_rw(
+        Decimal("0.75"), is_income_producing=True, ranked_charges=charges
+    )
+    cre, _ = lookup_b31_commercial_rw(
+        Decimal("0.75"), is_income_producing=True, ranked_charges=charges
+    )
+    assert float(rre) == (0.625 if external else 0.5)
+    assert float(cre) == (1.25 if external else 1.0)

@@ -3407,6 +3407,7 @@ def _linked_property_bundle(kind: str | None, reference: str | None) -> RawDataB
         "market_value": 1_000_000.0,
         "property_type": "residential",
         "is_qualifying_re": True,
+        "is_income_producing": False,  # This control isolates beneficiary linkage.
         "is_eligible_irb_collateral": True,
         "beneficiary_type": kind,
         "beneficiary_reference": reference,

@@ -163,8 +163,15 @@ class HierarchyResolver:
         # specific, attached to a particular exposure rather than the
         # counterparty as a whole; when present, they override the counterparty-
         # level long-term rating for SA risk-weight routing.
+        # A future-dated assessment cannot affect the current return. Undated
+        # snapshot records remain eligible and sort behind dated versions.
+        current_ratings = (
+            ratings.filter(pl.col("rating_date").le(config.reporting_date).fill_null(True))
+            if ratings is not None
+            else None
+        )
         exposures = self._apply_short_term_rating_override(
-            exposures, ratings, counterparty_lookup, errors, pack=resolved_pack
+            exposures, current_ratings, counterparty_lookup, errors, pack=resolved_pack
         )
 
         # Apply FX conversion so threshold calculations use consistent currency.

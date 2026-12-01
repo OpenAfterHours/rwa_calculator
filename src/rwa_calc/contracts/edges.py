@@ -1005,6 +1005,15 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
             null_meaning="hierarchy fills null->True (unreported RE qualifies unless flagged)",
         ),
         "prior_charge_ltv": EdgeColumn(dtype=pl.Float64),
+        "external_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "own_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "external_pari_passu_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
         "total_exposure_amount": EdgeColumn(dtype=pl.Float64),
         "residential_collateral_value": EdgeColumn(dtype=pl.Float64),
         "property_collateral_value": EdgeColumn(dtype=pl.Float64),
@@ -1993,6 +2002,15 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "pre_crm_counterparty_reference": EdgeColumn(dtype=pl.String),
         "pre_crm_exposure_class": EdgeColumn(dtype=pl.String),
         "prior_charge_ltv": EdgeColumn(dtype=pl.Float64),
+        "external_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "own_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "external_pari_passu_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
         "product_type": EdgeColumn(dtype=pl.String),
         "property_collateral_value": EdgeColumn(dtype=pl.Float64),
         "property_type": EdgeColumn(dtype=pl.String),

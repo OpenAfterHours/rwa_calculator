@@ -173,6 +173,7 @@ def _natural_person() -> dict[str, Any]:
         annual_revenue=None,
         total_assets=None,
         is_natural_person=True,
+        qualifying_property_count=1,
         borrower_income_currency="GBP",
     )
 
@@ -309,6 +310,7 @@ def _contingent_bundle() -> Any:
                 "currency": "GBP",
                 "market_value": 400_000.0,
                 "property_type": "commercial",
+                "is_income_producing": False,  # Own-business property under Article 124E(6).
                 "is_qualifying_re": False,
                 "beneficiary_type": "loan",
                 "beneficiary_reference": "LN_A",

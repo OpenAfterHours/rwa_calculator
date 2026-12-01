@@ -35,6 +35,7 @@ import logging
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
 from rwa_calc.domain.enums import ExposureClass
@@ -117,43 +118,12 @@ def build_rating_inheritance_lazy(
         )
     )
 
-    # Art. 138: per-agency dedup to most recent, then resolve across agencies.
-    # Rows without a CQS are ignored (only rated assessments count).
-    # The counterparty_reference.is_not_null filter is defence-in-depth
-    # against a downstream .over("counterparty_reference") collapsing all
-    # null-keyed ratings into one bucket — the loader contract should
-    # already guarantee non-null counterparty_reference on ratings.
-    per_agency_latest = (
-        long_term_only.filter(
-            (pl.col("rating_type") == "external")
-            & pl.col("cqs").is_not_null()
-            & pl.col("counterparty_reference").is_not_null()
-        )
-        .sort(sort_cols, descending=[True, True])
-        .group_by(["counterparty_reference", "rating_agency"])
-        .first()
-        .select(["counterparty_reference", "cqs", "rating_is_issue_specific"])
-    )
-
-    # Rank CQS ascending per counterparty (lowest CQS == best rating == lowest RW).
-    # For 1 assessment: pick rank 1. For >= 2: pick rank 2 -- this yields the
-    # higher-RW side of the two lowest RWs, i.e. "worse of two" / "second-best".
-    ranked_external = per_agency_latest.with_columns(
-        [
-            pl.col("cqs").rank(method="ordinal").over("counterparty_reference").alias("_rank"),
-            pl.len().over("counterparty_reference").alias("_n"),
-        ]
-    )
-
-    best_external = ranked_external.filter(
-        ((pl.col("_n") == 1) & (pl.col("_rank") == 1))
-        | ((pl.col("_n") >= 2) & (pl.col("_rank") == 2))
+    best_external = applicable_external_assessments(
+        long_term_only, ["counterparty_reference"]
     ).select(
-        [
-            pl.col("counterparty_reference").alias("_ext_cp"),
-            pl.col("cqs").alias("external_cqs"),
-            pl.col("rating_is_issue_specific").alias("external_rating_is_issue_specific"),
-        ]
+        pl.col("counterparty_reference").alias("_ext_cp"),
+        pl.col("cqs").alias("external_cqs"),
+        pl.col("rating_is_issue_specific").alias("external_rating_is_issue_specific"),
     )
 
     # Materialise the per-counterparty best-rating aggregates before joining.
@@ -328,3 +298,34 @@ def _art_138_1_g_obligor(pack: ResolvedRulepack) -> pl.Expr:
     return (
         entity_type.is_in(institution_types) & non_qualifying_ccp.not_() & government_owned.not_()
     )
+
+
+@cites("CRR Art. 138")
+@cites("PS1/26, paragraph 138")
+def applicable_external_assessments(ratings: pl.LazyFrame, scope: list[str]) -> pl.LazyFrame:
+    """Article 138 selects the worse of the two best current agency assessments per scope.
+
+    Taking the current assessment for each ECAI first prevents historical
+    grades from giving an agency a second vote. The CQS schedules are monotone.
+    """
+    # Older in-memory ratings can omit the agency. Resolve that optional column
+    # in the plan for both the issuer and short-term issue lookups.
+    ratings = ratings.with_columns(
+        pl.coalesce(
+            cs.by_name("rating_agency", require_all=False), pl.lit(None, dtype=pl.String)
+        ).alias("rating_agency")
+    )
+    latest = (
+        ratings.filter(
+            (pl.col("rating_type") == "external")
+            & pl.col("cqs").is_not_null()
+            & pl.col("counterparty_reference").is_not_null()
+        )
+        .sort(["rating_date", "rating_reference"], descending=True, nulls_last=True)
+        .group_by([*scope, "rating_agency"])
+        .first()
+    )
+    # Keep one complete assessment, including its issue-specific evidence. A
+    # single agency supplies its own grade; otherwise take the second-best CQS.
+    selected_index = pl.min_horizontal(pl.len(), 2) - 1
+    return latest.sort("cqs", "rating_reference").group_by(scope).agg(pl.all().get(selected_index))

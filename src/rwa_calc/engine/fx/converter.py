@@ -32,6 +32,9 @@ import logging
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
+
+from rwa_calc.data.schemas import PROPERTY_CHARGE_AMOUNTS
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
@@ -236,6 +239,10 @@ class FXConverter:
                 .then(pl.col("nominal_value") * pl.col("rate"))
                 .otherwise(pl.col("nominal_value"))
                 .alias("nominal_value"),
+                cs.by_name(*PROPERTY_CHARGE_AMOUNTS, require_all=False)
+                * pl.when(pl.col("currency") != target_currency)
+                .then(pl.coalesce("rate", pl.lit(1.0)))
+                .otherwise(1.0),
                 # Update currency to target where conversion applied
                 pl.when(pl.col("currency") == target_currency)
                 .then(pl.col("currency"))

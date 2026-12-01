@@ -40,8 +40,8 @@ on:
 # are in separate groups today and cannot cancel each other, whereas a shared group
 # would let whichever run STARTS LATER cancel the earlier one — so the victim could
 # be either the push run or the pull_request run, and branch protection reads a
-# cancelled required check as "not passing". The cost is that pushing to a branch
-# with an open PR runs CI twice on that commit.
+# cancelled required check as "not passing". A same-repository PR may reuse
+# completed Tests and Benchmarks after proving its merge tree matches the push.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -89,33 +89,67 @@ jobs:
       - name: ty (rwa-filer)
         run: uv run ty check packages/rwa-filer/src/
 
-  test:
-    name: Tests
+  push-evidence:
+    name: Find equivalent push checks
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_id: ${{ steps.proof.outputs.run_id }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: python scripts/ci_push_evidence.py >> "$GITHUB_OUTPUT"
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+  test-shards:
+    name: Test shard ${{ matrix.shard }}
+    needs: push-evidence
+    if: ${{ !cancelled() && !needs.push-evidence.outputs.run_id }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+      - run: uv sync
+      - run: uv run python tests/fixtures/generate_all.py
+      - name: Run this shard of the full CI selection
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: >-
+          uv run python -m pytest tests/ --benchmark-disable
+          -m 'not slow and not benchmark and not robustness'
+          -p scripts.ci_test_shard --ci-shard "$SHARD/$SHARDS" -n auto --dist=loadfile --durations=10
 
-      - name: Install dependencies
-        run: uv sync
-
-      - name: Generate test fixtures
-        run: uv run python tests/fixtures/generate_all.py
-
-      # `-n auto` overrides the `-n 8` default in addopts, which is tuned for the
-      # RAM-constrained dev box. The runner has a different core-to-RAM ratio, so
-      # it keeps sizing the fleet from its own core count; the Polars thread cap
-      # in tests/conftest.py still applies and is a win here too.
-      #
-      # `not robustness` for the same reason pyproject's addopts excludes it: the
-      # marker filter here is an EXCLUSION list, so tests/robustness/ WOULD run
-      # per-PR without this. It is a search over pathological inputs, it takes
-      # tens of minutes at the `thorough` budget, and its verdict is not a
-      # per-commit signal — nightly-robustness.yml owns it.
-      - name: Run tests
-        run: uv run pytest tests/ --benchmark-disable -m 'not slow and not benchmark and not robustness' -n auto
+  test:
+    name: Tests
+    needs: [test-shards, push-evidence]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every test shard
+        env:
+          RESULT: ${{ needs.test-shards.result }}
+          PUSH_RUN: ${{ needs.push-evidence.outputs.run_id }}
+        run: |
+          if [ -n "$PUSH_RUN" ]; then
+            echo "Same tree passed Tests in push run $PUSH_RUN"
+            test "$RESULT" = skipped
+          else
+            test "$RESULT" = success
+          fi
 
   rwa-filer:
     name: rwa-filer (isolated)
@@ -276,38 +310,73 @@ jobs:
       - name: Install each wheel into a clean environment and import it
         run: python scripts/check_wheel_install.py --package all
 
-  benchmarks:
-    name: Benchmarks
+  benchmark-samples:
+    name: Benchmark samples (${{ matrix.index }})
+    needs: push-evidence
+    if: ${{ !cancelled() && !needs.push-evidence.outputs.run_id }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
-
-      - name: Install dependencies
-        run: uv sync
-
-      - name: Generate test fixtures
-        run: uv run python tests/fixtures/generate_all.py
-
-      # addopts is cleared so xdist and --benchmark-disable don't suppress
-      # pytest-benchmark; scale_1m benchmarks stay excluded via 'not slow'.
-      #
-      # POLARS_MAX_THREADS is set explicitly so the `setdefault` in
-      # tests/conftest.py does not apply: benchmarks measure production-like
-      # throughput and need the real thread pool, not the dev-loop cap of 1.
-      - name: Run benchmarks
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+      - run: uv sync
+      # Benchmark fixtures build the deterministic 10k/100k datasets themselves.
+      # Each runner times one case at a time with all its cores, as in the serial job.
+      - name: Run benchmark shard
         run: |
           export POLARS_MAX_THREADS="$(nproc)"
-          uv run pytest tests/benchmarks -m 'benchmark and not slow' -o addopts= --benchmark-json=benchmark-results.json -v --tb=short
+          uv run python -m scripts.ci_benchmarks --index ${{ matrix.index }} --count ${{ strategy.job-total }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-samples-${{ matrix.index }}
+          path: benchmark-parts/benchmark-*.json
+          retention-days: 1
+          if-no-files-found: error
 
-      - name: Upload benchmark results
-        uses: actions/upload-artifact@v4
+  benchmarks:
+    name: Benchmarks
+    needs: [benchmark-samples, push-evidence]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require this run's samples or an identical successful push
+        env:
+          RESULT: ${{ needs.benchmark-samples.result }}
+          PUSH_RUN: ${{ needs.push-evidence.outputs.run_id }}
+        run: |
+          if [ -n "$PUSH_RUN" ]; then
+            echo "Same tree passed Benchmarks in push run $PUSH_RUN"
+            test "$RESULT" = skipped
+          else
+            test "$RESULT" = success
+          fi
+      - uses: actions/checkout@v4
+        if: ${{ !needs.push-evidence.outputs.run_id }}
+      - uses: actions/download-artifact@v4
+        if: ${{ !needs.push-evidence.outputs.run_id }}
+        with:
+          pattern: benchmark-samples-*
+          path: benchmark-parts
+          merge-multiple: true
+      - name: Assemble the benchmark baseline
+        if: ${{ !needs.push-evidence.outputs.run_id }}
+        run: python -m scripts.ci_benchmarks --count 3 --merge
+      - name: Retrieve the successful push's measured benchmark artifact
+        if: needs.push-evidence.outputs.run_id
+        uses: actions/download-artifact@v4
+        with:
+          name: benchmark-results
+          run-id: ${{ needs.push-evidence.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
         with:
           name: benchmark-results
           path: benchmark-results.json
           if-no-files-found: error
+          overwrite: true
 
   spill:
     name: Spill-Edge Parity
@@ -329,36 +398,59 @@ jobs:
       - name: Spill parity + materialise tests
         run: uv run pytest tests/integration/test_spill_edges_parity.py tests/unit/test_materialise.py -q -o addopts=
 
-  template-coverage:
-    name: Template Cell Coverage
+  reporting-observations:
+    name: Calculate reporting portfolios
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+      - run: uv sync
+      - run: uv run python tests/fixtures/generate_all.py
+      - name: Calculate current portfolio outputs
+        run: uv run python scripts/reporting_ci.py --output-dir ci-reporting --workers 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reporting-observations
+          path: ci-reporting/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+  reporting-numbers:
+    name: Reporting Numbers
+    needs: reporting-observations
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require this run's measured observations
+        env:
+          RESULT: ${{ needs.reporting-observations.result }}
+        run: test "$RESULT" = success
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: reporting-observations
+          path: ci-reporting
+      - name: Check numbers against the committed expectations
+        run: python scripts/reporting_ci.py --check numbers --output-dir ci-reporting
 
-      - name: Install dependencies
-        run: uv sync
-
-      - name: Generate test fixtures
-        run: uv run python tests/fixtures/generate_all.py
-
-      # Two-way ratchet on which (template, column) pairs any portfolio ever
-      # populates: a live column going dead is a regression, a dead one going
-      # live must be banked. The census walks 12 portfolios x 2 regimes through
-      # the real COREP and Pillar 3 generators -- measured 361s -- so it is
-      # marked `slow` and the dev loop and the `test` job both exclude it.
-      # This job is therefore the ONLY place the ratchet actually executes, and
-      # without it the gate would exist without ever running, which is the
-      # failure mode it was built to prevent (.claude/LESSONS.md B5).
-      #
-      # Invoked as the script rather than through `pytest -m slow` on purpose:
-      # the exit code is then the gate's own, there is no marker plumbing to get
-      # wrong, and the check stays legible to a reader who has never seen this
-      # project's pytest markers.
-      - name: Template cell-coverage ratchet
-        run: uv run python scripts/check_template_cell_coverage.py --check
+  template-coverage:
+    name: Template Cell Coverage
+    needs: reporting-observations
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require this run's measured observations
+        env:
+          RESULT: ${{ needs.reporting-observations.result }}
+        run: test "$RESULT" = success
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: reporting-observations
+          path: ci-reporting
+      - name: Check template against the committed expectations
+        run: python scripts/reporting_ci.py --check template --output-dir ci-reporting
 
   branch-census:
     name: Branch Census
@@ -413,70 +505,36 @@ jobs:
 
   filing-mapping:
     name: Filing Mapping Ratchet
+    needs: reporting-observations
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Require this run's measured observations
+        env:
+          RESULT: ${{ needs.reporting-observations.result }}
+        run: test "$RESULT" = success
       - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
-
-      - name: Install dependencies
-        run: uv sync
-
-      - name: Generate test fixtures
-        run: uv run python tests/fixtures/generate_all.py
-
-      # How much of the generated Basel 3.1 COREP estate has a place in the
-      # PRA001 taxonomy. Every generated cell is re-addressed to the taxonomy's
-      # own coordinates (table, sheet, row, column); `placed_cells` may not FALL,
-      # and `unplaced_figures` - with every (template, reason) cell of its
-      # breakdown - may not RISE.
-      #
-      # The taxonomy pack is compiled from the Bank of England's DPM files, so
-      # this is the one measure of our template layout that our generators and
-      # our own tests cannot drift with (LESSONS B3). A figure in a row, column
-      # or sheet the taxonomy does not have cannot be filed at all, and no other
-      # gate sees that.
-      #
-      # A separate job because it drives 13 full pipeline runs, and because
-      # nothing else runs it: it is not in arch_check, and its pytest mirror
-      # (tests/contracts/test_filing_mapping_ratchet.py) is `slow`-marked.
-      - name: Filing-mapping ratchet
-        run: uv run python scripts/filing_mapping_report.py --check
+      - uses: actions/download-artifact@v4
+        with:
+          name: reporting-observations
+          path: ci-reporting
+      - name: Check filing against the committed expectations
+        run: python scripts/reporting_ci.py --check filing --output-dir ci-reporting
 
   coverage-ratchet:
     name: Reporting Coverage Ratchet
+    needs: reporting-observations
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Require this run's measured observations
+        env:
+          RESULT: ${{ needs.reporting-observations.result }}
+        run: test "$RESULT" = success
       - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
-
-      - name: Install dependencies
-        run: uv sync
-
-      - name: Generate test fixtures
-        run: uv run python tests/fixtures/generate_all.py
-
-      # Four-way ratchet on how much of the estate the gates can actually SEE,
-      # measured over the same portfolio x regime matrix the supervisory register
-      # runs (`RUNS`, imported not re-declared): binding rules per regime and
-      # template-cell liveness may not FALL, dead cells and never-evaluated rules
-      # may not RISE.
-      #
-      # Until this job existed, `--check` was implemented and invoked by nothing —
-      # absent from ci.yml, from arch_check.py and from every test — so a change
-      # could kill a live cell, un-bind a published rule, or open a new blind spot
-      # with every gate still green. That is LESSONS B5 in its purest form: the
-      # register FAILS OPEN, and an unreachable rule is indistinguishable from a
-      # clean estate.
-      #
-      # It is a separate job rather than a step in `test` because it drives 24 full
-      # pipeline runs (16 portfolio x regime combinations plus a prior-period run
-      # for each of the 8 with IRB permission) and both reporting generators. It is
-      # invoked as the script, not through pytest, so the exit code is the gate's
-      # own — the sibling `slow` contract test in
-      # tests/contracts/test_coverage_ratchet.py is the local-dev mirror.
-      - name: Reporting coverage ratchet
-        run: uv run python scripts/coverage_report.py --check
+      - uses: actions/download-artifact@v4
+        with:
+          name: reporting-observations
+          path: ci-reporting
+      - name: Check coverage against the committed expectations
+        run: python scripts/reporting_ci.py --check coverage --output-dir ci-reporting

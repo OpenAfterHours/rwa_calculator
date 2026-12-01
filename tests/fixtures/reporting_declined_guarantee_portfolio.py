@@ -80,6 +80,7 @@ from rwa_calc.data.schemas import (
     RATINGS_SCHEMA,
 )
 from tests.fixtures.raw_bundle import make_raw_bundle
+from tests.fixtures.reporting_grade_scale import TEST_GRADE
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for test assertions.
@@ -179,6 +180,7 @@ def _ratings() -> pl.DataFrame:
             "rating_reference": f"DG-RTG-{ref}",
             "counterparty_reference": ref,
             "rating_type": "internal",
+            "internal_rating_grade": TEST_GRADE[OBLIGOR_PD],
             "pd": OBLIGOR_PD,
             "model_id": _MODEL_AIRB if LEGS[ref][0] == "advanced_irb" else _MODEL_FIRB,
             "rating_date": _VALUE_DATE,

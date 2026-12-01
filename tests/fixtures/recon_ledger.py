@@ -254,6 +254,7 @@ class LedgerShimCorepGenerator:
                 output_floor_summary=None,
                 output_floor_config=None,
                 previous_period_results=None,
+                movement_bridge=None,
             ):
                 prior = (
                     with_reporting_ledger(previous_period_results)
@@ -266,6 +267,7 @@ class LedgerShimCorepGenerator:
                     output_floor_summary=output_floor_summary,
                     output_floor_config=output_floor_config,
                     previous_period_results=prior,
+                    movement_bridge=movement_bridge,
                 )
 
         return _Shim()

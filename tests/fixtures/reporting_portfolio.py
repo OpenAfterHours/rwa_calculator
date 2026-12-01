@@ -113,6 +113,7 @@ import polars as pl
 from rwa_calc.contracts.bundles import RawDataBundle
 from tests.fixtures.irb_test_helpers import create_full_irb_model_permissions
 from tests.fixtures.raw_bundle import make_raw_bundle
+from tests.fixtures.reporting_grade_scale import TEST_GRADE
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -671,6 +672,7 @@ def _internal(counterparty_reference: str, *, pd: float) -> dict:
         "rating_reference": f"RT-INT-{counterparty_reference}",
         "counterparty_reference": counterparty_reference,
         "rating_type": "internal",
+        "internal_rating_grade": TEST_GRADE[pd],
         "pd": pd,
         "model_id": _MODEL_ID,
     }

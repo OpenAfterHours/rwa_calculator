@@ -257,6 +257,7 @@ def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
         # ADC classification derivation in the classifier.
         pl.col("is_under_construction"),
         pl.col("has_one_day_maturity_floor"),
+        pl.col("slotting_stronger_treatment"),
         pl.col("is_sft"),
         pl.col("effective_maturity"),
         pl.col("netting_agreement_reference"),
@@ -425,6 +426,7 @@ def _coerce_contingents_to_unified(
             # ADC classification derivation in the classifier.
             pl.col("is_under_construction"),
             pl.col("has_one_day_maturity_floor"),
+            pl.col("slotting_stronger_treatment"),
             pl.col("is_sft"),
             pl.col("effective_maturity"),
             pl.lit(None).cast(pl.String).alias("netting_agreement_reference"),

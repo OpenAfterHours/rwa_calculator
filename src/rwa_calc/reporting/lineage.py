@@ -63,8 +63,6 @@ from rwa_calc.reporting.corep.c08 import (
     c08_01_plans,
     c08_02_plans,
     c08_03_plans,
-    c08_04_frames,
-    c08_04_plans,
     c08_05_plans,
     c08_06_plans,
     generate_c08_01,
@@ -90,6 +88,7 @@ from rwa_calc.reporting.corep.c34 import (
     c34_08_frames,
     c34_08_plans,
 )
+from rwa_calc.reporting.corep.irb_movements import c08_04_frames, c08_04_plans
 from rwa_calc.reporting.corep.irb_sheets import TOTAL_AIRB_KEY, TOTAL_FIRB_SLOTTING_KEY
 from rwa_calc.reporting.corep.of02 import of_02_01_frames, of_02_01_plans
 from rwa_calc.reporting.corep.templates import C07_00_TOTAL_SHEET_KEY

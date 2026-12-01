@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from rwa_calc.contracts.config import OutputFloorConfig
     from rwa_calc.contracts.errors import CalculationError
     from rwa_calc.reporting.corep.generator import COREPTemplateBundle
+    from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
     from rwa_calc.reporting.facts import FilingMetadata
     from rwa_calc.reporting.filing import FilingOutcome
     from rwa_calc.reporting.pillar3.generator import Pillar3TemplateBundle
@@ -270,6 +271,7 @@ class ResultExporter:
         output_floor_config: OutputFloorConfig | None = None,
         metadata: FilingMetadata | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
     ) -> ExportResult:
         """
         Export results as COREP regulatory reporting templates.
@@ -303,6 +305,10 @@ class ResultExporter:
         Raises:
             ModuleNotFoundError: If xlsxwriter is not installed
         """
+        if movement_bridge:
+            movement_bridge.validate_scope(
+                response.reporting_date, response.reporting_entity, response.reporting_basis
+            )
         from rwa_calc.reporting.corep.generator import COREPGenerator
 
         generator = COREPGenerator()
@@ -313,6 +319,7 @@ class ResultExporter:
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
         return generator.export_to_excel(bundle, output_path, metadata=metadata)
 
@@ -356,6 +363,7 @@ class ResultExporter:
         output_floor_config: OutputFloorConfig | None = None,
         metadata: FilingMetadata | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
     ) -> ExportResult:
         """Export COREP as a flat, keyed cell-fact feed (parquet or ndjson).
 
@@ -377,6 +385,10 @@ class ResultExporter:
         Returns:
             ExportResult with the written file path and fact-row count
         """
+        if movement_bridge:
+            movement_bridge.validate_scope(
+                response.reporting_date, response.reporting_entity, response.reporting_basis
+            )
         from rwa_calc.reporting.corep.generator import COREPGenerator
         from rwa_calc.reporting.facts import build_fact_frame
 
@@ -388,6 +400,7 @@ class ResultExporter:
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
         frame = build_fact_frame(bundle, None, metadata=metadata)
         return _write_fact_frame(frame, output_path, fmt, "corep_facts")
@@ -430,6 +443,7 @@ class ResultExporter:
         *,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
         output_floor_summary: OutputFloorSummary | None = None,
     ) -> SubmissionValidationResult:
         """Run the supervisors' own validation rules over this run's estate.
@@ -463,6 +477,10 @@ class ResultExporter:
             A ``SubmissionValidationResult``: counts by outcome, the blocking
             (Error) breaks, the warnings, and the not-evaluated set with reasons.
         """
+        if movement_bridge:
+            movement_bridge.validate_scope(
+                response.reporting_date, response.reporting_entity, response.reporting_basis
+            )
         from rwa_calc.reporting.corep.generator import COREPGenerator
         from rwa_calc.reporting.kernel import materialise_results
         from rwa_calc.reporting.pillar3.generator import Pillar3Generator
@@ -484,6 +502,7 @@ class ResultExporter:
             ),
             output_floor_config=output_floor_config,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
         pillar3 = Pillar3Generator().generate_from_lazyframe(
             results,
@@ -504,6 +523,7 @@ class ResultExporter:
         entity_scheme: str | None = None,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
         monetary_decimals: int = -3,
         allow_incomplete: bool = False,
         allow_rule_breaks: bool = False,
@@ -557,6 +577,15 @@ class ResultExporter:
             - Bank of England Banking Taxonomy v4.1.1 (PRA001)
             - BoE XBRL Filing Manual v1.0.1
         """
+        if movement_bridge:
+            movement_bridge.validate_scope(
+                reference_date,
+                response.reporting_entity or entity_identifier,
+                response.reporting_basis,
+            )
+            movement_bridge.validate_scope(
+                response.reporting_date, response.reporting_entity, response.reporting_basis
+            )
         from rwa_calc.reporting.corep.generator import COREPGenerator
         from rwa_calc.reporting.filing import FILING_MODULE, build_filing_package
         from rwa_filer.model import LEI_SCHEME, ReturnHeader
@@ -575,6 +604,7 @@ class ResultExporter:
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
         header = ReturnHeader(
             entity_identifier=entity_identifier,

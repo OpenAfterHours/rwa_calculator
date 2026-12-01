@@ -642,6 +642,8 @@ def _enrich_counterparties_with_hierarchy(
                     pl.col("external_cqs"),
                     pl.col("external_rating_is_issue_specific"),
                     pl.col("internal_model_id"),
+                    pl.col("internal_grade"),
+                    pl.col("grade_model_id"),
                 ]
             ),
             left_on="counterparty_reference",

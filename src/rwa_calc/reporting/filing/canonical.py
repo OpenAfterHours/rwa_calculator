@@ -117,6 +117,15 @@ REASON_CELL: Final = "cell_not_reportable"
 #: ``GEOGRAPHY_TOTAL_SHEET`` in our per-country bundles.
 _GEOGRAPHY_TOTAL_MEMBER: Final = "x1"
 
+# eba_dim:TSL; published rules boe_b0632–boe_b0636 identify each member.
+_SLOTTING_MEMBERS: Final = {
+    "project_finance": "x129",
+    "object_finance": "x131",
+    "commodities_finance": "x132",
+    "ipre": "x10001",
+    "hvcre": "x10002",
+}
+
 #: The DPM data type of a yes/no metric.
 _TYPE_BOOLEAN: Final = "boolean"
 
@@ -259,6 +268,30 @@ def build_canonical_return(
             figures = _figures(frame)
             if figures.is_empty():
                 continue
+            if template == "c08_04":
+                # Never export a partial period bridge as if the gap were zero.
+                values = dict(
+                    figures.filter(pl.col("column") == "0010").select("row", "value").iter_rows()
+                )
+                if "0010" in values and "0090" in values:
+                    movement = (
+                        values["0090"]
+                        - values["0010"]
+                        - sum(value for row, value in values.items() if row not in {"0010", "0090"})
+                    )
+                    if abs(movement) > 0.01:
+                        difference = pl.DataFrame(
+                            {
+                                "row": ["movement_reconciliation"],
+                                "column": ["0010"],
+                                "value": [movement],
+                            }
+                        )
+                        unplaced.append(
+                            _unplaced(
+                                difference, template, sheet_key, pl.lit("unattributed_irb_movement")
+                            )
+                        )
             facts, leftover = _place_sheet(
                 figures,
                 template=template,
@@ -366,17 +399,46 @@ def _place_sheet(
             sheet_code = codes[0]
         elif binding.per_sheet:
             open_key = _GEOGRAPHY_TOTAL_MEMBER if sheet_key == GEOGRAPHY_TOTAL_SHEET else sheet_key
+            if template == "c08_06":
+                open_key = _SLOTTING_MEMBERS.get(sheet_key, sheet_key)
 
     candidates = [pack.tables[table] for table in tables]
-    if all(table.open_rows for table in candidates):
+    typed_grade = (
+        template == "c08_02"
+        and len(candidates) == 1
+        and any(
+            key.code == "0005" and key.dimension == "eba_dim:OGR" for key in candidates[0].open_keys
+        )
+    )
+    if typed_grade:
+        keys = figures.filter(pl.col("column") == "0005").select(
+            "row", pl.col("value").cast(pl.Int64).cast(pl.String).alias("_grade")
+        )
+        unidentified = figures.join(keys, on="row", how="anti")
+        figures = figures.join(keys, on="row").drop("row").rename({"_grade": "row"})
+    if not typed_grade and all(table.open_rows for table in candidates):
         return none_placed(REASON_OPEN_ROWS)
     if open_key is not None and not any(_accepts(table, open_key) for table in candidates):
         return none_placed(REASON_OPEN_KEY)
 
-    closed = [table.code for table in candidates if not table.open_rows]
+    closed = [table.code for table in candidates if typed_grade or not table.open_rows]
     cells = pack.cells.filter(pl.col("table").is_in(closed)).select(
         "table", "row", "column", "sheet", "datapoint"
     )
+    if typed_grade:
+        # Open-row data points in the pack have a wildcard row. The key itself
+        # is a pseudo-cell which the writer uses for the XBRL typed dimension.
+        cells = cells.drop("row")
+        grade_cell = pl.DataFrame(
+            {
+                "table": [candidates[0].code],
+                "column": ["0005"],
+                "sheet": [sheet_code],
+                "datapoint": [None],
+            },
+            schema=cells.schema,
+        )
+        cells = pl.concat([cells, grade_cell]).join(figures.select("row").unique(), how="cross")
     joined = figures.with_columns(pl.lit(sheet_code, pl.String).alias("sheet")).join(
         cells, on=["row", "column", "sheet"], how="left", nulls_equal=True
     )
@@ -412,6 +474,15 @@ def _place_sheet(
         .otherwise(pl.lit(REASON_CELL))
     )
     leftover = _unplaced(joined.filter(pl.col("table").is_null()), template, sheet_key, reason)
+    if typed_grade:
+        leftover = pl.concat(
+            [
+                leftover,
+                _unplaced(
+                    unidentified, template, sheet_key, pl.lit("missing_internal_grade_or_pd")
+                ),
+            ]
+        )
     return facts, leftover
 
 

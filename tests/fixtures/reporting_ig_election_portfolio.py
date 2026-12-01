@@ -91,6 +91,7 @@ from rwa_calc.data.schemas import COUNTERPARTY_SCHEMA, LOAN_SCHEMA, RATINGS_SCHE
 from rwa_calc.domain.enums import PermissionMode
 from tests.fixtures.irb_test_helpers import create_full_irb_model_permissions
 from tests.fixtures.raw_bundle import make_raw_bundle
+from tests.fixtures.reporting_grade_scale import TEST_GRADE
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for test assertions.
@@ -218,6 +219,7 @@ def _ratings() -> pl.DataFrame:
             "rating_reference": f"IGE-RTG-{reference}",
             "counterparty_reference": reference,
             "rating_type": "internal",
+            "internal_rating_grade": TEST_GRADE[pd],
             "pd": pd,
             "model_id": _MODEL_ID,
             "rating_date": _VALUE_DATE,

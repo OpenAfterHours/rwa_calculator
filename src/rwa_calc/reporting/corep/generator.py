@@ -44,7 +44,6 @@ from rwa_calc.reporting.corep.c08 import (
     generate_c08_01,
     generate_c08_02,
     generate_c08_03,
-    generate_c08_04,
     generate_c08_05,
     generate_c08_06,
 )
@@ -56,6 +55,7 @@ from rwa_calc.reporting.corep.c34 import (
     generate_c34_04,
     generate_c34_08,
 )
+from rwa_calc.reporting.corep.irb_movements import generate_c08_04
 from rwa_calc.reporting.corep.irb_sheets import get_irb_sheet_tabs
 from rwa_calc.reporting.corep.of02 import generate_of_02_01
 from rwa_calc.reporting.corep.sheet_labels import get_c07_sheet_labels
@@ -96,6 +96,7 @@ if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import OutputFloorSummary
     from rwa_calc.contracts.config import OutputFloorConfig
     from rwa_calc.contracts.results import ExportResult
+    from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
     from rwa_calc.reporting.facts import FilingMetadata
 
 logger = logging.getLogger(__name__)
@@ -222,6 +223,7 @@ class COREPGenerator:
         output_floor_summary: OutputFloorSummary | None = None,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a calculation results source.
 
@@ -238,6 +240,7 @@ class COREPGenerator:
             output_floor_summary=output_floor_summary,
             output_floor_config=output_floor_config,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
 
     def generate_from_lazyframe(
@@ -248,6 +251,7 @@ class COREPGenerator:
         output_floor_summary: OutputFloorSummary | None = None,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a results LazyFrame.
 
@@ -305,7 +309,7 @@ class COREPGenerator:
         c08_02 = self._generate_all_c08_02(results, cols, framework, errors)
         c08_03 = self._generate_all_c08_03(results, cols, framework, errors)
         c08_04 = self._generate_all_c08_04(
-            results, cols, framework, errors, previous_period_results
+            results, cols, framework, errors, previous_period_results, movement_bridge
         )
         c08_05 = self._generate_all_c08_05(results, cols, framework, errors)
         c08_06 = generate_c08_06(results, cols, framework, errors)
@@ -742,6 +746,7 @@ class COREPGenerator:
         framework: str,
         errors: list[str],
         prior_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
     ) -> dict[str, pl.DataFrame]:
         """Generate the per-class C 08.04 RWEA flow templates.
 
@@ -750,7 +755,7 @@ class COREPGenerator:
         populates; the opening (0010) and Other (0080) rows populate only
         when ``prior_results`` (a prior-period frame) is supplied.
         """
-        return generate_c08_04(results, cols, framework, errors, prior_results)
+        return generate_c08_04(results, cols, framework, errors, prior_results, movement_bridge)
 
     def _generate_all_c08_05(
         self,

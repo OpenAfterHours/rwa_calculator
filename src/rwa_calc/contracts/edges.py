@@ -2829,6 +2829,9 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         "retained_position_cet1_deduction": EdgeColumn(
             dtype=pl.Float64, required=False, inject=False
         ),
+        "reporting_cva_coverage_complete": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
         "reporting_credit_model_permission": EdgeColumn(
             dtype=pl.Boolean, required=False, inject=False
         ),

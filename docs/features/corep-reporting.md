@@ -13,6 +13,13 @@ Supply the reporting quarter's independent controls through `CCRReportingInputs(
 | --- | --- |
 | `ccr_monthly_size` | `month_end`, `source_ref`, `long_value`, `short_value`, `long_internal_hedges`, `short_internal_hedges`, `total_assets`. Submit unsigned amounts for all three consecutive calendar month-ends. |
 | `ccr_collateral_fair_values` | `reference_date`, unique `source_ref`, `book` (`derivative`/`sft`), `direction` (`received`/`posted`), `segregation` (`segregated`/`unsegregated`), `role` (`im`/`vm`/`security`), `asset_type`, `fair_value`. Asset types are `domestic_cash`, `foreign_cash`, `domestic_sovereign_debt`, `other_sovereign_debt`, `government_agency_debt`, `corporate_bonds`, `equity`, `other`. File fair value before haircut. An empty collateral file confirms a nil population. |
+| `ccr_netting_controls` | `reference_date`, `source_ref`, `netting_set_id`, `pre_crm_exposure`, `post_crm_exposure`, `wrong_way_risk`, `margin_agreement_id`, `vm_signed`, `nica_signed`, `market_value`. If derivative and SFT systems reuse an identifier, supply `method` as `sa_ccr` or `fccm_sft`. Signed netting-set market value is reconciled to measured derivative CMV and supplies the FCCM security/loan valuation. Pre/post-CRM exposure precedes CVA loss deductions. Supply each netting set's share of VM and NICA, positive for received and negative for posted. The generator sums each agreement before separating positive and negative amounts. |
+| `ccr_trade_risk_drivers` | `reference_date`, `source_ref`, `netting_set_id`, `trade_id`, `risk_category`, `hedging_set`, `currency`, `second_currency`, `reference_type`, `commodity_group`, `hedging_set_addon`. Supply one record per material risk category per trade. The primary mapping must agree with the calculated trade. For rates and FX supply ISO currencies. For credit and equity supply `single` or `multiple`. Commodity groups are `energy`, `metals`, `agricultural`, `climate` and `other`. The reporting-currency add-on is repeated consistently across members of one hedging set, then counted once. The ranking uses the sum of absolute position market values. |
+| `ccr_ccp_positions` | `reference_date`, unique `source_ref`, `counterparty_reference`, `netting_set_id`, `ccp_kind` (`qccp`/`non_qccp`), `position` (`otc`, `exchange_traded`, `sft`, `cross_product`, `segregated_im`, `unsegregated_im`), `exposure`, `rwea`, and `capital_exposure_reference` for charged initial margin. Its exposure and RWEA must match the booked own-funds exposure. Trade splits reconcile to each calculated CCP netting set. Initial margin uses the distinct CCP exposure and capital treatment, independently of C 34.08 fair values. |
+| `cva_sft_attribution` | `reference_date`, `source_ref`, `method` (`full_ba_cva`/`reduced_ba_cva`), `calculation_basis`, `rwea`, `capital`. Submit one reconciled SFT-only CVA amount for the active method. RWEA must equal 12.5 times capital. For an SFT-only book it must also equal portfolio CVA RWEA. The same amounts flow to OF 25.01 c0020/c0040 for the active method and total. |
+
+
+`CreditRiskCalc` and the calculation REST request accept `uses_non_credit_internal_models` for an institution with non-credit models. The REST COREP download, `/filing/status` and `/filing/package` accept `ccr_reporting_directory` to apply the selected controls to that export.
 
 A return with a missing applicable control records the source requirement in `missing_reporting_inputs`. The filing exporter holds the package unless incomplete export is explicitly requested. Excel includes the control list. The legacy CRR reporting path is unchanged.
 
@@ -180,9 +187,7 @@ and the EBA validation rules with the PRA's rendering of the template for C 02.0
     the figure Pillar 3 OV1 row 29 discloses — equals `max(row 0010 col 0010, col 0030)`.
     Before it the engine floored the modelled subset alone (defect D6 in
     `docs/plans/c07-ccr-derivatives.md`) and overstated that total by up to `(1 − x)` of the
-    standardised book. The engine also puts the BA-CVA RWEA in both legs; OF 02.00 does not
-    yet state a CVA row, so on a book with a CVA charge and a binding floor the two can
-    still differ, and OF 02.00 logs the difference rather than hiding it.
+    standardised book. The engine and OF 02.00 each include BA-CVA once in both legs. A residual is logged when the independently constructed bases disagree.
 
 !!! note "Template RWEA is the own-approach amount; the floor is reported once"
     Under Basel 3.1 the engine spreads a binding floor's shortfall pro rata over
@@ -216,7 +221,8 @@ and the EBA validation rules with the PRA's rendering of the template for C 02.0
     | 0310 | IRB with own estimates of LGD / CF | = 0320 central governments + 0330 institutions + 0340 / 0350 / 0360 corporates + 0370 / 0380 retail real estate SME / non-SME + 0390 QRRE + 0400 / 0410 retail other SME / non-SME (`v0211_m`) |
     | 0420 | Equity IRB | Art. 155 IRB-method equity (ties to C 10.01, `v4260_i`) |
     | 0450, 0460, 0470 | Other non credit-obligation assets, CCP default fund, securitisation | **Empty** — not computed |
-    | 0490, 0520, 0590, 0630, 0640, 0680, 0690 | Settlement, market, operational, fixed overheads, CVA, large exposures, other | **Empty** — out of scope |
+    | 0640 / 0642 | CVA risk and BA-CVA | The applicable standalone BA-CVA RWEA |
+    | 0490, 0520, 0590, 0630, 0680, 0690 | Settlement, market, operational, fixed overheads, large exposures, other | Source and applicability depend on the risk type |
 
     **Supervisory slotting has no row of its own under CRR.** It is reported as
     "Corporates - Specialised Lending" *without* own estimates — row 0290, inside row 0250:
@@ -357,7 +363,7 @@ consumed by [C 02.00 / OF 02.00](#c-0200-of-0200-own-funds-requirements) to appl
 |-----|-----------|---------------|
 | **0010** | Credit risk (excluding CCR) | Populated — the SA and IRB credit book, CCR excluded |
 | **0020** | Counterparty credit risk (CCR) | Populated — SA-CCR derivative netting sets, FCCM SFT legs, CCP default-fund contributions |
-| **0030** | CVA | Null — CVA out of scope |
+| **0030** | CVA | BA-CVA in the standardised, own pre-floor, and full standardised amounts |
 | **0040** | Securitisation | Null — securitisation out of scope |
 | **0050** | Market risk | Null — market risk out of scope |
 | **0060** | Operational risk | Null — operational risk out of scope |
@@ -370,7 +376,7 @@ consumed by [C 02.00 / OF 02.00](#c-0200-of-0200-own-funds-requirements) to appl
     Row 0020 is bound, not hard-coded — on a book with no derivatives, SFTs or default-fund
     contributions it reports `0.0`, which is a claim this calculator can actually make.
 
-    The remaining rows (CVA, securitisation, market risk, operational risk, other) are
+    The remaining rows (securitisation, market risk, operational risk, other) are
     **null**, not zero: those risk types are genuinely outside a credit-risk calculator's
     scope, and null is not the same claim as 0.0.
 

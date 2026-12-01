@@ -91,9 +91,17 @@ def build_reporting_ccr_bundle() -> RawDataBundle:
         loans=_loans(),
         ratings=_ratings(),
         ccr=_ccr_bundle(),
-        cva_counterparties=create_cva_a1_counterparty_frame()
-        .with_columns(pl.lit(CP_INST).alias("counterparty_reference"))
-        .lazy(),
+        cva_counterparties=pl.concat(
+            [
+                create_cva_a1_counterparty_frame().with_columns(
+                    pl.lit(CP_INST).alias("counterparty_reference")
+                ),
+                create_cva_a1_counterparty_frame().with_columns(
+                    pl.lit(CP_QCCP).alias("counterparty_reference"),
+                    pl.lit(False).alias("cva_in_scope"),
+                ),
+            ]
+        ).lazy(),
     )
 
 

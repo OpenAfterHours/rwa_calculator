@@ -612,20 +612,11 @@ LINEAGE_PLANS: dict[str, _Provider] = {
     "c34_04": _Provider(
         plans=c34_04_plans,
         generate=c34_04_frames,
-        scope=(
-            "The full sealed per-leg ledger (Basel 3.1 only — C 34.04 is not "
-            "produced under CRR, and only when a positive cva_rwa is present). The "
-            "single CVA row reads the portfolio BA-CVA roll-up (cva_rwa) as a "
-            "broadcast per-row constant via FirstNonNull — the OV1 row-26 idiom; the "
-            "drill-down shows the legs carrying that constant rather than a sum "
-            "attributable to them",
-            "cva_rwa is the BA-CVA own-funds requirement scaled to RWEA (PS1/26 "
-            "App.1 Own Funds Part 4(b): RWEA_CVA = OFR_CVA * 12.5), a "
-            "portfolio-level scalar and not a leg aggregate, so the cell does not "
-            "reconcile to a signed total",
-        ),
-        sheet_label="",
         single_frame=True,
+        sheet_label="",
+        scope=(
+            "C 34.04 covers only the Original Exposure Method. SA-CCR and BA-CVA have separate returns.",
+        ),
     ),
     # C 34.08 — CCP exposures (single frame; R27a). c34_08_frames is the
     # lineage-facing generator (the R5 emission gate keyed under the single-frame

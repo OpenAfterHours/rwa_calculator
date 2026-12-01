@@ -46,12 +46,8 @@ pin):
   (CRR Art. 274(2) EAD = alpha * (RC + PFE) per netting set; Art. 275 the
   netting-set boundary). Empty dict when the portfolio has no SA-CCR rows (the
   imperative ``{}`` preserved).
-- **C 34.04 (CVA capital, BA-CVA).** Basel 3.1 ONLY. One row (0010): col 0010 is
-  the portfolio ``cva_rwa`` roll-up — a broadcast per-row constant surfaced by
-  the aggregation stage's BA-CVA roll-up, read as a ``FirstNonNull`` over the
-  whole ledger (the OV1 row-26 broadcast-constant idiom; byte-identical to the
-  imperative ``max(cva_rwa)`` because the column is constant). None under CRR, or
-  when ``cva_rwa`` is absent / non-positive.
+- C 34.04 is the Original Exposure Method and has no worksheet on a SA-CCR book.
+
 - **C 34.08 (CCP exposures).** Discloses exposures to CENTRAL COUNTERPARTIES
   only. Row 0010 (QCCP trade) and row 0020 (non-QCCP trade) draw from the SA-CCR
   netting-set population RESTRICTED to CCP counterparties
@@ -69,7 +65,7 @@ References:
 - CRR Art. 274(2): SA-CCR EAD = alpha * (RC + PFE)
 - CRR Art. 306(1)(a)/(c): 2% / 4% QCCP trade-leg risk weight; Art. 107(2)(a)
 - CRR Art. 308/309: default fund contribution exposures
-- PRA PS1/26 App.1 CVA Part Ch.4.2-4.4 (BA-CVA reduced — C 34.04)
+- PRA reporting Annex II §3.9.5 (Original Exposure Method)
 - docs/plans/phase7-declarative-reporting.md §3.2/§6 (S8)
 - docs/features/report-cell-lineage.md (per-template lineage recipe)
 """
@@ -81,7 +77,6 @@ from watchfire import cites
 
 from rwa_calc.reporting.cellspec import (
     CellSpec,
-    FirstNonNull,
     RowPredicate,
     Sum,
     TemplateSpec,
@@ -92,12 +87,10 @@ from rwa_calc.reporting.corep.templates import (
     C34_01_ROWS,
     C34_02_COLUMN_REFS,
     C34_02_ROWS,
-    C34_04_COLUMN_REFS,
-    C34_04_ROWS,
     C34_08_COLUMN_REFS,
     C34_08_ROWS,
 )
-from rwa_calc.reporting.kernel import own_rwea, pick
+from rwa_calc.reporting.kernel import own_rwea
 from rwa_calc.reporting.metadata import ReportingContext
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -105,7 +98,6 @@ from rwa_calc.reporting.plans import SheetPlan
 # plan keys under a canonical name (see reporting.plans / _resolve_sheet_key
 # single_frame path). The reported catalogue id is the same string.
 _C34_01_KEY = "c34_01"
-_C34_04_KEY = "c34_04"
 _C34_08_KEY = "c34_08"
 
 # The module-derived C 34.08 discriminator columns (the established pattern —
@@ -271,90 +263,27 @@ def _c34_02_spec() -> TemplateSpec:
 
 
 # =============================================================================
-# C 34.04 — CVA capital (BA-CVA RWEA, Basel 3.1 only)
+# C 34.04 — Original Exposure Method (OEM)
 # =============================================================================
 
 
-@cites("PS1/26, paragraph 4.2")
 def generate_c34_04(results: pl.LazyFrame, cols: set[str], framework: str) -> pl.DataFrame | None:
-    """Execute C 34.04 (BA-CVA RWEA, col 0010). Basel 3.1 only.
-
-    Returns None under CRR, or when no ``cva_rwa`` column / a non-positive value
-    is present — mirroring the ``generate_of_02_01`` gated-grid precedent. The
-    gate reads the whole-ledger ``max(cva_rwa)`` (the imperative basis); the cell
-    reads the same broadcast constant via ``FirstNonNull``.
-    """
-    if framework != "BASEL_3_1":
-        return None
-    if not _cva_positive(results, cols):
-        return None
-    return execute(_c34_04_spec(), results)
+    """The engine uses SA-CCR and FCCM, neither of which generates an OEM return."""
+    return None
 
 
 def c34_04_plans(
-    results: pl.LazyFrame,
-    cols: set[str],
-    framework: str,
-    errors: list[str],
+    results: pl.LazyFrame, cols: set[str], framework: str, errors: list[str]
 ) -> dict[str, SheetPlan]:
-    """Build the single C 34.04 execution plan for lineage (single frame).
-
-    Framework-gated like CMS1/CMS2/OF 02.01: a CRR run yields ``{}`` (C 34.04 is
-    not produced under CRR), so a CRR lineage request degrades to a clean
-    no-lineage. Also gated on a positive ``cva_rwa``. The cell reads the
-    portfolio BA-CVA roll-up as a broadcast constant over the whole ledger (the
-    OV1 row-26 idiom), so the plan frame is the full ledger and the drill-down
-    shows the legs carrying that constant. No "(-)" deduction column.
-    """
-    if framework != "BASEL_3_1":
-        return {}
-    if not _cva_positive(results, cols):
-        return {}
-    return {
-        _C34_04_KEY: SheetPlan(
-            spec=_c34_04_spec(),
-            frame=results.collect(),
-            ctx=ReportingContext(),
-            negative_cols=frozenset(),
-        )
-    }
+    """The supported CCR methods have no C 34.04 calculation to trace."""
+    return {}
 
 
 def c34_04_frames(
-    results: pl.LazyFrame,
-    cols: set[str],
-    framework: str,
-    errors: list[str],
+    results: pl.LazyFrame, cols: set[str], framework: str, errors: list[str]
 ) -> dict[str, pl.DataFrame]:
-    """Render the single C 34.04 frame for lineage (keyed like ``c34_04_plans``)."""
-    frame = generate_c34_04(results, cols, framework)
-    return {_C34_04_KEY: frame} if frame is not None else {}
-
-
-def _c34_04_spec() -> TemplateSpec:
-    """The C 34.04 spec: one CVA row reading the portfolio ``cva_rwa`` roll-up
-    (a broadcast constant) as ``FirstNonNull``. Shared by the reported generator
-    and the lineage plan."""
-    return TemplateSpec(
-        name="c34_04",
-        rows=tuple(C34_04_ROWS),
-        column_refs=tuple(C34_04_COLUMN_REFS),
-        cells={("0010", "0010"): CellSpec(FirstNonNull("cva_rwa"))},
-        empty_cell="zero",
-    )
-
-
-def _cva_positive(results: pl.LazyFrame, cols: set[str]) -> bool:
-    """Whether ``cva_rwa`` is present and its portfolio roll-up is positive.
-
-    Reads the whole-ledger maximum (the imperative basis) — ``cva_rwa`` is a
-    broadcast constant, so ``max`` == the value the ``FirstNonNull`` cell reads.
-    """
-    cva_col = pick(cols, "cva_rwa")
-    if cva_col is None:
-        return False
-    value = results.select(pl.col(cva_col).max().alias("_cva")).collect()["_cva"][0]
-    return value is not None and float(value) > 0.0
+    """No OEM worksheet is produced for these methods."""
+    return {}
 
 
 # =============================================================================

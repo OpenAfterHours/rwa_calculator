@@ -10,6 +10,7 @@ from tests.fixtures.p8_60.cva_a1_builder import (
     build_raw_data_bundle_cva_a1,
     create_cva_a1_counterparty_frame,
 )
+from tests.fixtures.raw_bundle import seal_raw_table
 
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.engine.loader import DataSourceConfig
@@ -481,3 +482,26 @@ def test_firm_with_non_credit_models_reports_cms1_and_of0201_with_cva_once():
     assert disclosure.cms1.filter(pl.col("row_ref") == "0080").item(0, "c") == pytest.approx(
         regulatory.c_02_00.filter(pl.col("row_ref") == "0010").item(0, "0010")
     )
+
+
+@pytest.mark.parametrize(
+    ("register", "expected_permission"), [("populated", True), ("empty", False), ("config", True)]
+)
+def test_model_permission_never_changes_exposure_count_on_projection(register, expected_permission):
+    run = next(r for r in RUNS if r.portfolio == "rich" and r.framework == "BASEL_3_1")
+    raw = run.build_bundle()
+    if register == "empty":
+        raw = replace(
+            raw,
+            model_permissions=seal_raw_table(raw.model_permissions.limit(0), "model_permissions"),
+        )
+    elif register == "config":
+        raw = replace(raw, model_permissions=None)
+    ledger = PipelineOrchestrator().run_with_data(raw, run.build_config()).results
+    loan = ledger.filter(pl.col("exposure_reference") == "RP-LN-RRE")
+    full = loan.collect()
+    assert full.get_column("reporting_credit_model_permission").to_list() == [expected_permission]
+    # An investor extracting just the monetary columns must still get one £400k loan.
+    amounts = ["exposure_reference", "ead_final"]
+    assert full.select(amounts).rows() == [("RP-LN-RRE", 400_000)]
+    assert loan.select(amounts).collect().equals(full.select(amounts))

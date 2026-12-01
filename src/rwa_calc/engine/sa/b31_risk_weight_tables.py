@@ -550,9 +550,14 @@ def b31_real_estate_route(uc: pl.Expr) -> B31RealEstateRoute:
         | (pl.col("property_type").fill_null("").is_in(["residential", "commercial"]))
     )
     # Article 124(4) applies to every property securing the exposure.
-    is_non_qualifying = ~pl.col("is_qualifying_re").eq_missing(True) | pl.col(
-        "re_collateral_non_qualifying"
-    ).eq_missing(True)
+    # Legacy result ledgers carry the exposure-level assessment alone. The newer
+    # aggregate can veto it when another property in the pledge does not qualify.
+    non_qualifying_pledge = pl.coalesce(
+        pl.selectors.by_name("re_collateral_non_qualifying", require_all=False), pl.lit(False)
+    )
+    is_non_qualifying = ~pl.col("is_qualifying_re").eq_missing(
+        True
+    ) | non_qualifying_pledge.eq_missing(True)
     has_ltv = pl.col("ltv").is_not_null()
     is_unvalued_property = pl.col("property_type").is_not_null() & ~has_ltv
     return B31RealEstateRoute(

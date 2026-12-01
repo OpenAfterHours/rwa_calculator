@@ -163,7 +163,7 @@ def pse_original_maturity_is_short(original_years: pl.Expr, *, dated: bool) -> p
 @cites("CRR Art. 116(3)")
 @cites("PS1/26, paragraph 116")
 def pse_short_term_eligible_expr(
-    short_original_maturity: pl.Expr,
+    short_term_threshold_years: float | pl.Expr,
     *,
     country_col: str = "cp_country_code",
 ) -> pl.Expr:
@@ -189,10 +189,19 @@ def pse_short_term_eligible_expr(
        a short residual does not qualify.
 
     Args:
-        short_original_maturity: result of the three-calendar-month tenor test.
+        short_term_threshold_years: maximum supplied original tenor in years for
+            direct callers, or the precomputed three-calendar-month test when
+            original dates are available.
         country_col: jurisdiction of the direct obligor or protection provider.
     """
-    return _is_uk_counterparty_expr(country_col) & short_original_maturity
+    short = (
+        short_term_threshold_years
+        if isinstance(short_term_threshold_years, pl.Expr)
+        else pl.col("original_maturity_years")
+        .is_between(0.0, short_term_threshold_years)
+        .eq_missing(True)
+    )
+    return _is_uk_counterparty_expr(country_col) & short
 
 
 def _is_uk_counterparty_expr(country_col: str = "cp_country_code") -> pl.Expr:

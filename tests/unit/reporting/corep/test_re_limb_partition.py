@@ -51,12 +51,11 @@ import pytest
 from rwa_calc.reporting.corep.generator import COREPTemplateBundle
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
 
-#: The two legs every case keeps: one regulatory residential leg whose
-#: qualification and ADC flags are UNSET (both read null-safe, so it stays
-#: regulatory) and one attested regulatory commercial leg. Both valued.
+#: Both base legs have affirmative regulatory-property assessments and values.
+#: The residential leg has no ADC flag.
 _BASE_LEGS: tuple[dict[str, Any], ...] = (
     {"ref": "RES_Q", "cls": "residential_mortgage", "ptype": "residential", "ltv": 0.5,
-     "amount": 100.0, "qualifying": None, "adc": None, "md": False},
+     "amount": 100.0, "qualifying": True, "adc": None, "md": False},
     {"ref": "COMM_Q", "cls": "commercial_mortgage", "ptype": "commercial", "ltv": 0.5,
      "amount": 400.0, "qualifying": True, "adc": False, "md": False},
 )  # fmt: skip
@@ -113,7 +112,7 @@ _CASES: dict[str, tuple[dict[str, Any], dict[str, float]]] = {
     # Its own LTV and no property_type: the class decides the side (Art. 124F).
     "loan_level_ltv": (
         {"ref": "LOAN_LTV", "cls": "retail_mortgage", "ptype": None, "ltv": 0.71,
-         "amount": 250.0, "qualifying": None, "adc": False, "md": False},
+         "amount": 250.0, "qualifying": True, "adc": False, "md": False},
         {"0330": 250.0, "0331": 250.0},
     ),
     # Non-qualifying with no property_type: other, on the side the Art. 124J weight

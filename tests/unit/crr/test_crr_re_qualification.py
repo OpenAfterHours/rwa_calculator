@@ -304,11 +304,12 @@ class TestCrrArt126MaterialDependenceGate:
         assert rw == pytest.approx(1.00 * 0.8 + 0.20 * 0.2)
 
     def test_basel_3_1_income_producing_unchanged(self, sa_calculator: SACalculator) -> None:
-        """Control: Basel 3.1 materially-dependent CRE stays Art. 124I(1) 100%."""
+        """Control: qualifying materially-dependent CRE takes Art. 124I(1) 100%."""
         # Act
         rw = _rw(
             sa_calculator,
             "b31",
+            is_qualifying_re=True,
             exposure_class="commercial_mortgage",
             property_type="commercial",
             ltv=Decimal("0.40"),

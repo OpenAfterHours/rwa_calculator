@@ -53,7 +53,6 @@ from rwa_calc.engine.hierarchy.enrich import (
     attach_obligor_country_to_equity,
     enrich_with_property_coverage,
     enrich_with_residential_security,
-    property_qualification_as_of,
 )
 from rwa_calc.engine.hierarchy.facility_undrawn import calculate_facility_undrawn
 from rwa_calc.engine.hierarchy.graph import (
@@ -74,6 +73,7 @@ from rwa_calc.engine.hierarchy.ratings import (
 )
 from rwa_calc.engine.hierarchy.re_links import expand_real_estate_links
 from rwa_calc.engine.hierarchy.unify import unify_exposures
+from rwa_calc.engine.utils import effective_property_qualification
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -149,11 +149,11 @@ class HierarchyResolver:
         # run's conversion to the reporting currency still happens below.
         loans, property_source = data.loans, data.collateral
         if resolved_pack.feature("sa_re_split_art_124_4_all_or_nothing"):
-            loans = property_qualification_as_of(loans, config.reporting_date)
+            # Raw edges provide a typed assessment date even for legacy undated files.
+            eligibility = effective_property_qualification(config.reporting_date)
+            loans = loans.with_columns(eligibility)
             if property_source is not None:
-                property_source = property_qualification_as_of(
-                    property_source, config.reporting_date
-                )
+                property_source = property_source.with_columns(eligibility)
         exposures, exp_errors = self._unify_exposures(
             loans,
             data.contingents,

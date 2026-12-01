@@ -91,9 +91,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/classifier.py:111:217"
     ```
 
-??? quote "`apply_risk_weights` — src/rwa_calc/engine/sa/risk_weights.py:367"
+??? quote "`apply_risk_weights` — src/rwa_calc/engine/sa/risk_weights.py:370"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:367:423"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:370:429"
     ```
 
 
@@ -200,9 +200,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/rgla.py:100:135"
     ```
 
-??? quote "`_prepare_risk_weight_lookup` — src/rwa_calc/engine/sa/risk_weights.py:1000"
+??? quote "`_prepare_risk_weight_lookup` — src/rwa_calc/engine/sa/risk_weights.py:1006"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1000:1148"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1006:1154"
     ```
 
 
@@ -245,7 +245,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`pse_short_term_eligible_expr` — src/rwa_calc/engine/sa/jurisdiction.py:163"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/jurisdiction.py:163:195"
+    --8<-- "src/rwa_calc/engine/sa/jurisdiction.py:163:204"
     ```
 
 
@@ -328,9 +328,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/issuer_rating_seniority.py:239:283"
     ```
 
-??? quote "`_crr_append_institution_maturity_branches` — src/rwa_calc/engine/sa/risk_weights.py:877"
+??? quote "`_crr_append_institution_maturity_branches` — src/rwa_calc/engine/sa/risk_weights.py:883"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:877:945"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:883:951"
     ```
 
 ??? quote "`crr_art_121_4_trade_finance_expr` — src/rwa_calc/engine/sa/sovereign_derived.py:101"
@@ -409,9 +409,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/payroll_loan.py:96:136"
     ```
 
-??? quote "`_crr_append_retail_branches` — src/rwa_calc/engine/sa/risk_weights.py:816"
+??? quote "`_crr_append_retail_branches` — src/rwa_calc/engine/sa/risk_weights.py:822"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:816:849"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:822:855"
     ```
 
 ??? quote "`resolve_group_population` — src/rwa_calc/engine/scope/resolver.py:190"
@@ -442,9 +442,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/crr_real_estate.py:203:216"
     ```
 
-??? quote "`_crr_append_real_estate_branches` — src/rwa_calc/engine/sa/risk_weights.py:852"
+??? quote "`_crr_append_real_estate_branches` — src/rwa_calc/engine/sa/risk_weights.py:858"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:852:874"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:858:880"
     ```
 
 
@@ -537,14 +537,14 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 131 — Exposures to institutions and corporates with a short-term credit assessment
 
-??? quote "`apply_short_term_rating_override` — src/rwa_calc/engine/hierarchy/enrich.py:226"
+??? quote "`apply_short_term_rating_override` — src/rwa_calc/engine/hierarchy/enrich.py:211"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:226:382"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:211:367"
     ```
 
-??? quote "`_apply_obligor_short_term_spillover` — src/rwa_calc/engine/hierarchy/enrich.py:1305"
+??? quote "`_apply_obligor_short_term_spillover` — src/rwa_calc/engine/hierarchy/enrich.py:1290"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1305:1397"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1290:1382"
     ```
 
 
@@ -573,69 +573,69 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 134 — Other items
 
-??? quote "`_leased_residual_rw_expr` — src/rwa_calc/engine/sa/risk_weights.py:540"
+??? quote "`_leased_residual_rw_expr` — src/rwa_calc/engine/sa/risk_weights.py:546"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:539:574"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:545:580"
     ```
 
-??? quote "`_apply_b31_risk_weight_overrides` — src/rwa_calc/engine/sa/risk_weights.py:1151"
+??? quote "`_apply_b31_risk_weight_overrides` — src/rwa_calc/engine/sa/risk_weights.py:1157"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1151:1365"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1157:1371"
     ```
 
-??? quote "`_apply_crr_risk_weight_overrides` — src/rwa_calc/engine/sa/risk_weights.py:1368"
+??? quote "`_apply_crr_risk_weight_overrides` — src/rwa_calc/engine/sa/risk_weights.py:1374"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1368:1554"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1374:1560"
     ```
 
 
 ### CRR Art. 135 — Use of credit assessments by ECAIs
 
-??? quote "`attach_counterparty_rating` — src/rwa_calc/engine/hierarchy/enrich.py:169"
+??? quote "`attach_counterparty_rating` — src/rwa_calc/engine/hierarchy/enrich.py:154"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:169:223"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:154:208"
     ```
 
 
 ### CRR Art. 136 — Mapping of ECAI's credit assessments
 
-??? quote "`attach_counterparty_rating` — src/rwa_calc/engine/hierarchy/enrich.py:170"
+??? quote "`attach_counterparty_rating` — src/rwa_calc/engine/hierarchy/enrich.py:155"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:169:223"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:154:208"
     ```
 
 
 ### CRR Art. 137 — Use of credit assessments by export credit agencies
 
-??? quote "`_leased_residual_rw_expr` — src/rwa_calc/engine/sa/risk_weights.py:539"
+??? quote "`_leased_residual_rw_expr` — src/rwa_calc/engine/sa/risk_weights.py:545"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:539:574"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:545:580"
     ```
 
-??? quote "`_apply_b31_risk_weight_overrides` — src/rwa_calc/engine/sa/risk_weights.py:1152"
+??? quote "`_apply_b31_risk_weight_overrides` — src/rwa_calc/engine/sa/risk_weights.py:1158"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1151:1365"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1157:1371"
     ```
 
-??? quote "`_apply_crr_risk_weight_overrides` — src/rwa_calc/engine/sa/risk_weights.py:1369"
+??? quote "`_apply_crr_risk_weight_overrides` — src/rwa_calc/engine/sa/risk_weights.py:1375"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1368:1554"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1374:1560"
     ```
 
 
 ### CRR Art. 138 — General requirements
 
-??? quote "`attach_counterparty_rating` — src/rwa_calc/engine/hierarchy/enrich.py:171"
+??? quote "`attach_counterparty_rating` — src/rwa_calc/engine/hierarchy/enrich.py:156"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:169:223"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:154:208"
     ```
 
 
 ### CRR Art. 139 — Issuer and issue credit assessment
 
-??? quote "`attach_counterparty_rating` — src/rwa_calc/engine/hierarchy/enrich.py:172"
+??? quote "`attach_counterparty_rating` — src/rwa_calc/engine/hierarchy/enrich.py:157"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:169:223"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:154:208"
     ```
 
 ??? quote "`apply_issuer_rating_seniority_test` — src/rwa_calc/engine/sa/issuer_rating_seniority.py:159"
@@ -646,14 +646,14 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 140 — Long-term and short-term credit assessments
 
-??? quote "`apply_short_term_rating_override` — src/rwa_calc/engine/hierarchy/enrich.py:227"
+??? quote "`apply_short_term_rating_override` — src/rwa_calc/engine/hierarchy/enrich.py:212"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:226:382"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:211:367"
     ```
 
-??? quote "`_apply_obligor_st_contamination_flags` — src/rwa_calc/engine/hierarchy/enrich.py:1400"
+??? quote "`_apply_obligor_st_contamination_flags` — src/rwa_calc/engine/hierarchy/enrich.py:1385"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1400:1455"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1385:1440"
     ```
 
 ??? quote "`art_140_2_target_rw_expr` — src/rwa_calc/engine/sa/obligor_st_contamination.py:45"
@@ -666,9 +666,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/obligor_st_contamination.py:80:91"
     ```
 
-??? quote "`_apply_obligor_st_contamination_override` — src/rwa_calc/engine/sa/risk_weights.py:497"
+??? quote "`_apply_obligor_st_contamination_override` — src/rwa_calc/engine/sa/risk_weights.py:503"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:497:531"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:503:537"
     ```
 
 
@@ -1010,9 +1010,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/subtypes.py:440:636"
     ```
 
-??? quote "`_join_root_facility_limit` — src/rwa_calc/engine/hierarchy/enrich.py:870"
+??? quote "`_join_root_facility_limit` — src/rwa_calc/engine/hierarchy/enrich.py:855"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:870:931"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:855:916"
     ```
 
 ??? quote "`apply_irb_formulas` — src/rwa_calc/engine/irb/formulas.py:646"
@@ -2442,7 +2442,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`pse_short_term_eligible_expr` — src/rwa_calc/engine/sa/jurisdiction.py:164"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/jurisdiction.py:163:195"
+    --8<-- "src/rwa_calc/engine/sa/jurisdiction.py:163:204"
     ```
 
 
@@ -2512,9 +2512,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/investment_grade.py:136:166"
     ```
 
-??? quote "`_prepare_risk_weight_lookup` — src/rwa_calc/engine/sa/risk_weights.py:1002"
+??? quote "`_prepare_risk_weight_lookup` — src/rwa_calc/engine/sa/risk_weights.py:1008"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1000:1148"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1006:1154"
     ```
 
 ??? quote "`apply_due_diligence_override` — src/rwa_calc/engine/sa/rw_adjustments.py:986"
@@ -2530,9 +2530,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:276:328"
     ```
 
-??? quote "`b31_sa_sl_rw_expr` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:852"
+??? quote "`b31_sa_sl_rw_expr` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:857"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:852:895"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:857:900"
     ```
 
 
@@ -2553,9 +2553,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/payroll_loan.py:96:136"
     ```
 
-??? quote "`_b31_append_retail_branches` — src/rwa_calc/engine/sa/risk_weights.py:619"
+??? quote "`_b31_append_retail_branches` — src/rwa_calc/engine/sa/risk_weights.py:625"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:619:674"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:625:680"
     ```
 
 
@@ -2625,9 +2625,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/re_evidence.py:79:96"
     ```
 
-??? quote "`_b31_append_real_estate_branches` — src/rwa_calc/engine/sa/risk_weights.py:677"
+??? quote "`_b31_append_real_estate_branches` — src/rwa_calc/engine/sa/risk_weights.py:683"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:677:697"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:683:703"
     ```
 
 
@@ -2667,9 +2667,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:779:837"
     ```
 
-??? quote "`_single_primary_residence_expr` — src/rwa_calc/engine/hierarchy/enrich.py:1072"
+??? quote "`_single_primary_residence_expr` — src/rwa_calc/engine/hierarchy/enrich.py:1057"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1072:1091"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1057:1076"
     ```
 
 
@@ -2685,17 +2685,17 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/re_split/splitter.py:601:641"
     ```
 
-??? quote "`with_b31_loan_split_parts` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:566"
+??? quote "`with_b31_loan_split_parts` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:571"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:566:633"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:571:638"
     ```
 
 
 ### PS1/26, paragraph 124H — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`with_b31_loan_split_parts` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:567"
+??? quote "`with_b31_loan_split_parts` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:572"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:566:633"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:571:638"
     ```
 
 
@@ -2740,9 +2740,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/equity/calculator.py:1443:1502"
     ```
 
-??? quote "`_b31_append_high_risk_branch` — src/rwa_calc/engine/sa/risk_weights.py:604"
+??? quote "`_b31_append_high_risk_branch` — src/rwa_calc/engine/sa/risk_weights.py:610"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:604:616"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:610:622"
     ```
 
 
@@ -2833,17 +2833,17 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/issuer_rating_seniority.py:159:205"
     ```
 
-??? quote "`_prepare_risk_weight_lookup` — src/rwa_calc/engine/sa/risk_weights.py:1001"
+??? quote "`_prepare_risk_weight_lookup` — src/rwa_calc/engine/sa/risk_weights.py:1007"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1000:1148"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:1006:1154"
     ```
 
 
 ### PS1/26, paragraph 140 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_apply_obligor_st_contamination_flags` — src/rwa_calc/engine/hierarchy/enrich.py:1401"
+??? quote "`_apply_obligor_st_contamination_flags` — src/rwa_calc/engine/hierarchy/enrich.py:1386"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1400:1455"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1385:1440"
     ```
 
 ??? quote "`art_140_2_target_rw_expr` — src/rwa_calc/engine/sa/obligor_st_contamination.py:46"
@@ -2856,9 +2856,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/obligor_st_contamination.py:80:91"
     ```
 
-??? quote "`_apply_obligor_st_contamination_override` — src/rwa_calc/engine/sa/risk_weights.py:498"
+??? quote "`_apply_obligor_st_contamination_override` — src/rwa_calc/engine/sa/risk_weights.py:504"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:497:531"
+    --8<-- "src/rwa_calc/engine/sa/risk_weights.py:503:537"
     ```
 
 
@@ -2934,14 +2934,14 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:644:737"
     ```
 
-??? quote "`enrich_with_residential_security` — src/rwa_calc/engine/hierarchy/enrich.py:552"
+??? quote "`enrich_with_residential_security` — src/rwa_calc/engine/hierarchy/enrich.py:537"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:552:626"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:537:611"
     ```
 
-??? quote "`_join_root_facility_limit` — src/rwa_calc/engine/hierarchy/enrich.py:871"
+??? quote "`_join_root_facility_limit` — src/rwa_calc/engine/hierarchy/enrich.py:856"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:870:931"
+    --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:855:916"
     ```
 
 ??? quote "`with_group_size_figures` — src/rwa_calc/engine/hierarchy/graph.py:512"

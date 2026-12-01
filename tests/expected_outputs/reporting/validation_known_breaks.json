@@ -191,12 +191,12 @@
       "templates_covered": 9
     },
     "b31/irb-shapes": {
-      "PASS": 163,
+      "PASS": 167,
       "FAIL": 4,
       "VACUOUS": 58,
-      "NOT_EVALUATED": 570,
+      "NOT_EVALUATED": 566,
       "rules_enforced": 795,
-      "rules_executed": 225,
+      "rules_executed": 229,
       "templates_emitted": 12,
       "templates_covered": 11
     },
@@ -1006,7 +1006,7 @@
       "portfolio": "irb-shapes",
       "template": "c08_05_agencies",
       "reason": "OF08.05.01.02 reports lexical rating equivalents and its row keys. The template-level numeric rule engine has no numeric assertion for this agency column. The dated two-agency fixture exercises both variants through the shipped taxonomy and the XBRL writer and reader.",
-      "rules_executed_on_this_run": 225
+      "rules_executed_on_this_run": 229
     },
     {
       "regime": "crr",
@@ -6574,6 +6574,10 @@
       "boe_b0769",
       "boe_b0770",
       "boe_b0771",
+      "boe_b0773",
+      "boe_b0774",
+      "boe_b0775",
+      "boe_b0776",
       "boe_b0778",
       "boe_b0779",
       "boe_b0783",

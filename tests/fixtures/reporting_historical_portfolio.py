@@ -38,6 +38,41 @@ def reporting_scope(config, *, with_history=False):
                 )
                 if obligor < 5 - i:
                     defaults.append({"obligor": key, "event_date": opened + timedelta(days=120)})
+            # Four published parent-band validations add all their children.
+            # These independently assigned opening grades populate each child.
+            # The mapped general-corporate cohort above already supplies 1.8%.
+            for index, pd in enumerate(
+                (
+                    0.0003,
+                    0.0008,
+                    0.0012,
+                    0.002,
+                    0.003,
+                    0.006,
+                    0.012,
+                    0.035,
+                    0.075,
+                    0.15,
+                    0.25,
+                    0.6,
+                    1.0,
+                )
+            ):
+                unit = f"archive-{index}"
+                cohorts.append(
+                    {
+                        "opening_date": opened,
+                        "obligor": unit,
+                        "sheet": "corporate_non_sme_firb",
+                        "model": "UK internal calibration",
+                        "grade": f"R{index}",
+                        "pd_pre": pd,
+                        "pd_post": max(0.0005, pd),
+                        "opening_default": pd == 1.0,
+                    }
+                )
+                if pd < 1 and index % 4 == i % 4:
+                    defaults.append({"obligor": unit, "event_date": opened + timedelta(days=80)})
     ratings = (
         pl.DataFrame(
             {

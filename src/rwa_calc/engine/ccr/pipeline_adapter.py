@@ -411,9 +411,32 @@ def ccr_rows_to_exposures(
     trades_lf = ensure_columns(
         trades_lf, {"ccr_modelled_lgd": ColumnSpec(pl.Float64, default=None, required=False)}
     )
-    ns_trade_aggregates = trades_lf.group_by("netting_set_id").agg(
+    # Reporting notional is the gross contract amount before any netting;
+    # FX trade notionals have not yet been converted in the calculation frame.
+    report_trades = rebase_to_reporting_currency(
+        trades_lf, ("notional",), rates, keep=pl.col("asset_class") != "fx"
+    )
+    # IR maturity bands are subdivisions of the currency hedging set under
+    # Art. 277a. Other classes use the calculator's assigned hedging set.
+    reporting_hedges = trades_enriched.select(
+        "netting_set_id",
+        "trade_id",
+        pl.when(pl.col("asset_class") == "interest_rate")
+        .then(pl.concat_str(["netting_set_id", "currency"], separator="/"))
+        .otherwise(pl.col("hedging_set_id"))
+        .alias("hedging_set"),
+    )
+    report_trades = report_trades.join(
+        reporting_hedges, on=["netting_set_id", "trade_id"], how="left"
+    )
+    ns_trade_aggregates = report_trades.group_by("netting_set_id").agg(
         [
             pl.col("mtm_value").fill_null(0.0).sum().alias("v_net"),
+            pl.col("trade_id").n_unique().cast(pl.Int64).alias("ccr_trade_count"),
+            pl.col("notional").abs().sum().alias("ccr_gross_notional"),
+            pl.struct(
+                "trade_id", "asset_class", "notional", "mtm_value", "currency", "hedging_set"
+            ).alias("ccr_trade_detail"),
             pl.col("currency").first().alias("_trade_currency"),
             pl.col("maturity_date").max().alias("_trade_max_maturity"),
             client_cleared_agg,
@@ -531,6 +554,11 @@ def ccr_rows_to_exposures(
             # from the trade aggregation above.
             pl.col("ccr_modelled_lgd"),
             pl.col("netting_set_id").alias("source_netting_set_id"),
+            pl.col("ccr_trade_count"),
+            pl.col("ccr_gross_notional"),
+            pl.col("ccr_trade_detail"),
+            pl.col("v_net").alias("ccr_cmv"),
+            pl.col("is_margined").alias("ccr_margined"),
             pl.lit("sa_ccr").alias("ccr_method"),
             # CRR Art. 306(1)(c): client-clearing flag for the QCCP 4% trade
             # exposure pin, collapsed to NS grain from the trade-level

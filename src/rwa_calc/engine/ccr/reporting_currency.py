@@ -90,13 +90,16 @@ def rebase_to_reporting_currency(
         convert = convert & ~keep
     return (
         frame.join(
-            rates, left_on=pl.col("currency").cast(pl.String), right_on="currency_from", how="left"
+            rates.rename({"currency_from": "_ccr_fx_source_currency"}),
+            left_on=pl.col("currency").cast(pl.String),
+            right_on="_ccr_fx_source_currency",
+            how="left",
         )
         .with_columns(
             pl.when(convert).then(pl.col(name) * pl.col(_RATE)).otherwise(pl.col(name)).alias(name)
             for name in columns
         )
-        .drop(_RATE)
+        .drop(_RATE, "_ccr_fx_source_currency", strict=False)
     )
 
 

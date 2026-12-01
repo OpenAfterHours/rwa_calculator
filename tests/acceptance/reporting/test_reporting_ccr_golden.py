@@ -192,12 +192,12 @@ def test_basel31_reports_derivatives_in_c07() -> None:
     The ``standardised_ccr`` output-floor relabel moved them off the
     ``"standardised"`` population filter, so C 07.00 understated the SA EAD and
     RWEA. They are readmitted by ``risk_type`` — the label must stay
-    ``standardised_ccr`` (it is load-bearing for the output floor). C 34.01 keeps
+    ``standardised_ccr`` (it is load-bearing for the output floor). C 34.02 keeps
     reporting them too: C 07.00 and C 34 are not alternatives.
 
     Arrange: the CCR portfolio under Basel 3.1.
     Act:     run the pipeline -> COREP.
-    Assert:  the institution C 07.00 sheet exists and carries RWEA; C 34.01 still
+    Assert:  the institution C 07.00 sheet exists and carries RWEA; C 34.02 still
              reports the same book.
     """
     # Arrange + Act
@@ -218,6 +218,7 @@ def test_basel31_reports_derivatives_in_c07() -> None:
     total = institution.filter(pl.col("row_ref") == "0010")
     assert float(total["0220"][0]) > 0.0
 
-    # The RWEA is on the ledger twice by design: C 34.01 reports it as well.
-    c34_01 = frames["corep__c34_01"]
-    assert float(c34_01["0020"][0]) > 0.0
+    # The SA-CCR method has its own EAD and risk-weighted exposure amount.
+    method = frames["corep__c34_02__all"].filter(pl.col("row_ref") == "0030")
+    assert method.item(0, "0170") > 0.0
+    assert method.item(0, "0200") > 0.0

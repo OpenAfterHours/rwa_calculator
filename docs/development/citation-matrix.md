@@ -1641,9 +1641,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
-??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:716"
+??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:722"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:716:755"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:722:761"
     ```
 
 
@@ -2090,7 +2090,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`compute_dfc_capital` — src/rwa_calc/engine/ccr/default_fund.py:76"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:176"
+    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:177"
     ```
 
 
@@ -2098,7 +2098,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`compute_dfc_capital` — src/rwa_calc/engine/ccr/default_fund.py:77"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:176"
+    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:177"
     ```
 
 
@@ -2106,7 +2106,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`compute_dfc_capital` — src/rwa_calc/engine/ccr/default_fund.py:78"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:176"
+    --8<-- "src/rwa_calc/engine/ccr/default_fund.py:76:177"
     ```
 
 
@@ -2170,9 +2170,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 1.2 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_covered_rows` — src/rwa_calc/engine/cva/ba_cva.py:286"
+??? quote "`_covered_rows` — src/rwa_calc/engine/cva/ba_cva.py:300"
     ```python
-    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:286:301"
+    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:300:315"
     ```
 
 
@@ -2214,9 +2214,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 4.3 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_scva_per_counterparty` — src/rwa_calc/engine/cva/ba_cva.py:323"
+??? quote "`_scva_per_counterparty` — src/rwa_calc/engine/cva/ba_cva.py:337"
     ```python
-    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:323:408"
+    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:337:422"
     ```
 
 ??? quote "`_apply_standardised_equity_transitional` — src/rwa_calc/engine/equity/calculator.py:1063"
@@ -3443,9 +3443,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
-??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:717"
+??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:723"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:716:755"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:722:761"
     ```
 
 
@@ -3703,13 +3703,13 @@ Last generated: 2026-12-01.
 
 ### PS1/26 Art. 274 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`attach_alpha_applied` — src/rwa_calc/engine/ccr/pipeline_adapter.py:773"
+??? quote "`attach_alpha_applied` — src/rwa_calc/engine/ccr/pipeline_adapter.py:801"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/pipeline_adapter.py:773:835"
+    --8<-- "src/rwa_calc/engine/ccr/pipeline_adapter.py:801:863"
     ```
 
-??? quote "`_attach_transitional_add_on` — src/rwa_calc/engine/ccr/pipeline_adapter.py:838"
+??? quote "`_attach_transitional_add_on` — src/rwa_calc/engine/ccr/pipeline_adapter.py:866"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/pipeline_adapter.py:838:869"
+    --8<-- "src/rwa_calc/engine/ccr/pipeline_adapter.py:866:897"
     ```
 

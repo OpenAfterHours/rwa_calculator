@@ -261,6 +261,21 @@ class _Provider:
 # sheet axis. The ONLY template absent from this map is C 02.00 (a kernel-plus-
 # thin-shell hybrid with no TemplateSpec to read); the whole COREP C 34 family
 # (R27a/R27b) and the Pillar 3 CCR1/2/3/8 family (R27c) are now instrumented.
+# These returns use portfolio controls or a different measurement grain from the
+# exposure-ledger drilldown. The API reports that limitation explicitly.
+SOURCE_CONTROL_TEMPLATES = frozenset(
+    {
+        "c34_03",
+        "c34_10",
+        "of34_07",
+        "of25_methods",
+        "of25_notional",
+        "of25_summary",
+        "of25_full",
+        "of25_reduced",
+    }
+)
+
 LINEAGE_PLANS: dict[str, _Provider] = {
     "c07_00": _Provider(
         plans=c07_plans,
@@ -597,20 +612,11 @@ LINEAGE_PLANS: dict[str, _Provider] = {
     "c34_04": _Provider(
         plans=c34_04_plans,
         generate=c34_04_frames,
-        scope=(
-            "The full sealed per-leg ledger (Basel 3.1 only — C 34.04 is not "
-            "produced under CRR, and only when a positive cva_rwa is present). The "
-            "single CVA row reads the portfolio BA-CVA roll-up (cva_rwa) as a "
-            "broadcast per-row constant via FirstNonNull — the OV1 row-26 idiom; the "
-            "drill-down shows the legs carrying that constant rather than a sum "
-            "attributable to them",
-            "cva_rwa is the BA-CVA own-funds requirement scaled to RWEA (PS1/26 "
-            "App.1 Own Funds Part 4(b): RWEA_CVA = OFR_CVA * 12.5), a "
-            "portfolio-level scalar and not a leg aggregate, so the cell does not "
-            "reconcile to a signed total",
-        ),
-        sheet_label="",
         single_frame=True,
+        sheet_label="",
+        scope=(
+            "C 34.04 covers only the Original Exposure Method. SA-CCR and BA-CVA have separate returns.",
+        ),
     ),
     # C 34.08 — CCP exposures (single frame; R27a). c34_08_frames is the
     # lineage-facing generator (the R5 emission gate keyed under the single-frame
@@ -1275,6 +1281,10 @@ def sheet_lineage(
     if registered is None:
         return None
     canonical_id, provider = registered
+    # The archived CRR plans bind different concepts (e.g. C34.04 formerly
+    # stood for CVA). They cannot explain a PRA001 fact at the same coordinate.
+    if source.framework == "BASEL_3_1" and canonical_id in {"c34_01", "c34_02", "c34_04", "c34_08"}:
+        return None
 
     results = source.scan_results()
     cols = available_columns(results)

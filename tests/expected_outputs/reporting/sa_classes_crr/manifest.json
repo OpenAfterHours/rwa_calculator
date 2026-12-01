@@ -406,6 +406,21 @@
       },
       "c34_04": null,
       "c34_08": null,
+      "c34_03": {
+        "kind": "dict",
+        "keys": []
+      },
+      "c34_10": null,
+      "of34_07": {
+        "kind": "dict",
+        "keys": []
+      },
+      "missing_reporting_inputs": [],
+      "of25_notional": null,
+      "of25_methods": null,
+      "of25_summary": null,
+      "of25_full": null,
+      "of25_reduced": null,
       "framework": "CRR",
       "reporting_basis": null,
       "institution_type": null,

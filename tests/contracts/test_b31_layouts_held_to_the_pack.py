@@ -79,7 +79,9 @@ from scripts.tolerated_findings import owner_of
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
 from tests.unit.reporting.corep._c02_frames import COMMON_LEGS, Leg, b31_frame
 
+from rwa_calc.reporting.corep import ccr_layouts as ccr
 from rwa_calc.reporting.corep import templates as ct
+from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
 from rwa_calc.reporting.corep.generator import COREPTemplateBundle
 from rwa_calc.reporting.filing.bindings import build_template_index
 from rwa_calc.reporting.filing.canonical import FILING_MODULE, FILING_TAXONOMY
@@ -199,10 +201,29 @@ DECLARED: dict[str, Callable[[], Layout]] = {
     "c09_02": lambda: Layout(
         _named(ct.get_c09_02_columns(FRAMEWORK)), _named(ct.get_c09_02_rows(FRAMEWORK))
     ),
-    "c34_01": lambda: Layout(_named(ct.get_c34_01_columns()), _named(ct.C34_01_ROWS)),
-    "c34_02": lambda: Layout(_named(ct.get_c34_02_columns()), _named(ct.C34_02_ROWS)),
-    "c34_04": lambda: Layout(_named(ct.get_c34_04_columns()), _named(ct.C34_04_ROWS)),
-    "c34_08": lambda: Layout(_named(ct.get_c34_08_columns()), _named(ct.C34_08_ROWS)),
+    "c34_01": lambda: Layout(tuple(ccr.C34_01_COLUMNS.items()), tuple(ccr.C34_01_ROWS.items())),
+    "c34_02": lambda: Layout(tuple(ccr.C34_02_COLUMNS.items()), tuple(ccr.C34_02_ROWS.items())),
+    "c34_03": lambda: Layout(tuple(ccr.C34_03_COLUMNS.items()), tuple(ccr.C34_03_ROWS.items())),
+    "c34_08": lambda: Layout(tuple(ccr.C34_08_COLUMNS.items()), tuple(ccr.C34_08_ROWS.items())),
+    "c34_10": lambda: Layout(tuple(ccr.C34_10_COLUMNS.items()), tuple(ccr.C34_10_ROWS.items())),
+    "of34_07": lambda: Layout(
+        tuple(ccr.OF34_07_COLUMNS.items()), (*_pd_scale(), ("0180", "Total"))
+    ),
+    "of25_methods": lambda: Layout(
+        tuple(ccr.OF25_METHODS_COLUMNS.items()), tuple(ccr.OF25_METHODS_ROWS.items())
+    ),
+    "of25_summary": lambda: Layout(
+        tuple(ccr.OF25_SUMMARY_COLUMNS.items()), tuple(ccr.OF25_SUMMARY_ROWS.items())
+    ),
+    "of25_notional": lambda: Layout(
+        (("0010", "Amount"),), (("0010", "Aggregate notional amount"),)
+    ),
+    "of25_full": lambda: Layout(
+        tuple(ccr.OF25_BA_COLUMNS.items()), tuple(ccr.OF25_FULL_ROWS.items())
+    ),
+    "of25_reduced": lambda: Layout(
+        tuple(ccr.OF25_BA_COLUMNS.items()), tuple(ccr.OF25_REDUCED_ROWS.items())
+    ),
 }
 
 #: Tables bound to a member that are not a template we generate. Each reason is
@@ -255,26 +276,13 @@ PUBLISHED_ROWS_NOT_GENERATED: dict[str, tuple[Scope, ...]] = {
     ),
 }
 
-_C34_REASON = (
-    "OWNER: P2.101 - our C 34.01 / .02 / .04 / .08 are not the published templates "
-    "under those codes. PRA001's C34.01 is the size of the derivative business (CCR 1), "
-    "C34.02 CCR exposures by approach (CCR 2), C34.04 the original exposure method "
-    "(CCR 4) and C34.08 the composition of collateral (CCR 8); ours are SA-CCR by "
-    "approach, EAD per netting set, CVA capital and CCP exposures. Every figure of "
-    "c34_01 / 04 / 08 is placed - and would be filed - on a cell that means something "
-    "else (c34_04 r0010 c0010, our CVA RWEA, is the published 'Number of transactions'); "
-    "P2.101 records only the symptom (partial rows and columns). The fix re-targets the "
-    "figures: relabelling our rows and columns to the published labels clears every "
-    "MEANING entry here while the figures still mean something else, and adding the "
-    "missing rows and columns builds on the wrong templates."
-)
 
 #: What diverges today, by (member, limb). Exact: a divergence not listed here
 #: fails, and so does a listed one that has gone.
 KNOWN_DIVERGENCES: dict[tuple[str, str], Known] = {
     # --- OF 02.00 -----------------------------------------------------------
     ("c_02_00", ROWS_PUBLISHED): Known(
-        frozenset({"0500", "0510", "0642"}),
+        frozenset({"0500", "0510"}),
         "OWNER: P2.109 (to be filed with this test) - c02.py lays settlement/delivery and "
         "CVA risk out empty: totals 0490 and 0640 are null, and their breakdown rows 0500 / "
         "0510 (settlement/delivery risk in the non-trading / trading book) and 0642 "
@@ -378,28 +386,6 @@ KNOWN_DIVERGENCES: dict[tuple[str, str], Known] = {
         "legs carry none and are averaged in as zero) and the slotting legs' LGD (the "
         "b31 golden: 0.0 and 0.45).",
     ),
-    # --- C 34 ---------------------------------------------------------------
-    ("c34_01", COLUMNS_PUBLISHED): Known(_span("0030", "0090"), _C34_REASON),
-    ("c34_01", ROWS_PUBLISHED): Known(_span("0020", "0050"), _C34_REASON),
-    ("c34_01", MEANING): Known(frozenset({"row 0010", "column 0010", "column 0020"}), _C34_REASON),
-    ("c34_02", COLUMNS_PUBLISHED): Known(_span("0020", "0220"), _C34_REASON),
-    ("c34_02", ROWS_PUBLISHED): Known(_span("0020", "0140"), _C34_REASON),
-    ("c34_02", SHEET_AXIS): Known(
-        frozenset({"C34.02.01.01: a fixed sheet axis, bound without a sheet map"}),
-        _C34_REASON + " C34.02's two sheets are all CCR / all but CCPs (P2.72 holds the keys).",
-    ),
-    ("c34_02", SHEETS): Known(frozenset({"CCP1", "NS1"}), _C34_REASON),
-    ("c34_02", CELLS): Known(frozenset({"r0010 c0010"}), _C34_REASON),
-    ("c34_02", MEANING): Known(frozenset({"row 0010", "column 0010"}), _C34_REASON),
-    ("c34_04", COLUMNS_PUBLISHED): Known(_span("0020", "0050"), _C34_REASON),
-    ("c34_04", ROWS_PUBLISHED): Known(_span("0020", "0070"), _C34_REASON),
-    ("c34_04", MEANING): Known(frozenset({"column 0010"}), _C34_REASON),
-    ("c34_08", COLUMNS_PUBLISHED): Known(_span("0030", "0180"), _C34_REASON),
-    ("c34_08", ROWS_PUBLISHED): Known(_span("0040", "0090"), _C34_REASON),
-    ("c34_08", MEANING): Known(
-        frozenset({"row 0010", "row 0020", "row 0030", "column 0010", "column 0020"}),
-        _C34_REASON,
-    ),
 }
 
 #: (member, axis, code) -> words the published label states, which our label for
@@ -438,7 +424,6 @@ MEANINGS: dict[tuple[str, str, str], str] = {
     ("c34_01", "column", "0020"): "short derivative positions",
     ("c34_02", "row", "0010"): "original exposure method",
     ("c34_02", "column", "0010"): "number of counterparties",
-    ("c34_04", "column", "0010"): "number of transactions",
     ("c34_08", "row", "0010"): "domestic currency",
     ("c34_08", "row", "0020"): "other currencies",
     ("c34_08", "row", "0030"): "domestic sovereign debt",
@@ -562,7 +547,83 @@ def estate() -> COREPTemplateBundle:
         pl.lit(0.45).alias("lgd_post_crm"),
         ref.alias("counterparty_reference"),
     )
-    return LedgerShimCorepGenerator().generate_from_lazyframe(frame, framework=FRAMEWORK)
+    # The full and reduced BA-CVA returns are mutually exclusive. Exercise the
+    # published layouts on two separate runs rather than expecting both to file.
+    from dataclasses import replace
+    from datetime import date
+
+    from tests.fixtures.p8_62.cva_hedge_a1_builder import create_perfect_single_name_hedge_frame
+    from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
+
+    from rwa_calc.contracts.config import CalculationConfig
+    from rwa_calc.engine.pipeline import PipelineOrchestrator
+    from rwa_calc.reporting.corep.generator import COREPGenerator
+
+    dates = [date(2027, 1, 31), date(2027, 2, 28), date(2027, 3, 31)]
+    controls = CCRReportingInputs(
+        dates[-1],
+        pl.DataFrame(
+            {
+                "month_end": dates,
+                "source_ref": ["J", "F", "M"],
+                "long_value": [80.0] * 3,
+                "short_value": [30.0] * 3,
+                "long_internal_hedges": [3.0] * 3,
+                "short_internal_hedges": [2.0] * 3,
+                "total_assets": [1000.0] * 3,
+            }
+        ),
+        pl.DataFrame(
+            [
+                {
+                    "reference_date": dates[-1],
+                    "source_ref": "cash",
+                    "asset_type": "domestic_cash",
+                    "book": "derivative",
+                    "direction": "received",
+                    "segregation": "segregated",
+                    "role": "vm",
+                    "fair_value": 7.0,
+                }
+            ]
+        ),
+    )
+    cfg = CalculationConfig.basel_3_1(reporting_date=dates[-1])
+    raw = build_reporting_ccr_bundle()
+    credit = LedgerShimCorepGenerator().generate_from_lazyframe(frame, framework=FRAMEWORK)
+    calc = PipelineOrchestrator()
+    reduced = COREPGenerator().generate_from_lazyframe(
+        calc.run_with_data(raw, cfg).results, framework=FRAMEWORK, ccr_reporting_inputs=controls
+    )
+    hedge = create_perfect_single_name_hedge_frame(1e6).with_columns(
+        pl.lit("CP_CCR_INST").alias("counterparty_reference")
+    )
+    full = COREPGenerator().generate_from_lazyframe(
+        calc.run_with_data(replace(raw, cva_hedges=hedge.lazy()), cfg).results, framework=FRAMEWORK
+    )
+    # The fixture's FI IRB leg is used as the IRB-weighted CCR population.
+    irb_frame = frame.with_columns(
+        pl.when(pl.col("approach_applied").is_in(["foundation_irb", "advanced_irb"]))
+        .then(pl.lit("CCR_DERIVATIVE"))
+        .otherwise(pl.col("risk_type"))
+        .alias("risk_type"),
+        pl.col("exposure_reference").alias("source_netting_set_id"),
+    )
+    irb = LedgerShimCorepGenerator().generate_from_lazyframe(irb_frame, framework=FRAMEWORK)
+    return replace(
+        credit,
+        c34_01=reduced.c34_01,
+        c34_02=reduced.c34_02,
+        c34_03=reduced.c34_03,
+        c34_08=reduced.c34_08,
+        c34_10=reduced.c34_10,
+        of34_07=irb.of34_07,
+        of25_methods=reduced.of25_methods,
+        of25_notional=reduced.of25_notional,
+        of25_summary=reduced.of25_summary,
+        of25_full=full.of25_full,
+        of25_reduced=reduced.of25_reduced,
+    )
 
 
 # =============================================================================

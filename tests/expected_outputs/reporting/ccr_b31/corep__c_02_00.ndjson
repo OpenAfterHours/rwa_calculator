@@ -1,4 +1,4 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":4060296.719974031,"0020":null,"0030":2436178.031984418}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":8001953.440862508,"0020":null,"0030":4801172.064517504}
 {"row_ref":"0034","row_name":"Output floor activated","0010":null,"0020":null,"0030":0.0}
 {"row_ref":"0035","row_name":"Output floor multiplier","0010":null,"0020":null,"0030":0.6}
 {"row_ref":"0036","row_name":"Output floor adjustment (OF-ADJ)","0010":null,"0020":null,"0030":0.0}
@@ -53,6 +53,7 @@
 {"row_ref":"5898","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR CAPITAL CHARGE DUE TO SWITCHING POSITIONS BETWEEN TRADING AND NON-TRADING BOOK","0010":null,"0020":null,"0030":null}
 {"row_ref":"0590","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR OPERATIONAL RISK (OpR)","0010":null,"0020":null,"0030":null}
 {"row_ref":"0630","row_name":"ADDITIONAL RISK EXPOSURE AMOUNT DUE TO FIXED OVERHEADS","0010":null,"0020":null,"0030":null}
-{"row_ref":"0640","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR CREDIT VALUATION ADJUSTMENT","0010":null,"0020":null,"0030":null}
+{"row_ref":"0640","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR CREDIT VALUATION ADJUSTMENT","0010":3941656.7208884764,"0020":3941656.7208884764,"0030":null}
+{"row_ref":"0642","row_name":"Basic Approach (BA-CVA)","0010":3941656.7208884764,"0020":3941656.7208884764,"0030":null}
 {"row_ref":"0680","row_name":"TOTAL RISK EXPOSURE AMOUNT RELATED TO LARGE EXPOSURES IN THE TRADING BOOK","0010":null,"0020":null,"0030":null}
 {"row_ref":"0690","row_name":"OTHER RISK EXPOSURE AMOUNTS","0010":null,"0020":null,"0030":null}

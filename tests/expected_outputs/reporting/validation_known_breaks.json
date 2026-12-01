@@ -51,14 +51,14 @@
       "templates_covered": 4
     },
     "b31/off-bs": {
-      "PASS": 73,
+      "PASS": 68,
       "FAIL": 1,
-      "VACUOUS": 154,
-      "NOT_EVALUATED": 567,
+      "VACUOUS": 148,
+      "NOT_EVALUATED": 578,
       "rules_enforced": 795,
-      "rules_executed": 228,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 217,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/ccr": {
       "PASS": 68,
@@ -71,13 +71,13 @@
       "templates_covered": 6
     },
     "b31/ccr": {
-      "PASS": 78,
+      "PASS": 73,
       "FAIL": 1,
-      "VACUOUS": 134,
-      "NOT_EVALUATED": 582,
+      "VACUOUS": 129,
+      "NOT_EVALUATED": 592,
       "rules_enforced": 795,
-      "rules_executed": 213,
-      "templates_emitted": 8,
+      "rules_executed": 203,
+      "templates_emitted": 11,
       "templates_covered": 5
     },
     "crr/sa-classes": {
@@ -91,14 +91,14 @@
       "templates_covered": 4
     },
     "b31/sa-classes": {
-      "PASS": 80,
+      "PASS": 75,
       "FAIL": 1,
-      "VACUOUS": 145,
-      "NOT_EVALUATED": 569,
+      "VACUOUS": 139,
+      "NOT_EVALUATED": 580,
       "rules_enforced": 795,
-      "rules_executed": 226,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 215,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/irb-classes": {
       "PASS": 90,
@@ -151,14 +151,14 @@
       "templates_covered": 4
     },
     "b31/re-split": {
-      "PASS": 83,
+      "PASS": 78,
       "FAIL": 1,
-      "VACUOUS": 144,
-      "NOT_EVALUATED": 567,
+      "VACUOUS": 138,
+      "NOT_EVALUATED": 578,
       "rules_enforced": 795,
-      "rules_executed": 228,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 217,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/art199": {
       "PASS": 57,
@@ -211,14 +211,14 @@
       "templates_covered": 4
     },
     "b31/netting": {
-      "PASS": 68,
+      "PASS": 63,
       "FAIL": 1,
-      "VACUOUS": 141,
-      "NOT_EVALUATED": 585,
+      "VACUOUS": 135,
+      "NOT_EVALUATED": 596,
       "rules_enforced": 795,
-      "rules_executed": 210,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 199,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/netting-mismatch": {
       "PASS": 57,
@@ -231,14 +231,14 @@
       "templates_covered": 4
     },
     "b31/netting-mismatch": {
-      "PASS": 70,
+      "PASS": 65,
       "FAIL": 1,
-      "VACUOUS": 139,
-      "NOT_EVALUATED": 585,
+      "VACUOUS": 133,
+      "NOT_EVALUATED": 596,
       "rules_enforced": 795,
-      "rules_executed": 210,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 199,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/interbank-netting": {
       "PASS": 54,
@@ -261,14 +261,14 @@
       "templates_covered": 4
     },
     "b31/over-collateralised": {
-      "PASS": 70,
+      "PASS": 65,
       "FAIL": 1,
-      "VACUOUS": 139,
-      "NOT_EVALUATED": 585,
+      "VACUOUS": 133,
+      "NOT_EVALUATED": 596,
       "rules_enforced": 795,
-      "rules_executed": 210,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 199,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/facility-share-binding": {
       "PASS": 104,
@@ -321,24 +321,24 @@
       "templates_covered": 4
     },
     "b31/row-scope": {
-      "PASS": 70,
+      "PASS": 65,
       "FAIL": 1,
-      "VACUOUS": 157,
-      "NOT_EVALUATED": 567,
-      "rules_enforced": 795,
-      "rules_executed": 228,
-      "templates_emitted": 5,
-      "templates_covered": 5
-    },
-    "b31/equity-transitional": {
-      "PASS": 64,
-      "FAIL": 5,
-      "VACUOUS": 148,
+      "VACUOUS": 151,
       "NOT_EVALUATED": 578,
       "rules_enforced": 795,
       "rules_executed": 217,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "templates_emitted": 4,
+      "templates_covered": 4
+    },
+    "b31/equity-transitional": {
+      "PASS": 59,
+      "FAIL": 5,
+      "VACUOUS": 142,
+      "NOT_EVALUATED": 589,
+      "rules_enforced": 795,
+      "rules_executed": 206,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/rw-ladder": {
       "PASS": 93,
@@ -351,14 +351,14 @@
       "templates_covered": 4
     },
     "b31/rw-ladder": {
-      "PASS": 111,
+      "PASS": 106,
       "FAIL": 1,
-      "VACUOUS": 146,
-      "NOT_EVALUATED": 537,
+      "VACUOUS": 140,
+      "NOT_EVALUATED": 548,
       "rules_enforced": 795,
-      "rules_executed": 258,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 247,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/irb-mdb": {
       "PASS": 108,
@@ -441,14 +441,14 @@
       "templates_covered": 4
     },
     "b31/default-populations": {
-      "PASS": 104,
+      "PASS": 99,
       "FAIL": 2,
-      "VACUOUS": 155,
-      "NOT_EVALUATED": 534,
+      "VACUOUS": 149,
+      "NOT_EVALUATED": 545,
       "rules_enforced": 795,
-      "rules_executed": 261,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 250,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "b31/ig-election": {
       "PASS": 155,
@@ -511,13 +511,13 @@
       "templates_covered": 5
     },
     "b31/intragroup": {
-      "PASS": 78,
+      "PASS": 73,
       "FAIL": 1,
-      "VACUOUS": 135,
-      "NOT_EVALUATED": 581,
+      "VACUOUS": 130,
+      "NOT_EVALUATED": 591,
       "rules_enforced": 795,
-      "rules_executed": 214,
-      "templates_emitted": 7,
+      "rules_executed": 204,
+      "templates_emitted": 6,
       "templates_covered": 5
     },
     "crr/unrated-covered-bond": {
@@ -531,14 +531,14 @@
       "templates_covered": 4
     },
     "b31/unrated-covered-bond": {
-      "PASS": 69,
+      "PASS": 64,
       "FAIL": 1,
-      "VACUOUS": 131,
-      "NOT_EVALUATED": 594,
+      "VACUOUS": 125,
+      "NOT_EVALUATED": 605,
       "rules_enforced": 795,
-      "rules_executed": 201,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 190,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/irb-coverage": {
       "PASS": 93,
@@ -641,14 +641,14 @@
       "templates_covered": 4
     },
     "b31/sovereign-derived": {
-      "PASS": 76,
+      "PASS": 71,
       "FAIL": 1,
-      "VACUOUS": 145,
-      "NOT_EVALUATED": 573,
+      "VACUOUS": 139,
+      "NOT_EVALUATED": 584,
       "rules_enforced": 795,
-      "rules_executed": 222,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 211,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/guarantor-sovereign": {
       "PASS": 77,
@@ -661,14 +661,14 @@
       "templates_covered": 4
     },
     "b31/guarantor-sovereign": {
-      "PASS": 86,
+      "PASS": 81,
       "FAIL": 1,
-      "VACUOUS": 135,
-      "NOT_EVALUATED": 573,
+      "VACUOUS": 129,
+      "NOT_EVALUATED": 584,
       "rules_enforced": 795,
-      "rules_executed": 222,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 211,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/s-trea-basis": {
       "PASS": 145,
@@ -969,37 +969,51 @@
     {
       "regime": "b31",
       "portfolio": "ccr",
-      "template": "c34_01",
-      "reason": "the template-level engine reaches no rule on C 34.01 as we emit it - a partial template (column 0030 and rows 0020/0030 are not produced) - so to legs (a)-(g) it goes into a submission unchecked. The gateway engine does reach it on the canonical return and breaks v09801_m and v09804_m there (known_gateway_breaks). Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it.",
-      "rules_executed_on_this_run": 213
+      "template": "c34_03",
+      "reason": "The active template-level rule inventory produced no verdict for the SA-CCR risk-category and ranked hedge-set breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
+      "rules_executed_on_this_run": 203
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
-      "template": "c34_02",
-      "reason": "the C 34.x counterparty-credit-risk templates are stubs - C 34.02 emits a single 1 row x 1 column frame per netting set - so no published rule can resolve a reference against them and they go into a submission unchecked. Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it",
-      "rules_executed_on_this_run": 213
+      "template": "c34_10",
+      "reason": "The active template-level rule inventory produced no verdict for the CCP trade, initial-margin and default-fund breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
+      "rules_executed_on_this_run": 203
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
-      "template": "c34_08",
-      "reason": "the template-level engine reaches no rule on C 34.08 as we emit it - a partial template (the total row 0090 is not produced) - so to legs (a)-(g) it goes into a submission unchecked. The gateway engine does reach it on the canonical return and breaks v09845_m there (known_gateway_breaks). Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it.",
-      "rules_executed_on_this_run": 213
+      "template": "of25_methods",
+      "reason": "The active template-level rule inventory produced no verdict for the BA-CVA methodology selection on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
+      "rules_executed_on_this_run": 203
+    },
+    {
+      "regime": "b31",
+      "portfolio": "ccr",
+      "template": "of25_notional",
+      "reason": "The active template-level rule inventory produced no verdict for the uncleared derivatives notional on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
+      "rules_executed_on_this_run": 203
+    },
+    {
+      "regime": "b31",
+      "portfolio": "ccr",
+      "template": "of25_reduced",
+      "reason": "The active template-level rule inventory produced no verdict for the reduced BA-CVA decomposition on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
+      "rules_executed_on_this_run": 203
+    },
+    {
+      "regime": "b31",
+      "portfolio": "ccr",
+      "template": "of25_summary",
+      "reason": "The active template-level rule inventory produced no verdict for the total and SFT-only CVA charge and RWEA on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
+      "rules_executed_on_this_run": 203
     },
     {
       "regime": "b31",
       "portfolio": "intragroup",
-      "template": "c34_01",
-      "reason": "the template-level engine reaches no rule on C 34.01 as we emit it - a partial template (column 0030 and rows 0020/0030 are not produced) - so to legs (a)-(g) it goes into a submission unchecked. intragroup is the second run to emit it (its intragroup SA-CCR netting set; the SFT is FCCM and stays off C 34). The gateway engine does reach it on the canonical return and breaks v09801_m and v09804_m on this run too (known_gateway_breaks); completing C 34.01 is plan item P2.101. Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it.",
-      "rules_executed_on_this_run": 214
-    },
-    {
-      "regime": "b31",
-      "portfolio": "intragroup",
-      "template": "c34_02",
-      "reason": "the C 34.x counterparty-credit-risk templates are stubs - C 34.02 emits a single 1 row x 1 column frame per netting set (here intragroup's one SA-CCR netting set) - so no published rule can resolve a reference against them and they go into a submission unchecked. Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it",
-      "rules_executed_on_this_run": 214
+      "template": "c34_03",
+      "reason": "The active template-level rule inventory produced no verdict for the SA-CCR risk-category and ranked hedge-set breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
+      "rules_executed_on_this_run": 204
     },
     {
       "regime": "crr",
@@ -2634,43 +2648,61 @@
     },
     {
       "regime": "b31",
-      "rule_id": "boe_b0723_3",
+      "rule_id": "boe_b0723_2",
       "severity": "WARNING",
-      "reason": "unattributed - needs investigation: the OF 02.01 capital-requirement footing (modelled + standardised = total) on a row that is unpopulated on all three sheets - the headline template of the return; every operand is EMITTED BUT UNREPORTED (null) - 24 cell(s) measured - and this rule's treat-missing-as-zero policy coalesces each to 0.0, so the comparison holds at 0 = 0. That is the LESSONS B1/B5 dead-cell signature: the layout has the cell and nothing writes to it. Measured: OF02.01.01.03[__single__] r0040 c0030 = null, OF02.01.01.01[__single__] r0040 c0010 = null, OF02.01.01.02[__single__] r0040 c0020 = null.",
+      "reason": "OF 02.01 row 0020 adds the modelled and other CCR exposure amounts in the fully standardised comparison. These eighteen model-permission returns have no reportable counterparty credit risk. The all-standardised CCR fixture is outside this comparison-template perimeter, so the equation has no non-zero operand in this cohort.",
       "portfolios": [
         "art199",
-        "ccr",
         "crm-substitution",
         "declined-guarantee",
-        "default-populations",
-        "equity-transitional",
         "facility-share-binding",
         "facility-share-nonbinding",
-        "guarantor-sovereign",
         "ig-election",
-        "intragroup",
         "irb-classes",
         "irb-coverage",
         "irb-pairings",
         "irb-shapes",
         "irb-specialised-lending",
-        "netting",
-        "netting-mismatch",
-        "off-bs",
-        "over-collateralised",
         "qrre-headroom",
         "qrre-mof",
-        "re-split",
         "retail-cre",
         "rich",
-        "row-scope",
-        "rw-ladder",
         "s-trea-basis",
-        "sa-classes",
         "slotting-maturity",
-        "slotting-maturity-elected",
-        "sovereign-derived",
-        "unrated-covered-bond"
+        "slotting-maturity-elected"
+      ],
+      "vacuous_coordinates": 1,
+      "tables": [
+        "OF02.01.01.01",
+        "OF02.01.01.02",
+        "OF02.01.01.03"
+      ],
+      "expression": "{t: OF02.01.01.03, r: 0020, c: 0030} = {t: OF02.01.01.01, r: 0020, c: 0010} + {t: OF02.01.01.02, r: 0020, c: 0020}"
+    },
+    {
+      "regime": "b31",
+      "rule_id": "boe_b0723_3",
+      "severity": "WARNING",
+      "reason": "unattributed - needs investigation: the OF 02.01 capital-requirement footing (modelled + standardised = total) on a row that is unpopulated on all three sheets - the headline template of the return; every operand is EMITTED BUT UNREPORTED (null) - 24 cell(s) measured - and this rule's treat-missing-as-zero policy coalesces each to 0.0, so the comparison holds at 0 = 0. That is the LESSONS B1/B5 dead-cell signature: the layout has the cell and nothing writes to it. Measured: OF02.01.01.03[__single__] r0040 c0030 = null, OF02.01.01.01[__single__] r0040 c0010 = null, OF02.01.01.02[__single__] r0040 c0020 = null.",
+      "portfolios": [
+        "art199",
+        "crm-substitution",
+        "declined-guarantee",
+        "facility-share-binding",
+        "facility-share-nonbinding",
+        "ig-election",
+        "irb-classes",
+        "irb-coverage",
+        "irb-pairings",
+        "irb-shapes",
+        "irb-specialised-lending",
+        "qrre-headroom",
+        "qrre-mof",
+        "retail-cre",
+        "rich",
+        "s-trea-basis",
+        "slotting-maturity",
+        "slotting-maturity-elected"
       ],
       "vacuous_coordinates": 1,
       "tables": [
@@ -2687,38 +2719,23 @@
       "reason": "unattributed - needs investigation: the OF 02.01 capital-requirement footing (modelled + standardised = total) on a row that is unpopulated on all three sheets - the headline template of the return; every operand is EMITTED BUT UNREPORTED (null) - 24 cell(s) measured - and this rule's treat-missing-as-zero policy coalesces each to 0.0, so the comparison holds at 0 = 0. That is the LESSONS B1/B5 dead-cell signature: the layout has the cell and nothing writes to it. Measured: OF02.01.01.03[__single__] r0050 c0030 = null, OF02.01.01.01[__single__] r0050 c0010 = null, OF02.01.01.02[__single__] r0050 c0020 = null.",
       "portfolios": [
         "art199",
-        "ccr",
         "crm-substitution",
         "declined-guarantee",
-        "default-populations",
-        "equity-transitional",
         "facility-share-binding",
         "facility-share-nonbinding",
-        "guarantor-sovereign",
         "ig-election",
-        "intragroup",
         "irb-classes",
         "irb-coverage",
         "irb-pairings",
         "irb-shapes",
         "irb-specialised-lending",
-        "netting",
-        "netting-mismatch",
-        "off-bs",
-        "over-collateralised",
         "qrre-headroom",
         "qrre-mof",
-        "re-split",
         "retail-cre",
         "rich",
-        "row-scope",
-        "rw-ladder",
         "s-trea-basis",
-        "sa-classes",
         "slotting-maturity",
-        "slotting-maturity-elected",
-        "sovereign-derived",
-        "unrated-covered-bond"
+        "slotting-maturity-elected"
       ],
       "vacuous_coordinates": 1,
       "tables": [
@@ -2735,38 +2752,23 @@
       "reason": "unattributed - needs investigation: the OF 02.01 capital-requirement footing (modelled + standardised = total) on a row that is unpopulated on all three sheets - the headline template of the return; every operand is EMITTED BUT UNREPORTED (null) - 24 cell(s) measured - and this rule's treat-missing-as-zero policy coalesces each to 0.0, so the comparison holds at 0 = 0. That is the LESSONS B1/B5 dead-cell signature: the layout has the cell and nothing writes to it. Measured: OF02.01.01.03[__single__] r0030 c0030 = null, OF02.01.01.01[__single__] r0030 c0010 = null, OF02.01.01.02[__single__] r0030 c0020 = null.",
       "portfolios": [
         "art199",
-        "ccr",
         "crm-substitution",
         "declined-guarantee",
-        "default-populations",
-        "equity-transitional",
         "facility-share-binding",
         "facility-share-nonbinding",
-        "guarantor-sovereign",
         "ig-election",
-        "intragroup",
         "irb-classes",
         "irb-coverage",
         "irb-pairings",
         "irb-shapes",
         "irb-specialised-lending",
-        "netting",
-        "netting-mismatch",
-        "off-bs",
-        "over-collateralised",
         "qrre-headroom",
         "qrre-mof",
-        "re-split",
         "retail-cre",
         "rich",
-        "row-scope",
-        "rw-ladder",
         "s-trea-basis",
-        "sa-classes",
         "slotting-maturity",
-        "slotting-maturity-elected",
-        "sovereign-derived",
-        "unrated-covered-bond"
+        "slotting-maturity-elected"
       ],
       "vacuous_coordinates": 1,
       "tables": [
@@ -2783,38 +2785,23 @@
       "reason": "unattributed - needs investigation: the OF 02.01 capital-requirement footing (modelled + standardised = total) on a row that is unpopulated on all three sheets - the headline template of the return; every operand is EMITTED BUT UNREPORTED (null) - 24 cell(s) measured - and this rule's treat-missing-as-zero policy coalesces each to 0.0, so the comparison holds at 0 = 0. That is the LESSONS B1/B5 dead-cell signature: the layout has the cell and nothing writes to it. Measured: OF02.01.01.03[__single__] r0070 c0030 = null, OF02.01.01.01[__single__] r0070 c0010 = null, OF02.01.01.02[__single__] r0070 c0020 = null.",
       "portfolios": [
         "art199",
-        "ccr",
         "crm-substitution",
         "declined-guarantee",
-        "default-populations",
-        "equity-transitional",
         "facility-share-binding",
         "facility-share-nonbinding",
-        "guarantor-sovereign",
         "ig-election",
-        "intragroup",
         "irb-classes",
         "irb-coverage",
         "irb-pairings",
         "irb-shapes",
         "irb-specialised-lending",
-        "netting",
-        "netting-mismatch",
-        "off-bs",
-        "over-collateralised",
         "qrre-headroom",
         "qrre-mof",
-        "re-split",
         "retail-cre",
         "rich",
-        "row-scope",
-        "rw-ladder",
         "s-trea-basis",
-        "sa-classes",
         "slotting-maturity",
-        "slotting-maturity-elected",
-        "sovereign-derived",
-        "unrated-covered-bond"
+        "slotting-maturity-elected"
       ],
       "vacuous_coordinates": 1,
       "tables": [
@@ -3579,7 +3566,7 @@
       "regime": "b31",
       "rule_id": "boe_b0993",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -3596,7 +3583,7 @@
       "regime": "b31",
       "rule_id": "boe_b0994",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -3613,7 +3600,7 @@
       "regime": "b31",
       "rule_id": "boe_b0995",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -5119,7 +5106,7 @@
       "regime": "b31",
       "rule_id": "boe_b0703",
       "severity": "WARNING",
-      "reason": "our defect, plan item P2.1 (OF 07.00 columns 0230/0235/0240 are not produced under Basel 3.1): the rule asks RWEA (c0220) to equal its two 'of which' determinants (c0230 + c0235), and we report the total with neither determinant, so every row with RWEA breaks (e.g. rich sheet 0001 row 0010: 51,355,833.33 against nothing). The template-level engine breaks it too. WARNING. OWNER: P2.1.",
+      "reason": "our defect, plan item P2.1 (OF 07.00 columns 0230/0235/0240 are not produced under Basel 3.1): the rule asks RWEA (c0220) to equal its two 'of which' determinants (c0230 + c0235), and we report the total with neither determinant, so every row with RWEA breaks (e.g. rich sheet 0001 row 0010: 51,355,833.33 against nothing). The template-level engine breaks it too. WARNING. OWNER: P2.1. On b31/row-scope, Article 124G puts 600,000 of landlord residential RWEA in row 0182 on sheets 0001 and 0010. Both c0220 amounts are independently verified. The missing c0230 and c0235 determinants also break these two coordinates, taking the existing warning from seven to nine.",
       "portfolios": [
         "ccr",
         "crm-substitution",
@@ -5949,59 +5936,27 @@
     },
     {
       "regime": "b31",
-      "rule_id": "v09801_m",
+      "rule_id": "v09808_m",
       "severity": "WARNING",
-      "reason": "our defect, plan item P2.101 (complete C 34.01 under Basel 3.1): C 34.01 is a partial template - column 0030 is not produced, so c0010 + c0020 is compared with the default 0: 9,751,854.50 + 1,560,296.72 on ccr, and 5,120,085.34 + 1,706,695.11 on intragroup (its intragroup SA-CCR netting set; the second run to emit C 34.01). The template-level engine cannot see it (column_not_emitted; known_uncovered_templates b31/ccr and b31/intragroup c34_01). WARNING. OWNER: P2.101.",
+      "reason": "Incomplete source on b31/intragroup. C 34.02 row 0030 reports measured SA-CCR positive CMV of 3,000,000. Its FCCM SFTs have no signed netting-set CMV, so the complete all-method row 0110 CMV is unknown on each sheet. Supply ccr_netting_controls with signed market value per set. The controlled quarterly file has both methods and passes this equation. OWNER: P2.101.",
       "portfolios": [
-        "ccr",
         "intragroup"
       ],
       "by_portfolio": {
-        "ccr": {
-          "satisfied": 0,
-          "unsatisfied": 1,
-          "template_level": "NOT_EVALUATED (column_not_emitted)",
-          "place": "row 0010"
-        },
         "intragroup": {
-          "satisfied": 0,
-          "unsatisfied": 1,
-          "template_level": "NOT_EVALUATED (column_not_emitted)",
-          "place": "row 0010"
+          "satisfied": 14,
+          "unsatisfied": 2,
+          "template_level": "NOT_EVALUATED (row_not_emitted)",
+          "place": "column 0040, sheet 0001"
         }
       },
-      "example": "ccr: row 0010 :: C34.01.01.01 c0010 = 9,751,854.499838 | C34.01.01.01 c0020 = 1,560,296.719974 | C34.01.01.01 c0030 not reported"
+      "example": "intragroup: column 0040, sheet 0001 :: C34.02.01.01 r0110 not reported | C34.02.01.01 r0010 not reported | C34.02.01.01 r0020 not reported | C34.02.01.01 r0030 = 3,000,000"
     },
     {
       "regime": "b31",
-      "rule_id": "v09804_m",
+      "rule_id": "v09849_m",
       "severity": "WARNING",
-      "reason": "our defect, plan item P2.101 (complete C 34.01 under Basel 3.1): rows 0020 and 0030, the breakdown of row 0010, are not produced, so row 0010 is compared with the default 0 in both its columns - 9,751,854.50 (c0010) and 1,560,296.72 (c0020) on ccr, 5,120,085.34 and 1,706,695.11 on intragroup (its intragroup SA-CCR netting set); two places on each. The template-level engine cannot see it (row_not_emitted). WARNING. OWNER: P2.101.",
-      "portfolios": [
-        "ccr",
-        "intragroup"
-      ],
-      "by_portfolio": {
-        "ccr": {
-          "satisfied": 0,
-          "unsatisfied": 2,
-          "template_level": "NOT_EVALUATED (row_not_emitted)",
-          "place": "column 0010"
-        },
-        "intragroup": {
-          "satisfied": 0,
-          "unsatisfied": 2,
-          "template_level": "NOT_EVALUATED (row_not_emitted)",
-          "place": "column 0010"
-        }
-      },
-      "example": "ccr: column 0010 :: C34.01.01.01 r0010 = 9,751,854.499838 | C34.01.01.01 r0020 not reported | C34.01.01.01 r0030 not reported"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "v09845_m",
-      "severity": "WARNING",
-      "reason": "our defect, plan item P2.101 (complete C 34.08 under Basel 3.1): the total row 0090 is not produced while rows 0010-0080 carry figures (4,875,927.25 in row 0010 c0010), so the total reads its default 0. The template-level engine cannot see it (row_not_emitted; known_uncovered_templates b31/ccr c34_08). WARNING. OWNER: P2.101.",
+      "reason": "Incomplete source on b31/ccr. C 34.10 row 0020 contains 4,875,927.249919 of QCCP trade exposure and its RWEA. The trade source does not identify the OTC or exchange-traded venue, leaving the row 0030/0040 breakdown unavailable. Checked export requires dated CCP-position evidence. The classified quarterly file passes the exposure and RWEA equations. OWNER: P2.101.",
       "portfolios": [
         "ccr"
       ],
@@ -6013,7 +5968,7 @@
           "place": "column 0010"
         }
       },
-      "example": "ccr: column 0010 :: C34.08.01.01 r0090 not reported | C34.08.01.01 r0010 = 4,875,927.249919 | C34.08.01.01 r0020 = 0 | C34.08.01.01 r0030 = 0"
+      "example": "ccr: column 0010 :: C34.10.01.01 r0020 = 4,875,927.249919 | C34.10.01.01 r0030 not reported | C34.10.01.01 r0040 not reported | C34.10.01.01 r0050 not reported"
     }
   ],
   "known_engine_disagreements": [
@@ -6702,7 +6657,8 @@
       "boe_b1093",
       "boe_b2290",
       "v09779_m",
-      "v10291_s"
+      "v10291_s",
+      "v10318_s"
     ],
     "crr": [
       "e4891_n",

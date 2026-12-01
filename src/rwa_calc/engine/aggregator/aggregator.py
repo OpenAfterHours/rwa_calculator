@@ -111,6 +111,7 @@ class OutputAggregator:
         securitisation_positions: pl.LazyFrame | None = None,
         pack: ResolvedRulepack | None = None,
         cva_rwa: float = 0.0,
+        reporting_context: pl.LazyFrame | None = None,
     ) -> AggregatedResultBundle:
         """
         Aggregate calculator outputs into final result bundle.
@@ -129,6 +130,8 @@ class OutputAggregator:
                 the ``output_floor`` / ``supporting_factors`` regime gates).
                 Production threads the orchestrator's pack; direct callers may
                 omit it, in which case one is resolved from ``config``.
+            reporting_context: One row of portfolio-level permissions and CVA values to
+                broadcast to the reporting ledger.
             cva_rwa: The portfolio BA-CVA RWEA (PS1/26 Art. 92(3)(d) x 12.5),
                 computed by the aggregation stage before this call. It enters
                 BOTH legs of the Basel 3.1 output floor's max and nothing else:
@@ -513,13 +516,23 @@ class OutputAggregator:
             post_floor_views["floor_impact"] = floor_impact
         if supporting_factor_impact is not None:
             post_floor_views["supporting_factor_impact"] = supporting_factor_impact
+        if reporting_context is not None:
+            post_floor_views["reporting_context"] = reporting_context
         post_floor_dfs = collect_views(post_floor_views)
+        results = post_floor_dfs["results"].lazy()
+        if reporting_context is not None:
+            # Portfolio scalars are collected above, independently of ledger projection.
+            # Broadcast only their values so permission rows cannot multiply exposures.
+            results = results.with_columns(
+                pl.lit(col.item(), dtype=col.dtype).alias(col.name)
+                for col in post_floor_dfs["reporting_context"].get_columns()
+            )
 
         return AggregatedResultBundle(
             # Producer seal (Phase 3): the aggregator's combined results
             # frame is the reporting input contract — pure plan ops over
             # the eager-backed wrap.
-            results=seal(post_floor_dfs["results"].lazy(), AGGREGATOR_EXIT_EDGE),
+            results=seal(results, AGGREGATOR_EXIT_EDGE),
             sa_results=sa_results,
             irb_results=irb_results,
             slotting_results=slotting_results,

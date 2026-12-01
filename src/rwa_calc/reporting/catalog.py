@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 import polars as pl
 
-from rwa_calc.reporting.corep import irb_sheets, sheet_labels
+from rwa_calc.reporting.corep import ccr_layouts, irb_sheets, sheet_labels
 from rwa_calc.reporting.corep import templates as ct
 from rwa_calc.reporting.pillar3 import templates as pt
 
@@ -138,6 +138,10 @@ def _fixed(columns: Sequence[RefNamed]) -> Callable[[str], Sequence[RefNamed]]:
     return resolve
 
 
+def _published(headers: Mapping[str, str]) -> Callable[[str], Sequence[RefNamed]]:
+    return _fixed(tuple(ColumnHeader(ref, name) for ref, name in headers.items()))
+
+
 # The ordered catalogue. Titles carry the regulatory code so the picker reads
 # like the submission pack. Column resolvers are the frozen template
 # definitions — framework-variant where the regime changes the column set
@@ -194,16 +198,72 @@ _TEMPLATES: tuple[_TemplateDef, ...] = (
     _TemplateDef(
         "c09_02", "C 09.02 — Geo breakdown (IRB)", "corep", ct.get_c09_02_columns, _COUNTRY
     ),
-    _TemplateDef("c34_01", "C 34.01 — CCR by approach", "corep", _fixed(ct.C34_01_COLUMNS)),
+    _TemplateDef(
+        "c34_01",
+        "C 34.01 — Size of derivative business",
+        "corep",
+        _published(ccr_layouts.C34_01_COLUMNS),
+    ),
     _TemplateDef(
         "c34_02",
-        "C 34.02 — SA-CCR by netting set",
+        "C 34.02 — CCR exposures by approach",
         "corep",
-        _fixed(ct.C34_02_COLUMNS),
-        _NETTING_SET,
+        _published(ccr_layouts.C34_02_COLUMNS),
+        "CCR population",
     ),
-    _TemplateDef("c34_04", "C 34.04 — CVA capital", "corep", _fixed(ct.C34_04_COLUMNS)),
-    _TemplateDef("c34_08", "C 34.08 — CCP exposures", "corep", _fixed(ct.C34_08_COLUMNS)),
+    _TemplateDef(
+        "c34_03",
+        "C 34.03 — Standardised CCR exposures",
+        "corep",
+        _published(ccr_layouts.C34_03_COLUMNS),
+        "CCR method",
+    ),
+    _TemplateDef(
+        "c34_04", "C 34.04 — Original exposure method", "corep", _fixed(ct.C34_04_COLUMNS)
+    ),
+    _TemplateDef(
+        "c34_08",
+        "C 34.08 — Composition of collateral",
+        "corep",
+        _published(ccr_layouts.C34_08_COLUMNS),
+    ),
+    _TemplateDef(
+        "c34_10", "C 34.10 — CCP exposures", "corep", _published(ccr_layouts.C34_10_COLUMNS)
+    ),
+    _TemplateDef(
+        "of34_07",
+        "OF 34.07 — IRB counterparty risk by PD band",
+        "corep",
+        _published(ccr_layouts.OF34_07_COLUMNS),
+        _CLASS,
+    ),
+    _TemplateDef(
+        "of25_methods",
+        "OF 25.01 — CVA methodologies",
+        "corep",
+        _published(ccr_layouts.OF25_METHODS_COLUMNS),
+    ),
+    _TemplateDef(
+        "of25_notional",
+        "OF 25.01 — Non-centrally cleared derivatives",
+        "corep",
+        _published({"0010": "Amount"}),
+    ),
+    _TemplateDef(
+        "of25_summary",
+        "OF 25.01 — CVA exposures",
+        "corep",
+        _published(ccr_layouts.OF25_SUMMARY_COLUMNS),
+    ),
+    _TemplateDef(
+        "of25_full", "OF 25.02 — Full BA-CVA", "corep", _published(ccr_layouts.OF25_BA_COLUMNS)
+    ),
+    _TemplateDef(
+        "of25_reduced",
+        "OF 25.02 — Reduced BA-CVA",
+        "corep",
+        _published(ccr_layouts.OF25_BA_COLUMNS),
+    ),
     _TemplateDef("ov1", "OV1 — RWEA overview", "pillar3", _fixed(pt.OV1_COLUMNS)),
     _TemplateDef("cr4", "CR4 — SA exposure and CRM effects", "pillar3", pt.get_cr4_columns),
     _TemplateDef("cr5", "CR5 — SA exposures by risk weight", "pillar3", pt.get_cr5_columns),
@@ -224,6 +284,21 @@ _TEMPLATES: tuple[_TemplateDef, ...] = (
     _TemplateDef("ccr3", "CCR3 — CCR by risk weight", "pillar3", _fixed(pt.CCR3_COLUMNS)),
     _TemplateDef("ccr8", "CCR8 — CCP exposures", "pillar3", _fixed(pt.CCR8_COLUMNS)),
 )
+
+_CRR_CCR_CATALOG = {
+    "c34_01": _TemplateDef(
+        "c34_01", "C 34.01 — CCR by approach", "corep", _fixed(ct.C34_01_COLUMNS)
+    ),
+    "c34_02": _TemplateDef(
+        "c34_02",
+        "C 34.02 — SA-CCR by netting set",
+        "corep",
+        _fixed(ct.C34_02_COLUMNS),
+        _NETTING_SET,
+    ),
+    "c34_04": _TemplateDef("c34_04", "C 34.04 — CVA capital", "corep", _fixed(ct.C34_04_COLUMNS)),
+    "c34_08": _TemplateDef("c34_08", "C 34.08 — CCP exposures", "corep", _fixed(ct.C34_08_COLUMNS)),
+}
 
 _BY_ID: dict[str, _TemplateDef] = {spec.id: spec for spec in _TEMPLATES}
 
@@ -262,7 +337,10 @@ def template_index(
         bundle = corep if spec.family == "corep" else pillar3
         if bundle is None:
             continue
-        info = _info_for(spec, getattr(bundle, spec.id, None), _framework_of(bundle))
+        framework = _framework_of(bundle)
+        if framework == "CRR":
+            spec = _CRR_CCR_CATALOG.get(spec.id, spec)
+        info = _info_for(spec, getattr(bundle, spec.id, None), framework)
         if info is not None:
             infos.append(info)
     return tuple(infos)
@@ -287,6 +365,8 @@ def template_sheet(
     bundle = corep if spec.family == "corep" else pillar3
     if bundle is None:
         return None
+    if _framework_of(bundle) == "CRR":
+        spec = _CRR_CCR_CATALOG.get(spec.id, spec)
     value = getattr(bundle, spec.id, None)
     info = _info_for(spec, value, _framework_of(bundle))
     if info is None:

@@ -99,6 +99,8 @@ class Slot:
 
 # --- Totals ------------------------------------------------------------------
 TOTAL: Final = Slot("total risk exposure amount", crr="0010", b31="0010")
+CVA: Final = Slot("credit valuation adjustment", crr="0640", b31="0640")
+BA_CVA: Final = Slot("basic approach CVA", crr=None, b31="0642")
 CREDIT_RISK: Final = Slot("credit, counterparty credit and dilution risk", crr="0040", b31="0040")
 
 # --- Output floor (PS1/26 Art. 92(2A); OF 02.00 only) ------------------------
@@ -495,6 +497,7 @@ B31_LAYOUT: Final[Layout] = (
             PublishedRow("0590", _LABEL_OPERATIONAL),
             PublishedRow("0630", _LABEL_FIXED_OVERHEADS),
             PublishedRow("0640", _LABEL_CVA, _AMOUNT_AND_STANDARDISED),
+            PublishedRow("0642", "Basic Approach (BA-CVA)", _AMOUNT_AND_STANDARDISED),
             PublishedRow("0680", _LABEL_LARGE_EXPOSURES, _AMOUNT_AND_STANDARDISED),
             PublishedRow("0690", _LABEL_OTHER_AMOUNTS, _AMOUNT_AND_STANDARDISED),
         ),

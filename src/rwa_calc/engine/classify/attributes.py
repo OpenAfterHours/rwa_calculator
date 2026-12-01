@@ -680,6 +680,50 @@ def large_corporate_test_entity_expr(entity_type_column: str) -> pl.Expr:
     )
 
 
+@cites("PS1/26, paragraph 147")
+def is_large_corporate_expr(
+    config: CalculationConfig,
+    *,
+    pack: ResolvedRulepack,
+    entity_type_column: str,
+    group_revenue: pl.Expr,
+    group_assets: pl.Expr,
+) -> pl.Expr:
+    """Return an expression flagging an Art. 147(4C)(b)(ii) large corporate; never null.
+
+    Within the ``large_corporate_test_entity_expr`` population only, on the
+    figures "taken at the highest level of consolidation" (the consolidated
+    revenue and total assets ``group_size_exprs`` reads):
+
+    - a known revenue decides: above the ``large_corporate_revenue_threshold``
+      (GBP 440m) is large;
+    - with no revenue, a known total-assets figure below the
+      ``sme_balance_sheet_threshold`` (Commission Rec 2003/361/EC Art. 2)
+      shows the entity is SME-sized, so not large;
+    - otherwise (both null, or assets that do not settle it) it is read as
+      large — the conservative default, flagged by CLS008.
+
+    ONE predicate for both readers, so they cannot drift: the classifier's
+    Art. 147A(1)(e) A-IRB block on a direct exposure
+    (``approach._apply_b31_approach_restrictions``) and the same block on a
+    comparable direct exposure to a guarantor
+    (``engine/crm/guarantor_eligibility.py``, P1.397).
+    """
+    revenue_threshold = float(
+        regulatory_threshold(pack, "large_corporate_revenue_threshold", config.eur_gbp_rate)
+    )
+    balance_sheet_threshold = float(
+        regulatory_threshold(pack, "sme_balance_sheet_threshold", config.eur_gbp_rate)
+    )
+    return large_corporate_test_entity_expr(entity_type_column) & (
+        pl.when(group_revenue.is_not_null())
+        .then(group_revenue > revenue_threshold)
+        .when(group_assets.is_not_null())
+        .then(group_assets >= balance_sheet_threshold)
+        .otherwise(pl.lit(True))
+    )
+
+
 # =========================================================================
 # Expression builders (private helpers returning pl.Expr)
 # =========================================================================

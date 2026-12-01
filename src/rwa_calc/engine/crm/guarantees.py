@@ -45,7 +45,15 @@ from rwa_calc.engine.crm.expressions import (
     OTHER_FUNDED_PROTECTION_CARRIERS,
     lgd_star_exposure_basis_expr,
 )
-from rwa_calc.engine.crm.guarantor_eligibility import assign_guarantor_approach
+from rwa_calc.engine.crm.guarantor_eligibility import (
+    GUARANTOR_APPLY_FI_SCALAR,
+    GUARANTOR_FSE_FLAG,
+    GUARANTOR_GROUP_ASSETS,
+    GUARANTOR_GROUP_REVENUE,
+    GUARANTOR_MANAGED_AS_RETAIL,
+    GUARANTOR_MODEL_ID,
+    assign_guarantor_approach,
+)
 from rwa_calc.engine.crm.protection_screen import screen_unfunded_protection
 from rwa_calc.engine.crm.protection_value import (
     attach_shared_cap,
@@ -159,6 +167,7 @@ def apply_guarantees(
     *,
     pack: ResolvedRulepack | None = None,
     errors: list[CalculationError] | None = None,
+    model_permissions: pl.LazyFrame | None = None,
 ) -> pl.LazyFrame:
     """
     Apply guarantee substitution.
@@ -180,6 +189,11 @@ def apply_guarantees(
             CRM013 (Art. 201) is NOT raised here: the processor raises it from the
             materialised ``crm_exit`` frame
             (:func:`~rwa_calc.engine.crm.guarantor_eligibility.record_ineligible_guarantors`).
+        model_permissions: The run's per-model IRB permissions, when it has them.
+            A guarantee then takes parameter substitution only where the
+            guarantor's own rating model holds F-IRB / A-IRB permission, as a
+            direct exposure to it would be routed (PS1/26 Appendix 1 Part 3;
+            P1.397).
 
     Returns:
         Exposures with guarantee effects applied
@@ -215,7 +229,13 @@ def apply_guarantees(
         .alias("guarantor_exposure_class"),
     )
 
-    exposures = assign_guarantor_approach(exposures, config, present=join_cols, pack=resolved_pack)
+    exposures = assign_guarantor_approach(
+        exposures,
+        config,
+        present=[*join_cols, GUARANTOR_MODEL_ID],
+        model_permissions=model_permissions,
+        pack=resolved_pack,
+    )
 
     # Cross-approach CCF substitution (CRR Art. 111 / COREP C07)
     # When IRB exposure guaranteed by SA counterparty, use SA CCFs for guaranteed
@@ -318,6 +338,20 @@ def _join_guarantor_counterparty(
     A lookup without either column (a direct caller's) reads as the schema default,
     False; an unmatched guarantor is null, which the gate reads as not flagged.
 
+    The guarantor's consolidated revenue and total assets (the classifier's
+    ``group_size_exprs`` over its own and its group figures), its
+    ``is_managed_as_retail``, ``is_financial_sector_entity`` and
+    ``apply_fi_scalar`` are joined as scratch columns
+    (``GUARANTOR_GROUP_REVENUE`` / ``GUARANTOR_GROUP_ASSETS`` /
+    ``GUARANTOR_MANAGED_AS_RETAIL`` / ``GUARANTOR_FSE_FLAG`` /
+    ``GUARANTOR_APPLY_FI_SCALAR``): the IRB class of a comparable direct exposure
+    to the guarantor, and the approach the classifier would give it (the Basel 3.1
+    Art. 147A(1)(b)/(e) A-IRB block on institutions, financial sector entities and
+    large corporates), are read off them as the classifier reads a direct
+    exposure's (``guarantor_eligibility``, P1.397). A lookup without the figures
+    reads as null (not SME-sized; large under the Art. 147(4C)(b)(ii) default);
+    without the two flags, as the schema default False.
+
     ``guarantor_is_equivalent_jurisdiction`` is always joined too: it is the
     guarantor's OWN ``is_equivalent_jurisdiction``, which the CRR Art. 116(5)
     gate in the guarantor PSE branch (``engine/sa/guarantor_rw.py``) reads —
@@ -337,21 +371,35 @@ def _join_guarantor_counterparty(
     input, never derived from the country — the engine holds no country rating —
     and neither has a default: a null sovereign CQS is an unrated government.
     """
+    # Imported here, not at module top: ``engine.classify`` imports ``engine.irb``,
+    # which imports this package, so a top-level import is a cycle.
+    from rwa_calc.engine.classify.attributes import group_size_exprs
+
     cp_names = counterparty_lookup.collect_schema().names()
     counterparty_lookup = ensure_columns(
         counterparty_lookup,
         {
-            name: COUNTERPARTY_SCHEMA[name]
-            for name in (
-                "is_natural_person",
-                "is_qccp",
-                "is_equivalent_jurisdiction",
-                "sovereign_cqs",
-                "local_currency",
-            )
+            **{
+                name: COUNTERPARTY_SCHEMA[name]
+                for name in (
+                    "is_natural_person",
+                    "is_qccp",
+                    "is_equivalent_jurisdiction",
+                    "sovereign_cqs",
+                    "local_currency",
+                    "annual_revenue",
+                    "total_assets",
+                    "is_managed_as_retail",
+                    "is_financial_sector_entity",
+                    "apply_fi_scalar",
+                )
+            },
+            "group_annual_revenue": ColumnSpec(pl.Float64, required=False),
+            "group_total_assets": ColumnSpec(pl.Float64, required=False),
         },
         present=cp_names,
     )
+    group_revenue, group_assets = group_size_exprs()
     cp_select_cols = [
         pl.col("counterparty_reference"),
         pl.col("entity_type").str.to_lowercase().alias("guarantor_entity_type"),
@@ -360,6 +408,11 @@ def _join_guarantor_counterparty(
         pl.col("is_equivalent_jurisdiction").alias("guarantor_is_equivalent_jurisdiction"),
         pl.col("sovereign_cqs").cast(pl.Int32).alias("guarantor_sovereign_cqs"),
         pl.col("local_currency").alias("guarantor_local_currency"),
+        group_revenue.alias(GUARANTOR_GROUP_REVENUE),
+        group_assets.alias(GUARANTOR_GROUP_ASSETS),
+        pl.col("is_managed_as_retail").alias(GUARANTOR_MANAGED_AS_RETAIL),
+        pl.col("is_financial_sector_entity").alias(GUARANTOR_FSE_FLAG),
+        pl.col("apply_fi_scalar").alias(GUARANTOR_APPLY_FI_SCALAR),
     ]
     if "country_code" in cp_names:
         cp_select_cols.append(pl.col("country_code").alias("guarantor_country_code"))
@@ -387,18 +440,30 @@ def _join_guarantor_counterparty(
 def _join_guarantor_ratings(
     exposures: pl.LazyFrame, rating_inheritance: pl.LazyFrame | None
 ) -> pl.LazyFrame:
-    """Join guarantor CQS / PD / internal_pd from rating inheritance data."""
+    """Join guarantor CQS / PD / internal_pd / internal-rating model id from rating inheritance.
+
+    The model id (``GUARANTOR_MODEL_ID``, scratch) is the key the guarantor's
+    model-level IRB permission is looked up by (P1.397); always joined, null when
+    the rating has none.
+    """
     if rating_inheritance is None:
         return exposures.with_columns(
             pl.lit(None).cast(pl.Int8).alias("guarantor_cqs"),
             pl.lit(None).cast(pl.Float64).alias("guarantor_pd"),
             pl.lit(None).cast(pl.Float64).alias("guarantor_internal_pd"),
+            pl.lit(None).cast(pl.String).alias(GUARANTOR_MODEL_ID),
         )
 
     ri_names = rating_inheritance.collect_schema().names()
+    rating_inheritance = ensure_columns(
+        rating_inheritance,
+        {"internal_model_id": ColumnSpec(pl.String, required=False)},
+        present=ri_names,
+    )
     ri_cols = [
         pl.col("counterparty_reference"),
         pl.col("cqs").alias("guarantor_cqs"),
+        pl.col("internal_model_id").alias(GUARANTOR_MODEL_ID),
     ]
     # Guarantor PD needed for Basel 3.1 parameter substitution (CRE22.70-85)
     if "pd" in ri_names:

@@ -18,8 +18,10 @@ to Section 9; every other exposure to a CCP is
 "(a) ... an institution for ... a qualifying CCP; (b) ... a corporate for ... a
 non-qualifying CCP" (CRR and PS1/26 Art. 107(2), identical). Art. 201(1)(h) admits
 qualifying CCPs; a non-qualifying one is an "other corporate entity", eligible under
-Art. 201(1)(g) with an ECAI assessment or, on the parameter-substitution path,
-Art. 201(2) / CRR 201(1)(g)(ii) with an internal rating, and otherwise not at all.
+Art. 201(1)(g) with an ECAI assessment, and otherwise not at all: the
+parameter-substitution path on which Art. 201(2) / CRR 201(1)(g)(ii) admit an internal
+rating is closed to it, because the classifier routes every direct exposure to a CCP
+to the Standardised Approach (P1.397 round 4, PS1/26 Appendix 1 Part 3).
 
 Shape (the P1.227 borrowers, one GBP 1,000,000 loan per leg, each 100% guaranteed by
 its own ``ccp`` guarantor):
@@ -45,12 +47,14 @@ Guarantors and hand-calculation (weights read from the pack in the test, never t
   and no internal rating -> not an Art. 201 provider: guarantee declined, CRM013, the
   leg keeps the borrower basis (1,500,000 SA; 1,175,736.91 / 985,942.90 F-IRB, and
   SA-equivalent 1,000,000).
-- ``nq_internal``: ``is_qccp`` False, internal PD 1% only, on the F-IRB leg -> the
-  internal-rating limb admits it as a corporate: parameter substitution under the
-  corporate class, priced exactly as an ordinary corporate guarantor with the same PD
-  (``corp_internal``, the twin control on the same leg). Under Basel 3.1 its
-  output-floor SA-equivalent prices the covered part as an unrated corporate (100%):
-  1,000,000.
+- ``nq_internal``: ``is_qccp`` False, internal PD 1% only, on the F-IRB leg -> a direct
+  exposure to a CCP is Standardised, so the guarantee would take risk-weight
+  substitution, where an internal rating does not admit a corporate (Art. 201(1)(g)):
+  declined, CRM013, the leg keeps the borrower basis (1,175,736.91 / 985,942.90, and
+  SA-equivalent 1,000,000). Its twin ``corp_internal`` (an ordinary corporate with the
+  same PD, on the same leg) takes parameter substitution — the adequacy control that the
+  decline is the CCP rung's, not the rating's. Until P1.397 round 4 the ``nq_internal``
+  leg took parameter substitution as its corporate twin does.
 
 At HEAD every ``ccp`` leg priced 2%: RWEA 20,000 on every SA leg and every F-IRB leg
 routed to SA substitution, no CRM013, class institution - and the parameter-substituted
@@ -350,35 +354,46 @@ class TestNonQualifyingCcpIsACorporate:
             assert rows["sa_rwa"].sum() == pytest.approx(_BORROWER_SA_EQUIVALENT_FIRB, rel=1e-9)
 
     @pytest.mark.parametrize("regime", ["crr", "b31"])
-    def test_internally_rated_non_qccp_is_priced_as_a_corporate_guarantor(
+    def test_internally_rated_non_qccp_is_declined(
         self, runs: dict[str, tuple[pl.DataFrame, list[str]]], regime: str
     ) -> None:
-        """The internal-rating limb admits it as a corporate, exactly like its corporate twin."""
-        results, _ = runs[regime]
+        """A direct exposure to a CCP is Standardised, so its internal rating does not admit it.
+
+        P1.397 round 4 mirrored the classifier's CCP rung in the guarantor route; this
+        test pinned parameter substitution (priced as the corporate twin) until then.
+        """
+        results, crm013 = runs[regime]
         twin = _covered(_leg_rows(results, "corp_internal", "firb"))
         assert twin["guarantor_approach"][0] == "irb", (
-            "adequacy: the corporate twin must take parameter substitution"
+            "adequacy: the corporate twin with the same rating must take parameter substitution"
         )
 
         rows = _leg_rows(results, "nq_internal", "firb")
 
-        covered = _covered(rows)
-        twin_rows = _leg_rows(results, "corp_internal", "firb")
-        assert covered["guarantor_approach"][0] == "irb"
-        assert covered["guarantor_exposure_class"][0] == "corporate"
-        assert rows["rwa_final"].sum() == pytest.approx(twin_rows["rwa_final"].sum(), rel=1e-9)
+        assert _covered(rows)["guarantor_approach"][0] == ""
+        assert rows["guarantor_rw"].is_null().all(), rows["guarantor_rw"].to_list()
+        assert rows["rwa_final"].sum() == pytest.approx(_BORROWER_RWEA_FIRB[regime], rel=1e-6)
+        assert _loan_ref("nq_internal", "firb") in crm013
         if regime == "b31":
-            # The output floor's SA-equivalent prices the covered part on the SA
-            # ladder: an unrated corporate (100%), not the 2% the CCP branch gave.
+            # The output floor's SA-equivalent stays on the borrower basis: an unrated
+            # corporate (100%), not the 2% the old CCP branch gave.
             assert rows["sa_rwa"].sum() == pytest.approx(_BORROWER_SA_EQUIVALENT_FIRB, rel=1e-9)
-            assert rows["sa_rwa"].sum() == pytest.approx(twin_rows["sa_rwa"].sum(), rel=1e-9)
 
 
 @pytest.mark.parametrize("regime", ["crr", "b31"])
 def test_crm013_names_exactly_the_unrated_non_qccp_legs(
     runs: dict[str, tuple[pl.DataFrame, list[str]]], regime: str
 ) -> None:
-    """Every other CCP guarantor here is an Art. 201 provider; only the unrated non-QCCP is not."""
+    """Every other CCP guarantor here is an Art. 201 provider; the non-QCCPs without an ECAI are not.
+
+    The internally rated one is declined too (P1.397 round 4): a CCP's guarantee never
+    takes the parameter substitution that would admit its internal rating.
+    """
     _, crm013 = runs[regime]
 
-    assert sorted(crm013) == sorted(_loan_ref("nq_unrated", leg) for leg in ("sa", "firb"))
+    assert sorted(crm013) == sorted(
+        [
+            *(_loan_ref("nq_unrated", leg) for leg in ("sa", "firb")),
+            _loan_ref("nq_internal", "firb"),
+        ]
+    )

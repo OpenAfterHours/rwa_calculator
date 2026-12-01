@@ -14,9 +14,12 @@ Key responsibilities:
   same way for an SA beneficiary — an internal rating is invisible to the
   SA ECAI lookup, so Art. 201(2)'s IRB-only limb does not admit it.
 - Confirm the SAME internal-only guarantor (CP_P227_G34) IS eligible when
-  its beneficiary IS IRB-approach (G3) — Art. 201(2)'s limb is beneficiary-
-  scoped, not guarantor-scoped, so G3 and G4 diverge purely on which
-  approach their respective beneficiaries use.
+  its beneficiary IS IRB-approach (G3) and the guarantee therefore takes
+  parameter substitution — G3 and G4 diverge on which approach their
+  respective beneficiaries use. (The limb also needs the run to treat a
+  direct exposure to the guarantor under IRB — here MOD_CORP_P227, the F-IRB
+  corporate model that rates CP_P227_G34; without it the leg is risk-weight
+  substitution and the internal rating does not admit it — P1.397.)
 - Confirm an eligible externally-rated corporate guarantor (G2) is
   UNCHANGED — the gate must not suppress the legitimate case.
 - Confirm a natural-person (individual) guarantor (G5) is declined as well —
@@ -69,8 +72,9 @@ tests/fixtures/p1_227/p1_227.py for the full derivation):
 References:
     - CRR Art. 201(1)(g): corporate guarantors must have an established
       credit assessment by a nominated ECAI.
-    - CRR Art. 201(2): internal-rating recognition limited to IRB-approach
-      beneficiary exposures.
+    - CRR Art. 201(1)(g)(ii) / 201(2): internal-rating recognition limited
+      to exposures risk-weighted under the IRB Approach, i.e. a guarantee
+      taking parameter substitution (P1.397).
     - CRR Art. 122 Table 5: CQS 5 -> 150%, CQS 2 -> 50%.
     - tests/fixtures/p1_227/p1_227.py: fixture builder, scenario constants,
       and the full hand-calculation this file's expected values are drawn
@@ -393,8 +397,8 @@ class TestP1227Art201GuarantorEligibilityCRR:
         Pinned TIGHT (rel=1e-6): the full F-IRB parameter-substitution
         formula (correlation / maturity-adjustment / K), not a flat
         CQS-table lookup — must not move at all, since this is the exact
-        control that proves the gate is beneficiary-scoped, not a blanket
-        "reject all internal-only guarantors" rule.
+        control that proves the gate keys on the parameter-substitution
+        route, not a blanket "reject all internal-only guarantors" rule.
 
         Arrange: LN_P227_G3, 100% guaranteed by CP_P227_G34 (internal-only
                  rated), beneficiary CP_P227_B_IRB (F-IRB approach).

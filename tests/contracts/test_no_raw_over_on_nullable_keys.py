@@ -63,8 +63,10 @@ LINE_ALLOWLIST: dict[str, frozenset[int]] = {
     # `can_absorb` are False). It therefore adds 0 to `_freed_share` and
     # `_spare_share`, and its `_redistribution_scale` falls to the 1.0
     # otherwise-branch. A null `re_split_role` is the intended "unsplit" group
-    # within one parent.
-    "src/rwa_calc/engine/crm/guarantees.py": frozenset({1269, 1284, 1288}),
+    # within one parent. (Re-keyed 1269/1284/1288 -> 1334/1349/1353 when P1.397
+    # added the guarantor-counterparty join and its scratch columns above it;
+    # the three windows themselves are unchanged.)
+    "src/rwa_calc/engine/crm/guarantees.py": frozenset({1334, 1349, 1353}),
     # _leg_property_share_expr (P1.492): the key is
     # `coalesce(parent_exposure_reference, exposure_reference)`, which is never
     # null because exposure_reference is a required non-null key. A row that is

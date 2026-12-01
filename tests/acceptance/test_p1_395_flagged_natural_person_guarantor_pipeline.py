@@ -34,6 +34,12 @@ weighted off its central government (PSE, RGLA, institution, CRR MDB) is priced 
 Each flagged guarantor (``is_natural_person`` True) has an unflagged twin of the
 same entity type and rating, which is the adequacy control: the twin IS
 substituted, so the RW chain prices that type and the flagged assertion can fail.
+One twin cannot be: the ``internal``-shape ``ccp``. A direct exposure to a CCP is
+Standardised (the classifier's CCP rung), so since P1.397 round 4 its guarantee
+never takes parameter substitution, and as a non-qualifying CCP rated only
+internally it is declined (Art. 201(1)(g)). The CCP leak this file was built for
+ran through the SA weight chain, which the ``ecai``-shape CCP legs still exercise
+on both legs.
 
 Hand-calculation of the borrower basis (the value every flagged leg must land on):
 - SA leg: CP_P227_B, CQS 5 -> 150% (CRR Art. 122 Table 5 / PS1/26 Art. 122(2)
@@ -110,6 +116,10 @@ _PRICED_ENTITY_TYPES: tuple[str, ...] = tuple(
 #: rating is invisible to the SA ECAI lookup, so on an SA leg it is the corporate
 #: limb's concern (P1.227 G4), not this item's.
 _CASES: tuple[tuple[str, str], ...] = (("ecai", "sa"), ("ecai", "firb"), ("internal", "firb"))
+
+#: The unflagged twins declined in their own right (module docstring): the
+#: internally rated CCP, whose guarantee cannot take parameter substitution.
+_DECLINED_TWINS: frozenset[tuple[str, str, str]] = frozenset({("ccp", "internal", "firb")})
 
 _GUARANTOR_CQS = 1
 _GUARANTOR_INTERNAL_PD = 0.01
@@ -219,8 +229,24 @@ def _build_bundle() -> RawDataBundle:
         ),
         ratings=pl.concat(new_ratings).lazy(),
         guarantees=pl.concat(new_guarantees).lazy(),
-        model_permissions=create_p227_model_permission().lazy(),
+        model_permissions=_model_permissions(),
     )
+
+
+def _model_permissions() -> pl.LazyFrame:
+    """The P1.227 corporate F-IRB model, here holding F-IRB for institutions as well.
+
+    Since P1.397 a guarantee takes parameter substitution only where the run's
+    model permissions would treat a direct exposure to the guarantor under IRB
+    (PS1/26 Appendix 1 Part 3). The internally rated twins carry that model's id,
+    so the institution row keeps the institution-class twins (``bank``,
+    ``financial_institution``, ``institution``) on parameter substitution, as the
+    unflagged-twin control needs under Basel 3.1, where their unrated SA weight is
+    not beneficial.
+    """
+    corporate = create_p227_model_permission()
+    institution = corporate.with_columns(pl.lit("institution").alias("exposure_class"))
+    return pl.concat([corporate, institution]).lazy()
 
 
 def _config(regime: str) -> CalculationConfig:
@@ -276,11 +302,19 @@ def test_unflagged_twin_is_substituted(
     shape: str,
     leg: str,
 ) -> None:
-    """Control: without the flag the guarantee IS recognised, so the flagged case can fail."""
+    """Control: without the flag the guarantee IS recognised, so the flagged case can fail.
+
+    Except the internally rated CCP twin, declined since P1.397 round 4: it lands on
+    the borrower basis with its own CRM013 (``test_crm013_names_...`` below).
+    """
     results, _ = runs[regime]
 
     rows = _loan_rows(results, _loan_ref(entity_type, shape, leg, flagged=False))
 
+    if (entity_type, shape, leg) in _DECLINED_TWINS:
+        assert not rows["is_guarantee_beneficial"].fill_null(False).any()
+        assert rows["rwa_final"].sum() == pytest.approx(_borrower_rwea(regime, leg), rel=1e-6)
+        return
     assert rows["is_guarantee_beneficial"].fill_null(False).any(), (
         f"{regime}/{entity_type}/{shape}/{leg}: the unflagged twin is not substituted, "
         "so the flagged leg below cannot distinguish a decline from a non-beneficial guarantee"
@@ -325,8 +359,13 @@ def test_crm013_names_exactly_the_flagged_guarantees(
     _, crm013 = runs[regime]
 
     expected = sorted(
-        _loan_ref(et, shape, leg, flagged=True)
-        for et in _PRICED_ENTITY_TYPES
-        for shape, leg in _CASES
+        [
+            *(
+                _loan_ref(et, shape, leg, flagged=True)
+                for et in _PRICED_ENTITY_TYPES
+                for shape, leg in _CASES
+            ),
+            *(_loan_ref(et, shape, leg, flagged=False) for et, shape, leg in _DECLINED_TWINS),
+        ]
     )
     assert sorted(crm013) == expected

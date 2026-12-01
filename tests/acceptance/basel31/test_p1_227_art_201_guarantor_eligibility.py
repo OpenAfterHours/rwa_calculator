@@ -46,7 +46,8 @@ References:
     - PRA PS1/26 Art. 201(1)(g): corporate guarantors must have an
       established credit assessment by a nominated ECAI.
     - PRA PS1/26 Art. 201(2): internal-rating recognition limited to
-      IRB-approach beneficiary exposures.
+      exposures under the Parameter Substitution Method (an IRB beneficiary
+      whose guarantor the run's model permissions cover — P1.397).
     - PRA PS1/26 Art. 122(2) Table 6: CQS 5 -> 150%, CQS 2 -> 50%.
     - tests/fixtures/p1_227/p1_227.py: fixture builder, scenario constants,
       and the full hand-calculation this file's expected values are drawn

@@ -218,14 +218,91 @@ guarantee from anyone else is not recognised.
 | International organisations with a 0% risk weight | (1)(d) | Yes | — |
 | Public sector entities | (1)(e) | Yes | — |
 | Institutions (and financial institutions treated as institutions under Art. 119(5)) | (1)(f) | Yes | — |
-| Other corporates, including parents, subsidiaries and affiliates | (1)(g), (2) | Yes | An ECAI credit assessment; or, for an F-IRB / A-IRB beneficiary, an internal rating |
+| Other corporates, including parents, subsidiaries and affiliates | (1)(g), (2) | Yes | An ECAI credit assessment; or an internal rating where the guarantee takes the Parameter Substitution Method (see below). Otherwise CRM013 |
 | Qualifying central counterparties (`entity_type` `ccp`, `is_qccp` True) | (1)(h) | Yes | — |
-| Non-qualifying central counterparties (`ccp`, `is_qccp` False or not supplied) | treated as a corporate, (1)(g), (2) | Yes, as a corporate | An ECAI credit assessment; or, for an F-IRB / A-IRB beneficiary, an internal rating. Otherwise CRM013 |
+| Non-qualifying central counterparties (`ccp`, `is_qccp` False or not supplied) | treated as a corporate, (1)(g), (2) | Yes, as a corporate | An ECAI credit assessment; or an internal rating where the guarantee takes the Parameter Substitution Method. Otherwise CRM013 |
 | Natural persons (`is_natural_person` True, or `entity_type` `individual`, `natural_person` or `retail`) | none | **No** | Not recognised; CRM013. The flag decides whatever the `entity_type`: a sole trader booked `corporate` is not a corporate entity, so a rating does not make it eligible |
 
 A guarantee from an ineligible provider is not recognised: the covered part keeps the
 borrower's own risk weight (or PD and LGD), no exposure moves to the guarantor's class
 in COREP, and a CRM013 warning names the guarantor and the reason.
+
+**An internal rating admits a corporate only under parameter substitution.** PS1/26
+Art. 201(2) adds internally rated corporates *"for an exposure where an institution
+calculates risk-weighted exposure amounts and expected loss amounts using the Parameter
+Substitution Method"*; under the Risk-Weight Substitution Method Art. 201(1)(g) asks for
+an ECAI assessment. The engine reads CRR Art. 201(1)(g)(ii) the same way, per exposure.
+A guarantee takes parameter substitution only when all three hold: the borrower is
+F-IRB or A-IRB, the guarantor has an internal PD, and the run would treat a direct
+exposure to the guarantor under F-IRB or A-IRB (PS1/26 Appendix 1 Part 3). That last
+test reads the two permission sources the calculator routes a direct loan by:
+
+- **With a model permissions table** (in either permission mode): the guarantor's own
+  internal rating must carry a `model_id` that a permission row grants F-IRB or A-IRB
+  for the guarantor's IRB exposure class, passing the row's country and book-code
+  filters (the guaranteed exposure's book code), with no `standardised` row for the
+  same model and class.
+- **Without one**: the firm-wide `irb_permissions` map must grant F-IRB or A-IRB for
+  the guarantor's IRB exposure class.
+
+The calculator then applies the same approach restrictions to that answer as it applies
+to a direct loan:
+
+- a direct exposure to a central counterparty (`entity_type` `ccp`) is always
+  Standardised, in both regimes, so a CCP's guarantee never takes parameter
+  substitution: a qualifying CCP is substituted at its SA risk weight, and a
+  non-qualifying one needs an ECAI assessment;
+- under Basel 3.1, an institution, a financial sector entity (`is_financial_sector_entity`,
+  or `apply_fi_scalar` on a non-retail counterparty) or a large corporate (group revenue
+  above GBP 440m, or no revenue or total-assets figure at all) cannot be on A-IRB
+  (PS1/26 Art. 147A(1)(b) and (e)). Where the only row for its class is A-IRB, a direct
+  loan to it is Standardised, and so is the guarantee's route.
+
+The IRB exposure class is the one the calculator would give a direct loan to the
+guarantor, not its SA class:
+
+- a corporate (or a non-qualifying CCP) that passes the SME size test on its group's
+  turnover (and, under CRR only, balance-sheet total) is `corporate_sme`; any other
+  is `corporate`;
+- under CRR, an institution-treated regional government or PSE and an MDB without a
+  0% weight are `institution`; other regional governments and PSEs, 0% MDBs and
+  international organisations are `central_govt_central_bank` (Art. 147(3)-(4));
+- under Basel 3.1, every regional government, PSE, MDB and international
+  organisation is `central_govt_central_bank`, and a central government, central
+  bank, regional government, PSE, MDB or international organisation guarantor is
+  never on parameter substitution, since a direct exposure to it is Standardised
+  (PS1/26 Art. 147A(1)(a)).
+
+The class tests that depend on the exposure itself — the ADC carve-out from
+`corporate_sme`, retail-pool reclassification and the retail amount test, QRRE and
+specialised lending — are not applied to the guarantor, because a guarantee has no
+comparable product, amount or collateral of its own.
+
+So a corporate rated only internally is declined with CRM013 on an SA or slotting
+borrower, and on an F-IRB or A-IRB borrower when the run would not treat it under IRB —
+for example, its rating has no `model_id`, or no model permission row covers that
+model for its IRB class. To keep a guarantee on parameter substitution, give the
+guarantor's internal rating the `model_id` of a model approved for the class a direct
+loan to the guarantor would take: `corporate_sme` for an SME-sized corporate
+guarantor, `corporate` for any other. Put simply, the guarantee takes parameter
+substitution exactly where a direct loan to the guarantor in the same run would be
+F-IRB or A-IRB: the same permission row and the same restrictions decide both, in a
+standardised-mode run with model permissions as in an IRB-mode one. A direct loan also
+needs its own LGD estimate to be A-IRB; a guarantee does not, because either IRB
+approach gives parameter substitution.
+
+**CRM033 — a model-permission miss.** Where the run has a model permissions table and
+an F-IRB or A-IRB exposure's guarantor has an internal PD but no permission row covers
+its rating, the miss — not the rules — takes parameter substitution away. A guarantor
+with an ECAI assessment is then substituted at its SA risk weight, which can raise or
+lower the result; one rated only internally is declined (CRM013). Either way a CRM033
+warning says why, like CLS006 does for a direct loan: the rating has no `model_id`, the
+`model_id` is in no permission row, or every row for it is for another class, outside
+its country or book-code scope, or overridden by a `standardised` row. One warning per
+cause, model and class, with the count and up to five guarantor and exposure pairs. No
+CRM033 is raised where the rules make the route Standardised whatever the rows say
+(a CCP; under Basel 3.1 a sovereign-like guarantor, or an A-IRB row for a restricted
+class).
 
 !!! note "A-IRB beneficiaries: CRR keeps a natural person's guarantee, Basel 3.1 declines it"
     Under CRR an exposure for which the firm uses its own LGD estimates takes credit
@@ -251,8 +328,10 @@ in COREP, and a CRM013 warning names the guarantor and the reason.
     exposure to the guarantor (Art. 160(4)(b)); that reaches the engine through the
     `pd` the firm supplies. The engine applies no such adjustment, so a firm that is entitled to it
     and uses it reflects the guarantee in the `lgd` it supplies. The CRM013 message
-    mentions the method only where the firm holds A-IRB permission for the guarantor's
-    own exposure class. The switch is the rulepack feature `airb_ucp_outside_art_201`:
+    mentions the method only where the firm holds A-IRB permission for a direct loan to
+    the guarantor, read as for the route above: its rating model's A-IRB permission row
+    for its IRB exposure class with a model permissions table, the firm-wide
+    `irb_permissions` map without one. The switch is the rulepack feature `airb_ucp_outside_art_201`:
     on for CRR, off for Basel 3.1.
 
     A declined guarantee leaves the covered undrawn amount on the firm's own conversion
@@ -282,7 +361,7 @@ guarantor, so:
 | Guarantor | Class | Guaranteed-portion RW | Eligible (Art. 201) |
 |-----------|-------|-----------------------|---------------------|
 | Qualifying CCP (`entity_type = "ccp"`, `is_qccp = True`) | Institution (Art. 107(2)(a)) | Institution RW by CQS: CRR Art. 120 / 121; Basel 3.1 ECRA, or SCRA when unrated | Always, (1)(h) |
-| Non-qualifying CCP (`is_qccp` False, null or not supplied) | Corporate (Art. 107(2)(b)) | Corporate RW by CQS: CRR Art. 122 Table 5; Basel 3.1 Table 6 | Only with an ECAI rating, or an internal rating on an IRB exposure. Otherwise not recognised (CRM013) |
+| Non-qualifying CCP (`is_qccp` False, null or not supplied) | Corporate (Art. 107(2)(b)) | Corporate RW by CQS: CRR Art. 122 Table 5; Basel 3.1 Table 6 | Only with an ECAI rating, or an internal rating where the guarantee takes parameter substitution. Otherwise not recognised (CRM013) |
 
 The CCP's `is_ccp_client_cleared` flag describes a trade, not a guarantor, and has no
 effect on a guarantee. The guaranteed portion is reported in COREP under the
@@ -705,8 +784,14 @@ Cross-approach CCF substitution triggers when:
 
 1. The exposure is under **F-IRB or A-IRB**
 2. The guarantor's approach is determined to be **SA** — either because:
-   - The firm does not have IRB permission for the guarantor's exposure class, OR
+   - The run would not treat a direct exposure to the guarantor under IRB (its
+     rating's model holds no F-IRB / A-IRB model permission for its IRB exposure
+     class; without a model permissions table, the firm-wide `irb_permissions` map
+     grants none), OR
    - The guarantor only has an external rating (no internal PD estimate)
+3. The guarantor is an eligible provider on that route. A corporate rated only
+   internally is not: where the run would not treat it under IRB it is declined
+   (CRM013), so there is no SA leg and no CCF swap
 
 ### Guarantor Approach Determination
 
@@ -714,8 +799,9 @@ The guarantor's approach depends on three factors:
 
 | Condition | Guarantor Approach |
 |-----------|-------------------|
-| Firm has IRB permission for guarantor's class AND guarantor has internal rating (PD) | IRB |
-| Firm lacks IRB permission for guarantor's class | SA |
+| Run would treat a direct exposure to the guarantor under IRB AND guarantor has internal rating (PD) | IRB |
+| Run would not treat it under IRB, guarantor not a corporate rated only internally | SA |
+| Run would not treat it under IRB, guarantor a corporate with an internal rating and no ECAI assessment | None: not an eligible provider (Art. 201(2)), CRM013 |
 | Guarantor has external rating only (no PD) | SA |
 
 For example, a sovereign guarantor rated CQS 1 with no internal PD will always be treated as SA, even if the firm has F-IRB permission for sovereign exposures.

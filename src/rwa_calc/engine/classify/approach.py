@@ -50,7 +50,7 @@ from rwa_calc.domain.enums import (
     SpecialisedLendingType,
 )
 from rwa_calc.engine.classify.attributes import (
-    large_corporate_test_entity_expr,
+    is_large_corporate_expr,
     natural_person_expr,
 )
 from rwa_calc.engine.classify.permissions import (
@@ -58,7 +58,6 @@ from rwa_calc.engine.classify.permissions import (
     build_sl_irb_permission_expr,
 )
 from rwa_calc.engine.crm.own_funds_lines import own_funds_line_expr
-from rwa_calc.engine.thresholds import regulatory_threshold
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -239,22 +238,12 @@ def _apply_b31_approach_restrictions(
     #   - Otherwise (both fields null, or null revenue with assets that
     #     don't resolve the question) treat conservatively as large;
     #     CLS008 is emitted to flag the missing data.
-    balance_sheet_threshold = float(
-        regulatory_threshold(resolved_pack, "sme_balance_sheet_threshold", config.eur_gbp_rate)
-    )
-    is_large_corp = large_corporate_test_entity_expr("cp_entity_type") & (
-        pl.when(pl.col("cp_group_annual_revenue").is_not_null())
-        .then(
-            pl.col("cp_group_annual_revenue")
-            > float(
-                regulatory_threshold(
-                    resolved_pack, "large_corporate_revenue_threshold", config.eur_gbp_rate
-                )
-            )
-        )
-        .when(pl.col("cp_group_total_assets").is_not_null())
-        .then(pl.col("cp_group_total_assets") >= balance_sheet_threshold)
-        .otherwise(pl.lit(True))
+    is_large_corp = is_large_corporate_expr(
+        config,
+        pack=resolved_pack,
+        entity_type_column="cp_entity_type",
+        group_revenue=pl.col("cp_group_annual_revenue"),
+        group_assets=pl.col("cp_group_total_assets"),
     )
     # Art. 147A(1)(b): genuine institution exposures → F-IRB only (no
     # A-IRB). Keys on exposure_class_irb. The institution-typed RGLAs / PSEs

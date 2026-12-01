@@ -158,7 +158,7 @@ def make_classified_bundle(
     """
     from tests.fixtures.raw_bundle import seal_raw_table
 
-    for raw_field in ("collateral_links", "ciu_holdings"):
+    for raw_field in ("collateral_links", "ciu_holdings", "model_permissions"):
         frame = kwargs.get(raw_field)
         if frame is not None:
             kwargs[raw_field] = seal_raw_table(frame, raw_field)

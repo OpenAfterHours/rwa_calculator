@@ -325,12 +325,12 @@ ERROR_COLLATERAL_LINK_DUPLICATE = "CRM011"
 ERROR_INELIGIBLE_UNFUNDED_PROTECTION = "CRM012"
 # Ineligible guarantor (CRR/PS1-26 Art. 201(1)/(2), with CRR Art. 194(5) /
 # PS1/26 Art. 194(6)(c)): a corporate guarantor without an ECAI credit
-# assessment (or, for an IRB-approach beneficiary, an internal rating), or a
-# natural person of any rating (no Art. 201 limb names one; under CRR an A-IRB
-# beneficiary is outside the list, CRR Art. 108(2); not under Basel 3.1, P1.394),
-# is not an eligible protection provider —
-# the covered exposure reverts to the borrower's own basis. The message names
-# which cause applied.
+# assessment (or, where the guarantee takes the Parameter Substitution Method,
+# an internal rating), or a natural person of any rating (no Art. 201 limb names
+# one; under CRR an A-IRB beneficiary is outside the list, CRR Art. 108(2); not
+# under Basel 3.1, P1.394), is not an eligible protection provider — the
+# covered exposure reverts to the borrower's own basis. The message names which
+# cause applied.
 ERROR_INELIGIBLE_GUARANTOR = "CRM013"
 # Ineligible IRB/FCM non-financial collateral (CRR/PS1-26 Art. 199(2)/(5)/(6)):
 # real-estate / receivables / other-physical collateral is recognised on the
@@ -537,6 +537,17 @@ ERROR_UNATTESTED_FINANCIAL_COLLATERAL = "CRM031"
 # the link allocator runs, and this warning names the deposit (one per deposit);
 # a reference that also has a row the allocator holds keeps its links for it.
 ERROR_THIRD_PARTY_DEPOSIT_LINKS_NOT_USED = "CRM032"
+# A guarantee on an F-IRB / A-IRB exposure whose guarantor has an internal rating,
+# where the run has model permissions and none covers the guarantor's rating model
+# for the IRB class a comparable direct exposure to it would take (its rating has
+# no model_id, the model_id is in no permission row, or every row is filtered out
+# by class / geography / book code; P1.397). A direct exposure to the guarantor
+# would be Standardised (the classifier's CLS006 for that exposure), so PS1/26
+# Appendix 1 Part 3 gives the guarantee the Risk-Weight Substitution Method, not
+# parameter substitution: an ECAI-rated guarantor is substituted at its SA risk
+# weight; one rated only internally is declined by Art. 201(1)(g) (CRM013).
+# Rolled up per cause, model and IRB class, naming up to five legs.
+ERROR_GUARANTOR_MODEL_PERMISSION_UNMATCHED = "CRM033"
 
 # SA-CCR trade-input codes (review CC-06). Raised by the input gate
 # (contracts/ccr_input_checks.py), one row-named ERROR per offending trade, for the

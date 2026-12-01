@@ -336,7 +336,11 @@ when **all** of the following hold:
 
 If only `guarantor_pd` is missing — i.e. the guarantor is on the SA — the row falls
 back to the SA Risk-Weight Substitution Method (RWSM, Art. 235), with `guarantor_rw`
-sourced from `_compute_guarantor_rw_sa` instead.
+sourced from `_compute_guarantor_rw_sa` instead. A corporate guarantor with an internal
+PD but no ECAI assessment that the run would not treat under IRB as a direct exposure
+(Part 3 below) does not fall back: Art. 201(2) admits its internal rating under PSM only,
+so the CRM stage declines it (`guarantor_approach` `""`, CRM013) and the leg keeps the
+borrower's PD and LGD (P1.397).
 
 The PSM branch fires under both CRR and Basel 3.1 whenever an internal `guarantor_pd`
 exists, but the framework selects the F-IRB LGD table used (CRR 0.45 senior unsecured
@@ -426,6 +430,16 @@ and [Step 2 from F-IRB Capital Formula](firb-calculation.md#capital-formula-art-
 for retail guarantors the Art. 154(1) fixed / decay correlations apply (R = 0.15
 mortgage, R = 0.04 QRRE, decay form for retail-other).
 
+!!! warning "Known gap — no SME size adjustment for an SME guarantor"
+    The engine prices the covered part on the guarantor's class curve without the
+    Art. 153(4) SME size adjustment: the guarantor's turnover is not carried to the
+    substitution step (`engine/irb/guarantee.py` sets `turnover_m` null), although the
+    CRM stage now joins the guarantor's group revenue to decide its IRB class
+    (P1.397). For an SME guarantor with GBP 10m revenue at PD 0.5% (F-IRB senior LGD
+    40%, M 2y) the covered part is weighted 0.567077 where the comparable direct
+    exposure's correlation gives 0.463694 — conservative (RWA overstated by about
+    10.3% of the covered amount). Filed as a P1.397 residual.
+
 !!! note "Which retail-class providers can exist"
     PS1/26 Art. 201(1) lists the eligible providers under the Risk-Weight and Parameter
     Substitution Methods, and Art. 201(2) adds *"other corporate entities that are
@@ -445,8 +459,9 @@ mortgage, R = 0.04 QRRE, decay form for retail-other).
     once the gate has cleared the guarantor class. A CCP guarantor is priced as the
     class Art. 107(2) gives a non-trade exposure to it: a qualifying CCP as an
     institution (ECRA / SCRA), any other as a corporate, eligible only with an ECAI
-    assessment or, for the Parameter Substitution Method, an internal rating
-    (Art. 201(1)(g) / (2)); never at the Art. 306 2% / 4% trade-exposure weights
+    assessment (Art. 201(1)(g): a direct exposure to a CCP is Standardised, so the
+    guarantee never takes the Parameter Substitution Method under which Art. 201(2)
+    admits an internal rating; P1.397); never at the Art. 306 2% / 4% trade-exposure weights
     (P1.396; detail in the
     [CRR CRM specification](../crr/credit-risk-mitigation.md#eligible-unfunded-protection-providers-art-201)).
     The same holds on an **A-IRB** beneficiary (P1.394). CRR Art. 108(2) sends an
@@ -470,9 +485,10 @@ mortgage, R = 0.04 QRRE, decay form for retail-other).
     comparable direct exposure to the guarantor; that is a PD input the firm supplies.
     The engine
     applies no such adjustment, so a firm entitled to it and using it reflects the
-    guarantee in its `lgd` input. The CRM013 names the method only where the firm holds
-    A-IRB permission for the guarantor's own class (`config.irb_permissions`; a
-    guarantor's per-model permission is not resolved), and qualifies it even then. The
+    guarantee in its `lgd` input. The CRM013 names the method only where the firm would
+    apply A-IRB to a direct exposure to the guarantor, read as the route is read (its
+    rating model's A-IRB row where the run has model permissions, else the class map;
+    P1.397), and qualifies it even then. The
     regime switch is the pack Feature `airb_ucp_outside_art_201` (CRR True, Basel 3.1
     False), read in `engine/crm/guarantor_eligibility.py::assign_guarantor_approach`.
 
@@ -740,14 +756,81 @@ CCR exposures use IMM / SFT VaR / FCCM / FCSM (SA only).
 3. Non-financial collateral → FCM (F-IRB, Art. 229-231) / LGD Modelling (A-IRB)
 4. Life insurance / other funded CP → Other Funded Protection Method (Art. 232)
 
-**Part 3 — Unfunded CRM:**
+**Part 3 — Unfunded CRM** (Appendix 1 Part Three, `ps126app1.pdf` p.222). The first
+question is the approach applied to the exposure; for F-IRB and A-IRB the tree then asks
+*"Which credit risk approach would the institution apply to a comparable direct exposure
+to the protection provider?"*:
 
-- SA / Slotting → Risk-Weight Substitution Method (Art. 235)
-- F-IRB → Parameter Substitution Method (Art. 236) only
-- A-IRB without own-LGD permission for the class → Parameter Substitution Method (Art. 236) only
-- A-IRB **with own-LGD permission** for the class → LGD Adjustment Method (Art. 183) **or** Parameter
-  Substitution Method (Art. 236). Selection is a firm-level methodology choice subject to the Art.
-  191A(3) consistency rule (same method across the same type of unfunded protection).
+- SA or Slotting exposure → Risk-Weight Substitution Method (Art. 235)
+- F-IRB exposure: comparable direct exposure SA → Risk-Weight Substitution Method;
+  F-IRB or A-IRB → Parameter Substitution Method (Art. 236)
+- A-IRB exposure: comparable direct exposure SA → Risk-Weight Substitution Method;
+  F-IRB → Parameter Substitution Method; A-IRB → LGD Adjustment Method (Art. 183) **or**
+  Parameter Substitution Method. Selection is a firm-level methodology choice subject to
+  the Art. 191A(3) consistency rule (same method across the same type of unfunded
+  protection).
+
+The engine routes the covered part to parameter substitution (`guarantor_approach`
+`irb`) when the beneficiary is F-IRB / A-IRB, the guarantor has an internal PD, and the
+run would treat a comparable direct exposure to the guarantor under F-IRB or A-IRB;
+otherwise an eligible guarantor takes risk-weight substitution (`sa`). The comparable
+direct exposure is answered from the permission source the classifier routes a direct
+exposure by (P1.397):
+
+- where the run has `model_permissions` (in either permission mode — the classifier
+  honours them in either), the F-IRB / A-IRB permission of the guarantor's own rating
+  model, resolved by the classifier's `resolve_model_permissions`: the rating `model_id`,
+  the guarantor's IRB exposure class (below) and country, the guaranteed exposure's book
+  code, and a `standardised` row for the same model and class taking precedence
+  (Art. 148 / 150). A rating with no model id, or a model no row covers for that class,
+  gives Standardised;
+- otherwise the `config.irb_permissions` class map, read on the same IRB class;
+- then the classifier's own approach restrictions (`classify/approach.py`), mirrored in
+  `guarantor_eligibility._join_guarantor_irb_permission` (P1.397 round 4):
+    - a sovereign-like guarantor (Art. 147A(1)(a): central governments, central banks,
+      RGLAs, PSEs, MDBs, international organisations) is always Standardised, as the
+      classifier's entity-type gate keeps a direct exposure to it;
+    - a CCP guarantor is always Standardised (the classifier's CCP rung routes every
+      exposure to a `ccp` entity to SA), qualifying or not;
+    - an institution (Art. 147A(1)(b)), a financial sector entity (Art. 147(4C)(b)(i):
+      the guarantor's `is_financial_sector_entity`, or its `apply_fi_scalar` outside
+      the retail / natural-person scope, as `derive_effective_fse_status` reads an
+      obligor) or a large corporate (Art. 147(4C)(b)(ii): group revenue above GBP 440m,
+      null figures read as large — the classifier's shared `is_large_corporate_expr`)
+      cannot be A-IRB (Art. 147A(1)(e)), so a class or model holding A-IRB without
+      F-IRB leaves it Standardised.
+
+So the covered part takes parameter substitution exactly where a direct loan to the
+guarantor in the same run is F-IRB / A-IRB — pinned shape by shape, against the
+classifier's own output for a direct loan, by
+`tests/integration/test_p1_397_internal_rating_psm_only_end_to_end.py`. One difference
+is deliberate: a direct loan needs its own LGD estimate to be A-IRB, a guarantee does
+not (either IRB approach gives parameter substitution, and the own-LGD test is of the
+exposure, not the provider).
+
+Where the run has model permissions and the guarantor has an internal PD but its rating
+model is covered by no row (no `model_id`, a `model_id` in no row, or every row filtered
+out — the classifier's CLS006 causes), the engine raises **CRM033**, rolled up per cause,
+model and IRB class: the miss decided the method — an ECAI-rated guarantor is
+substituted at its SA weight, an internal-only one declined (CRM013).
+
+The class is the IRB exposure class the classifier would give a direct exposure to the
+guarantor (`guarantor_eligibility.derive_guarantor_irb_class`), since the classifier keys
+a direct exposure's permission on `exposure_class_irb`, not the SA class: a corporate
+(the Art. 107(2)(b)-demoted CCP included) that passes the classifier's own SME test
+(`is_sme_by_size_expr` on the group's turnover — PS1/26 glossary SME, turnover only) is
+`corporate_sme`; every RGLA, PSE, MDB and international organisation is
+`central_govt_central_bank` (Art. 147(3)(c)-(g)); a natural person booked `corporate`
+is IRB retail unless managed individually (Art. 147(5)). The exposure-level class tests
+(the ADC carve-out from `corporate_sme`, retail-pool reclassification and the retail
+amount test, QRRE, specialised lending) are not applied: a guarantee has no comparable
+product, amount or collateral. The LGD Adjustment Method is not implemented; the CRM013 that declines a natural person on an A-IRB exposure points to
+it where the same lookup finds an A-IRB permission for the person (P1.394). Art. 201(2) admits an internally rated corporate
+only *"for an exposure where an institution calculates risk-weighted exposure amounts and
+expected loss amounts using the Parameter Substitution Method"*, so an internal-only
+corporate guarantor whose covered part would take risk-weight substitution is declined
+with a CRM013 and the leg stays on the borrower's own basis (P1.397; see
+[Eligible Unfunded Protection Providers](../crr/credit-risk-mitigation.md#eligible-unfunded-protection-providers-art-201)).
 
 **Part 4 — Unfunded CP covered by funded CP:**
 Where unfunded protection is itself collateralised, funded CRM may be applied to the

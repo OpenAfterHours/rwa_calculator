@@ -339,10 +339,15 @@ class TestNonQualifyingCcpIsACorporateProvider:
         assert crm013[0].regulatory_reference == "CRR Art. 201(1)(h)"
 
     @pytest.mark.parametrize("regime", _REGIMES)
-    def test_internally_rated_non_qccp_on_firb_takes_parameter_substitution(
-        self, regime: str
-    ) -> None:
-        """Art. 201(2) / CRR 201(1)(g)(ii): the internal-rating limb admits it as a corporate."""
+    def test_internally_rated_non_qccp_on_firb_is_declined(self, regime: str) -> None:
+        """Art. 201(2) admits an internal rating only under parameter substitution (P1.397).
+
+        The classifier routes every direct exposure to a CCP Standardised
+        (``classify/approach.py``), so PS1/26 Appendix 1 Part 3 gives the guarantee
+        risk-weight substitution, where Art. 201(1)(g) asks for an ECAI assessment.
+        This test pinned parameter substitution until P1.397 round 4 mirrored the
+        classifier's CCP rung in the guarantor route.
+        """
         leg, crm013 = _run(
             _config(regime),
             is_qccp=False,
@@ -352,9 +357,10 @@ class TestNonQualifyingCcpIsACorporateProvider:
         )
 
         assert leg.height == 1, "no guaranteed leg - every assertion below would be vacuous"
-        assert leg["guarantor_exposure_class"][0] == "corporate"
-        assert leg["guarantor_approach"][0] == "irb"
-        assert crm013 == []
+        assert leg["guarantor_exposure_class"][0] == ""
+        assert leg["guarantor_approach"][0] == ""
+        assert len(crm013) == 1, [e.message for e in crm013]
+        assert "not a qualifying central counterparty" in crm013[0].message
 
     @pytest.mark.parametrize("regime", _REGIMES)
     def test_lookup_without_the_flag_column_reads_as_non_qualifying(self, regime: str) -> None:

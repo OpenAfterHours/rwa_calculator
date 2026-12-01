@@ -22,8 +22,11 @@ pack adds to the corporate class fails here instead of escaping the restriction:
    it — never silently.
 2. The IRB class map, which sends ``specialised_lending`` to its own class, sends
    exactly the tuple's members to CORPORATE.
-3. Both readers (the approach restriction and the CLS008 / CLS011 / CLS015 counts)
-   go through the shared predicate and hold no entity-type literal of their own.
+3. Every reader (the approach restriction, the CLS008 / CLS011 / CLS015 counts and,
+   since P1.397, the same restriction on a comparable direct exposure to a guarantor)
+   goes through the shared predicate — directly, or through the shared large-corporate
+   test ``is_large_corporate_expr`` built on it — and holds no entity-type literal of
+   its own.
 
 Both regimes are checked because the class maps are common-pack entries either
 regime may override. Files are located through the imported ``rwa_calc`` package,
@@ -45,7 +48,9 @@ from types import ModuleType
 import pytest
 
 import rwa_calc.engine.classify.approach as approach_module
+import rwa_calc.engine.classify.attributes as attributes_module
 import rwa_calc.engine.classify.audit as audit_module
+import rwa_calc.engine.crm.guarantor_eligibility as guarantor_eligibility_module
 from rwa_calc.data.schemas import LARGE_CORPORATE_TEST_ENTITY_TYPES
 from rwa_calc.domain.enums import ExposureClass
 from rwa_calc.engine.entity_class_maps import entity_type_to_irb_class, entity_type_to_sa_class
@@ -57,10 +62,19 @@ from rwa_calc.rulebook.resolve import resolve
 #: decision recorded as classification_table.toml register entry D2.
 _EXCLUDED_PENDING_OWNER_DECISION: frozenset[str] = frozenset({"specialised_lending"})
 
-#: The predicate both readers must call.
+#: The predicate every reader must reach.
 _SHARED_PREDICATE = "large_corporate_test_entity_expr"
 
-_READERS: tuple[ModuleType, ...] = (approach_module, audit_module)
+#: The shared large-corporate test (population AND revenue / assets limbs), built on
+#: the predicate; a reader may call it instead (P1.397: the classifier's A-IRB block
+#: and the guarantor route's twin of it share one revenue test too).
+_SHARED_TEST = "is_large_corporate_expr"
+
+_READERS: tuple[ModuleType, ...] = (
+    approach_module,
+    audit_module,
+    guarantor_eligibility_module,
+)
 
 _REGIMES: tuple[str, ...] = ("crr", "b31")
 
@@ -160,12 +174,41 @@ def test_each_reader_uses_the_shared_predicate_and_no_entity_type_literal(
     }
 
     # Assert
-    assert _SHARED_PREDICATE in called, (
-        f"{path}: does not call {_SHARED_PREDICATE} - its large-corporate population "
-        "can drift from the other reader's"
+    assert called & {_SHARED_PREDICATE, _SHARED_TEST}, (
+        f"{path}: calls neither {_SHARED_PREDICATE} nor {_SHARED_TEST} - its "
+        "large-corporate population can drift from the other readers'"
     )
     spelled = sorted(literals & set(LARGE_CORPORATE_TEST_ENTITY_TYPES))
     assert not spelled, (
         f"{path}: spells entity type literal(s) {spelled}. Read the population through "
         f"{_SHARED_PREDICATE}, so the approach restriction and its warnings cannot disagree."
+    )
+
+
+def test_the_shared_large_corporate_test_reads_the_shared_predicate() -> None:
+    """``is_large_corporate_expr`` takes its population from the predicate, never a literal.
+
+    Arrange: parse ``attributes.py`` and find the ``is_large_corporate_expr`` definition.
+    Act:     collect the names its body calls.
+    Assert:  it calls ``large_corporate_test_entity_expr``.
+    """
+    # Arrange
+    path = Path(str(attributes_module.__file__)).resolve()
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    (definition,) = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == _SHARED_TEST
+    ]
+
+    # Act
+    called = {
+        node.func.id
+        for node in ast.walk(definition)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+
+    # Assert
+    assert _SHARED_PREDICATE in called, (
+        f"{_SHARED_TEST} no longer reads its population through {_SHARED_PREDICATE}"
     )

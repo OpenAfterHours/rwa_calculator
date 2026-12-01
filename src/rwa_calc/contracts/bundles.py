@@ -73,6 +73,7 @@ SEALED_FRAME_FIELDS: Mapping[str, str | tuple[str, ...]] = {
     "ClassifiedExposuresBundle.all_exposures": ("classifier_exit", "classifier_exit_ccr"),
     "ClassifiedExposuresBundle.collateral_links": "raw_collateral_links",
     "ClassifiedExposuresBundle.ciu_holdings": "raw_ciu_holdings",
+    "ClassifiedExposuresBundle.model_permissions": "raw_model_permissions",
     # CRM exit / RE-split exit: the unified frame the calculators' branch
     # split consumes. Two producers (CRMProcessor, then the splitter's
     # replace at the orchestrator edge), each with a CCR variant.
@@ -348,6 +349,10 @@ class ClassifiedExposuresBundle:
         guarantees: Guarantee data for CRM processing (passed through)
         provisions: Provision data for CRM processing (passed through)
         counterparty_lookup: Counterparty data for guarantor risk weights
+        model_permissions: Per-model IRB permissions, passed through from
+            ResolvedHierarchyBundle (optional). The CRM stage reads them to route a
+            guarantee as a direct exposure to the guarantor would be routed
+            (PS1/26 Appendix 1 Part 3; P1.397)
         classification_audit: Audit trail of classification decisions
         classification_errors: Any errors during classification
     """
@@ -360,6 +365,7 @@ class ClassifiedExposuresBundle:
     guarantees: pl.LazyFrame | None = None
     provisions: pl.LazyFrame | None = None
     counterparty_lookup: CounterpartyLookup | None = None
+    model_permissions: pl.LazyFrame | None = None
     classification_audit: pl.LazyFrame | None = None
     # Pass-through of the resolved securitisation lookup from
     # ResolvedHierarchyBundle. Untouched by the classifier.

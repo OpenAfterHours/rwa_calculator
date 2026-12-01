@@ -228,6 +228,7 @@ class ExposureClassifier:
             guarantees=data.guarantees,
             provisions=data.provisions,
             counterparty_lookup=data.counterparty_lookup,
+            model_permissions=data.model_permissions,
             classification_audit=classification_audit,
             securitisation_audit=data.securitisation_audit,
             classification_errors=classification_errors,

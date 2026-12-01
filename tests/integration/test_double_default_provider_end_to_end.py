@@ -133,13 +133,18 @@ def _bundle(guarantor_entity_type: str) -> RawDataBundle:
         {"currency_from": "GBP", "currency_to": "GBP", "rate": 1.0},
         {"currency_from": "USD", "currency_to": "GBP", "rate": 0.78},
     ]
+    # One model rates borrower and guarantor alike, and holds A-IRB for every class
+    # the guarantor is booked in here: since P1.397 a guarantee takes parameter
+    # substitution only where the run's model permissions would put a direct
+    # exposure to the guarantor on IRB (PS1/26 Appendix 1 Part 3).
     base = make_raw_data_bundle(
         counterparties=counterparties,
         loans=loans,
         model_permissions=[
             make_model_permission(
-                model_id=_MODEL_ID, exposure_class="corporate", approach="advanced_irb"
+                model_id=_MODEL_ID, exposure_class=exposure_class, approach="advanced_irb"
             )
+            for exposure_class in ("corporate", "institution", "central_govt_central_bank")
         ],
     )
     return make_raw_bundle(

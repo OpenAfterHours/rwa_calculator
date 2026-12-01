@@ -758,7 +758,8 @@ class CRMProcessor:
         # step rejected, read off the materialised frame (an in-memory scan) rather
         # than at the rejection site, where it re-executed the guarantee split. No
         # error is appended between the two points, so the list order is unchanged;
-        # the seal below strips the ``_guarantor_ineligible`` flag it reads.
+        # the seal below strips the ``_guarantor_ineligible`` flag it reads (and the
+        # CRM033 model-permission-miss struct read in the same scan, P1.397).
         if guarantees_applied:
             record_ineligible_guarantors(exposures, errors)
 
@@ -1247,31 +1248,26 @@ class CRMProcessor:
         *,
         pack: ResolvedRulepack | None = None,
     ) -> pl.LazyFrame:
-        """Apply guarantees or record skip warnings if not applicable."""
-        if (
-            has_required_columns(guarantees_lf, self.GUARANTEE_REQUIRED_COLUMNS)
-            and data.counterparty_lookup is not None
-        ):
-            assert guarantees_lf is not None
-            # Materialise guarantee lookup tables to prevent parquet re-scans.
-            guarantees_df, cp_lookup_df, ri_df = pl.collect_all(
-                [
-                    guarantees_lf,
-                    data.counterparty_lookup.counterparties,
-                    data.counterparty_lookup.rating_inheritance,
-                ]
-            )
-            return self.apply_guarantees(
-                exposures,
-                guarantees_df.lazy(),
-                cp_lookup_df.lazy(),
-                config,
-                ri_df.lazy(),
-                pack=pack,
-                errors=errors,
-            )
-        self._collect_guarantee_skip_errors(guarantees_lf, data, errors)
-        return exposures
+        """Apply guarantees; the caller has checked their inputs are usable (P1.397)."""
+        assert guarantees_lf is not None and data.counterparty_lookup is not None
+        # Materialise guarantee lookup tables to prevent parquet re-scans.
+        guarantees_df, cp_lookup_df, ri_df = pl.collect_all(
+            [
+                guarantees_lf,
+                data.counterparty_lookup.counterparties,
+                data.counterparty_lookup.rating_inheritance,
+            ]
+        )
+        return self.apply_guarantees(
+            exposures,
+            guarantees_df.lazy(),
+            cp_lookup_df.lazy(),
+            config,
+            ri_df.lazy(),
+            pack=pack,
+            errors=errors,
+            model_permissions=data.model_permissions,
+        )
 
     def _collect_guarantee_skip_errors(
         self,
@@ -1376,6 +1372,7 @@ class CRMProcessor:
         *,
         pack: ResolvedRulepack | None = None,
         errors: list[CalculationError] | None = None,
+        model_permissions: pl.LazyFrame | None = None,
     ) -> pl.LazyFrame:
         """Apply guarantee substitution."""
         return guarantees_mod.apply_guarantees(
@@ -1386,6 +1383,7 @@ class CRMProcessor:
             rating_inheritance,
             pack=pack,
             errors=errors,
+            model_permissions=model_permissions,
         )
 
     # --- Internal methods ---

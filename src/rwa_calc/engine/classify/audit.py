@@ -78,6 +78,7 @@ from rwa_calc.contracts.errors import (
     ERROR_NULL_ENTITY_TYPE,
     ERROR_QRRE_GATE_DEMOTION,
     ERROR_RE_DEPENDENCE_DEFAULTED,
+    ERROR_SLOTTING_DEFAULT_MISMATCH,
     ERROR_SME_GROUP_SIZE_FLIP,
     ERROR_SME_REVENUE_NULL_B31,
     CalculationError,
@@ -93,7 +94,10 @@ from rwa_calc.contracts.errors import (
     slotting_category_missing_warning,
 )
 from rwa_calc.domain.enums import ApproachType, ExposureClass, SlottingCategory
-from rwa_calc.engine.classify.approach import AIRB_LGD_DEMOTED_COLUMN
+from rwa_calc.engine.classify.approach import (
+    AIRB_LGD_DEMOTED_COLUMN,
+    SLOTTING_DEFAULT_MISMATCH_COLUMN,
+)
 from rwa_calc.engine.classify.attributes import (
     RE_DEPENDENCE_DEFAULTED_COLUMN,
     group_size_exprs,
@@ -275,7 +279,10 @@ def collect_classified_frame_warnings(
       retail-class row, where it is NOT read as FSE status. Both read the
       scratch flags ``derive_effective_fse_status`` wrote (False under CRR).
 
-    One collect for all nine: ``engine_eager_collect_sites`` is a
+    - **CLS020** — a slotted exposure has conflicting default evidence. The audit
+      records the initial grade and default flag alongside the effective values.
+
+    One collect for the roll-up: ``engine_eager_collect_sites`` is a
     non-increasing ratchet, so a new roll-up joins this select rather than
     adding a materialisation.
     """
@@ -301,6 +308,7 @@ def collect_classified_frame_warnings(
         .alias("beel_on_non_defaulted"),
         (would_be_qrre_candidate & failed_qrre_gate).sum().alias("qrre_gate_demoted"),
         pl.col("_sl_project_phase_defaulted").sum().alias("pf_phase_defaulted"),
+        pl.col(SLOTTING_DEFAULT_MISMATCH_COLUMN).sum().alias("slotting_default_conflicts"),
         slotted_without_grade.sum().alias("slotting_grade_missing"),
         pl.col(RE_DEPENDENCE_DEFAULTED_COLUMN).sum().alias("re007"),
         *[expr.alias(name) for name, expr in re_evidence_count_exprs().items()],
@@ -324,6 +332,15 @@ def collect_classified_frame_warnings(
     pf_phase_count = counts["pf_phase_defaulted"].item()
     if pf_phase_count:
         errors.append(pf_phase_unevidenced_warning(n=pf_phase_count))
+    default_conflicts = counts["slotting_default_conflicts"].item()
+    if default_conflicts:
+        errors.append(
+            classification_warning(
+                code=ERROR_SLOTTING_DEFAULT_MISMATCH,
+                message=f"{default_conflicts} slotting exposure(s) have conflicting default status and assigned grade. The Default grade and defaulted EL pool were applied.",
+                regulatory_reference="PS1/26 IRB Arts. 153(5)(g), 158(6), 159(1)",
+            )
+        )
     grade_missing_count = counts["slotting_grade_missing"].item()
     if grade_missing_count:
         errors.append(slotting_category_missing_warning(n=grade_missing_count))
@@ -622,6 +639,10 @@ def build_audit_trail(
             pl.col("is_sme"),
             pl.col("is_mortgage"),
             pl.col("is_defaulted"),
+            pl.col("_slotting_input_grade").alias("slotting_input_grade"),
+            pl.col("_slotting_input_default").alias("slotting_input_is_defaulted"),
+            pl.col("slotting_category"),
+            pl.col(SLOTTING_DEFAULT_MISMATCH_COLUMN).alias("slotting_default_conflict"),
             pl.col("requires_fi_scalar"),
             pl.col("qualifies_as_retail"),
             pl.col("retail_threshold_exclusion_applied"),

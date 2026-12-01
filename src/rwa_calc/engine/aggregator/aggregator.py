@@ -60,10 +60,10 @@ from rwa_calc.engine.aggregator._floor import (
 )
 from rwa_calc.engine.aggregator._lgd_floor_check import check_retail_re_portfolio_lgd_floors
 from rwa_calc.engine.aggregator._securitisation import (
-    EL_SUMMARY_MONEY_COLS,
     apply_residual_multiplier,
     generate_securitisation_audit,
     generate_securitisation_summary,
+    retained_position_ledger,
 )
 from rwa_calc.engine.aggregator._summaries import (
     generate_summary_by_approach,
@@ -108,6 +108,7 @@ class OutputAggregator:
         config: CalculationConfig,
         securitisation_audit: pl.LazyFrame | None = None,
         *,
+        securitisation_positions: pl.LazyFrame | None = None,
         pack: ResolvedRulepack | None = None,
         cva_rwa: float = 0.0,
     ) -> AggregatedResultBundle:
@@ -154,6 +155,15 @@ class OutputAggregator:
         combined_unmultiplied = pl.concat(
             [sa_results, irb_results, slotting_results], how="diagonal_relaxed"
         )
+
+        retained = None
+        if securitisation_positions is not None and securitisation_audit is not None:
+            retained = retained_position_ledger(
+                securitisation_positions, securitisation_audit, config.reporting_date
+            )
+            combined_unmultiplied = pl.concat(
+                [combined_unmultiplied, retained], how="diagonal_relaxed"
+            )
 
         # Concat equity if present
         equity_results = None
@@ -267,6 +277,19 @@ class OutputAggregator:
         # BEFORE applying the residual multiplier -- the pool slice needs
         # the un-multiplied parent EAD.
         securitisation_summary = generate_securitisation_summary(combined_unmultiplied)
+        if retained is not None and securitisation_summary is not None:
+            retained_totals = retained.group_by("retained_position_pool").agg(
+                pl.col("ead_final").sum().alias("retained_exposure_value"),
+                pl.col("rwa_final").sum().alias("retained_own_rwea"),
+                pl.col("sa_rwa").sum().alias("retained_standardised_rwea"),
+                pl.col("retained_position_cet1_deduction").sum().alias("retained_cet1_deduction"),
+            )
+            securitisation_summary = securitisation_summary.join(
+                retained_totals,
+                left_on="pool_reference",
+                right_on="retained_position_pool",
+                how="left",
+            )
         sec_audit_view = generate_securitisation_audit(combined_unmultiplied, securitisation_audit)
 
         # Apply the residual multiplier in-place so every downstream
@@ -388,10 +411,10 @@ class OutputAggregator:
         # IRB EL formula scales linearly with EAD, so this is equivalent to
         # multiplying the final EL summary by the residual fraction. The EL the
         # summary nets is the post-PS1/26 Art. 158(6A) ``el_after_adjustment``
-        # where carried, hence the wider EL_SUMMARY_MONEY_COLS (P1.209).
+        # where carried, including the complete OF 08 pre-/post-adjustment bridge.
         el_summary = compute_el_portfolio_summary(
-            apply_residual_multiplier(irb_results, EL_SUMMARY_MONEY_COLS),
-            apply_residual_multiplier(slotting_results, EL_SUMMARY_MONEY_COLS),
+            apply_residual_multiplier(irb_results),
+            apply_residual_multiplier(slotting_results),
         )
 
         # CRR Art. 164(4)/(5) portfolio-level A-IRB retail-RE LGD-floor backstop.
@@ -603,8 +626,8 @@ def _facility_share_trea(
     kept = ~pl.col("exposure_reference").is_in(excluded)
     trial_combined = apply_residual_multiplier(combined.filter(kept))
     trial_el_summary = compute_el_portfolio_summary(
-        apply_residual_multiplier(irb_results.filter(kept), EL_SUMMARY_MONEY_COLS),
-        apply_residual_multiplier(slotting_results.filter(kept), EL_SUMMARY_MONEY_COLS),
+        apply_residual_multiplier(irb_results.filter(kept)),
+        apply_residual_multiplier(slotting_results.filter(kept)),
     )
     irb_t2, irb_cet1 = _capital_tier_inputs(trial_el_summary, config.output_floor)
     sa_t2 = config.output_floor.sa_t2_credit

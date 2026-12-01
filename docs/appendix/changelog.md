@@ -15,6 +15,10 @@ dependent corporate residential property uses the whole-loan risk weight.
 Where an assessment and exception are both missing, the calculator applies
 the Article 124E default and reports RE007. Basel 3.1 SA can also use ranked claim amounts in the collateral tank for Articles 124C and 124F–I. An equal-ranking or own senior lien stacks in LTV without attracting the external senior-lien surcharge.
 
+- Basel 3.1 slotting reconciles the loan's default status and assigned grade, records discrepancies, and carries assessed RWEA and EL adjustments into OF 08 and the provision comparison. [Slotting](../specifications/basel31/slotting-approach.md)
+- The Basel 3.1 retail mortgage PD minimum uses the location of the residential security. Exclusively non-UK residential security takes the other-retail minimum. [IRB approach](../specifications/basel31/irb-approach.md)
+- Originated securitisation allocations now require affirmative treatment and retention evidence. The new dated `securitisation_positions` feed contributes retained tranche RWEA to C/OF 02.00 and reconciles the underlying, tranche assessments and CET1 deductions per pool. [Input fields and migration](../specifications/securitisation-pool-allocation.md)
+
 The rwa-filer dashboard adds a searchable **Break queue**, a worksheet-led **Cell inspector**, and **Revision review** with the filing verdict above the changed figures. All three keep the existing dark and light themes and open detailed evidence on demand. [Dashboard guide](../rwa-filer/dash.md)
 
 RWA Filer agents can now launch `rwa-filer mcp` over stdio, open returns from a configured folder and trace a blocking finding to its reported cells. The setup guide covers GitHub Copilot, Claude Desktop and Codex. [Desktop agent setup](../rwa-filer/desktop-agents.md)

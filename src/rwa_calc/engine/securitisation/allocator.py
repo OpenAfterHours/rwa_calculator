@@ -34,16 +34,10 @@ Validation codes (see contracts/errors.py for canonical strings):
 - SEC005 FULLY_SECURITISED: per-exposure carved-out sum == 1.0
   (residual = 0) -- informational only; exposure flows through pipeline with
   zero on-balance-sheet contribution.
-- SEC006 NO_SIGNIFICANT_RISK_TRANSFER: a row whose
-  ``significant_risk_transfer`` is explicitly False carves nothing out -- it
-  stays in ``total_allocated_pct`` (so SEC001 still sees it) but not in the
-  residual or the pool slices, and the exposure's ``audit_status`` reads
-  ``no_significant_risk_transfer``. CRR Art. 244(1) / 245(1) permit the
-  exclusion only where significant credit risk has been transferred (limb
-  (a)) or every retained position takes 1,250% / is deducted (limb (b)); the
-  engine has no securitisation-position route to evidence limb (b). A NULL
-  flag keeps the schema's documented True default (an owner decision, not
-  changed here), so only an explicit False is refused.
+- SEC006: an allocation with no evidenced recognition route and complete
+  retained inventory stays on the underlying book. Art. 244(1) / 245(1)
+  permit eligible transfers under limb (a), or the 1,250%-weight / full CET1
+  deduction route for every retained position under limb (b).
 
 References:
 - CRR Art. 109: gateway to securitisation framework
@@ -73,8 +67,12 @@ from rwa_calc.contracts.errors import (
     securitisation_warning,
 )
 from rwa_calc.domain.enums import ErrorSeverity
+from rwa_calc.rulebook import RulepackV0
+from rwa_calc.rulebook.compile import scalar_value
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from polars._typing import PolarsDataType
 
     from rwa_calc.contracts.bundles import RawDataBundle
@@ -131,14 +129,13 @@ class SecuritisationAllocator:
     def allocate(
         self,
         data: RawDataBundle,
-        config: CalculationConfig,  # noqa: ARG002 -- config reserved for future use
+        config: CalculationConfig,
     ) -> tuple[RawDataBundle, pl.LazyFrame | None, list[CalculationError]]:
         """Resolve allocations into a per-exposure lookup.
 
         Args:
             data: Raw data bundle from loader.
-            config: Calculation configuration (currently unused; reserved
-                so the SRT validation gate can later read framework flags).
+            config: Reporting date and rulepack for the retained-position assessment.
 
         Returns:
             Tuple of (original raw bundle, resolved lookup or None, list
@@ -152,7 +149,14 @@ class SecuritisationAllocator:
         # is far easier to reason about on a concrete frame than on a
         # lazy plan, and the input table is by definition small (one row
         # per exposure-pool pair).
-        raw = data.securitisation_allocations.collect()
+        pack = RulepackV0.from_config(config).pack
+        full_weight = scalar_value(pack.scalar_param("securitisation_retained_full_rw"))
+        raw = _with_recognition_evidence(
+            data.securitisation_allocations.collect(),
+            data.securitisation_positions,
+            config.reporting_date,
+            full_weight,
+        )
 
         if raw.height == 0:
             return data, empty_resolved_lookup(), []
@@ -246,10 +250,9 @@ class SecuritisationAllocator:
             )
 
         # ------------------------------------------------------------------
-        # Step 3b: SEC006 -- a row whose significant_risk_transfer is an
-        # explicit False carves nothing out (CRR Art. 244(1) / 245(1)).
+        # Step 3b: keep unevidenced pools on the underlying book (SEC006).
         # ------------------------------------------------------------------
-        is_carve_out = _srt_asserted_expr()
+        is_carve_out = pl.col("_recognised")
         retained = raw.filter(~is_carve_out)
         if retained.height > 0:
             errors.append(_no_srt_warning(retained))
@@ -257,27 +260,23 @@ class SecuritisationAllocator:
         # ------------------------------------------------------------------
         # Step 4: per-exposure aggregation. Group into struct list and
         # compute total_allocated_pct (every valid row, for SEC001) and the
-        # carved-out pct (rows asserting SRT only, for the residual).
+        # carved-out pct (recognised pool rows only, for the residual).
         # ------------------------------------------------------------------
-        aggregated = (
-            raw.lazy()
-            .group_by(["exposure_reference", "exposure_type"])
-            .agg(
-                [
-                    pl.struct(
-                        [
-                            pl.col("pool_reference"),
-                            pl.col("allocation_pct"),
-                        ]
-                    )
-                    .filter(is_carve_out)
-                    .alias("securitisation_pool_allocations"),
-                    pl.col("allocation_pct").sum().alias("total_allocated_pct"),
-                    pl.col("allocation_pct").filter(is_carve_out).sum().alias("_carved_out_pct"),
-                    (~is_carve_out).any().alias("_has_retained_row"),
-                ]
-            )
-        ).collect()
+        aggregated = raw.group_by(["exposure_reference", "exposure_type"]).agg(
+            [
+                pl.struct(
+                    [
+                        pl.col("pool_reference"),
+                        pl.col("allocation_pct"),
+                    ]
+                )
+                .filter(is_carve_out)
+                .alias("securitisation_pool_allocations"),
+                pl.col("allocation_pct").sum().alias("total_allocated_pct"),
+                pl.col("allocation_pct").filter(is_carve_out).sum().alias("_carved_out_pct"),
+                (~is_carve_out).any().alias("_has_retained_row"),
+            ]
+        )
 
         # ------------------------------------------------------------------
         # Step 5: SEC001 -- per-exposure sum > 1. Drop the allocations
@@ -511,28 +510,77 @@ def _collect_known_references(data: RawDataBundle) -> set[tuple[str, str]]:
 
 @cites("CRR Art. 244(1)")
 @cites("CRR Art. 245(1)")
-def _srt_asserted_expr() -> pl.Expr:
-    """True for an allocation row the originator may carve out of its RWEA.
-
-    CRR Art. 244(1) (traditional) and 245(1) (synthetic) let the originator
-    exclude the underlying exposures only where "(a) significant credit risk
-    associated with the underlying exposures has been transferred to third
-    parties" or "(b) the originator institution applies a 1 250 % risk weight to
-    all securitisation positions it holds in the securitisation or deducts these
-    securitisation positions from Common Equity Tier 1 items". The engine has no
-    securitisation-position route (no way to evidence limb (b)), so the carve-out
-    rests on the firm's ``significant_risk_transfer`` assertion alone.
-
-    ``ne_missing(False)``: an explicit False is refused; a NULL keeps the
-    schema's documented ``default=True`` (the loader seal already fills it, so a
-    null reaches here only from a frame built around the seal). Changing that
-    default is an owner decision, not this function's.
-    """
-    return pl.col("significant_risk_transfer").ne_missing(False)
+def _with_recognition_evidence(
+    allocations: pl.DataFrame, positions: pl.LazyFrame | None, as_of: date, full_weight: float
+) -> pl.DataFrame:
+    """Apply Arts. 244(1)/245(1) per pool at the reporting date, with a complete inventory."""
+    srt = pl.col("significant_risk_transfer").eq_missing(True)
+    alternate = pl.col("all_retained_1250_or_deducted").eq_missing(True)
+    no_retained = pl.col("no_retained_positions").eq_missing(True)
+    current = pl.col("effective_date").is_null() | (pl.col("effective_date") <= as_of)
+    # Evaluate declarations on current allocations only. A future sale cannot
+    # replace the position at this reporting date.
+    allocations = allocations.with_columns(current.alias("_current"))
+    if positions is None:
+        recognised = no_retained & (srt | alternate)
+    else:
+        current_positions = positions.filter(pl.col("reporting_date") == as_of).collect()
+        amount, own, standardised, deduction = (
+            pl.col(c) for c in ("exposure_value", "own_rwea", "standardised_rwea", "cet1_deduction")
+        )
+        treatment = pl.col("treatment")
+        complete = pl.col("inventory_complete").eq_missing(True)
+        valid_amounts = pl.all_horizontal(
+            e.is_finite() & (e >= 0.0) for e in (amount, own, standardised, deduction)
+        )
+        valid_1250 = (
+            (treatment == "1250")
+            & own.is_close(amount * full_weight, rel_tol=0.0, abs_tol=0.005)
+            & (standardised == own)
+            & (deduction == 0)
+        )
+        valid_deduction = (
+            (treatment == "deducted") & (deduction == amount) & (own == 0) & (standardised == 0)
+        )
+        risk_weighted = treatment.is_in(["sec_irba", "sec_sa", "sec_erba"]) & (deduction == 0)
+        consistent = (treatment == "sec_irba") | (standardised == own)
+        valid = (
+            complete
+            & valid_amounts
+            & ((amount > 0) | ((own == 0) & (standardised == 0) & (deduction == 0)))
+            & (pl.col("position_reference").str.len_chars() > 0)
+            & ((risk_weighted & consistent) | valid_1250 | valid_deduction)
+        )
+        inventory = (
+            current_positions.with_columns(
+                valid.eq_missing(True).alias("_valid"),
+                (valid_1250 | valid_deduction).eq_missing(True).alias("_penalised"),
+            )
+            .group_by("pool_reference")
+            .agg(
+                (
+                    pl.col("_valid").all() & (pl.col("position_reference").n_unique() == pl.len())
+                ).alias("_valid_inventory"),
+                pl.col("_penalised").all().alias("_all_penalised"),
+            )
+        )
+        allocations = allocations.join(inventory, on="pool_reference", how="left")
+        empty = no_retained & pl.col("_valid_inventory").is_null()
+        documented = ~no_retained & pl.col("_valid_inventory").eq_missing(True)
+        recognised = (empty & (srt | alternate)) | (
+            documented & (srt | (alternate & pl.col("_all_penalised")))
+        )
+    return allocations.with_columns(
+        (
+            (pl.col("pool_reference").str.len_chars() > 0).eq_missing(True)
+            & pl.col("_current")
+            & recognised.eq_missing(True).filter(pl.col("_current")).all().over("pool_reference")
+        ).alias("_recognised")
+    )
 
 
 def _no_srt_warning(retained: pl.DataFrame, *, sample: int = 5) -> CalculationError:
-    """SEC006: allocation rows asserting no significant risk transfer, retained on balance sheet.
+    """SEC006: allocation rows without an evidenced recognition route and inventory.
 
     Names up to ``sample`` distinct exposure references, then counts the rest.
     """
@@ -543,7 +591,7 @@ def _no_srt_warning(retained: pl.DataFrame, *, sample: int = 5) -> CalculationEr
         code=ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER,
         message=(
             f"{retained.height} securitisation allocation row(s) set "
-            "significant_risk_transfer=False; no carve-out applied, so the "
+            "lack consistent, effective evidence of a recognition route and retained-position inventory; no carve-out applied, so the "
             "allocated share stays on balance sheet at its full risk weight "
             f"(exposures: {named}{more}). The originator may exclude underlying "
             "exposures only where significant credit risk has been transferred or "

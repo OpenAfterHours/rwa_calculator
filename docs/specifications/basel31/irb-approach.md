@@ -591,7 +591,7 @@ overlays) is summarised below:
 | Risk parameter | Estimated by institution under | Floor / multiplier applied by calculator |
 |----------------|-------------------------------|------------------------------------------|
 | **PD** (corporate / institution) | Art. 180(1) — long-run average, ≥ 5y data, MoC under 179(1)(f) | **Art. 163(1)** PD floor: corporate 0.05% (Basel 3.1) — `engine/irb/adjustments.py` |
-| **PD** (retail) | Art. 180(2) — long-run average, ≥ 5y data, seasoning under 180(2)(f) | **Art. 163(1)** PD floor: retail mortgage 0.10%, retail other / QRRE transactor 0.05%, QRRE revolver 0.10% — `engine/irb/adjustments.py` |
+| **PD** (retail) | Art. 180(2) — long-run average, ≥ 5y data, seasoning under 180(2)(f) | **Art. 163(1)** PD floor: UK residential mortgage 0.10%, exclusively non-UK residential mortgage / retail other / QRRE transactor 0.05%, QRRE revolver 0.10% — `engine/irb/adjustments.py` |
 | **LGD** (A-IRB corporate / institution) | Art. 181(1) — default-weighted, downturn under 181(1)(b), ≥ 5y ramping to 7y under 181(1)(j) | **Art. 161(5)** A-IRB LGD floors: unsecured 25%, financial collateral 0%, RE/receivables 10%, other physical 15% — `engine/irb/adjustments.py` |
 | **LGD** (A-IRB retail) | Art. 181(2) — ≥ 5y, downturn under 181(1)(b) (cross-applies) | **Art. 164(4)** retail LGD floors: secured RRE 5%, QRRE unsecured 50%, other unsecured retail 30%, secured LGDU 30% — `engine/irb/adjustments.py` |
 | **LGD-AM** unfunded credit protection | Art. 183 — guarantor grading (181/171–173), eligibility (1A), payout-structure analysis (3) | LGD adjustment via guarantor PD/LGD substitution — `engine/irb/guarantee.py` |

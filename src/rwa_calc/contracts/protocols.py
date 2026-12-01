@@ -531,6 +531,7 @@ class OutputAggregatorProtocol(Protocol):
         config: CalculationConfig,
         securitisation_audit: pl.LazyFrame | None = None,
         *,
+        securitisation_positions: pl.LazyFrame | None = None,
         pack: ResolvedRulepack | None = None,
         cva_rwa: float = 0.0,
     ) -> AggregatedResultBundle:

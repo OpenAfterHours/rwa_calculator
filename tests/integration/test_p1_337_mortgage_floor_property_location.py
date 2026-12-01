@@ -61,6 +61,8 @@ _FLOOR_ADD_ON = 0.10 * _EAD - _RWEA_MODELLED
 #: obligor-country proxy would get the first and last legs wrong in opposite ways.
 _LEGS: dict[str, tuple[str, list[str | None]]] = {
     "L_GB_OBLIGOR_US_PROPERTY": ("GB", ["US"]),
+    "L_GB_OBLIGOR_FR_PROPERTY": ("GB", ["FR"]),
+    "L_GB_OBLIGOR_GB_PROPERTY": ("GB", ["GB"]),
     "L_US_AND_GB_PROPERTY": ("GB", ["US", "GB"]),
     "L_UNLOCATED_PROPERTY": ("GB", [None]),
     "L_US_OBLIGOR_GB_PROPERTY": ("US", ["GB"]),
@@ -77,6 +79,8 @@ _LEGS: dict[str, tuple[str, list[str | None]]] = {
 #: Basel 3.1: only the first leg is out of scope of limb (b).
 _B31_ADD_ON: dict[str, float] = {
     "L_GB_OBLIGOR_US_PROPERTY": 0.0,
+    "L_GB_OBLIGOR_FR_PROPERTY": 0.0,
+    "L_GB_OBLIGOR_GB_PROPERTY": _FLOOR_ADD_ON,
     "L_US_AND_GB_PROPERTY": _FLOOR_ADD_ON,
     "L_UNLOCATED_PROPERTY": _FLOOR_ADD_ON,
     "L_US_OBLIGOR_GB_PROPERTY": _FLOOR_ADD_ON,
@@ -88,7 +92,7 @@ _B31_ADD_ON: dict[str, float] = {
 }
 
 
-def _bundle() -> Any:
+def _bundle(pd: float = _PD) -> Any:
     counterparties = []
     loans = []
     ratings = []
@@ -127,7 +131,7 @@ def _bundle() -> Any:
                 "rating_reference": f"RTG_{leg}",
                 "counterparty_reference": cp,
                 "rating_type": "internal",
-                "pd": _PD,
+                "pd": pd,
                 "model_id": _MODEL_ID,
                 "rating_date": date(2024, 1, 1),
             }
@@ -170,7 +174,7 @@ def _frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
     return pl.DataFrame({k: [row.get(k) for row in rows] for k in keys}, strict=False)
 
 
-def _run(regime: str) -> dict[str, dict[str, Any]]:
+def _run(regime: str, pd: float = _PD) -> dict[str, dict[str, Any]]:
     if regime == "b31":
         config = CalculationConfig.basel_3_1(
             reporting_date=date(2027, 6, 1),
@@ -181,7 +185,7 @@ def _run(regime: str) -> dict[str, dict[str, Any]]:
         config = CalculationConfig.crr(
             reporting_date=date(2026, 6, 30), permission_mode=PermissionMode.IRB
         )
-    results = PipelineOrchestrator().run_with_data(_bundle(), config).results.collect()
+    results = PipelineOrchestrator().run_with_data(_bundle(pd), config).results.collect()
     return {row["exposure_reference"]: row for row in results.to_dicts()}
 
 
@@ -514,3 +518,19 @@ class TestEveryCrmSecurityRouteKeepsTheFloor:
         # Assert
         assert row["approach_applied"] == "advanced_irb", leg
         assert row["mortgage_rw_floor_adjustment"] == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(
+    ("regime", "uk_pd", "non_uk_pd"), [("b31", 0.001, 0.0005), ("crr", 0.0003, 0.0003)]
+)
+def test_low_pd_follows_the_security_country(regime: str, uk_pd: float, non_uk_pd: float) -> None:
+    # Art. 163(1)(b)/(c) distinguishes the location of the residential security.
+    rows = _run(regime, pd=0.0002)
+    domestic = rows["L_GB_OBLIGOR_GB_PROPERTY"]
+    overseas = rows["L_GB_OBLIGOR_FR_PROPERTY"]
+    for leg, floor in [(domestic, uk_pd), (overseas, non_uk_pd)]:
+        assert leg["pd_floored"] == pytest.approx(floor)
+        assert leg["expected_loss"] == pytest.approx(floor * leg["lgd_floored"] * leg["ead_final"])
+    if regime == "b31":
+        assert overseas["rwa_pre_adjustments"] < domestic["rwa_pre_adjustments"]
+        assert rows["L_US_AND_GB_PROPERTY"]["pd_floored"] == pytest.approx(uk_pd)

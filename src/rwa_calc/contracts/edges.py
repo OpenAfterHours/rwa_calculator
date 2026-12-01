@@ -648,6 +648,7 @@ def _raw_table_edges() -> dict[str, EdgeContract]:
         "fx_rates": schemas.FX_RATES_SCHEMA,
         "model_permissions": schemas.MODEL_PERMISSIONS_SCHEMA,
         "securitisation_allocations": schemas.SECURITISATION_ALLOCATION_SCHEMA,
+        "securitisation_positions": schemas.SECURITISATION_POSITION_SCHEMA,
         # Multi-entity reporting registries (CRR Art. 6 / 11-18). Loader edges so
         # the per-table coverage contract (one edge per RawDataBundle LazyFrame
         # field, test_edge_contracts.py) holds and the contract-derived test
@@ -2327,6 +2328,13 @@ SLOTTING_BRANCH_EDGE: EdgeContract = EdgeContract(
     name="slotting_branch",
     columns={
         **_calc_output_common_columns(),
+        "slotting_rwa_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "slotting_el_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "el_pre_adjustment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "el_after_adjustment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "post_model_adjustment_el": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "rwa_pre_adjustments": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "post_model_adjustment_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         # Facility-share fan-out carriers — see SA_BRANCH_EDGE. A specialised-
         # lending facility's undrawn candidate takes the slotting branch, so the
         # resolver's floored-branch predicate must be able to see it here too.
@@ -2619,6 +2627,8 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         "cp_is_core_market_participant": EdgeColumn(dtype=pl.Boolean),
         "el_after_adjustment": EdgeColumn(dtype=pl.Float64),
         "el_excess": EdgeColumn(dtype=pl.Float64),
+        "slotting_rwa_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "slotting_el_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "el_pre_adjustment": EdgeColumn(dtype=pl.Float64),
         "el_shortfall": EdgeColumn(dtype=pl.Float64),
         "equity_type": EdgeColumn(dtype=pl.String, required=False),
@@ -2773,6 +2783,11 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         # aggregation stage's CVA roll-up so the COREP C 34.04 (P8.50) and
         # Pillar III CCR2 (P8.51) consumers can read the scalar from the results
         # LazyFrame (PRA PS1/26 Own Funds Part 4(b); CVA Part 4.2-4.4).
+        "retained_position_pool": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "retained_position_treatment": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "retained_position_cet1_deduction": EdgeColumn(
+            dtype=pl.Float64, required=False, inject=False
+        ),
         "cva_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
     },
 )

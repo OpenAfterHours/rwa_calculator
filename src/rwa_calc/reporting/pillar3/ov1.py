@@ -138,7 +138,7 @@ from rwa_calc.reporting.cellspec import (
 )
 from rwa_calc.reporting.corep.templates import EQUITY_IRB_METHODS
 from rwa_calc.reporting.metadata import ReportingContext
-from rwa_calc.reporting.pillar3.templates import OV1_COLUMNS, get_ov1_rows
+from rwa_calc.reporting.pillar3.templates import OV1_COLUMNS, P3Row, get_ov1_rows
 from rwa_calc.reporting.plans import SheetPlan
 
 if TYPE_CHECKING:
@@ -239,6 +239,14 @@ _CCR_RISK_TYPES: tuple[str, ...] = ("CCR_DERIVATIVE", "CCR_SFT", "CCR_DEFAULT_FU
 # RowPredicate carries no negation and no risk-type field, so the CCR cut and its
 # three-way partition are derived in ``_prepare`` as Boolean flags and matched
 # with tolerant ``equals``.
+_SEC_ROWS = (
+    P3Row("16", "Securitisation exposures in the non-trading book (after the cap)"),
+    P3Row("17", "Of which SEC-IRBA"),
+    P3Row("18", "Of which SEC-ERBA (including IAA)"),
+    P3Row("19", "Of which SEC-SA"),
+    P3Row("UK19a", "Of which 1,250% / deduction"),
+)
+_SEC_METHOD = {"17": "sec_irba", "18": "sec_erba", "19": "sec_sa", "UK19a": "1250_or_deducted"}
 _IS_CCR: str = "ov1_is_ccr"
 _IS_SA_CCR: str = "ov1_is_sa_ccr"
 _IS_CCP: str = "ov1_is_ccp"
@@ -291,7 +299,20 @@ def _row_a_cell(ref: str) -> CellSpec | None:
     if ref == "29":
         return CellSpec(Sum("rwa_final"))
     if ref == "1":
-        return CellSpec(Sum("rwa_final"), predicate=_NON_CCR)
+        return CellSpec(
+            Sum("rwa_final"),
+            predicate=RowPredicate(equals=(*_NON_CCR.equals, ("ov1_is_securitisation", False))),
+        )
+    if ref == "16":
+        return CellSpec(
+            Sum("ov1_securitisation_rwa"),
+            predicate=RowPredicate(equals=(("ov1_is_securitisation", True),)),
+        )
+    if ref in _SEC_METHOD:
+        return CellSpec(
+            Sum("ov1_securitisation_rwa"),
+            predicate=RowPredicate(equals=(("ov1_sec_method", _SEC_METHOD[ref]),)),
+        )
     if ref in _CCR_ROW_FLAGS:
         return CellSpec(
             Sum("rwa_final"),
@@ -336,7 +357,7 @@ def _row_a_cell(ref: str) -> CellSpec | None:
 
 
 @cites("PS1/26, paragraph 132")
-def build_ov1_spec(framework: str) -> TemplateSpec:
+def build_ov1_spec(framework: str, *, retained_positions: bool = False) -> TemplateSpec:
     """Build the OV1 TemplateSpec for one framework's row set.
 
     Carries the Art. 132-132C citation for the Basel 3.1 equity sub-approach
@@ -344,6 +365,11 @@ def build_ov1_spec(framework: str) -> TemplateSpec:
     ``_ov1_equity_subapproach_rwa`` generator helper).
     """
     rows = tuple(get_ov1_rows(framework))
+    if retained_positions:
+        # The calculator's published credit-only extract adds the SEC section when a
+        # dated inventory is provided. Include every method in that section.
+        first_after_sec = next(i for i, row in enumerate(rows) if row.ref == "24")
+        rows = (*rows[:first_after_sec], *_SEC_ROWS, *rows[first_after_sec:])
     cells: dict[tuple[str, str], CellSpec] = {}
     for row in rows:
         a_cell = _row_a_cell(row.ref)
@@ -389,7 +415,11 @@ def ov1_plans(
     if "rwa_final" not in cols:
         errors.append("OV1: missing RWA column")
         return {}
-    spec = _OV1_SPECS.get(framework) or build_ov1_spec(framework)
+    spec = (
+        build_ov1_spec(framework, retained_positions=True)
+        if "retained_position_treatment" in cols
+        else _OV1_SPECS.get(framework) or build_ov1_spec(framework)
+    )
     return {
         _SHEET_KEY: SheetPlan(
             spec=spec,
@@ -522,7 +552,23 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
         if has_method
         else pl.lit(value=False)
     )
+    sec_method = (
+        pl.col("retained_position_treatment")
+        if "retained_position_treatment" in cols
+        else pl.lit(None, dtype=pl.String)
+    )
+    sec_rwa = (
+        pl.coalesce("rwa_pre_floor", "rwa_final")
+        if "rwa_pre_floor" in cols
+        else pl.col("rwa_final")
+    )
     return results.with_columns(
+        sec_method.is_not_null().alias("ov1_is_securitisation"),
+        pl.when(sec_method.is_in(["1250", "deducted"]))
+        .then(pl.lit("1250_or_deducted"))
+        .otherwise(sec_method)
+        .alias("ov1_sec_method"),
+        sec_rwa.alias("ov1_securitisation_rwa"),
         is_ccr.alias(_IS_CCR),
         is_sa_ccr.alias(_IS_SA_CCR),
         is_ccp.alias(_IS_CCP),

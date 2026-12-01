@@ -151,9 +151,9 @@ guarantor's share stays on its own leg at the obligor's risk weight.
   These parents have ONE guarantee, covering at least E, so the guarantor leg is
   the whole exposure and the splitter divides it in the exposure's own
   proportions. A guarantee covering less than E, or two guarantees on one RE
-  parent, is not pinned here: the RE splitter gives each leg of such a parent the
-  whole property value (a known, separately filed, capital-understating gap), so
-  its parts are not the exposure's.
+  parent, is pinned by ``test_p1_492_re_split_guarantee_legs_pipeline.py``: the
+  RE splitter gives each leg of such a parent its share of the property value
+  (P1.492), so its parts are the exposure's.
 
 Basel 3.1 SA-equivalent (``sa_rwa``) of the modelled parents: ``L_IRB`` 750,000,
 ``F_IRB`` 375,000, ``L_IRB_LO`` 750,000; before: 916,666.67, 583,333.33, 916,666.67.

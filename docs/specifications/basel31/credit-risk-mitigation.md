@@ -1088,9 +1088,54 @@ does not say which RE part the covered amount sits in. The engine's reading
 spreads it over the parts in proportion to their sizes, which is what makes the
 uncovered parts sum to `En x rn` and the exposure's weight
 `(En x rn + Eg x rg) / E` as Art. 235(1)(c) gives it. The CRR page has the
-partial-cover arithmetic and the known gap that keeps the engine from it today
-where the guarantee covers less than E (the RE splitter gives each leg the whole
-property value).
+partial-cover arithmetic.
+
+**Each guarantee leg gets its share of the property (P1.492).** Art. 124F(1)(a)
+weights "the part of the exposure up to 55% of the value of the property" at 20%:
+the cap binds the exposure, and a guarantee leg is a slice of that one exposure.
+The CRM guarantee split runs before the RE splitter and gives every leg the
+parent's whole property value, so the splitter sizes each leg against its share
+of that value in proportion to the leg's exposure value. Each leg then carries
+the whole loan's secured fraction (343,750 / 1,000,000 on a 625,000 property)
+and the legs' secured parts sum to 343,750. Before P1.492 each leg claimed 55% of
+the whole value again, so a partially guaranteed loan was understated: a CQS 5
+obligor with a rejected 400,000 guarantee was 606,250 against the 1,053,125 it
+gives with no guarantee, and a 50% guarantor covering 400,000 was 653,125 against
+the Art. 235 figure 400,000 x 50% + 600,000 x 105.3125% = 831,875. Wherever the
+residual's weight (Art. 124L) is at least the secured part's — every corporate,
+retail and SME obligor (Art. 124F 20%, Art. 124H(1) 60%) — over-counting the
+secured part lowered the RWEA or left it unchanged, so there the fix never lowers
+it: it raises it, or, where the two weights are equal (a 20% corporate, 200,000
+before and after), leaves it.
+
+That holds for a property attested non-qualifying only since P5.13 (a39fa89d),
+which gives such a loan the obligor's own unsecured weight on both parts, so the
+over-count has no effect there. Measured through the pipeline on the code with
+P5.13, a 1,000,000 loan on a 625,000 non-qualifying residential property with a
+rejected 400,000 guarantee: a CQS 2 corporate 500,000 and a CQS 1 corporate
+200,000, before and after P1.492. On the code before P5.13 the secured part took
+100%, and the fix lowered both to their unprotected figures (843,750 -> 671,875
+and 750,000 -> 475,000).
+
+The exception is an obligor weighted **below 20%**, whose residual takes that
+lower weight (Art. 124L(1)(e), the weight of an unsecured exposure to the
+counterparty): a central government or central bank at 0% (Art. 114), and any
+other counterparty the SA weights below 20%. The classifier makes such a loan a
+split candidate, and its 20% secured part is above its own weight, so a secured
+part counted twice RAISED the RWEA above the unprotected figure, breaching the
+no-higher property the decline holds (Art. 193(2A); Art. 235(1)(b) takes `rn`
+"as if there were no unfunded credit protection"). The fix LOWERS it. Measured
+through the pipeline, a 1,000,000 loan to the UK central government (CQS 1) on a
+625,000 residential property with a rejected 400,000 guarantee: 137,500 before,
+68,750 after, which is the unprotected figure (343,750 x 20%); the same loan in
+USD, where the engine also applies its 1.5 currency-mismatch multiplier to the
+secured part, 206,250 before and 103,125 after. These rows are SA, so U-TREA and
+S-TREA fall by the same amount (on the single GBP loan, the 2027 floor threshold
+moves from 82,500 to 41,250, shortfall 0 both times). The splitter runs on SA
+and equity rows only, so no IRB row's SA-equivalent moves. That a property-secured
+loan to a 0% central government is RE-split at all is a separate classification
+reading P1.492 does not change (see the CRR page). The CRR page has the measured
+table for both regimes.
 
 Basel 3.1 examples: a 1,000,000 loan, residential property worth 625,000, one
 75% guarantor (corporate CQS 3) covering 3,000,000. The Art. 124F secured 343,750

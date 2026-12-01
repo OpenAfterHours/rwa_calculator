@@ -848,10 +848,10 @@ each at its own weight, sum to exactly `En x rn`, so the exposure's weight is
 (`GA < E`) the covered `Eg = GA` takes `rg` and the remaining `E - GA` keeps
 `rn`. Example: E 1,000,000 half secured at 35%, the residual at 150%
 (`rn` 92.5%), a 400,000 guarantee: a 100% guarantor is declined (925,000); a 50%
-one is recognised, 400,000 x 50% + 600,000 x 92.5% = 755,000. See the known gap
-below: today the splitter does not divide a partially guaranteed exposure's legs
-in proportion, so the engine reaches these figures only where the guarantor leg
-is the whole exposure (`GA >= E`).
+one is recognised, 400,000 x 50% + 600,000 x 92.5% = 755,000. The engine reaches
+these figures because the RE splitter divides every leg of a guaranteed parent in
+the whole loan's proportions: see "Each leg gets its share of the property" below
+(P1.492).
 
 The redistribution then runs per parent AND per `re_split_role`; an unsplit leg
 (a null role) is its own group. With one flag per guarantor, a share is absorbed
@@ -903,9 +903,9 @@ figure equals the Art. 235 whole-loan figure in every row):
 | Basel 3.1 | 100% | 75% (CQS 3), 3,000,000 | 818,750 | 725,000 (declined) |
 | Basel 3.1 | 150% | 75% (CQS 3), 3,000,000 | 818,750 | 750,000 |
 
-A guarantee below E also moves up under Basel 3.1 (a 50% guarantor covering
-400,000 for a 150% obligor: 550,000 -> 653,125), but neither figure is the
-Art. 235 one (831,875): see the known gap below.
+A guarantee below E also moved up under Basel 3.1 (a 50% guarantor covering
+400,000 for a 150% obligor: 550,000 -> 653,125), but neither figure was the
+Art. 235 one, 831,875, which the engine gives since P1.492 (below).
 
 The acceptance test below asserts that the guaranteed RWEA is no higher than the
 unprotected RWEA on every SA shape it holds: cover above and below E, three
@@ -913,37 +913,127 @@ guarantors, and the RE-split loans. It is not asserted for an IRB exposure with
 an SA guarantor. That leg's covered part takes the SA CCF (cross-approach), so its
 EAD is not the unprotected EAD.
 
-Known gap, outside this mechanism, and capital-understating: the RE splitter
-gives each leg of a guaranteed parent the whole property value, so on any
-partially guaranteed RE-secured exposure, and on any RE-secured exposure with two
-or more guarantors, the legs are not divided in proportion and the secured parts
-together can exceed the property-value cap. One partial guarantee is enough: its
-guarantor leg and the remainder leg are already two legs. Measured: a 1,000,000
-loan to an unrated corporate, residential property worth 625,000, one 500,000
-guarantee. Under CRR 1,000,000 is secured at 35% against a 500,000 cap: 350,000
-against 675,000 unprotected. Under Basel 3.1 687,500 is secured at 20% against a
-343,750 cap: 371,875 with a 50% guarantor, 450,000 with a declined one, against
-725,000. It also distorts the whole-loan `rn` such an exposure is tested against.
-The redistribution above does not cause it. It reaches as far as a declined
-guarantee: a CRR loan to a 150% obligor with a 400,000 guarantee from a 100%
-guarantor is 465,000, against 925,000 with no guarantee at all.
+**Each leg gets its share of the property (P1.492).** The CRM guarantee split
+runs before the RE splitter, so every leg of a guaranteed parent (each guarantor
+leg and the `__REM` remainder) reaches the splitter carrying the parent's whole
+property value. The property secures the exposure, and a leg is a slice of that
+one exposure (Art. 235(1) divides the exposure into a covered and an uncovered
+part), so the caps bind the exposure as a whole:
 
-The gap bites harder once the redistribution stops double-charging. On an
-RE-secured parent with two guarantees the double charge used to offset part of
-the understatement (and sometimes exceeded it); without it the result falls
-below the Art. 235 figure. Measured (1,000,000 loan, residential property worth
-625,000, 150% obligor; "Art. 235" is the whole-loan figure with a correct split):
+> Art. 124(1): The part of an exposure that is treated as fully secured by
+> immovable property shall not be greater than the pledged amount of the market
+> value ...
+>
+> Art. 125(2)(d): the part of the loan to which the 35 % risk weight is assigned
+> does not exceed 80 % of the market value of the property in question ...
 
-| Regime | Guarantees | Before P1.458 | Now | Art. 235 |
+The splitter therefore sizes each leg against its share of the property value,
+in proportion to the leg's exposure value
+(`engine/re_split/splitter.py::_leg_property_share_expr`; the parent key is
+`coalesce(parent_exposure_reference, exposure_reference)`). Every allocation
+branch is a min of the EAD and a fraction of the value, or a ratio of values, so
+each leg gets exactly its share of the whole loan's secured part, at the whole
+loan's LTV, and the legs' `property_collateral_value` sums to the property value.
+An unguaranteed exposure, and a guarantor leg that is the whole exposure
+(`GA >= E`), are split as before. A leg with no exposure value (the empty
+remainder a guarantee covering E leaves) is not split and no longer raises RE002
+("zero effective secured cap").
+
+Before P1.492 every leg was sized against the whole value, so the property was
+claimed once per leg. One partial guarantee was enough: its guarantor leg and
+the remainder leg are already two legs. It understated `rn` and the RWEA, and
+it reached as far as a declined guarantee, which roughly halved the RWEA.
+Measured through the pipeline (1,000,000 loan, residential property worth
+625,000; "Now" equals the Art. 235 whole-loan figure in every row):
+
+| Regime | Obligor | Guarantees | Before P1.492 | Now |
 |---|---|---|---|---|
-| CRR | 100% (CQS 3) 3,000,000 + rejected 1,000,000 | 1,262,500 | 637,500 | 925,000 |
-| CRR | 20% (CQS 1) 600,000 + rejected 800,000 | 402,142.86 | 342,142.86 | 490,000 |
-| Basel 3.1 | 75% (CQS 3) 3,000,000 + rejected 1,000,000 | 868,750 | 728,125 | 750,000 |
-| Basel 3.1 | 20% (CQS 1) 600,000 + rejected 800,000 | 502,767.86 | 451,875 | 541,250 |
+| CRR | 150% | rejected 400,000 | 465,000 | 925,000 (= unprotected) |
+| Basel 3.1 | 150% | rejected 400,000 | 606,250 | 1,053,125 (= unprotected) |
+| CRR | 100% | rejected 500,000 | 350,000 | 675,000 (= unprotected) |
+| Basel 3.1 | 100% | rejected 500,000 | 450,000 | 725,000 (= unprotected) |
+| CRR | 100% | 50% (CQS 2) 500,000 | 350,000 | 587,500 |
+| Basel 3.1 | 100% | 50% (CQS 2) 500,000 | 450,000 | 612,500 |
+| CRR | 150% | 50% (CQS 2) 400,000 | 465,000 | 755,000 |
+| Basel 3.1 | 150% | 50% (CQS 2) 400,000 | 653,125 | 831,875 |
+| CRR | 150% | 20% (CQS 1) 400,000 | 405,000 | 635,000 |
+| Basel 3.1 | 150% | 20% (CQS 1) 400,000 | 533,125 | 711,875 |
+| CRR | 150% | 100% (CQS 3) 3,000,000 + rejected 1,000,000 | 637,500 | 925,000 (all declined) |
+| Basel 3.1 | 150% | 75% (CQS 3) 3,000,000 + rejected 1,000,000 | 728,125 | 750,000 |
+| CRR | 150% | 20% (CQS 1) 600,000 + rejected 800,000 | 342,142.86 | 490,000 |
+| Basel 3.1 | 150% | 20% (CQS 1) 600,000 + rejected 800,000 | 451,875 | 541,250 |
+| CRR | 100% | 20% (CQS 1) 600,000 + rejected 800,000 | 306,428.57 | 390,000 |
+| Basel 3.1 | 100% | 20% (CQS 1) 600,000 + rejected 800,000 | 355,000 | 410,000 |
+| CRR | 20% (CQS 1) | rejected 400,000 | 335,000 | 275,000 (= unprotected) |
+| Basel 3.1 | 20% (CQS 1) | rejected 400,000 | 200,000 | 200,000 (= unprotected) |
+| CRR | 0% (UK central government, CQS 1) | rejected 400,000 | 315,000 | 175,000 (= unprotected) |
+| Basel 3.1 | 0% (UK central government, CQS 1) | rejected 400,000 | 137,500 | 68,750 (= unprotected) |
+| CRR | 50% (CQS 2), property non-qualifying | rejected 400,000 | 1,000,000 | 812,500 (= unprotected) |
+| CRR | 20% (CQS 1), property non-qualifying | rejected 400,000 | 1,000,000 | 700,000 (= unprotected) |
+| Basel 3.1 | 50% (CQS 2), property non-qualifying | rejected 400,000 | 500,000 | 500,000 (= unprotected) |
+| Basel 3.1 | 20% (CQS 1), property non-qualifying | rejected 400,000 | 200,000 | 200,000 (= unprotected) |
 
-In the first row every guarantee is declined, so 925,000 is also the engine's own
-unprotected figure. Fixing the splitter (each leg's secured part in proportion to
-its share of E) is filed separately as a capital-understating item.
+"Non-qualifying" is a property attested not to meet the Art. 125 conditions
+(`is_qualifying_re = False`). The figures are measured on the code that includes
+P5.13 (a39fa89d).
+
+The direction is up in the first sixteen rows. It is DOWN, in both regimes,
+wherever the property-secured part's weight is above the obligor's own weight:
+there a secured part counted twice RAISED the RWEA above the unprotected figure,
+under CRR an Art. 193(1) breach, under Basel 3.1 a breach of the no-higher
+property the Art. 193(2A) decline holds (Art. 235(1)(b) takes `rn` "as if there
+were no unfunded credit protection"). The fix lowers it to the unprotected
+figure. Where the two weights are equal, nothing moves.
+
+- CRR, qualifying property: the secured part takes 35% (Art. 125(1)), above any
+  obligor weighted below 35%. A 20% obligor, a CQS 1 corporate or a CQS 1
+  institution, goes from 335,000 to 275,000; a 0% central government from
+  315,000 to 175,000.
+- CRR, non-qualifying property: Art. 124(1) weights the part "fully secured by
+  mortgage on immovable property" at 100% where the Art. 125 or 126 conditions
+  are not met, up to "the pledged amount of the market value", so EVERY obligor
+  weighted below 100% is on this limb. Before the fix the two legs claimed up to
+  625,000 each, so the whole 1,000,000 took 100%. A CQS 2 corporate (50%) goes
+  from 1,000,000 to 812,500 (625,000 x 100% + 375,000 x 50%), a CQS 1 corporate
+  from 1,000,000 to 700,000.
+- Basel 3.1: the secured part takes 20% (Art. 124F(1)(a)) and the residual the
+  counterparty's own weight (Art. 124L), so only an obligor weighted below 20%
+  is reached, such as a 0% central government (Art. 114): 137,500 -> 68,750, and
+  in USD, where the engine also applies its 1.5 currency-mismatch multiplier to
+  the secured part, 206,250 -> 103,125. For a corporate, retail or SME obligor the
+  over-count lowered the RWEA or left it unchanged, so there the fix never lowers
+  it; the 20% corporate is 200,000 before and after. On a non-qualifying property
+  that holds only since P5.13, which gives such a loan the obligor's own unsecured
+  weight on both parts (the last two rows). On the code before P5.13 the secured
+  part took 100% and those two rows also went DOWN, 843,750 -> 671,875 and
+  750,000 -> 475,000.
+
+Every reducing row is SA (the splitter runs on SA and equity rows only), so no
+IRB row's SA-equivalent moves and, under Basel 3.1, U-TREA and S-TREA fall by
+the same amount.
+
+The 0% central-government rows depend on a classification reading P1.492 does
+not change: a property-secured loan to a 0%-weighted central government is
+RE-split at all, so its secured part takes 35% / 20% and its unprotected figure
+is above the sovereign's own 0%. That reading is a separate item; changing it
+would move both columns of those rows, not the equality between them.
+
+The rows where a guarantee below E is recognised (the 20% and 50% guarantors
+covering 400,000 or 500,000, and the 20% guarantor beside a rejected one) rest on
+a reading: the covered amount is spread over the RE parts in proportion to their
+sizes, the owner's 2026-11-30 whole-loan reading above: 400,000 x 20% + 600,000 x
+92.5% = 635,000. The figure before P1.492, 405,000, is what putting the cover on
+the unsecured part first would give (500,000 x 35% + 100,000 x 150% + 400,000 x
+20%). The reading is applied in one place, the splitter's leg share.
+
+`tests/acceptance/test_p1_492_re_split_guarantee_legs_pipeline.py` pins every row
+on the 150% and 0% obligors, the 20% corporate and the four non-qualifying rows,
+the 100% obligor's two-guarantee rows, and the same 100% obligor with a rejected
+400,000 guarantee (CRR 415,000 -> 675,000, Basel 3.1 450,000 -> 725,000); the
+100% obligor's four 500,000 rows and the CQS 1 institution were measured by
+probe. It also pins that a parent whose guarantees are all declined gives exactly
+its unguaranteed RWEA, and that no guaranteed parent's RWEA exceeds it, each red
+on the code before P1.492 in both regimes.
 
 Worked example: an undrawn 1,000,000 commitment at a 50% CCF to a 100%-weighted
 obligor. Guarantor A (50%) covers 500,000; guarantor B is rejected and covers

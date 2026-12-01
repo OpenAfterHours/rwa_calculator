@@ -1196,13 +1196,20 @@ def redistribute_non_beneficial(
     same loan with a 1,000,000 guarantee went from 675,000 to 925,000. A split
     remainder (``__REM_sec`` / ``__REM_res``) is never a guarantor leg.
 
-    Known gap, outside this function and capital-understating: the RE splitter
-    gives EVERY leg of a guaranteed parent the whole property value, so where a
-    parent has two or more legs (a guarantee below E, or two guarantees) the
-    secured parts together exceed the property cap, and ``rn`` and the parts this
-    function regroups are understated with them. Removing the double charge here
-    lets such a parent fall below its Art. 235 figure (see the CRR spec page,
-    "Several Guarantors, Some Declined").
+    The parts this function regroups are the whole loan's: the RE splitter gives
+    each leg of a guaranteed parent its share of the property value in proportion
+    to its exposure value (``engine/re_split/splitter.py::_leg_property_share_expr``,
+    P1.492), so every leg carries the parent's secured fraction and the legs'
+    secured parts sum to the whole loan's. Before P1.492 each leg was sized against
+    the whole property, so a parent with two or more legs (a guarantee below E, or
+    two guarantees) claimed the property once per leg. That understated ``rn`` and
+    the RWEA below the Art. 235 figure (CRR, 150% obligor, property 625,000, one
+    declined 400,000 guarantee: 465,000 against 925,000), and OVERSTATED it above
+    the unprotected figure for an obligor weighted below the secured part (CRR 35%,
+    or 100% on a property not meeting Art. 125 (Art. 124(1)); Basel 3.1 20%). A 0%
+    central government: CRR 315,000 against 175,000, Basel 3.1 137,500 against
+    68,750; a CRR 50% corporate on a non-qualifying property: 1,000,000 against
+    812,500.
 
     ``carrier_scope``: rows it marks False keep their carriers, and the factor
     computed for them is left in ``UNAPPLIED_REDISTRIBUTION_SCALE`` (1.0 on rows

@@ -115,7 +115,13 @@ The three classes of carrier:
     ``re_split_commercial_value``, ``re_split_force_other_re``,
     ``prior_charge_ltv``. The classifier's finding ABOUT THE PARENT, retained
     as the audit trail for why the split happened. Nothing downstream sums
-    them.
+    them. On a guarantee leg they are still the PARENT's (the CRM guarantee
+    split runs before this stage and copies them to every leg), so the three
+    value columns are the whole property's, not the leg's: the splitter sizes
+    a leg against its share of them (``splitter._leg_property_share_expr``,
+    P1.492) and writes that share to ``property_collateral_value`` on the
+    leg's secured part, which therefore sums to the property value over the
+    legs.
 
 Nulls are propagated, never filled: ``null * share`` stays null, so an unknown
 amount does not silently become a conservative-looking zero on every leg.

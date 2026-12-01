@@ -47,7 +47,6 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from rwa_calc.contracts.edges import AGGREGATOR_EXIT_EDGE, reseal_with
 from rwa_calc.domain.enums import ApproachType
 from rwa_calc.engine.orchestrator import (
     BRANCH_ERRORS,
@@ -60,7 +59,6 @@ from rwa_calc.engine.orchestrator import (
     SA_RESULTS,
     SLOTTING_RESULTS,
 )
-from rwa_calc.engine.utils import has_rows
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
@@ -105,6 +103,9 @@ def run(
         securitisation_positions=ctx.get(RAW_DATA).securitisation_positions,
         pack=rulepack.pack,
         cva_rwa=cva_rwea if cva_rwea is not None else 0.0,
+        reporting_context=_reporting_context(
+            run_config, ctx.get(RAW_DATA).model_permissions, cva, not cva_errors
+        ),
     )
 
     # Merge branch-path calculator warnings, codes preserved.
@@ -114,32 +115,47 @@ def run(
 
     if cva_errors:
         result = replace(result, errors=list(result.errors) + cva_errors)
-    permissions = run_config.irb_permissions
-    modelled = {ApproachType.FIRB, ApproachType.AIRB, ApproachType.SLOTTING}
-    credit_model = permissions is not None and any(
-        not modelled.isdisjoint(approaches) for approaches in permissions.permissions.values()
-    )
-    model_register = ctx.get(RAW_DATA).model_permissions
-    if model_register is not None:
-        # A supplied register, including an empty one, overrides config. Read
-        # only the first matching method and broadcast the portfolio decision:
-        # projecting ledger columns must never join exposures to permission rows.
-        credit_model = has_rows(
-            model_register.select("approach").filter(
-                pl.col("approach").is_in([method.value for method in modelled])
-            )
-        )
-    any_model = credit_model or run_config.uses_non_credit_internal_models
-    carriers = {
-        "reporting_cva_coverage_complete": pl.lit(not cva_errors),
-        "reporting_credit_model_permission": pl.lit(credit_model),
-        "reporting_any_model_permission": pl.lit(any_model),
-        "reporting_floor_applicable": pl.lit(
-            any_model and run_config.output_floor.is_floor_applicable()
-        ),
-    }
     if cva is not None and cva_rwea is not None:
-        carriers["cva_rwa"] = pl.lit(cva_rwea, dtype=pl.Float64)
+        result = replace(
+            result,
+            cva_rwa=cva_rwea,
+            cva_method="BA-CVA",
+            cva_hedges_recognised=cva.hedges_recognised,
+        )
+
+    return ctx.put(RESULT, result)
+
+
+def _reporting_context(
+    config: CalculationConfig,
+    model_register: pl.LazyFrame | None,
+    cva: BaCvaResult | None,
+    cva_complete: bool,
+) -> pl.LazyFrame:
+    """One row of portfolio-wide permissions and CVA, collected with the reporting views."""
+    modelled = {ApproachType.FIRB, ApproachType.AIRB, ApproachType.SLOTTING}
+    if model_register is None:
+        permissions = config.irb_permissions
+        credit_model = permissions is not None and any(
+            not modelled.isdisjoint(approaches) for approaches in permissions.permissions.values()
+        )
+        context = pl.LazyFrame({"reporting_credit_model_permission": [credit_model]})
+    else:
+        # An explicitly empty register overrides the configuration, and any() returns False.
+        context = model_register.select(
+            pl.col("approach")
+            .is_in([method.value for method in modelled])
+            .any()
+            .alias("reporting_credit_model_permission")
+        )
+    any_model = pl.col("reporting_credit_model_permission") | config.uses_non_credit_internal_models
+    carriers = {
+        "reporting_cva_coverage_complete": pl.lit(cva_complete),
+        "reporting_any_model_permission": any_model,
+        "reporting_floor_applicable": any_model & config.output_floor.is_floor_applicable(),
+    }
+    if cva is not None and cva.rwea is not None:
+        carriers["cva_rwa"] = pl.lit(cva.rwea, dtype=pl.Float64)
         carriers.update(
             {
                 f"cva_{name}": pl.lit(value, dtype=pl.Float64)
@@ -147,15 +163,7 @@ def run(
                 if name not in ("rwea", "hedges_recognised") and value is not None
             }
         )
-        result = replace(
-            result,
-            cva_rwa=cva_rwea,
-            cva_method="BA-CVA",
-            cva_hedges_recognised=cva.hedges_recognised,
-        )
-    result = replace(result, results=reseal_with(result.results, carriers, AGGREGATOR_EXIT_EDGE))
-
-    return ctx.put(RESULT, result)
+    return context.with_columns(**carriers)
 
 
 def _ba_cva_roll_up(

@@ -442,12 +442,6 @@ def reseal_with(
     by ``conform`` (which would drop the mutation without a trace), so the
     re-brand stays faithful to the producer-seal contract.
 
-    The single production caller today is the aggregation stage's post-run
-    BA-CVA roll-up, which broadcasts the portfolio ``cva_rwa`` scalar onto the
-    already-sealed results frame (``engine/stages/aggregate.py``). See
-    ``AGGREGATOR_EXIT_EDGE`` for the two-legitimate-seal-point invariant this
-    exists to preserve.
-
     Args:
         frame: An already-sealed frame. The incoming brand is not checked —
             the caller owns provenance and ``conform`` re-validates the full
@@ -2853,15 +2847,8 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
 )
 """The reporting input contract — the aggregator's combined per-leg results frame.
 
-Two-seal-point invariant: this edge has exactly TWO legitimate seal sites, and
-no others may brand a frame ``aggregator_exit``:
-
-1. the aggregator itself (``engine/aggregator/aggregator.py``), which seals the
-   combined results frame at the end of ``OutputAggregator.aggregate``; and
-2. the post-aggregation BA-CVA roll-up in ``engine/stages/aggregate.py``, which
-   broadcasts the portfolio ``cva_rwa`` scalar onto the already-sealed frame via
-   ``reseal_with`` (the only sanctioned mutate-and-rebrand path). ``cva_rwa`` is
-   a declared optional column here precisely so that re-seal conforms.
+``OutputAggregator.aggregate`` broadcasts any portfolio permissions and BA-CVA
+scalars onto the combined results immediately before its producer seal.
 
 Of the ~300 declared columns, only a small ``REPORTING_SURFACE`` group is the
 actual reporting contract new template authors should read — see that frozenset.

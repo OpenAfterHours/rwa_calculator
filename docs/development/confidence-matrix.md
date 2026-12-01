@@ -32,8 +32,8 @@ Articles are grouped by the citing instrument and keyed by *base* article (`122`
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — content hash `fdedbd66ce18c88c`
-- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `637a89f0aba31a1d`
+- **CRR** (`crr` @ 2026-01-01) — content hash `e44f37a84314b2cc`
+- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `77131b722d9a38f0`
 
 ## Summary
 
@@ -73,9 +73,9 @@ Package version `0.3.34`. Resolved packs:
 | 121 | 8 | 3 | 13 | 9 | 39 | HIGH |
 | 122 | 3 | 5 | 8 | 11 | 95 | HIGH |
 | 123 | 11 | 9 | 26 | 2 | 40 | HIGH |
-| 124 | 5 | 3 | 16 | 2 | 27 | HIGH |
-| 125 | 4 | 3 | 24 | 2 | 40 | HIGH |
-| 126 | 4 | 4 | 11 | 2 | 23 | HIGH |
+| 124 | 5 | 3 | 17 | 2 | 29 | HIGH |
+| 125 | 4 | 5 | 25 | 2 | 42 | HIGH |
+| 126 | 4 | 7 | 11 | 2 | 23 | HIGH |
 | 127 | 2 | 4 | 7 | 2 | 16 | HIGH |
 | 128 | 0 | 3 | 7 | 0 | 6 | MEDIUM |
 | 129 | 3 | 2 | 6 | 2 | 7 | HIGH |
@@ -218,13 +218,13 @@ Package version `0.3.34`. Resolved packs:
 | 4 | 9 | 14 | 7 | 0 | 0 | LOW |
 | 36 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 62 | 0 | 0 | 2 | 0 | 0 | UNCITED |
-| 92 | 7 | 4 | 40 | 0 | 76 | MEDIUM |
+| 92 | 7 | 4 | 40 | 0 | 77 | MEDIUM |
 | 107 | 1 | 0 | 7 | 0 | 7 | MEDIUM |
 | 108 | 2 | 0 | 2 | 0 | 2 | MEDIUM |
 | 110 | 0 | 0 | 2 | 0 | 1 | UNCITED |
 | 110A | 3 | 1 | 6 | 0 | 5 | MEDIUM |
 | 111 | 12 | 3 | 20 | 1 | 42 | HIGH |
-| 112 | 2 | 0 | 11 | 0 | 13 | MEDIUM |
+| 112 | 2 | 0 | 11 | 0 | 15 | MEDIUM |
 | 113 | 2 | 2 | 5 | 0 | 8 | MEDIUM |
 | 114 | 5 | 1 | 12 | 2 | 36 | HIGH |
 | 115 | 3 | 0 | 5 | 3 | 10 | HIGH |
@@ -237,20 +237,20 @@ Package version `0.3.34`. Resolved packs:
 | 122 | 6 | 9 | 14 | 5 | 75 | HIGH |
 | 122A | 0 | 1 | 4 | 0 | 4 | MEDIUM |
 | 122B | 2 | 1 | 8 | 0 | 6 | MEDIUM |
-| 123 | 4 | 5 | 14 | 5 | 29 | HIGH |
+| 123 | 4 | 5 | 14 | 5 | 31 | HIGH |
 | 123A | 5 | 2 | 13 | 0 | 21 | MEDIUM |
-| 123B | 5 | 5 | 10 | 0 | 14 | MEDIUM |
-| 124 | 4 | 1 | 15 | 0 | 15 | MEDIUM |
-| 124A | 1 | 0 | 1 | 0 | 8 | MEDIUM |
+| 123B | 5 | 5 | 10 | 0 | 15 | MEDIUM |
+| 124 | 5 | 1 | 16 | 0 | 19 | MEDIUM |
+| 124A | 1 | 0 | 3 | 0 | 12 | MEDIUM |
 | 124C | 2 | 0 | 13 | 0 | 7 | MEDIUM |
-| 124E | 2 | 2 | 4 | 0 | 5 | MEDIUM |
-| 124F | 3 | 4 | 15 | 2 | 37 | HIGH |
-| 124G | 0 | 3 | 1 | 2 | 6 | HIGH |
-| 124H | 1 | 5 | 6 | 1 | 9 | HIGH |
-| 124I | 0 | 4 | 2 | 2 | 4 | HIGH |
-| 124J | 1 | 2 | 3 | 0 | 6 | MEDIUM |
-| 124K | 0 | 2 | 3 | 2 | 7 | HIGH |
-| 124L | 1 | 4 | 4 | 1 | 8 | HIGH |
+| 124E | 7 | 5 | 12 | 0 | 15 | MEDIUM |
+| 124F | 4 | 4 | 16 | 2 | 38 | HIGH |
+| 124G | 0 | 4 | 5 | 2 | 9 | HIGH |
+| 124H | 2 | 5 | 6 | 1 | 9 | HIGH |
+| 124I | 0 | 5 | 4 | 2 | 5 | HIGH |
+| 124J | 2 | 2 | 3 | 0 | 6 | MEDIUM |
+| 124K | 0 | 2 | 3 | 2 | 8 | HIGH |
+| 124L | 2 | 4 | 5 | 1 | 9 | HIGH |
 | 126 | 0 | 0 | 0 | 0 | 2 | GAP |
 | 127 | 4 | 5 | 8 | 2 | 19 | HIGH |
 | 128 | 2 | 1 | 5 | 1 | 9 | HIGH |

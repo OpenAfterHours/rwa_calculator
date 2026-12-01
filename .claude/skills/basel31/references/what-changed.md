@@ -47,10 +47,12 @@ Basel 3.1 cell means the entry is not a simple scalar under that regime.
 | `airb_ead_floor_applies` | off | on | CRR Art. 166 / PS1/26, paragraph 166D |
 | `airb_lgd_collateral_method_applicable` | off | on | CRR Art. 181 / PS1/26, paragraph 169A |
 | `airb_lgd_floor` | off | on | CRR Art. 164 / PS1/26, paragraph 161 |
+| `airb_ucp_outside_art_201` | on | off | CRR Art. 108(2) / PS1/26, paragraph 194 |
 | `approach_restrictions_b31_applicable` | off | on | CRR Art. 147 / PS1/26, paragraph 147A |
 | `b31_art_124e_three_property_limit_applies` | off | on | CRR Art. 124 / PS1/26, paragraph 124E |
 | `b31_exposure_subclass_reporting_applies` | off | on | CRR Art. 147 / PS1/26, paragraph 147A |
 | `b31_high_risk_class_applicable` | off | on | CRR Art. 128 / PS1/26, paragraph 128 |
+| `b31_quasi_sovereign_irb_class_central_government` | off | on | CRR Art. 147 / PS1/26, paragraph 147 |
 | `ccr_transitional_alpha_addon_applicable` | off | on | CRR Art. 274 / PS1/26, paragraph 274 |
 | `central_bank_uses_sovereign_cqs` | off | on | CRR Art. 114 / PS1/26, paragraph 114 |
 | `collateral_haircut_maturity_bands_revised` | off | on | CRR Art. 224 / PS1/26, paragraph 224 |
@@ -63,6 +65,8 @@ Basel 3.1 cell means the entry is not a simple scalar under that regime.
 | `equity_transitional` | off | on | CRR Art. 133 / PS1/26, paragraph 4.1 |
 | `fcm_hfx_applies_to_non_financial` | off | on | CRR Art. 230 / PS1/26, paragraph 230 |
 | `fcsm_equity_collateral_rw` | `1.00` | `2.50` | CRR Art. 222(3) / PS1/26, paragraph 222 |
+| `fcsm_maturity_gate_caps_underlying_maturity` | on | off | CRR Art. 238 / PS1/26, paragraph 238 |
+| `fi_scalar_population_is_fse` | off | on | CRR Art. 142(1)(5) / PS1/26, paragraph 153 |
 | `firb_fixed_supervisory_maturity` | on | off | CRR Art. 162(1) / PS1/26, paragraph 162 |
 | `firb_fse_senior_lgd_split` | off | on | CRR Art. 161(1)(a) / PS1/26, paragraph 161 |
 | `firb_min_collateralisation_threshold_applies` | on | off | CRR Art. 230 / PS1/26, paragraph 230 |
@@ -77,6 +81,7 @@ Basel 3.1 cell means the entry is not a simple scalar under that regime.
 | `non_qualifying_retail_leaves_retail_class` | on | off | CRR Art. 123 / PS1/26, paragraph 123 |
 | `on_bs_netting_liquidation_period` | `20` | `10` | CRR Art. 224 / PS1/26, paragraph 219 |
 | `on_bs_netting_same_currency_only` | on | off | CRR Art. 219 / PS1/26, paragraph 219 |
+| `on_bs_netting_sets_exposure_value_under_fcsm` | off | on | CRR Art. 219 / PS1/26, paragraph 222 |
 | `one_day_floor_trade_residual_strict` | off | on | CRR Art. 162(3) / PS1/26, paragraph 162 |
 | `output_floor` | off | on | CRR Art. 92 / PS1/26, paragraph 92 |
 | `post_model_adjustments` | off | on | CRR Art. 153 / PS1/26, paragraph 154 |
@@ -88,6 +93,7 @@ Basel 3.1 cell means the entry is not a simple scalar under that regime.
 | `sa_ccr_alpha_nfc_carve_out_applicable` | off | on | CRR Art. 274(2) / PS1/26, paragraph 274 |
 | `sa_currency_mismatch_multiplier` | off | on | CRR Art. 123 / PS1/26, paragraph 123B |
 | `sa_due_diligence_override` | off | on | CRR Art. 110 / PS1/26, paragraph 110A |
+| `sa_implicit_support_ratings_disapplied` | off | on | CRR Art. 138 / PS1/26, paragraph 138 |
 | `sa_pf_phase_defaults_pre_operational` | off | on | CRR Art. 122 / PS1/26, paragraph 122B |
 | `sa_re_split_art_124_4_all_or_nothing` | off | on | CRR Art. 124 / PS1/26, paragraph 124 |
 | `sa_re_split_cre_rental_coverage_required` | on | off | CRR Art. 126 / PS1/26, paragraph 124H |

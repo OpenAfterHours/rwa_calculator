@@ -134,6 +134,7 @@ def run(
         permission = pl.col("_credit_permission")
     any_model = permission | pl.lit(run_config.uses_non_credit_internal_models)
     carriers = {
+        "reporting_cva_coverage_complete": pl.lit(not cva_errors),
         "reporting_credit_model_permission": permission,
         "reporting_any_model_permission": any_model,
         "reporting_floor_applicable": any_model

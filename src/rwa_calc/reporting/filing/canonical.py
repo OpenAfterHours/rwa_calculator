@@ -303,6 +303,10 @@ def build_canonical_return(
                 flags=flags,
                 averages=averages,
             )
+            if template == "c34_03":
+                currency = _ccr_currency_facts(frame, facts, pack)
+                if not currency.is_empty():
+                    placed.append(currency)
             placed.append(facts)
             unplaced.append(leftover)
 
@@ -442,6 +446,41 @@ def _mapped_backtest_facts(frame: pl.DataFrame, sheet_key: str, table: Table) ->
                 }
             )
     return pl.from_dicts(facts, schema=_PLACED_SCHEMA)
+
+def _ccr_currency_facts(
+    frame: pl.DataFrame, numeric: pl.DataFrame, pack: TaxonomyPack
+) -> pl.DataFrame:
+    """Place ISO currency codes in the ranked SA-CCR rows as taxonomy enumeration members."""
+    columns = [c for c in ("0010", "0020") if frame.schema.get(c) == pl.String]
+    if not columns:
+        return _empty_facts()
+    text = (
+        frame.select(pl.col("row_ref").alias("row"), *columns)
+        .unpivot(index="row", variable_name="column", value_name="currency")
+        .drop_nulls("currency")
+    )
+    if text.is_empty():
+        return _empty_facts()
+    locations = numeric.select("table", "sheet").unique()
+    if locations.height != 1:
+        raise ValueError("C 34.03 currency ranks have no unique published sheet")
+    table, sheet = locations.row(0)
+    cells = pack.cells.filter((pl.col("table") == table) & (pl.col("sheet") == sheet)).select(
+        "row", "column", "datapoint"
+    )
+    located = text.join(cells, on=["row", "column"], how="left")
+    if located["datapoint"].null_count():
+        raise ValueError("A C 34.03 currency rank is outside the published template cells")
+    # The reporting pack's enumeration validator checks the qualified member.
+    return located.select(
+        pl.lit(table).alias("table"),
+        pl.lit(sheet).alias("sheet"),
+        pl.lit(None, pl.String).alias("open_key"),
+        "row",
+        "column",
+        pl.lit(None, pl.Float64).alias("value"),
+        pl.concat_str(pl.lit("eba_CU:"), "currency").alias("text_value"),
+    )
 
 
 def _figures(frame: pl.DataFrame) -> pl.DataFrame:

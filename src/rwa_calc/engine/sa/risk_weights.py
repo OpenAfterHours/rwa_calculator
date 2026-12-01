@@ -52,6 +52,7 @@ from rwa_calc.data.schemas import (
 )
 from rwa_calc.domain import table_keys as tk
 from rwa_calc.domain.enums import CQS, ApproachType, EquityType
+from rwa_calc.engine.crm.sa_equivalent import SA_EQUIVALENT_OUTSTANDING
 from rwa_calc.engine.eu_sovereign import (
     build_eu_domestic_currency_expr,
     denomination_currency_expr,
@@ -218,6 +219,11 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     # production; B31 defaulted-RW tests that exercise the provision
     # threshold must supply it explicitly.
     "ead_gross": ColumnSpec(pl.Float64, required=False),
+    # The Basel 3.1 S-TREA basis of an IRB / slotting row's Art. 127(1) coverage
+    # test (``engine/crm/sa_equivalent.py``); null on a CRR frame, an SA-branch
+    # row and a frame that bypassed the CRM stage, where the row's own
+    # ``ead_gross + provision_deducted`` is read instead.
+    SA_EQUIVALENT_OUTSTANDING: ColumnSpec(pl.Float64, required=False),
     "risk_type": ColumnSpec(pl.String, required=False),  # CCR failed-trade tag (P8.43)
     # A frame with no ``approach`` reaches here only from ``calculate_branch`` on
     # pre-filtered SA rows (production frames always carry it), so it IS SA. The

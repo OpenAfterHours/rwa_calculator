@@ -115,6 +115,9 @@ def _book(extra: tuple[_Leg, ...] = ()) -> pl.LazyFrame:
             "ead_final": ead,
             "rwa_final": [value * 0.8 for value in ead],
             "rwa_pre_adjustments": [value * 0.8 for value in ead],
+            # The S-TREA leg's SA exposure value (col 0275, P1.474), on the same
+            # basis as ``sa_rwa`` here (SA risk weight 1.0 on the leg's own EAD).
+            "ead_sa_equivalent": list(ead),
             "sa_rwa": list(ead),
             "risk_weight": [0.8] * n,
             "pd_floored": [0.01] * n,

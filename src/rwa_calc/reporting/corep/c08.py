@@ -472,6 +472,8 @@ if TYPE_CHECKING:
 _NEGATIVE_COLS: frozenset[str] = frozenset(
     {"0035", "0040", "0050", "0060", "0070", "0102", "0103", "0256", "0257", "0290"}
 )
+# C 08.03 col 0110: 0290's metric (eba_met:mi211), <= 0 by EBA v10306_s / BoE boe_b0310.
+_C08_03_NEGATIVE_COLS: frozenset[str] = frozenset({"0110"})
 
 # The C 08.02 row the substitution inflow lands on — the residual "Unassigned"
 # grade bucket ``_c08_02_keyed`` already emits for legs with no rating grade.
@@ -873,16 +875,17 @@ def _value_cells(  # noqa: C901, PLR0915 - the full C 08.01/02 column surface
         "0260": CellSpec(Sum(rwa_col), predicate=post_member),
         "0265": CellSpec(Sum(rwa_col), predicate=narrowed_post(("c08_defaulted", True))),
         "0270": _lfse_cell(cols, lambda: Sum(rwa_col), post),
-        # 0275/0276 are the output floor's SA-equivalent twins of 0110/0260, and
-        # Annex II gives 0275 col 0110's own clause verbatim ("Exposure value
-        # shall be provided after taking into account value adjustments, ALL
-        # CREDIT RISK MITIGANTS and conversion factors").
-        "0275": CellSpec(Sum(ead_col), predicate=post_member),
-        "0276": (
-            CellSpec(Sum("sa_rwa"), predicate=post_member)
-            if "sa_rwa" in cols
+        # 0275/0276 are the output floor's SA-equivalent twins of 0110/0260 (Annex
+        # II 0275: "Article 111 ... after taking into account value adjustments, all
+        # credit risk mitigants and conversion factors"): ``ead_sa_equivalent`` and
+        # ``sa_rwa`` (PS1/26 Art. 92(3A), P1.474), never the IRB ``ead_final``. Null
+        # where the ledger does not seal them.
+        **{
+            ref: CellSpec(Sum(carrier), predicate=post_member)
+            if carrier in cols
             else CellSpec(Formula(refs=(), fn=_const(None)))
-        ),
+            for ref, carrier in (("0275", "ead_sa_equivalent"), ("0276", "sa_rwa"))
+        },
         "0280": CellSpec(
             Sum("c08_el_pre" if "el_pre_adjustment" in cols else "expected_loss"),
             predicate=post_member,
@@ -1352,12 +1355,12 @@ def c08_03_plans(
     union of the two bases, so a guarantee can create a guarantor-class sheet
     with no native exposure AND move a band without moving a sheet. A covered IRB
     leg treated as standardised leaves this template for C 07.00.
-    C 08.03 carries no "(-)"-labelled deduction column, so ``negative_cols`` is empty. The
-    provisions ladder (col 0110) is the one post-execute pass, on the REPORTED
+    ``negative_cols`` is ``_C08_03_NEGATIVE_COLS``: col 0110 has no "(-)" label
+    but is reported <= 0, so lineage and return_recon negate its drill-down too.
+    The provisions ladder (col 0110) is the post-execute pass, on the REPORTED
     frame (``generate_c08_03``), which the drill-down reads a cell's value from.
-    Cols 0010/0020 sum the sealed per-side gross carriers directly (no on/off
-    whole-bucket fallback — the carriers are row-level and null outside their
-    side, so an empty side sums 0.0 naturally)."""
+    Cols 0010/0020 sum the sealed per-side gross carriers directly (row-level,
+    null outside their side, so an empty side sums 0.0)."""
     ec_col = pick(cols, "reporting_class_origin")
     ead_col = pick(cols, "ead_final")
     rwa_col = own_rwea(cols, "rwa_final", "rwa_post_factor", "rwa")
@@ -1408,7 +1411,7 @@ def c08_03_plans(
             ),
             frame=banded,
             ctx=ReportingContext(),
-            negative_cols=frozenset(),
+            negative_cols=_C08_03_NEGATIVE_COLS,
             # The ORIGIN terms: ``row_terms``'s only C 08.03 consumer is the col
             # 0110 provisions post-pass, which is an origin-basis column.
             row_terms={ref: ((origin, label),) for ref, label, origin, _post in band_rows},
@@ -1427,12 +1430,10 @@ def generate_c08_03(
 ) -> dict[str, pl.DataFrame]:
     """Execute C 08.03 per class sheet over sparse PD-range rows.
 
-    Iterates ``c08_03_plans`` and applies the one post-execute pass on the
-    reported frame — the provisions ladder (col 0110) — which the drill-down
-    reads a cell's value from. Cols 0010/0020 (the sealed per-side gross
-    carriers) need no post-pass. Each row's predicate is rebuilt from the plan's
-    ``row_terms`` (a ``c08_pd_range`` leaf label, or ``c08_pd_parent`` for a
-    parent band) — the ORIGIN pair, because col 0110 is an origin-basis column."""
+    Iterates ``c08_03_plans`` and applies the post-execute passes on the reported
+    frame the drill-down reads: the provisions ladder (col 0110), then the sign of
+    ``_C08_03_NEGATIVE_COLS``, the plan's ``negative_cols``. Row predicates come
+    from ``row_terms`` (``c08_pd_range`` / ``c08_pd_parent``), the ORIGIN pair."""
     column_refs = tuple(col.ref for col in get_c08_03_columns(framework))
     result: dict[str, pl.DataFrame] = {}
     plans = c08_03_plans(results, cols, framework, errors)
@@ -1447,7 +1448,7 @@ def generate_c08_03(
         )
         frame = execute(plan.spec, banded)
         frame = provisions_postfix(frame, banded, row_preds, data_cols, ref="0110")
-        result[ec] = frame
+        result[ec] = negate_deduction_cols(frame, _C08_03_NEGATIVE_COLS)
     return reported_sheets("C08.03", result, plans, framework, errors, totals=totals)
 
 

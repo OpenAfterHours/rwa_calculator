@@ -38,13 +38,13 @@ CRM013 per covered leg:
   undrawn amount on the Art. 111 SA factor in the CRM-exit ``ead_final`` that
   ``sa_rwa`` reads, and that is the basis S-TREA needs: PS1/26 Required Level of
   Own Funds Art. 92(3A)(b)(ii) computes it "as if permission to use ... the IRB
-  Approach has not been granted". With no route there is no swap, so the leg's
-  ``sa_rwa`` now follows the firm's own conversion factor, as it already does on
-  every A-IRB leg whose guarantor is not treated under SA. That own-CCF basis is the engine's current S-TREA basis and
-  an open defect (P1.474: S-TREA uses the A-IRB own-estimate EAD instead of the
-  Art. 111 exposure value). This item widens the P1.474 gap to the declined
-  natural-person covered legs; the test below pins the engine's current figures,
-  labelled as the defect, and records the Art. 111 figures P1.474 must rebase to.
+  Approach has not been granted". With no route there is no swap. When P1.394
+  landed, the leg's ``sa_rwa`` therefore followed the firm's own conversion factor,
+  as it did on every A-IRB leg whose guarantor is not treated under SA - the
+  defect P1.474 owned (S-TREA on the A-IRB own-estimate EAD instead of the Art. 111
+  exposure value), pinned here as such. P1.474 rebased S-TREA onto the CRM stage's
+  Art. 111 ``ead_sa_equivalent`` for every IRB and slotting leg, so the declined
+  covered leg is back on the Art. 111 factor at both own estimates (the test below).
 
 Shape (every case, after P1.398's): a corporate obligor, PD 0.3%, own LGD 45%;
 a 500,000 drawn loan under an 800,000 revolving facility (300,000 undrawn) with
@@ -60,13 +60,13 @@ for this facility (``risk_type`` medium_risk) is the pack's ``sa_ccf`` MR entry,
 0.50, the factor the P1.398 swap applied before this item:
 
                  covered undrawn leg                 S-TREA (whole exposure)
-                 engine now   Art. 111   before      engine now   Art. 111   before
+                 own CCF    Art. 111   before      own CCF    Art. 111   before
     own CCF 0.30     54,000     90,000    90,000        590,000    650,000   626,000
     own CCF 0.80    144,000     90,000    90,000        740,000    650,000   686,000
 
-    covered leg = CCF x 300,000 x 0.6      engine now: own CCF; Art. 111: 0.50
+    covered leg = CCF x 300,000 x 0.6      own CCF: P1.394 to P1.474; Art. 111: 0.50
     S-TREA      = 500,000 + CCF x 300,000  (all four legs are A-IRB)
-    The Art. 111 columns are the P1.474 rebase target.
+    The engine reports the Art. 111 columns since P1.474.
 
 TREA at the 2027 floor percentage (60%), measured through PipelineOrchestrator,
 with every other figure as the engine computes it:
@@ -74,9 +74,10 @@ with every other figure as the engine computes it:
     own CCF 0.30   before 365,643.75   after 344,043.75   Art. 111 S-TREA 380,043.75
     own CCF 0.80   before 408,827.81   after 431,512.50   Art. 111 S-TREA 408,827.81
 
-So on the no-PD route this item moves TREA away from the Art. 92(3A) figure in
+So on the no-PD route this item moved TREA away from the Art. 92(3A) figure in
 both directions (14,400 short -> 36,000 short; exact -> 22,684.69 over), until
-P1.474 rebases S-TREA. On the with-PD route S-TREA was already on the own-CCF
+P1.474 rebased S-TREA: since P1.474 the engine reports the Art. 111 column,
+380,043.75 and 408,827.81 (measured through PipelineOrchestrator). On the with-PD route S-TREA was already on the own-CCF
 basis (590,000 / 740,000 before and after); U-TREA rises (312,846.93 ->
 325,957.31; 392,384.29 -> 408,827.81) and OF-ADJ with the lower expected loss
 (-39,382.50 -> -9,956.25; -49,395.00 -> -12,487.50), so TREA goes 314,617.50 ->
@@ -93,7 +94,7 @@ References:
 - PS1/26 Credit Risk: General Provisions Art. 108(1); CRM Part Art. 191A(2)(c)
   and Appendix 1 Part 3; Art. 194 para A1 and (6)(c); Art. 201(1)/(2); Art. 183
 - PS1/26 IRB Part Art. 166D(1)(a) and (5)(a); Required Level of Own Funds
-  Art. 92(3A)(b)(ii); open plan item P1.474
+  Art. 92(3A)(b)(ii); P1.474
 - CRR Art. 108(2), 161(3), 164(2), 183
 """
 
@@ -144,8 +145,8 @@ SA_RW_UNRATED_CORPORATE: float = 1.00
 #: Art. 92(3A)(b)(ii) S-TREA needs on every leg.
 SA_CCF_ART_111: float = 0.50
 
-#: P1.474 rebase targets: S-TREA "as if permission to use ... the IRB Approach has
-#: not been granted" (Art. 92(3A)(b)(ii)), on the Art. 111 factor, whatever the own CCF.
+#: S-TREA "as if permission to use ... the IRB Approach has not been granted" (Art.
+#: 92(3A)(b)(ii)), on the Art. 111 factor, whatever the own CCF (engine since P1.474).
 P1474_COVERED_LEG_SA_RWA: float = (
     SA_CCF_ART_111 * UNDRAWN * COVERED_SHARE * SA_RW_UNRATED_CORPORATE
 )  # 90,000
@@ -337,27 +338,16 @@ def test_basel31_declined_covered_leg_keeps_its_own_ccf_exposure_value(own_ccf: 
     assert float(df["ead_final"].sum()) == pytest.approx(DRAWN + own_ccf * UNDRAWN, rel=1e-12)
 
 
-@pytest.mark.parametrize(
-    ("own_ccf", "covered_sa_rwa", "s_trea"),
-    [
-        # Own estimate below the Art. 111 factor: below the P1.474 target (was 90,000 / 626,000).
-        pytest.param(0.30, 54_000.0, 590_000.0, id="own-ccf-below-sa"),
-        # Own estimate above the Art. 111 factor: above the P1.474 target (was 90,000 / 686,000).
-        pytest.param(0.80, 144_000.0, 740_000.0, id="own-ccf-above-sa"),
-    ],
-)
-def test_basel31_declined_covered_leg_s_trea_on_own_ccf_basis_p1_474_defect(
-    own_ccf: float, covered_sa_rwa: float, s_trea: float
-) -> None:
-    """PINS A KNOWN DEFECT (P1.474): S-TREA reads the own-CCF exposure value.
+@pytest.mark.parametrize("own_ccf", [0.30, 0.80], ids=["own-ccf-below-sa", "own-ccf-above-sa"])
+def test_basel31_declined_covered_leg_s_trea_on_the_art_111_factor(own_ccf: float) -> None:
+    """S-TREA prices the declined covered leg on the Art. 111 factor, at either own CCF.
 
     PS1/26 Art. 92(3A)(b)(ii) computes S-TREA "as if permission to use ... the IRB
-    Approach has not been granted", i.e. on the Art. 111 factor. Before this item the
-    P1.398 swap kept this covered leg on it (``sa_rwa`` 90,000); with the guarantee
-    declined at the router there is no swap, so the leg joins the A-IRB legs already on
-    the engine's own-CCF basis. When P1.474 rebases S-TREA these assertions must move
-    to ``P1474_COVERED_LEG_SA_RWA`` (90,000) and ``P1474_S_TREA`` (650,000) at BOTH own
-    estimates; until then they pin the figures the engine reports.
+    Approach has not been granted", i.e. on the Art. 111 factor (0.50), whatever the
+    firm's own conversion factor: the covered leg's ``sa_rwa`` is 90,000 and S-TREA
+    650,000 at both own estimates (P1.474). This test pinned the own-CCF figures
+    (54,000 / 590,000 at 0.30, 144,000 / 740,000 at 0.80) as a labelled defect until
+    P1.474 rebased S-TREA onto the CRM stage's ``ead_sa_equivalent``.
     """
     # Arrange
     own_covered_ead = own_ccf * UNDRAWN * COVERED_SHARE
@@ -365,27 +355,19 @@ def test_basel31_declined_covered_leg_s_trea_on_own_ccf_basis_p1_474_defect(
     # Act
     df, crm013, floor = _run_with_floor("BASEL_3_1", own_ccf=own_ccf, guarantor_pd=None)
 
-    # Assert — adequacy: a declined off-balance-sheet covered leg and a floor summary.
+    # Assert — adequacy: a declined off-balance-sheet covered leg, a floor summary, and
+    # an own-CCF exposure value that differs from the Art. 111 one.
     leg = _undrawn_guarantor_leg(df)
     assert leg["guarantor_approach"] == ""
     assert crm013, "the guarantee was not declined - the leg is not the population under test"
     assert floor is not None, "no output-floor summary on a Basel 3.1 IRB run"
+    assert leg["ead_final"] == pytest.approx(own_covered_ead, rel=1e-12)
+    assert own_covered_ead * SA_RW_UNRATED_CORPORATE != pytest.approx(P1474_COVERED_LEG_SA_RWA)
 
-    # Assert — the engine's current S-TREA basis (own CCF), not the Art. 92(3A) one.
-    assert covered_sa_rwa == pytest.approx(own_covered_ead * SA_RW_UNRATED_CORPORATE)
-    assert leg["sa_rwa"] == pytest.approx(covered_sa_rwa, rel=1e-12)
-    assert float(df["sa_rwa"].sum()) == pytest.approx(s_trea, rel=1e-12)
-    assert floor.s_trea == pytest.approx(s_trea, rel=1e-12)
-
-    # Assert — the P1.474 gap (Art. 92(3A) target minus engine) is the conversion-factor
-    # difference on the undrawn amount alone: short at 0.30 (+60,000), over at 0.80 (-90,000).
-    ccf_gap = SA_CCF_ART_111 - own_ccf
-    assert P1474_COVERED_LEG_SA_RWA - leg["sa_rwa"] == pytest.approx(
-        ccf_gap * UNDRAWN * COVERED_SHARE * SA_RW_UNRATED_CORPORATE, rel=1e-12
-    )
-    assert P1474_S_TREA - floor.s_trea == pytest.approx(
-        ccf_gap * UNDRAWN * SA_RW_UNRATED_CORPORATE, rel=1e-12
-    )
+    # Assert — the Art. 92(3A)(b)(ii) basis: the Art. 111 factor on the undrawn amount.
+    assert leg["sa_rwa"] == pytest.approx(P1474_COVERED_LEG_SA_RWA, rel=1e-12)
+    assert float(df["sa_rwa"].sum()) == pytest.approx(P1474_S_TREA, rel=1e-12)
+    assert floor.s_trea == pytest.approx(P1474_S_TREA, rel=1e-12)
 
 
 @pytest.mark.parametrize("own_ccf", [0.30, 0.80])

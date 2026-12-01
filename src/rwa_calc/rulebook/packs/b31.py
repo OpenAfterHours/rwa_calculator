@@ -1296,9 +1296,11 @@ ENTRIES: dict[str, RuleEntry] = {
             "reference, and a spanning agreement raises a CRM016 audit record "
             "so that attestation is evidenced. Direction (measured): enabling "
             "this is RWA-reducing — an SA exposure's E* falls by the netted "
-            "deposit and an F-IRB exposure's LGD* falls with it — but the "
-            "output-floor basis S-TREA is UNCHANGED, because an IRB row's "
-            "SA-equivalent is computed on the unreduced EAD; only U-TREA falls, "
+            "deposit and an F-IRB exposure's LGD* falls with it. The IRB row's "
+            "Art. 92(3A) S-TREA leg, priced on its Art. 111 SA exposure value, "
+            "falls by the netted deposit too where the firm recognises SA funded "
+            "CRM in S-TREA (OutputFloorConfig.recognise_sa_funded_crm, P1.474); "
+            "with that election off S-TREA is unchanged and only U-TREA falls, "
             "so the floor becomes MORE likely to bind. Flip enabled=False to "
             "restore the single-counterparty (P1.238) keying",
         ),

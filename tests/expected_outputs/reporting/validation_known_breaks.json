@@ -669,6 +669,26 @@
       "rules_executed": 222,
       "templates_emitted": 5,
       "templates_covered": 5
+    },
+    "crr/s-trea-basis": {
+      "PASS": 145,
+      "FAIL": 0,
+      "VACUOUS": 72,
+      "NOT_EVALUATED": 524,
+      "rules_enforced": 741,
+      "rules_executed": 217,
+      "templates_emitted": 11,
+      "templates_covered": 11
+    },
+    "b31/s-trea-basis": {
+      "PASS": 228,
+      "FAIL": 3,
+      "VACUOUS": 184,
+      "NOT_EVALUATED": 380,
+      "rules_enforced": 795,
+      "rules_executed": 415,
+      "templates_emitted": 12,
+      "templates_covered": 12
     }
   },
   "known_broken_rules": [
@@ -726,9 +746,10 @@
       "severity": "WARNING",
       "reason": "not PI-32 - our defect, OWNER: P2.5: OF 08.01 row 0017 ('Of which: Exposures to revolving loan commitments', PS1/26 Annex II p.115) is in our layout but nothing writes it, so it is empty on every sheet. Row 0035 (off-balance-sheet items with an own estimate of the conversion factor) carries DG-AIRB's undrawn 350,000: an A-IRB revolving credit facility (is_revolving) with an own CCF of 80%, the only kind of item PS1/26 Art. 166D(1)(a) lets a firm model. Read as 0, the empty row fails 0 >= row 0035 in every column where row 0035 is non-zero, on the AIRB Total sheet and the A-IRB non-SME corporate sheet: c0020 / c0090 / c0104 350,000, c0110 280,000, c0251 / c0260 154,691.60, c0280 / c0282 378, c0250 943 days, c0300 1 (20 coordinates). The c0250 places fall inside PI-32's footprint but are not its case. PI-32's case is a reported row 0017 whose average maturity is below row 0035's; here row 0017 is missing. Once written, row 0017 holds DG-AIRB whole (the book's only revolving commitment, all of it modelled), so row 0017 >= row 0035 holds in every column, c0250 included (943 against 943). The carrier exists: corep/ccf_buckets.py already reads is_revolving to admit the leg to row 0035. P2.5 recorded in advance that boe_b0355 would move from vacuous to failing with the first registered A-IRB own-estimate leg. WARNING. The gateway breaks it too (known_gateway_breaks: 16 places, without c0280 / c0282).",
       "portfolios": [
-        "declined-guarantee"
+        "declined-guarantee",
+        "s-trea-basis"
       ],
-      "failing_coordinates": 20,
+      "failing_coordinates": 38,
       "coordinates": [
         "OF08.01.01.01[total_airb][c0020]",
         "OF08.01.01.01[total_airb][c0090]",
@@ -840,6 +861,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -899,7 +921,8 @@
         "irb-shapes",
         "qrre-headroom",
         "qrre-mof",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "failing_coordinates": 1,
       "coordinates": [
@@ -1112,34 +1135,6 @@
     },
     {
       "regime": "b31",
-      "rule_id": "boe_b0310",
-      "severity": "WARNING",
-      "reason": "attributed - OF 08.03 col 0110 (value adjustments and provisions) is never populated: it binds the scra_provision_amount / gcra_provision_amount pair, which the sealed aggregator exit does not carry (scripts/template_cell_coverage_baseline.json, corep/c08_03/0110, NO_FIXTURE). NOT_EVALUATED until 2026-11-13 because the OF 08.03 sheets could not be addressed; with the published sheet axis the cells are emitted and empty, so the rule runs and has nothing to test.",
-      "portfolios": [
-        "art199",
-        "crm-substitution",
-        "declined-guarantee",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "ig-election",
-        "irb-classes",
-        "irb-coverage",
-        "irb-pairings",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "qrre-headroom",
-        "qrre-mof",
-        "retail-cre",
-        "rich"
-      ],
-      "vacuous_coordinates": 43,
-      "tables": [
-        "OF08.03.01.01"
-      ],
-      "expression": "{t: OF08.03.01.01} <= 0"
-    },
-    {
-      "regime": "b31",
       "rule_id": "boe_b0311",
       "severity": "WARNING",
       "reason": "unattributed - needs investigation: an OF 08.06 specialised-lending (slotting) sign or footing rule; the columns ARE populated and read exactly 0.00 on the only two portfolios that emit the template; vacuity is driven by cells that are EMITTED AND EXACTLY 0.00 - 8 measured, so the bound holds against a genuinely zero figure rather than against nothing. Measured: OF08.06.01.01[project_finance] r0015 c0031 = exact_zero, OF08.06.01.01[project_finance] r0015 c0100 = exact_zero, OF08.06.01.01[project_finance] r0025 c0031 = exact_zero.",
@@ -1148,6 +1143,7 @@
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1167,6 +1163,7 @@
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1186,6 +1183,7 @@
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1205,6 +1203,7 @@
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1224,6 +1223,7 @@
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1254,6 +1254,7 @@
         "qrre-mof",
         "retail-cre",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1285,6 +1286,7 @@
         "qrre-mof",
         "retail-cre",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1316,6 +1318,7 @@
         "qrre-mof",
         "retail-cre",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1347,6 +1350,7 @@
         "qrre-mof",
         "retail-cre",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1378,6 +1382,7 @@
         "qrre-mof",
         "retail-cre",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -1413,6 +1418,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1448,6 +1454,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1483,6 +1490,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1518,6 +1526,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1553,6 +1562,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1588,6 +1598,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1623,6 +1634,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1676,6 +1688,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1711,6 +1724,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1776,6 +1790,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1811,6 +1826,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1846,6 +1862,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1881,6 +1898,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1916,6 +1934,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1951,6 +1970,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1986,6 +2006,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2021,6 +2042,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2056,6 +2078,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2091,6 +2114,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2126,6 +2150,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2161,6 +2186,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2196,6 +2222,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2231,6 +2258,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2266,6 +2294,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2301,6 +2330,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2336,6 +2366,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2371,6 +2402,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2406,6 +2438,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2441,6 +2474,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2476,6 +2510,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2511,6 +2546,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2546,6 +2582,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2581,6 +2618,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2616,6 +2654,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2659,6 +2698,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "slotting-maturity",
         "slotting-maturity-elected",
@@ -2706,6 +2746,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "slotting-maturity",
         "slotting-maturity-elected",
@@ -2753,6 +2794,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "slotting-maturity",
         "slotting-maturity-elected",
@@ -2800,6 +2842,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "slotting-maturity",
         "slotting-maturity-elected",
@@ -2839,6 +2882,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -2870,6 +2914,7 @@
         "qrre-mof",
         "retail-cre",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -2899,7 +2944,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -2928,7 +2974,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -2957,7 +3004,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -2986,7 +3034,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -3015,7 +3064,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -3044,7 +3094,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -3073,7 +3124,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -3081,93 +3133,6 @@
         "OF08.02.01.01"
       ],
       "expression": "{t: OF08.01.01.01, r: 0070, c: 0281} = sum({t: OF08.02.01.01, c: 0281})"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0752_35",
-      "severity": "ERROR",
-      "reason": "unattributed - needs investigation: a member of the OF 08.01 r0070 = sum(OF 08.02 obligor-grade rows) tie-out family, which restates one identity once per shared column (LESSONS C6: ~56 members across boe_b0752_1..36 and boe_b0814_01..21 - enumerate this family by prefix, never by the members someone quoted). This member's column still reads 0.00 on BOTH sides. THE worked precedent for discharging it is the 2026-08-08 B5 recurrence: giving C 08.01 r0253 a live figure activated five of these siblings to PASS, boe_b0752_27 (the r0253 tie-out itself) among them, which is why that rule id is absent from this register; the operands split: 38 EMITTED AND EXACTLY 0.00 against 2 EMITTED BUT UNREPORTED (null, coalesced to 0.0 by this rule's treat-missing-as-zero policy), so the comparison holds at 0 = 0. Measured: OF08.01.01.01[corporate] r0070 c0290 = exact_zero, OF08.02.01.01[corporate] r0.75% - 2.50% c0290 = exact_zero, OF08.01.01.01[institution] r0070 c0290 = exact_zero.",
-      "portfolios": [
-        "art199",
-        "crm-substitution",
-        "declined-guarantee",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "ig-election",
-        "irb-classes",
-        "irb-coverage",
-        "irb-pairings",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "qrre-headroom",
-        "qrre-mof",
-        "retail-cre",
-        "rich"
-      ],
-      "vacuous_coordinates": 11,
-      "tables": [
-        "OF08.01.01.01",
-        "OF08.02.01.01"
-      ],
-      "expression": "{t: OF08.01.01.01, r: 0070, c: 0290} = sum({t: OF08.02.01.01, c: 0290})"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0752_6",
-      "severity": "ERROR",
-      "reason": "unattributed - needs investigation: a member of the OF 08.01 r0070 = sum(OF 08.02 obligor-grade rows) tie-out family, which restates one identity once per shared column (LESSONS C6: ~56 members across boe_b0752_1..36 and boe_b0814_01..21 - enumerate this family by prefix, never by the members someone quoted). This member's column still reads 0.00 on BOTH sides. THE worked precedent for discharging it is the 2026-08-08 B5 recurrence: giving C 08.01 r0253 a live figure activated five of these siblings to PASS, boe_b0752_27 (the r0253 tie-out itself) among them, which is why that rule id is absent from this register; the operands split: 38 EMITTED AND EXACTLY 0.00 against 2 EMITTED BUT UNREPORTED (null, coalesced to 0.0 by this rule's treat-missing-as-zero policy), so the comparison holds at 0 = 0. Measured: OF08.01.01.01[corporate] r0070 c0060 = exact_zero, OF08.02.01.01[corporate] r0.75% - 2.50% c0060 = exact_zero, OF08.01.01.01[institution] r0070 c0060 = exact_zero.",
-      "portfolios": [
-        "art199",
-        "crm-substitution",
-        "declined-guarantee",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "ig-election",
-        "irb-classes",
-        "irb-coverage",
-        "irb-pairings",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "qrre-headroom",
-        "qrre-mof",
-        "retail-cre",
-        "rich"
-      ],
-      "vacuous_coordinates": 11,
-      "tables": [
-        "OF08.01.01.01",
-        "OF08.02.01.01"
-      ],
-      "expression": "{t: OF08.01.01.01, r: 0070, c: 0060} = sum({t: OF08.02.01.01, c: 0060})"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0814_05",
-      "severity": "ERROR",
-      "reason": "unattributed - needs investigation: a member of the OF 08.01 r0070 = sum(OF 08.02 obligor-grade rows) tie-out family, which restates one identity once per shared column (LESSONS C6: ~56 members across boe_b0752_1..36 and boe_b0814_01..21 - enumerate this family by prefix, never by the members someone quoted). This member's column still reads 0.00 on BOTH sides. THE worked precedent for discharging it is the 2026-08-08 B5 recurrence: giving C 08.01 r0253 a live figure activated five of these siblings to PASS, boe_b0752_27 (the r0253 tie-out itself) among them, which is why that rule id is absent from this register; the operands split: 38 EMITTED AND EXACTLY 0.00 against 2 EMITTED BUT UNREPORTED (null, coalesced to 0.0 by this rule's treat-missing-as-zero policy), so the comparison holds at 0 = 0. Measured: OF08.01.01.01[corporate] r0070 c0060 = exact_zero, OF08.02.01.01[corporate] r0.75% - 2.50% c0060 = exact_zero, OF08.01.01.01[institution] r0070 c0060 = exact_zero.",
-      "portfolios": [
-        "art199",
-        "crm-substitution",
-        "declined-guarantee",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "ig-election",
-        "irb-classes",
-        "irb-coverage",
-        "irb-pairings",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "qrre-headroom",
-        "qrre-mof",
-        "retail-cre",
-        "rich"
-      ],
-      "vacuous_coordinates": 11,
-      "tables": [
-        "OF08.01.01.01",
-        "OF08.02.01.01"
-      ],
-      "expression": "{t: OF08.01.01.01, r: 0070, c: 0060} = sum({t: OF08.02.01.01, c: 0060})"
     },
     {
       "regime": "b31",
@@ -3189,7 +3154,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -3218,7 +3184,8 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 11,
       "tables": [
@@ -3226,35 +3193,6 @@
         "OF08.02.01.01"
       ],
       "expression": "{t: OF08.01.01.01, r: 0070, c: 0160} = sum({t: OF08.02.01.01, c: 0160})"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0814_21",
-      "severity": "ERROR",
-      "reason": "unattributed - needs investigation: a member of the OF 08.01 r0070 = sum(OF 08.02 obligor-grade rows) tie-out family, which restates one identity once per shared column (LESSONS C6: ~56 members across boe_b0752_1..36 and boe_b0814_01..21 - enumerate this family by prefix, never by the members someone quoted). This member's column still reads 0.00 on BOTH sides. THE worked precedent for discharging it is the 2026-08-08 B5 recurrence: giving C 08.01 r0253 a live figure activated five of these siblings to PASS, boe_b0752_27 (the r0253 tie-out itself) among them, which is why that rule id is absent from this register; the operands split: 38 EMITTED AND EXACTLY 0.00 against 2 EMITTED BUT UNREPORTED (null, coalesced to 0.0 by this rule's treat-missing-as-zero policy), so the comparison holds at 0 = 0. Measured: OF08.01.01.01[corporate] r0070 c0290 = exact_zero, OF08.02.01.01[corporate] r0.75% - 2.50% c0290 = exact_zero, OF08.01.01.01[institution] r0070 c0290 = exact_zero.",
-      "portfolios": [
-        "art199",
-        "crm-substitution",
-        "declined-guarantee",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "ig-election",
-        "irb-classes",
-        "irb-coverage",
-        "irb-pairings",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "qrre-headroom",
-        "qrre-mof",
-        "retail-cre",
-        "rich"
-      ],
-      "vacuous_coordinates": 11,
-      "tables": [
-        "OF08.01.01.01",
-        "OF08.02.01.01"
-      ],
-      "expression": "{t: OF08.01.01.01, r: 0070, c: 0290} = sum({t: OF08.02.01.01, c: 0290})"
     },
     {
       "regime": "b31",
@@ -3281,6 +3219,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3317,6 +3256,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3368,6 +3308,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived"
       ],
@@ -3402,6 +3343,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived"
       ],
@@ -3436,6 +3378,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived"
       ],
@@ -3470,6 +3413,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived"
       ],
@@ -3504,6 +3448,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived"
       ],
@@ -3538,6 +3483,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived"
       ],
@@ -3738,6 +3684,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3773,6 +3720,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3808,6 +3756,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3843,6 +3792,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3878,6 +3828,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3913,6 +3864,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3948,6 +3900,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -3977,6 +3930,7 @@
         "irb-specialised-lending",
         "qrre-mof",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -3996,6 +3950,7 @@
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -4015,6 +3970,7 @@
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -4049,6 +4005,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4152,6 +4109,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived"
       ],
@@ -4248,6 +4206,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4282,6 +4241,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4316,6 +4276,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4361,6 +4322,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "slotting-maturity",
         "sovereign-derived",
@@ -4374,37 +4336,6 @@
     },
     {
       "regime": "crr",
-      "rule_id": "v10306_s",
-      "severity": "WARNING",
-      "reason": "unattributed - needs investigation: a blanket sign bound over a whole table ({T} <= 0 / >= 0), which the publisher writes over the value-adjustment and provision columns; vacuity is driven by cells that are EMITTED AND EXACTLY 0.00 - 33 measured, so the bound holds against a genuinely zero figure rather than against nothing. Measured: C 08.03[corporate] r0070 c0110 = exact_zero, C 08.03[corporate] r0090 c0110 = exact_zero, C 08.03[corporate] r0060 c0110 = exact_zero.",
-      "portfolios": [
-        "art199",
-        "c02-irb-rows",
-        "crm-substitution",
-        "declined-guarantee",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "interbank-netting",
-        "irb-classes",
-        "irb-coverage",
-        "irb-mdb",
-        "irb-pairings",
-        "irb-quasi-sovereign",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "qrre-headroom",
-        "qrre-mof",
-        "retail-cre",
-        "rich"
-      ],
-      "vacuous_coordinates": 23,
-      "tables": [
-        "C 08.03"
-      ],
-      "expression": "{C 08.03} <= 0"
-    },
-    {
-      "regime": "crr",
       "rule_id": "v10310_s",
       "severity": "WARNING",
       "reason": "unattributed - needs investigation: a blanket sign bound over a whole table ({T} <= 0 / >= 0), which the publisher writes over the value-adjustment and provision columns; vacuity is driven by cells that are EMITTED AND EXACTLY 0.00 - 24 measured, so the bound holds against a genuinely zero figure rather than against nothing. Measured: C 08.06[project_finance] r0010 c0100 = exact_zero, C 08.06[project_finance] r0020 c0100 = exact_zero, C 08.06[project_finance] r0030 c0100 = exact_zero.",
@@ -4414,6 +4345,7 @@
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity"
       ],
       "vacuous_coordinates": 12,
@@ -4444,61 +4376,14 @@
         "qrre-headroom",
         "qrre-mof",
         "retail-cre",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "vacuous_coordinates": 30,
       "tables": [
         "C 08.01.a"
       ],
       "expression": "{r0080} = 0"
-    },
-    {
-      "regime": "crr",
-      "rule_id": "v3385_i",
-      "severity": "ERROR",
-      "reason": "attributed - a portfolio artefact, not a defect: the CRR tie of the QRRE sheet's off-balance-sheet exposure value (C 08.01.a r0030 c0110, s0015) to its 'of which: off balance sheet items' column (C 08.01.b r0010 c0120). Both operands are EMITTED AND EXACTLY 0.00, and the zero is the figure, not a cell nothing writes to: the only off-balance-sheet items on the QRRE sheet of qrre-headroom (QHR-FAC-MOVER's undrawn headroom, 40,000) and qrre-mof (QMOF-FAC-HEADROOM-ROOT's two sub-limit headrooms, 20,000 each) are low-risk (risk_type LR) undrawn lines with no own conversion-factor estimate, which take the CRR low-risk conversion factor of 0%, so their exposure value is 0. Measured on both runs: C 08.01.a[retail_qrre] r0030 c0020 = 40,000, C 08.01.a[retail_qrre] r0030 c0110 = exact_zero, C 08.01.b[retail_qrre] r0010 c0120 = exact_zero. NOT_EVALUATED until these two runs were registered (P5.54, P1.355): irb-classes' single fully drawn QRRE leg leaves r0030 unreported, which the rule's do-not-run-on-missing policy skips. It is the only member of the v3371_i-v3387_i family the template-level engine reaches under CRR: on qrre-headroom the Totals s0001/s0002 are sheet_not_emitted and every other code shares a class-keyed sheet with its F-IRB/A-IRB or SME/non-SME twin (sheet_scope_not_closed). The same two books under Basel 3.1, where the low-risk factor is 10%, check the tie with a figure: boe_b0308 holds at 4,000 = 4,000 on the QRRE sheet. Becomes a real PASS when a CRR QRRE book carries an undrawn line with a non-zero conversion factor; no output change is wanted for it.",
-      "portfolios": [
-        "qrre-headroom",
-        "qrre-mof"
-      ],
-      "vacuous_coordinates": 1,
-      "tables": [
-        "C 08.01.a",
-        "C 08.01.b"
-      ],
-      "expression": "{C 08.01.a, r0030 , c0110 , s0015}=={C 08.01.b, r0010 , c0120 , s0015}"
-    },
-    {
-      "regime": "crr",
-      "rule_id": "v3711_s",
-      "severity": "ERROR",
-      "reason": "unattributed - needs investigation: a blanket sign bound over a whole table ({T} <= 0 / >= 0), which the publisher writes over the value-adjustment and provision columns; vacuity is driven by cells that are EMITTED AND EXACTLY 0.00 - 42 measured, so the bound holds against a genuinely zero figure rather than against nothing (140 further operand cell(s) are null, which under this rule's do-not-run-on-missing policy makes their coordinate NOT_EVALUATED rather than vacuous, so they are not what makes it hold). Measured: C 08.01.a[corporate] r0010 c0290 = exact_zero, C 08.01.a[corporate] r0015 c0290 = null, C 08.01.a[corporate] r0016 c0290 = null.",
-      "portfolios": [
-        "art199",
-        "c02-irb-rows",
-        "crm-substitution",
-        "declined-guarantee",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "interbank-netting",
-        "irb-classes",
-        "irb-coverage",
-        "irb-mdb",
-        "irb-pairings",
-        "irb-quasi-sovereign",
-        "irb-shapes",
-        "irb-specialised-lending",
-        "qrre-headroom",
-        "qrre-mof",
-        "retail-cre",
-        "rich",
-        "slotting-maturity"
-      ],
-      "vacuous_coordinates": 17,
-      "tables": [
-        "C 08.01.a"
-      ],
-      "expression": "{C 08.01.a} <= 0"
     },
     {
       "regime": "crr",
@@ -4539,6 +4424,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4573,6 +4459,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4607,6 +4494,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4641,6 +4529,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4799,6 +4688,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -4833,6 +4723,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -5021,15 +4912,22 @@
       "regime": "b31",
       "rule_id": "boe_b0355",
       "severity": "WARNING",
-      "reason": "not PI-32 - our defect, OWNER: P2.5: OF 08.01 row 0017 ('Of which: Exposures to revolving loan commitments', PS1/26 Annex II p.115) is in our layout but nothing writes it, so the return does not report it. Row 0035 (off-balance-sheet items with an own estimate of the conversion factor) carries DG-AIRB's undrawn 350,000: an A-IRB revolving credit facility (is_revolving) with an own CCF of 80%, the only kind of item PS1/26 Art. 166D(1)(a) lets a firm model. The formula reads the unreported row at its default 0, so 0 >= row 0035 fails in every column where row 0035 is reported, on sheet 0001 (Total AIRB) and sheet 0011 (A-IRB other general corporates non-SME): c0020 / c0090 / c0104 350,000, c0110 280,000, c0251 / c0260 154,691.60, c0250 943 days, c0300 1 (16 places; 44 held). The two c0250 places fall inside PI-32's footprint but are not its case. PI-32's case is a reported row 0017 whose average maturity is below row 0035's; here row 0017 is missing. Once written, row 0017 holds DG-AIRB whole (the book's only revolving commitment, all of it modelled), so row 0017 >= row 0035 holds in every column, c0250 included (943 against 943). The carrier exists: corep/ccf_buckets.py already reads is_revolving to admit the leg to row 0035. P2.5 recorded in advance that boe_b0355 would move from vacuous to failing with the first registered A-IRB own-estimate leg. WARNING. The template-level engine breaks it too (20 coordinates: these plus c0280 / c0282, expected loss 378).",
+      "reason": "not PI-32 - our defect, OWNER: P2.5: OF 08.01 row 0017 ('Of which: Exposures to revolving loan commitments', PS1/26 Annex II p.115) is in our layout but nothing writes it, so the return does not report it. Row 0035 (off-balance-sheet items with an own estimate of the conversion factor) carries A-IRB revolving commitments (is_revolving) with an own CCF, the only kind of item PS1/26 Art. 166D(1)(a) lets a firm model. The formula compares absolute values and reads the unreported row at its default 0, so 0 >= |row 0035| fails in every column where row 0035 is reported. declined-guarantee: DG-AIRB's undrawn 350,000, a revolving credit facility with an own CCF of 80%, on sheet 0001 (Total AIRB) and sheet 0011 (A-IRB other general corporates non-SME): c0020 / c0090 / c0104 350,000, c0110 280,000, c0251 / c0260 154,691.60, c0250 943 days, c0300 1 (16 places; 44 held). s-trea-basis: nine undrawn A-IRB revolvers - seven corporate commitments (A1, A2, A3, L2, M1's undrawn row, M2 and the defaulted D2; own CCF 10%, floored at 20% by Art. 166D(5)(a)) on sheets 0001 and 0011 (sheet 0011: c0020 / c0090 / c0104 44,000,000, c0110 8,800,000, c0251 / c0260 8,063,752.17, c0250 915 days, c0300 7, and the CRM, expected-loss and provision columns c0170 / c0172 / c0180 / c0280 / c0282 / c0290, D2's provision -50,000 among them) and two QRRE lines (Q1, Q2; own CCF 60%) on sheet 0015 (A-IRB retail QRRE: c0020 100,000, c0110 60,000, c0300 2) - 36 places, 14 on each of sheets 0001 and 0011 and 8 on sheet 0015; 53 held. The c0250 places (two on each return; the QRRE sheet reports no maturity) fall inside PI-32's footprint but are not its case. PI-32's case is a reported row 0017 whose average maturity is below row 0035's; here row 0017 is missing. Once written, row 0017 holds row 0035's population whole - on declined-guarantee DG-AIRB (the book's only revolving commitment, all of it modelled), on s-trea-basis every A-IRB exposure (each an undrawn, modelled revolver: row 0035 equals row 0010 on sheets 0001, 0011 and 0015) - so row 0017 >= row 0035 holds in every column, c0250 included (943 against 943; 915 against 915). The carrier exists: corep/ccf_buckets.py already reads is_revolving to admit the leg to row 0035. P2.5 recorded in advance that boe_b0355 would move from vacuous to failing with the first registered A-IRB own-estimate leg. WARNING. The template-level engine breaks it too (20 coordinates on declined-guarantee, 38 on s-trea-basis: these plus c0280 / c0282 where the expected loss sits inside the gateway's rounding allowance for a monetary fact filed at decimals -3 - 378 on both declined-guarantee sheets, 480 on s-trea-basis sheet 0015).",
       "portfolios": [
-        "declined-guarantee"
+        "declined-guarantee",
+        "s-trea-basis"
       ],
       "by_portfolio": {
         "declined-guarantee": {
           "satisfied": 44,
           "unsatisfied": 16,
           "template_level": "FAIL (20 failing coordinate(s))",
+          "place": "column 0020, sheet 0001"
+        },
+        "s-trea-basis": {
+          "satisfied": 53,
+          "unsatisfied": 36,
+          "template_level": "FAIL (38 failing coordinate(s))",
           "place": "column 0020, sheet 0001"
         }
       },
@@ -5075,11 +4973,12 @@
       "regime": "b31",
       "rule_id": "boe_b0356",
       "severity": "WARNING",
-      "reason": "publisher issue PI-29: a row holding only slotting exposure has no PD, so a correct return leaves c0010 empty there and the rule, reading the empty PD as 0, fails wherever c0110 is positive. On sheet 0010: rich rows 0010 and 0020 (2 places), irb-shapes rows 0010, 0020, 0030 and 0034 (4 places; row 0034 is the 100% conversion-factor row, holding a slotted off-balance-sheet item, design record O-11). Where the whole FIRB-and-slotting population is slotted, the Total sheet 0002 is the same case: irb-specialised-lending (4,800,000 slotted; its PD-rated specialised lending is A-IRB, on sheet 0009), slotting-maturity and slotting-maturity-elected (28,000,000 slotted each) break rows 0010 and 0020 of sheets 0002 and 0010 (4 places each; the slotting row 0080 is outside the rule's scope). Every other place on these returns holds since column 0010 is produced (design record O-09). The template-level engine cannot see it (it refuses if/then). WARNING.",
+      "reason": "publisher issue PI-29: a row holding only slotting exposure has no PD, so a correct return leaves c0010 empty there and the rule, reading the empty PD as 0, fails wherever c0110 is positive. On sheet 0010: rich rows 0010 and 0020 (2 places), s-trea-basis rows 0010 and 0020 (2 places; its one slotted exposure, T1, an object-finance loan drawn 1,000,000), irb-shapes rows 0010, 0020, 0030 and 0034 (4 places; row 0034 is the 100% conversion-factor row, holding a slotted off-balance-sheet item, design record O-11). Where the whole FIRB-and-slotting population is slotted, the Total sheet 0002 is the same case: irb-specialised-lending (4,800,000 slotted; its PD-rated specialised lending is A-IRB, on sheet 0009), slotting-maturity and slotting-maturity-elected (28,000,000 slotted each) break rows 0010 and 0020 of sheets 0002 and 0010 (4 places each; the slotting row 0080 is outside the rule's scope). Every other place on these returns holds since column 0010 is produced (design record O-09). The template-level engine cannot see it (it refuses if/then). WARNING.",
       "portfolios": [
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -5098,6 +4997,12 @@
         },
         "rich": {
           "satisfied": 25,
+          "unsatisfied": 2,
+          "template_level": "NOT_EVALUATED (unsupported_grammar)",
+          "place": "row 0010, sheet 0010"
+        },
+        "s-trea-basis": {
+          "satisfied": 23,
           "unsatisfied": 2,
           "template_level": "NOT_EVALUATED (unsupported_grammar)",
           "place": "row 0010, sheet 0010"
@@ -5286,6 +5191,7 @@
         "rich",
         "row-scope",
         "rw-ladder",
+        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -5405,6 +5311,12 @@
           "template_level": "FAIL (39 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
+        "s-trea-basis": {
+          "satisfied": 14,
+          "unsatisfied": 4,
+          "template_level": "FAIL (4 failing coordinate(s))",
+          "place": "row 0010, sheet 0001"
+        },
         "sa-classes": {
           "satisfied": 14,
           "unsatisfied": 23,
@@ -5489,7 +5401,8 @@
         "crm-substitution",
         "irb-shapes",
         "irb-specialised-lending",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "by_portfolio": {
         "crm-substitution": {
@@ -5511,6 +5424,12 @@
           "place": "sheet 0002"
         },
         "rich": {
+          "satisfied": 4,
+          "unsatisfied": 2,
+          "template_level": "NOT_EVALUATED (row_not_emitted)",
+          "place": "sheet 0002"
+        },
+        "s-trea-basis": {
           "satisfied": 4,
           "unsatisfied": 2,
           "template_level": "NOT_EVALUATED (row_not_emitted)",
@@ -5528,7 +5447,8 @@
         "crm-substitution",
         "irb-shapes",
         "irb-specialised-lending",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "by_portfolio": {
         "crm-substitution": {
@@ -5550,6 +5470,12 @@
           "place": "sheet 0002"
         },
         "rich": {
+          "satisfied": 5,
+          "unsatisfied": 1,
+          "template_level": "NOT_EVALUATED (row_not_emitted)",
+          "place": "sheet 0010"
+        },
+        "s-trea-basis": {
           "satisfied": 5,
           "unsatisfied": 1,
           "template_level": "NOT_EVALUATED (row_not_emitted)",
@@ -5567,7 +5493,8 @@
         "crm-substitution",
         "irb-shapes",
         "irb-specialised-lending",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "by_portfolio": {
         "crm-substitution": {
@@ -5593,6 +5520,12 @@
           "unsatisfied": 2,
           "template_level": "NOT_EVALUATED (row_not_emitted)",
           "place": "sheet 0002"
+        },
+        "s-trea-basis": {
+          "satisfied": 4,
+          "unsatisfied": 2,
+          "template_level": "NOT_EVALUATED (row_not_emitted)",
+          "place": "sheet 0002"
         }
       },
       "example": "crm-substitution: sheet 0002 :: OF08.01.01.01 r0010 c0260 = 48,155,302.456796 | OF08.01.01.01 r0040;0050;0060 c0260 = 0 cell(s), sum 0 | OF08.03.01.01 r0010;0040;0050;.. c0090 = 4 cell(s), sum 31,525,302.456796"
@@ -5606,7 +5539,8 @@
         "crm-substitution",
         "irb-shapes",
         "irb-specialised-lending",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "by_portfolio": {
         "crm-substitution": {
@@ -5628,6 +5562,12 @@
           "place": "sheet 0002"
         },
         "rich": {
+          "satisfied": 4,
+          "unsatisfied": 2,
+          "template_level": "NOT_EVALUATED (row_not_emitted)",
+          "place": "sheet 0002"
+        },
+        "s-trea-basis": {
           "satisfied": 4,
           "unsatisfied": 2,
           "template_level": "NOT_EVALUATED (row_not_emitted)",
@@ -5683,7 +5623,7 @@
       "regime": "b31",
       "rule_id": "boe_b0779",
       "severity": "ERROR",
-      "reason": "publisher issue PI-23: the rule sums the IRB share column 0050 down the roll-out classes (rows 0180-0250) and asks the sum to equal the total row's own share, which a share does not do unless one class holds all the exposure; the instruction's own row 0260 sum covers columns 0060-0150 only. Measured (total row against the sum of the class rows): rich 0.8615 against 2.0599, crm-substitution 0.8813 against 2.5534, irb-classes 1 against 4, irb-shapes 1 against 3, irb-coverage 1 against 3 (rows 0210, 0230 and 0250, each wholly IRB, so each reads 1), qrre-mof 1 against 3 (rows 0210, 0220 and 0250) and qrre-headroom 1 against 2 (rows 0220 and 0250) - one place on each, column 0050. Our c0050 is the share the instructions define. The template-level engine breaks it too.",
+      "reason": "publisher issue PI-23: the rule sums the IRB share column 0050 down the roll-out classes (rows 0180-0250) and asks the sum to equal the total row's own share, which a share does not do unless one class holds all the exposure; the instruction's own row 0260 sum covers columns 0060-0150 only. Measured (total row against the sum of the class rows): rich 0.8615 against 2.0599, crm-substitution 0.8813 against 2.5534, s-trea-basis 0.8930 against 2.8869 (rows 0190, specialised lending, and 0220, QRRE, each wholly IRB, so each reads 1, beside row 0210 at 0.8869), irb-classes 1 against 4, irb-shapes 1 against 3, irb-coverage 1 against 3 (rows 0210, 0230 and 0250, each wholly IRB, so each reads 1), qrre-mof 1 against 3 (rows 0210, 0220 and 0250) and qrre-headroom 1 against 2 (rows 0220 and 0250) - one place on each, column 0050. Our c0050 is the share the instructions define. The template-level engine breaks it too.",
       "portfolios": [
         "crm-substitution",
         "irb-classes",
@@ -5691,7 +5631,8 @@
         "irb-shapes",
         "qrre-headroom",
         "qrre-mof",
-        "rich"
+        "rich",
+        "s-trea-basis"
       ],
       "by_portfolio": {
         "crm-substitution": {
@@ -5735,6 +5676,12 @@
           "unsatisfied": 1,
           "template_level": "FAIL (1 failing coordinate(s))",
           "place": "column 0050"
+        },
+        "s-trea-basis": {
+          "satisfied": 12,
+          "unsatisfied": 1,
+          "template_level": "FAIL (1 failing coordinate(s))",
+          "place": "column 0050"
         }
       },
       "example": "crm-substitution: column 0050 :: OF08.07.01.01 r0260 = 0.88125 | OF08.07.01.01 r0180;0190;0200;.. = 3 cell(s), sum 2.55336"
@@ -5743,7 +5690,7 @@
       "regime": "b31",
       "rule_id": "boe_b0793",
       "severity": "ERROR",
-      "reason": "publisher issue PI-25: the rule checks the output floor as x * (S-TREA + OF-ADJ), where Art. 92(2A) and Annex II give x * S-TREA + OF-ADJ, which is what OF 02.00 reports; so it breaks wherever OF-ADJ (row 0036) is not zero, by (1 - x) * OF-ADJ - here on fourteen IRB portfolios, each with a negative OF-ADJ (rich -6,451,875, irb-classes -34,072,394, slotting-maturity -2,900,000, declined-guarantee -31,200). On every one the reported row 0010 c0030 is exactly x * S-TREA + OF-ADJ at x = 60% (declined-guarantee 1,074,375 = 0.6 x 1,842,625 - 31,200, where the rule asks 0.6 x (1,842,625 - 31,200) = 1,086,855), and the runs whose OF-ADJ is 0 (ccr, intragroup) hold it. Plan item P2.62 closed on 2026-11-16 as a rule limit: we report the article's figure. The template-level engine cannot see it (it refuses the grammar).",
+      "reason": "publisher issue PI-25: the rule checks the output floor as x * (S-TREA + OF-ADJ), where Art. 92(2A) and Annex II give x * S-TREA + OF-ADJ, which is what OF 02.00 reports; so it breaks wherever OF-ADJ (row 0036) is not zero, by (1 - x) * OF-ADJ in either sign - here on fifteen IRB portfolios: fourteen with a negative OF-ADJ (rich -6,451,875, irb-classes -34,072,394, slotting-maturity -2,900,000, declined-guarantee -31,200) and s-trea-basis with a positive one (919,853.90, 12.5 x its IRB Tier 2 credit of 73,588.31, the Art. 62(d) cap of 0.6% of its IRB RWEA). On every one the reported row 0010 c0030 is exactly x * S-TREA + OF-ADJ at x = 60% (declined-guarantee 1,042,875 = 0.6 x 1,790,125 - 31,200, where the rule asks 0.6 x (1,790,125 - 31,200) = 1,055,355; s-trea-basis 15,693,653.90 = 0.6 x 24,623,000 + 919,853.90, where the rule asks 0.6 x (24,623,000 + 919,853.90) = 15,325,712.34), and the runs whose OF-ADJ is 0 (ccr, intragroup) hold it, as does facility-share-binding, whose OF-ADJ of -800 leaves a gap of 320, inside the rounding allowance. Plan item P2.62 closed on 2026-11-16 as a rule limit: we report the article's figure. The template-level engine cannot see it (it refuses the grammar).",
       "portfolios": [
         "art199",
         "crm-substitution",
@@ -5757,6 +5704,7 @@
         "qrre-headroom",
         "qrre-mof",
         "rich",
+        "s-trea-basis",
         "slotting-maturity",
         "slotting-maturity-elected"
       ],
@@ -5828,6 +5776,12 @@
           "place": ""
         },
         "rich": {
+          "satisfied": 0,
+          "unsatisfied": 1,
+          "template_level": "NOT_EVALUATED (unsupported_grammar)",
+          "place": ""
+        },
+        "s-trea-basis": {
           "satisfied": 0,
           "unsatisfied": 1,
           "template_level": "NOT_EVALUATED (unsupported_grammar)",

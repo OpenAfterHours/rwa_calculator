@@ -75,6 +75,7 @@ from rwa_calc.engine.crm.min_collateralisation import (
     MIN_COLLATERALISATION_CATEGORIES,
     below_min_collateralisation_expr,
 )
+from rwa_calc.engine.crm.sa_equivalent import SA_EQUIVALENT_COLLATERAL
 from rwa_calc.engine.materialise import materialise_frame
 from rwa_calc.observability.audit_cache import sink_audit
 from rwa_calc.rulebook import RulepackV0
@@ -1130,8 +1131,9 @@ def _apply_collateral_unified(
     # facility subtree). Produces pre-weighted, ancestor-summed ``{m}_{p}_f``
     # columns that ``_sum6`` adds in directly (the pro-rata weight is already
     # baked in, so no further ``_fw`` multiply is needed).
+    _stranded = ("_cv",) if resolved_pack.feature("output_floor") else ()  # S-TREA E*, P1.474
     exposures = _cascade_facility_collateral(
-        exposures, coll_facility, _metrics, _pool_agnostic_metrics
+        exposures, coll_facility, _metrics, _pool_agnostic_metrics, _stranded
     )
 
     exposures = exposures.join(
@@ -1275,6 +1277,14 @@ def _apply_collateral_unified(
             .otherwise(pl.lit(0.0))
             .alias(_mv_carrier)
         )
+    # S-TREA as if no IRB permission (P1.474): an SA run shares a no-non-AIRB pool's
+    # unflagged pledge over its members, so the S-TREA E* does (else the gated blend does).
+    for _m in _stranded:
+        _cp_share = pl.col(f"{_m}_n_c") * pl.col("_cw_n_all")
+        _cp_stranded = pl.when(pl.col("_cp_ead_total_non_airb") > 0).then(0.0).otherwise(_cp_share)
+        combine_exprs.append(
+            (_sum6(_m) + pl.col(f"{_m}_s_f") + _cp_stranded).alias(SA_EQUIVALENT_COLLATERAL)
+        )
     # Per-category effectively_secured after multi-level combination
     for suffix in _wf_suffixes:
         combine_exprs.append(_sum6(f"_e{suffix}").alias(f"_eff_{suffix}_a"))
@@ -1372,6 +1382,7 @@ def _apply_collateral_unified(
     # absorbed by each collateral category in the Art. 231 waterfall.
     drop_cols = (
         [f"{c}_{sfx}" for sfx in ["d", "f", "c"] for c in _agg]
+        + [f"{m}_s_f" for m in _stranded]
         + [
             "_cp_ead_total",
             "_cp_ead_total_airb",
@@ -1532,6 +1543,7 @@ def _cascade_facility_collateral(
     coll_facility: pl.LazyFrame,
     metrics: list[str],
     pool_agnostic_metrics: list[str],
+    stranded_metrics: tuple[str, ...] = (),
 ) -> pl.LazyFrame:
     """Distribute facility-level collateral over each exposure's ancestor set.
 
@@ -1569,9 +1581,13 @@ def _cascade_facility_collateral(
     ``_sum6`` family adds them in without a further weight multiply); for a
     ``pool_agnostic_metrics`` entry the ``_n_f`` column carries ``_w_n_all``
     rather than ``_w_n``. Reduces exactly to the legacy single-level allocation
-    when every ``ancestor_facilities`` is its ``[parent]``.
+    when every ``ancestor_facilities`` is its ``[parent]``. Each
+    ``stranded_metrics`` entry adds ``{metric}_s_f``: its UNFLAGGED collateral at
+    the ancestors with no non-AIRB member, which ``_w_n`` gives no one, shared on
+    ``_w_n_all`` (the Basel 3.1 S-TREA E*, ``engine/crm/sa_equivalent.py``).
     """
     agg_cols = [f"{m}_{p}_f" for m in metrics for p in ("n", "a")]
+    agg_cols += [f"{m}_s_f" for m in stranded_metrics]
     pool_gated = [m for m in metrics if m not in set(pool_agnostic_metrics)]
 
     # (exposure, ancestor facility) edge list with pool flag + EAD basis.
@@ -1627,6 +1643,13 @@ def _cascade_facility_collateral(
                 for m in pool_agnostic_metrics
             ]
             + [(pl.col(f"{m}_a_f") * pl.col("_w_a")).alias(f"{m}_a_f") for m in metrics]
+            + [
+                pl.when(pl.col("_sub_non_airb") > 0)
+                .then(0.0)
+                .otherwise(pl.col(f"{m}_n_f") * pl.col("_w_n_all"))
+                .alias(f"{m}_s_f")
+                for m in stranded_metrics
+            ]
         )
         .group_by("exposure_reference")
         .agg([pl.col(c).sum() for c in agg_cols])

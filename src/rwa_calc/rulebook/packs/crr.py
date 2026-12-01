@@ -1264,11 +1264,10 @@ ENTRIES: dict[str, RuleEntry] = {
             "reference, and a spanning agreement raises a CRM016 audit record "
             "so that attestation is evidenced. Direction (measured): enabling "
             "this is RWA-reducing — an SA exposure's E* falls by the netted "
-            "deposit and an F-IRB exposure's LGD* falls with it — but the "
-            "output-floor basis S-TREA is UNCHANGED, because an IRB row's "
-            "SA-equivalent is computed on the unreduced EAD; only U-TREA falls, "
-            "so the floor becomes MORE likely to bind. Flip enabled=False to "
-            "restore the single-counterparty (P1.238) keying",
+            "deposit and an F-IRB exposure's LGD* falls with it. CRR Art. 92(3) "
+            "has no output floor, so no S-TREA leg moves (the Basel 3.1 pack "
+            "records how its S-TREA follows the SA funded-CRM election, P1.474). "
+            "Flip enabled=False to restore the single-counterparty (P1.238) keying",
         ),
     ),
     # On-balance-sheet netting currency scope. UK CRR Art. 219 (legislation.gov.uk,

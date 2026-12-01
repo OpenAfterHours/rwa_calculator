@@ -72,6 +72,7 @@ from rwa_calc.engine.crm.look_through import apply_funded_only_look_through
 from rwa_calc.engine.crm.min_collateralisation import record_below_min_collateralisation
 from rwa_calc.engine.crm.netting import generate_netting_collateral
 from rwa_calc.engine.crm.ofcp_routing import route_other_funded_protection
+from rwa_calc.engine.crm.sa_equivalent import add_sa_equivalent_basis, finalise_sa_equivalent
 from rwa_calc.engine.crm.simple_method import compute_fcsm_columns, undo_sa_ead_reduction
 from rwa_calc.engine.crm.third_party_deposit import (
     compute_third_party_deposit_columns,
@@ -747,6 +748,7 @@ class CRMProcessor:
             self._collect_guarantee_skip_errors(guarantees_lf, data, errors)
 
         exposures = self._finalize_ead(exposures)
+        exposures = finalise_sa_equivalent(exposures, config, pack=pack, present=ofcp_block_columns)
         exposures = self._add_crm_audit(exposures)
 
         # Stage-exit edge (producer-side): materialise before the audit
@@ -817,16 +819,15 @@ class CRMProcessor:
         *,
         pack: ResolvedRulepack | None = None,
     ) -> pl.LazyFrame:
-        """Run provisions -> CCF -> init_ead and materialise the checkpoint.
+        """Run provisions -> CCF -> init_ead -> SA-equivalent basis and materialise.
 
-        ``crm_post_ead`` is the second sanctioned intra-stage checkpoint
-        (with ``crm_pre_guarantee_unified``). The collateral step that
-        follows builds several small lookups from this frame; without the
-        checkpoint each lookup collect re-executes the provisions -> CCF ->
-        EAD chain. Controlled A/B (2026-06-11, quiet machine, Polars 1.37):
-        removing it costs 35-52% on the full-pipeline benchmarks at 10k and
-        100k rows. Recorded in docs/plans/target-architecture-migration.md
-        §6; re-validate per Polars upgrade.
+        ``crm_post_ead`` is the second sanctioned intra-stage checkpoint (with
+        ``crm_pre_guarantee_unified``). The collateral step that follows builds
+        several small lookups from this frame; without the checkpoint each lookup
+        collect re-executes the provisions -> CCF -> EAD chain. Controlled A/B
+        (2026-06-11, Polars 1.37): removing it costs 35-52% on the full-pipeline
+        benchmarks at 10k and 100k rows (docs/plans/target-architecture-migration.md
+        §6); re-validate per Polars upgrade.
         """
         exposures = data.all_exposures
         # Step 1: Resolve provisions BEFORE CCF (CRR Art. 111(1): an off-balance
@@ -838,8 +839,9 @@ class CRMProcessor:
         # Step 2: Apply CCF to calculate EAD for contingents
         # Uses nominal_after_provision when available
         exposures = self._apply_ccf(exposures, config, pack=pack)
-        # Step 3: Initialize EAD columns
-        return materialise_edge(self._initialize_ead(exposures), config, "crm_post_ead")
+        # Step 3: Initialize EAD columns; the PS1/26 Art. 92(3A) SA-equivalent basis
+        exposures = add_sa_equivalent_basis(self._initialize_ead(exposures), config, pack=pack)
+        return materialise_edge(exposures, config, "crm_post_ead")
 
     def _merge_netting_collateral(
         self,
@@ -1519,11 +1521,9 @@ class CRMProcessor:
         self,
         exposures: pl.LazyFrame,
     ) -> pl.LazyFrame:
-        """
-        Finalize EAD after all CRM adjustments.
+        """Finalize EAD after all CRM adjustments.
 
-        Provisions are already baked into ead_pre_crm (deducted before CCF),
-        so finalize_ead does NOT subtract provision_deducted again.
+        Provisions are already in ead_pre_crm (deducted before CCF): not again.
 
         Sets ead_final = ead_after_collateral floored at 0.
         """

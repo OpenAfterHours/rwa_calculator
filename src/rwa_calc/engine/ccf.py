@@ -111,6 +111,12 @@ _OC_SHORT_MATURITY_CCF = scalar_value(_CRR_PACK.scalar_param("oc_short_maturity_
 # sourced via IntParam (S13-c).
 _OC_SHORT_MATURITY_THRESHOLD_DAYS = _CRR_PACK.int_param("oc_short_maturity_threshold_days").value
 
+#: The row's own SA conversion factor (CRR Annex I / PS1/26 Table A1, with the
+#: Row 4(b) and Art. 111(1)(c) adjustments) whatever approach it is on. Kept past
+#: the CCF stage for the PS1/26 Art. 92(3A) SA-equivalent exposure value of IRB and
+#: slotting rows (``engine/crm/sa_equivalent.py``); the IRB carrier is ``ccf``.
+SA_CCF_COLUMN = "ccf_sa"
+
 
 def _normalize_risk_type(risk_type_col: str) -> pl.Expr:
     """Lowercase and canonicalise a risk_type column to the uppercase keys.
@@ -506,7 +512,8 @@ class CCFCalculator:
             config: Calculation configuration
 
         Returns:
-            LazyFrame with ead_from_ccf and ccf columns added
+            LazyFrame with ead_from_ccf and ccf columns added, plus the row's SA
+            Table A1 / Annex I factor as ``ccf_sa`` (``SA_CCF_COLUMN``)
         """
         schema = exposures.collect_schema()
         names = schema.names()
@@ -527,9 +534,9 @@ class CCFCalculator:
             exposures, original_has_risk_type, original_has_underlying, original_has_interest
         )
 
-        # Clean up temp and default-populated columns
-        return exposures.drop(
-            "_sa_ccf_from_risk_type",
+        # Clean up temp and default-populated columns. The SA factor survives as
+        # ``ccf_sa``: the Art. 92(3A) SA-equivalent basis of every non-SA row.
+        return exposures.rename({"_sa_ccf_from_risk_type": SA_CCF_COLUMN}).drop(
             "_firb_ccf_from_risk_type",
             "_nominal_is_zero",
             *added_cols,

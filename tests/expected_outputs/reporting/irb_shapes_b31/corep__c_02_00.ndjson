@@ -1,8 +1,8 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":30683840.53015042,"0020":null,"0030":20663175.063132923}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":30683840.53015042,"0020":null,"0030":20615114.760094892}
 {"row_ref":"0034","row_name":"Output floor activated","0010":null,"0020":null,"0030":0.0}
 {"row_ref":"0035","row_name":"Output floor multiplier","0010":null,"0020":null,"0030":0.6}
 {"row_ref":"0036","row_name":"Output floor adjustment (OF-ADJ)","0010":null,"0020":null,"0030":-2368424.9368670764}
-{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":30683840.53015042,"0020":38386000.0,"0030":null}
+{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":30683840.53015042,"0020":38305899.494936615,"0030":null}
 {"row_ref":"0050","row_name":"Standardised Approach (SA)","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0070","row_name":"Central governments or central banks","0010":0.0,"0020":null,"0030":null}
@@ -21,13 +21,13 @@
 {"row_ref":"0200","row_name":"Collective investments undertakings (CIU)","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0210","row_name":"Subordinated debt, equity and other own funds instruments","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0211","row_name":"Other items","0010":0.0,"0020":null,"0030":null}
-{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":30683840.53015042,"0020":38386000.0,"0030":null}
-{"row_ref":"0250","row_name":"Exposures subject to the FIRB approach","0010":17275541.378059953,"0020":14350000.0,"0030":null}
+{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":30683840.53015042,"0020":38305899.494936615,"0030":null}
+{"row_ref":"0250","row_name":"Exposures subject to the FIRB approach","0010":17275541.378059953,"0020":14269899.494936612,"0030":null}
 {"row_ref":"0271","row_name":"Institutions","0010":null,"0020":null,"0030":null}
 {"row_ref":"0290","row_name":"Corporates - Specialised lending exposures","0010":0.0,"0020":0.0,"0030":null}
 {"row_ref":"0295","row_name":"Corporates - Financial corporates and large corporates","0010":7782067.3795881085,"0020":6200000.0,"0030":null}
 {"row_ref":"0296","row_name":"Corporates - Other general corporates SME","0010":null,"0020":null,"0030":null}
-{"row_ref":"0297","row_name":"Corporates - Other general corporates non-SME","0010":9493473.998471845,"0020":8150000.0,"0030":null}
+{"row_ref":"0297","row_name":"Corporates - Other general corporates non-SME","0010":9493473.998471845,"0020":8069899.4949366115,"0030":null}
 {"row_ref":"0310","row_name":"Exposures subject to the AIRB approach","0010":738299.1520904672,"0020":506000.0,"0030":null}
 {"row_ref":"0350","row_name":"Corporates - Specialised lending exposures","0010":null,"0020":null,"0030":null}
 {"row_ref":"0355","row_name":"Corporates - Other general corporates SME","0010":null,"0020":null,"0030":null}

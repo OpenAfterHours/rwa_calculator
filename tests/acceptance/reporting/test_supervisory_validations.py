@@ -153,9 +153,11 @@ Why there is an output-floor state census, (m)-(p):
     binding set is a SET, not a count (LESSONS B8).
 
     What it does NOT do: put any row the binding state lacks into it. The two
-    binding runs hold F-IRB corporates and A-IRB retail only, so slotting,
-    defaulted, LFSE and CCR rows have met every published rule with the floor
-    slack. (p) holds that gap still — it cannot widen silently — and
+    binding runs hold F-IRB corporates, A-IRB retail, slotting and defaulted
+    modelled rows only (``s-trea-basis``, P1.474, brought slotting and three
+    defaulted modelled rows), so LFSE and CCR rows have met every published rule
+    with the floor slack. (p) holds that gap
+    still — it cannot widen silently — and
     ``FLOOR_STATE_SHAPES`` names who owes it. Nor does a slack-state guard on
     "some run with modelled exposure" add anything (p) does not: the slack
     state's six shapes are all modelled or CCR rows. ``test_of08_binding_floor.py``
@@ -287,8 +289,8 @@ Cost, and why every run is load-bearing:
     entry of ``RUNS`` (most portfolios under both regimes, a few under one only),
     one more for each IRB-permissioned entry's prior period, and two for leg (m)'s
     probe (``crr/rich`` and its prior, generated once more). Count ``RUNS``, not
-    this prose — on 2026-11-30 it held sixty-five runs, thirty-two of them Basel
-    3.1 and thirty-six with a prior period. The gateway leg adds one canonical
+    this prose — on 2026-12-01 it held sixty-seven runs, thirty-three of them Basel
+    3.1 and thirty-eight with a prior period. The gateway leg adds one canonical
     return and one ``validate_return`` per Basel 3.1 run and no pipeline run: the
     pack is loaded once per process and the COREP bundle is the one the template
     leg already generated.
@@ -509,6 +511,13 @@ from tests.fixtures.facility_share_portfolio import (
     build_facility_share_bundle,
     facility_share_config,
     facility_share_prior_config,
+)
+from tests.fixtures.p1_474.p1_474 import (
+    build_p1_474_raw_bundle,
+    p1_474_config,
+    p1_474_crr_config,
+    p1_474_crr_prior_config,
+    p1_474_prior_config,
 )
 from tests.fixtures.reporting_c02_irb_rows_portfolio import build_reporting_c02_irb_rows_bundle
 from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
@@ -2080,6 +2089,68 @@ RUNS: tuple[GateInput, ...] = (
         build_reporting_guarantor_sovereign_bundle,
         lambda: _sa_config("BASEL_3_1"),
     ),
+    # The S-TREA exposure-value basis of IRB and slotting rows — LESSONS B5, P1.474.
+    # PS1/26 Art. 92(3A)(b)(ii) prices each modelled row's S-TREA leg on its
+    # Art. 111 exposure value (``ead_sa_equivalent``: SA conversion factor,
+    # specific credit risk adjustments netted, SA funded CRM where the firm elects
+    # it), never its IRB EAD. Measured 2026-11-30 over every other run here: NO
+    # IRB, A-IRB or slotting row carries a provision, so the mandatory,
+    # RWA-reducing SCRA leg of that basis has no other registered coverage, and
+    # five template columns are zero on every one: OF 08.01 and OF 08.02 col 0035
+    # (on-balance-sheet netting) and col 0290 (provisions), and C 08.03 / OF 08.03
+    # col 0110 in both regimes. The basis moves S-TREA on two other Basel 3.1 runs
+    # only, neither binding: ``irb-shapes`` (an F-IRB financial-collateral E*,
+    # -80,100.51) and ``declined-guarantee`` (an A-IRB own CCF of 80% against the
+    # SA 50%, -52,500). This book adds an Art. 166A(5) carrier, a pool the A-IRB
+    # gate strands, two pools that mix an A-IRB row with an SA row (facility- and
+    # counterparty-level cash, each counted once), an over-collateralised F-IRB
+    # loan (E* floored at 0), provisioned and netted legs, an own CCF below the
+    # SA factor, and a life policy on an A-IRB commitment whose IRB EAD is half its
+    # Art. 111 value (the one leg where an Art. 232 route's covered share depends on
+    # which value it is taken of). The legs and each one's two bases are in the
+    # fixture docstring; ``test_p1_474_s_trea_sa_exposure_value.py`` pins them.
+    #
+    # Under Basel 3.1 its floor BINDS (measured 2026-12-01): 60% x S-TREA
+    # 24,623,000 = 14,773,800, plus OF-ADJ 919,853.90 (12.5 x the IRB Tier 2 credit
+    # 73,588.31 that the provisioned F-IRB legs earn, P1.385, at its Art. 62(d) cap
+    # of 0.6% of the IRB RWEA 12,264,718.70), is a threshold of 15,693,653.90
+    # against U-TREA 14,364,718.70 — a shortfall of 1,328,935.20 (priced on the IRB
+    # EAD, as before P1.474, S-TREA is 18,915,000 and it does not bind). It holds
+    # A-IRB retail (the QRRE legs), slotting rows and three defaulted modelled rows
+    # (D1 F-IRB and D2 A-IRB commitments, each with a provision on its nominal, and
+    # D3, an F-IRB loan with a provision and Comprehensive-Method cash, whose Art.
+    # 127(1) coverage S-TREA tests on the item's SA outstanding amount before CRM),
+    # so it is also the first binding-state run with slotting or defaulted modelled
+    # rows (P5.64 Part B; ``BINDING_FLOOR_RUNS``, ``FLOOR_STATE_SHAPES``).
+    #
+    # CRR Art. 92(3) has no S-TREA, so the CRR run re-prices nothing. It is
+    # registered for the half of P1.474 that applies in both regimes: C 08.03 col
+    # 0110 carries the provisions with the "(-)" sign EBA ``v10306_s`` requires
+    # (``{C 08.03} <= 0``), and its provisioned IRB legs (P1, O2, D1, D2, D3) are
+    # the only registered CRR IRB rows with a specific provision: -585,000 on the
+    # corporate sheet (-330,000 on rows 0070 and 0080, -255,000 on the default
+    # grade, row 0170), against 0 on every other CRR run.
+    #
+    # Its own config helpers, the ones the acceptance test uses, so the register
+    # evaluates the ledger that test pins; IRB permission, so a prior frame for
+    # C 08.04. The CRR pair reports at the last CRR reference date, after every
+    # leg's value date.
+    GateInput(
+        "crr",
+        "CRR",
+        "s-trea-basis",
+        build_p1_474_raw_bundle,
+        p1_474_crr_config,
+        p1_474_crr_prior_config,
+    ),
+    GateInput(
+        "b31",
+        "BASEL_3_1",
+        "s-trea-basis",
+        build_p1_474_raw_bundle,
+        p1_474_config,
+        p1_474_prior_config,
+    ),
 )
 
 
@@ -2102,7 +2173,12 @@ RUNS: tuple[GateInput, ...] = (
 #: 81.00 EL shortfall), measured; it bound before P1.324 too (U-TREA 90,000,
 #: threshold 348,337.50). All-modelled, so the engine's subset
 #: and the return's whole book agree and OF 02.00 r0034 reports Yes (leg (o)).
-BINDING_FLOOR_RUNS: frozenset[str] = frozenset({"b31/facility-share-binding", "b31/retail-cre"})
+#: ``b31/s-trea-basis`` binds because its S-TREA legs are priced on the Art. 111
+#: exposure value (P1.474): its A-IRB commitments carry a Table A1 factor twice
+#: their floored own CCF.
+BINDING_FLOOR_RUNS: frozenset[str] = frozenset(
+    {"b31/facility-share-binding", "b31/retail-cre", "b31/s-trea-basis"}
+)
 
 _MODELLED_APPROACHES = (
     ApproachType.FIRB.value,
@@ -2137,20 +2213,23 @@ FLOOR_SHAPES: dict[str, pl.Expr] = {
 
 #: The ``FLOOR_SHAPES`` each floor state reaches across ``RUNS``.
 #:
-#: The binding state OWES four of the six. ``b31/facility-share-binding`` holds
+#: The binding state OWES two of the six. ``b31/facility-share-binding`` holds
 #: three F-IRB corporate legs and nothing else (``facility_share_portfolio.py``: no
-#: retail, slotting, CCR, defaulted or financial-sector obligor), and
-#: ``b31/retail-cre`` (P1.324) adds A-IRB retail and nothing else, so every
-#: published rule over a slotting, defaulted, LFSE or CCR row has been evaluated
-#: only with the floor slack — the shape of the ``boe_b0751`` / ``boe_b0763``
-#: escape. Owed under the P5.64 residual (its Part B: register a Basel 3.1 book
-#: whose floor binds and which holds them), sequenced after P1.367 — the
-#: output-floor-subset bullet, plan line 204, not its namesake (P6.56) — because
-#: that fix changes which runs bind. Registering it grows this entry and re-banks
-#: the register, the coverage, cell-coverage, filing-mapping and referee
-#: baselines in one change.
+#: retail, slotting, CCR, defaulted or financial-sector obligor),
+#: ``b31/retail-cre`` (P1.324) adds A-IRB retail and nothing else, and
+#: ``b31/s-trea-basis`` (P1.474) adds A-IRB retail (its QRRE legs), slotting
+#: (its object-finance leg) and defaulted modelled rows (its D1 / D2
+#: commitments and its D3 loan). None holds a CCR or financial-sector obligor, so every
+#: published rule over an LFSE or CCR row has been
+#: evaluated only with the floor slack — the shape of the ``boe_b0751`` /
+#: ``boe_b0763`` escape. Still owed under the P5.64 residual (its Part B: register
+#: a Basel 3.1 book whose floor binds and which holds them), sequenced after
+#: P1.367 — the output-floor-subset bullet, plan line 204, not its namesake
+#: (P6.56) — because that fix changes which runs bind. Registering it grows this
+#: entry and re-banks the register, the coverage, cell-coverage, filing-mapping
+#: and referee baselines in one change.
 FLOOR_STATE_SHAPES: dict[str, frozenset[str]] = {
-    "binding": frozenset({"foundation_irb", "advanced_irb_retail"}),
+    "binding": frozenset({"foundation_irb", "advanced_irb_retail", "slotting", "defaulted"}),
     "not binding": frozenset(FLOOR_SHAPES),
 }
 
@@ -4018,7 +4097,7 @@ def test_each_floor_state_reaches_exactly_the_banked_row_shapes(gate_run: GateRu
 
     Registered, live and binding is not enough: the binding run must hold the row
     a rule is written over, or that rule's binding branch is never evaluated. The
-    binding state reaches two of the six shapes today and owes four (see
+    binding state reaches four of the six shapes today and owes two (see
     ``FLOOR_STATE_SHAPES``); the slack state reaches all six. A shape that joins
     either state is coverage to bank; one that leaves is coverage lost.
 

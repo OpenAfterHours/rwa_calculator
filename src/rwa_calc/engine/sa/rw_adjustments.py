@@ -167,6 +167,8 @@ def apply_funded_protection(
     *,
     pack: ResolvedRulepack | None = None,
     present: Collection[str],
+    exposure_value: pl.Expr | None = None,
+    applies: pl.Expr | None = None,
 ) -> pl.LazyFrame:
     """The SA funded-protection block, in order, on one schema read.
 
@@ -179,13 +181,19 @@ def apply_funded_protection(
     the deposit blend read the frame's columns from the caller's one resolution,
     ``present`` (``SACalculator``, from its input — the base risk weights add no
     column either step tests for).
+
+    ``exposure_value`` and ``applies`` reach all three blends alike (defaults:
+    ``ead_final``, every row). ``SACalculator.calculate_unified`` passes the Basel
+    3.1 S-TREA exposure value (``ead_sa_equivalent``) and the funded-CRM election
+    (P1.474), so an IRB / slotting row's funded share is taken of its Art. 111 value.
     """
     cols = list(present)
+    funded = {"exposure_value": exposure_value, "applies": applies}
     return (
         lf.pipe(apply_protection_order, config, pack=pack, present=cols)
-        .pipe(apply_fcsm_rw_substitution, config, pack=pack)
-        .pipe(apply_life_insurance_rw_mapping)
-        .pipe(apply_third_party_deposit_rw_mapping, present=cols)
+        .pipe(apply_fcsm_rw_substitution, config, pack=pack, **funded)
+        .pipe(apply_life_insurance_rw_mapping, **funded)
+        .pipe(apply_third_party_deposit_rw_mapping, present=cols, **funded)
     )
 
 
@@ -304,6 +312,8 @@ def apply_fcsm_rw_substitution(
     config: CalculationConfig,
     *,
     pack: ResolvedRulepack | None = None,
+    exposure_value: pl.Expr | None = None,
+    applies: pl.Expr | None = None,
 ) -> pl.LazyFrame:
     """Apply Art. 222 Financial Collateral Simple Method risk weight substitution.
 
@@ -350,36 +360,43 @@ def apply_fcsm_rw_substitution(
     row is ``"simple"`` too: the method was elected, its collateral disregarded.
 
     ``calculate_unified`` runs this on every row, IRB rows included, so under
-    Basel 3.1 the decline also sets the SA-equivalent weight the output floor's
-    S-TREA reads.
+    Basel 3.1 the substitution (and its decline) also sets the SA-equivalent
+    weight the output floor's S-TREA reads — where the firm recognises SA funded
+    CRM there (``applies`` below).
 
     No-op when the Comprehensive Method is elected (default). A row whose
     fcsm_collateral_value is zero/null keeps its weight and reads not-applied —
     the crm_exit contract injects both fcsm_* columns as typed nulls when the
     FCSM sub-step did not run, and ``fill_null(0.0)`` makes an all-null column
     equivalent to the historical absent-column early return.
+
+    ``exposure_value`` (default ``ead_final``) is the value the secured share is
+    taken of, and ``applies`` (default every row) the rows the substitution
+    reaches. ``calculate_unified`` passes the Basel 3.1 SA-equivalent exposure
+    value and the S-TREA funded-CRM election (P1.474), so an IRB row's S-TREA leg
+    is substituted on its own SA basis, or not at all.
     """
     if config.crm_collateral_method != CRMCollateralMethod.SIMPLE:
         return lf
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
 
-    ead = pl.col("ead_final").fill_null(0.0)
     fcsm_value, fcsm_rw = _funded_value_and_rw("fcsm_collateral_value", "fcsm_collateral_rw")
     unsecured_rw = pl.col("risk_weight")
 
-    # Secured percentage (capped at 100%)
-    secured_pct = pl.when(ead > 0).then((fcsm_value / ead).clip(0.0, 1.0)).otherwise(0.0)
+    # Secured percentage (capped at 100%) of the exposure value it is taken of
+    secured_pct = _secured_share(fcsm_value, exposure_value)
     unsecured_pct = pl.lit(1.0) - secured_pct
 
     # Blended risk weight; secured RW already reflects per-item floor + carve-outs.
     blended_rw = secured_pct * fcsm_rw + unsecured_pct * unsecured_rw
 
-    # Only apply when there is actual collateral value — and, under the decline,
-    # only where the collateral does not outweigh the exposure. The comparison is
-    # on the two weights, not on the blend, so the blend's float dust cannot turn
-    # an equal-weight row into a decline; the tolerance does the same for the
-    # value-weighted average behind ``fcsm_collateral_rw``.
-    has_fcsm = fcsm_value > 0
+    # Only apply when there is actual collateral value, on the rows it reaches —
+    # and, under the decline, only where the collateral does not outweigh the
+    # exposure. The comparison is on the two weights, not on the blend, so the
+    # blend's float dust cannot turn an equal-weight row into a decline; the
+    # tolerance does the same for the value-weighted average behind
+    # ``fcsm_collateral_rw``.
+    has_fcsm = (fcsm_value > 0) & _reaches(applies)
     applied = has_fcsm
     if resolved_pack.feature("fcsm_decline_non_beneficial"):
         applied = has_fcsm & ~_fcsm_declined(fcsm_rw, unsecured_rw)
@@ -399,7 +416,12 @@ def apply_fcsm_rw_substitution(
 
 
 @cites("CRR Art. 232")
-def apply_life_insurance_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
+def apply_life_insurance_rw_mapping(
+    lf: pl.LazyFrame,
+    *,
+    exposure_value: pl.Expr | None = None,
+    applies: pl.Expr | None = None,
+) -> pl.LazyFrame:
     """Apply Art. 232 life insurance risk weight mapping for SA exposures.
 
     When life insurance collateral secures an exposure, the secured portion
@@ -412,19 +434,17 @@ def apply_life_insurance_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
     Blended RW = secured_pct x mapped_rw + unsecured_pct x exposure_rw
 
     This function is a no-op when no life insurance collateral is present.
+    ``exposure_value`` / ``applies`` as for :func:`apply_fcsm_rw_substitution`.
     """
-    ead = pl.col("ead_final").fill_null(0.0)
     li_value, li_rw = _funded_value_and_rw("life_ins_collateral_value", "life_ins_secured_rw")
-
-    # Secured percentage (capped at 100%)
-    secured_pct = pl.when(ead > 0).then((li_value / ead).clip(0.0, 1.0)).otherwise(0.0)
+    secured_pct = _secured_share(li_value, exposure_value)
     unsecured_pct = pl.lit(1.0) - secured_pct
 
     # Blended risk weight: no floor — Art. 232 has no 20% floor like FCSM
     blended_rw = secured_pct * li_rw + unsecured_pct * pl.col("risk_weight")
 
-    # Only apply when there is actual life insurance collateral
-    has_li = li_value > 0
+    # Only apply when there is actual life insurance collateral, on the rows it reaches
+    has_li = (li_value > 0) & _reaches(applies)
 
     return lf.with_columns(
         pl.when(has_li).then(blended_rw).otherwise(pl.col("risk_weight")).alias("risk_weight"),
@@ -433,7 +453,11 @@ def apply_life_insurance_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
 
 @cites("CRR Art. 232")
 def apply_third_party_deposit_rw_mapping(
-    lf: pl.LazyFrame, *, present: Collection[str] | None = None
+    lf: pl.LazyFrame,
+    *,
+    present: Collection[str] | None = None,
+    exposure_value: pl.Expr | None = None,
+    applies: pl.Expr | None = None,
 ) -> pl.LazyFrame:
     """Apply Art. 232(1) third-party-deposit risk-weight substitution for SA.
 
@@ -448,23 +472,23 @@ def apply_third_party_deposit_rw_mapping(
     a holder RW >= obligor RW leaves the exposure unchanged. No-op when no
     third-party deposit is present (columns absent or value 0). ``present`` is
     the frame's column set where the caller has it (``apply_funded_protection``).
+    ``exposure_value`` / ``applies`` as for :func:`apply_fcsm_rw_substitution`.
     """
     cols = list(present) if present is not None else lf.collect_schema().names()
     if "third_party_deposit_value" not in cols or "third_party_deposit_secured_rw" not in cols:
         return lf
 
-    ead = pl.col("ead_final").fill_null(0.0)
     value, holder_rw = _funded_value_and_rw(
         "third_party_deposit_value", "third_party_deposit_secured_rw"
     )
 
-    secured_pct = pl.when(ead > 0).then((value / ead).clip(0.0, 1.0)).otherwise(0.0)
+    secured_pct = _secured_share(value, exposure_value)
     unsecured_pct = pl.lit(1.0) - secured_pct
     blended_rw = secured_pct * holder_rw + unsecured_pct * pl.col("risk_weight")
 
     # Substitution only helps: cap at the exposure's own risk weight.
     beneficial_rw = pl.min_horizontal(blended_rw, pl.col("risk_weight"))
-    has_tpd = value > 0
+    has_tpd = (value > 0) & _reaches(applies)
 
     return lf.with_columns(
         pl.when(has_tpd).then(beneficial_rw).otherwise(pl.col("risk_weight")).alias("risk_weight"),
@@ -494,7 +518,9 @@ def apply_guarantee_substitution(
     ``redistribution_scope`` limits which rows have their carriers re-sized: the
     Basel 3.1 unified pass passes the SA-branch predicate, so an IRB or slotting
     row keeps the EAD its own branch weights and carries the SA-side factor in
-    ``UNAPPLIED_REDISTRIBUTION_SCALE`` for its SA-equivalent RWEA instead.
+    ``UNAPPLIED_REDISTRIBUTION_SCALE`` for its SA-equivalent RWEA instead. With a
+    scope the frame always leaves with that column (all 1.0 where nothing is
+    guaranteed), so the caller drops it without re-resolving the schema.
 
     THE DECLINE AND ITS AUTHORITY. This is the canonical account for the whole
     ``is_guarantee_beneficial`` machinery — its IRB twin
@@ -650,7 +676,9 @@ def apply_guarantee_substitution(
     # off unguaranteed runs; see contracts/edges.py. The
     # guaranteed_portion check covers direct (non-pipeline) invocation.
     if "guaranteed_portion" not in cols or "guarantor_entity_type" not in cols:
-        return exposures
+        from rwa_calc.engine.crm.guarantees import with_unit_unapplied_scale
+
+        return with_unit_unapplied_scale(exposures, redistribution_scope)
 
     # Ensure defensive column fallbacks (guarantor_exposure_class,
     # guarantor_country_code, guarantor_is_equivalent_jurisdiction,
@@ -1202,6 +1230,20 @@ def apply_intragroup_zero_rw(
 # processor). These helpers own the defensive preparation and the
 # guarantor-RW when/then chain in one place.
 # ---------------------------------------------------------------------------
+
+
+def _secured_share(value: pl.Expr, exposure_value: pl.Expr | None) -> pl.Expr:
+    """The covered share of the exposure value, capped at 100% (0 on a nil value).
+
+    ``exposure_value`` defaults to ``ead_final``; a null exposure value covers nothing.
+    """
+    ead = (pl.col("ead_final") if exposure_value is None else exposure_value).fill_null(0.0)
+    return pl.when(ead > 0).then((value / ead).clip(0.0, 1.0)).otherwise(0.0)
+
+
+def _reaches(applies: pl.Expr | None) -> pl.Expr:
+    """The rows a risk-weight substitution reaches: every row unless narrowed."""
+    return pl.lit(True) if applies is None else applies
 
 
 def _ensure_guarantee_substitution_columns(

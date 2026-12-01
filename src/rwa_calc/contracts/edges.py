@@ -1671,6 +1671,31 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             dtype=pl.Float64, required=False, citation="CRR Art. 222"
         ),
         "fcsm_collateral_rw": EdgeColumn(dtype=pl.Float64, required=False, citation="CRR Art. 222"),
+        # The Basel 3.1 S-TREA leg's SA exposure value (PS1/26 Art. 92(3A)(b)(ii) /
+        # Art. 111) of an IRB / slotting row, after the SA funded CRM the firm
+        # elects to recognise there (``engine/crm/sa_equivalent.py``). CONDITIONAL
+        # (inject=False): minted only under the ``output_floor`` pack Feature, so a
+        # CRR frame never carries it, exactly like ``sa_rwa``.
+        "ead_sa_equivalent": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            inject=False,
+            citation="PS1/26 Art. 92(3A)",
+            null_meaning="null = an SA-branch row, whose SA exposure value is ead_final",
+        ),
+        # The PS1/26 Art. 127(1) "outstanding amount of the item or facility" of an
+        # IRB / slotting loan-book row on that same S-TREA basis (its pre-CRM Art.
+        # 111 value plus the SA split of its specific credit risk adjustments),
+        # read by the defaulted weight of its S-TREA leg
+        # (``engine/sa/defaulted_rw.py``). Conditional like ``ead_sa_equivalent``.
+        "sa_equivalent_outstanding": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            inject=False,
+            citation="PS1/26 Art. 127(1)",
+            null_meaning="null = an SA-branch or CCR row: its Art. 127(1) denominator is "
+            "its own ead_gross + provision_deducted",
+        ),
     }
 
 
@@ -2072,6 +2097,14 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
             for column in LOAN_SPLIT_CARRIERS
         },
         "sa_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        # The exposure value ``sa_rwa`` is priced on (P1.474): ``ead_final`` on a
+        # standardised row, the CRM stage's Art. 111 value on an IRB / slotting
+        # row, and NULL on an equity row — equity never passes the SA calculator,
+        # and its ``sa_rwa`` is its own pre-floor RWA (``aggregator/_equity_prep``),
+        # priced on no value in this column. Basel 3.1 only, like ``sa_rwa``.
+        "ead_sa_equivalent": EdgeColumn(
+            dtype=pl.Float64, required=False, inject=False, citation="PS1/26 Art. 92(3A)"
+        ),
         "fcsm_collateral_rw": EdgeColumn(dtype=pl.Float64, required=False),
         "fcsm_collateral_value": EdgeColumn(dtype=pl.Float64, required=False),
         "guarantee_benefit_rw": EdgeColumn(dtype=pl.Float64, required=False, inject=False),

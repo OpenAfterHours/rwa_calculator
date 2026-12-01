@@ -1740,6 +1740,35 @@ def test_full_mapping_reaches_every_scoped_template() -> None:
     assert coverage.unavailable_refs("c08_03") == ()
 
 
+def test_output_floor_exposure_value_is_unavailable_without_its_sa_carrier() -> None:
+    """OF 08.01 col 0275 needs ``ead_sa_equivalent``, which no mapping can supply.
+
+    Col 0275 sums the S-TREA leg's Art. 111 SA exposure value
+    (``ead_sa_equivalent``, PS1/26 Art. 92(3A)(b)(ii), P1.474), not the IRB
+    ``ead_final``. A legacy ledger carries neither it nor ``sa_rwa`` (col 0276),
+    so a full mapping must still name BOTH columns unavailable: a coverage that
+    calls 0275 populatable lets ``return_recon`` compare our figure against a
+    null instead of refusing the cell ("unavailable is not zero").
+    """
+    # Arrange — every component and carrier any mapping can supply
+    supplied = {
+        target
+        for spec in RECONCILABLE_COMPONENTS
+        for target in (spec.our_columns[0], *(("pd",) if spec.name == "pd" else ()))
+    } | {carrier.ledger_column for carrier in LEDGER_CARRIERS}
+    assert "ead_final" in supplied  # adequacy: the IRB carrier IS mappable
+    assert "ead_sa_equivalent" not in supplied
+
+    # Act
+    coverage = ledger_coverage(supplied, framework="BASEL_3_1")
+
+    # Assert
+    entries = dict(entry.split(":", 1) for entry in coverage.unavailable_cells["c08_01"])
+    assert {"0275", "0276"} <= entries.keys()
+    assert "ead_sa_equivalent" in entries["0275"]
+    assert "sa_rwa" in entries["0276"]
+
+
 def test_unknown_framework_is_a_programming_error(shared: _Shared) -> None:
     """A bad regime string is the caller's bug, not a data-quality condition."""
     # Arrange

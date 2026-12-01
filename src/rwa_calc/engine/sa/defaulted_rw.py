@@ -8,7 +8,8 @@ Pipeline position:
 
 Key responsibilities:
 - Replace the ladder weight of a defaulted SA row (and the SA-equivalent weight
-  of a defaulted IRB row, for the Basel 3.1 output floor) with the Art. 127
+  of a defaulted IRB row, for the Basel 3.1 output floor, its coverage taken on
+  the row's SA outstanding amount) with the Art. 127
   weight: 100% / 150% on the unsecured part by specific-CRA coverage, with the
   Basel 3.1 Art. 127(3) residential non-income 100% and the CRR Art. 127(3)/(4)
   secured-share blend.
@@ -32,6 +33,7 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.engine.crm.own_funds_lines import own_funds_line_expr
+from rwa_calc.engine.crm.sa_equivalent import SA_EQUIVALENT_OUTSTANDING
 from rwa_calc.engine.sa.b31_risk_weight_tables import (
     B31_DEFAULTED_PROVISION_THRESHOLD,
     B31_DEFAULTED_RESI_RE_NON_INCOME_RW,
@@ -108,11 +110,18 @@ def apply_defaulted_risk_weight(
     regimes' Art. 127(1) count "specific credit risk adjustments" only, so a
     general CRA (Tier 2 under Art. 110(1)) cannot buy the 100% weight. This
     runs on every row of the unified frame, so it also sets the SA-equivalent
-    weight of a defaulted IRB row for the Basel 3.1 output floor.
+    weight of a defaulted IRB row for the Basel 3.1 output floor — and there
+    the Basel 3.1 denominator is that row's SA outstanding amount
+    (``sa_equivalent_outstanding``, ``engine/crm/sa_equivalent.py``): S-TREA is
+    calculated as if IRB permission had not been granted (Art. 92(3A)(b)(ii)), so
+    the coverage test must not read the IRB EAD's own CCF or gross nominal. A row
+    without it (SA-branch, CCR, CRR, or a frame that bypassed the CRM stage)
+    keeps its own ``ead_gross + provision_deducted``.
 
     References:
     - CRR Art. 110(1) / PS1/26 Art. 110(1): SA general CRA are Tier 2
     - PS1/26 Art. 127(1): unsecured part 100%/150% by provision coverage
+    - PS1/26 Art. 92(3A)(b)(ii): an IRB row's S-TREA coverage on the SA basis
     - PS1/26 Art. 127(2): unsecured part determined by the CRM method
     - PS1/26 Art. 127(3) / CRE20.88: RESI RE non-income flat 100%
     - CRR Art. 127(1)-(2): CRR predecessor (pre-provision denominator)
@@ -142,8 +151,18 @@ def apply_defaulted_risk_weight(
         # PS1/26 Art. 127(1): denominator is "the outstanding amount of the
         # item or facility" — gross outstanding (pre-CRM, pre-provision).
         # Reconstruct from ead_gross (post-CCF, post-provision, pre-CRM) plus
-        # provision_deducted.
-        gross_outstanding = pl.col("ead_gross") + pl.col("provision_deducted")
+        # provision_deducted. On an IRB / slotting row that is the S-TREA leg's
+        # weight, so its outstanding amount is the SA one the CRM stage wrote —
+        # the ITEM's Art. 111 value before collateral and the guarantee split,
+        # plus the SA split of its specific CRA (Art. 92(3A)(b)(ii), P1.474) — not
+        # its IRB ead_gross (an own CCF, or a nominal the IRB measures gross, Art.
+        # 166A(2), would buy a different weight), nor its post-CRM
+        # ead_sa_equivalent, nor one leg's share of a split item: Art. 127(1)
+        # weighs the unsecured part by the item's amount.
+        gross_outstanding = pl.coalesce(
+            pl.col(SA_EQUIVALENT_OUTSTANDING),
+            pl.col("ead_gross") + pl.col("provision_deducted"),
+        )
         provision_rw = (
             pl.when(specific_cra >= _B31["defaulted_threshold"] * gross_outstanding)
             .then(pl.lit(_B31["defaulted_high"]))

@@ -45,11 +45,12 @@ by this item - it is a regression guard that the fix leaves the CRR cap base and
 T2 credit where they were, not fail-first evidence (LESSONS C7: recorded, kept
 parametrised). CRR has no output floor, so OF-ADJ is asserted for Basel 3.1 only.
 
-S-TREA is NOT derived here. The engine's SA-equivalent for an IRB row is gross of
-the specific provision, where Art. 92(3A)(b)(ii) with Art. 111(1)(a) nets it. This
-is a known conservative deviation that predates this item and is owned by P1.474.
-The OF-ADJ test therefore reads S-TREA from the summary, and the gross figure is
-pinned, labelled, in one known-deviation test only.
+S-TREA is derived here as Art. 92(3A)(b)(ii) with Art. 111(1)(a) prices it: the
+IRB leg's SA exposure value net of the specific provision, ``(EAD - provision) x
+100%``. Until P1.474 the engine priced it gross of the provision (on the IRB
+``ead_final``), a conservative deviation this file pinned as such; P1.474 nets it,
+and ``test_b31_s_trea_nets_the_specific_provision_like_the_sa_only_run`` holds the
+IRB run's S-TREA to an SA-only run of the same book.
 
 References:
 - PRA Own Funds (CRR) Part Art. 62(d); UK CRR Art. 62(d)
@@ -92,15 +93,6 @@ CAP_RATE = 0.006
 FLOOR_PCT_2027 = 0.60
 #: Unrated non-SME corporate: SA 100% (PS1/26 Art. 122(5); Art. 122(8)(a) for the floor).
 SA_RISK_WEIGHT = 1.0
-#: KNOWN DEVIATION, NOT a derived figure (conservative; owning item P1.474). The
-#: engine's S-TREA for the one leg is ``sa_rwa = ead_final x 100%`` = EAD, GROSS of
-#: the specific provision. Art. 92(3A)(b) prices the leg "as if permission to use
-#: ... the IRB Approach ... has not been granted", i.e. at its Art. 111(1)(a)
-#: exposure value net of the SCRA: ``(EAD - provision) x 100%``. Read only by
-#: ``test_b31_s_trea_is_gross_of_the_specific_provision_known_deviation``; the
-#: OF-ADJ test reads S-TREA from the summary so that it survives the fix.
-ENGINE_S_TREA_GROSS_OF_SCRA = EAD * SA_RISK_WEIGHT
-
 #: One provision short of the 0.6% clamp, one past it.
 PROVISION_SHORT_OF_CAP = 1_000.0
 PROVISION_PAST_CAP = 10_000.0
@@ -179,18 +171,10 @@ def test_b31_irb_t2_credit_reaches_of_adj_and_trea(provision: float) -> None:
 
     OF-ADJ is derived here: 7,500 at provision 1,000 and 12,446.68 at 10,000
     (pre-fix 0.0 on both). The threshold is ``x x S-TREA + OF-ADJ`` with S-TREA
-    READ FROM THE SUMMARY, not derived. The engine's S-TREA is gross of the
-    specific provision, a known conservative deviation from Art. 111(1)(a) owned by
-    P1.474 and pinned on its own in
-    ``test_b31_s_trea_is_gross_of_the_specific_provision_known_deviation``. Today
-    the threshold and TREA read 607,500 / 612,446.68 (pre-fix 600,000 on both).
-    Once S-TREA nets the SCRA they read 606,900 / 606,446.68, and this test must
-    stay green through that fix.
-
-    S-TREA is held only between the Art. 111(1)(a) figure (net of the SCRA) and
-    the engine's gross one, which both readings satisfy. The floor binds under
-    either reading (0.6 x 990,000 = 594,000 >> U-TREA 165,955.76), so a moved
-    threshold moves TREA.
+    the Art. 111(1)(a) figure, net of the SCRA (P1.474): 606,900 / 606,446.68
+    (607,500 / 612,446.68 while S-TREA was gross of the provision, 600,000 on both
+    before P1.385). The floor binds (0.6 x 990,000 = 594,000 >> U-TREA
+    165,955.76), so a moved threshold moves TREA.
     """
     # Arrange
     excess = provision - PD * FIRB_LGD["B31"] * EAD
@@ -204,8 +188,8 @@ def test_b31_irb_t2_credit_reaches_of_adj_and_trea(provision: float) -> None:
     # Assert
     summary = result.output_floor_summary
     assert summary is not None
-    assert s_trea_net_of_scra - 1e-6 <= summary.s_trea <= ENGINE_S_TREA_GROSS_OF_SCRA + 1e-6, (
-        "S-TREA is outside [Art. 111(1)(a) net figure, engine's known gross figure]"
+    assert summary.s_trea == pytest.approx(s_trea_net_of_scra, rel=1e-9), (
+        "S-TREA is not the Art. 111(1)(a) figure net of the SCRA"
     )
     assert (summary.floor_pct, summary.portfolio_floor_binding) == (
         pytest.approx(FLOOR_PCT_2027),
@@ -228,30 +212,27 @@ def test_b31_irb_t2_credit_reaches_of_adj_and_trea(provision: float) -> None:
 
 
 @pytest.mark.parametrize("provision", [PROVISION_SHORT_OF_CAP, PROVISION_PAST_CAP])
-def test_b31_s_trea_is_gross_of_the_specific_provision_known_deviation(
+def test_b31_s_trea_nets_the_specific_provision_like_the_sa_only_run(
     provision: float,
 ) -> None:
-    """KNOWN DEVIATION, conservative, owning item P1.474: S-TREA is gross of the SCRA.
-
-    This pins the ENGINE'S CURRENT behaviour. It is not a figure derived from the
-    rule. When S-TREA nets the SCRA, change the second element to
-    ``(EAD - provision) x 100%`` and keep it. Do not restore the gross figure.
+    """S-TREA prices the IRB leg net of its specific provision, as an SA-only run does.
 
     PS1/26 Art. 92(3A)(b)(ii) computes S-TREA "as if permission to use ... the IRB
     Approach ... has not been granted". So S-TREA cannot depend on whether the
     permission is granted: it is the same book's Standardised Approach RWEA. Art.
     111(1)(a) values that leg at "its accounting value remaining after specific
     credit risk adjustments". The SA control run below therefore gives the rule's
-    S-TREA: (EAD - provision) x 100% = 999,000 / 990,000.
+    S-TREA: (EAD - provision) x 100% = 999,000 / 990,000, and the IRB run must give
+    the same.
 
-    With IRB permission granted, the engine reports S-TREA = ``sa_rwa = ead_final
-    x SA RW`` = 1,000,000. The cause is that ``ead_final`` on an IRB row is never
-    netted. ``engine/crm/provisions.py`` sets ``provision_on_drawn`` to 0 for IRB,
-    and the SCRA enters the Art. 159 pools instead. ``engine/sa/calculator.py``
-    then builds ``sa_rwa`` from that gross ``ead_final``. S-TREA is overstated by
-    SCRA x SA RW (1,000 / 10,000), and wherever the floor binds, the threshold and
-    TREA are overstated by x times that (600 / 6,000 here). This predates P1.385,
-    and P1.385 does not change it.
+    The IRB leg's ``ead_final`` stays gross (Art. 166A(2); ``engine/crm/
+    provisions.py`` sets ``provision_on_drawn`` to 0 for IRB and the SCRA enters
+    the Art. 159 pools instead), so ``sa_rwa`` is priced on the CRM stage's
+    ``ead_sa_equivalent`` (``engine/crm/sa_equivalent.py``, P1.474). Before P1.474
+    it was priced on that gross ``ead_final``: S-TREA read 1,000,000 on both
+    provisions, overstated by SCRA x SA RW (1,000 / 10,000), and the threshold and
+    TREA by x times that (600 / 6,000 here). This test pinned that gross figure as
+    a labelled known deviation until P1.474 corrected it.
     """
     # Arrange
     sa_only = dataclasses.replace(_bundle("B31", provision), model_permissions=None)
@@ -271,8 +252,8 @@ def test_b31_s_trea_is_gross_of_the_specific_provision_known_deviation(
         irb_result.output_floor_summary.s_trea,
     ) == (
         pytest.approx((EAD - provision) * SA_RISK_WEIGHT, rel=1e-9),
-        pytest.approx(ENGINE_S_TREA_GROSS_OF_SCRA, rel=1e-9),
-    ), "S-TREA known deviation moved: if it now nets the SCRA, update this pin (P1.474)"
+        pytest.approx((EAD - provision) * SA_RISK_WEIGHT, rel=1e-9),
+    ), "the IRB run's S-TREA is not the SA-only run's (EAD - provision) x 100% (P1.474)"
 
 
 def test_b31_irb_leg_has_the_shape_that_hid_the_defect() -> None:

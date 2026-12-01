@@ -328,6 +328,16 @@
         "regime": "b31"
       },
       {
+        "source": "reporting",
+        "portfolio": "s-trea-basis",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "s-trea-basis",
+        "regime": "b31"
+      },
+      {
         "source": "corpus",
         "portfolio": "sa_broad",
         "regime": "crr"
@@ -402,30 +412,34 @@
       "BASEL_3_1",
       "CRR"
     ],
-    "runs": 79,
-    "prior_period_runs": 36,
+    "runs": 81,
+    "prior_period_runs": 38,
     "config_source": "each portfolio runs under its OWN canonical config - RUNS in tests/acceptance/reporting/test_supervisory_validations.py for the reporting fixtures, tests/properties/portfolios.py::config_for for the corpus. One uniform config would strand six portfolios in the missing-model_permissions SA fallback and record their IRB columns dead.",
     "excludes": {
       "tests/fixtures/reporting_funded_protection_portfolio.py": "WITHHELD from RUNS deliberately, not an oversight. Registering it needs a config electing the Art. 222 SIMPLE Method (_fcsm_config); registered against _sa_config, which defaults to comprehensive, the fixture sits in the gate with its own feature silenced - C 07.00 col 0070 reads 0.00 under comprehensive and non-zero under SIMPLE on the identical bundle, and dropping its two runs left this census at 210 live / 129 dead unchanged, so it contributed no liveness. Registered CORRECTLY it exposes two ERROR-severity supervisory breaks (boe_b0471, v0308_m) that predate the carrier fix, so the registration is filed as a Tier 1 item with the Art. 222 defect rather than banked here. Its canonical config lives in tests/acceptance/reporting/test_funded_protection_coverage.py. Registering it should move the Simple Method (C 07.00 col 0070) and Art. 199 (C 08.01/02 cols 0200/0210, CR7-A cols e/f) columns off NO_FIXTURE."
     },
-    "seconds": 192.3
+    "seconds": 190.1
   },
   "counts": {
     "template_column_pairs": 338,
-    "live": 250,
-    "dead": 88,
+    "live": 255,
+    "dead": 83,
     "emitted_pairs": 328,
     "never_emitted_pairs": 10,
     "non_numeric_columns_excluded": 4,
-    "frames": 1992,
-    "numeric_cells": 625433,
-    "non_null_cells": 116081,
-    "non_zero_cells": 33535,
-    "cell_fill_pct": 5.36
+    "frames": 2073,
+    "numeric_cells": 645664,
+    "non_null_cells": 120875,
+    "non_zero_cells": 35503,
+    "cell_fill_pct": 5.5
   },
   "caveats": [
     "reporting/ccr/b31: 1 derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
     "reporting/intragroup/b31: 3 derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
+    "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/crr: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/b31: input-domain gate raised 1 error(s) not already on the bundle"
   ],
@@ -471,12 +485,6 @@
       "id": "corep/c07_00/0240",
       "reason_code": "ENGINE_CANNOT_PRODUCE",
       "reason": "Of which: credit assessment derived from central government - bound to the recorded constant None; the ledger does not attribute a derived-from-sovereign assessment.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_01/0035",
-      "reason_code": "NO_FIXTURE",
-      "reason": "(-) Adjustment due to on-balance sheet netting (B31) - binds on_bs_netting_amount (CRR Art. 219), a declared input no IRB fixture sets.",
       "status": "always_zero"
     },
     {
@@ -552,18 +560,6 @@
       "status": "always_zero"
     },
     {
-      "id": "corep/c08_01/0290",
-      "reason_code": "NO_FIXTURE",
-      "reason": "(-) Value adjustments and provisions (memorandum) - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0035",
-      "reason_code": "NO_FIXTURE",
-      "reason": "(-) Adjustment due to on-balance sheet netting (B31) - binds on_bs_netting_amount (CRR Art. 219), a declared input no IRB fixture sets.",
-      "status": "always_zero"
-    },
-    {
       "id": "corep/c08_02/0101",
       "reason_code": "ENGINE_CANNOT_PRODUCE",
       "reason": "Volatility adjustment to the exposure (slotting FCCM) - a structural null: no FCCM-under-slotting carrier is sealed (corep/postpass.py::c08_after_all_crm).",
@@ -633,18 +629,6 @@
       "id": "corep/c08_02/0281",
       "reason_code": "NO_FIXTURE",
       "reason": "Adjustment to EL due to post-model adjustments (B31) - binds post_model_adjustment_el, a declared input no fixture supplies.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0290",
-      "reason_code": "NO_FIXTURE",
-      "reason": "(-) Value adjustments and provisions (memorandum) - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_03/0110",
-      "reason_code": "NO_FIXTURE",
-      "reason": "Value adjustments and provisions - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
       "status": "always_zero"
     },
     {
@@ -988,6 +972,7 @@
     "corep/c08_01/0010",
     "corep/c08_01/0020",
     "corep/c08_01/0030",
+    "corep/c08_01/0035",
     "corep/c08_01/0040",
     "corep/c08_01/0050",
     "corep/c08_01/0060",
@@ -1021,11 +1006,13 @@
     "corep/c08_01/0276",
     "corep/c08_01/0280",
     "corep/c08_01/0282",
+    "corep/c08_01/0290",
     "corep/c08_01/0300",
     "corep/c08_01/0310",
     "corep/c08_02/0010",
     "corep/c08_02/0020",
     "corep/c08_02/0030",
+    "corep/c08_02/0035",
     "corep/c08_02/0040",
     "corep/c08_02/0050",
     "corep/c08_02/0060",
@@ -1059,6 +1046,7 @@
     "corep/c08_02/0276",
     "corep/c08_02/0280",
     "corep/c08_02/0282",
+    "corep/c08_02/0290",
     "corep/c08_02/0300",
     "corep/c08_02/0310",
     "corep/c08_03/0010",
@@ -1071,6 +1059,7 @@
     "corep/c08_03/0080",
     "corep/c08_03/0090",
     "corep/c08_03/0100",
+    "corep/c08_03/0110",
     "corep/c08_04/0010",
     "corep/c08_05/0010",
     "corep/c08_05/0020",

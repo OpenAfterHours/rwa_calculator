@@ -543,15 +543,14 @@ class TestB31GroupG_PortfolioELSummary:
         the config, so OF-ADJ = 6,815,081.44 (pre-fix 0.0). The floor threshold is
         ``x x S-TREA + OF-ADJ``, with S-TREA READ FROM THE SUMMARY, not pinned.
 
-        The engine's S-TREA on this book (452,084,223.42 today) is NOT a derived
-        figure. It is the SA-equivalent ``sa_rwa = ead_final x SA RW``, and on the
-        F-IRB legs ``ead_final`` is gross of the 1,643,571.43 of specific
-        provisions those legs carry. Art. 92(3A)(b)(ii), read with Art.
-        111(1)(a), nets them. This is a known conservative deviation that predates
-        P1.385 and is owned by P1.474. When that item lands, S-TREA and the
-        threshold move, and this test must stay green. Today the threshold reads
-        278,065,615.49 (pre-fix 271,250,534.05). The floor does not bind on this book
-        (U-TREA 335,530,296.41), so TREA does not move.
+        The engine's S-TREA on this book is not derived here. Since P1.474 it is the
+        SA-equivalent ``sa_rwa = ead_sa_equivalent x SA RW``, with the F-IRB legs on
+        their Art. 111(1)(a) exposure value, net of the 1,643,571.43 of specific
+        provisions they carry (Art. 92(3A)(b)(ii)); before P1.474 it was priced on
+        their gross ``ead_final``. Measured at P1.474: S-TREA 448,869,017.80 and
+        threshold 276,136,492.12 (451,640,452.92 and 277,799,353.19 on the gross
+        basis just before it). The floor does not bind on this book (U-TREA
+        335,086,525.90), so TREA does not move.
         """
         summary = firb_pipeline_results.output_floor_summary
         assert summary is not None

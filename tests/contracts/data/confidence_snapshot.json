@@ -212,6 +212,7 @@
         "engine/ccr/default_fund.py",
         "engine/ccr/failed_trades.py",
         "engine/crm/own_funds_lines.py",
+        "engine/crm/sa_equivalent.py",
         "engine/orchestrator.py",
         "engine/pipeline.py",
         "engine/stages/aggregate.py",
@@ -222,10 +223,12 @@
         "reporting/corep/c02_rows.py",
         "reporting/corep/templates.py",
         "reporting/tieouts.py",
+        "rulebook/packs/crr.py",
         "ui/views/comparison.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_317_b31_loans_table_equity_rwa_final.py",
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
         "tests/acceptance/ccr/test_ccr_b2_b4_default_fund.py",
         "tests/acceptance/ccr/test_ccr_c1_c3_failed_trades.py",
         "tests/acceptance/ccr/test_ccr_p852_reporting_rollups.py",
@@ -237,6 +240,7 @@
         "tests/contracts/test_aggregated_bundle_validation.py",
         "tests/fixtures/ccr/p843_failed_trade_builder.py",
         "tests/fixtures/ccr/p849_default_fund_builder.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/properties/test_conservation.py",
         "tests/properties/test_structural_invariants.py",
         "tests/robustness/harness.py"
@@ -388,6 +392,7 @@
         "rwa_calc.engine.ccf::oc_original_maturity_ccf_expression",
         "rwa_calc.engine.ccf::sa_ccf_expression",
         "rwa_calc.engine.crm.provisions::resolve_provisions",
+        "rwa_calc.engine.crm.provisions::sa_drawn_first_split",
         "rwa_calc.engine.hierarchy.facility_undrawn::_sub_ranking_sa_ccf",
         "rwa_calc.engine.hierarchy.facility_undrawn::_undrawn_select_expressions"
       ],
@@ -1704,6 +1709,7 @@
         "tests/unit/crr/test_crr_sa.py",
         "tests/unit/crr/test_p1_211_art_501a_infrastructure_eligibility.py",
         "tests/unit/reporting/corep/test_c07.py",
+        "tests/unit/sa/test_defaulted_rw_s_trea_basis.py",
         "tests/unit/test_defaulted_secured_split.py"
       ],
       "watchfire_index_gap": false
@@ -6831,6 +6837,9 @@
         "rwa_calc.engine.aggregator._floor::apply_floor_with_impact",
         "rwa_calc.engine.aggregator._floor::gcra_cap_base",
         "rwa_calc.engine.aggregator.aggregator::OutputAggregator.aggregate",
+        "rwa_calc.engine.crm.sa_equivalent::add_sa_equivalent_basis",
+        "rwa_calc.engine.crm.sa_equivalent::finalise_sa_equivalent",
+        "rwa_calc.engine.sa.calculator::_with_sa_equivalent_exposure_value",
         "rwa_calc.reporting.kernel.columns::own_rwea"
       ],
       "confidence": "MEDIUM",
@@ -6850,6 +6859,7 @@
         "contracts/edges.py",
         "contracts/protocols.py",
         "contracts/validation.py",
+        "data/schemas.py",
         "domain/enums.py",
         "engine/aggregator/_el_summary.py",
         "engine/aggregator/_facility_share.py",
@@ -6858,7 +6868,14 @@
         "engine/aggregator/_summaries.py",
         "engine/aggregator/aggregator.py",
         "engine/branch_split.py",
+        "engine/ccf.py",
         "engine/ccr/failed_trades.py",
+        "engine/crm/guarantees.py",
+        "engine/crm/processor.py",
+        "engine/crm/sa_equivalent.py",
+        "engine/crm/simple_method.py",
+        "engine/sa/calculator.py",
+        "engine/sa/defaulted_rw.py",
         "engine/sa/investment_grade.py",
         "engine/sa/rw_adjustments.py",
         "engine/stages/aggregate.py",
@@ -6866,6 +6883,7 @@
         "reporting/corep/__init__.py",
         "reporting/corep/c02.py",
         "reporting/corep/c02_rows.py",
+        "reporting/corep/c08.py",
         "reporting/corep/c09.py",
         "reporting/corep/c34.py",
         "reporting/corep/of02.py",
@@ -6883,6 +6901,8 @@
         "tests/acceptance/basel31/test_p1_204_slotting_short_maturity_election.py",
         "tests/acceptance/basel31/test_p1_259_implicit_support_ratings.py",
         "tests/acceptance/basel31/test_p1_473_primary_residence_exception.py",
+        "tests/acceptance/basel31/test_p1_474_multi_guarantor_s_trea.py",
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
         "tests/acceptance/basel31/test_scenario_b31_f_output_floor.py",
         "tests/acceptance/basel31/test_scenario_b31_g_provisions.py",
         "tests/acceptance/ccr/test_ccp_cva_review_cluster.py",
@@ -6912,6 +6932,8 @@
         "tests/fixtures/ccr/golden_ccr_floor2_sft.py",
         "tests/fixtures/facility_share_portfolio.py",
         "tests/fixtures/p1_130/p1_130.py",
+        "tests/fixtures/p1_474/p1_474.py",
+        "tests/integration/test_ccf_regime_scope_pipeline.py",
         "tests/integration/test_ccr_pipeline_integration.py",
         "tests/integration/test_intragroup_zero_rw_own_funds_and_ccr.py",
         "tests/integration/test_non_finite_input_gate.py",
@@ -6922,13 +6944,16 @@
         "tests/properties/test_monotonicity.py",
         "tests/properties/test_output_floor_identities.py",
         "tests/properties/test_structural_invariants.py",
+        "tests/unit/analysis/test_legacy_ledger.py",
         "tests/unit/ccr/test_failed_trades.py",
         "tests/unit/ccr/test_failed_trades_direction_and_free_delivery.py",
         "tests/unit/crm/test_p1_208_specific_cra_deduction.py",
+        "tests/unit/crm/test_sa_equivalent.py",
         "tests/unit/engine/aggregator/test_facility_share_resolver.py",
         "tests/unit/engine/aggregator/test_gcra_cap_base.py",
         "tests/unit/engine/aggregator/test_output_floor_whole_book.py",
         "tests/unit/irb/test_p1_209_art_159_post_model_el.py",
+        "tests/unit/reporting/corep/test_c08_01.py",
         "tests/unit/reporting/corep/test_c08_output_floor_carrier.py",
         "tests/unit/reporting/test_tieouts.py",
         "tests/unit/rulebook/test_model.py",
@@ -6975,6 +7000,27 @@
         "tests/unit/crm/test_p1_396_ccp_guarantor.py",
         "tests/unit/test_b31_approach_restrictions.py",
         "tests/unit/test_p1_259_implicit_support_ratings.py"
+      ],
+      "watchfire_index_gap": false
+    },
+    {
+      "article": "108",
+      "code_functions": [
+        "rwa_calc.engine.crm.sa_equivalent::finalise_sa_equivalent",
+        "rwa_calc.engine.crm.sa_equivalent::recognises_sa_funded_crm"
+      ],
+      "confidence": "MEDIUM",
+      "framework": "PS1/26",
+      "layer_count": 3,
+      "oracle_cases": [],
+      "pack_entries": [],
+      "source_files": [
+        "contracts/config.py",
+        "engine/crm/sa_equivalent.py"
+      ],
+      "test_files": [
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
+        "tests/fixtures/p1_474/p1_474.py"
       ],
       "watchfire_index_gap": false
     },
@@ -7035,6 +7081,7 @@
         "rwa_calc.engine.ccf::commitment_to_issue_ccf_expression",
         "rwa_calc.engine.ccf::uk_residential_mortgage_ccf_expression",
         "rwa_calc.engine.crm.provisions::resolve_provisions",
+        "rwa_calc.engine.crm.sa_equivalent::add_sa_equivalent_basis",
         "rwa_calc.engine.hierarchy.facility_undrawn::_sub_ranking_sa_ccf",
         "rwa_calc.engine.hierarchy.facility_undrawn::_sub_residential_flag",
         "rwa_calc.engine.hierarchy.facility_undrawn::_undrawn_select_expressions",
@@ -7059,6 +7106,7 @@
         "engine/ccf.py",
         "engine/crm/guarantees.py",
         "engine/crm/provisions.py",
+        "engine/crm/sa_equivalent.py",
         "engine/hierarchy/facility_fx.py",
         "engine/hierarchy/facility_undrawn.py",
         "engine/hierarchy/graph.py",
@@ -7076,6 +7124,7 @@
         "tests/acceptance/_fs1_expectations.py",
         "tests/acceptance/basel31/test_p1_248_art_161_5_partially_secured_lgd_floor.py",
         "tests/acceptance/basel31/test_p1_251_b31_firb_uk_resi_commitment_ccf.py",
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
         "tests/acceptance/basel31/test_p2_33_uk_resi_mortgage_commitment_ccf.py",
         "tests/acceptance/ccr/test_sft_fccm_haircut_eligibility_netting.py",
         "tests/acceptance/reporting/test_irb_coverage_legs.py",
@@ -7090,6 +7139,7 @@
         "tests/contracts/test_ccf_tables.py",
         "tests/contracts/test_of08_01_published_rows.py",
         "tests/fixtures/facility_share_portfolio.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/p2_33/p2_33.py",
         "tests/fixtures/reporting_offbs_portfolio.py",
         "tests/integration/test_p1_394_b31_airb_natural_person_guarantor.py",
@@ -7099,6 +7149,7 @@
         "tests/unit/crm/test_cross_approach_ccf.py",
         "tests/unit/crm/test_guarantee_post_collateral_split.py",
         "tests/unit/crm/test_p1_208_specific_cra_deduction.py",
+        "tests/unit/crm/test_sa_equivalent.py",
         "tests/unit/reporting/corep/test_c07_ccf_buckets.py",
         "tests/unit/reporting/corep/test_c08_01_ccf_rows.py",
         "tests/unit/rulebook/test_provisions_features.py",
@@ -7665,6 +7716,7 @@
         "tests/acceptance/basel31/test_p1_271_art_198_non_main_index_equity.py",
         "tests/acceptance/basel31/test_p1_274_art_218_credit_linked_note.py",
         "tests/acceptance/basel31/test_p1_317_b31_loans_table_equity_rwa_final.py",
+        "tests/acceptance/basel31/test_p1_474_multi_guarantor_s_trea.py",
         "tests/acceptance/basel31/test_p1_94f_currency_mismatch_scope_residential_re.py",
         "tests/acceptance/basel31/test_p1_95_b31_unrated_inst_guarantor_scra.py",
         "tests/acceptance/basel31/test_p2_18_art_226_1_b31_secured_lending_fx.py",
@@ -7696,6 +7748,7 @@
         "tests/fixtures/p1_193/p1_193.py",
         "tests/fixtures/p1_227/p1_227.py",
         "tests/fixtures/p1_30e/p1_30e.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/p1_94f/p1_94f.py",
         "tests/fixtures/p1_95/p1_95.py",
         "tests/fixtures/p2_18/p2_18.py",
@@ -7714,6 +7767,7 @@
         "tests/oracle/drivers.py",
         "tests/properties/test_differential_shadow.py",
         "tests/properties/test_regime_deltas.py",
+        "tests/unit/crm/test_sa_equivalent.py",
         "tests/unit/crr/test_p1_255_art_122_2_unrated_corporate_sovereign_floor.py",
         "tests/unit/data_tables/test_p1_168_corporate_cqs5_docstring.py",
         "tests/unit/reporting/corep/test_c08_01_investment_grade_row.py",
@@ -8388,6 +8442,7 @@
     {
       "article": "127",
       "code_functions": [
+        "rwa_calc.engine.crm.sa_equivalent::add_sa_equivalent_basis",
         "rwa_calc.engine.sa.defaulted_rw::apply_defaulted_risk_weight",
         "rwa_calc.engine.sa.investment_grade::investment_grade_weight_governed_expr",
         "rwa_calc.reporting.corep.c07_sheet_scope::memo_key_exprs"
@@ -8407,6 +8462,8 @@
         "sa_revised_defaulted_treatment@b31"
       ],
       "source_files": [
+        "contracts/edges.py",
+        "engine/crm/sa_equivalent.py",
         "engine/sa/b31_risk_weight_tables.py",
         "engine/sa/crr_real_estate.py",
         "engine/sa/defaulted_rw.py",
@@ -8417,16 +8474,20 @@
       "test_files": [
         "tests/acceptance/basel31/test_p1_120_art_127_1_provision_ratio_denominator.py",
         "tests/acceptance/basel31/test_p1_473_primary_residence_exception.py",
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
         "tests/acceptance/basel31/test_scenario_b31_k_defaulted.py",
         "tests/acceptance/reporting/test_default_population_coverage.py",
         "tests/acceptance/reporting/test_of07_default_memorandum_rows.py",
         "tests/fixtures/p1_120/p1_120.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/reporting_default_populations_portfolio.py",
         "tests/integration/test_re_qualification_pipeline.py",
         "tests/oracle/derivations/sa_b31.py",
         "tests/properties/corpus.py",
         "tests/unit/crm/test_p1_208_specific_cra_deduction.py",
+        "tests/unit/crm/test_sa_equivalent.py",
         "tests/unit/crr/test_crr_re_qualification.py",
+        "tests/unit/sa/test_defaulted_rw_s_trea_basis.py",
         "tests/unit/test_b31_loan_split_parts.py",
         "tests/unit/test_b31_sa_risk_weights.py",
         "tests/unit/test_defaulted_secured_split.py"
@@ -9177,6 +9238,7 @@
         "tests/fixtures/p1_117/p1_117.py",
         "tests/fixtures/p1_159/p1_159.py",
         "tests/fixtures/p1_400/p1_400.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/p1_98/p1_98.py",
         "tests/fixtures/reporting_crm_substitution_portfolio.py",
         "tests/fixtures/reporting_irb_shapes_portfolio.py",
@@ -9423,6 +9485,7 @@
         "tests/fixtures/p1_151/p1_151.py",
         "tests/fixtures/p1_157/p1_157.py",
         "tests/fixtures/p1_220/p1_220.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/p1_98/p1_98.py",
         "tests/fixtures/p2_36/p2_36.py",
         "tests/oracle/derivations/irb.py",
@@ -9711,6 +9774,8 @@
         "data/schemas.py",
         "engine/ccf.py",
         "engine/crm/guarantees.py",
+        "engine/crm/provisions.py",
+        "engine/crm/sa_equivalent.py",
         "engine/hierarchy/facility_undrawn.py",
         "engine/hierarchy/unify.py",
         "engine/irb/guarantee.py",
@@ -9718,10 +9783,13 @@
         "rulebook/packs/crr.py"
       ],
       "test_files": [
+        "tests/acceptance/basel31/test_p1_474_multi_guarantor_s_trea.py",
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
         "tests/acceptance/basel31/test_p2_32_purchased_receivable_ccf.py",
         "tests/acceptance/reporting/test_declined_guarantee_portfolio.py",
         "tests/acceptance/reporting/test_supervisory_validations.py",
         "tests/fixtures/p1_300/p1_300.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/p2_32/p2_32.py",
         "tests/fixtures/reporting_declined_guarantee_portfolio.py",
         "tests/fixtures/reporting_interbank_netting_portfolio.py",
@@ -9849,6 +9917,20 @@
       "watchfire_index_gap": false
     },
     {
+      "article": "178",
+      "code_functions": [],
+      "confidence": "GAP",
+      "framework": "PS1/26",
+      "layer_count": 1,
+      "oracle_cases": [],
+      "pack_entries": [],
+      "source_files": [],
+      "test_files": [
+        "tests/fixtures/p1_474/p1_474.py"
+      ],
+      "watchfire_index_gap": false
+    },
+    {
       "article": "180",
       "code_functions": [],
       "confidence": "GAP",
@@ -9906,6 +9988,8 @@
         "rwa_calc.engine.crm.expressions::ccr_engine_row_expr",
         "rwa_calc.engine.crm.guarantor_eligibility::assign_guarantor_approach",
         "rwa_calc.engine.crm.guarantor_eligibility::record_guarantor_model_permission_misses",
+        "rwa_calc.engine.crm.sa_equivalent::finalise_sa_equivalent",
+        "rwa_calc.engine.crm.sa_equivalent::recognises_sa_funded_crm",
         "rwa_calc.engine.sa.rw_adjustments::apply_protection_order"
       ],
       "confidence": "MEDIUM",
@@ -9926,6 +10010,7 @@
         "engine/crm/life_insurance.py",
         "engine/crm/look_through.py",
         "engine/crm/processor.py",
+        "engine/crm/sa_equivalent.py",
         "engine/crm/simple_method.py",
         "engine/crm/third_party_deposit.py",
         "engine/sa/rw_adjustments.py"
@@ -10372,6 +10457,7 @@
       "test_files": [
         "tests/acceptance/basel31/test_p1_161_art_191a_two_layer_protection.py",
         "tests/acceptance/basel31/test_p1_392_fcsm_equity_collateral_transitional.py",
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
         "tests/acceptance/basel31/test_p1_93_art_222_4_fcsm_sft_carveout.py",
         "tests/acceptance/reporting/test_c07_collateral_columns.py",
         "tests/acceptance/test_p1_493_funded_protection_and_guarantee_pipeline.py",
@@ -10407,12 +10493,15 @@
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_270_art_194_own_issue_collateral.py",
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
         "tests/acceptance/reporting/test_of07_netting_single_deduction.py",
         "tests/fixtures/p1_161/p1_161.py",
         "tests/fixtures/p1_270/p1_270.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/reporting_interbank_netting_portfolio.py",
         "tests/fixtures/reporting_over_collateralised_portfolio.py",
         "tests/unit/crm/test_ead_for_crm.py",
+        "tests/unit/crm/test_sa_equivalent.py",
         "tests/unit/reporting/corep/test_c07_collateral_cap.py",
         "tests/unit/sft/test_fccm_haircut_regime.py",
         "tests/unit/sft/test_fccm_security_eligibility.py"
@@ -10629,8 +10718,10 @@
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_275_art_232_life_insurance.py",
+        "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
         "tests/acceptance/test_p1_493_funded_protection_and_guarantee_pipeline.py",
         "tests/acceptance/test_p1_494_linked_third_party_deposit_pipeline.py",
+        "tests/fixtures/p1_474/p1_474.py",
         "tests/unit/crm/test_p1_494_link_to_absent_item.py"
       ],
       "watchfire_index_gap": false

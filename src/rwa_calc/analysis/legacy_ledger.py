@@ -986,8 +986,10 @@ _C08_01_CELLS: Mapping[str, CellRequirement] = {
     "0260": _RWA,
     "0265": _both(_RWA, _DEFAULTED),  # Basel 3.1 only
     "0270": _both(_RWA, _needs("cp_apply_fi_scalar")),
-    "0275": _needs("ead_final"),  # Basel 3.1 only
-    "0276": _needs("sa_rwa"),  # Basel 3.1 only
+    # Basel 3.1 only: the S-TREA leg's Art. 111 SA exposure value and RWEA (P1.474),
+    # never the IRB ead_final — no legacy mapping supplies either carrier.
+    "0275": _needs("ead_sa_equivalent"),
+    "0276": _needs("sa_rwa"),
     "0280": _any_of("el_pre_adjustment", "expected_loss"),
     "0281": _needs("post_model_adjustment_el"),  # Basel 3.1 only
     "0282": _any_of("el_after_adjustment", "expected_loss"),  # Basel 3.1 only

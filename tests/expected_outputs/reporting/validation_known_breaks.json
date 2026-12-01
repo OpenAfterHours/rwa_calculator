@@ -31,14 +31,14 @@
       "templates_covered": 11
     },
     "b31/rich": {
-      "PASS": 265,
+      "PASS": 260,
       "FAIL": 3,
       "VACUOUS": 217,
-      "NOT_EVALUATED": 310,
+      "NOT_EVALUATED": 315,
       "rules_enforced": 795,
-      "rules_executed": 485,
-      "templates_emitted": 12,
-      "templates_covered": 12
+      "rules_executed": 480,
+      "templates_emitted": 11,
+      "templates_covered": 11
     },
     "crr/off-bs": {
       "PASS": 65,
@@ -51,14 +51,14 @@
       "templates_covered": 4
     },
     "b31/off-bs": {
-      "PASS": 68,
+      "PASS": 64,
       "FAIL": 1,
       "VACUOUS": 148,
-      "NOT_EVALUATED": 578,
+      "NOT_EVALUATED": 582,
       "rules_enforced": 795,
-      "rules_executed": 217,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 213,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/ccr": {
       "PASS": 68,
@@ -71,14 +71,14 @@
       "templates_covered": 6
     },
     "b31/ccr": {
-      "PASS": 73,
+      "PASS": 69,
       "FAIL": 1,
       "VACUOUS": 129,
-      "NOT_EVALUATED": 592,
+      "NOT_EVALUATED": 596,
       "rules_enforced": 795,
-      "rules_executed": 203,
-      "templates_emitted": 11,
-      "templates_covered": 5
+      "rules_executed": 199,
+      "templates_emitted": 10,
+      "templates_covered": 4
     },
     "crr/sa-classes": {
       "PASS": 74,
@@ -91,14 +91,14 @@
       "templates_covered": 4
     },
     "b31/sa-classes": {
-      "PASS": 75,
+      "PASS": 71,
       "FAIL": 1,
       "VACUOUS": 139,
-      "NOT_EVALUATED": 580,
+      "NOT_EVALUATED": 584,
       "rules_enforced": 795,
-      "rules_executed": 215,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 211,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/irb-classes": {
       "PASS": 90,
@@ -111,14 +111,14 @@
       "templates_covered": 8
     },
     "b31/irb-classes": {
-      "PASS": 187,
+      "PASS": 178,
       "FAIL": 4,
       "VACUOUS": 213,
-      "NOT_EVALUATED": 391,
+      "NOT_EVALUATED": 400,
       "rules_enforced": 795,
-      "rules_executed": 404,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 395,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "crr/crm-substitution": {
       "PASS": 136,
@@ -131,14 +131,14 @@
       "templates_covered": 11
     },
     "b31/crm-substitution": {
-      "PASS": 209,
+      "PASS": 204,
       "FAIL": 4,
       "VACUOUS": 205,
-      "NOT_EVALUATED": 377,
+      "NOT_EVALUATED": 382,
       "rules_enforced": 795,
-      "rules_executed": 418,
-      "templates_emitted": 12,
-      "templates_covered": 12
+      "rules_executed": 413,
+      "templates_emitted": 11,
+      "templates_covered": 11
     },
     "crr/re-split": {
       "PASS": 69,
@@ -151,14 +151,14 @@
       "templates_covered": 4
     },
     "b31/re-split": {
-      "PASS": 78,
+      "PASS": 74,
       "FAIL": 1,
       "VACUOUS": 138,
-      "NOT_EVALUATED": 578,
+      "NOT_EVALUATED": 582,
       "rules_enforced": 795,
-      "rules_executed": 217,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 213,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/art199": {
       "PASS": 57,
@@ -171,14 +171,14 @@
       "templates_covered": 8
     },
     "b31/art199": {
-      "PASS": 110,
+      "PASS": 105,
       "FAIL": 1,
       "VACUOUS": 82,
-      "NOT_EVALUATED": 602,
+      "NOT_EVALUATED": 607,
       "rules_enforced": 795,
-      "rules_executed": 193,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 188,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/irb-shapes": {
       "PASS": 94,
@@ -191,14 +191,14 @@
       "templates_covered": 9
     },
     "b31/irb-shapes": {
-      "PASS": 175,
+      "PASS": 178,
       "FAIL": 6,
       "VACUOUS": 53,
-      "NOT_EVALUATED": 561,
+      "NOT_EVALUATED": 558,
       "rules_enforced": 795,
-      "rules_executed": 234,
-      "templates_emitted": 10,
-      "templates_covered": 10
+      "rules_executed": 237,
+      "templates_emitted": 12,
+      "templates_covered": 11
     },
     "crr/netting": {
       "PASS": 57,
@@ -211,14 +211,14 @@
       "templates_covered": 4
     },
     "b31/netting": {
-      "PASS": 63,
+      "PASS": 59,
       "FAIL": 1,
       "VACUOUS": 135,
-      "NOT_EVALUATED": 596,
+      "NOT_EVALUATED": 600,
       "rules_enforced": 795,
-      "rules_executed": 199,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 195,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/netting-mismatch": {
       "PASS": 57,
@@ -231,14 +231,14 @@
       "templates_covered": 4
     },
     "b31/netting-mismatch": {
-      "PASS": 65,
+      "PASS": 61,
       "FAIL": 1,
       "VACUOUS": 133,
-      "NOT_EVALUATED": 596,
+      "NOT_EVALUATED": 600,
       "rules_enforced": 795,
-      "rules_executed": 199,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 195,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/interbank-netting": {
       "PASS": 54,
@@ -261,14 +261,14 @@
       "templates_covered": 4
     },
     "b31/over-collateralised": {
-      "PASS": 65,
+      "PASS": 61,
       "FAIL": 1,
       "VACUOUS": 133,
-      "NOT_EVALUATED": 596,
+      "NOT_EVALUATED": 600,
       "rules_enforced": 795,
-      "rules_executed": 199,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 195,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/facility-share-binding": {
       "PASS": 104,
@@ -291,24 +291,24 @@
       "templates_covered": 10
     },
     "b31/facility-share-binding": {
-      "PASS": 159,
+      "PASS": 154,
       "FAIL": 1,
       "VACUOUS": 225,
-      "NOT_EVALUATED": 410,
+      "NOT_EVALUATED": 415,
       "rules_enforced": 795,
-      "rules_executed": 385,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 380,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "b31/facility-share-nonbinding": {
-      "PASS": 152,
+      "PASS": 147,
       "FAIL": 2,
       "VACUOUS": 231,
-      "NOT_EVALUATED": 410,
+      "NOT_EVALUATED": 415,
       "rules_enforced": 795,
-      "rules_executed": 385,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 380,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "crr/row-scope": {
       "PASS": 60,
@@ -321,24 +321,24 @@
       "templates_covered": 4
     },
     "b31/row-scope": {
-      "PASS": 65,
+      "PASS": 61,
       "FAIL": 1,
       "VACUOUS": 151,
-      "NOT_EVALUATED": 578,
+      "NOT_EVALUATED": 582,
       "rules_enforced": 795,
-      "rules_executed": 217,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 213,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "b31/equity-transitional": {
-      "PASS": 59,
+      "PASS": 55,
       "FAIL": 5,
       "VACUOUS": 142,
-      "NOT_EVALUATED": 589,
+      "NOT_EVALUATED": 593,
       "rules_enforced": 795,
-      "rules_executed": 206,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 202,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/rw-ladder": {
       "PASS": 93,
@@ -351,14 +351,14 @@
       "templates_covered": 4
     },
     "b31/rw-ladder": {
-      "PASS": 106,
+      "PASS": 102,
       "FAIL": 1,
       "VACUOUS": 140,
-      "NOT_EVALUATED": 548,
+      "NOT_EVALUATED": 552,
       "rules_enforced": 795,
-      "rules_executed": 247,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 243,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/irb-mdb": {
       "PASS": 108,
@@ -391,14 +391,14 @@
       "templates_covered": 10
     },
     "b31/declined-guarantee": {
-      "PASS": 164,
+      "PASS": 159,
       "FAIL": 3,
       "VACUOUS": 224,
-      "NOT_EVALUATED": 404,
+      "NOT_EVALUATED": 409,
       "rules_enforced": 795,
-      "rules_executed": 391,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 386,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "crr/slotting-maturity": {
       "PASS": 46,
@@ -441,24 +441,24 @@
       "templates_covered": 4
     },
     "b31/default-populations": {
-      "PASS": 99,
+      "PASS": 95,
       "FAIL": 2,
       "VACUOUS": 149,
-      "NOT_EVALUATED": 545,
+      "NOT_EVALUATED": 549,
       "rules_enforced": 795,
-      "rules_executed": 250,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 246,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "b31/ig-election": {
-      "PASS": 154,
+      "PASS": 149,
       "FAIL": 3,
       "VACUOUS": 233,
-      "NOT_EVALUATED": 405,
+      "NOT_EVALUATED": 410,
       "rules_enforced": 795,
-      "rules_executed": 390,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 385,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "crr/qrre-headroom": {
       "PASS": 71,
@@ -471,14 +471,14 @@
       "templates_covered": 8
     },
     "b31/qrre-headroom": {
-      "PASS": 117,
+      "PASS": 112,
       "FAIL": 2,
       "VACUOUS": 78,
-      "NOT_EVALUATED": 598,
+      "NOT_EVALUATED": 603,
       "rules_enforced": 795,
-      "rules_executed": 197,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 192,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/qrre-mof": {
       "PASS": 78,
@@ -491,14 +491,14 @@
       "templates_covered": 8
     },
     "b31/qrre-mof": {
-      "PASS": 136,
+      "PASS": 131,
       "FAIL": 2,
       "VACUOUS": 73,
-      "NOT_EVALUATED": 584,
+      "NOT_EVALUATED": 589,
       "rules_enforced": 795,
-      "rules_executed": 211,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 206,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/intragroup": {
       "PASS": 69,
@@ -511,14 +511,14 @@
       "templates_covered": 5
     },
     "b31/intragroup": {
-      "PASS": 73,
+      "PASS": 69,
       "FAIL": 1,
       "VACUOUS": 130,
-      "NOT_EVALUATED": 591,
+      "NOT_EVALUATED": 595,
       "rules_enforced": 795,
-      "rules_executed": 204,
-      "templates_emitted": 6,
-      "templates_covered": 5
+      "rules_executed": 200,
+      "templates_emitted": 5,
+      "templates_covered": 4
     },
     "crr/unrated-covered-bond": {
       "PASS": 54,
@@ -531,14 +531,14 @@
       "templates_covered": 4
     },
     "b31/unrated-covered-bond": {
-      "PASS": 64,
+      "PASS": 60,
       "FAIL": 1,
       "VACUOUS": 125,
-      "NOT_EVALUATED": 605,
+      "NOT_EVALUATED": 609,
       "rules_enforced": 795,
-      "rules_executed": 190,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 186,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/irb-coverage": {
       "PASS": 93,
@@ -551,14 +551,14 @@
       "templates_covered": 8
     },
     "b31/irb-coverage": {
-      "PASS": 183,
+      "PASS": 177,
       "FAIL": 8,
       "VACUOUS": 59,
-      "NOT_EVALUATED": 545,
+      "NOT_EVALUATED": 551,
       "rules_enforced": 795,
-      "rules_executed": 250,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 244,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/irb-specialised-lending": {
       "PASS": 66,
@@ -571,14 +571,14 @@
       "templates_covered": 9
     },
     "b31/irb-specialised-lending": {
-      "PASS": 122,
+      "PASS": 117,
       "FAIL": 1,
       "VACUOUS": 91,
-      "NOT_EVALUATED": 581,
+      "NOT_EVALUATED": 586,
       "rules_enforced": 795,
-      "rules_executed": 214,
-      "templates_emitted": 10,
-      "templates_covered": 10
+      "rules_executed": 209,
+      "templates_emitted": 9,
+      "templates_covered": 9
     },
     "crr/irb-pairings": {
       "PASS": 66,
@@ -591,14 +591,14 @@
       "templates_covered": 8
     },
     "b31/irb-pairings": {
-      "PASS": 117,
+      "PASS": 111,
       "FAIL": 2,
       "VACUOUS": 88,
-      "NOT_EVALUATED": 588,
+      "NOT_EVALUATED": 594,
       "rules_enforced": 795,
-      "rules_executed": 207,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 201,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/retail-cre": {
       "PASS": 67,
@@ -611,14 +611,14 @@
       "templates_covered": 8
     },
     "b31/retail-cre": {
-      "PASS": 122,
+      "PASS": 117,
       "FAIL": 0,
       "VACUOUS": 81,
-      "NOT_EVALUATED": 592,
+      "NOT_EVALUATED": 597,
       "rules_enforced": 795,
-      "rules_executed": 203,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 198,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/c02-irb-rows": {
       "PASS": 69,
@@ -641,14 +641,14 @@
       "templates_covered": 4
     },
     "b31/sovereign-derived": {
-      "PASS": 71,
+      "PASS": 67,
       "FAIL": 1,
       "VACUOUS": 139,
-      "NOT_EVALUATED": 584,
+      "NOT_EVALUATED": 588,
       "rules_enforced": 795,
-      "rules_executed": 211,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 207,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/guarantor-sovereign": {
       "PASS": 77,
@@ -661,14 +661,14 @@
       "templates_covered": 4
     },
     "b31/guarantor-sovereign": {
-      "PASS": 81,
+      "PASS": 77,
       "FAIL": 1,
       "VACUOUS": 129,
-      "NOT_EVALUATED": 584,
+      "NOT_EVALUATED": 588,
       "rules_enforced": 795,
-      "rules_executed": 211,
-      "templates_emitted": 4,
-      "templates_covered": 4
+      "rules_executed": 207,
+      "templates_emitted": 3,
+      "templates_covered": 3
     },
     "crr/s-trea-basis": {
       "PASS": 145,
@@ -681,14 +681,14 @@
       "templates_covered": 11
     },
     "b31/s-trea-basis": {
-      "PASS": 237,
+      "PASS": 232,
       "FAIL": 4,
       "VACUOUS": 182,
-      "NOT_EVALUATED": 372,
+      "NOT_EVALUATED": 377,
       "rules_enforced": 795,
-      "rules_executed": 423,
-      "templates_emitted": 12,
-      "templates_covered": 12
+      "rules_executed": 418,
+      "templates_emitted": 11,
+      "templates_covered": 11
     }
   },
   "known_broken_rules": [
@@ -1011,49 +1011,56 @@
       "portfolio": "ccr",
       "template": "c34_03",
       "reason": "The active template-level rule inventory produced no verdict for the SA-CCR risk-category and ranked hedge-set breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 203
+      "rules_executed_on_this_run": 199
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "c34_10",
       "reason": "The active template-level rule inventory produced no verdict for the CCP trade, initial-margin and default-fund breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 203
+      "rules_executed_on_this_run": 199
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "of25_methods",
       "reason": "The active template-level rule inventory produced no verdict for the BA-CVA methodology selection on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 203
+      "rules_executed_on_this_run": 199
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "of25_notional",
       "reason": "The active template-level rule inventory produced no verdict for the uncleared derivatives notional on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 203
+      "rules_executed_on_this_run": 199
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "of25_reduced",
       "reason": "The active template-level rule inventory produced no verdict for the reduced BA-CVA decomposition on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 203
+      "rules_executed_on_this_run": 199
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "of25_summary",
       "reason": "The active template-level rule inventory produced no verdict for the total and SFT-only CVA charge and RWEA on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 203
+      "rules_executed_on_this_run": 199
     },
     {
       "regime": "b31",
       "portfolio": "intragroup",
       "template": "c34_03",
       "reason": "The active template-level rule inventory produced no verdict for the SA-CCR risk-category and ranked hedge-set breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 204
+      "rules_executed_on_this_run": 200
+    },
+    {
+      "regime": "b31",
+      "portfolio": "irb-shapes",
+      "template": "c08_05_agencies",
+      "reason": "OF08.05.01.02 reports lexical rating equivalents and its row keys. The template-level numeric rule engine has no numeric assertion for this agency column. The dated two-agency fixture exercises both variants through the shipped taxonomy and the XBRL writer and reader.",
+      "rules_executed_on_this_run": 237
     },
     {
       "regime": "crr",
@@ -4797,7 +4804,7 @@
       "regime": "b31",
       "rule_id": "boe_b0356",
       "severity": "WARNING",
-      "reason": "not PI-29 - this book has no slotting exposure, so PI-29's case (a row holding only slotted exposure) cannot arise; our defect, OWNER: P2.81: the institutions sheet 0006 holds only the covered part of the SME's institution-guaranteed 20% trade item, substituted in from sheet 0024 (c0020 0, inflow c0080 480,000 pre-conversion factors), and column 0010 averages PD over the origin-basis legs, those whose obligor sits on the sheet, of which there are none, so it is not reported beside c0110 96,000 on rows 0010, 0030, 0032, 0070 and 0190 (5 places; row 0190, unrated corporates, holds the leg because it keys on the obligor's exposure class, the obligor-keyed placement P2.81 investigates). The same mechanism as crm-substitution's sheet 0006 row 0190 (design record O-09). The inflow moved from 96,000 after the conversion factor to Annex II's 480,000 before it with P1.490 (master 46f4d8d2); the exposure value c0110 stays 96,000 and the verdict did not move. The template-level engine cannot see it (it refuses if/then). WARNING.",
+      "reason": "publisher issue PI-29: a row holding only slotting exposure has no PD, so a correct return leaves c0010 empty there and the rule, reading the empty PD as 0, fails wherever c0110 is positive. On sheet 0010: rich rows 0010 and 0020 (2 places), s-trea-basis rows 0010 and 0020 (2 places; its one slotted exposure, T1, an object-finance loan drawn 1,000,000), irb-shapes rows 0010, 0020, 0030 and 0034 (4 places; row 0034 is the 100% conversion-factor row, holding a slotted off-balance-sheet item, design record O-11). Where the whole FIRB-and-slotting population is slotted, the Total sheet 0002 is the same case: irb-specialised-lending (4,800,000 slotted; its PD-rated specialised lending is A-IRB, on sheet 0009), slotting-maturity and slotting-maturity-elected (28,000,000 slotted each) break rows 0010 and 0020 of sheets 0002 and 0010 (4 places each; the slotting row 0080 is outside the rule's scope). Every other place on these returns holds since column 0010 is produced (design record O-09). The template-level engine cannot see it (it refuses if/then). WARNING.",
       "portfolios": [
         "irb-coverage"
       ],
@@ -4815,7 +4822,7 @@
       "regime": "b31",
       "rule_id": "boe_b0356",
       "severity": "WARNING",
-      "reason": "publisher issue PI-29, in part (PI-29's footprint is the whole rule; its case is the slotting-only rows): 2 of the 3 places, sheet 0010 rows 0010 and 0020, hold only slotting exposure and have no PD, so a correct return leaves c0010 empty there and the rule reads PD 0. The third, sheet 0006 row 0190, is our defect, plan item P2.81 (widened on 2026-11-16 to own it; design record O-09): the row holds only exposure substituted in from corporate obligors (c0110 7,500,000, c0020 0), and column 0010 averages PD over the legs whose obligor sits on the row, of which there are none, so it is not reported. The template-level engine cannot see it (it refuses if/then). WARNING. OWNER: P2.81.",
+      "reason": "publisher issue PI-29: a row holding only slotting exposure has no PD, so a correct return leaves c0010 empty there and the rule, reading the empty PD as 0, fails wherever c0110 is positive. On sheet 0010: rich rows 0010 and 0020 (2 places), s-trea-basis rows 0010 and 0020 (2 places; its one slotted exposure, T1, an object-finance loan drawn 1,000,000), irb-shapes rows 0010, 0020, 0030 and 0034 (4 places; row 0034 is the 100% conversion-factor row, holding a slotted off-balance-sheet item, design record O-11). Where the whole FIRB-and-slotting population is slotted, the Total sheet 0002 is the same case: irb-specialised-lending (4,800,000 slotted; its PD-rated specialised lending is A-IRB, on sheet 0009), slotting-maturity and slotting-maturity-elected (28,000,000 slotted each) break rows 0010 and 0020 of sheets 0002 and 0010 (4 places each; the slotting row 0080 is outside the rule's scope). Every other place on these returns holds since column 0010 is produced (design record O-09). The template-level engine cannot see it (it refuses if/then). WARNING.",
       "portfolios": [
         "crm-substitution"
       ],
@@ -5202,7 +5209,7 @@
       "regime": "b31",
       "rule_id": "boe_b0735",
       "severity": "ERROR",
-      "reason": "not PI-24 - this book has no slotting exposure, so PI-24's case cannot arise. Two places, two causes. Sheet 0002 (OF08.01.01.02 r0010 c0100 2,220,000 against OF 08.03 c0020 2,700,000) is our defect, OWNER: P1.491: column 0100 leaves out the 480,000 off-balance-sheet substitution inflow on the institutions sheet 0006 while column 0090 carries it; with it the Total sheet reads 2,700,000, the substitution nets out across its class sheets, and the place holds. Sheet 0024 (the F-IRB SME sheet, 320,000 against 800,000) is unattributed - needs investigation, OWNER: P2.111: column 0100 is post-substitution, net of the covered part's outflow to the institution guarantor, while OF 08.03 c0020 reads the obligor's pre-substitution population by recorded decision (corep/c08.py, c08_03_cells.py; Annex II allocates OF 08.03 to PD rows 'without considering ... any substitution effects due to CRM'), so the rule fails wherever an off-balance-sheet item's covered part changes sheet. It read 704,000 against 800,000 while the outflow was the 96,000 after the conversion factor; P1.490 (master 46f4d8d2) made it the 480,000 before it and the place still fails. Measured with c0100 corrected by hand: once it carries the inflow, sheet 0002 holds and sheet 0006 fails instead (480,000 against 0), so P1.491 alone leaves the count at 2 and moves a place onto P2.111. A publisher-issue candidate, not yet one. The template-level engine cannot see it (row_not_emitted). ERROR.",
+      "reason": "publisher issue PI-24: the rule reconciles the off-balance-sheet amount before conversion factors (OF08.01.01.02 c0100) with OF 08.03. OF 08.01 row 0010 on the FIRB-and-slotting sheets 0002 and 0010 includes slotting (row 0080) and Annex II para 77 keeps slotting out of OF 08.03, so the two differ by the slotting figure in the rule's column on both sheets (plan item P2.65 measured the gap as exactly OF 08.01 row 0080). Our figures follow the instructions on both templates. Measured on irb-shapes sheet 0002: 11,400,000 against 6,000,000. The template-level engine cannot see it (row_not_emitted).",
       "portfolios": [
         "irb-coverage"
       ],
@@ -5220,7 +5227,7 @@
       "regime": "b31",
       "rule_id": "boe_b0735",
       "severity": "ERROR",
-      "reason": "not PI-24 - this book has no slotting exposure, so PI-24's case cannot arise; unattributed - needs investigation, OWNER: P2.111: OF08.01.01.02 r0010 c0100 is post-substitution, so on the corporates sheet 0012 and the Total sheet 0002 it is net of DG-KEPT's covered undrawn amount, which the recognised guarantee moves to the SA (670,000 against 950,000: the 280,000 outflow, the covered nominal before the conversion factor), while OF 08.03 c0020 reads the obligor's pre-substitution population by recorded decision (corep/c08.py, c08_03_cells.py; Annex II allocates OF 08.03 to PD rows 'without considering ... any substitution effects due to CRM'). Before P1.490 (master 46f4d8d2) the outflow was the 140,000 after the conversion factor and both places read 810,000 against 950,000, so they break on either basis. A publisher-issue candidate, not yet one; the rule's CRR twin v09773_m has been deactivated since 2021-03-10. The template-level engine cannot see it (row_not_emitted). ERROR.",
+      "reason": "publisher issue PI-24: the rule reconciles the off-balance-sheet amount before conversion factors (OF08.01.01.02 c0100) with OF 08.03. OF 08.01 row 0010 on the FIRB-and-slotting sheets 0002 and 0010 includes slotting (row 0080) and Annex II para 77 keeps slotting out of OF 08.03, so the two differ by the slotting figure in the rule's column on both sheets (plan item P2.65 measured the gap as exactly OF 08.01 row 0080). Our figures follow the instructions on both templates. Measured on irb-shapes sheet 0002: 11,400,000 against 6,000,000. The template-level engine cannot see it (row_not_emitted).",
       "portfolios": [
         "declined-guarantee"
       ],

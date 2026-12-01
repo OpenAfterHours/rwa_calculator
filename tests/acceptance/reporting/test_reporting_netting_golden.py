@@ -78,6 +78,7 @@ from tests.acceptance.reporting.test_reporting_golden import (
     _frame_diffs,
     _read_golden,
 )
+from tests.fixtures.reporting_historical_portfolio import reporting_scope
 from tests.fixtures.reporting_netting_portfolio import (
     AGR_GROUP,
     AGR_SAME,
@@ -200,10 +201,13 @@ def _generate_frames(
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=framework,
+        reporting_evidence=reporting_scope(_config(regime_key)),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
     )
-    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+    pillar3 = Pillar3Generator().generate_from_lazyframe(
+        result.results, framework=framework, reporting_evidence=reporting_scope(_config(regime_key))
+    )
 
     corep_frames, corep_meta = _flatten_bundle("corep", corep)
     p3_frames, p3_meta = _flatten_bundle("pillar3", pillar3)

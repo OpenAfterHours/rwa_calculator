@@ -350,6 +350,7 @@ class ResultExporter:
         bundle = generator.generate_from_lazyframe(
             response.scan_results(),
             framework=response.framework,
+            reporting_evidence=response.reporting_evidence,
             output_floor_summary=output_floor_summary,
             previous_period_results=previous_period_results,
         )
@@ -434,6 +435,7 @@ class ResultExporter:
         bundle = generator.generate_from_lazyframe(
             response.scan_results(),
             framework=response.framework,
+            reporting_evidence=response.reporting_evidence,
             output_floor_summary=output_floor_summary,
             previous_period_results=previous_period_results,
         )
@@ -498,6 +500,7 @@ class ResultExporter:
         corep = COREPGenerator().generate_from_lazyframe(
             results,
             framework=response.framework,
+            reporting_evidence=response.reporting_evidence,
             # OF 02.00 takes OF-ADJ from the floor summary: the caller's if one
             # was supplied, otherwise the run's own.
             output_floor_summary=(
@@ -512,6 +515,7 @@ class ResultExporter:
         pillar3 = Pillar3Generator().generate_from_lazyframe(
             results,
             framework=response.framework,
+            reporting_evidence=response.reporting_evidence,
             output_floor_summary=output_floor_summary,
             previous_period_results=previous_period_results,
         )

@@ -333,7 +333,7 @@ Package version `0.3.34`. Resolved packs:
 | 274 | 2 | 4 | 8 | 0 | 8 | MEDIUM |
 | 306 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 430 | 0 | 1 | 0 | 0 | 0 | LOW |
-| 452 | 0 | 0 | 3 | 0 | 0 | UNCITED |
+| 452 | 0 | 0 | 2 | 0 | 0 | UNCITED |
 | 453 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 456 | 2 | 0 | 3 | 0 | 0 | LOW |
 | 501 | 0 | 2 | 0 | 0 | 0 | LOW |
@@ -400,7 +400,7 @@ These articles are named in `src/rwa_calc/` production source but carry no `@cit
 | CRR 280f | 2 | 0 | 0 | — | — |
 | CRR 305 | 2 | 0 | 0 | — | — |
 | PS1/26 306 | 1 | 0 | 0 | — | CRR Art. 306 |
-| PS1/26 452 | 3 | 0 | 0 | — | CRR Art. 452 |
+| PS1/26 452 | 2 | 0 | 0 | — | CRR Art. 452 |
 | PS1/26 453 | 1 | 0 | 0 | — | CRR Art. 453 |
 
 ## Gaps — cited but not implemented

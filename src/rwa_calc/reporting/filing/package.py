@@ -82,7 +82,11 @@ class FilingOutcome:
         if self.package is None:
             if self.missing_reporting_inputs:
                 return "missing_reporting_inputs"
-            return BLOCKED_BY_UNPLACED if self.unplaced_figures.height else "missing_sources"
+            if self.unplaced_figures.height:
+                return BLOCKED_BY_UNPLACED
+            if self.mapping.missing_sources.height:
+                return "missing_sources"
+            return "perimeter" if self.mapping.perimeter_findings else BLOCKED_BY_UNPLACED
         return self.package.blocked_by
 
     @property
@@ -104,6 +108,7 @@ class FilingOutcome:
         """Complete, written, and nothing found blocks submission."""
         return (
             self.is_complete
+            and not self.mapping.perimeter_findings
             and self.package is not None
             and self.package.written
             and self.package.validation.is_submittable
@@ -158,6 +163,9 @@ def build_filing_package(
                 package=None,
                 missing_reporting_inputs=tuple(corep.missing_reporting_inputs),
             )
+    if mapping.perimeter_findings and not allow_incomplete:
+        logger.warning("Filing perimeter incomplete: %s", "; ".join(mapping.perimeter_findings))
+        return FilingOutcome(mapping=mapping, package=None)
     sources = mapping.missing_sources.height
     if (missing or sources) and not allow_incomplete:
         logger.warning(

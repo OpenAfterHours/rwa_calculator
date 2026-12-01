@@ -194,7 +194,7 @@ def test_every_catalogued_template_except_c02_is_instrumented() -> None:
 
     assert (
         set(catalog._BY_ID) - set(lineage.LINEAGE_PLANS)
-        == {"c_02_00"} | lineage.SOURCE_CONTROL_TEMPLATES
+        == {"c_02_00", "c08_05_ranges", "c08_05_agencies"} | lineage.SOURCE_CONTROL_TEMPLATES
     )
 
 
@@ -815,11 +815,12 @@ def test_cr9_plans_key_on_the_compound_approach_and_leaf_class() -> None:
         _FrameSource(frame, "BASEL_3_1"), "cr9", "foundation_irb - corporate_other_non_sme"
     )
     assert resolver is not None
-    obligors = resolver.cell("8", "c")
-    assert obligors is not None
-    assert (obligors.query.kind, obligors.query.metric) == ("rows", "count")
-    assert obligors.total_rows == 2
-    assert obligors.cell_value == pytest.approx(2.0)
+    # Closing exposure rows substantiate column f, never the opening count.
+    exposure_pd = resolver.cell("8", "f")
+    assert exposure_pd is not None and exposure_pd.total_rows == 2
+    assert exposure_pd.cell_value == pytest.approx(1.0)
+    opening = resolver.cell("8", "c")
+    assert opening is not None and opening.cell_value is None and opening.total_rows == 0
 
 
 def test_cr9_degrades_to_no_lineage_under_crr() -> None:
@@ -868,10 +869,10 @@ def test_cr9_1_seeded_frame_plans_and_generate_key_identically() -> None:
         _FrameSource(frame, "BASEL_3_1"), "cr9_1", "advanced_irb - corporate_other_non_sme"
     )
     assert resolver is not None
-    grade = resolver.cell("BBB", "c")
-    assert grade is not None
-    assert grade.total_rows == 2
-    assert grade.cell_value == pytest.approx(2.0)
+    grade = resolver.cell("BBB", "f")
+    assert grade is not None and grade.total_rows == 2
+    opening = resolver.cell("BBB", "c")
+    assert opening is not None and opening.cell_value is None and opening.total_rows == 0
 
 
 def test_cr10_fixed_col_c_is_an_unbound_display_weight() -> None:

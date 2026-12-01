@@ -5854,6 +5854,12 @@ The Basel 3.1 snapshot comparison covers all 33 registered books. Four change on
 | D07 | The file run counted 64 internal assessments as unsolicited external ratings. | The mixed-agency test checks the count and agency, and the internal-only control produces no DQ015. |
 | C18 | A qualifying short-term UK PSE guarantee received 100%. Using a day-count fraction also excluded a July-to-October claim of exactly three months. | The comparable direct and guaranteed claims each produce £200,000 RWA on £1m up to the calendar boundary and £1m after it. |
 
+### 2026-12-01 · Closing IRB defaults were counted as opening obligations and historical observations
+
+The IRB-shapes snapshot reported an opening obligor, a new default, a one-year rate of 100% and a historical rate of 100% in the default PD band. It contained only a closing default. The fixed-band result also had no route to either published open Article 180(1)(f) variant. The off-balance-sheet SA-only fixture emitted an IRB-permission template and the geographic reports had no dated movement source.
+
+**Escape class** `path-never-exercised`. The positive-path fixtures supplied closing positions with current default flags. **Gate change** adds separately dated cohorts, default events, complete observation intervals and two agency-specific approved grades to the reporting estate. The integration suite checks distinct opening units, entrants, repeat defaults, incomplete annual observations, an SA-only closing book under two different firm permissions, the geographic threshold, same-basis external contributions and a typed-range XBRL round trip. **Observed red** on the pre-change worktree: `pytest tests/integration/test_historical_reporting_evidence.py` failed during collection with `ModuleNotFoundError: No module named 'rwa_calc.reporting.evidence'`. The previous registered IRB-shapes run independently reproduces the unsupported historical values.
+
 ## Basel 3.1 CCR, CVA and pre-floor model comparisons
 
 A structural address and a live numeric cell allowed the wrong economic measure to pass the reporting checks. A quarterly CCR exposure or a CVA charge could land in a monthly derivative position, collateral, or OEM transaction-count cell. Model comparisons could also pick up the post-floor allocation. The four capital feeds had worked in constructed bundles while file-backed calculations omitted them.

@@ -541,33 +541,6 @@
       "row_name": "String",
       "0010": "Float64"
     },
-    "corep__c08_05__corporate_non_sme_firb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__institution_firb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__total_firb_slotting": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
     "corep__c08_06__project_finance": {
       "row_ref": "String",
       "row_name": "String",
@@ -852,30 +825,6 @@
       "row_name": "String",
       "a": "Float64"
     },
-    "pillar3__cr9__foundation_irb - corporate_other_non_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__foundation_irb - institution": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
     "pillar3__ov1": {
       "row_ref": "String",
       "row_name": "String",
@@ -928,11 +877,7 @@
       },
       "c08_05": {
         "kind": "dict",
-        "keys": [
-          "corporate_non_sme_firb",
-          "institution_firb",
-          "total_firb_slotting"
-        ]
+        "keys": []
       },
       "c08_06": {
         "kind": "dict",
@@ -980,7 +925,10 @@
       "framework": "BASEL_3_1",
       "reporting_basis": null,
       "institution_type": null,
-      "errors": []
+      "errors": [
+        "OF 02: signed external risk contributions or explicit nil unavailable",
+        "OF 09: applicable quarterly geographic movement ledger unavailable"
+      ]
     },
     "pillar3": {
       "cr6": {
@@ -998,10 +946,7 @@
       },
       "cr9": {
         "kind": "dict",
-        "keys": [
-          "foundation_irb - corporate_other_non_sme",
-          "foundation_irb - institution"
-        ]
+        "keys": []
       },
       "cr9_1": {
         "kind": "dict",

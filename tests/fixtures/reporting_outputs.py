@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from scripts.check_template_cell_coverage import RunSpec
 
     from rwa_calc.contracts.bundles import AggregatedResultBundle
+    from rwa_calc.reporting.evidence import ReportingEvidence
     from tests.acceptance.reporting.test_supervisory_validations import GateInput
 
 
@@ -32,6 +33,11 @@ class ReportingOutputs:
         )
 
     @cached_property
+    def reporting_evidence(self) -> ReportingEvidence | None:
+        factory = self.run.reporting_evidence
+        return None if factory is None else factory()
+
+    @cached_property
     def prior_results(self) -> pl.LazyFrame | None:
         if self.run.build_prior_config is None:
             return None
@@ -46,6 +52,7 @@ class ReportingOutputs:
             self._corep[has_prior] = COREPGenerator().generate_from_lazyframe(
                 self.current.results,
                 framework=self.run.framework,
+                reporting_evidence=self.reporting_evidence,
                 output_floor_summary=self.current.output_floor_summary,
                 previous_period_results=self.prior_results if has_prior else None,
             )
@@ -59,6 +66,7 @@ class ReportingOutputs:
             self._pillar3[key] = Pillar3Generator().generate_from_lazyframe(
                 self.current.results,
                 framework=self.run.framework,
+                reporting_evidence=self.reporting_evidence,
                 output_floor_summary=self.current.output_floor_summary if has_floor else None,
                 previous_period_results=self.prior_results if has_prior else None,
             )

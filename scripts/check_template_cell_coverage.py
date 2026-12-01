@@ -103,6 +103,7 @@ if TYPE_CHECKING:
 
     from rwa_calc.contracts.bundles import RawDataBundle
     from rwa_calc.contracts.config import CalculationConfig
+    from rwa_calc.reporting.evidence import ReportingEvidence
 
 BASELINE_PATH = REPO_ROOT / "scripts" / "template_cell_coverage_baseline.json"
 
@@ -203,6 +204,7 @@ class RunSpec(NamedTuple):
     build_bundle: Callable[[], RawDataBundle]
     build_config: Callable[[], CalculationConfig]
     build_prior_config: Callable[[], CalculationConfig] | None = None
+    reporting_evidence: Callable[[], ReportingEvidence | None] | None = None
 
     def describe(self) -> str:
         return f"{self.source}/{self.portfolio}/{self.regime}"
@@ -286,6 +288,7 @@ def run_specs() -> tuple[RunSpec, ...]:
             run.build_bundle,
             run.build_config,
             run.build_prior_config,
+            run.reporting_evidence,
         )
         for run in RUNS
     )

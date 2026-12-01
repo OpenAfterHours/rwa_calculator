@@ -377,10 +377,23 @@ class CreditRiskCalc:
         equal to the un-stamped one, so the no-scope path stays byte-identical.
         """
         basis = self.reporting_basis.value if self.reporting_basis is not None else None
+        evidence = None
+        if (
+            response.success
+            and self.framework == "BASEL_3_1"
+            and (self.data_path / "reporting" / "perimeter.json").is_file()
+        ):
+            from rwa_calc.reporting.evidence import ReportingEvidence
+
+            evidence = ReportingEvidence.from_directory(
+                self.data_path / "reporting", data_format=self.data_format
+            )
+            evidence.check_scope(self.reporting_date, self.reporting_entity, basis)
         return dataclasses.replace(
             response,
             reporting_entity=self.reporting_entity,
             reporting_basis=basis,
+            reporting_evidence=evidence,
         )
 
     def _create_config(self) -> CalculationConfig:

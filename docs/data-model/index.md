@@ -136,3 +136,5 @@ COUNTERPARTY_SCHEMA = {
 - [Data Validation Guide](data-validation.md) - Validation and troubleshooting
 - [Output Schemas](output-schemas.md) - Result data formats
 - [Regulatory Tables](regulatory-tables.md) - Lookup table reference
+
+[Historical regulatory reporting evidence](reporting-evidence.md) documents the signed scope, input ledgers and reconciliations for Basel 3.1 returns.

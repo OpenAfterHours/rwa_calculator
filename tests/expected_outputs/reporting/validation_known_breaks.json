@@ -5938,7 +5938,7 @@
       "regime": "b31",
       "rule_id": "v09808_m",
       "severity": "WARNING",
-      "reason": "Incomplete source on b31/intragroup. C 34.02 row 0030 reports measured SA-CCR positive CMV of 3,000,000. Its FCCM SFTs have no signed netting-set CMV, so the complete all-method row 0110 CMV is unknown on each sheet. Supply ccr_netting_controls with signed market value per set. The controlled quarterly file has both methods and passes this equation.",
+      "reason": "Incomplete source on b31/intragroup. C 34.02 row 0030 reports measured SA-CCR positive CMV of 3,000,000. Its FCCM SFTs have no signed netting-set CMV, so the complete all-method row 0110 CMV is unknown on each sheet. Supply ccr_netting_controls with signed market value per set. The controlled quarterly file has both methods and passes this equation. OWNER: P2.101.",
       "portfolios": [
         "intragroup"
       ],
@@ -5956,7 +5956,7 @@
       "regime": "b31",
       "rule_id": "v09849_m",
       "severity": "WARNING",
-      "reason": "Incomplete source on b31/ccr. C 34.10 row 0020 contains 4,875,927.249919 of QCCP trade exposure and its RWEA. The trade source does not identify the OTC or exchange-traded venue, leaving the row 0030/0040 breakdown unavailable. Checked export requires dated CCP-position evidence. The classified quarterly file passes the exposure and RWEA equations.",
+      "reason": "Incomplete source on b31/ccr. C 34.10 row 0020 contains 4,875,927.249919 of QCCP trade exposure and its RWEA. The trade source does not identify the OTC or exchange-traded venue, leaving the row 0030/0040 breakdown unavailable. Checked export requires dated CCP-position evidence. The classified quarterly file passes the exposure and RWEA equations. OWNER: P2.101.",
       "portfolios": [
         "ccr"
       ],

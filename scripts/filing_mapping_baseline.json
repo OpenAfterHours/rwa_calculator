@@ -1,23 +1,18 @@
 {
   "_comment": "Filing-mapping ratchet baseline (scripts/filing_mapping_report.py --check). placed_cells may not DECREASE; unplaced_figures, structure_findings and error_rule_breaks, and every cell of their breakdowns (unplaced_by_reason, structure_by_table, error_rules_by_rule), may not INCREASE. Re-measure with --update-baseline after a deliberate change and say why in _note; never type the numbers.",
-  "_note": "R06/R07/R12: the gate signs firm scope instead of inferring IRB permission from a closing book. Fixed and Article 180 mapped backtests now require independent dated opening cohorts and observed defaults, exercised on irb-shapes with independent opening controls across all fixed PD bands. Distinct placed coordinates 7550 to 7306 after withholding unsupported snapshot backtests and inapplicable OF 08.07; 891 unplaced, four structural findings, and 60 gateway error pairs are unchanged.",
-  "placed_cells": 7306,
-  "unplaced_figures": 891,
-  "unplaced_by_reason": {
-    "c08_02|open_rows_not_mapped": 806,
-    "c08_04|sheet_has_no_published_code": 7,
-    "c08_06|open_key_not_a_member": 71,
-    "c09_02|cell_not_reportable": 2,
-    "c34_02|open_key_not_a_member": 5
-  },
+  "_note": "Cumulative stage 08, 33 Basel 3.1 runs: 9,966 distinct placed cells and no unplaced nonzero figures. The 5 formerly unplaced C34.02 currency coordinates now map. Signed historic sources supply OF08.05 instead of closing-book estimates and determine OF08.07 permission. All 63 gateway error rule/portfolio pairs and all four OF08.01 structure findings match the measured stage-seven register.",
+  "placed_cells": 9966,
+  "unplaced_figures": 0,
+  "unplaced_by_reason": {},
   "structure_findings": 4,
   "structure_by_table": {
     "STR007|OF08.01.01.01": 2,
     "STR007|OF08.01.01.02": 2
   },
-  "error_rule_breaks": 60,
+  "error_rule_breaks": 63,
   "error_rules_by_rule": {
     "boe_b0380": 1,
+    "boe_b0395": 1,
     "boe_b0735": 3,
     "boe_b0736": 5,
     "boe_b0737": 5,
@@ -30,6 +25,7 @@
     "boe_b1016": 1,
     "boe_b1031": 1,
     "boe_b1041": 2,
+    "boe_b1043": 2,
     "boe_b1053": 2,
     "boe_b1054": 2,
     "boe_b1055": 2

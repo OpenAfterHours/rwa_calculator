@@ -1648,7 +1648,11 @@ RUNS: tuple[GateInput, ...] = (
         "b31",
         "BASEL_3_1",
         "slotting-maturity-elected",
-        partial(build_reporting_slotting_maturity_bundle, SLOTTING_MATURITY_DATE["BASEL_3_1"]),
+        partial(
+            build_reporting_slotting_maturity_bundle,
+            SLOTTING_MATURITY_DATE["BASEL_3_1"],
+            include_fccm=True,
+        ),
         lambda: slotting_maturity_config("BASEL_3_1", elected=True),
         lambda: slotting_maturity_prior_config("BASEL_3_1", elected=True),
     ),

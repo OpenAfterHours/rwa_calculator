@@ -1377,7 +1377,10 @@ def _crm_lgd_carriers() -> tuple[pl.Expr, pl.Expr, pl.Expr, pl.Expr]:
     is_airb = pl.col("approach_applied") == ApproachType.AIRB.value
 
     def basis(adjusted: str, market: str) -> pl.Expr:
-        return pl.when(is_airb).then(_optional_amount(market)).otherwise(_optional_amount(adjusted))
+        # Annex II OF08.01 c0180–0210 excludes protection already recognised in the exposure value.
+        return pl.when(_optional_amount("slotting_fccm_cvam").is_null()).then(
+            pl.when(is_airb).then(_optional_amount(market)).otherwise(_optional_amount(adjusted))
+        )
 
     financial = basis("collateral_financial_value", "collateral_financial_market_value")
     cash = basis("collateral_cash_value", "collateral_cash_market_value")

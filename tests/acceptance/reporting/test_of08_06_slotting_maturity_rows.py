@@ -100,12 +100,35 @@ _DEFAULT_STATE = (
     {"2": 18_000_000.0, "4": 6_000_000.0, "5": 4_000_000.0},
     {"11": 4_000_000.0, "12": 24_000_000.0},
 )
+_B31_ELECTED = (
+    {
+        "0005": (16_000_000, 8_000_000, 0),
+        "0015": (6_000_000, 3_000_000, 0),
+        "0025": (16_000_000, 8_000_000, 0),
+        "0035": (8_000_000, 5_600_000, 32_000),
+        "0045": (6_000_000, 4_200_000, 24_000),
+        "0065": (4_000_000, 4_600_000, 112_000),
+        "0095": (34_000_000, 22_400_000, 168_000),
+    },
+    {**_SHORT_ROWS_STATE[1], "1": 16_000_000.0},
+    {"11": 26_000_000.0, "12": 8_000_000.0},
+)
+_B31_DEFAULT = (
+    {
+        "0035": (18_000_000, 12_600_000, 72_000),
+        "0055": (6_000_000, 5_400_000, 48_000),
+        "0065": (4_000_000, 4_600_000, 112_000),
+        "0095": (28_000_000, 22_600_000, 232_000),
+    },
+    *_DEFAULT_STATE[1:],
+)
 STATES = [
     pytest.param("crr", "slotting-maturity", *_SHORT_ROWS_STATE, id="crr"),
-    pytest.param("b31", "slotting-maturity-elected", *_SHORT_ROWS_STATE, id="b31-elected"),
-    pytest.param("b31", "slotting-maturity", *_DEFAULT_STATE, id="b31-default"),
+    pytest.param("b31", "slotting-maturity-elected", *_B31_ELECTED, id="b31-elected"),
+    pytest.param("b31", "slotting-maturity", *_B31_DEFAULT, id="b31-default"),
 ]
-_C0806_CATEGORY_ROWS = ("0010", "0020", "0030", "0040", "0050", "0060", "0070", "0080")
+_C0806_CRR_ROWS = tuple(f"{i:04d}" for i in range(10, 121, 10))
+_C0806_B31_ROWS = tuple(f"{i:04d}" for i in range(5, 96, 10))
 _CR10_CATEGORY_ROWS = ("1", "2", "3", "4", "5", "6", "7", "8", "9", "10")
 
 
@@ -135,7 +158,7 @@ def test_c08_06_rows_follow_the_short_maturity_band(
     # Arrange
     sheet = _sheets(regime, portfolio).c0806
 
-    rows = (*_C0806_CATEGORY_ROWS, "0090", "0100", "0110", "0120")
+    rows = _C0806_B31_ROWS if regime == "b31" else _C0806_CRR_ROWS
     columns = ("0040", "0080", "0090")
 
     # Act
@@ -170,25 +193,37 @@ def test_cr10_rows_follow_the_short_maturity_band(
 
 
 @pytest.mark.parametrize(
-    ("portfolio", "u_trea", "of_adj", "threshold"),
+    ("portfolio", "u_trea", "s_trea", "of_adj", "threshold"),
     [
-        pytest.param("slotting-maturity", 22_600_000.0, -2_900_000.0, 13_900_000.0, id="default"),
         pytest.param(
-            "slotting-maturity-elected", 19_400_000.0, -2_100_000.0, 14_700_000.0, id="elected"
+            "slotting-maturity",
+            22_600_000.0,
+            28_000_000.0,
+            -2_900_000.0,
+            13_900_000.0,
+            id="default",
+        ),
+        pytest.param(
+            "slotting-maturity-elected",
+            22_400_000.0,
+            34_000_000.0,
+            -2_100_000.0,
+            18_300_000.0,
+            id="elected",
         ),
     ],
 )
 def test_basel_3_1_output_floor_of_the_book(
-    portfolio: str, u_trea: float, of_adj: float, threshold: float
+    portfolio: str, u_trea: float, s_trea: float, of_adj: float, threshold: float
 ) -> None:
-    """S-TREA 28,000,000 (100% operational PF), x = 60%, OF-ADJ = -12.5 x EL."""
+    """S-TREA uses the 100% operational project-finance RW on post-FCCM EAD, x = 60%."""
     # Arrange
     summary = _sheets("b31", portfolio).result.output_floor_summary
     assert summary is not None, "the output floor did not run"
 
     # Act / Assert
     assert summary.u_trea == pytest.approx(u_trea)
-    assert summary.s_trea == pytest.approx(28_000_000.0)
+    assert summary.s_trea == pytest.approx(s_trea)
     assert summary.of_adj == pytest.approx(of_adj)
     assert summary.floor_threshold == pytest.approx(threshold)
     assert summary.portfolio_floor_binding is False

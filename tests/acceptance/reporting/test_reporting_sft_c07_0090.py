@@ -5,12 +5,10 @@ Pipeline position:
     raw.sft -> sft_fccm stage -> result.results
         -> COREPGenerator (C 07.00 row 0090 / C 34) + Pillar3Generator (CCR1/CCR8)
 
-Key responsibilities (operator decision Q2):
-- Prove FCCM SFT EAD is reported under COREP C 07.00 row 0090 ("SFT netting
-  sets", PS1/26 App. 17) — NOT the SA-CCR templates (C 34.01/02/08, Pillar 3
-  CCR1/CCR8). The synthetic SFT row carries risk_type == "CCR_SFT".
-- Prove the reclassification conserves EAD: the SFT EAD appears in C 07.00 row
-  0090 and is ABSENT from C 34 / CCR1 — moved without loss or duplication.
+The FCCM netting set reports under C 07.00 row 0090 in both regimes. Under
+Basel 3.1 the same exposure also reports on C 34.02 row 0090 (FCCM); the
+SA-CCR derivative method row stays blank. Both returns reconcile to the
+single SFT exposure in the ledger.
 
 The reporting golden oracle (tests/fixtures/reporting_portfolio.py) is loan-only
 and carries no CCR/SFT rows, so this focused test supplies its own minimal
@@ -19,7 +17,7 @@ SFT-bearing portfolio rather than perturbing the 95 frozen reporting goldens.
 References:
     - PS1/26 App. 17: COREP C 07.00 row 0090 — SFT netting sets.
     - CRR Art. 271(2), 220-223: FCCM SFT EAD.
-    - CRR Art. 274/306: SA-CCR / CCP exposures report under C 34 (not SFTs).
+    - PS1/26 Annex II: C 34.02 rows 0030 (SA-CCR) and 0090 (FCCM).
     - tests/fixtures/ccr/golden_ccr_a11_a12.py: shared SFT scenario constants.
 """
 
@@ -114,29 +112,20 @@ class TestSFTReportedUnderC07Row0090:
             "PS1/26 App. 17 reports SFTs under C 07.00 row 0090."
         )
 
-    def test_sft_ead_absent_from_corep_c34(self, regime_key: str) -> None:
-        """
-        The SA-CCR COREP templates (C 34.01/02) are empty — SFT EAD left them.
-
-        Arrange: a single FCCM SFT portfolio (no derivatives, no CCP).
-        Act:     run pipeline -> COREP generator.
-        Assert:  c34_01 is None and c34_02 == {} (no SA-CCR rows to report).
-
-        References:
-            - CRR Art. 274: C 34 reports SA-CCR derivatives, not FCCM SFTs.
-        """
-        # Arrange + Act
-        _, corep, _ = _run(regime_key)
-
-        # Assert
-        assert corep.c34_01 is None, (
-            "C 34.01 must be None for an SFT-only portfolio — the FCCM SFT EAD "
-            "must leave the SA-CCR templates (Phase 7b)."
-        )
-        assert corep.c34_02 == {}, (
-            "C 34.02 must be empty for an SFT-only portfolio — the FCCM SFT EAD "
-            "must leave the SA-CCR per-netting-set template (Phase 7b)."
-        )
+    def test_sft_ead_uses_the_fccm_method_in_basel_31(self, regime_key: str) -> None:
+        """The Basel 3.1 FCCM row reports the SFT, separately from the SA-CCR row."""
+        results, corep, _ = _run(regime_key)
+        assert corep.c34_01 is None
+        if regime_key == "crr":
+            assert corep.c34_02 == {}
+            return
+        assert set(corep.c34_02) == {"all", "excluding_ccps"}
+        for sheet in corep.c34_02.values():
+            derivative_ead = sheet.filter(pl.col("row_ref") == "0030")["0170"]
+            assert derivative_ead.drop_nulls().is_empty()
+            assert sheet.filter(pl.col("row_ref") == "0090").item(0, "0170") == pytest.approx(
+                _sft_ead(results), rel=_REL_TOL
+            )
 
     def test_sft_ead_absent_from_pillar3_ccr(self, regime_key: str) -> None:
         """
@@ -161,17 +150,7 @@ class TestSFTReportedUnderC07Row0090:
         )
 
     def test_sft_ead_conserved_c34_to_c07(self, regime_key: str) -> None:
-        """
-        RECONCILIATION: the SFT EAD is in C 07.00 row 0090 AND absent from C 34.
-
-        The move conserves EAD: it appears exactly once in the SA template
-        (C 07.00 row 0090) and zero times in the SA-CCR template (C 34) — no
-        loss, no duplication.
-
-        Arrange: a single FCCM SFT portfolio.
-        Act:     run pipeline -> COREP generator.
-        Assert:  C 07.00 row 0090 col 0200 == SFT EAD, and the C 34 EAD == 0.
-        """
+        """One FCCM exposure reconciles across C 07.00 and the Basel CCR method return."""
         # Arrange + Act
         results_df, corep, _ = _run(regime_key)
         sft_ead = _sft_ead(results_df)
@@ -181,17 +160,10 @@ class TestSFTReportedUnderC07Row0090:
         c07 = corep.c07_00[CCR_A11_A12_EXPOSURE_CLASS_SA]
         c07_0090_ead = float(c07.filter(pl.col("row_ref") == "0090")["0200"][0])
 
-        # Assert — absent from C 34 (None templates contribute 0 EAD)
-        c34_ead = 0.0
-        if corep.c34_01 is not None:
-            c34_ead = float(corep.c34_01["0010"].fill_null(0.0).sum())
-
-        assert c07_0090_ead == pytest.approx(sft_ead, rel=_REL_TOL), (
-            f"Reconciliation: C 07.00 row 0090 must carry the full SFT EAD "
-            f"(expected ≈{sft_ead:,.2f}, got {c07_0090_ead:,.2f})."
-        )
-        assert c34_ead == pytest.approx(0.0, abs=1e-6), (
-            f"Reconciliation: the SA-CCR C 34 EAD must be 0 for an SFT-only "
-            f"portfolio (got {c34_ead:,.2f}) — the SFT EAD must not be "
-            "double-counted across C 07.00 and C 34."
-        )
+        assert c07_0090_ead == pytest.approx(sft_ead, rel=_REL_TOL)
+        if regime_key == "b31":
+            c34 = corep.c34_02["all"]
+            total = c34.filter(pl.col("row_ref") == "0110").item(0, "0170")
+            assert c07_0090_ead == pytest.approx(total, rel=_REL_TOL)
+        else:
+            assert corep.c34_01 is None

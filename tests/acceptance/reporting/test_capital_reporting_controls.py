@@ -74,7 +74,6 @@ def test_comparison_totals_include_cva_and_retained_securitisation_once():
                 "standardised_ccr",
                 "securitisation_irba",
             ],
-            "exposure_class": ["corporate", "institution", "securitisation"],
             "rwa_pre_floor": [100.0, 30.0, 60.0],
             "rwa_final": [108.0, 30.0, 63.0],
             "sa_rwa": [100.0, 30.0, 90.0],

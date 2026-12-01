@@ -2520,9 +2520,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:270:322"
     ```
 
-??? quote "`b31_sa_sl_rw_expr` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:994"
+??? quote "`b31_sa_sl_rw_expr` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:1007"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:994:1037"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:1007:1050"
     ```
 
 
@@ -2657,19 +2657,19 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 124E — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`resolve_material_dependence` — src/rwa_calc/engine/classify/re_dependence.py:227"
+??? quote "`resolve_material_dependence` — src/rwa_calc/engine/classify/re_dependence.py:233"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/re_dependence.py:227:254"
+    --8<-- "src/rwa_calc/engine/classify/re_dependence.py:233:260"
     ```
 
-??? quote "`_build_has_income_cover_expr` — src/rwa_calc/engine/classify/re_dependence.py:274"
+??? quote "`_build_has_income_cover_expr` — src/rwa_calc/engine/classify/re_dependence.py:280"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/re_dependence.py:274:296"
+    --8<-- "src/rwa_calc/engine/classify/re_dependence.py:280:302"
     ```
 
-??? quote "`_three_property_breach_expr` — src/rwa_calc/engine/classify/re_dependence.py:299"
+??? quote "`_three_property_breach_expr` — src/rwa_calc/engine/classify/re_dependence.py:305"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/re_dependence.py:299:320"
+    --8<-- "src/rwa_calc/engine/classify/re_dependence.py:305:326"
     ```
 
 ??? quote "`_single_primary_residence_expr` — src/rwa_calc/engine/hierarchy/enrich.py:1116"
@@ -2712,7 +2712,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877:991"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877:1004"
     ```
 
 
@@ -2725,7 +2725,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:878"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877:991"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877:1004"
     ```
 
 
@@ -2733,7 +2733,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:879"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877:991"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877:1004"
     ```
 
 ??? quote "`is_residential_property` — src/rwa_calc/engine/sa/re_class.py:73"
@@ -2746,7 +2746,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:880"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877:991"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:877:1004"
     ```
 
 ??? quote "`with_re_obligor_unsecured_rw` — src/rwa_calc/engine/sa/re_obligor_rw.py:70"

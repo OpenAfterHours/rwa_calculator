@@ -40,7 +40,7 @@ Package version `0.3.34`. Resolved packs:
 | Instrument | HIGH | MEDIUM | LOW | UNCITED | GAP | Total |
 |---|---|---|---|---|---|---|
 | CRR (Capital Requirements Regulation) | 35 | 72 | 11 | 30 | 15 | 163 |
-| PS1/26 (PRA Policy Statement) | 27 | 54 | 6 | 26 | 10 | 123 |
+| PS1/26 (PRA Policy Statement) | 27 | 56 | 5 | 25 | 10 | 123 |
 
 ## CRR (Capital Requirements Regulation)
 
@@ -94,12 +94,12 @@ Package version `0.3.34`. Resolved packs:
 | 141 | 1 | 0 | 1 | 0 | 0 | LOW |
 | 142 | 1 | 2 | 4 | 0 | 9 | MEDIUM |
 | 143 | 3 | 0 | 9 | 0 | 11 | MEDIUM |
-| 147 | 9 | 6 | 25 | 0 | 40 | MEDIUM |
+| 147 | 10 | 6 | 26 | 0 | 43 | MEDIUM |
 | 148 | 2 | 0 | 9 | 0 | 5 | MEDIUM |
 | 150 | 1 | 0 | 4 | 0 | 8 | MEDIUM |
 | 151 | 3 | 0 | 6 | 0 | 11 | MEDIUM |
 | 153 | 17 | 12 | 35 | 15 | 89 | HIGH |
-| 154 | 7 | 0 | 7 | 4 | 40 | HIGH |
+| 154 | 7 | 0 | 8 | 4 | 40 | HIGH |
 | 155 | 10 | 4 | 11 | 3 | 27 | HIGH |
 | 156 | 0 | 0 | 0 | 0 | 1 | GAP |
 | 157 | 2 | 0 | 1 | 0 | 3 | MEDIUM |
@@ -240,7 +240,7 @@ Package version `0.3.34`. Resolved packs:
 | 123 | 4 | 5 | 14 | 5 | 31 | HIGH |
 | 123A | 5 | 2 | 13 | 0 | 21 | MEDIUM |
 | 123B | 5 | 5 | 10 | 0 | 15 | MEDIUM |
-| 124 | 5 | 1 | 16 | 0 | 19 | MEDIUM |
+| 124 | 5 | 1 | 16 | 0 | 20 | MEDIUM |
 | 124A | 1 | 0 | 3 | 0 | 12 | MEDIUM |
 | 124C | 2 | 0 | 13 | 0 | 7 | MEDIUM |
 | 124E | 7 | 5 | 12 | 0 | 15 | MEDIUM |
@@ -266,9 +266,9 @@ Package version `0.3.34`. Resolved packs:
 | 140 | 4 | 0 | 6 | 0 | 8 | MEDIUM |
 | 143 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 146 | 0 | 0 | 1 | 0 | 1 | UNCITED |
-| 147 | 23 | 4 | 25 | 0 | 70 | MEDIUM |
+| 147 | 24 | 4 | 26 | 0 | 73 | MEDIUM |
 | 147A | 6 | 2 | 22 | 0 | 54 | MEDIUM |
-| 147B | 0 | 0 | 2 | 0 | 1 | UNCITED |
+| 147B | 1 | 0 | 3 | 0 | 1 | MEDIUM |
 | 150 | 0 | 0 | 0 | 0 | 1 | GAP |
 | 151 | 1 | 0 | 4 | 0 | 2 | MEDIUM |
 | 153 | 7 | 11 | 20 | 11 | 58 | HIGH |
@@ -335,7 +335,7 @@ Package version `0.3.34`. Resolved packs:
 | 430 | 0 | 1 | 0 | 0 | 0 | LOW |
 | 452 | 0 | 0 | 3 | 0 | 0 | UNCITED |
 | 453 | 0 | 0 | 1 | 0 | 0 | UNCITED |
-| 456 | 2 | 0 | 3 | 0 | 0 | LOW |
+| 456 | 2 | 0 | 4 | 0 | 2 | MEDIUM |
 | 501 | 0 | 2 | 0 | 0 | 0 | LOW |
 
 † = watchfire index gap: the article is implemented but its CRR number is absent from watchfire's bundled index, so `@cites` cannot be applied. See the section below.
@@ -377,7 +377,6 @@ These articles are named in `src/rwa_calc/` production source but carry no `@cit
 | CRR 380 | 2 | 0 | 2 | — | — |
 | PS1/26 110 | 2 | 0 | 1 | — | CRR Art. 110 |
 | PS1/26 146 | 1 | 0 | 1 | — | — |
-| PS1/26 147B | 2 | 0 | 1 | — | — |
 | CRR 169A | 1 | 0 | 1 | — | PS1/26 para. 169A |
 | CRR 192 | 1 | 0 | 1 | — | — |
 | PS1/26 198 | 1 | 0 | 1 | — | CRR Art. 198 |

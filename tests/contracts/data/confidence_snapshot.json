@@ -2226,7 +2226,8 @@
         "rwa_calc.engine.classify.attributes::natural_person_expr",
         "rwa_calc.engine.classify.classifier::ExposureClassifier.classify",
         "rwa_calc.engine.classify.subtypes::sync_irb_exposure_class",
-        "rwa_calc.engine.crm.guarantor_eligibility::derive_guarantor_irb_class"
+        "rwa_calc.engine.crm.guarantor_eligibility::derive_guarantor_irb_class",
+        "rwa_calc.reporting.kernel.art147::with_art147_class"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
@@ -2263,6 +2264,7 @@
         "reporting/corep/c02_rows.py",
         "reporting/corep/templates.py",
         "reporting/filing/sheet_maps.py",
+        "reporting/kernel/art147.py",
         "reporting/tieouts.py",
         "rulebook/packs/b31.py",
         "rulebook/packs/crr.py"
@@ -2275,6 +2277,7 @@
         "tests/acceptance/reporting/test_p1_303_crr_irb_quasi_sovereign_rows.py",
         "tests/acceptance/reporting/test_p1_366_crr_irb_mdb_institution_rows.py",
         "tests/acceptance/reporting/test_reporting_irb_classes_golden.py",
+        "tests/acceptance/reporting/test_scope_of_use_re_legs.py",
         "tests/acceptance/reporting/test_supervisory_validations.py",
         "tests/acceptance/test_p1_348_airb_rule_set_lgd_route.py",
         "tests/conformance/portfolios.py",
@@ -2301,6 +2304,8 @@
         "tests/unit/irb/test_p1_277_art_160_1_cgcb_pd_floor.py",
         "tests/unit/reporting/corep/test_c02_00_published_rows.py",
         "tests/unit/reporting/filing/test_sheet_index_map.py",
+        "tests/unit/reporting/kernel/test_art147_class.py",
+        "tests/unit/reporting/test_scope_of_use_re_legs.py",
         "tests/unit/rulebook/test_classifier_features.py",
         "tests/unit/test_b31_approach_restrictions.py",
         "tests/unit/test_classifier_qrre_warnings.py",
@@ -2618,7 +2623,8 @@
         "engine/classify/subtypes.py",
         "engine/hierarchy/__init__.py",
         "engine/hierarchy/enrich.py",
-        "engine/irb/formulas.py"
+        "engine/irb/formulas.py",
+        "reporting/kernel/art147.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_157_psm_no_better_than_direct.py",
@@ -8098,6 +8104,7 @@
         "tests/integration/test_re_evidence_pipeline.py",
         "tests/integration/test_re_limb_partition_pipeline.py",
         "tests/integration/test_re_split_pipeline_mixed.py",
+        "tests/integration/test_re_split_residual_art_124l_pipeline.py",
         "tests/unit/reporting/corep/test_re_limb_partition.py",
         "tests/unit/test_p1_492_re_split_guarantee_leg_shares.py",
         "tests/unit/test_re_collateral_links_hierarchy.py",
@@ -8973,6 +8980,7 @@
         "rwa_calc.engine.hierarchy.enrich::enrich_with_residential_security",
         "rwa_calc.engine.hierarchy.graph::with_group_size_figures",
         "rwa_calc.engine.irb.formulas::commercial_only_property_security_expr",
+        "rwa_calc.reporting.kernel.art147::with_art147_class",
         "rwa_calc.reporting.pillar3.cr9::generate_cr9",
         "rwa_calc.reporting.pillar3.cr9::generate_cr9_1",
         "rwa_calc.reporting.pillar3.generator::Pillar3Generator._generate_all_cr9",
@@ -9010,6 +9018,7 @@
         "engine/thresholds.py",
         "reporting/corep/c09.py",
         "reporting/corep/irb_sheets.py",
+        "reporting/kernel/art147.py",
         "reporting/pillar3/cr9.py",
         "reporting/pillar3/generator.py",
         "rulebook/packs/b31.py",
@@ -9030,6 +9039,7 @@
         "tests/acceptance/reporting/test_qrre_headroom_reporting.py",
         "tests/acceptance/reporting/test_qrre_mof_portfolio.py",
         "tests/acceptance/reporting/test_reporting_irb_classes_golden.py",
+        "tests/acceptance/reporting/test_scope_of_use_re_legs.py",
         "tests/acceptance/reporting/test_supervisory_validations.py",
         "tests/acceptance/test_p1_320_qrre_leg_multiplication_pipeline.py",
         "tests/acceptance/test_p1_348_airb_rule_set_lgd_route.py",
@@ -9078,6 +9088,8 @@
         "tests/unit/crm/test_p1_397_art_201_internal_rating_psm_only.py",
         "tests/unit/engine/aggregator/test_p1_366_mdb_reporting_class.py",
         "tests/unit/irb/test_p1_324_commercial_only_retail_floors.py",
+        "tests/unit/reporting/kernel/test_art147_class.py",
+        "tests/unit/reporting/test_scope_of_use_re_legs.py",
         "tests/unit/rulebook/test_classifier_features.py",
         "tests/unit/rulebook/test_thresholds_features.py",
         "tests/unit/test_art123a_retail_criteria.py",
@@ -9192,15 +9204,18 @@
     },
     {
       "article": "147B",
-      "code_functions": [],
-      "confidence": "UNCITED",
+      "code_functions": [
+        "rwa_calc.reporting.kernel.art147::with_art147_class"
+      ],
+      "confidence": "MEDIUM",
       "framework": "PS1/26",
-      "layer_count": 2,
+      "layer_count": 3,
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
         "reporting/corep/c08_07.py",
-        "reporting/corep/templates.py"
+        "reporting/corep/templates.py",
+        "reporting/kernel/art147.py"
       ],
       "test_files": [
         "tests/unit/reporting/corep/test_c08_dpm_conformance.py"
@@ -11187,17 +11202,21 @@
         "rwa_calc.reporting.pillar3.cms1::build_cms1_spec",
         "rwa_calc.reporting.pillar3.cms2::build_cms2_spec"
       ],
-      "confidence": "LOW",
+      "confidence": "MEDIUM",
       "framework": "PS1/26",
-      "layer_count": 2,
+      "layer_count": 3,
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
+        "reporting/kernel/art147.py",
         "reporting/pillar3/cms1.py",
         "reporting/pillar3/cms2.py",
         "reporting/pillar3/generator.py"
       ],
-      "test_files": [],
+      "test_files": [
+        "tests/acceptance/reporting/test_scope_of_use_re_legs.py",
+        "tests/unit/reporting/test_scope_of_use_re_legs.py"
+      ],
       "watchfire_index_gap": false
     },
     {

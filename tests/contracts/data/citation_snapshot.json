@@ -1386,6 +1386,11 @@
   "rwa_calc.reporting.corep.re_limbs::re_limb_exprs": [
     "PS1/26, paragraph 124"
   ],
+  "rwa_calc.reporting.kernel.art147::with_art147_class": [
+    "CRR Art. 147(7)",
+    "PS1/26, paragraph 147",
+    "PS1/26, paragraph 147B"
+  ],
   "rwa_calc.reporting.kernel.bases::origin_risk_weight": [
     "CRR Art. 235"
   ],

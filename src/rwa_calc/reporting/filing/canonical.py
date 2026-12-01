@@ -185,6 +185,8 @@ class CanonicalMapping:
 
     canonical: CanonicalReturn
     unplaced: pl.DataFrame
+    perimeter_findings: tuple[str, ...] = ()
+    perimeter_register: pl.DataFrame | None = None
 
     @property
     def placed_cells(self) -> int:
@@ -250,12 +252,19 @@ def build_canonical_return(
         if table in pack.tables:
             tables_of.setdefault(binding.attribute, []).append(table)
 
+    issues: list[str] = []
     placed: list[pl.DataFrame] = []
     unplaced: list[pl.DataFrame] = []
     for template, sheets in index.frames.items():
         tables = tables_of.get(template, [])
         binding = next(b for b in index.bindings.values() if b.attribute == template)
         for sheet_key, frame in sheets.items():
+            if template in ("c08_05_ranges", "c08_05_agencies"):
+                try:
+                    placed.append(_mapped_backtest_facts(frame, sheet_key, pack.tables[tables[0]]))
+                except ValueError as exc:
+                    issues.append(f"OF 08.05.1: {exc}")
+                continue
             figures = _figures(frame)
             if figures.is_empty():
                 continue
@@ -302,8 +311,59 @@ def build_canonical_return(
     leftover = (
         pl.concat(unplaced, how="vertical") if unplaced else pl.DataFrame(schema=UNPLACED_SCHEMA)
     )
+    signed = corep.reporting_evidence
+    decisions = None
+    used = {pack.tables[code].filing_indicator for code in facts["table"].unique()}
+    declared = sorted(pack.filing_indicators)
+    register = pl.DataFrame(
+        {"indicator": declared, "has_facts": [code in used for code in declared]}
+    )
+    if signed is not None and signed.decisions is not None:
+        try:
+            decisions = signed.indicator_decisions()
+        except (ValueError, pl.exceptions.PolarsError) as exc:
+            issues.append(f"PRA001: invalid filing decisions: {exc}")
+    if signed is None:
+        issues.append("PRA001: firm reporting perimeter and signed filing decisions unavailable")
+    else:
+        if (
+            header.reference_date != signed.reference_date
+            or header.currency != signed.currency
+            or (signed.filing_identifier and header.entity_identifier != signed.filing_identifier)
+            or (header.consolidation_basis and header.consolidation_basis != signed.basis)
+        ):
+            issues.append("PRA001: filing header differs from the signed reporting perimeter")
+        if not signed.filing_identifier and header.entity_identifier != signed.entity:
+            issues.append("PRA001: no approved link between internal reporting entity and filing identifier")
+        expected = {table.filing_indicator for table in pack.tables.values()}
+        supplied = set(decisions or {})
+        if missing := sorted(expected - supplied):
+            issues.append("Unsigned filing indicators: " + ", ".join(missing))
+        if unknown := sorted(supplied - expected):
+            issues.append("Unrecognised filing indicators: " + ", ".join(unknown))
+        if decisions is not None and signed.decisions is not None:
+            current = signed.decisions.filter(
+                pl.lit(signed.reference_date).is_between("effective_from", "effective_to")
+            ).unique()
+            register = register.join(
+                current, on="indicator", how="full", coalesce=True, validate="1:1"
+            )
+        for code, filed in (decisions or {}).items():
+            if filed != (code in used):
+                issues.append(
+                    f"{code}: approved filing decision {filed} conflicts with available facts"
+                )
+        issues.extend(
+            message
+            for message in corep.errors
+            if message.startswith(("OF 02:", "OF 08.05", "OF 09:"))
+        )
     mapping = CanonicalMapping(
-        canonical=CanonicalReturn.from_frame(header, facts),
+        canonical=CanonicalReturn.from_frame(header, facts, indicators=decisions),
+        perimeter_findings=tuple(issues),
+        perimeter_register=register
+        if "filed" in register.columns
+        else register.with_columns(pl.lit(None, pl.Boolean).alias("filed")),
         unplaced=leftover.sort("template", "sheet", "row", "column"),
     )
     logger.info(
@@ -320,6 +380,34 @@ def build_canonical_return(
 # =============================================================================
 # Private helpers
 # =============================================================================
+
+
+def _mapped_backtest_facts(frame: pl.DataFrame, sheet_key: str, table: Table) -> pl.DataFrame:
+    """The typed PD-range key and, in the second variant, a separate ECAI Z member."""
+    from rwa_calc.reporting.corep.irb_sheets import B31_SHEET_KEYS
+
+    key, _, agency = sheet_key.partition("|")
+    sheet = next((code for code, name in B31_SHEET_KEYS.items() if name == key), None)
+    if sheet not in table.sheet_codes or (agency and not _accepts(table, agency)):
+        raise ValueError(f"{table.code}: invalid class or ECAI member {sheet_key}")
+    facts = []
+    for number, record in enumerate(frame.sort("0005").iter_rows(named=True), 1):
+        for col in dict.fromkeys((*table.key_codes, *table.column_codes)):
+            value = record.get(col)
+            if value is None:
+                continue
+            facts.append(
+                {
+                    "table": table.code,
+                    "sheet": sheet,
+                    "open_key": agency or None,
+                    "row": str(number),
+                    "column": col,
+                    "value": None if isinstance(value, str) else value,
+                    "text_value": value if isinstance(value, str) else None,
+                }
+            )
+    return pl.from_dicts(facts, schema=_PLACED_SCHEMA)
 
 
 def _figures(frame: pl.DataFrame) -> pl.DataFrame:

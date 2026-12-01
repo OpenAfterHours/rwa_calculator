@@ -63,11 +63,14 @@ SUMMED_OFF_BS_COLUMNS = ("0100", "0120", "0130")
 
 @pytest.fixture(scope="module")
 def bundle() -> COREPTemplateBundle:
+    from tests.unit.reporting.corep._irb_sheet_frames import opening_sheet_history
+
     return LedgerShimCorepGenerator().generate_from_lazyframe(
         irb_book().with_columns(
             pl.col("pd_floored").alias("pd"), pl.lit("Pool 1").alias("cp_internal_rating_grade")
         ),
         framework=FRAMEWORK,
+        reporting_evidence=opening_sheet_history(),
     )
 
 

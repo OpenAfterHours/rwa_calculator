@@ -218,10 +218,12 @@ class LedgerShimPillar3Generator:
                 framework="CRR",
                 output_floor_summary=None,
                 previous_period_results=None,
+                reporting_evidence=None,
             ):
                 return super().generate_from_lazyframe(
                     with_reporting_ledger(results),
                     framework=framework,
+                    reporting_evidence=reporting_evidence,
                     output_floor_summary=output_floor_summary,
                     previous_period_results=previous_period_results,
                 )
@@ -256,6 +258,7 @@ class LedgerShimCorepGenerator:
                 previous_period_results=None,
                 ccr_reporting_inputs=None,
                 movement_bridge=None,
+                reporting_evidence=None,
             ):
                 prior = (
                     with_reporting_ledger(previous_period_results)
@@ -265,6 +268,7 @@ class LedgerShimCorepGenerator:
                 return super().generate_from_lazyframe(
                     with_reporting_ledger(results),
                     framework=framework,
+                    reporting_evidence=reporting_evidence,
                     output_floor_summary=output_floor_summary,
                     output_floor_config=output_floor_config,
                     previous_period_results=prior,

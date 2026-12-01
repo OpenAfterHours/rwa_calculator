@@ -239,6 +239,7 @@ def measure() -> dict[str, Any]:
         # ledger), and the measured return would not be the filed one.
         corep = COREPGenerator().generate_from_lazyframe(
             result.results,
+            reporting_evidence=run.reporting_evidence(),
             framework=run.framework,
             output_floor_summary=result.output_floor_summary,
         )

@@ -135,8 +135,12 @@ def published(pack: TaxonomyPack) -> dict[str, Sheet]:
 @pytest.fixture(scope="module")
 def generated() -> COREPTemplateBundle:
     """The estate for a book with a leg on every published sheet, and no other."""
+    from tests.unit.reporting.corep._irb_sheet_frames import opening_sheet_history
+
     return LedgerShimCorepGenerator().generate_from_lazyframe(
-        _with_pd(b31_frame(MODELLED_LEGS)), framework=FRAMEWORK
+        _with_pd(b31_frame(MODELLED_LEGS)),
+        framework=FRAMEWORK,
+        reporting_evidence=opening_sheet_history(),
     )
 
 

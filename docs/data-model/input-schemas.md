@@ -1175,6 +1175,21 @@ Any other `collateral_type` (real estate, receivables, other physical, a bare
 contributes nothing to `E*` and raises one `CCR027` warning per row
 (Art. 223(1): volatility adjustments value *financial* collateral).
 
+### BA-CVA and the transitional alpha add-on
+
+| Input table | Field | Population and unit |
+|---|---|---|
+| `ccr.trades` | `is_legacy_cva_exempt`, `trade_date` | The flag attests the trade was entered before 1 January 2027 with a counterparty meeting CVA Risk Part 7.1(1)(a) or (b). A supplied execution date on or after that date excludes the trade. Forward-starting trades can have a later economic start date. |
+| `ccr.netting_sets` | `opening_alpha_add_on` | Reporting-currency difference between the two exposure values at alpha 1.4 and 1 on **1 January 2027**. Supply the firm's certified amount, including an explicit zero where applicable, for each eligible regulatory set. |
+| `ccr.netting_sets` | `cva_transition_cessation_date` | First date on which the firm no longer applies the applicable CVA transition and elects to stop the add-on. An empty date continues the transition through its statutory expiry. |
+| `ccr.netting_sets`, `sft.trades` | `cva_effective_maturity_years` | Positive M_NS under CVA Risk 4.3. Apply the relevant Article 162 treatment, including the longest remaining contractual maturity cap. The historical counterparty field is accepted for a counterparty with a single covered set. |
+| `sft.trades` | `cva_fair_valued`, `cva_risk_material` | Transaction-level assessments. Both must be true for an SFT to enter BA-CVA. |
+| `sft.trades` | `cva_covered_ead` | Reporting-currency EAD of the covered subset of the regulatory netting set, measured under the applicable CCR method in CVA Risk 4.3. Supply this and M_NS on a covered trade within that set. If repeated on other covered trades the values must agree. |
+
+Identify regulatory netting sets before supplying their valuations. Where a legal or WWR gate splits a multi-trade derivatives agreement, supply each regulatory population as a separate input set. A parent snapshot or maturity cannot be apportioned by copying it onto every child. For SFTs, use each resulting regulatory set's covered EAD and maturity. The FCCM credit capital calculation is a separate exposure basis.
+
+`CCR039` identifies an eligible derivative set missing its opening valuation. `CCR040` identifies a covered set with incomplete BA-CVA terms and withholds the portfolio CVA requirement. `CCR041` identifies SFTs needing a scope assessment. A firm with PRA Article 283 permission sets `CalculationConfig.ccr.cva_has_imm_permission` for the unit discount factor in CVA Risk 4.3.
+
 ### SA-CCR collateral and margin agreements
 
 Read since review cluster saccr_b (CC-02 / CC-03); before it, SA-CCR netted no

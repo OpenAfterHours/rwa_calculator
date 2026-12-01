@@ -437,7 +437,8 @@ _P8_35_EXPECTED_COLUMN_COUNT = (
     # + 1 (commodity same-reference netting: commodity_reference — Art. 280c)
     # + 1 (P1.215: ccr_modelled_lgd — A-IRB routing carrier for synthetic CCR rows)
     # + 1 (review CC-04: is_inflation — Art. 277a(1) inflation hedging sets)
-    36
+    # + 1 (trade execution date for the legacy alpha transition)
+    37
 )
 _P8_33_COMMODITY_BUCKETS = {"ELECTRICITY", "OIL_GAS", "METALS", "AGRICULTURAL", "OTHER"}
 
@@ -664,6 +665,6 @@ def test_trade_schema_column_count_includes_credit_quality() -> None:
         f"+ 3 Art. 162 IRB-maturity flags: under_master_netting_agreement, "
         f"qualifies_one_day_maturity_floor, qualifies_mna_intermediate_floor "
         f"+ 1 Art. 280c commodity_reference + 1 P1.215 ccr_modelled_lgd "
-        f"+ 1 CC-04 is_inflation), "
+        f"+ 1 CC-04 is_inflation + 1 trade_date), "
         f"got {col_count}: {list(schema.keys())}"
     )

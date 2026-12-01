@@ -54,6 +54,7 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
+from rwa_calc.data.schemas import DIRECT_BENEFICIARY_TYPES
 from rwa_calc.domain.enums import CQS, ApproachType, CRMCollateralMethod
 from rwa_calc.engine.crm.eligibility import financial_collateral_ineligible_expr
 from rwa_calc.engine.crm.expressions import (
@@ -523,15 +524,13 @@ def compute_fcsm_columns(
         .otherwise(_exposure_residual_years_expr(config.reporting_date, exposure_maturity_cap))
         .alias(_FCSM_EXP_RESIDUAL),
     )
-    if "currency" in schema_names:
-        exposures = exposures.with_columns(
-            _denomination_expr(schema_names).alias(_FCSM_EXP_DENOMINATION)
-        )
+    exposures = exposures.with_columns(
+        _denomination_expr(schema_names).alias(_FCSM_EXP_DENOMINATION)
+    )
 
     schema_flags = _SchemaFlags(
         sft_col=_resolve_sft_column(schema_names),
         has_cmp_col="cp_is_core_market_participant" in schema_names,
-        has_currency="currency" in schema_names,
         has_facility=facility_col in schema_names,
         has_counterparty=cp_col in schema_names,
     )
@@ -565,14 +564,12 @@ def compute_fcsm_columns(
         config.reporting_date,
     )
 
-    # 3. Multi-level join (direct + facility + counterparty) to bring exposure
-    # currency, maturity, SFT and CMP flags onto each collateral row.
-    coll_with_exp = _join_exposure_levels(
-        eligible, exposures, exp_ref_col, facility_col, cp_col, ead_col, schema_flags
+    # Resolve each pledge to its recipient(s) and apportion its market value before
+    # comparing denominations. A mixed-currency pool has no single denomination.
+    exposures = exposures.with_row_index("_fcsm_row")
+    coll_with_exp = _allocate_fcsm_pledges(
+        eligible, exposures, exp_ref_col, facility_col, cp_col, schema_flags
     )
-
-    # 4. Resolve coalesced exposure-level columns and Art. 222(4) gating flags.
-    coll_with_exp = _resolve_exposure_levels(coll_with_exp)
 
     # 5. Same-currency check + Art. 222(6)(b) sovereign-bond discount.
     coll_with_exp = _apply_currency_and_sovereign_discount(coll_with_exp, floors)
@@ -589,24 +586,25 @@ def compute_fcsm_columns(
         coll_with_exp, netting_outside_gate=netting_sets_exposure_value
     )
 
-    # 7. Aggregate per beneficiary_reference.
-    agg = _aggregate_per_beneficiary(coll_with_exp)
-
-    # 8-9. Multi-level join back to exposures and combine with pro-rata shares,
-    # sized on the CCR-excluding pooling basis.
-    result = _join_aggregates_back(
-        exposures, agg, exp_ref_col, facility_col, cp_col, _FCSM_POOL_BASIS, schema_flags
+    amounts = coll_with_exp.group_by("_fcsm_row").agg(
+        pl.col("_fcsm_effective_value").sum().alias("_fcsm_raw_value"),
+        (pl.col("_fcsm_effective_value") * pl.col("_fcsm_effective_rw"))
+        .sum()
+        .alias("_fcsm_weighted"),
+    )
+    result = exposures.join(amounts, on="_fcsm_row", how="left").with_columns(
+        pl.col("_fcsm_raw_value").fill_null(0.0),
+        pl.when(pl.col("_fcsm_raw_value") > 0)
+        .then(pl.col("_fcsm_weighted") / pl.col("_fcsm_raw_value"))
+        .otherwise(0.0)
+        .alias("_fcsm_raw_rw"),
     )
 
     # 10. Cap collateral value at EAD; RW floor was applied per-item in step 6.
     result = _finalise_fcsm_columns(result, ead_col)
 
     # Drop temporary columns
-    temp_cols = [
-        c
-        for c in result.collect_schema().names()
-        if c.startswith("_fcsm_") or c in ("_fac_ead_total", "_cp_ead_total")
-    ]
+    temp_cols = [c for c in result.collect_schema().names() if c.startswith("_fcsm_")]
     return result.drop(temp_cols)
 
 
@@ -722,7 +720,6 @@ class _SchemaFlags:
 
     sft_col: str | None
     has_cmp_col: bool
-    has_currency: bool
     has_facility: bool
     has_counterparty: bool
 
@@ -844,15 +841,6 @@ def _is_netting_row_expr() -> pl.Expr:
     )
 
 
-def _currency_expr(present: bool, alias: str) -> pl.Expr:
-    """Exposure denomination for the given level, defaulting to GBP if absent.
-
-    Reads ``_FCSM_EXP_DENOMINATION`` (the pre-FX-conversion currency), not the
-    reporting-currency ``currency`` the FX converter leaves on every row.
-    """
-    return pl.col(_FCSM_EXP_DENOMINATION).alias(alias) if present else pl.lit("GBP").alias(alias)
-
-
 def _denomination_expr(schema_names: Collection[str]) -> pl.Expr:
     """A row's own currency: ``original_currency`` (pre-FX-conversion), else ``currency``.
 
@@ -861,9 +849,8 @@ def _denomination_expr(schema_names: Collection[str]) -> pl.Expr:
     "same currency". The fallback is per row: frames can be concatenated, so a
     row may lack the audit value while the column exists.
     """
-    if "original_currency" in schema_names:
-        return pl.coalesce("original_currency", "currency")
-    return pl.col("currency")
+    available = [name for name in ("original_currency", "currency") if name in schema_names]
+    return pl.coalesce(available) if available else pl.lit(None, dtype=pl.String)
 
 
 @cites("CRR Art. 238")
@@ -923,166 +910,82 @@ def _exposure_residual_years_expr(reporting_date: date, cap_years: float | None)
     return residual.clip(upper_bound=cap_years)
 
 
-def _sft_expr(sft_col: str | None, alias: str, *, aggregated: bool) -> pl.Expr:
-    """SFT flag column, taking .max() across the group when aggregated."""
-    if sft_col is None:
-        return pl.lit(False).alias(alias)
-    base = pl.col(sft_col).fill_null(False)
-    if aggregated:
-        base = base.max()
-    return base.alias(alias)
-
-
-def _cmp_expr(has_cmp_col: bool, alias: str, *, aggregated: bool) -> pl.Expr:
-    """Core-market-participant flag column, taking .max() when aggregated."""
-    if not has_cmp_col:
-        return pl.lit(False).alias(alias)
-    base = pl.col("cp_is_core_market_participant").fill_null(False)
-    if aggregated:
-        base = base.max()
-    return base.alias(alias)
-
-
-def _build_exposure_lookup(
-    exposures: pl.LazyFrame, exp_ref_col: str, ead_col: str, sf: _SchemaFlags
-) -> pl.LazyFrame:
-    """Direct-level lookup carrying currency, EAD, maturity, SFT and CMP flags."""
-    return exposures.select(
-        pl.col(exp_ref_col).alias("_exp_ref"),
-        _currency_expr(sf.has_currency, "_exp_currency"),
-        pl.col(ead_col).alias("_exp_ead"),
-        pl.col(_FCSM_EXP_RESIDUAL).alias("_exp_residual_maturity_years"),
-        _sft_expr(sf.sft_col, "_exp_is_sft", aggregated=False),
-        _cmp_expr(sf.has_cmp_col, "_exp_cp_is_cmp", aggregated=False),
-    ).unique(subset=["_exp_ref"])
-
-
-def _build_facility_lookup(
-    exposures: pl.LazyFrame, facility_col: str, ead_col: str, sf: _SchemaFlags
-) -> pl.LazyFrame:
-    """Facility-level aggregate lookup (MAX maturity, ANY SFT, ANY CMP)."""
-    fac_aggs = [
-        pl.col(_FCSM_EXP_DENOMINATION).first().alias("_fac_currency")
-        if sf.has_currency
-        else pl.lit("GBP").alias("_fac_currency"),
-        pl.col(ead_col).sum().alias("_fac_total_ead"),
-        pl.col(_FCSM_EXP_RESIDUAL).max().alias("_fac_residual_maturity_years"),
-        _sft_expr(sf.sft_col, "_fac_is_sft", aggregated=True),
-        _cmp_expr(sf.has_cmp_col, "_fac_cp_is_cmp", aggregated=True),
-    ]
-    return exposures.group_by(facility_col).agg(fac_aggs)
-
-
-def _build_counterparty_lookup(
-    exposures: pl.LazyFrame, cp_col: str, ead_col: str, sf: _SchemaFlags
-) -> pl.LazyFrame:
-    """Counterparty-level aggregate lookup (MAX maturity, ANY SFT, ANY CMP)."""
-    cp_aggs = [
-        pl.col(_FCSM_EXP_DENOMINATION).first().alias("_cp_currency")
-        if sf.has_currency
-        else pl.lit("GBP").alias("_cp_currency"),
-        pl.col(ead_col).sum().alias("_cp_total_ead"),
-        pl.col(_FCSM_EXP_RESIDUAL).max().alias("_cp_residual_maturity_years"),
-        _sft_expr(sf.sft_col, "_cp_is_sft", aggregated=True),
-        _cmp_expr(sf.has_cmp_col, "_cp_cp_is_cmp", aggregated=True),
-    ]
-    return exposures.group_by(cp_col).agg(cp_aggs)
-
-
-def _default_facility_columns() -> list[pl.Expr]:
-    """Null-filled facility-level columns when no facility column exists."""
-    return [
-        pl.lit(None).cast(pl.Utf8).alias("_fac_currency"),
-        pl.lit(None).cast(pl.Float64).alias("_fac_total_ead"),
-        pl.lit(None).cast(pl.Float64).alias("_fac_residual_maturity_years"),
-        pl.lit(None).cast(pl.Boolean).alias("_fac_is_sft"),
-        pl.lit(None).cast(pl.Boolean).alias("_fac_cp_is_cmp"),
-    ]
-
-
-def _default_counterparty_columns() -> list[pl.Expr]:
-    """Null-filled counterparty-level columns when no CP column exists."""
-    return [
-        pl.lit(None).cast(pl.Utf8).alias("_cp_currency"),
-        pl.lit(None).cast(pl.Float64).alias("_cp_total_ead"),
-        pl.lit(None).cast(pl.Float64).alias("_cp_residual_maturity_years"),
-        pl.lit(None).cast(pl.Boolean).alias("_cp_is_sft"),
-        pl.lit(None).cast(pl.Boolean).alias("_cp_cp_is_cmp"),
-    ]
-
-
-def _join_exposure_levels(
+@cites("CRR Art. 222(3)")
+@cites("PS1/26 Art. 222")
+def _allocate_fcsm_pledges(
     eligible: pl.LazyFrame,
     exposures: pl.LazyFrame,
     exp_ref_col: str,
     facility_col: str,
     cp_col: str,
-    ead_col: str,
     sf: _SchemaFlags,
 ) -> pl.LazyFrame:
-    """Join collateral to direct, facility and counterparty exposure data.
-
-    Each level contributes its own currency / EAD / maturity / SFT / CMP
-    columns; downstream code coalesces them in `_resolve_exposure_levels`.
-    """
-    exp_lookup = _build_exposure_lookup(exposures, exp_ref_col, ead_col, sf)
-    coll_with_exp = eligible.join(
-        exp_lookup, left_on="beneficiary_reference", right_on="_exp_ref", how="left"
+    """Allocate each item to its exposure shares; preserve the pooled maturity gate."""
+    eligible = ensure_columns(eligible, {"beneficiary_type": ColumnSpec(pl.String, required=False)})
+    beneficiary_type = pl.col("beneficiary_type").str.to_lowercase()
+    eligible = eligible.with_columns(
+        pl.when(beneficiary_type.is_in(DIRECT_BENEFICIARY_TYPES))
+        .then(pl.lit("direct"))
+        .otherwise(beneficiary_type)
+        .alias("_fcsm_level")
     )
-
-    if sf.has_facility:
-        fac_lookup = _build_facility_lookup(exposures, facility_col, ead_col, sf)
-        coll_with_exp = coll_with_exp.join(
-            fac_lookup,
-            left_on="beneficiary_reference",
-            right_on=facility_col,
-            how="left",
-            suffix="_fac",
-        )
-    else:
-        coll_with_exp = coll_with_exp.with_columns(_default_facility_columns())
-
-    if sf.has_counterparty:
-        cp_lookup = _build_counterparty_lookup(exposures, cp_col, ead_col, sf)
-        coll_with_exp = coll_with_exp.join(
-            cp_lookup,
-            left_on="beneficiary_reference",
-            right_on=cp_col,
-            how="left",
-            suffix="_cp",
-        )
-    else:
-        coll_with_exp = coll_with_exp.with_columns(_default_counterparty_columns())
-
-    return coll_with_exp
-
-
-def _resolve_exposure_levels(coll_with_exp: pl.LazyFrame) -> pl.LazyFrame:
-    """Coalesce direct/facility/counterparty columns into resolved aliases.
-
-    Resolves Art. 222(4) gating flags through the same direct -> facility ->
-    counterparty hierarchy and folds the collateral-frame
-    ``qualifies_for_zero_haircut`` into a hidden alias so the secured-floor
-    expression has a single set of column names to reason about.
-    """
-    return coll_with_exp.with_columns(
-        pl.coalesce("_exp_currency", "_fac_currency", "_cp_currency").alias(
-            "_resolved_exp_currency"
+    members = exposures.filter(pl.col(_FCSM_POOL_MEMBER) > 0)
+    # Currency and Art. 222 eligibility flags belong to the receiving exposure.
+    attrs = [
+        "_fcsm_row",
+        pl.col(_FCSM_EXP_DENOMINATION).alias("_resolved_exp_currency"),
+        (pl.col(sf.sft_col).fill_null(False) if sf.sft_col else pl.lit(False)).alias(
+            "_fcsm_exposure_is_sft"
         ),
-        pl.coalesce(
-            "_exp_residual_maturity_years",
-            "_fac_residual_maturity_years",
-            "_cp_residual_maturity_years",
-        ).alias("_resolved_exp_residual_maturity_years"),
-        pl.coalesce("_exp_is_sft", "_fac_is_sft", "_cp_is_sft")
-        .fill_null(False)
-        .alias("_fcsm_exposure_is_sft"),
-        pl.coalesce("_exp_cp_is_cmp", "_fac_cp_is_cmp", "_cp_cp_is_cmp")
-        .fill_null(False)
-        .alias("_fcsm_cp_is_cmp"),
-        pl.col("qualifies_for_zero_haircut")
-        .fill_null(False)
-        .alias("_fcsm_qualifies_for_zero_haircut"),
+        (
+            pl.col("cp_is_core_market_participant").fill_null(False)
+            if sf.has_cmp_col
+            else pl.lit(False)
+        ).alias("_fcsm_cp_is_cmp"),
+    ]
+    levels = [("direct", exp_ref_col)]
+    if sf.has_facility:
+        levels.append(("facility", facility_col))
+    if sf.has_counterparty:
+        levels.append(("counterparty", cp_col))
+    lookups = []
+    for priority, (level, key) in enumerate(levels):
+        membership = members.filter(pl.col(key).is_not_null()).select(
+            *attrs,
+            pl.col(key).alias("beneficiary_reference"),
+            pl.lit(level).alias("_fcsm_level"),
+            pl.lit(priority).alias("_fcsm_priority"),
+            pl.col(_FCSM_POOL_BASIS),
+            pl.col(_FCSM_EXP_RESIDUAL).alias("_resolved_exp_residual_maturity_years"),
+        )
+        total = pl.col(_FCSM_POOL_BASIS).sum().over("beneficiary_reference")
+        membership = membership.with_columns(
+            pl.when(total > 0)
+            .then(pl.col(_FCSM_POOL_BASIS) / total)
+            .otherwise(0.0)
+            .alias("_fcsm_share"),
+            pl.col("_resolved_exp_residual_maturity_years").max().over("beneficiary_reference"),
+        )
+        lookups.append(membership)
+    recipients = pl.concat(lookups).with_columns(
+        (
+            pl.col("_fcsm_priority") == pl.col("_fcsm_priority").min().over("beneficiary_reference")
+        ).alias("_fcsm_default_level")
+    )
+    # Older standalone callers can omit the type. Match those records by the
+    # legacy reference, while a typed pledge can only reach its declared level.
+    return (
+        eligible.join(recipients, on="beneficiary_reference", how="inner", suffix="_recipient")
+        .filter(
+            (pl.col("_fcsm_level").is_null() & pl.col("_fcsm_default_level"))
+            | (pl.col("_fcsm_level") == pl.col("_fcsm_level_recipient"))
+        )
+        .with_columns(
+            (pl.col("market_value") * pl.col("_fcsm_share")).alias("market_value"),
+            pl.col("qualifies_for_zero_haircut")
+            .fill_null(False)
+            .alias("_fcsm_qualifies_for_zero_haircut"),
+        )
     )
 
 
@@ -1101,15 +1004,11 @@ def _apply_currency_and_sovereign_discount(
     # same currency" — the DENOMINATIONS, pre-FX-conversion, on both sides (the
     # exposure side via ``_FCSM_EXP_DENOMINATION``). An unknown collateral
     # currency matches nothing, so the carve-out does not apply.
-    coll_currency = (
-        _denomination_expr(coll_schema_names).fill_null("").str.to_uppercase()
-        if "currency" in coll_schema_names
-        else pl.lit("")
-    )
+    coll_currency = _denomination_expr(coll_schema_names).str.to_uppercase()
     coll_with_exp = coll_with_exp.with_columns(
-        (coll_currency == pl.col("_resolved_exp_currency").fill_null("").str.to_uppercase()).alias(
-            "_fcsm_same_currency"
-        ),
+        (coll_currency == pl.col("_resolved_exp_currency").str.to_uppercase())
+        .fill_null(False)
+        .alias("_fcsm_same_currency"),
     )
 
     is_sovereign_bond = (
@@ -1210,149 +1109,6 @@ def _apply_maturity_eligibility_gate(
         .then(pl.lit(0.0))
         .otherwise(pl.col("_fcsm_effective_rw"))
         .alias("_fcsm_effective_rw"),
-    )
-
-
-def _aggregate_per_beneficiary(coll_with_exp: pl.LazyFrame) -> pl.LazyFrame:
-    """Sum collateral value and value-weighted RW per beneficiary_reference."""
-    return (
-        coll_with_exp.group_by("beneficiary_reference")
-        .agg(
-            pl.col("_fcsm_effective_value").sum().alias("_fcsm_total_value"),
-            (pl.col("_fcsm_effective_value") * pl.col("_fcsm_effective_rw"))
-            .sum()
-            .alias("_fcsm_weighted_rw_sum"),
-        )
-        .with_columns(
-            pl.when(pl.col("_fcsm_total_value") > 0)
-            .then(pl.col("_fcsm_weighted_rw_sum") / pl.col("_fcsm_total_value"))
-            .otherwise(0.0)
-            .alias("_fcsm_avg_rw"),
-        )
-    )
-
-
-def _join_aggregates_back(
-    exposures: pl.LazyFrame,
-    agg: pl.LazyFrame,
-    exp_ref_col: str,
-    facility_col: str,
-    cp_col: str,
-    ead_col: str,
-    sf: _SchemaFlags,
-) -> pl.LazyFrame:
-    """Join direct/facility/counterparty aggregates back to exposures.
-
-    Computes the pro-rata share for facility- and counterparty-level
-    collateral on ``ead_col`` (the CCR-excluding pooling basis), then combines
-    the three levels into a single raw value and coalesced RW for the
-    downstream EAD cap. A direct pledge counts only on a pool member (0 on a
-    counterparty-credit-risk row).
-    """
-    result = exposures.join(
-        agg.select(
-            pl.col("beneficiary_reference").alias("_agg_ref"),
-            pl.col("_fcsm_total_value").alias("_fcsm_val_d"),
-            pl.col("_fcsm_avg_rw").alias("_fcsm_rw_d"),
-        ),
-        left_on=exp_ref_col,
-        right_on="_agg_ref",
-        how="left",
-    )
-
-    result = _join_facility_aggregate(result, exposures, agg, facility_col, ead_col, sf)
-    result = _join_counterparty_aggregate(result, exposures, agg, cp_col, ead_col, sf)
-
-    return result.with_columns(
-        (
-            pl.col("_fcsm_val_d").fill_null(0.0) * pl.col(_FCSM_POOL_MEMBER)
-            + pl.col("_fcsm_val_f").fill_null(0.0) * pl.col("_fcsm_fac_share")
-            + pl.col("_fcsm_val_c").fill_null(0.0) * pl.col("_fcsm_cp_share")
-        ).alias("_fcsm_raw_value"),
-        # Weighted-average RW: use the RW from the highest-value level
-        pl.coalesce("_fcsm_rw_d", "_fcsm_rw_f", "_fcsm_rw_c").fill_null(0.0).alias("_fcsm_raw_rw"),
-    )
-
-
-def _join_facility_aggregate(
-    result: pl.LazyFrame,
-    exposures: pl.LazyFrame,
-    agg: pl.LazyFrame,
-    facility_col: str,
-    ead_col: str,
-    sf: _SchemaFlags,
-) -> pl.LazyFrame:
-    """Join the facility-level aggregate with pro-rata share, or default to 0."""
-    if not sf.has_facility:
-        return result.with_columns(
-            pl.lit(None).cast(pl.Float64).alias("_fcsm_val_f"),
-            pl.lit(None).cast(pl.Float64).alias("_fcsm_rw_f"),
-            pl.lit(0.0).alias("_fcsm_fac_share"),
-            pl.lit(None).cast(pl.Float64).alias("_fac_ead_total"),
-        )
-
-    fac_ead = exposures.group_by(facility_col).agg(
-        pl.col(ead_col).sum().alias("_fac_ead_total"),
-    )
-    return (
-        result.join(
-            agg.select(
-                pl.col("beneficiary_reference").alias("_agg_ref_f"),
-                pl.col("_fcsm_total_value").alias("_fcsm_val_f"),
-                pl.col("_fcsm_avg_rw").alias("_fcsm_rw_f"),
-            ),
-            left_on=facility_col,
-            right_on="_agg_ref_f",
-            how="left",
-        )
-        .join(fac_ead, on=facility_col, how="left")
-        .with_columns(
-            pl.when(pl.col("_fac_ead_total") > 0)
-            .then(pl.col(ead_col) / pl.col("_fac_ead_total"))
-            .otherwise(0.0)
-            .alias("_fcsm_fac_share"),
-        )
-    )
-
-
-def _join_counterparty_aggregate(
-    result: pl.LazyFrame,
-    exposures: pl.LazyFrame,
-    agg: pl.LazyFrame,
-    cp_col: str,
-    ead_col: str,
-    sf: _SchemaFlags,
-) -> pl.LazyFrame:
-    """Join the counterparty-level aggregate with pro-rata share, or default."""
-    if not sf.has_counterparty:
-        return result.with_columns(
-            pl.lit(None).cast(pl.Float64).alias("_fcsm_val_c"),
-            pl.lit(None).cast(pl.Float64).alias("_fcsm_rw_c"),
-            pl.lit(0.0).alias("_fcsm_cp_share"),
-            pl.lit(None).cast(pl.Float64).alias("_cp_ead_total"),
-        )
-
-    cp_ead = exposures.group_by(cp_col).agg(
-        pl.col(ead_col).sum().alias("_cp_ead_total"),
-    )
-    return (
-        result.join(
-            agg.select(
-                pl.col("beneficiary_reference").alias("_agg_ref_c"),
-                pl.col("_fcsm_total_value").alias("_fcsm_val_c"),
-                pl.col("_fcsm_avg_rw").alias("_fcsm_rw_c"),
-            ),
-            left_on=cp_col,
-            right_on="_agg_ref_c",
-            how="left",
-        )
-        .join(cp_ead, on=cp_col, how="left")
-        .with_columns(
-            pl.when(pl.col("_cp_ead_total") > 0)
-            .then(pl.col(ead_col) / pl.col("_cp_ead_total"))
-            .otherwise(0.0)
-            .alias("_fcsm_cp_share"),
-        )
     )
 
 

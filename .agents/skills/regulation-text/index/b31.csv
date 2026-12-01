@@ -167,7 +167,7 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 219,ON-BALANCE SHEET NETTING,219,,,yes,b31:on_bs_netting_liquidation_period; b31:on_bs_netting_same_currency_only,engine/crm/expressions.py::flag_netting_rows; engine/crm/simple_method.py::_apply_maturity_eligibility_gate; engine/crm/simple_method.py::_without_sa_netting_rows; engine/crm/simple_method.py::undo_sa_ead_reduction; reporting/corep/c07.py::_netting_reduction_expr
 220,USING THE FINANCIAL COLLATERAL COMPREHENSIVE METHOD FOR MASTER NETTING AGREEMENTS,220,,,yes,,engine/sft/netting.py::apply_sft_netting_gate
 221,USING THE SFT VAR METHOD,221,(2); (9),,yes,,
-222,FINANCIAL COLLATERAL SIMPLE METHOD,222,(5); (7)(d),,yes,b31:fcsm_equity_collateral_rw; b31:on_bs_netting_sets_exposure_value_under_fcsm,engine/crm/simple_method.py::_fcsm_equity_collateral_rw; engine/crm/simple_method.py::_without_sa_netting_rows; engine/crm/simple_method.py::undo_sa_ead_reduction
+222,FINANCIAL COLLATERAL SIMPLE METHOD,222,(5); (7)(d),,yes,b31:fcsm_equity_collateral_rw; b31:on_bs_netting_sets_exposure_value_under_fcsm,engine/crm/simple_method.py::_allocate_fcsm_pledges; engine/crm/simple_method.py::_fcsm_equity_collateral_rw; engine/crm/simple_method.py::_without_sa_netting_rows; engine/crm/simple_method.py::undo_sa_ead_reduction
 223,FINANCIAL COLLATERAL COMPREHENSIVE METHOD,223; 239,(6),,yes,,reporting/corep/c07.py::_collateral_cap_expr; reporting/corep/c07.py::_financial_collateral_exprs
 224,SUPERVISORY VOLATILITY ADJUSTMENT UNDER THE FINANCIAL COLLATERAL COMPREHENSIVE METHOD,,,,yes,b31:collateral_haircut_maturity_bands_revised; b31:collateral_haircuts,engine/sft/fccm.py::_exposure_haircut_unscaled; engine/sft/fccm.py::sft_bundle_to_exposures
 225,,,whole,,yes,,
@@ -187,7 +187,7 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 240,,,whole,,yes,,
 241,,,whole,,yes,,
 273,METHODS FOR CALCULATING THE EXPOSURE VALUE …,,,,yes,,
-274,EXPOSURE VALUE,,,,yes,b31:ccr_transitional_alpha_addon_applicable; b31:sa_ccr_alpha_carve_out; b31:sa_ccr_alpha_nfc_carve_out_applicable; b31:sa_ccr_transitional_addon_phase,
+274,EXPOSURE VALUE,,,,yes,b31:ccr_transitional_alpha_addon_applicable; b31:sa_ccr_alpha_carve_out; b31:sa_ccr_alpha_nfc_carve_out_applicable; b31:sa_ccr_transitional_addon_phase,engine/ccr/pipeline_adapter.py::_attach_transitional_add_on; engine/ccr/pipeline_adapter.py::attach_alpha_applied
 299A,REPURCHASE TRANSACTIONS AND SECURITIES OR COMMODITIES LENDING OR BORROWING TRANSACTIONS – ELIGIBLE COLLATERAL,,,,yes,,
 306,OWN FUNDS REQUIREMENTS FOR TRADE EXPOSURES …,306,,,yes,,
 308,OWN FUNDS REQUIREMENTS FOR PRE-FUNDED CONTRIBUTIONS TO THE DEFAULT FUND OF A QCCP …,,,,yes,,

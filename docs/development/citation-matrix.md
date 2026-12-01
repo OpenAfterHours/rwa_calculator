@@ -1193,9 +1193,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/sa/sovereign_derived.py:101:151"
     ```
 
-??? quote "`_derive_ccr_sft_maturity_years` — src/rwa_calc/engine/sft/fccm.py:286"
+??? quote "`_derive_ccr_sft_maturity_years` — src/rwa_calc/engine/sft/fccm.py:322"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:286:342"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:322:378"
     ```
 
 
@@ -1395,9 +1395,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/expressions.py:350:369"
     ```
 
-??? quote "`_prepare_eligible_collateral` — src/rwa_calc/engine/crm/simple_method.py:739"
+??? quote "`_prepare_eligible_collateral` — src/rwa_calc/engine/crm/simple_method.py:736"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:739:790"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:736:787"
     ```
 
 
@@ -1471,9 +1471,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/expressions.py:399:412"
     ```
 
-??? quote "`_prepare_eligible_collateral` — src/rwa_calc/engine/crm/simple_method.py:740"
+??? quote "`_prepare_eligible_collateral` — src/rwa_calc/engine/crm/simple_method.py:737"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:739:790"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:736:787"
     ```
 
 
@@ -1539,17 +1539,17 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/netting.py:49:414"
     ```
 
-??? quote "`undo_sa_ead_reduction` — src/rwa_calc/engine/crm/simple_method.py:613"
+??? quote "`undo_sa_ead_reduction` — src/rwa_calc/engine/crm/simple_method.py:611"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:613:700"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:611:698"
     ```
 
 
 ### CRR Art. 220 — Using the Supervisory Volatility Adjustments Approach or the Own Estimates Volatility Adjustments Approach for master netting agreements
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:138"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:144"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
 ??? quote "`apply_sft_netting_gate` — src/rwa_calc/engine/sft/netting.py:74"
@@ -1560,14 +1560,19 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 222 — Financial Collateral Simple Method
 
-??? quote "`_fcsm_equity_collateral_rw` — src/rwa_calc/engine/crm/simple_method.py:281"
+??? quote "`_fcsm_equity_collateral_rw` — src/rwa_calc/engine/crm/simple_method.py:282"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:281:324"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:282:325"
     ```
 
-??? quote "`compute_fcsm_columns` — src/rwa_calc/engine/crm/simple_method.py:394"
+??? quote "`compute_fcsm_columns` — src/rwa_calc/engine/crm/simple_method.py:395"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:394:610"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:395:608"
+    ```
+
+??? quote "`_allocate_fcsm_pledges` — src/rwa_calc/engine/crm/simple_method.py:913"
+    ```python
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:913:989"
     ```
 
 ??? quote "`apply_fcsm_rw_substitution` — src/rwa_calc/engine/sa/rw_adjustments.py:308"
@@ -1598,9 +1603,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/netting.py:49:414"
     ```
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:139"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:145"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
 
@@ -1626,14 +1631,14 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/haircuts.py:1105:1126"
     ```
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:140"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:146"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
-??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:661"
+??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:716"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:661:700"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:716:755"
     ```
 
 
@@ -1644,9 +1649,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/haircut_tables.py:137:172"
     ```
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:141"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:147"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
 
@@ -1884,22 +1889,22 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/netting.py:49:414"
     ```
 
-??? quote "`_exposure_residual_years_expr` — src/rwa_calc/engine/crm/simple_method.py:869"
+??? quote "`_exposure_residual_years_expr` — src/rwa_calc/engine/crm/simple_method.py:856"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:869:923"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:856:910"
     ```
 
 
 ### CRR Art. 239 — Valuation of protection
 
-??? quote "`_exposure_residual_years_expr` — src/rwa_calc/engine/crm/simple_method.py:870"
+??? quote "`_exposure_residual_years_expr` — src/rwa_calc/engine/crm/simple_method.py:857"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:869:923"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:856:910"
     ```
 
-??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1136"
+??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1035"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1136:1213"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1035:1112"
     ```
 
 
@@ -1921,9 +1926,9 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 271 — Determination of the exposure value
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:142"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:148"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
 
@@ -2044,14 +2049,14 @@ Last generated: 2026-12-01.
 
 ### CRR Art. 285 — Exposure value for netting sets subject to a margin agreement
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:143"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:149"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
-??? quote "`_derive_margining_terms` — src/rwa_calc/engine/sft/fccm.py:240"
+??? quote "`_derive_margining_terms` — src/rwa_calc/engine/sft/fccm.py:276"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:240:283"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:276:319"
     ```
 
 
@@ -2059,7 +2064,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`apply_wwr_gate` — src/rwa_calc/engine/ccr/wwr.py:93"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/wwr.py:93:263"
+    --8<-- "src/rwa_calc/engine/ccr/wwr.py:93:276"
     ```
 
 
@@ -2158,11 +2163,19 @@ Last generated: 2026-12-01.
 
 ## PS1/26 (PRA Policy Statement)
 
+### PS1/26, paragraph 1.2 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
+
+??? quote "`_covered_rows` — src/rwa_calc/engine/cva/ba_cva.py:286"
+    ```python
+    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:286:301"
+    ```
+
+
 ### PS1/26, paragraph 4.1 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_fcsm_equity_collateral_rw` — src/rwa_calc/engine/crm/simple_method.py:283"
+??? quote "`_fcsm_equity_collateral_rw` — src/rwa_calc/engine/crm/simple_method.py:284"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:281:324"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:282:325"
     ```
 
 ??? quote "`_apply_standardised_equity_transitional` — src/rwa_calc/engine/equity/calculator.py:1061"
@@ -2178,9 +2191,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 4.2 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_fcsm_equity_collateral_rw` — src/rwa_calc/engine/crm/simple_method.py:284"
+??? quote "`_fcsm_equity_collateral_rw` — src/rwa_calc/engine/crm/simple_method.py:285"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:281:324"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:282:325"
     ```
 
 ??? quote "`_apply_standardised_equity_transitional` — src/rwa_calc/engine/equity/calculator.py:1062"
@@ -2195,6 +2208,11 @@ Last generated: 2026-12-01.
 
 
 ### PS1/26, paragraph 4.3 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
+
+??? quote "`_scva_per_counterparty` — src/rwa_calc/engine/cva/ba_cva.py:323"
+    ```python
+    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:323:408"
+    ```
 
 ??? quote "`_apply_standardised_equity_transitional` — src/rwa_calc/engine/equity/calculator.py:1063"
     ```python
@@ -3162,9 +3180,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/irb/transforms.py:1079:1109"
     ```
 
-??? quote "`_derive_ccr_sft_maturity_years` — src/rwa_calc/engine/sft/fccm.py:287"
+??? quote "`_derive_ccr_sft_maturity_years` — src/rwa_calc/engine/sft/fccm.py:323"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:286:342"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:322:378"
     ```
 
 
@@ -3402,22 +3420,22 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 222 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_fcsm_equity_collateral_rw` — src/rwa_calc/engine/crm/simple_method.py:282"
+??? quote "`_fcsm_equity_collateral_rw` — src/rwa_calc/engine/crm/simple_method.py:283"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:281:324"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:282:325"
     ```
 
 
 ### PS1/26, paragraph 224 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:144"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:150"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:138:232"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:268"
     ```
 
-??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:662"
+??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:717"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:661:700"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:716:755"
     ```
 
 
@@ -3562,32 +3580,37 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/expressions.py:576:608"
     ```
 
-??? quote "`undo_sa_ead_reduction` — src/rwa_calc/engine/crm/simple_method.py:614"
+??? quote "`undo_sa_ead_reduction` — src/rwa_calc/engine/crm/simple_method.py:612"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:613:700"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:611:698"
     ```
 
-??? quote "`_without_sa_netting_rows` — src/rwa_calc/engine/crm/simple_method.py:793"
+??? quote "`_without_sa_netting_rows` — src/rwa_calc/engine/crm/simple_method.py:790"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:793:831"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:790:828"
     ```
 
-??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1137"
+??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1036"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1136:1213"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1035:1112"
     ```
 
 
 ### PS1/26 Art. 222 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`undo_sa_ead_reduction` — src/rwa_calc/engine/crm/simple_method.py:615"
+??? quote "`undo_sa_ead_reduction` — src/rwa_calc/engine/crm/simple_method.py:613"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:613:700"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:611:698"
     ```
 
-??? quote "`_without_sa_netting_rows` — src/rwa_calc/engine/crm/simple_method.py:794"
+??? quote "`_without_sa_netting_rows` — src/rwa_calc/engine/crm/simple_method.py:791"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:793:831"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:790:828"
+    ```
+
+??? quote "`_allocate_fcsm_pledges` — src/rwa_calc/engine/crm/simple_method.py:914"
+    ```python
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:913:989"
     ```
 
 
@@ -3649,21 +3672,34 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/haircuts.py:1064:1089"
     ```
 
-??? quote "`_exposure_residual_years_expr` — src/rwa_calc/engine/crm/simple_method.py:871"
+??? quote "`_exposure_residual_years_expr` — src/rwa_calc/engine/crm/simple_method.py:858"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:869:923"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:856:910"
     ```
 
 
 ### PS1/26 Art. 239 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_exposure_residual_years_expr` — src/rwa_calc/engine/crm/simple_method.py:872"
+??? quote "`_exposure_residual_years_expr` — src/rwa_calc/engine/crm/simple_method.py:859"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:869:923"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:856:910"
     ```
 
-??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1138"
+??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1037"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1136:1213"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1035:1112"
+    ```
+
+
+### PS1/26 Art. 274 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
+
+??? quote "`attach_alpha_applied` — src/rwa_calc/engine/ccr/pipeline_adapter.py:773"
+    ```python
+    --8<-- "src/rwa_calc/engine/ccr/pipeline_adapter.py:773:835"
+    ```
+
+??? quote "`_attach_transitional_add_on` — src/rwa_calc/engine/ccr/pipeline_adapter.py:838"
+    ```python
+    --8<-- "src/rwa_calc/engine/ccr/pipeline_adapter.py:838:869"
     ```
 

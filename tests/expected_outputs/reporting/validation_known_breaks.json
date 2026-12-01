@@ -321,9 +321,9 @@
       "templates_covered": 4
     },
     "b31/row-scope": {
-      "PASS": 69,
+      "PASS": 70,
       "FAIL": 1,
-      "VACUOUS": 158,
+      "VACUOUS": 157,
       "NOT_EVALUATED": 567,
       "rules_enforced": 795,
       "rules_executed": 228,
@@ -5250,8 +5250,8 @@
         },
         "row-scope": {
           "satisfied": 13,
-          "unsatisfied": 7,
-          "template_level": "FAIL (7 failing coordinate(s))",
+          "unsatisfied": 9,
+          "template_level": "FAIL (9 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "rw-ladder": {

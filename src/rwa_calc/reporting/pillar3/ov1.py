@@ -566,6 +566,8 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
         sec_method.is_not_null().alias("ov1_is_securitisation"),
         pl.when(sec_method.is_in(["1250", "deducted"]))
         .then(pl.lit("1250_or_deducted"))
+        .when(sec_method == "sec_iaa")
+        .then(pl.lit("sec_erba"))
         .otherwise(sec_method)
         .alias("ov1_sec_method"),
         sec_rwa.alias("ov1_securitisation_rwa"),

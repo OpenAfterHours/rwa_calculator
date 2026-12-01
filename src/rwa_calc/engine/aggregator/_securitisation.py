@@ -6,10 +6,10 @@ Pipeline position:
                               -> generate_securitisation_summary
                               -> generate_securitisation_audit
 
-Phase 1 scope: flag and exclude securitised portions from standard credit-
-risk RWA totals. The securitisation RWA framework itself (SEC-SA, SEC-IRBA
--- CRR Art. 259-264 / PS1/26 Art. 261-264) is out of scope; per-pool RWA
-is reported as a placeholder ``standard_rwa * allocation_pct``.
+The allocated share of underlying credit risk is removed only for recognised
+transactions. Each retained tranche carries its external assessment of RWEA
+and CET1 deductions. The pre-transfer allocated underlying RWA remains
+available for reconciliation.
 
 Key responsibilities:
 - ``apply_residual_multiplier``: scale every monetary column on the combined
@@ -99,8 +99,8 @@ def retained_position_ledger(
     )
     own = pl.col("own_rwea")
     approach = (
-        pl.when(pl.col("treatment") == "sec_irba")
-        .then(pl.lit("securitisation_irba"))
+        pl.when(pl.col("treatment").is_in(["sec_irba", "sec_iaa"]))
+        .then(pl.lit("securitisation_modelled"))
         .otherwise(pl.lit("securitisation_standardised"))
     )
     return tranche.select(

@@ -54,7 +54,7 @@ FLOOR_ELIGIBLE_APPROACHES: frozenset[str] = (
         {
             "slotting",  # ApproachType.SLOTTING.value
             "SLOTTING",  # Defensive: test fixtures may use uppercase
-            "securitisation_irba",  # retained SEC-IRBA positions carry their externally assessed SA equivalent
+            "securitisation_modelled",  # SEC-IRBA / IAA use their SA equivalent under Art. 92(3A)(b)(iii)
             SA_CCR_APPROACH,  # CCR-via-SA rows (derivatives + SFTs) — PS1/26 Art. 92(3A)
         }
     )

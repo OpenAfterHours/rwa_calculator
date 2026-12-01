@@ -257,8 +257,8 @@ _EXPECTED_RWEA: dict[str, dict[str, float]] = {
 #: Art. 124F(1)(a) 55% of the property value.
 _WHOLE_LOAN_SECURED = {"crr": 500_000.0, "b31": 343_750.0}
 #: CRR Art. 124(1) for a property attested not to meet Art. 125: up to the whole
-#: market value, 625,000. Basel 3.1 still splits it at Art. 124F's 55%.
-_NON_QUALIFYING_SECURED = {"crr": _PROPERTY_VALUE, "b31": 343_750.0}
+#: market value, 625,000. Basel Art. 124J assigns the non-qualifying whole loan its obligor weight.
+_NON_QUALIFYING_SECURED = {"crr": _PROPERTY_VALUE, "b31": _AMOUNT}
 
 
 def _frame(rows: list[dict], schema: dict) -> pl.LazyFrame:
@@ -509,7 +509,7 @@ def test_legs_secured_parts_sum_to_the_whole_loans(
     assigned does not exceed 80 % of the market value"; PS1/26 Art. 124F(1)(a):
     "the part of the exposure up to 55% of the value of the property". On a CRR
     non-qualifying property (``NQ50``, ``NQ20``) Art. 124(1) caps it at the market
-    value, 625,000. Before the fix ``D400`` secured 900,000 / 687,500, and ``NQ50``
+    value, 625,000. Basel 3.1 applies Art. 124J to the whole non-qualifying loan. Before the fix ``D400`` secured 900,000 / 687,500, and ``NQ50``
     the whole 1,000,000 under CRR.
     """
     rows = _rows(runs[regime].results, parent)
@@ -551,7 +551,7 @@ def test_every_leg_has_the_whole_loans_secured_fraction_and_ltv(
     Pinned where no redistribution moves EAD between legs (every guarantee
     declined). The secured fraction is 50% / 34.375% of E; the secured part's
     LTV, secured / property value, is the whole loan's 80% / 55% (CRR
-    non-qualifying: 62.5% of E at 100%). Before the fix ``D400``'s 400,000
+    non-qualifying: 62.5% of E at 100%; Basel Other RE: all E at 160%). Before the fix ``D400``'s 400,000
     guarantor leg was secured in full at an LTV of 64%.
     """
     rows = _rows(runs[regime].results, parent)

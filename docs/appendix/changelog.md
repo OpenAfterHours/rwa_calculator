@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Loan balances and lending-group data are now required before the calculator can produce a return. Repeated identical currency quotes count once, conflicting quotes stop the run, and the provision feed uses the latest observation per ID as of the reporting date. DQ024 identifies each excluded future provision ID and date. [Input schemas](../data-model/input-schemas.md)
 
 Basel 3.1 SA now applies Table 6A to short-term rated corporate SMEs and combines
-current short-term assessments per agency and issue under Article 138. Materially
+current short-term assessments per agency and issue under Article 138. Sparse rating frames retain their most recent unidentified assessment. Materially
 dependent corporate residential property uses the whole-loan risk weight.
 Where an assessment and exception are both missing, the calculator applies
 the Article 124E default and reports RE007. Basel 3.1 SA can also use ranked claim amounts in the collateral tank for Articles 124C and 124F–I. An equal-ranking or own senior lien stacks in LTV without attracting the external senior-lien surcharge.
@@ -21,7 +21,7 @@ the Article 124E default and reports RE007. Basel 3.1 SA can also use ranked cla
 
 Pooled Simple Method collateral now takes each recipient exposure's denomination when applying Article 222 cash and sovereign treatment. SA-CCR phases the frozen 1 January 2027 opening add-on and honours a dated CVA transition cessation. BA-CVA uses maturity per regulatory netting set and includes fair-valued, material-CVA SFTs using their supplied regulatory exposure values. An unresolved SFT scope decision identifies the missing bank input. [Input fields](../data-model/input-schemas.md#ba-cva-and-the-transitional-alpha-add-on)
 
-Basel 3.1 file runs now resolve the example derivative counterparty and approved IRB model IDs. The generator writes the permissions to the registered path. Missing required inputs or unresolved reference errors prevent filing. Preferential property weights require an affirmative assessment, effective by the reporting date, for every pledged property. UK PSE guarantees use the original maturity of the protected claim, and the unsolicited ECAI warning counts external assessments only.
+Basel 3.1 file runs now resolve the example derivative counterparty and approved IRB model IDs. The generator writes the permissions to the registered path. Missing required inputs or unresolved reference errors prevent filing. Preferential property weights require an affirmative assessment, effective by the reporting date, for every pledged property. Direct SA calculations apply the same reporting-date test to dated property assessments. COREP reporting can read older results containing only the exposure-level property assessment. UK PSE guarantees use the original maturity of the protected claim, and the unsolicited ECAI warning counts external assessments only.
 
 Selecting amount columns from the exposure ledger now preserves individual exposures for firms with populated or empty model-permission registers.
 

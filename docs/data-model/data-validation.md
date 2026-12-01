@@ -305,6 +305,12 @@ shared vocabulary:
 | `guarantee` | `guarantees.guarantee_reference` | yes (the Art. 191A(2)(e)(i) look-through)¹ | **no** — dropped | **no** — dropped |
 | null or unrecognised | — | read as a direct pointer | **dropped** | **dropped** |
 
+The generated provision example includes three general credit risk adjustments tagged to
+`BOOK_CORP_LENDING` (£500,000), `BOOK_SME_LENDING` (£100,000) and `BOOK_RETAIL`
+(£75,000). These book identifiers do not resolve on the counterparty edge. They raise
+DQ005 and block filing. Allocating a book provision requires an approved attribution to
+the supported beneficiary keys at the reporting date.
+
 ¹ The level checks the reference, not the election. The item is re-anchored
 onto the guaranteed exposure only when that guarantee elects `funded_only`;
 under any other election the firm takes the guarantee alone (PS1/26

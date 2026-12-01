@@ -38,7 +38,12 @@ WORKFLOW_REL = ".github/workflows/ci.yml"
 #: A job-level or step-level ``if:``. Anchored per line under ``re.MULTILINE`` so it
 #: cannot match the word inside a command or a comment (comments are stripped before
 #: this is applied). ``if: false`` is a one-word disable, so its absence is asserted.
-JOB_CONDITIONAL = re.compile(r"^[ \t]*(?:-[ \t]+)?if:", re.MULTILINE)
+# The exact !cancelled() guard still runs a named check after producer failure.
+# A superseded or manually cancelled workflow must release its concurrency slot.
+JOB_CONDITIONAL = re.compile(
+    r"^[ \t]*(?:-[ \t]+)?if:(?![ \t]*\$\{\{[ \t]*!cancelled\(\)[ \t]*\}\}[ \t]*$)",
+    re.MULTILINE,
+)
 
 
 def gate_wiring_problems(job: str, invocation: re.Pattern[str]) -> list[str]:

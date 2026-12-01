@@ -32,13 +32,13 @@ The partition:
                                  reported in the CR IRB templates)
     column 0020 STANDARDISED  = everything else ({standardised, standardised_ccr, equity})
 
-Rows 0030-0070 (CVA / securitisation / market / operational / other) stay all-null:
-they are genuinely out of scope for a credit-risk calculator, and are NOT 0.0.
+Row 0030 includes the independently calculated BA-CVA on the bilateral derivative.
+Rows 0040–0070 have no sourced charge on either portfolio.
 
 OF 02.01 is Basel-3.1-only (CRR returns ``None``), so this file parametrises over
 the two Basel 3.1 portfolios — the rich book (IRB + slotting + equity + SA, no CCR)
 and the CCR book (100% standardised: one SA loan + two SA-CCR netting sets) — not
-over regimes. The CCR book is the sharper oracle: a book with no models must report
+over regimes. The CCR book is the sharper oracle: a firm with a non-credit model and exclusively standardised credit must report
 **zero** modelled RWA in column 0010. Today's golden claims 4,060,296.72 of it.
 
 References:
@@ -50,13 +50,13 @@ References:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import polars as pl
 import pytest
 from tests.acceptance.reporting.test_reporting_ccr_golden import _config as _ccr_config
 from tests.acceptance.reporting.test_reporting_golden import _REGIMES as _RICH_REGIMES
-from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
+from tests.fixtures.reporting_ccr_portfolio import B31_CVA_RWEA, build_reporting_ccr_bundle
 from tests.fixtures.reporting_portfolio import build_reporting_bundle
 
 from rwa_calc.domain.enums import RiskType
@@ -74,7 +74,7 @@ _COLS: tuple[str, ...] = ("0010", "0020", "0030", "0040")
 _CCR_RISK_TYPES: tuple[str, ...] = (RiskType.CCR_DERIVATIVE.value, RiskType.CCR_SFT.value)
 
 # Out of scope for a credit-risk calculator — null, not zero.
-_NULL_ROWS: tuple[str, ...] = ("0030", "0040", "0050", "0060", "0070")
+_NULL_ROWS: tuple[str, ...] = ("0040", "0050", "0060", "0070")
 
 
 @dataclass(frozen=True)
@@ -179,9 +179,9 @@ _EXPECTED: dict[str, dict[str, dict[str, float]]] = {
         # Total — a 100%-standardised book: no modelled RWA anywhere.
         "0080": {
             "0010": 0.0,
-            "0020": 4_060_296.719974031,
-            "0030": 4_060_296.719974031,
-            "0040": 4_060_296.719974031,
+            "0020": 4_060_296.719974031 + B31_CVA_RWEA,
+            "0030": 4_060_296.719974031 + B31_CVA_RWEA,
+            "0040": 4_060_296.719974031 + B31_CVA_RWEA,
         },
     },
 }
@@ -240,7 +240,7 @@ def test_of02_populated_rows_report_the_modelled_standardised_partition(
 
 @pytest.mark.parametrize("portfolio", _PORTFOLIOS)
 def test_of02_out_of_scope_rows_stay_null(portfolio: str, runs: dict[str, _Run]) -> None:
-    """Rows 0030-0070 (CVA, securitisation, market, op risk, other) stay all-null.
+    """CVA follows the covered bilateral derivative, while rows 0040–0070 stay null.
 
     A credit-risk calculator has nothing to say about them — null means "not
     reported here", which is not the same claim as 0.0.
@@ -253,6 +253,13 @@ def test_of02_out_of_scope_rows_stay_null(portfolio: str, runs: dict[str, _Run])
     run = runs[portfolio]
 
     # Assert
+    cva = run.of02_row("0030")
+    assert cva["0010"] is None
+    for col in ("0020", "0030", "0040"):
+        if portfolio == "ccr":
+            assert cva[col] == pytest.approx(B31_CVA_RWEA, rel=_REL)
+        else:
+            assert cva[col] is None
     for row_ref in _NULL_ROWS:
         row = run.of02_row(row_ref)
         assert all(row[col] is None for col in _COLS), (
@@ -268,7 +275,7 @@ def test_of02_out_of_scope_rows_stay_null(portfolio: str, runs: dict[str, _Run])
 
 @pytest.mark.parametrize("portfolio", _PORTFOLIOS)
 def test_of02_total_utrea_is_the_complete_portfolio(portfolio: str, runs: dict[str, _Run]) -> None:
-    """Row 0080 column 0030 == the sum of ``rwa_pre_floor`` over the WHOLE ledger.
+    """Row 0080 column 0030 reconciles to pre-floor credit RWEA plus BA-CVA.
 
     This is the partition-completeness test, and the one that fails today: Annex II
     defines column 0030 as "a sum of 0010 and 0020, i.e. the complete current
@@ -280,7 +287,7 @@ def test_of02_total_utrea_is_the_complete_portfolio(portfolio: str, runs: dict[s
     """
     # Arrange + Act
     run = runs[portfolio]
-    ledger_total = run.total_pre_floor_rwa
+    ledger_total = run.total_pre_floor_rwa + (B31_CVA_RWEA if portfolio == "ccr" else 0.0)
     reported = _num(run.of02_row("0080"), "0030")
 
     # Assert
@@ -295,14 +302,14 @@ def test_of02_total_utrea_is_the_complete_portfolio(portfolio: str, runs: dict[s
 
 @pytest.mark.parametrize("portfolio", _PORTFOLIOS)
 def test_of02_row_axis_foots_to_the_total(portfolio: str, runs: dict[str, _Run]) -> None:
-    """Row 0010 + row 0020 == row 0080, in every column.
+    """Credit, CCR and CVA foot to the total row in every column.
 
     "Credit risk (excluding CCR)" and "Counterparty credit risk" partition the
     credit-risk book, so the Total row is their sum — it is not a copy of row 0010.
 
     Arrange: a Basel 3.1 reporting portfolio.
     Act:     run the pipeline -> COREP OF 02.01.
-    Assert:  for every column, 0010 + 0020 == 0080.
+    Assert:  in every column the credit, CCR and CVA rows sum to 0080.
     """
     # Arrange + Act
     run = runs[portfolio]
@@ -314,9 +321,9 @@ def test_of02_row_axis_foots_to_the_total(portfolio: str, runs: dict[str, _Run])
             f"[{portfolio}] OF 02.01 rows 0010/0020 column {col} must both be "
             f"populated to foot to the total (got {non_ccr[col]}, {ccr[col]})."
         )
-        assert _num(non_ccr, col) + _num(ccr, col) == pytest.approx(
-            total[col], rel=_REL, abs=_ABS
-        ), (
+        assert _num(non_ccr, col) + _num(ccr, col) + (
+            run.of02_row("0030")[col] or 0.0
+        ) == pytest.approx(total[col], rel=_REL, abs=_ABS), (
             f"[{portfolio}] OF 02.01 does not foot on column {col}: row 0010 "
             f"({non_ccr[col]}) + row 0020 ({ccr[col]}) != row 0080 ({total[col]})."
         )
@@ -358,7 +365,7 @@ def test_of02_standardised_only_book_reports_no_modelled_rwa(runs: dict[str, _Ru
     The CCR portfolio holds one SA loan and two SA-CCR netting sets — no IRB model,
     no slotting. So column 0010 (modelled) must be 0.0 on every row, and the floor
     comparison is degenerate: U-TREA (0030) == S-TREA (0040), so it can never bind.
-    Today's golden claims 4,060,296.72 of "modelled" RWA against a book with no models.
+    The observed book has no exposure using a modelled credit approach.
 
     Arrange: the Basel 3.1 CCR portfolio (SA only).
     Act:     run the pipeline -> COREP OF 02.01.
@@ -402,7 +409,7 @@ def test_of02_strea_ties_to_c02_sa_equivalent_total(portfolio: str, runs: dict[s
     # Arrange + Act
     run = runs[portfolio]
     of02_strea = run.of02_row("0080")["0040"]
-    c02_strea = run.c02_row("0040")["0020"]
+    c02_strea = _num(run.c02_row("0040"), "0020") + (run.c02_row("0640")["0020"] or 0.0)
 
     # Assert
     assert of02_strea == pytest.approx(c02_strea, rel=_REL, abs=_ABS), (
@@ -465,7 +472,7 @@ def test_of02_standardised_total_ties_to_c02_sa_row(portfolio: str, runs: dict[s
     # Arrange + Act
     run = runs[portfolio]
     standardised = run.of02_row("0080")["0020"]
-    c02_sa = run.c02_row("0060")["0010"]
+    c02_sa = _num(run.c02_row("0060"), "0010") + (run.c02_row("0640")["0010"] or 0.0)
 
     # Assert
     assert standardised == pytest.approx(c02_sa, rel=_REL, abs=_ABS), (
@@ -509,7 +516,10 @@ def _run(portfolio: str) -> _Run:
     if portfolio == "rich":
         bundle, config = build_reporting_bundle(), _RICH_REGIMES["b31"][2]()
     else:
-        bundle, config = build_reporting_ccr_bundle(), _ccr_config("b31")
+        # The institution has a non-credit model permission, which makes the
+        # comparison applicable even though its observed credit book is all SA.
+        bundle = build_reporting_ccr_bundle()
+        config = replace(_ccr_config("b31"), uses_non_credit_internal_models=True)
 
     result = PipelineOrchestrator().run_with_data(bundle, config)
     corep = COREPGenerator().generate_from_lazyframe(result.results, framework="BASEL_3_1")

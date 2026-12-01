@@ -1346,18 +1346,19 @@ def redistribute_non_beneficial(
     share = pl.col("guarantee_amount")
     # A leg with no share has no carriers to grow, so it offers no spare protection.
     can_absorb = beneficial & (share > 0) & pl.col("original_guarantee_amount").is_not_null()
-    # Polars groups a null key on its own, so unsplit legs form one group per parent.
-    window = [c for c in ("parent_exposure_reference", "re_split_role") if c in cols]
+
+    # A null parent cannot be a guarantee sub-leg, so it contributes zero
+    # freed/spare cover. Within a known parent a null role groups unsplit legs.
+    def per_parent(expr: pl.Expr, order_by: list[str] | None = None) -> pl.Expr:
+        if "re_split_role" in cols:
+            return expr.over("parent_exposure_reference", "re_split_role", order_by=order_by)
+        return expr.over("parent_exposure_reference", order_by=order_by)
 
     # Per parent and RE part: the declined share to free, and each beneficial
     # leg's spare protection — both on the CCF=100% basis.
+    freed = pl.when(declined & share.is_not_null()).then(share.clip(lower_bound=0.0)).otherwise(0.0)
     exposures = exposures.with_columns(
-        pl.when(declined & share.is_not_null())
-        .then(share.clip(lower_bound=0.0))
-        .otherwise(pl.lit(0.0))
-        .sum()
-        .over(window)
-        .alias("_freed_share"),
+        per_parent(freed.sum()).alias("_freed_share"),
         pl.when(can_absorb)
         .then((pl.col("original_guarantee_amount") - share).clip(lower_bound=0.0))
         .otherwise(pl.lit(0.0))
@@ -1367,11 +1368,10 @@ def redistribute_non_beneficial(
     # allocation is deterministic). Non-beneficial rows carry no spare, so they
     # add nothing to the running total.
     exposures = exposures.with_columns(
-        pl.col("_spare_share")
-        .cum_sum()
-        .over(window, order_by=["guarantor_rw", "exposure_reference"])
-        .alias("_cum_spare"),
-        pl.col("_spare_share").sum().over(window).alias("_total_spare"),
+        per_parent(pl.col("_spare_share").cum_sum(), ["guarantor_rw", "exposure_reference"]).alias(
+            "_cum_spare"
+        ),
+        per_parent(pl.col("_spare_share").sum()).alias("_total_spare"),
     )
     absorbed = pl.min_horizontal(
         pl.col("_spare_share"),

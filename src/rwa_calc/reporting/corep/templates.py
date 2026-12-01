@@ -1146,9 +1146,9 @@ OF_02_01_COLUMN_REFS: list[str] = [c.ref for c in OF_02_01_COLUMNS]
 # (< 2.5 years / ≥ 2.5 years).
 #
 # CRR: 4 SL types (PF, IPRE+HVCRE combined, OF, CF), 12 rows, 10 columns.
-# Basel 3.1: 5 SL types (HVCRE separated from IPRE), 14 rows (adds
-# "substantially stronger" sub-rows 0015/0025), 11 columns (adds col 0031
-# FCCM deduction; supporting factors removed from RWEA label).
+# Basel 3.1: 5 SL types (HVCRE separated from IPRE), 10 rows and 10 columns.
+# The two Strong preferential memorandum rows sit under row 0005. The single
+# Total is row 0095. Column 0031 reports the FCCM change and column 0070 is absent.
 #
 # References:
 # - CRR Art. 153(5) (slotting criteria), Regulation (EU) 2021/451 Annex I

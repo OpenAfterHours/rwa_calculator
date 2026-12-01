@@ -119,10 +119,7 @@ from tests.acceptance.reporting.test_reporting_golden import (
     _read_golden,
 )
 from tests.acceptance.reporting.test_supervisory_validations import RUNS, GateInput
-
-from rwa_calc.engine.pipeline import PipelineOrchestrator
-from rwa_calc.reporting.corep.generator import COREPGenerator
-from rwa_calc.reporting.pillar3.generator import Pillar3Generator
+from tests.fixtures.reporting_outputs import ReportingOutputs
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -466,31 +463,12 @@ def generate_run_frames(run: GateInput) -> tuple[dict[str, pl.DataFrame], dict[s
     ``CalculationResponse.to_pillar3``) withhold the summary unless the caller
     supplies one; see the module docstring.
     """
-    result = PipelineOrchestrator().run_with_data(run.build_bundle(), run.build_config())
-    prior_results = (
-        None
-        if run.build_prior_config is None
-        else PipelineOrchestrator()
-        .run_with_data(run.build_bundle(), run.build_prior_config())
-        .results
-    )
-    corep = COREPGenerator().generate_from_lazyframe(
-        result.results,
-        framework=run.framework,
-        reporting_evidence=run.reporting_evidence(),
-        # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
-        output_floor_summary=result.output_floor_summary,
-        previous_period_results=prior_results,
-    )
-    pillar3 = Pillar3Generator().generate_from_lazyframe(
-        result.results,
-        framework=run.framework,
-        reporting_evidence=run.reporting_evidence(),
-        # As api/rest.py generates it: OV1 row 27 (Basel 3.1) takes OF-ADJ from it.
-        # api/export.py's Pillar 3 paths pass only a caller-supplied summary.
-        output_floor_summary=result.output_floor_summary,
-        previous_period_results=prior_results,
-    )
+    return golden_frames(ReportingOutputs(run))
+
+
+def golden_frames(outputs: ReportingOutputs) -> tuple[dict[str, pl.DataFrame], dict[str, Any]]:
+    corep = outputs.corep(prior=True)
+    pillar3 = outputs.pillar3(prior=True, floor=True)
     corep_frames, corep_meta = _flatten_bundle("corep", corep)
     p3_frames, p3_meta = _flatten_bundle("pillar3", pillar3)
     return {**corep_frames, **p3_frames}, {"corep": corep_meta, "pillar3": p3_meta}

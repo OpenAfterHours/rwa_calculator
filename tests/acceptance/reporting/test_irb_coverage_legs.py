@@ -599,22 +599,12 @@ def test_the_off_balance_sheet_memo_counts_the_inflow(
             B31,
             B31_FIRB_TOTAL,
             OFF_BS_NOMINAL_FIRB,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
-            ),
             id="BASEL_3_1-total_firb_slotting",
         ),
         pytest.param(
             B31,
             INFLOW_SHEET[B31],
             COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
-            ),
             id="BASEL_3_1-institution_firb",
         ),
         pytest.param(

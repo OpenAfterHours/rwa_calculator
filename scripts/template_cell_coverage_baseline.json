@@ -418,20 +418,20 @@
     "excludes": {
       "tests/fixtures/reporting_funded_protection_portfolio.py": "WITHHELD from RUNS deliberately, not an oversight. Registering it needs a config electing the Art. 222 SIMPLE Method (_fcsm_config); registered against _sa_config, which defaults to comprehensive, the fixture sits in the gate with its own feature silenced - C 07.00 col 0070 reads 0.00 under comprehensive and non-zero under SIMPLE on the identical bundle, and dropping its two runs left this census at 210 live / 129 dead unchanged, so it contributed no liveness. Registered CORRECTLY it exposes two ERROR-severity supervisory breaks (boe_b0471, v0308_m) that predate the carrier fix, so the registration is filed as a Tier 1 item with the Art. 222 defect rather than banked here. Its canonical config lives in tests/acceptance/reporting/test_funded_protection_coverage.py. Registering it should move the Simple Method (C 07.00 col 0070) and Art. 199 (C 08.01/02 cols 0200/0210, CR7-A cols e/f) columns off NO_FIXTURE."
     },
-    "seconds": 443.4
+    "seconds": 296.1
   },
   "counts": {
     "template_column_pairs": 413,
-    "live": 304,
-    "dead": 109,
+    "live": 307,
+    "dead": 106,
     "emitted_pairs": 375,
     "never_emitted_pairs": 38,
     "non_numeric_columns_excluded": 10,
     "frames": 1887,
     "numeric_cells": 639911,
-    "non_null_cells": 118305,
-    "non_zero_cells": 34556,
-    "cell_fill_pct": 5.4
+    "non_null_cells": 125922,
+    "non_zero_cells": 34736,
+    "cell_fill_pct": 5.43
   },
   "caveats": [
     "reporting/intragroup/b31: 3 covered counterparty(ies) have no BA-CVA input row - no CVA charge for them",
@@ -991,18 +991,6 @@
       "status": "always_zero"
     },
     {
-      "id": "p3/cr5/aa",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 400% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
-      "id": "p3/cr5/ab",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 1250% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
       "id": "p3/cr5/ac",
       "reason_code": "NO_FIXTURE",
       "reason": "SA exposures by risk weight, bucket B31 Other/Deducted - no exposure in the estate is weighted here.",
@@ -1024,12 +1012,6 @@
       "id": "p3/cr5/u",
       "reason_code": "NO_FIXTURE",
       "reason": "SA exposures by risk weight, bucket B31 110% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
-      "id": "p3/cr5/y",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 250% - no exposure in the estate is weighted here.",
       "status": "always_zero"
     },
     {
@@ -1338,6 +1320,8 @@
     "p3/cr4/e",
     "p3/cr4/f",
     "p3/cr5/a",
+    "p3/cr5/aa",
+    "p3/cr5/ab",
     "p3/cr5/ad",
     "p3/cr5/ae",
     "p3/cr5/ba",
@@ -1364,6 +1348,7 @@
     "p3/cr5/v",
     "p3/cr5/w",
     "p3/cr5/x",
+    "p3/cr5/y",
     "p3/cr6/b",
     "p3/cr6/c",
     "p3/cr6/d",

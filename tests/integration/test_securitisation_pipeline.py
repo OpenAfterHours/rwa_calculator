@@ -743,6 +743,7 @@ def test_dated_parquet_position_is_counted_once_for_two_underlyings(tmp_path: Pa
         (files.facilities_file, raw.facilities),
         (files.counterparties_file, raw.counterparties),
         (files.facility_mappings_file, raw.facility_mappings),
+        (files.lending_mappings_file, raw.lending_mappings),
         (files.securitisation_allocations_file, allocations),
         (files.securitisation_positions_file, positions),
     ]:

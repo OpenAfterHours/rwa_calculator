@@ -197,7 +197,7 @@ class TestMultiEntityFixtureLoads:
 
         The eighth file, ``mapping/lending_mapping.parquet``, is written with
         zero rows (corporate-only dataset, no retail connected-party rollup), so
-        the loader's optional-empty rule collapses it to ``None`` — asserted
+        the loader preserves it as a nil relationship feed — asserted
         explicitly so all eight files are accounted for.
         """
         # Arrange / Act
@@ -212,8 +212,9 @@ class TestMultiEntityFixtureLoads:
         assert _row_count(bundle.guarantees) == 2
         assert _row_count(bundle.reporting_entities) == 3
         assert _row_count(bundle.book_entity_mappings) == 3
-        # The zero-row mandatory file collapses to None (loader optional-empty rule).
-        assert bundle.lending_mappings is None
+        # The mandatory file explicitly declares no relationships.
+        assert bundle.lending_mappings is not None
+        assert _row_count(bundle.lending_mappings) == 0
 
 
 # =============================================================================

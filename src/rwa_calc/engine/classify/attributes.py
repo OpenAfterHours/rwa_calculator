@@ -189,6 +189,8 @@ def add_counterparty_attributes(
         # derivative exposure routes through F-IRB/A-IRB instead of falling back
         # to SA (CRR Art. 153(1) corporate IRB; CRR Art. 162(2)(b) derivative M).
         pl.col("internal_model_id").alias("cp_internal_model_id"),
+        pl.col("grade_model_id").alias("cp_grade_model_id"),
+        pl.col("internal_grade").alias("cp_internal_rating_grade"),
         # Highest-level-of-consolidation figures (see group_size_exprs):
         # the SME size test, the PS1/26 Art. 147(4C)(b)(ii) large-corporate
         # subclass test and the Basel 3.1 large-FSE asset test read these;
@@ -745,7 +747,7 @@ def _build_is_adc_expr(schema_names: set[str]) -> pl.Expr:
     is_corporate_entity = pl.col("cp_entity_type").is_in(
         ["corporate", "company", "specialised_lending"]
     )
-    is_natural_person = pl.col("cp_is_natural_person").fill_null(False)
+    is_natural_person = pl.col("cp_is_natural_person").eq_missing(True)
     adc_signal = is_under_construction | is_adc_product | pl.col("re_collateral_is_adc")
     derived = is_corporate_entity & ~is_natural_person & adc_signal
 

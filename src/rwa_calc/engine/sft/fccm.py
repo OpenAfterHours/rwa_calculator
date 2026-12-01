@@ -76,9 +76,15 @@ from typing import TYPE_CHECKING, Any
 import polars as pl
 from watchfire import cites
 
-from rwa_calc.contracts.errors import ERROR_SFT_COLLATERAL_NOT_RECOGNISED, CalculationError
-from rwa_calc.data.schemas import SFT_FCCM_HAIRCUT_LOOKUP_TYPES
+from rwa_calc.contracts.errors import (
+    ERROR_CVA_SFT_SCOPE_UNKNOWN,
+    ERROR_SFT_COLLATERAL_NOT_RECOGNISED,
+    CalculationError,
+)
+from rwa_calc.data.column_spec import ensure_columns
+from rwa_calc.data.schemas import SFT_FCCM_HAIRCUT_LOOKUP_TYPES, SFT_TRADE_SCHEMA
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity
+from rwa_calc.engine.ccr.pipeline_adapter import attach_alpha_applied
 from rwa_calc.engine.ccr.reporting_currency import (
     rebase_to_reporting_currency,
     stamp_reporting_currency,
@@ -149,6 +155,7 @@ def sft_bundle_to_exposures(
     *,
     rates: pl.LazyFrame | None = None,
     base_currency: str = "GBP",
+    counterparties: pl.LazyFrame | None = None,
 ) -> tuple[pl.LazyFrame, list[CalculationError]]:
     """Shape FCCM SFT EADs into synthetic exposure rows from the lean SFT bundle.
 
@@ -217,7 +224,15 @@ def sft_bundle_to_exposures(
     # HE / HC haircut lookups and the CCR027 diagnostics all read concrete rows
     # (tens to hundreds of trades — far cheaper than a band x CQS x type
     # expression chain in Polars).
-    trades_df = sft_trades_lf.collect()
+    cva_terms = (
+        "cva_fair_valued",
+        "cva_risk_material",
+        "cva_covered_ead",
+        "cva_effective_maturity_years",
+    )
+    trades_df = ensure_columns(
+        sft_trades_lf, {name: SFT_TRADE_SCHEMA[name] for name in cva_terms}
+    ).collect()
     collateral_df = collateral_lf.collect() if collateral_lf is not None else None
     trades_df, collateral_df, netting_errors = apply_sft_netting_gate(trades_df, collateral_df)
     rows, collateral_errors = _build_sft_exposure_rows(
@@ -226,6 +241,27 @@ def sft_bundle_to_exposures(
         reporting_date=reporting_date,
         pack=pack,
     )
+    if pack.feature("cva_ba_cva"):
+        rows = attach_alpha_applied(
+            rows, counterparties, pack.feature("sa_ccr_alpha_nfc_carve_out_applicable")
+        ).with_columns(
+            pl.when(pl.col("cva_sft_covered")).then(pl.col("alpha_applied")).alias("alpha_applied")
+        )
+        unknown = trades_df.filter(
+            (pl.col("cva_fair_valued") & pl.col("cva_risk_material")).is_null()
+        )
+        for trade_id, fair_valued in unknown.select("trade_id", "cva_fair_valued").iter_rows():
+            collateral_errors.append(
+                CalculationError(
+                    code=ERROR_CVA_SFT_SCOPE_UNKNOWN,
+                    severity=ErrorSeverity.WARNING,
+                    category=ErrorCategory.DATA_QUALITY,
+                    field_name="cva_fair_valued" if fair_valued is None else "cva_risk_material",
+                    exposure_reference=trade_id,
+                    message=f"SFT {trade_id!r} has unresolved BA-CVA scope. Supply its fair-value and CVA materiality decisions.",
+                    regulatory_reference="PRA CVA Risk Part 1.2",
+                )
+            )
     return (
         stamp_reporting_currency(rows, rates, base_currency),
         [*netting_errors, *collateral_errors],
@@ -472,11 +508,30 @@ def _build_sft_exposure_rows(
     )
 
     # ---- 2) Per-NS sum (a netted set sums every trade) -------------------------
+    covered = pl.col("cva_fair_valued") & pl.col("cva_risk_material")
+
+    def covered_term(name: str) -> pl.Expr:
+        values = pl.col(name).filter(covered).drop_nulls()
+        # A supplied number covers the entire eligible subset. Counting identical
+        # records once avoids adding a netting-set EAD once per trade.
+        return (
+            pl.when(values.n_unique() > 1)
+            .then(pl.lit(float("nan")))
+            .otherwise(values.first())
+            .alias(name)
+        )
+
     ns_e_grossed = (
         sft_trades_with_he.group_by("netting_set_id", maintain_order=True)
         .agg(
             [
+                covered.any().alias("cva_sft_covered"),
+                covered_term("cva_effective_maturity_years"),
+                covered_term("cva_covered_ead"),
                 pl.col("_e_times_one_plus_he").sum().alias("_e_grossed"),
+                pl.col("is_margined").first().eq_missing(True).alias("ccr_margined"),
+                pl.col("trade_id").n_unique().cast(pl.Int64).alias("ccr_trade_count"),
+                pl.col("notional").abs().sum().alias("ccr_gross_notional"),
                 pl.col("currency").first().alias("_trade_currency"),
                 pl.col("maturity_date").max().alias("_trade_max_maturity"),
                 # Exact: after the netting gate every set names one counterparty.
@@ -613,8 +668,14 @@ def _build_sft_exposure_rows(
         # Art. 113(6) intragroup 0% carrier, read by the SA override after CRM.
         pl.col("intragroup_zero_rw_eligible"),
         pl.lit("CCR_SFT").alias("risk_type"),
+        pl.col("cva_sft_covered"),
+        pl.col("cva_covered_ead"),
+        pl.col("cva_effective_maturity_years"),
         pl.col("netting_set_id").alias("source_netting_set_id"),
         pl.lit("fccm_sft").alias("ccr_method"),
+        pl.col("ccr_trade_count"),
+        pl.col("ccr_gross_notional"),
+        pl.col("ccr_margined"),
         pl.col("ead_ccr"),
         # Art. 162 effective-maturity carrier for IRB routing (null off the MNA
         # carve-out — date-derived 1y catch-all applies downstream).

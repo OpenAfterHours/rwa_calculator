@@ -43,6 +43,7 @@ from functools import lru_cache
 
 import polars as pl
 import pytest
+from tests.fixtures.reporting_perimeter import quarterly_perimeter
 from tests.fixtures.reporting_re_split_portfolio import (
     DRAWN_CRE_SME,
     TOTAL_DRAWN,
@@ -110,8 +111,20 @@ def _run(
     )
     result = PipelineOrchestrator().run_with_data(builder(), config)
     framework = _REGIMES[regime_key]
-    corep = COREPGenerator().generate_from_lazyframe(result.results, framework=framework)
-    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+    # These books are all-SA. OF 08.07 and CMS2 are reported only by a firm with
+    # model permission (OF 08.07 under Basel 3.1: an IRB permission; CMS2: a credit
+    # model), and that is the firm this fix is for: one whose real-estate book is on
+    # SA beside its modelled exposures (permanent partial use). So the run reports as
+    # such a firm; the figures are the all-SA book's own.
+    results = result.results.with_columns(
+        pl.lit(value=True).alias("reporting_credit_model_permission")
+    )
+    corep = COREPGenerator().generate_from_lazyframe(
+        results,
+        framework=framework,
+        reporting_evidence=quarterly_perimeter("Scope-of-use test bank", irb_permission=True),
+    )
+    pillar3 = Pillar3Generator().generate_from_lazyframe(results, framework=framework)
     return result.results.collect(), corep, pillar3
 
 

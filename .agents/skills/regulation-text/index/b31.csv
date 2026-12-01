@@ -35,7 +35,7 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 113,CALCULATION OF RISK-WEIGHTED EXPOSURE AMOUNTS,113,,,yes,b31:intragroup_zero_rw; b31:intragroup_zero_rw_pct,engine/sa/rw_adjustments.py::apply_intragroup_zero_rw; engine/scope/resolver.py::_set_cug_eligibility
 114,EXPOSURES TO CENTRAL GOVERNMENTS OR CENTRAL BANKS,114,(5); (6),(7),yes,b31:central_bank_uses_sovereign_cqs,engine/sa/central_bank.py::ecb_rw_expr; engine/sa/central_bank.py::is_ecb_expr; engine/sa/central_bank.py::lift_central_bank_cqs; engine/sa/guarantor_rw.py::build_guarantor_rw_expr; engine/sa/guarantor_sovereign.py::floor_unrated_institution_guarantor_rw_expr
 115,EXPOSURES TO REGIONAL GOVERNMENTS OR LOCAL AUTHORITIES,115,,(4),yes,,engine/sa/guarantor_sovereign.py::unrated_rgla_guarantor_rw_expr; engine/sa/rgla.py::is_rgla_sovereign_expr; engine/sa/rgla.py::rgla_sovereign_rw
-116,EXPOSURES TO PUBLIC SECTOR ENTITIES,116,(4),(5),yes,,engine/sa/guarantor_sovereign.py::unrated_pse_guarantor_rw_expr; engine/sa/jurisdiction.py::pse_jurisdiction_not_permitted_expr; engine/sa/jurisdiction.py::pse_short_term_eligible_expr
+116,EXPOSURES TO PUBLIC SECTOR ENTITIES,116,(4),(5),yes,,engine/sa/guarantor_sovereign.py::unrated_pse_guarantor_rw_expr; engine/sa/jurisdiction.py::pse_jurisdiction_not_permitted_expr; engine/sa/jurisdiction.py::pse_original_maturity_is_short; engine/sa/jurisdiction.py::pse_short_term_eligible_expr
 117,EXPOSURES TO MULTILATERAL DEVELOPMENT BANKS,117,,,yes,b31:mdb_unrated_rw; crr:mdb_risk_weights_table_2b; crr:mdb_unrated_rw,engine/sa/cqs_lift.py::lift_institution_cqs; engine/sa/guarantor_rw.py::build_guarantor_rw_expr
 118,EXPOSURES TO INTERNATIONAL ORGANISATIONS,118,,,yes,,
 119,EXPOSURES TO INSTITUTIONS,119; 120,(2); (3); (4),(5); (6),yes,,
@@ -75,7 +75,7 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 134,OTHER ITEMS,134,,,yes,,
 135,USE OF CREDIT ASSESSMENTS BY ECAIS,135,(2),(2),yes,,
 137,USE OF CREDIT ASSESSMENTS BY EXPORT CREDIT AGENCIES,137,,,yes,,
-138,GENERAL REQUIREMENTS,138,,,yes,b31:sa_implicit_support_ratings_disapplied,engine/hierarchy/ratings.py::disregard_implicit_support_ratings
+138,GENERAL REQUIREMENTS,138,,,yes,b31:sa_implicit_support_ratings_disapplied,engine/hierarchy/ratings.py::applicable_external_assessments; engine/hierarchy/ratings.py::disregard_implicit_support_ratings
 139,ISSUER AND ISSUE CREDIT ASSESSMENTS,139,,,yes,b31:sa_sl_inferred_rating_disapplied,engine/sa/issuer_rating_seniority.py::apply_issuer_rating_seniority_test; engine/sa/risk_weights.py::_prepare_risk_weight_lookup
 140,LONG-TERM AND SHORT-TERM CREDIT ASSESSMENTS,140,,,yes,,engine/hierarchy/enrich.py::_apply_obligor_st_contamination_flags; engine/sa/obligor_st_contamination.py::art_140_2_a_applies_expr; engine/sa/obligor_st_contamination.py::art_140_2_target_rw_expr; engine/sa/risk_weights.py::_apply_obligor_st_contamination_override
 141,DOMESTIC AND FOREIGN CURRENCY ITEMS,141,,,yes,,
@@ -93,12 +93,12 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 150,CONDITIONS FOR PERMANENT PARTIAL USE,150,(1)(a); (1)(b); (1)(c); (1)(d); (1)(f); (1)(g); (1)(h); (1)(h)(i); (1)(j); (2); (3),,yes,,
 151,METHODOLOGY FOR EACH IRB APPROACH,151,(4); (8); (9); (10),,yes,,engine/classify/approach.py::_flag_airb_lgd_demotion
 152,TREATMENT OF EXPOSURES IN THE FORM OF UNITS OR SHARES IN CIUS,152,(4)(a),,yes,,
-153,RISK-WEIGHTED EXPOSURE AMOUNTS FOR EXPOSURES TO CORPORATES AND INSTITUTIONS,,(1)(a); (3); (9),,yes,b31:double_default_treatment; b31:fi_scalar_population_is_fse; b31:irb_correlation_sme_gbp_native; b31:irb_scaling_factor; b31:lfse_assets_at_highest_consolidation; b31:slotting_revised_tables; b31:slotting_rw_base; b31:slotting_rw_hvcre; b31:slotting_rw_hvcre_short; b31:slotting_rw_preop; b31:slotting_rw_short,engine/classify/audit.py::_fi_scalar_fse_warnings; engine/classify/subtypes.py::classify_exposure_subtypes; engine/classify/subtypes.py::derive_effective_fse_status; engine/hierarchy/graph.py::with_group_size_figures; engine/irb/adjustments.py::apply_post_model_adjustments; engine/slotting/transforms.py::apply_slotting_weights; reporting/kernel/columns.py::slotting_maturity_band
+153,RISK-WEIGHTED EXPOSURE AMOUNTS FOR EXPOSURES TO CORPORATES AND INSTITUTIONS,,(1)(a); (3); (9),,yes,b31:double_default_treatment; b31:fi_scalar_population_is_fse; b31:irb_correlation_sme_gbp_native; b31:irb_scaling_factor; b31:lfse_assets_at_highest_consolidation; b31:slotting_revised_tables; b31:slotting_rw_base; b31:slotting_rw_hvcre; b31:slotting_rw_hvcre_short; b31:slotting_rw_preop; b31:slotting_rw_short,engine/classify/approach.py::reconcile_slotting_default; engine/classify/audit.py::_fi_scalar_fse_warnings; engine/classify/subtypes.py::classify_exposure_subtypes; engine/classify/subtypes.py::derive_effective_fse_status; engine/hierarchy/graph.py::with_group_size_figures; engine/irb/adjustments.py::apply_post_model_adjustments; engine/slotting/transforms.py::apply_slotting_adjustments; engine/slotting/transforms.py::apply_slotting_weights; reporting/kernel/columns.py::slotting_maturity_band
 154,RISK-WEIGHTED EXPOSURE AMOUNTS FOR RETAIL EXPOSURES,154,(2),,yes,b31:mortgage_rw_floor; b31:post_model_adjustments,engine/hierarchy/property_location.py::_located_outside_uk_expr; engine/hierarchy/property_location.py::derive_property_location_security; engine/irb/adjustments.py::apply_post_model_adjustments
 155,RISK-WEIGHTED EXPOSURE AMOUNTS FOR EQUITY EXPOSURES,,(1); (2); (3); (4),,yes,,
 156,RISK-WEIGHTED EXPOSURE AMOUNTS FOR OTHER NON-CREDIT OBLIGATION ASSETS,156,,,yes,,
 157,RISK-WEIGHTED EXPOSURE AMOUNTS FOR DILUTION RISK OF PURCHASED RECEIVABLES,157,,,yes,,engine/irb/formulas.py::risk_weight_function_correlation_expr
-158,TREATMENT BY EXPOSURE TYPE,158,(7); (8); (9),,yes,b31:slotting_el_base; b31:slotting_el_hvcre; b31:slotting_el_short,engine/irb/adjustments.py::art_159_expected_loss; engine/slotting/transforms.py::apply_el_rates
+158,TREATMENT BY EXPOSURE TYPE,158,(7); (8); (9),,yes,b31:slotting_el_base; b31:slotting_el_hvcre; b31:slotting_el_short,engine/classify/approach.py::reconcile_slotting_default; engine/irb/adjustments.py::art_159_expected_loss; engine/slotting/transforms.py::apply_el_rates; engine/slotting/transforms.py::apply_slotting_adjustments
 159,TREATMENT OF EXPECTED LOSS AMOUNTS,,,,yes,,engine/aggregator/_el_summary.py::compute_el_portfolio_summary; engine/irb/adjustments.py::art_159_expected_loss; engine/irb/adjustments.py::compute_el_shortfall_excess
 160,,,,,no,b31:pd_floors,engine/classify/approach.py::_rule_paired_pd_expr; engine/classify/subtypes.py::derive_purchased_receivables_pd; engine/irb/adjustments.py::apply_defaulted_treatment
 161,,,,,no,b31:airb_lgd_floor; b31:airb_purchased_corporate_receivables_supervisory_lgd; b31:firb_fse_senior_lgd_split; b31:firb_supervisory_lgd; b31:lgd_floors; b31:purchased_dilution_supervisory_lgd_requires_el_pd,engine/classify/approach.py::_firb_rule_lgd_expr; engine/classify/approach.py::_rule_set_airb_lgd_expr; engine/classify/subtypes.py::derive_effective_fse_status; engine/irb/formulas.py::_lgd_floor_blended_expression; engine/irb/transforms.py::apply_firb_lgd
@@ -108,7 +108,7 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 165,EQUITY EXPOSURES SUBJECT TO THE PD/LGD METHOD,,(1); (2); (3),,yes,,
 166,"EXPOSURES TO CORPORATES, INSTITUTIONS AND RETAIL EXPOSURES",,(1); (2); (3); (4); (5); (6); (7); (8); (9); (10),,yes,,engine/ccf.py::CCFCalculator._apply_purchased_receivable_ccf (166(5)); engine/ccf.py::CCFCalculator._apply_uk_residential_mortgage_ccf (166(1)); reporting/corep/ccf_buckets.py::_revolving_loan_commitment (166(5))
 166A,,,,,no,b31:irb_purchased_receivable_commitment_ccf; b31:irb_purchased_receivable_commitment_ccf_applies; b31:irb_purchased_receivable_commitment_ucc_ccf,
-166C,,,,,no,b31:firb_uses_sa_ccf,engine/irb/guarantee.py::restore_own_irb_exposure_value
+166C,,,,,no,b31:firb_uses_sa_ccf; b31:slotting_fccm_adjusts_exposure,engine/crm/expressions.py::fccm_exposure_exprs; engine/irb/guarantee.py::restore_own_irb_exposure_value
 166D,,,,,no,b31:airb_ead_floor_applies; b31:airb_obs_floor_b_multiplier; b31:airb_revolving_ccf_floor_multiplier,engine/ccf.py::_is_revolving_loan_commitment; engine/irb/adjustments.py::apply_post_model_adjustments; engine/irb/guarantee.py::restore_own_irb_exposure_value; reporting/corep/ccf_buckets.py::_own_estimate; reporting/corep/ccf_buckets.py::_revolving_loan_commitment; reporting/corep/ccf_buckets.py::of08_01_ccf_row_expr
 167,EQUITY EXPOSURES,,(1); (2),,yes,,
 168,OTHER NON CREDIT-OBLIGATION ASSETS,168,,,yes,,
@@ -167,7 +167,7 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 219,ON-BALANCE SHEET NETTING,219,,,yes,b31:on_bs_netting_liquidation_period; b31:on_bs_netting_same_currency_only,engine/crm/expressions.py::flag_netting_rows; engine/crm/simple_method.py::_apply_maturity_eligibility_gate; engine/crm/simple_method.py::_without_sa_netting_rows; engine/crm/simple_method.py::undo_sa_ead_reduction; reporting/corep/c07.py::_netting_reduction_expr
 220,USING THE FINANCIAL COLLATERAL COMPREHENSIVE METHOD FOR MASTER NETTING AGREEMENTS,220,,,yes,,engine/sft/netting.py::apply_sft_netting_gate
 221,USING THE SFT VAR METHOD,221,(2); (9),,yes,,
-222,FINANCIAL COLLATERAL SIMPLE METHOD,222,(5); (7)(d),,yes,b31:fcsm_equity_collateral_rw; b31:on_bs_netting_sets_exposure_value_under_fcsm,engine/crm/simple_method.py::_fcsm_equity_collateral_rw; engine/crm/simple_method.py::_without_sa_netting_rows; engine/crm/simple_method.py::undo_sa_ead_reduction
+222,FINANCIAL COLLATERAL SIMPLE METHOD,222,(5); (7)(d),,yes,b31:fcsm_equity_collateral_rw; b31:on_bs_netting_sets_exposure_value_under_fcsm,engine/crm/simple_method.py::_allocate_fcsm_pledges; engine/crm/simple_method.py::_fcsm_equity_collateral_rw; engine/crm/simple_method.py::_without_sa_netting_rows; engine/crm/simple_method.py::undo_sa_ead_reduction
 223,FINANCIAL COLLATERAL COMPREHENSIVE METHOD,223; 239,(6),,yes,,reporting/corep/c07.py::_collateral_cap_expr; reporting/corep/c07.py::_financial_collateral_exprs
 224,SUPERVISORY VOLATILITY ADJUSTMENT UNDER THE FINANCIAL COLLATERAL COMPREHENSIVE METHOD,,,,yes,b31:collateral_haircut_maturity_bands_revised; b31:collateral_haircuts,engine/sft/fccm.py::_exposure_haircut_unscaled; engine/sft/fccm.py::sft_bundle_to_exposures
 225,,,whole,,yes,,
@@ -187,7 +187,7 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 240,,,whole,,yes,,
 241,,,whole,,yes,,
 273,METHODS FOR CALCULATING THE EXPOSURE VALUE …,,,,yes,,
-274,EXPOSURE VALUE,,,,yes,b31:ccr_transitional_alpha_addon_applicable; b31:sa_ccr_alpha_carve_out; b31:sa_ccr_alpha_nfc_carve_out_applicable; b31:sa_ccr_transitional_addon_phase,
+274,EXPOSURE VALUE,,,,yes,b31:ccr_transitional_alpha_addon_applicable; b31:sa_ccr_alpha_carve_out; b31:sa_ccr_alpha_nfc_carve_out_applicable; b31:sa_ccr_transitional_addon_phase,engine/ccr/pipeline_adapter.py::_attach_transitional_add_on; engine/ccr/pipeline_adapter.py::attach_alpha_applied
 299A,REPURCHASE TRANSACTIONS AND SECURITIES OR COMMODITIES LENDING OR BORROWING TRANSACTIONS – ELIGIBLE COLLATERAL,,,,yes,,
 306,OWN FUNDS REQUIREMENTS FOR TRADE EXPOSURES …,306,,,yes,,
 308,OWN FUNDS REQUIREMENTS FOR PRE-FUNDED CONTRIBUTIONS TO THE DEFAULT FUND OF A QCCP …,,,,yes,,

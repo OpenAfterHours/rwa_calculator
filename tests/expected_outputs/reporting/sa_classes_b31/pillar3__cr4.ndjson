@@ -8,11 +8,11 @@
 {"row_ref":"7a","row_name":"  Of which: specialised lending","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"8","row_name":"Retail","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"9","row_name":"Secured by mortgages on immovable property","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
-{"row_ref":"9a","row_name":"  Residential RE — not income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9b","row_name":"  Residential RE — income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9c","row_name":"  Commercial RE — not income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9d","row_name":"  Commercial RE — income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9e","row_name":"  Land acquisition, development and construction","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
+{"row_ref":"9a","row_name":"  Residential RE — not income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9b","row_name":"  Residential RE — income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9c","row_name":"  Commercial RE — not income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9d","row_name":"  Commercial RE — income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9e","row_name":"  Land acquisition, development and construction","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"10","row_name":"Exposures in default","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"11","row_name":"Items associated with particularly high risk","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
 {"row_ref":"12","row_name":"Covered bonds","a":13000000.0,"b":0.0,"c":13000000.0,"d":0.0,"e":2000000.0,"f":0.15384615384615385}

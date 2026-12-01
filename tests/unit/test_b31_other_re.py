@@ -515,10 +515,10 @@ class TestOtherRESACalculator:
         # LTV=50%, secured_share = min(1.0, 0.55/0.50) = 1.0 → fully secured at 20%
         assert df["risk_weight"][0] == pytest.approx(0.20)
 
-    def test_null_qualifying_defaults_to_qualifying(
+    def test_null_assessment_uses_other_re(
         self, sa_calculator: SACalculator, b31_config: CalculationConfig
     ) -> None:
-        """Null is_qualifying_re → defaults to qualifying (True). Backward compatible."""
+        """An unassessed property takes the Art. 124J obligor weight."""
         bundle = _make_bundle(
             {
                 "exposure_reference": ["QRE002"],
@@ -532,16 +532,15 @@ class TestOtherRESACalculator:
                 "property_type": ["residential"],
             }
         )
-        # is_qualifying_re not set → null → treated as qualifying
         result = sa_calculator.calculate_branch(bundle, b31_config)
         df = result.collect()
-        # Should get qualifying RESI treatment (20% at LTV 50%)
-        assert df["risk_weight"][0] == pytest.approx(0.20)
+        # The unrated obligor takes 100% under Art. 124J.
+        assert df["risk_weight"][0] == pytest.approx(1.0)
 
-    def test_missing_column_defaults_to_qualifying(
+    def test_missing_assessment_column_uses_other_re(
         self, sa_calculator: SACalculator, b31_config: CalculationConfig
     ) -> None:
-        """Missing is_qualifying_re column → defaults to qualifying via _ensure_columns."""
+        """A previously unassessed direct input takes the Art. 124J obligor weight."""
         data = {
             "exposure_reference": ["QRE003"],
             "ead_final": [1_000_000.0],
@@ -558,8 +557,8 @@ class TestOtherRESACalculator:
         assert "is_qualifying_re" not in df.collect_schema().names()
         result = sa_calculator.calculate_branch(df, b31_config)
         df_out = result.collect()
-        # Should get qualifying RESI treatment (20%)
-        assert df_out["risk_weight"][0] == pytest.approx(0.20)
+        # The unrated obligor takes 100% under Art. 124J.
+        assert df_out["risk_weight"][0] == pytest.approx(1.0)
 
     def test_rwa_correctness(
         self, sa_calculator: SACalculator, b31_config: CalculationConfig

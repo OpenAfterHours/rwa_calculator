@@ -172,6 +172,7 @@ def securitised_results(request: pytest.FixtureRequest) -> AggregatedResultBundl
                 "allocation_pct": _SECURITISED_SHARE,
                 "transfer_type": "traditional",
                 "significant_risk_transfer": True,
+                "no_retained_positions": True,
                 "effective_date": config.reporting_date,
             }
         ],

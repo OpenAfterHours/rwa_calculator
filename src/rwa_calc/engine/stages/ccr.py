@@ -192,6 +192,15 @@ def run(
         resolved,
         exposures=materialise_sealed_edge(new_exposures, run_config, CCR_EXIT_EDGE),
     )
+    if rulepack.pack.feature("ccr_transitional_alpha_addon_applicable"):
+        from rwa_calc.contracts.ccr_collateral_checks import opening_alpha_errors
+        from rwa_calc.domain.enums import RiskType
+
+        missing = new_resolved.exposures.filter(
+            (pl.col("risk_type") == RiskType.CCR_DERIVATIVE.value)
+            & pl.col("transitional_add_on").is_null()
+        ).select("source_netting_set_id")
+        ctx = append_stage_errors(ctx, *collect_findings([(missing, opening_alpha_errors)]))
     return ctx.put(RESOLVED_HIERARCHY, new_resolved)
 
 
@@ -241,4 +250,5 @@ def _dfc_rows_to_exposures(
         pl.col("k_ccp_published"),
         pl.col("k_cm"),
         pl.col("dfc_rwea"),
+        pl.col("df_i_contribution_amount").alias("ccr_df_exposure"),
     )

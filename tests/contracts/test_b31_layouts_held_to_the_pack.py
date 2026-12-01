@@ -49,7 +49,7 @@ fix's own change.
 
 Scope:
 - CRR is not held: the repository holds no EBA taxonomy to hold it to.
-- ``NOT_GENERATED``: OF 08.05.1 is bound but is not a template we generate.
+- The typed OF 08.05.1 variants use their own regulatory layouts.
 - ``PUBLISHED_ROWS_NOT_GENERATED``: OF 02.00's rows for what the engine does not
   compute (market risk by approach, SA-CVA, AA-CVA, the 0690 of-which rows, the
   investment-firm rows). Its settlement/delivery rows 0500 / 0510 and BA-CVA row
@@ -79,7 +79,9 @@ from scripts.tolerated_findings import owner_of
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
 from tests.unit.reporting.corep._c02_frames import COMMON_LEGS, Leg, b31_frame
 
+from rwa_calc.reporting.corep import ccr_layouts as ccr
 from rwa_calc.reporting.corep import templates as ct
+from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
 from rwa_calc.reporting.corep.generator import COREPTemplateBundle
 from rwa_calc.reporting.filing.bindings import build_template_index
 from rwa_calc.reporting.filing.canonical import FILING_MODULE, FILING_TAXONOMY
@@ -185,6 +187,12 @@ DECLARED: dict[str, Callable[[], Layout]] = {
     "c08_03": lambda: Layout(_named(ct.get_c08_03_columns(FRAMEWORK)), _pd_scale()),
     "c08_04": lambda: Layout(_named(ct.get_c08_04_columns(FRAMEWORK)), _named(ct.C08_04_ROWS)),
     "c08_05": lambda: Layout(_named(ct.get_c08_05_columns(FRAMEWORK)), _pd_scale()),
+    "c08_05_ranges": lambda: Layout(
+        (("0005", "PD range"), *_named(ct.get_c08_05_columns(FRAMEWORK))), None
+    ),
+    "c08_05_agencies": lambda: Layout(
+        (("0005", "PD range"), ("0006", "External rating equivalent")), None
+    ),
     "c08_06": lambda: Layout(
         _named(ct.get_c08_06_columns(FRAMEWORK)),
         tuple((ref, label) for ref, label, _short, _rw in ct.get_c08_06_rows(FRAMEWORK)),
@@ -199,27 +207,35 @@ DECLARED: dict[str, Callable[[], Layout]] = {
     "c09_02": lambda: Layout(
         _named(ct.get_c09_02_columns(FRAMEWORK)), _named(ct.get_c09_02_rows(FRAMEWORK))
     ),
-    "c34_01": lambda: Layout(_named(ct.get_c34_01_columns()), _named(ct.C34_01_ROWS)),
-    "c34_02": lambda: Layout(_named(ct.get_c34_02_columns()), _named(ct.C34_02_ROWS)),
-    "c34_04": lambda: Layout(_named(ct.get_c34_04_columns()), _named(ct.C34_04_ROWS)),
-    "c34_08": lambda: Layout(_named(ct.get_c34_08_columns()), _named(ct.C34_08_ROWS)),
+    "c34_01": lambda: Layout(tuple(ccr.C34_01_COLUMNS.items()), tuple(ccr.C34_01_ROWS.items())),
+    "c34_02": lambda: Layout(tuple(ccr.C34_02_COLUMNS.items()), tuple(ccr.C34_02_ROWS.items())),
+    "c34_03": lambda: Layout(tuple(ccr.C34_03_COLUMNS.items()), tuple(ccr.C34_03_ROWS.items())),
+    "c34_08": lambda: Layout(tuple(ccr.C34_08_COLUMNS.items()), tuple(ccr.C34_08_ROWS.items())),
+    "c34_10": lambda: Layout(tuple(ccr.C34_10_COLUMNS.items()), tuple(ccr.C34_10_ROWS.items())),
+    "of34_07": lambda: Layout(
+        tuple(ccr.OF34_07_COLUMNS.items()), (*_pd_scale(), ("0180", "Total"))
+    ),
+    "of25_methods": lambda: Layout(
+        tuple(ccr.OF25_METHODS_COLUMNS.items()), tuple(ccr.OF25_METHODS_ROWS.items())
+    ),
+    "of25_summary": lambda: Layout(
+        tuple(ccr.OF25_SUMMARY_COLUMNS.items()), tuple(ccr.OF25_SUMMARY_ROWS.items())
+    ),
+    "of25_notional": lambda: Layout(
+        (("0010", "Amount"),), (("0010", "Aggregate notional amount"),)
+    ),
+    "of25_full": lambda: Layout(
+        tuple(ccr.OF25_BA_COLUMNS.items()), tuple(ccr.OF25_FULL_ROWS.items())
+    ),
+    "of25_reduced": lambda: Layout(
+        tuple(ccr.OF25_BA_COLUMNS.items()), tuple(ccr.OF25_REDUCED_ROWS.items())
+    ),
 }
 
 #: Tables bound to a member that are not a template we generate. Each reason is
 #: checked: the table is bound, keyed by open rows, and our member declares
 #: none of its key columns.
-NOT_GENERATED: dict[str, str] = {
-    "OF08.05.01.01": (
-        "OF 08.05.1, PD back-testing for estimates mapped to an external rating scale "
-        "(PS1/26 Annex II para 81): a separate, conditional template whose rows are keyed "
-        "by the firm's own PD ranges (key 0005). Our OF 08.05 is the fixed-scale "
-        "OF08.05.00.01. bindings.py binds both tables to c08_05, so the template-level "
-        "engine evaluates OF 08.05.1's three rules (boe_b0318 / b0354 / b0446) on our "
-        "OF 08.05 frame, and all three PASS on the book below - a binding finding, not a "
-        "layout one. OWNER: P2.110 - unbind OF08.05.01.01 from c08_05 and bank the "
-        "binding-rule drop in the coverage ratchet."
-    ),
-}
+NOT_GENERATED: dict[str, str] = {}
 
 #: Published rows a member does not generate by scope, not by defect: each scope
 #: a predicate on the row code and its reason, and each must still leave out a
@@ -255,26 +271,13 @@ PUBLISHED_ROWS_NOT_GENERATED: dict[str, tuple[Scope, ...]] = {
     ),
 }
 
-_C34_REASON = (
-    "OWNER: P2.101 - our C 34.01 / .02 / .04 / .08 are not the published templates "
-    "under those codes. PRA001's C34.01 is the size of the derivative business (CCR 1), "
-    "C34.02 CCR exposures by approach (CCR 2), C34.04 the original exposure method "
-    "(CCR 4) and C34.08 the composition of collateral (CCR 8); ours are SA-CCR by "
-    "approach, EAD per netting set, CVA capital and CCP exposures. Every figure of "
-    "c34_01 / 04 / 08 is placed - and would be filed - on a cell that means something "
-    "else (c34_04 r0010 c0010, our CVA RWEA, is the published 'Number of transactions'); "
-    "P2.101 records only the symptom (partial rows and columns). The fix re-targets the "
-    "figures: relabelling our rows and columns to the published labels clears every "
-    "MEANING entry here while the figures still mean something else, and adding the "
-    "missing rows and columns builds on the wrong templates."
-)
 
 #: What diverges today, by (member, limb). Exact: a divergence not listed here
 #: fails, and so does a listed one that has gone.
 KNOWN_DIVERGENCES: dict[tuple[str, str], Known] = {
     # --- OF 02.00 -----------------------------------------------------------
     ("c_02_00", ROWS_PUBLISHED): Known(
-        frozenset({"0500", "0510", "0642"}),
+        frozenset({"0500", "0510"}),
         "OWNER: P2.109 (to be filed with this test) - c02.py lays settlement/delivery and "
         "CVA risk out empty: totals 0490 and 0640 are null, and their breakdown rows 0500 / "
         "0510 (settlement/delivery risk in the non-trading / trading book) and 0642 "
@@ -296,72 +299,6 @@ KNOWN_DIVERGENCES: dict[tuple[str, str], Known] = {
         "OF 02.00 row reports it: row 0010 is 6096.0 on this book, whose 7.0 of CVA RWEA "
         "only our C 34.04 reports, on a cell that means something else (P2.101).",
     ),
-    # --- OF 08.02 -----------------------------------------------------------
-    ("c08_02", COLUMNS_OURS): Known(
-        frozenset({"0275", "0276"}),
-        "OWNER: P2.71 (with P2.1's OF 08.02 sub-bullet) - OF 08.02 takes OF 08.01's "
-        "column list whole (templates.py B31_C08_02_COLUMNS), so it carries OF 08.01's "
-        "output-floor columns, which OF08.02.01.01 does not have.",
-    ),
-    ("c08_02", COLUMNS_PUBLISHED): Known(
-        frozenset({"0105", "0106"}),
-        "OWNER: P2.71 - OF08.02.01.01's conversion-factor breakdown ends in 0105 (100%) "
-        "and 0106 (own estimate); OF 08.01 has neither, so the inherited list lacks both.",
-    ),
-    ("c08_02", MEANING): Known(
-        frozenset({"column 0101", "column 0102", "column 0103", "column 0104"}),
-        "OWNER: P2.71 - the published 0101-0104 are the 10% / 20% / 40% / 50% "
-        "conversion-factor buckets; ours are OF 08.01's slotting financial-collateral "
-        "columns, and 0104 files the after-all-CRM exposure. Unseen today only because "
-        "OF 08.02's rows are not placed (open_rows_not_mapped).",
-    ),
-    # --- OF 08.06 -----------------------------------------------------------
-    ("c08_06", COLUMNS_OURS): Known(
-        frozenset({"0070"}),
-        "OWNER: P2.72 - OF08.06.01.01 has no column 0070; it is the CRR template's "
-        "printed slotting risk weight, which we still generate (0.5, 0.7, ...).",
-    ),
-    ("c08_06", ROWS_OURS): Known(
-        _span("0010", "0120"),
-        "OWNER: P2.72 - our Basel 3.1 OF 08.06 is built on the CRR row grid "
-        "(category x maturity, 0010-0120, plus 0015 / 0025).",
-    ),
-    ("c08_06", ROWS_PUBLISHED): Known(
-        frozenset({"0005", "0035", "0045", "0055", "0065", "0075", "0085", "0095"}),
-        "OWNER: P2.72 - the published rows are 0005-0095; of them only 0015 / 0025 "
-        "share a code with our CRR grid.",
-    ),
-    ("c08_06", MEANING): Known(
-        frozenset({"row 0025"}),
-        "OWNER: P2.72 - published row 0025 is 'Of which: less than 2.5 years remaining "
-        "until maturity' (under Strong); ours is 'Category 2 (Good) - substantially "
-        "stronger'. A code-set fix would pass it with the wrong population.",
-    ),
-    ("c08_06", SHEETS): Known(
-        frozenset({"commodities_finance", "hvcre", "ipre", "object_finance", "project_finance"}),
-        "OWNER: P2.72 - our OF 08.06 sheets are keyed by sl_type; the table's open axis "
-        "(eba_dim:TSL) takes its own members, none of which is one of our keys.",
-    ),
-    # --- C 08.04 ------------------------------------------------------------
-    ("c08_04", SHEET_AXIS): Known(
-        frozenset({"C08.04.01.01: no sheet axis, bound per sheet"}),
-        "OWNER: P2.73 - C08.04.01.01 has no z-axis; bindings.py binds it per sheet with "
-        "the OF 08 sheet map.",
-    ),
-    ("c08_04", SHEETS): Known(
-        frozenset(
-            {
-                "corporate",
-                "corporate_sme",
-                "institution",
-                "retail_mortgage",
-                "retail_other",
-                "retail_qrre",
-                "specialised_lending",
-            }
-        ),
-        "OWNER: P2.73 - one frame per exposure class, none of which the table can place.",
-    ),
     # --- OF 09.01 / OF 09.02 ------------------------------------------------
     ("c09_01", CELLS): Known(
         frozenset({"r0100 c0020"}),
@@ -369,36 +306,6 @@ KNOWN_DIVERGENCES: dict[tuple[str, str], Known] = {
         "(exposures in default) has no column 0020; c09.py declares that memo on every "
         "row, and on row 0100 its predicate (the raw exposure_class 'defaulted', which a "
         "sealed leg never carries) matches nothing, so the zero-fill writes 0.0.",
-    ),
-    ("c09_02", CELLS): Known(
-        frozenset({"r0045 c0080", "r0045 c0090", "r0045 c0100"}),
-        "OWNER: P2.85 - row 0045 (specialised lending under slotting) has no PD or LGD "
-        "cells; c09.py::_wavg_or_null averages every leg of a row, slotting included "
-        "(the weight P2.85 replaces), so the slotting-only row reports a PD of 0.0 (its "
-        "legs carry none and are averaged in as zero) and the slotting legs' LGD (the "
-        "b31 golden: 0.0 and 0.45).",
-    ),
-    # --- C 34 ---------------------------------------------------------------
-    ("c34_01", COLUMNS_PUBLISHED): Known(_span("0030", "0090"), _C34_REASON),
-    ("c34_01", ROWS_PUBLISHED): Known(_span("0020", "0050"), _C34_REASON),
-    ("c34_01", MEANING): Known(frozenset({"row 0010", "column 0010", "column 0020"}), _C34_REASON),
-    ("c34_02", COLUMNS_PUBLISHED): Known(_span("0020", "0220"), _C34_REASON),
-    ("c34_02", ROWS_PUBLISHED): Known(_span("0020", "0140"), _C34_REASON),
-    ("c34_02", SHEET_AXIS): Known(
-        frozenset({"C34.02.01.01: a fixed sheet axis, bound without a sheet map"}),
-        _C34_REASON + " C34.02's two sheets are all CCR / all but CCPs (P2.72 holds the keys).",
-    ),
-    ("c34_02", SHEETS): Known(frozenset({"CCP1", "NS1"}), _C34_REASON),
-    ("c34_02", CELLS): Known(frozenset({"r0010 c0010"}), _C34_REASON),
-    ("c34_02", MEANING): Known(frozenset({"row 0010", "column 0010"}), _C34_REASON),
-    ("c34_04", COLUMNS_PUBLISHED): Known(_span("0020", "0050"), _C34_REASON),
-    ("c34_04", ROWS_PUBLISHED): Known(_span("0020", "0070"), _C34_REASON),
-    ("c34_04", MEANING): Known(frozenset({"column 0010"}), _C34_REASON),
-    ("c34_08", COLUMNS_PUBLISHED): Known(_span("0030", "0180"), _C34_REASON),
-    ("c34_08", ROWS_PUBLISHED): Known(_span("0040", "0090"), _C34_REASON),
-    ("c34_08", MEANING): Known(
-        frozenset({"row 0010", "row 0020", "row 0030", "column 0010", "column 0020"}),
-        _C34_REASON,
     ),
 }
 
@@ -438,7 +345,6 @@ MEANINGS: dict[tuple[str, str, str], str] = {
     ("c34_01", "column", "0020"): "short derivative positions",
     ("c34_02", "row", "0010"): "original exposure method",
     ("c34_02", "column", "0010"): "number of counterparties",
-    ("c34_04", "column", "0010"): "number of transactions",
     ("c34_08", "row", "0010"): "domestic currency",
     ("c34_08", "row", "0020"): "other currencies",
     ("c34_08", "row", "0030"): "domestic sovereign debt",
@@ -562,7 +468,89 @@ def estate() -> COREPTemplateBundle:
         pl.lit(0.45).alias("lgd_post_crm"),
         ref.alias("counterparty_reference"),
     )
-    return LedgerShimCorepGenerator().generate_from_lazyframe(frame, framework=FRAMEWORK)
+    # The full and reduced BA-CVA returns are mutually exclusive. Exercise the
+    # published layouts on two separate runs rather than expecting both to file.
+    from dataclasses import replace
+    from datetime import date
+
+    from tests.fixtures.p8_62.cva_hedge_a1_builder import create_perfect_single_name_hedge_frame
+    from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
+    from tests.fixtures.reporting_historical_portfolio import reporting_scope
+
+    from rwa_calc.contracts.config import CalculationConfig
+    from rwa_calc.engine.pipeline import PipelineOrchestrator
+    from rwa_calc.reporting.corep.generator import COREPGenerator
+
+    dates = [date(2027, 1, 31), date(2027, 2, 28), date(2027, 3, 31)]
+    controls = CCRReportingInputs(
+        dates[-1],
+        pl.DataFrame(
+            {
+                "month_end": dates,
+                "source_ref": ["J", "F", "M"],
+                "long_value": [80.0] * 3,
+                "short_value": [30.0] * 3,
+                "long_internal_hedges": [3.0] * 3,
+                "short_internal_hedges": [2.0] * 3,
+                "total_assets": [1000.0] * 3,
+            }
+        ),
+        pl.DataFrame(
+            [
+                {
+                    "reference_date": dates[-1],
+                    "source_ref": "cash",
+                    "asset_type": "domestic_cash",
+                    "book": "derivative",
+                    "direction": "received",
+                    "segregation": "segregated",
+                    "role": "vm",
+                    "fair_value": 7.0,
+                }
+            ]
+        ),
+    )
+    cfg = CalculationConfig.basel_3_1(reporting_date=dates[-1])
+    raw = build_reporting_ccr_bundle()
+    archive = reporting_scope(
+        CalculationConfig.basel_3_1(reporting_date=date(2027, 12, 31)), with_history=True
+    )
+    credit = LedgerShimCorepGenerator().generate_from_lazyframe(
+        frame, framework=FRAMEWORK, reporting_evidence=archive
+    )
+    calc = PipelineOrchestrator()
+    reduced = COREPGenerator().generate_from_lazyframe(
+        calc.run_with_data(raw, cfg).results, framework=FRAMEWORK, ccr_reporting_inputs=controls
+    )
+    hedge = create_perfect_single_name_hedge_frame(1e6).with_columns(
+        pl.lit("CP_CCR_INST").alias("counterparty_reference")
+    )
+    full = COREPGenerator().generate_from_lazyframe(
+        calc.run_with_data(replace(raw, cva_hedges=hedge.lazy()), cfg).results, framework=FRAMEWORK
+    )
+    # The fixture's FI IRB leg is used as the IRB-weighted CCR population.
+    irb_frame = frame.with_columns(
+        pl.when(pl.col("approach_applied").is_in(["foundation_irb", "advanced_irb"]))
+        .then(pl.lit("CCR_DERIVATIVE"))
+        .otherwise(pl.col("risk_type"))
+        .alias("risk_type"),
+        pl.col("exposure_reference").alias("source_netting_set_id"),
+    )
+    irb = LedgerShimCorepGenerator().generate_from_lazyframe(irb_frame, framework=FRAMEWORK)
+    return replace(
+        credit,
+        c34_01=reduced.c34_01,
+        c34_02=reduced.c34_02,
+        c34_03=reduced.c34_03,
+        c34_08=reduced.c34_08,
+        c34_10=reduced.c34_10,
+        of34_07=irb.of34_07,
+        of25_methods=reduced.of25_methods,
+        of25_notional=reduced.of25_notional,
+        of25_summary=reduced.of25_summary,
+        of25_full=full.of25_full,
+        of25_reduced=reduced.of25_reduced,
+    )
 
 
 # =============================================================================
@@ -883,10 +871,8 @@ def _known(member: str, limb: str) -> frozenset[str]:
 
 def _frames(estate: COREPTemplateBundle, member: str) -> dict[str, pl.DataFrame]:
     """A member's generated frames by sheet key; a single frame keys ``SINGLE_SHEET``."""
-    generated = getattr(estate, member, None)
-    if isinstance(generated, pl.DataFrame):
-        return {SINGLE_SHEET: generated}
-    return {key: frame for key, frame in (generated or {}).items() if frame.height}
+    index = build_template_index(estate, None, FRAMEWORK)
+    return {key: frame for key, frame in index.frames.get(member, {}).items() if frame.height}
 
 
 def _figures(frame: pl.DataFrame, keys: set[str], *, nonzero: bool = False) -> set[tuple[str, str]]:
@@ -897,8 +883,15 @@ def _figures(frame: pl.DataFrame, keys: set[str], *, nonzero: bool = False) -> s
         for name in frame.columns
         if name not in STRUCTURAL_COLUMNS and name not in keys and frame.schema[name].is_numeric()
     ]
+    lexical = {
+        (row, column)
+        for column in frame.columns
+        if column == "0006" and frame.schema[column] == pl.String
+        for row, value in frame.select("row_ref", column).iter_rows()
+        if value
+    }
     if not numeric:
-        return set()
+        return lexical
     long = (
         frame.select(pl.col("row_ref").cast(pl.String).alias("row"), *numeric)
         .unpivot(index="row", on=numeric, variable_name="column", value_name="value")
@@ -929,6 +922,10 @@ def _place(key: str, table: Table, binding: TableBinding) -> tuple[bool, str | N
     The code is None where the table's cells carry none (no axis, or an open
     one, whose member is not a cell coordinate)."""
     if table.fixed_axis is not None:
+        if table.open_axis is not None:
+            key, _, part = key.partition("|")
+            if not any(local_name(qname) == part for qname in table.open_axis.members):
+                return False, None
         sheet_map = SHEET_INDEX_MAPS.get(binding.sheet_map or "", {})
         codes = [code for code, entry in sheet_map.items() if key in entry.bundle_keys]
         if len(codes) != 1 or codes[0] not in table.sheet_codes:

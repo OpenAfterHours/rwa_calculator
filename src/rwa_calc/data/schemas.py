@@ -578,6 +578,8 @@ FACILITY_SCHEMA: dict[str, ColumnSpec] = {
     # corporate (non-natural-person) gate, a True value derives is_adc=True so
     # the SA branch routes to the 150% Art. 124K(1) ADC risk weight.
     "is_under_construction": ColumnSpec(pl.Boolean, default=False, required=False),
+    # Exposure-level decision under PRA Art. 153(5)(e)/(f), including all qualifying criteria.
+    "slotting_stronger_treatment": ColumnSpec(pl.Boolean, default=False, required=False),
     "has_one_day_maturity_floor": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_sft": ColumnSpec(pl.Boolean, default=False, required=False),
     "facility_termination_date": ColumnSpec(pl.Date, required=False),
@@ -676,7 +678,7 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # residual-value loan, never the lessee's: the generic SA risk-weight
     # substitution and its Art. 193(1) benefit test then apply. See
     # docs/data-model/input-schemas.md (Loan schema, "Lease exposures").
-    "drawn_amount": ColumnSpec(pl.Float64, default=0.0, required=False),
+    "drawn_amount": ColumnSpec(pl.Float64),
     "interest": ColumnSpec(pl.Float64, default=0.0, required=False),
     "lgd": ColumnSpec(pl.Float64, required=False, domain=_LGD_DOMAIN),
     "lgd_unsecured": ColumnSpec(pl.Float64, required=False, domain=_LGD_DOMAIN),
@@ -691,6 +693,8 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # under construction — drives the ADC classification derivation in the
     # classifier (combined with a corporate / non-natural-person gate).
     "is_under_construction": ColumnSpec(pl.Boolean, default=False, required=False),
+    # Exposure-level decision under PRA Art. 153(5)(e)/(f), including all qualifying criteria.
+    "slotting_stronger_treatment": ColumnSpec(pl.Boolean, default=False, required=False),
     "has_one_day_maturity_floor": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_sft": ColumnSpec(pl.Boolean, default=False, required=False),
     "effective_maturity": ColumnSpec(pl.Float64, required=False, domain=_EFFECTIVE_MATURITY_DOMAIN),
@@ -786,6 +790,8 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # raises RE007 / RE008; under CRR, which has no such default, null is read as
     # not dependent (``re_unassessed_material_dependence_is_dependent`` Feature).
     "has_income_cover": ColumnSpec(pl.Boolean, required=False),
+    "qualification_assessment_date": ColumnSpec(pl.Date, required=False),
+    "qualification_evidence_reference": ColumnSpec(pl.String, required=False),
     # The loan-row twin of the collateral ``is_qualifying_re`` (CRR Art. 125(2) /
     # 126(2) attestation; Basel 3.1 Art. 124A), for property data carried on the
     # loan. The CRR Art. 126 50% needs an explicit True (PRA Credit Risk Part rule
@@ -871,6 +877,8 @@ CONTINGENTS_SCHEMA: dict[str, ColumnSpec] = {
     # LOAN_SCHEMA with the same null = "not assessed" meaning (no Boolean
     # default, P1.262); see the LOAN_SCHEMA notes.
     "has_income_cover": ColumnSpec(pl.Boolean, required=False),
+    # Exposure-level decision under PRA Art. 153(5)(e)/(f), including all qualifying criteria.
+    "slotting_stronger_treatment": ColumnSpec(pl.Boolean, default=False, required=False),
     "has_one_day_maturity_floor": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_sft": ColumnSpec(pl.Boolean, default=False, required=False),
     "effective_maturity": ColumnSpec(pl.Float64, required=False, domain=_EFFECTIVE_MATURITY_DOMAIN),
@@ -1076,7 +1084,20 @@ COUNTERPARTY_SCHEMA: dict[str, ColumnSpec] = {
     "counterparty_type": ColumnSpec(pl.String, default="financial", required=False),
 }
 
+# Property-currency amounts of other claims on the same property. The subject
+# exposure and any own loans already in the collateral link pool are excluded.
+PROPERTY_CHARGE_AMOUNTS = (
+    "external_prior_charge_amount",
+    "own_prior_charge_amount",
+    "external_pari_passu_amount",
+    "own_pari_passu_amount",
+)
+
 COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
+    **{
+        field: ColumnSpec(pl.Float64, required=False, domain=_NON_NEGATIVE_AMOUNT_DOMAIN)
+        for field in PROPERTY_CHARGE_AMOUNTS
+    },
     "collateral_reference": ColumnSpec(pl.String),
     "collateral_type": ColumnSpec(pl.String),
     "currency": ColumnSpec(pl.String, required=False),
@@ -1208,6 +1229,8 @@ COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
     # CRM019 raised) — absence of attestation must not fabricate cash treatment.
     # Only consulted for credit_linked_note collateral rows (P1.274).
     "is_own_issued_cln": ColumnSpec(pl.Boolean, required=False),
+    "qualification_assessment_date": ColumnSpec(pl.Date, required=False),
+    "qualification_evidence_reference": ColumnSpec(pl.String, required=False),
     "valuation_date": ColumnSpec(pl.Date, required=False),
     "valuation_type": ColumnSpec(pl.String, required=False),
     "property_type": ColumnSpec(pl.String, required=False),
@@ -1656,19 +1679,32 @@ SECURITISATION_ALLOCATION_SCHEMA: dict[str, ColumnSpec] = {
     # Fraction of the exposure transferred to this pool. Each row must be in
     # ``(0, 1]``; per-exposure sums must be in ``[0, 1]``.
     "allocation_pct": ColumnSpec(pl.Float64, domain=_ALLOCATION_FRACTION_DOMAIN),
-    # CRR Art. 244 (traditional) vs Art. 245 (synthetic). Carried for future
-    # use by the securitisation RWA framework — not consumed in phase 1.
+    # Transaction form determines the applicable legal recognition article.
     "transfer_type": ColumnSpec(pl.String, default="traditional", required=False),
-    # SRT assertion by the firm. The engine does not validate the Art. 244-246
-    # conditions behind a True. An explicit False carves nothing out (CRR
-    # Art. 244(1) / 245(1); SEC006, engine/securitisation/allocator.py); a null
-    # or absent value takes this default True (an owner decision, IV-04).
-    "significant_risk_transfer": ColumnSpec(pl.Boolean, default=True, required=False),
+    # Originator attests to the effective recognition route and its retained inventory.
+    "significant_risk_transfer": ColumnSpec(pl.Boolean, required=False),
+    "all_retained_1250_or_deducted": ColumnSpec(pl.Boolean, required=False),
+    "no_retained_positions": ColumnSpec(pl.Boolean, required=False),
     "effective_date": ColumnSpec(pl.Date, required=False),
 }
 
 
 # =============================================================================
+# Dated external inventory of retained positions in originated securitisations.
+# RWEA and deductions are already assessed in the calculation reporting currency.
+SECURITISATION_POSITION_SCHEMA: dict[str, ColumnSpec] = {
+    "pool_reference": ColumnSpec(pl.String),
+    "position_reference": ColumnSpec(pl.String),
+    "reporting_date": ColumnSpec(pl.Date),
+    "inventory_complete": ColumnSpec(pl.Boolean),
+    "treatment": ColumnSpec(pl.String),
+    "exposure_value": ColumnSpec(pl.Float64, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+    "own_rwea": ColumnSpec(pl.Float64, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+    "standardised_rwea": ColumnSpec(pl.Float64, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+    "cet1_deduction": ColumnSpec(pl.Float64, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+}
+
+
 # COUNTERPARTY CREDIT RISK (CCR) INPUT SCHEMAS — P8.5
 # =============================================================================
 # Four parquet-backed input tables consumed by the SA-CCR pipeline (P8.20+).
@@ -1799,15 +1835,11 @@ TRADE_SCHEMA: dict[str, ColumnSpec] = {
     # null for non-credit rows (IR / FX / equity / commodity). Keyed by
     # COLUMN_VALUE_CONSTRAINTS["ccr.trades"]["credit_quality"] for input validation.
     "credit_quality": ColumnSpec(pl.String, required=False),
-    # PRA PS1/26 Art. 274(2A): firm-supplied legacy CVA-exemption flag. True
-    # when the trade was entered into prior to 1 Jan 2027 AND the counterparty
-    # is one of those listed in the CVA Risk Part 7.1(1)(a)/(b) (the
-    # non-financial / pension-scheme / intragroup CVA-exempt cohort). When True
-    # the netting set qualifies for the transitional alpha add-on (phased
-    # 60%/40%/20% of the (α=1.4 − α=1.0) × (RC+PFE) uplift across 2027-2029).
-    # Conservative default False — pre-2027 fixtures and the Python-bundle path
-    # see no transitional add-on. See SA_CCR_TRANSITIONAL_ADDON_PHASE in
-    # data/tables/sa_ccr_factors.py.
+    # Execution date, distinct from the economic start of a forward-starting trade.
+    "trade_date": ColumnSpec(pl.Date, required=False),
+    # PRA CCR Art. 274(2A): firm attests pre-2027 execution and that the
+    # counterparty meets CVA Risk 7.1(1)(a)/(b). When still elected, the
+    # phased charge uses opening_alpha_add_on on the regulatory netting set.
     "is_legacy_cva_exempt": ColumnSpec(pl.Boolean, default=False, required=False),
     # CRR Art. 277(4)(a) / Art. 277a(1) second sub-paragraph (unchanged by PS1/26):
     # an interest-rate trade whose primary risk driver is an inflation variable is
@@ -1856,6 +1888,17 @@ TRADE_SCHEMA: dict[str, ColumnSpec] = {
 #: formula (P8.11) — null in the unmargined CCR-A1 case.
 NETTING_SET_SCHEMA: dict[str, ColumnSpec] = {
     # Required (2).
+    # PRA CCR Part 1.2: frozen reporting-currency difference EAD(1.4) − EAD(1)
+    # on 1 January 2027 for the eligible legacy population of this regulatory set.
+    "opening_alpha_add_on": ColumnSpec(
+        pl.Float64, required=False, domain=_NON_NEGATIVE_AMOUNT_DOMAIN
+    ),
+    # First day on which the firm no longer uses the relevant CVA 7.1 transition.
+    "cva_transition_cessation_date": ColumnSpec(pl.Date, required=False),
+    # PRA CVA Risk Part 4.3: M_NS for this regulatory netting set.
+    "cva_effective_maturity_years": ColumnSpec(
+        pl.Float64, required=False, domain=_MATURITY_YEARS_DOMAIN
+    ),
     "netting_set_id": ColumnSpec(pl.String),
     "counterparty_reference": ColumnSpec(pl.String),
     # Optional with defaults (2).
@@ -2041,6 +2084,14 @@ SA_CCR_RECOGNISED_COLLATERAL_TYPES: set[str] = {"cash", "gold", "govt_bond", "co
 #: named LOAN_SCHEMA / CONTINGENTS_SCHEMA lending-side declarations.
 SFT_TRADE_SCHEMA: dict[str, ColumnSpec] = {
     # Required (7) — primary key + core economic terms + denormalised CP.
+    # CVA Risk 1.2 and 4.3. Terms apply to the covered transactions of the
+    # regulatory set, in reporting currency. Repeat equal values or supply once.
+    "cva_fair_valued": ColumnSpec(pl.Boolean, required=False),
+    "cva_risk_material": ColumnSpec(pl.Boolean, required=False),
+    "cva_covered_ead": ColumnSpec(pl.Float64, required=False, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+    "cva_effective_maturity_years": ColumnSpec(
+        pl.Float64, required=False, domain=_MATURITY_YEARS_DOMAIN
+    ),
     "trade_id": ColumnSpec(pl.String),
     "netting_set_id": ColumnSpec(pl.String),
     # Denormalised from the netting set; becomes the synthetic exposure row's
@@ -2355,7 +2406,10 @@ CVA_COUNTERPARTY_SCHEMA: dict[str, ColumnSpec] = {
     "counterparty_reference": ColumnSpec(pl.String),
     "cva_rw_sector": ColumnSpec(pl.String),
     "cva_rw_rating_band": ColumnSpec(pl.String),
-    "cva_effective_maturity_years": ColumnSpec(pl.Float64, domain=_MATURITY_YEARS_DOMAIN),
+    # Legacy single-covered-set input. Multi-set counterparties supply M_NS per set.
+    "cva_effective_maturity_years": ColumnSpec(
+        pl.Float64, required=False, domain=_MATURITY_YEARS_DOMAIN
+    ),
     "cva_in_scope": ColumnSpec(pl.Boolean, default=True, required=False),
 }
 
@@ -3548,6 +3602,7 @@ TABLE_SCHEMAS: dict[str, dict[str, ColumnSpec]] = {
     "lending_mappings": LENDING_MAPPING_SCHEMA,
     "model_permissions": MODEL_PERMISSIONS_SCHEMA,
     "securitisation_allocations": SECURITISATION_ALLOCATION_SCHEMA,
+    "securitisation_positions": SECURITISATION_POSITION_SCHEMA,
     "reporting_entities": REPORTING_ENTITY_SCHEMA,
     "book_entity_mappings": BOOK_ENTITY_MAPPING_SCHEMA,
     "cva_counterparties": CVA_COUNTERPARTY_SCHEMA,
@@ -3581,6 +3636,7 @@ TABLE_KEY_COLUMNS: dict[str, str] = {
     "ciu_holdings": "holding_reference",
     "fx_rates": "currency_from",
     "securitisation_allocations": "exposure_reference",
+    "securitisation_positions": "position_reference",
     "cva_counterparties": "counterparty_reference",
     "cva_hedges": "cva_hedge_reference",
     "ccr.trades": "trade_id",
@@ -4451,6 +4507,7 @@ RAW_EXPOSURE_SCHEMA = {
     "is_short_term_trade_lc": pl.Boolean,  # Short-term LC for goods movement - 20% CCF under F-IRB (Art. 166(8)(b))
     "is_payroll_loan": pl.Boolean,  # Payroll/pension loan — 35% RW under Basel 3.1 (Art. 123(4))
     "is_buy_to_let": pl.Boolean,  # BTL property lending - excluded from SME supporting factor (CRR Art. 501)
+    "slotting_stronger_treatment": pl.Boolean,
     "has_one_day_maturity_floor": pl.Boolean,  # Art. 162(3): repos/SFTs with daily margining — 1-day M floor
     "is_sft": pl.Boolean,  # CRR Art. 162(1): repurchase / securities / commodities lending/borrowing — F-IRB M = 0.5y
     "facility_termination_date": pl.Date,  # Art. 162(2A)(k): max contractual termination date for revolving facilities (Basel 3.1 M)

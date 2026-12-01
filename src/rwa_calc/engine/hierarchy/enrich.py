@@ -53,6 +53,7 @@ from rwa_calc.contracts.errors import (
     misscoped_short_term_rating_warning,
     unsolicited_rating_not_filtered_warning,
 )
+from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.data.schemas import (
     REAL_ESTATE_COLLATERAL_TYPES,
     RESIDENTIAL_REAL_ESTATE_COLLATERAL_TYPES,
@@ -60,6 +61,7 @@ from rwa_calc.data.schemas import (
 from rwa_calc.domain.enums import ExposureClass, PropertyType
 from rwa_calc.engine.entity_class_maps import entity_types_by_sa_class
 from rwa_calc.engine.hierarchy.facility_fx import build_facility_fx, with_facility_currency_factor
+from rwa_calc.engine.hierarchy.ratings import applicable_external_assessments
 from rwa_calc.engine.hierarchy.re_income_flag import (
     REPORTED_INCOME_FLAG,
     add_income_flag_scratch,
@@ -75,7 +77,10 @@ from rwa_calc.engine.kernels.allocation import (
     coalesce_attribute_levels,
     level_attribute_lookup,
 )
-from rwa_calc.engine.utils import has_required_columns, partition_by_nullable
+from rwa_calc.engine.utils import (
+    has_required_columns,
+    partition_by_nullable,
+)
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import CounterpartyLookup
@@ -84,6 +89,7 @@ if TYPE_CHECKING:
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
+
 
 #: Scratch on the real-estate collateral rows: the allocation level each row is
 #: linked at. The allocation kernel ORs a flag across the direct / facility /
@@ -240,10 +246,8 @@ def apply_short_term_rating_override(
     - ``scope_type='contingent'`` -> matches the contingent exposure with the
       same ``exposure_reference`` and ``exposure_type='contingent'``.
 
-    Ties (multiple short-term ratings for the same exposure) are resolved by
-    picking the row with the lowest CQS, breaking ties by latest
-    ``rating_date``. This mirrors the external best-rating selection in
-    ``ratings.build_rating_inheritance_lazy``.
+    Each agency contributes its most recent assessment of the same item.
+    Article 138 selects the worse of the two lowest risk weights across agencies.
 
     Art. 140(1) obligor-class gate (only when ``counterparty_lookup`` is
     given): a match is used only where the obligor's ``entity_type`` maps to the
@@ -370,7 +374,7 @@ def apply_short_term_rating_override(
 
 
 def _record_unsolicited_ratings(
-    unsolicited: int,
+    counts: pl.DataFrame,
     errors: list[CalculationError],
 ) -> None:
     """Append one DQ015 warning per run if any assessment is flagged unsolicited.
@@ -386,13 +390,15 @@ def _record_unsolicited_ratings(
     the condition is a portfolio-level governance fact about which ECAI
     permissions the firm holds, not a defect in any individual rating.
 
-    ``unsolicited`` is the count of rows carrying an explicit ``False`` — the
+    ``counts`` gives eligible external rows and their supplied agencies. Only
+    rows carrying an explicit ``False`` count — the
     column is nullable with a ``True`` default — taken by
     :func:`_prepare_short_term_lookup` in the same ``collect_all`` as the
     short-term lookup, so the count never pays a materialisation of its own.
     """
-    if unsolicited:
-        errors.append(unsolicited_rating_not_filtered_warning(n=unsolicited))
+    count, agencies = counts.row(0)
+    if count:
+        errors.append(unsolicited_rating_not_filtered_warning(n=count, agencies=agencies))
 
 
 def _record_misscoped_st_ratings(
@@ -481,8 +487,8 @@ def enrich_with_property_coverage(
     # exposure to Art. 124J. Track per-beneficiary whether any RE collateral
     # row fails the qualifying test so the classifier can fire the gate.
     # ``is_qualifying_re`` has no schema default — null means "unreported"
-    # and is treated as qualifying here (fill_null(True) is a value fill).
-    is_non_qualifying_re = pl.col("is_qualifying_re").fill_null(True) == False  # noqa: E712
+    # and cannot establish the PRA qualifying conditions for a mixed pledge.
+    is_non_qualifying_re = ~pl.col("is_qualifying_re").eq_missing(True)
 
     # Multi-level linking with .over() allocation weights
     exposures = _join_property_collateral_multi_level(
@@ -779,7 +785,18 @@ def add_collateral_ltv(
     # (``re_income_flag.income_flag_level_lookups``): a reported flag is not
     # masked by an unreported row, and a ``contingent`` pledge's flag is read;
     # commercial security reads each property (``settle_income_flag_by_security``).
+    # The ranked-charge shares (Art. 124C(3) / 124F(2) / 124H(2)) travel with the
+    # other property attributes.
+    charge_columns = (
+        "external_prior_charge_ltv",
+        "own_prior_charge_ltv",
+        "external_pari_passu_ltv",
+    )
+    ltv_collateral = ensure_columns(
+        ltv_collateral, {name: ColumnSpec(pl.Float64, required=False) for name in charge_columns}
+    )
     property_attributes: tuple[tuple[str, pl.Expr], ...] = (
+        *((name, pl.col(name)) for name in charge_columns),
         ("ltv", pl.col("property_ltv")),
         ("property_type", pl.col("property_type")),
         ("qualifying_re", pl.col("is_qualifying_re")),
@@ -831,6 +848,7 @@ def add_collateral_ltv(
             income_flag_spec,
             ("qualifying_re", "is_qualifying_re", NO_DEFAULT),
             ("prior_charge_ltv", "prior_charge_ltv", NO_DEFAULT),
+            *((name, name, NO_DEFAULT) for name in charge_columns),
         ),
     )
     # The value read from a linked collateral row (above) wins; the loan row's
@@ -1027,7 +1045,7 @@ def _join_property_collateral_multi_level(
             residential rows are filtered inline via ``filter(is_residential)``
             within the conditional ``group_by`` aggregate.
         is_non_qualifying_re: Per-collateral-row predicate flagging RE that
-            fails Art. 124A (``is_qualifying_re == False``); aggregated to a
+            lacks an effective affirmative Art. 124A assessment under Basel 3.1; aggregated to a
             per-beneficiary ``re_collateral_non_qualifying`` flag for the
             PRA PS1/26 Art. 124(4) all-or-nothing gate.
 
@@ -1200,7 +1218,7 @@ def _add_ltv_defaults_for_missing_collateral(exposures: pl.LazyFrame) -> pl.Lazy
     default_specs: tuple[tuple[str, pl.Expr], ...] = (
         ("ltv", pl.lit(None).cast(pl.Float64).alias("ltv")),
         ("property_type", pl.lit(None).cast(pl.Utf8).alias("property_type")),
-        ("has_income_cover", pl.lit(None).cast(pl.Boolean).alias("has_income_cover")),
+        ("has_income_cover", pl.lit(None, dtype=pl.Boolean).alias("has_income_cover")),
         ("is_qualifying_re", pl.lit(None).cast(pl.Boolean).alias("is_qualifying_re")),
         ("prior_charge_ltv", pl.lit(None).cast(pl.Float64).alias("prior_charge_ltv")),
     )
@@ -1251,30 +1269,18 @@ def _prepare_short_term_lookup(
     # errors; here we silently ignore them so the pipeline keeps running.
     # ``is_short_term`` is loader-defaulted to False (Boolean schema default),
     # so no null fill is needed.
-    st_ratings = ratings.filter(
+    scoped = ratings.filter(
         pl.col("is_short_term")
         & pl.col("scope_type").is_not_null()
         & pl.col("scope_id").is_not_null()
-        & pl.col("counterparty_reference").is_not_null()
-    ).select(
-        [
-            pl.col("counterparty_reference").alias("_st_cp"),
-            pl.col("scope_type").alias("_st_scope_type"),
-            pl.col("scope_id").alias("_st_scope_id"),
-            pl.col("cqs").alias("_st_cqs"),
-            pl.col("rating_date").alias("_st_rating_date"),
-        ]
     )
-
-    # Per-scope best-rating selection: lowest CQS, then latest date.
-    st_ratings = (
-        st_ratings.sort(
-            ["_st_cqs", "_st_rating_date"],
-            descending=[False, True],
-            nulls_last=True,
-        )
-        .group_by(["_st_cp", "_st_scope_type", "_st_scope_id"])
-        .first()
+    st_ratings = applicable_external_assessments(
+        scoped, ["counterparty_reference", "scope_type", "scope_id"]
+    ).select(
+        pl.col("counterparty_reference").alias("_st_cp"),
+        pl.col("scope_type").alias("_st_scope_type"),
+        pl.col("scope_id").alias("_st_scope_id"),
+        pl.col("cqs").alias("_st_cqs"),
     )
 
     # Materialise the small short-term lookup eagerly so the three scope-
@@ -1285,12 +1291,19 @@ def _prepare_short_term_lookup(
     # stopped being true (arch_check ``engine_presence_guard_sites``).
     plans = [st_ratings]
     if errors is not None:
+        # Standalone callers can supply a thin rating view without an agency.
+        # An optional selector resolves from the same plan as the warning count.
+        agency = pl.coalesce(
+            pl.selectors.by_name("rating_agency", require_all=False), pl.lit(None, pl.String)
+        )
         plans.append(
-            ratings.filter(pl.col("is_solicited").eq_missing(other=False)).select(pl.len())
+            ratings.filter(
+                (pl.col("rating_type") == "external") & pl.col("is_solicited").eq_missing(False)
+            ).select(pl.len(), agency.drop_nulls().unique().sort().str.join(", ").alias("agencies"))
         )
     frames = pl.collect_all(plans)
     if errors is not None:
-        _record_unsolicited_ratings(int(frames[1].item()), errors)
+        _record_unsolicited_ratings(frames[1], errors)
     st_ratings_df = frames[0]
     if st_ratings_df.height == 0:
         return None

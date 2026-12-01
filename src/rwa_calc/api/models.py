@@ -28,6 +28,7 @@ if TYPE_CHECKING:
         OutputFloorSummary,
         ReconciliationBundle,
     )
+    from rwa_calc.reporting.evidence import ReportingEvidence
 
 
 # =============================================================================
@@ -220,6 +221,7 @@ class CalculationResponse:
     output_floor_summary: OutputFloorSummary | None = None
     reporting_entity: str | None = None
     reporting_basis: str | None = None
+    reporting_evidence: ReportingEvidence | None = None
 
     def scan_results(self) -> pl.LazyFrame:
         """Lazy-scan the results parquet file."""

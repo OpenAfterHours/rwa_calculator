@@ -244,6 +244,8 @@ Largely unchanged from CRR. The key Basel 3.1 clarification is the treatment of 
 
 ## PSE and RGLA Risk Weights (Art. 115–116)
 
+Article 116(3) applies to both an eligible UK PSE guarantee and the equivalent direct exposure. The original maturity of the protected claim determines whether the three-month rule applies. The calculator uses the protected claim’s supplied original tenor or, when it is absent, compares maturity with the inception date plus three calendar months. Article 116(3) states that “For exposures to UK public sector entities with an original maturity of three months or less, the risk weight shall be 20%.” Substitution applies the provider’s direct weight under Article 235(1)(a). [PRA instrument, page 38](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2026/january/ps126app1.pdf#page=38)
+
 PSE (Public Sector Entities) and RGLA (Regional Governments and Local Authorities)
 risk weights are largely unchanged from CRR. The key Basel 3.1 clarification concerns
 non-UK unrated exposures.
@@ -1646,6 +1648,8 @@ See the [CRR Residential Mortgage spec](../crr/sa-risk-weights.md#residential-mo
 
 ## Real Estate — Qualifying Criteria (Art. 124A)
 
+Each property securing the exposure must have an affirmative Article 124A assessment effective by the reporting date. If any assessment is missing, negative or future-dated, the secured exposure takes Article 124J. A mortgage product label alone leaves the exposure on its counterparty treatment.
+
 Basel 3.1 introduces a gating requirement for preferential real estate risk weights. An
 exposure is a **regulatory real estate exposure** only if it is NOT an ADC exposure
 (Art. 124K) and meets **all six** criteria in Art. 124A(1). Exposures failing any criterion
@@ -2024,10 +2028,11 @@ Known residuals (not fixed here):
     | corporate, CQS 5 or 6 (e) | 811,000 | 811,000 | 720,000 | **91,000 over** |
 
     A CQS 2 / 3 SME is 373,000 / 460,500 before and 495,500 now (the same 720,000 due).
-    The sole traders' residential part follows the engine's `RE008` reading of a natural
-    person whose property count is unknown (not dependent), and the social housing
-    bodies' Art. 124E(1)(d); on the strict reading the sole traders' figure is 720,000
-    too. An obligor that is neither a natural person nor an SME and is weighted 100% or
+    The sole traders' residential part is taken not dependent there (the lenient reading
+    of a natural person whose property count is unknown), and the social housing bodies'
+    on Art. 124E(1)(d). On pure residential security the engine has applied the strict
+    reading since the 2026-12-01 merge with master (dependent, `RE007`); on it the sole
+    traders' figure is 720,000 too, and they are 259,500 / 224,500 short. An obligor that is neither a natural person nor an SME and is weighted 100% or
     more also has its `_cre` leg at 100% (the engine's Art. 124H(3)); with its `_res` leg
     at 150% that puts the loan over the rule. The move comes from P1.496 alone: the tree with P1.262 alone gives the
     "before" figures (as does the tree with neither item) and the tree with P1.496 alone
@@ -2076,11 +2081,10 @@ Known residuals (not fixed here):
   counterparty weight (see Art. 124H(3) below).
 
 !!! warning "Input Field: `is_qualifying_re`"
-    The calculator uses a single Boolean field `is_qualifying_re` in the input data.
-    When `False`, the exposure is routed to Art. 124J treatment **before** the standard
-    RE branches. The six Art. 124A(1) criteria must be pre-evaluated by the reporting
-    institution — the calculator does not validate individual criteria. If the field is
-    omitted, the exposure defaults to qualifying (`True`) for backward compatibility.
+    The firm assesses the six criteria in Article 124A(1). Record the outcome in
+    `is_qualifying_re`, with the assessment date and source reference when available.
+    Article 124J applies where a required assessment is false, unknown or future-dated.
+
 
 ---
 
@@ -2489,7 +2493,8 @@ The calculator uses two input fields to implement Art. 124C:
 | Field | Type | Description | Reference |
 |-------|------|-------------|-----------|
 | `property_ltv` | Float64 | The fully-stacked LTV ratio incorporating all Art. 124C components (including prior charges per para. 3) | Art. 124C(1)–(4) |
-| `prior_charge_ltv` | Float64 | The portion of the LTV attributable to prior/pari passu charges alone — used by Art. 124F(2) and Art. 124G(2) to reduce the loan-splitting threshold and apply the junior charge multiplier | Art. 124C(3), Art. 124F(2) |
+| `prior_charge_ltv` | Float64 | Legacy aggregate. Without ranked amounts, SA conservatively treats the aggregate as external and senior. | Art. 124C(3), Art. 124F(2) |
+| `external_prior_charge_amount`, `own_prior_charge_amount`, `external_pari_passu_amount`, `own_pari_passu_amount` | Float64 | Other claims, in property currency. Their sum enters stacked LTV. Only external senior debt attracts the whole-loan junior rates. General RRE/CRE subtract the external senior amount from the 55% band, then subtract the external share of the equal-ranking pool applied to the band after all senior claims. | Arts. 124C, 124F(2), 124G(2), 124H(2), 124I(3) |
 
 The reporting institution is responsible for computing the stacked LTV externally:
 the calculator consumes the pre-computed `property_ltv` value and assumes it already
@@ -2755,7 +2760,7 @@ resolves a `null` flag as follows:
 |--------------------------|---------|--------------------|-----|---------|
 | Commercial only (`property_type` commercial) | any | **materially dependent** | Art. 124E(6) has no obligor exception, only the own-business-use attestation | `RE007` |
 | Property with no `property_type` (commercial by value only) | neither a natural person nor social housing | **materially dependent** | dependent whichever paragraph applies: Art. 124E(6) if commercial, Art. 124E(1) if residential (no exception can cover this obligor) | `RE007` |
-| Property with no `property_type` (commercial by value only) | natural person or social housing | not dependent | the type is unknown, and an Art. 124E(1) exception can apply if the property is residential — kept not dependent, as for a natural person's residential property (review round 9) | `RE008` |
+| Property with no `property_type` (commercial by value only) | natural person or social housing | not dependent | the type is unknown, and an Art. 124E(1) exception can apply if the property is residential — kept not dependent (review round 9; the reading is an owner decision, P1.537) | `RE008` |
 | Any security, on an exposure the classifier flags ADC (`is_adc`) | any (`is_adc` needs a corporate) | not dependent, as before P1.262 | Art. 124E does not govern an ADC exposure (Art. 124A(1)); Art. 124K weights it whatever its dependence (review round 11) | — |
 | Property typed `adc` (or any type other than residential / commercial), with `is_adc` unset | any | not dependent, as before P1.262 | an ADC exposure is not a regulatory real estate exposure (Art. 124A(1)) and takes Art. 124K, so neither paragraph of Art. 124E is its rule (review round 10; see *Known residuals*). Only where the type reaches the exposure: pledged to a contingent it arrives untyped and takes the untyped rows above (P1.527) | — |
 | Residential only | neither a natural person nor social housing | **materially dependent** | only Art. 124E(1)(c) (property SPV guaranteed by natural persons) or (e) (cooperative) could apply, and neither has an input carrier | `RE007` |
@@ -2764,7 +2769,7 @@ resolves a `null` flag as follows:
 | Residential only | natural person (flag or entity type), count > 3 | materially dependent | three-property limit breached (P1.142); identified by entity type too since P1.262 review round 12 | — |
 | Commercial only (`property_type` commercial) | natural person, count > 3 | **materially dependent** (the Art. 124E(6) default, not the count); an attested `False` stands | the three-property limit is an Art. 124E(1) exception for residential exposures and has no part in Art. 124E(6) (review round 13) | `RE007` |
 | Residential only | natural person, single primary residence attested (`is_primary_residence`), whatever the count | not dependent | exception (a) (P1.473) | — |
-| Residential only | natural person, count unknown, no primary residence attested | not dependent | owner decision: exceptions (a) / (b) are possible but not shown (the strict reading would make it dependent) | `RE008` |
+| Residential only | natural person, count unknown, no primary residence attested | **materially dependent** | neither exception (a) nor (b) is shown, and Art. 124E(1) makes residential real estate dependent "unless" one applies (the strict reading master adopted, 2026-12-01; before it this row was kept not dependent with `RE008`) | `RE007` |
 | Residential and commercial (mixed) | any | not dependent | no per-part dependent route yet (see *Known residuals*); not because the null is undecidable | `RE008` |
 | Mixed, or property with no `property_type` | natural person, count > 3, no single primary residence | materially dependent | the breach applies to the residential part of mixed security, and to security of unknown type, where a `null` is dependent under either paragraph (review round 13); a breached row is never named by `RE008` | — |
 | none | any | not dependent | not a real estate exposure | — |
@@ -3097,11 +3102,19 @@ measured through `PipelineOrchestrator` on 400,000 of exposure to a corporate:
 
 | Shape | Flag | Round 6 (flag dropped) | Now | Single loan-level row |
 |---|---|---|---|---|
-| full-risk contingent, `contingent` pledge, unrated, LTV 0.4 | `False` | 120,000 (Art. 124G 30%, `RE007`) | 80,000 (Art. 124F 20%, `RE008`) | 80,000 |
-| the same, CQS 5, LTV 0.9 | `False` | 240,000 (Art. 124G 60%, `RE007`) | 282,222.22 (Art. 124F blend 70.56%, `RE008`) | 282,222.22 |
-| the same, unrated, LTV 0.4 | `True` | 120,000 (through the null default) | 120,000 (Art. 124G 30%) | 120,000 |
+| full-risk contingent, `contingent` pledge, unrated, LTV 0.4 | `False` | 120,000 (Art. 124G 30%, `RE007`) | 80,000 (Art. 124F 20%, `RE008`); 400,000 since master's Art. 124A rule (Art. 124J(2), see below) | 80,000 |
+| the same, CQS 5, LTV 0.9 | `False` | 240,000 (Art. 124G 60%, `RE007`) | 282,222.22 (Art. 124F blend 70.56%, `RE008`); 600,000 since master's Art. 124A rule | 282,222.22 |
+| the same, unrated, LTV 0.4 | `True` | 120,000 (through the null default) | 120,000 (Art. 124G 30%); 600,000 since master's Art. 124A rule (Art. 124J(1)) | 120,000 |
 | loan, two loan-level rows (half the value each), the one with `property_ltv` unreported, unrated, LTV 0.4 | `False` on the other | 120,000 (`RE007`) | 80,000 (`RE008`) | 80,000 |
 | the same, CQS 5, LTV 0.9 | `False` on the other | 240,000 (`RE007`) | 282,222.22 (`RE008`) | 282,222.22 |
+
+The contingent rows' *Now* figures are those of the P1.262 tree. Since the 2026-12-01 merge
+with master, the Basel 3.1 preferential treatment needs an affirmative Art. 124A assessment
+(`is_qualifying_re` null reads as non-qualifying), and that attribute is not read through a
+`contingent` pledge either (OWNER: P1.527), so each contingent leg is non-qualifying and takes
+Art. 124J on the whole exposure: the counterparty weight where the flag resolves not
+dependent (Art. 124J(2)), 150% where it resolves dependent (Art. 124J(1)). The flag the leg
+resolves, and its warning, are as tabled; the loan-pledged rows are unchanged.
 
 On **mixed** security the level's keep-first row speaks, unreported included (next
 paragraph), so a `True` on the commercial row beside an unreported residential row does not
@@ -3255,10 +3268,20 @@ it exists the precedence stays as it was.
       with no `property_type`), where Art. 124E(6) makes it dependent and Art. 124I(1)
       gives 400,000 — as its loan-pledged twin `NP_CRE_NULL` now takes.
 
+  These are the P1.262 tree's figures. Since the 2026-12-01 merge with master the
+  Basel 3.1 preference needs an affirmative Art. 124A assessment, and `is_qualifying_re`
+  is not read through the pledge either, so every contingent leg is non-qualifying and
+  takes Art. 124J on the whole exposure: the unreported `adc` CQS 1 leg 600,000
+  (Art. 124J(1) 150%, the figure Art. 124K(1) gives an ADC exposure) and the
+  natural-person commercial leg 300,000 (Art. 124J(2) at the Art. 124L(1)(a) 75%,
+  against the rule's 400,000).
+
   CRR is unchanged in every case. The `adc` CQS 1 and natural-person commercial legs
-  are pinned at these figures in `tests/acceptance/test_p1_262_re_material_dependence_default.py`
-  (`OWNER: P1.527`); reading the attributes through the pledge moves them — the `adc`
-  ones down from 400,000, the natural-person commercial ones up from 80,000. Under CRR
+  are pinned at the post-merge figures in
+  `tests/acceptance/test_p1_262_re_material_dependence_default.py` (`OWNER: P1.527`);
+  reading the attributes through the pledge moves them — with the qualifying flag
+  read, the `adc` ones down to their loan twins, the natural-person commercial one up
+  to 400,000. Under CRR
   the flag is not read through the pledge either, nor a second row's at the same
   level: a `True` there is lost (an unrated corporate's contingent at LTV 0.4: Art. 125
   140,000, where its loan twin stays at the corporate 100%, 400,000) — the CRR side of
@@ -3355,8 +3378,9 @@ it exists the precedence stays as it was.
       unreported: a CQS 5 SME 723,000 → 495,500 against 720,000 (540,000 × Table 6B 60% +
       360,000 × Art. 124I(2) 110%), from 3,000 over to 224,500 short; an unrated sole
       trader 548,000 → 460,500 against 619,500 (its residential part not dependent on the
-      `RE008` reading: 330,000 × 20% + 210,000 × 75% + 396,000), from 71,500 to 159,000
-      short; a CQS 5 SME sole trader 723,000 → 495,500 against 640,500, from 82,500 over
+      lenient reading of an unknown count: 330,000 × 20% + 210,000 × 75% + 396,000; 720,000
+      on the strict reading the engine has applied to pure residential security since
+      2026-12-01), from 71,500 to 159,000 short; a CQS 5 SME sole trader 723,000 → 495,500 against 640,500, from 82,500 over
       to 145,000 short. A CQS 1 SME (268,000 → 495,500, 720,000 due) and a CQS 1 social
       housing body (268,000 → 460,500, 619,500 due) rise but stay short. Limb (e) does not
       move, and leaves the loan on either side of the rule: a CQS 1 corporate 268,000,

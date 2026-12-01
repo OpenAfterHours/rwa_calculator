@@ -219,6 +219,7 @@ ERROR_FACILITY_MAPPING_CYCLE = "DQ022"
 # disregarding would cut (``data/schemas.py::DISREGARDED_ENGINE_ONLY_RISK_TYPES``).
 # Replaces the DQ006 such a value would otherwise draw.
 ERROR_ENGINE_ONLY_RISK_TYPE = "DQ023"
+ERROR_FUTURE_PROVISION = "DQ024"
 
 # Hierarchy error codes
 ERROR_CIRCULAR_HIERARCHY = "HIE001"
@@ -308,6 +309,7 @@ ERROR_FI_SCALAR_WITHOUT_FSE_FLAG = "CLS018"
 # an Art. 153 one, so the flag is NOT read as FSE status there (the retail leg
 # keeps its approach and LGD; the 1.25 correlation multiplier still applies).
 ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE = "CLS019"
+ERROR_SLOTTING_DEFAULT_MISMATCH = "CLS020"
 
 # CRM error codes
 ERROR_INELIGIBLE_COLLATERAL = "CRM001"
@@ -613,6 +615,11 @@ ERROR_CCR_FX_SECOND_LEG_NOTIONAL_MISSING = "CCR037"
 # row-named entry per trade up to a sample cap; raised instead of CCR035.
 ERROR_CCR_NO_ADJUSTED_NOTIONAL = "CCR038"
 
+# Basel 3.1 regulatory netting-set inputs and covered SFT scope.
+ERROR_CCR_OPENING_ALPHA_NOT_SUPPLIED = "CCR039"
+ERROR_CVA_NETTING_SET_TERMS_INVALID = "CCR040"
+ERROR_CVA_SFT_SCOPE_UNKNOWN = "CCR041"
+
 # Counterparty credit risk / CVA codes reserved for the 2026-11 review's ccp_cva
 # cluster (CCR030-CCR034). The other CCR codes (CCR001 / CCR010 / CCR011 /
 # CCR020) are declared beside their producers under engine/ccr/.
@@ -758,9 +765,9 @@ ERROR_RE_LTV_DERIVED = "RE006"
 # RE007: an unassessed flag (null ``is_income_producing`` / ``has_income_cover``)
 # treated as materially dependent because no PS1/26 Art. 124E exception can
 # apply. RE008: an exposure treated as NOT materially dependent although no
-# engine-verifiable Art. 124E exception supports it (an unassessed natural
-# person, mixed security or property of unknown type, or an explicit False to a
-# non-natural-person, non-social-housing obligor). Emitted by
+# engine-verifiable Art. 124E exception supports it (unassessed mixed security
+# or property of unknown type, or an explicit False to a non-natural-person,
+# non-social-housing obligor). Emitted by
 # engine/classify/audit.py.
 ERROR_RE_DEPENDENCE_DEFAULTED = "RE007"
 ERROR_RE_DEPENDENCE_UNEVIDENCED = "RE008"
@@ -773,12 +780,9 @@ ERROR_SEC_INVALID_PCT = "SEC002"
 ERROR_SEC_UNKNOWN_REFERENCE = "SEC003"
 ERROR_SEC_DUPLICATE = "SEC004"
 ERROR_SEC_FULLY_SECURITISED = "SEC005"
-# An allocation row whose ``significant_risk_transfer`` is explicitly False
-# carves nothing out: CRR Art. 244(1) / 245(1) let the originator exclude the
-# underlying exposures only where significant credit risk has been transferred
-# (limb (a)) or every retained position takes 1,250% / is deducted (limb (b)),
-# and the engine has no securitisation-position route to evidence limb (b). The
-# exposure stays on balance sheet at its full weight; WARNING, one per run.
+# An originated pool lacks evidence of an effective Art. 244(1) / 245(1)
+# recognition route and complete retention inventory. The underlying share
+# stays at its full credit treatment. One warning per run lists affected loans.
 ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER = "SEC006"
 
 # Configuration error codes
@@ -1757,7 +1761,9 @@ def re_dependence_defaulted_warning(*, n: int) -> CalculationError:
     commercial, or pure residential security, or property whose
     ``property_type`` is null (commercial by value, but possibly residential:
     review round 9), to an obligor that is neither a natural person nor social
-    housing — the
+    housing, or pure residential security to a natural person for whom neither
+    exception (a) (a single primary residence, ``is_primary_residence``) nor
+    exception (b) (a ``qualifying_property_count``) is shown — the
     exposure's flag is resolved to materially dependent. The message says only
     that, and where the dependent weights then apply: not every such exposure
     takes them (one in default follows Art. 127; residential property data
@@ -1798,9 +1804,11 @@ def re_dependence_defaulted_warning(*, n: int) -> CalculationError:
             "on at least one commercial property row with True on none (Art. 124E(6) "
             "looks at each property), and has_income_cover is null on the exposure "
             "row. No "
-            "Art. 124E exception can apply (commercial property, or residential "
+            "Art. 124E exception can apply (commercial property; residential "
             "property or property with no property_type to an obligor that is "
-            "neither a natural person nor social housing), so they are flagged "
+            "neither a natural person nor social housing; or residential property "
+            "to a natural person with neither is_primary_residence nor "
+            "qualifying_property_count reported), so they are flagged "
             "materially dependent on the property's "
             "cash flows: where a real-estate risk weight applies it is Art. 124G / "
             "124I / 124J(1) rather than the not-dependent one (an exposure in "
@@ -1817,47 +1825,43 @@ def re_dependence_defaulted_warning(*, n: int) -> CalculationError:
 
 
 def re_dependence_unevidenced_warning(
-    *, n_natural_person: int, n_mixed: int, n_untyped: int, n_unverified: int
+    *, n_mixed: int, n_untyped: int, n_unverified: int
 ) -> CalculationError:
     """Create the RE008 warning: not-dependent treatment no exception is shown for.
 
-    Four populations are kept on the not-materially-dependent weights although
-    the engine cannot verify a PS1/26 Art. 124E exception: (i) natural persons
-    with no assessment, no ``qualifying_property_count`` and no primary-residence
-    attestation (``is_primary_residence``, P1.473) — exceptions (a) / (b) are
-    possible but not shown (the owner's decision keeps them not dependent);
-    (ii) unassessed mixed residential + commercial security — Art. 124(4) splits
-    it by value into a residential and a commercial part, and the engine has no
+    Three populations are kept on the not-materially-dependent weights although
+    the engine cannot verify a PS1/26 Art. 124E exception (a natural person with
+    no assessment, no ``qualifying_property_count`` and no primary-residence
+    attestation is NOT among them: neither exception (a) nor (b) is shown, so the
+    exposure is dependent, RE007): (i) unassessed mixed residential +
+    commercial security — Art. 124(4) splits it by value into a residential and a commercial part, and the engine has no
     route that weights those parts as materially dependent (Art. 124G / 124I),
     so it keeps the not-dependent split. "Unassessed" is the most specific
     property level's flag: for mixed security a flag reported only at a less
     specific level or on the loan row is not taken (it could only send the
     exposure to its counterparty weight; ``engine/hierarchy/re_income_flag.py``);
-    (iii) unassessed property whose ``property_type`` is null (counted as
+    (ii) unassessed property whose ``property_type`` is null (counted as
     commercial by value; a type such as "adc" is not counted) to a natural
     person or social housing — an Art. 124E(1) exception can
-    apply if it is residential, so it is kept not dependent like (i) (review
+    apply if it is residential, so it is kept not dependent (review
     round 9; to an obligor no exception can cover it is dependent, RE007). A
     property pledged to a contingent reaches the exposure with a null type
     whatever the firm typed it (P1.527), so a natural person's property typed
     "commercial" there is counted here and kept not dependent, where Art.
     124E(6) makes it dependent. No population counts an ADC exposure
     (``is_adc``, Art. 124A(1));
-    (iv) an explicit "not dependent" on
+    (iii) an explicit "not dependent" on
     residential security to an obligor that is neither a natural person nor
     social housing, which only exceptions (c) / (e) can support and neither has
     an input. One roll-up per run.
     """
-    total = n_natural_person + n_mixed + n_untyped + n_unverified
+    total = n_mixed + n_untyped + n_unverified
     return CalculationError(
         code=ERROR_RE_DEPENDENCE_UNEVIDENCED,
         message=(
             f"{total} real estate exposure(s) are treated as NOT materially dependent on "
             "the property's cash flows without an exception the engine can verify "
-            f"(PS1/26 Art. 124E): {n_natural_person} natural-person residential "
-            "exposure(s) with no assessment, no qualifying_property_count and no "
-            "is_primary_residence (Art. 124E(1)(a)/(b) not shown); "
-            f"{n_mixed} with mixed residential and commercial security and no "
+            f"(PS1/26 Art. 124E): {n_mixed} with mixed residential and commercial security and no "
             "assessment on the most specific property level (Art. 124(4) splits it "
             "into a residential and a commercial part; the engine has no "
             "materially-dependent route for those parts yet, so both take the "
@@ -1908,7 +1912,7 @@ def misscoped_short_term_rating_warning(
     )
 
 
-def unsolicited_rating_not_filtered_warning(*, n: int) -> CalculationError:
+def unsolicited_rating_not_filtered_warning(*, n: int, agencies: str = "") -> CalculationError:
     """Create a DQ015 warning for unsolicited ECAI assessments used unfiltered.
 
     CRR / PS1-26 Art. 138 chapeau: an institution "shall use solicited credit
@@ -1943,6 +1947,7 @@ def unsolicited_rating_not_filtered_warning(*, n: int) -> CalculationError:
             "input, so it does not suppress them. Confirm the permission is held "
             "for each ECAI concerned, or omit the assessment."
         ),
+        actual_value=agencies or None,
         severity=ErrorSeverity.WARNING,
         category=ErrorCategory.DATA_QUALITY,
         regulatory_reference="CRR Art. 138",

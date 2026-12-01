@@ -171,6 +171,7 @@ def compute_dfc_capital(
                 "k_cm",
                 "dfc_rwea",
                 "regulatory_band",
+                "df_i_contribution_amount",
             ]
         )
     )

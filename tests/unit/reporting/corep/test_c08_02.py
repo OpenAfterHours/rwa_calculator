@@ -201,6 +201,8 @@ def _irb_results_cross_class_substitution() -> pl.LazyFrame:
     return pl.LazyFrame(
         {
             "exposure_reference": ["IRB_CORP_1", "IRB_CORP_2", "IRB_INST_1"],
+            "cp_internal_rating_grade": ["C1", "C1", "I1"],
+            "pd": [0.01, 0.01, 0.002],
             "approach_applied": ["foundation_irb", "foundation_irb", "foundation_irb"],
             "exposure_class": ["corporate", "corporate", "institution"],
             "drawn_amount": [5000.0, 3000.0, 2000.0],
@@ -218,6 +220,7 @@ def _irb_results_cross_class_substitution() -> pl.LazyFrame:
             "bs_type": ["ONB", "ONB", "ONB"],
             "guaranteed_portion": [0.0, 800.0, 0.0],
             "pre_crm_exposure_class": ["corporate", "corporate", "institution"],
+            "exposure_class_post_crm": ["corporate", "institution", "institution"],
             "post_crm_exposure_class_guaranteed": ["corporate", "institution", "institution"],
         }
     )

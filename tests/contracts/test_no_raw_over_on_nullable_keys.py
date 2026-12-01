@@ -46,35 +46,14 @@ ALLOWLIST: frozenset[str] = frozenset(
 # justification comment naming the filter or invariant that makes the key
 # non-null at this site.
 LINE_ALLOWLIST: dict[str, frozenset[int]] = {
-    # build_rating_inheritance_lazy: the per_agency_latest filter adds
-    # `counterparty_reference.is_not_null()` to the upstream filter, so these
-    # `.over("counterparty_reference")` calls operate on a frame with no
-    # null-keyed rows. See the comment block above the per_agency_latest
-    # filter in engine/hierarchy/ratings.py. (Re-keyed from
-    # the pre-split engine/hierarchy.py:450/451 by the Phase 4 Slice 2
-    # package split; that module no longer exists. Re-keyed 126/127 ->
-    # 143/144 when P1.259 extended the module docstring and imports.)
-    "src/rwa_calc/engine/hierarchy/ratings.py": frozenset({143, 144}),
-    # redistribute_non_beneficial (P1.458): `.over(window)`, where window is
-    # ["parent_exposure_reference", "re_split_role"], neither of them in
-    # NULLABLE_PARTITION_KEYS. Rows with a null parent do pool into one
-    # partition, but such a row is not a guarantee leg
-    # (`is_sub_row = parent != exposure_reference` is null, so `declined` and
-    # `can_absorb` are False). It therefore adds 0 to `_freed_share` and
-    # `_spare_share`, and its `_redistribution_scale` falls to the 1.0
-    # otherwise-branch. A null `re_split_role` is the intended "unsplit" group
-    # within one parent. (Re-keyed 1269/1284/1288 -> 1334/1349/1353 when P1.397
-    # added the guarantor-counterparty join and its scratch columns above it,
-    # then -> 1347/1362/1366 when P1.474 added lines above them; the three
-    # windows themselves are unchanged.)
-    "src/rwa_calc/engine/crm/guarantees.py": frozenset({1347, 1362, 1366}),
     # _leg_property_share_expr (P1.492): the key is
     # `coalesce(parent_exposure_reference, exposure_reference)`, which is never
     # null because exposure_reference is a required non-null key. A row that is
     # not a leg is its own parent. (Re-keyed 640 -> 655 when P1.262 extended the
     # module docstring and the whole-loan reclassification comment above it, and
-    # P1.496 the docstring's residual-row paragraph.)
-    "src/rwa_calc/engine/re_split/splitter.py": frozenset({655}),
+    # P1.496 the docstring's residual-row paragraph; -> 667 with master's ranked
+    # charges, 2026-12-01.)
+    "src/rwa_calc/engine/re_split/splitter.py": frozenset({667}),
 }
 
 

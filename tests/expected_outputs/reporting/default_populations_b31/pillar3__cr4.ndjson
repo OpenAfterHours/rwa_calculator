@@ -8,16 +8,16 @@
 {"row_ref":"7a","row_name":"  Of which: specialised lending","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"8","row_name":"Retail","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"9","row_name":"Secured by mortgages on immovable property","a":500000.0,"b":0.0,"c":400000.0,"d":0.0,"e":98333.33333333331,"f":0.2458333333333333}
-{"row_ref":"9a","row_name":"  Residential RE — not income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9b","row_name":"  Residential RE — income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9c","row_name":"  Commercial RE — not income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9d","row_name":"  Commercial RE — income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9e","row_name":"  Land acquisition, development and construction","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"10","row_name":"Exposures in default","a":6000000.0,"b":0.0,"c":4527500.0,"d":0.0,"e":5912500.0,"f":1.3059083379348426}
+{"row_ref":"9a","row_name":"  Residential RE — not income dependent","a":500000.0,"b":0.0,"c":400000.0,"d":0.0,"e":98333.33333333331,"f":0.2458333333333333}
+{"row_ref":"9b","row_name":"  Residential RE — income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9c","row_name":"  Commercial RE — not income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9d","row_name":"  Commercial RE — income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9e","row_name":"  Land acquisition, development and construction","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"10","row_name":"Exposures in default","a":5327500.0,"b":0.0,"c":4527500.0,"d":0.0,"e":5912500.0,"f":1.3059083379348426}
 {"row_ref":"11","row_name":"Items associated with particularly high risk","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
 {"row_ref":"12","row_name":"Covered bonds","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"13","row_name":"Short-term claims on institutions and corporates","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
 {"row_ref":"14","row_name":"Collective investment undertakings","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"15","row_name":"Equity","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"16","row_name":"Other items","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
-{"row_ref":"17","row_name":"Total","a":7650000.0,"b":0.0,"c":6977500.0,"d":0.0,"e":7975833.333333333,"f":1.1430789442254867}
+{"row_ref":"17","row_name":"Total","a":6977500.0,"b":0.0,"c":6977500.0,"d":0.0,"e":7975833.333333334,"f":1.1430789442254867}

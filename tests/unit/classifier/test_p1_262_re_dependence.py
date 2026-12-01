@@ -34,7 +34,6 @@ import pytest
 from rwa_calc.engine.classify.re_dependence import (
     BASIS_DEFAULTED_DEPENDENT,
     BASIS_UNASSESSED_MIXED,
-    BASIS_UNASSESSED_NATURAL_PERSON,
     BASIS_UNASSESSED_UNTYPED,
     BASIS_UNVERIFIED_EXCEPTION,
     RE_DEPENDENCE_BASIS_COLUMN,
@@ -70,12 +69,20 @@ _CASES: list[tuple[Any, ...]] = [
      False, True, BASIS_DEFAULTED_DEPENDENT),
     ("unknown_entity_rre_null", None, "residential", 1e6, None, None, None, False, None,
      False, True, BASIS_DEFAULTED_DEPENDENT),
+    # A natural person with no count and no attested home: neither Art. 124E(1)(a) nor
+    # (b) is shown, so the residential exposure is dependent (RE007; the strict reading
+    # master adopted, 2026-12-01). An attested single primary residence keeps (a).
     ("np_rre_null_count_null", None, "residential", 1e6, None, True, "individual", False, None,
-     False, False, BASIS_UNASSESSED_NATURAL_PERSON),
+     False, True, BASIS_DEFAULTED_DEPENDENT),
     ("np_by_entity_type_rre_null", None, "residential", 1e6, None, None, "individual", False,
-     None, False, False, BASIS_UNASSESSED_NATURAL_PERSON),
+     None, False, True, BASIS_DEFAULTED_DEPENDENT),
+    ("np_rre_null_count_null_home", None, "residential", 1e6, None, True, "individual", False,
+     None, True, False, None),
     ("np_rre_null_count_3", None, "residential", 1e6, None, True, "individual", False, 3,
      False, False, None),
+    # A natural person by entity type alone keeps exception (b) inside the limit.
+    ("np_by_entity_type_rre_null_count_3", None, "residential", 1e6, None, None, "individual",
+     False, 3, False, False, None),
     ("np_rre_null_count_4", None, "residential", 1e6, None, True, "individual", False, 4,
      False, True, None),
     # Review round 12: the Art. 124E(1)(b) breach reaches a natural person identified

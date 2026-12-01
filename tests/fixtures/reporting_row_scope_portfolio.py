@@ -53,7 +53,11 @@ the out-of-scope leg (2,000,000), so "row 0040 is null on the corporate sheet"
 cannot be satisfied by the sheet being empty, and row 0310's 2,000,000 cannot be
 mistaken for the sheet total.
 
-## Why the IPRE leg keeps its corporate class — and the column that does it
+## Treatment of the landlord in each regime
+
+In Basel 3.1, the £2m loan is secured by residential property and depends on rents. At 40% LTV, Article 124G assigns 30%, or £600,000 RWA. The landlord and owner-occupier share the Article 112(1)(i) sheet, on rows 0332 and 0331 respectively.
+
+### CRR corporate treatment
 
 The mechanism is NOT the loan. Measured by varying one input at a time: the
 exposure's ``has_income_cover`` is sourced entirely from the COLLATERAL's
@@ -277,7 +281,7 @@ def _loans() -> pl.DataFrame:
 
 
 def _collateral() -> pl.DataFrame:
-    """Two residential-property pledges that differ ONLY in income production.
+    """Two Art. 124A-qualifying residential pledges that differ only in income production.
 
     That is the whole design: the same ``property_type`` on both, so the row
     predicate matches both legs, and one difference that decides which sheet each
@@ -287,6 +291,9 @@ def _collateral() -> pl.DataFrame:
         [
             {
                 "collateral_reference": "RSC-COLL-IPRE",
+                "is_qualifying_re": True,
+                "qualification_assessment_date": _VALUE_DATE,
+                "qualification_evidence_reference": "RSC-COLL-IPRE-124A",
                 "collateral_type": "real_estate",
                 "property_type": "residential",
                 "currency": "GBP",
@@ -304,6 +311,9 @@ def _collateral() -> pl.DataFrame:
             },
             {
                 "collateral_reference": "RSC-COLL-RRE",
+                "is_qualifying_re": True,
+                "qualification_assessment_date": _VALUE_DATE,
+                "qualification_evidence_reference": "RSC-COLL-RRE-124A",
                 "collateral_type": "real_estate",
                 "property_type": "residential",
                 "currency": "GBP",

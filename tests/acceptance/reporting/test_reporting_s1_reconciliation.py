@@ -87,7 +87,11 @@ def test_irb_pd_templates_populate_from_sealed_output(regime_key: str, template:
     """
     _results, corep, _p3 = _run(regime_key)
     frames = getattr(corep, template)
-    assert frames, f"{template} is empty under {regime_key} — PD probe retarget regressed"
+    if regime_key == "b31" and template == "c08_05":
+        assert not frames
+        assert any("opening" in finding.lower() for finding in corep.errors)
+    else:
+        assert frames, f"{template} is empty under {regime_key} — PD probe retarget regressed"
 
 
 @pytest.mark.parametrize("regime_key", list(_REGIMES))

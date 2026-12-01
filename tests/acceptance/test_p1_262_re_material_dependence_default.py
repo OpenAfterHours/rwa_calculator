@@ -301,6 +301,7 @@ from tests.fixtures.p1_262.p1_262 import (
     RW_124F_LTV_40,
     RW_124F_NP_LTV_75,
     RW_124G_LTV_40,
+    RW_124G_LTV_75,
     RW_124G_LTV_90,
     RW_124I_LTV_50,
     RW_CRR_125,
@@ -448,9 +449,12 @@ class TestB31UnreportedFlagIsDependentWithoutAnException:
         _, errors = b31_run
         # Act
         re007 = [e for e in errors if e.code == "RE007"]
-        # Assert — one aggregate warning naming the four defaulted rows.
+        # Assert — one aggregate warning naming the six defaulted rows: the four
+        # no exception can cover, and the two natural persons with no
+        # qualifying_property_count and no attested home (NP_RRE_NULL, NPU_RRE_NULL),
+        # for whom neither Art. 124E(1)(a) nor (b) is shown.
         assert len(re007) == 1
-        assert "4 " in re007[0].message
+        assert "6 " in re007[0].message
 
 
 class TestB31DependentResidentialIsRoutedToRealEstate:
@@ -524,7 +528,13 @@ class TestB31WholeLoanRouteHasNoCounterpartyLimit:
 
 
 class TestB31ExceptionsKeepTheLoanSplit:
-    """Where an exception is shown (or the owner has not ruled), 124F stands."""
+    """Where an exception is shown, 124F stands; where none is, the exposure is dependent.
+
+    Art. 124E(1) makes residential real estate materially dependent "unless" an
+    exception applies. A natural person with no ``qualifying_property_count`` and no
+    attested single primary residence shows neither (a) nor (b), so the exposure is
+    dependent (RE007) — the strict reading master adopted (2026-12-01).
+    """
 
     def test_natural_person_inside_three_property_limit_keeps_124f(self, b31_run) -> None:
         # Arrange — exception (b) evidenced by the count.
@@ -534,26 +544,28 @@ class TestB31ExceptionsKeepTheLoanSplit:
         # Assert
         assert rwa == pytest.approx(EAD * RW_124F_NP_LTV_75)
 
-    def test_natural_person_with_unknown_count_keeps_124f_with_a_resolved_flag(
-        self, b31_run
-    ) -> None:
-        # Arrange — owner decision: not dependent until P1.473; the flag is
-        # resolved False (it used to leak out as a Kleene null).
+    def test_natural_person_with_unknown_count_is_dependent_under_124g(self, b31_run) -> None:
+        # Arrange — no count and no attested home: no Art. 124E(1) exception is
+        # shown, so the flag resolves True and Table 6B weighs the whole loan.
         df, _ = b31_run
         # Act
         leg = _priced_leg(df, NP_RRE_NULL)
         # Assert
-        assert leg["has_income_cover"] is False
-        assert _rwa(df, NP_RRE_NULL) == pytest.approx(EAD * RW_124F_NP_LTV_75)
+        assert leg["has_income_cover"] is True
+        assert _rwa(df, NP_RRE_NULL) == pytest.approx(EAD * RW_124G_LTV_75)
 
-    def test_natural_person_by_entity_type_alone_is_not_swept_into_124g(self, b31_run) -> None:
-        # Arrange — ``is_natural_person`` unset (loader default False), entity
-        # type "individual": still a natural person for Art. 124E(1)(a)/(b).
+    def test_natural_person_by_entity_type_alone_resolves_like_the_flagged_one(
+        self, b31_run
+    ) -> None:
+        # Arrange — ``is_natural_person`` unset, entity type "individual": the same
+        # Art. 124E(1) reading as the flagged natural person (an entity-type natural
+        # person inside the limit keeps exception (b): the unit truth table).
         df, _ = b31_run
         # Act
         flags = _legs(df, NPU_RRE_NULL)["has_income_cover"].to_list()
         # Assert
-        assert flags == [False]
+        assert flags == [True]
+        assert _rwa(df, NPU_RRE_NULL) == pytest.approx(_rwa(df, NP_RRE_NULL))
 
     def test_social_housing_keeps_124f(self, b31_run) -> None:
         # Arrange — exception (d).
@@ -563,11 +575,15 @@ class TestB31ExceptionsKeepTheLoanSplit:
         # Assert
         assert rwa == pytest.approx(EAD * RW_124F_LTV_40)
 
-    def test_unassessed_natural_person_residential_raises_re008(self, b31_run) -> None:
+    def test_unassessed_natural_person_residential_raises_re007_not_re008(self, b31_run) -> None:
         # Arrange
         _, errors = b31_run
-        # Act / Assert — the natural-person rows left not dependent are named.
-        assert "RE008" in _codes(errors)
+        # Act
+        codes = _codes(errors)
+        # Assert — the unknown-count natural persons are named by RE007 (dependent),
+        # and nothing in this run is kept not dependent without an exception.
+        assert "RE007" in codes
+        assert "RE008" not in codes
 
 
 # ---------------------------------------------------------------------------
@@ -1093,11 +1109,18 @@ class TestWholeLoanRouteLeavesAdcAndDefaultedRowsAlone:
 # ---------------------------------------------------------------------------
 
 # Hand calculations in the fixture docstring (property pledged to a contingent).
+#: Basel 3.1: OWNER: P1.527 — no property attribute is read through a contingent pledge,
+#: ``is_qualifying_re`` included, and the Basel 3.1 preference needs an affirmative
+#: Art. 124A assessment (master, 2026-12-01), so each leg is non-qualifying and takes
+#: Art. 124J on the whole exposure. The income flag the leg resolves still decides the
+#: limb: not dependent -> Art. 124J(2), the Art. 124L counterparty weight; dependent ->
+#: Art. 124J(1) 150%. Before master's qualification rule the False legs took Art. 124F
+#: (80,000 / 282,222.22) and the True leg Art. 124G (120,000).
 _CONTINGENT_EXPECTED_RWA = {
     "b31": {
-        CT_RRE_FALSE.ref: 80_000.0,  # 124F, inside 55% of value at 20% (round 6: 120,000)
-        CT5_RRE_FALSE.ref: 282_222.222222,  # 124F blend 70.556% (round 6: 240,000)
-        CT_RRE_TRUE.ref: 120_000.0,  # 124G Table 6B LTV <= 50% 30%
+        CT_RRE_FALSE.ref: 400_000.0,  # 124J(2): unrated corporate 100%
+        CT5_RRE_FALSE.ref: 600_000.0,  # 124J(2): CQS 5 corporate 150%
+        CT_RRE_TRUE.ref: 600_000.0,  # 124J(1) 150%
     },
     "crr": {
         # Art. 125 35% inside 80% of value. The flag does not reach a CRR
@@ -1297,10 +1320,12 @@ def contingent_null_run(
 class TestUnreportedFlagOnPropertyPledgedToAContingent:
     """The control: a genuinely unreported flag on a contingent pledge still defaults.
 
-    Basel 3.1: dependent by Art. 124E(1) (no exception for a corporate) -> Art.
-    124G 30%, RWA 120,000, and RE007 — whose wording says the engine read no flag,
-    never that the flag was "not supplied". CRR: not dependent, Art. 125 35%,
-    RWA 140,000, no warning.
+    Basel 3.1: dependent by Art. 124E(1) (no exception for a corporate), and RE007 —
+    whose wording says the engine read no flag, never that the flag was "not
+    supplied". The contingent's ``is_qualifying_re`` is not read (OWNER: P1.527), so
+    the leg is non-qualifying and takes Art. 124J(1) 150%, RWA 600,000 (Art. 124G 30%,
+    120,000, before master's affirmative-assessment rule). CRR: not dependent, Art.
+    125 35%, RWA 140,000, no warning.
     """
 
     def test_absolute_rwa(self, contingent_null_run) -> None:
@@ -1309,7 +1334,7 @@ class TestUnreportedFlagOnPropertyPledgedToAContingent:
         # Act
         rwa = _rwa(df, CT_RRE_NULL)
         # Assert
-        assert rwa == pytest.approx({"b31": 120_000.0, "crr": 140_000.0}[regime])
+        assert rwa == pytest.approx({"b31": 600_000.0, "crr": 140_000.0}[regime])
 
     def test_re007_only_under_basel_3_1_and_it_does_not_claim_not_supplied(
         self, contingent_null_run
@@ -2134,14 +2159,17 @@ class TestAdcExposureIsOutsideTheMaterialDependenceDefault:
 # Hand calculations in the fixture docstring (property typed, pledged to a contingent).
 # OWNER: P1.527 — the hierarchy reads no property attribute through a contingent
 # pledge, ``property_type`` included, so both legs reach the exposure untyped. These
-# are the figures that gives, recorded so the move is a decision: P1.527 takes the
-# "adc" leg down from 400,000 (to 240,000, its loan-pledged twin) and the natural
-# person's commercial leg up from 80,000 (to 400,000, Art. 124E(6) / 124I(1)).
+# are the figures that gives, recorded so the move is a decision. The qualifying flag
+# is not read through the pledge either, and the Basel 3.1 preference needs an
+# affirmative Art. 124A assessment (master, 2026-12-01), so both legs are non-qualifying
+# and take Art. 124J: the "adc" leg dependent, Art. 124J(1) 150% (600,000; 400,000
+# before master's rule), the natural person's commercial leg not dependent, Art. 124J(2)
+# at the Art. 124L(1)(a) 75% (300,000; 80,000 before). P1.527 settles both.
 _CONTINGENT_TYPED_EXPECTED = {
     # case ref -> (RWA, exposure class, property_type, resolved flag) of the priced leg
     "b31": {
-        CT_ADC_NULL_Q1.ref: (400_000.0, "commercial_mortgage", "commercial", True),
-        CT_CRE_NULL_NP.ref: (80_000.0, "retail_mortgage", None, False),
+        CT_ADC_NULL_Q1.ref: (600_000.0, "commercial_mortgage", "commercial", True),
+        CT_CRE_NULL_NP.ref: (300_000.0, "retail_mortgage", None, False),
     },
     "crr": {
         CT_ADC_NULL_Q1.ref: (80_000.0, "corporate", None, False),

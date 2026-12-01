@@ -507,6 +507,8 @@ def _property(reference: str) -> dict[str, object]:
         "is_adc": False,
         "is_presold": False,
         "is_qualifying_re": True,
+        "qualification_assessment_date": _VALUE_DATE,
+        "qualification_evidence_reference": f"{reference}-COL-124A",
         "prior_charge_ltv": 0.0,
     }
 

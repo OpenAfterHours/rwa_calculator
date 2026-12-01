@@ -514,6 +514,7 @@ class TestP1294LimbsThatMustNotMove:
             ead=_EAD,
             exposure_class="residential_mortgage",
             ltv=_HIGH_LTV,
+            is_qualifying_re=True,
             config=b31_config,
             **obligor,
         )

@@ -468,13 +468,18 @@ def _join_guarantor_ratings(
     ri_names = rating_inheritance.collect_schema().names()
     rating_inheritance = ensure_columns(
         rating_inheritance,
-        {"internal_model_id": ColumnSpec(pl.String, required=False)},
+        {
+            name: ColumnSpec(pl.String, required=False)
+            for name in ("internal_model_id", "internal_grade", "grade_model_id")
+        },
         present=ri_names,
     )
     ri_cols = [
         pl.col("counterparty_reference"),
         pl.col("cqs").alias("guarantor_cqs"),
         pl.col("internal_model_id").alias(GUARANTOR_MODEL_ID),
+        pl.col("internal_grade").alias("guarantor_internal_grade"),
+        pl.col("grade_model_id").alias("guarantor_grade_model_id"),
     ]
     # Guarantor PD needed for Basel 3.1 parameter substitution (CRE22.70-85)
     if "pd" in ri_names:
@@ -840,8 +845,7 @@ def _post_collateral_split_exprs(names: list[str]) -> list[pl.Expr]:
     cap: E*_100 there, the gross ``_crm_basis`` everywhere else) and
     ``_stock_basis`` (E', what the gross stock is divided over, so a guarantor
     leg holding Eg / E' of it has an E* of exactly Eg). Outside the row set:
-    IRB and slotting rows, whose Art. 235(1)(a)(ii) E is the Art. 166A-166D
-    value collateral does not reduce; an SA row under the Simple Method, whose
+    formula-IRB rows, and legacy slotting rows with no FCCM effect; an SA row under the Simple Method, whose
     ``collateral_adjusted_value`` ``undo_sa_ead_reduction`` has zeroed; and a
     direct caller's frame missing an input. Each keeps the gross split.
     """
@@ -856,8 +860,12 @@ def _post_collateral_split_exprs(names: list[str]) -> list[pl.Expr]:
     e_prime = lgd_star_exposure_basis_expr(
         has_volatility_haircut="exposure_volatility_haircut" in names
     )
+    slotting_fccm = pl.coalesce(
+        pl.selectors.by_name("slotting_fccm_cvam", require_all=False),
+        pl.lit(None, dtype=pl.Float64),
+    ).is_not_null()
     post_collateral = (
-        (pl.col("approach") == ApproachType.SA.value)
+        ((pl.col("approach") == ApproachType.SA.value) | slotting_fccm)
         & (pl.col("collateral_adjusted_value") > 0)
         & pl.col("ead_for_crm").is_not_null()
     )
@@ -1338,18 +1346,21 @@ def redistribute_non_beneficial(
     share = pl.col("guarantee_amount")
     # A leg with no share has no carriers to grow, so it offers no spare protection.
     can_absorb = beneficial & (share > 0) & pl.col("original_guarantee_amount").is_not_null()
-    # Polars groups a null key on its own, so unsplit legs form one group per parent.
-    window = [c for c in ("parent_exposure_reference", "re_split_role") if c in cols]
+
+    # A missing split-role carrier means there is one unsplit group per parent.
+    # Use the same window for fully sealed and older ledger shapes. Null parents
+    # cannot be guarantee sub-legs and contribute zero freed/spare cover.
+    exposures = exposures.with_columns(
+        pl.coalesce(
+            pl.selectors.by_name("re_split_role", require_all=False), pl.lit(None, dtype=pl.String)
+        ).alias("_redistribution_part")
+    )
 
     # Per parent and RE part: the declined share to free, and each beneficial
     # leg's spare protection — both on the CCF=100% basis.
+    freed = pl.when(declined & share.is_not_null()).then(share.clip(lower_bound=0.0)).otherwise(0.0)
     exposures = exposures.with_columns(
-        pl.when(declined & share.is_not_null())
-        .then(share.clip(lower_bound=0.0))
-        .otherwise(pl.lit(0.0))
-        .sum()
-        .over(window)
-        .alias("_freed_share"),
+        freed.sum().over("parent_exposure_reference", "_redistribution_part").alias("_freed_share"),
         pl.when(can_absorb)
         .then((pl.col("original_guarantee_amount") - share).clip(lower_bound=0.0))
         .otherwise(pl.lit(0.0))
@@ -1361,9 +1372,16 @@ def redistribute_non_beneficial(
     exposures = exposures.with_columns(
         pl.col("_spare_share")
         .cum_sum()
-        .over(window, order_by=["guarantor_rw", "exposure_reference"])
+        .over(
+            "parent_exposure_reference",
+            "_redistribution_part",
+            order_by=["guarantor_rw", "exposure_reference"],
+        )
         .alias("_cum_spare"),
-        pl.col("_spare_share").sum().over(window).alias("_total_spare"),
+        pl.col("_spare_share")
+        .sum()
+        .over("parent_exposure_reference", "_redistribution_part")
+        .alias("_total_spare"),
     )
     absorbed = pl.min_horizontal(
         pl.col("_spare_share"),
@@ -1400,7 +1418,14 @@ def redistribute_non_beneficial(
         )
     return _drop_columns_if_present(
         exposures,
-        ["_freed_share", "_spare_share", "_cum_spare", "_total_spare", "_redistribution_scale"],
+        [
+            "_redistribution_part",
+            "_freed_share",
+            "_spare_share",
+            "_cum_spare",
+            "_total_spare",
+            "_redistribution_scale",
+        ],
     )
 
 

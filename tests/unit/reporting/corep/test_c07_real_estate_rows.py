@@ -93,9 +93,9 @@ def _sa_results_with_re() -> pl.LazyFrame:
                 None,
             ],
             "is_adc": [False, False, False, False, False, True, False],
-            # Sealed on the aggregator exit, so present here; a null reads as
-            # qualifying. The ADC leg is attested True, as the pipeline gives it.
-            "is_qualifying_re": [None, True, True, None, True, True, None],
+            # Each regulatory residential and commercial leg has an affirmative assessment.
+            # ADC keeps its separate row even with an assessed property.
+            "is_qualifying_re": [True, True, True, True, True, True, None],
             # Sealed too: every property here is valued. A property with no LTV
             # fails Art. 124A(1)(d) and is other real estate (rows 0350-0354).
             "ltv": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, None],

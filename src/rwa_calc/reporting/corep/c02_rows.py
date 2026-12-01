@@ -99,6 +99,8 @@ class Slot:
 
 # --- Totals ------------------------------------------------------------------
 TOTAL: Final = Slot("total risk exposure amount", crr="0010", b31="0010")
+CVA: Final = Slot("credit valuation adjustment", crr="0640", b31="0640")
+BA_CVA: Final = Slot("basic approach CVA", crr=None, b31="0642")
 CREDIT_RISK: Final = Slot("credit, counterparty credit and dilution risk", crr="0040", b31="0040")
 
 # --- Output floor (PS1/26 Art. 92(2A); OF 02.00 only) ------------------------
@@ -121,6 +123,7 @@ SA_SPECIALISED_LENDING: Final = Slot("SA of which: specialised lending", crr=Non
 SA_SHORT_TERM_ASSESSMENT: Final = Slot("SA short-term credit assessment", crr="0190", b31=None)
 
 # --- IRB approach ------------------------------------------------------------
+SECURITISATION: Final = Slot("securitisation positions", crr="0470", b31="0470")
 IRB: Final = Slot("IRB approach", crr="0240", b31="0240")
 
 # Foundation IRB. PS1/26 Art. 147A withdraws the IRB approach for sovereigns and
@@ -176,7 +179,7 @@ EQUITY_IRB: Final = Slot("equity IRB", crr="0420", b31=None)
 #: to report RWEA that reaches a total but none of its detail rows — an
 #: (approach, class) pair the regime's template has no row for.
 BREAKDOWNS: Final[tuple[tuple[Slot, tuple[Slot, ...]], ...]] = (
-    (CREDIT_RISK, (SA, IRB)),
+    (CREDIT_RISK, (SA, IRB, SECURITISATION)),
     (IRB, (FIRB, AIRB, SLOTTING, EQUITY_IRB)),
     (
         FIRB,
@@ -494,6 +497,7 @@ B31_LAYOUT: Final[Layout] = (
             PublishedRow("0590", _LABEL_OPERATIONAL),
             PublishedRow("0630", _LABEL_FIXED_OVERHEADS),
             PublishedRow("0640", _LABEL_CVA, _AMOUNT_AND_STANDARDISED),
+            PublishedRow("0642", "Basic Approach (BA-CVA)", _AMOUNT_AND_STANDARDISED),
             PublishedRow("0680", _LABEL_LARGE_EXPOSURES, _AMOUNT_AND_STANDARDISED),
             PublishedRow("0690", _LABEL_OTHER_AMOUNTS, _AMOUNT_AND_STANDARDISED),
         ),

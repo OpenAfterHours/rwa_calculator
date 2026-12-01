@@ -442,12 +442,6 @@ def reseal_with(
     by ``conform`` (which would drop the mutation without a trace), so the
     re-brand stays faithful to the producer-seal contract.
 
-    The single production caller today is the aggregation stage's post-run
-    BA-CVA roll-up, which broadcasts the portfolio ``cva_rwa`` scalar onto the
-    already-sealed results frame (``engine/stages/aggregate.py``). See
-    ``AGGREGATOR_EXIT_EDGE`` for the two-legitimate-seal-point invariant this
-    exists to preserve.
-
     Args:
         frame: An already-sealed frame. The incoming brand is not checked —
             the caller owns provenance and ``conform`` re-validates the full
@@ -648,6 +642,7 @@ def _raw_table_edges() -> dict[str, EdgeContract]:
         "fx_rates": schemas.FX_RATES_SCHEMA,
         "model_permissions": schemas.MODEL_PERMISSIONS_SCHEMA,
         "securitisation_allocations": schemas.SECURITISATION_ALLOCATION_SCHEMA,
+        "securitisation_positions": schemas.SECURITISATION_POSITION_SCHEMA,
         # Multi-entity reporting registries (CRR Art. 6 / 11-18). Loader edges so
         # the per-table coverage contract (one edge per RawDataBundle LazyFrame
         # field, test_edge_contracts.py) holds and the contract-derived test
@@ -848,6 +843,7 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "is_payroll_loan": EdgeColumn(dtype=pl.Boolean),
         "is_buy_to_let": EdgeColumn(dtype=pl.Boolean),
         "is_under_construction": EdgeColumn(dtype=pl.Boolean),
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "has_one_day_maturity_floor": EdgeColumn(dtype=pl.Boolean),
         "is_sft": EdgeColumn(dtype=pl.Boolean),
         "effective_maturity": EdgeColumn(dtype=pl.Float64),
@@ -1005,6 +1001,15 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
             null_meaning="hierarchy fills null->True (unreported RE qualifies unless flagged)",
         ),
         "prior_charge_ltv": EdgeColumn(dtype=pl.Float64),
+        "external_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "own_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "external_pari_passu_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
         "total_exposure_amount": EdgeColumn(dtype=pl.Float64),
         "residential_collateral_value": EdgeColumn(dtype=pl.Float64),
         "property_collateral_value": EdgeColumn(dtype=pl.Float64),
@@ -1131,6 +1136,33 @@ HIERARCHY_EXIT_EDGE: EdgeContract = EdgeContract(
 )
 
 
+# SA-CCR and FCCM regulatory return inputs at netting-set grain.
+def _ccr_report_columns() -> dict[str, EdgeColumn]:
+    return {
+        "ccr_trade_count": EdgeColumn(dtype=pl.Int64, required=False, inject=False),
+        "ccr_gross_notional": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_cmv": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_margined": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "ccr_df_exposure": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_trade_detail": EdgeColumn(
+            dtype=pl.List(
+                pl.Struct(
+                    {
+                        "trade_id": pl.String,
+                        "asset_class": pl.String,
+                        "notional": pl.Float64,
+                        "mtm_value": pl.Float64,
+                        "currency": pl.String,
+                        "hedging_set": pl.String,
+                    }
+                )
+            ),
+            required=False,
+            inject=False,
+        ),
+    }
+
+
 CCR_EXIT_EDGE: EdgeContract = EdgeContract(
     name="ccr_exit",
     columns={
@@ -1138,6 +1170,7 @@ CCR_EXIT_EDGE: EdgeContract = EdgeContract(
         # CCR synthetic-row provenance (CRR Art. 274-280 SA-CCR): present on
         # the post-concat frame for every run with a derivatives book —
         # diagonal_relaxed fills them as nulls on traditional lending rows.
+        **_ccr_report_columns(),
         "source_netting_set_id": EdgeColumn(dtype=pl.String),
         "ccr_method": EdgeColumn(dtype=pl.String),
         "cp_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean),
@@ -1176,6 +1209,15 @@ CCR_EXIT_EDGE: EdgeContract = EdgeContract(
             required=False,
             citation=_CITE_CRR_143,
             null_meaning="null = lending row / off-carve-out CCR row — no modelled LGD",
+        ),
+        "cva_effective_maturity_years": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 CVA Risk Part 4.3"
+        ),
+        "cva_sft_covered": EdgeColumn(
+            dtype=pl.Boolean, required=False, citation="PS1/26 CVA Risk Part 4.3"
+        ),
+        "cva_covered_ead": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 CVA Risk Part 4.3"
         ),
         "addon_aggregate": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 278"),
         "addon_by_asset_class": EdgeColumn(
@@ -1281,6 +1323,8 @@ CP_LOOKUP_COUNTERPARTIES_EDGE: EdgeContract = EdgeContract(
         "external_cqs": EdgeColumn(dtype=pl.Int8),
         "external_rating_is_issue_specific": EdgeColumn(dtype=pl.Boolean),
         "internal_model_id": EdgeColumn(dtype=pl.String),
+        "internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "counterparty_has_parent": EdgeColumn(dtype=pl.Boolean),
     },
 )
@@ -1311,6 +1355,8 @@ CP_LOOKUP_RATING_INHERITANCE_EDGE: EdgeContract = EdgeContract(
         # external-only concept; internal ratings carry PD.
         "internal_pd": EdgeColumn(dtype=pl.Float64),
         "internal_model_id": EdgeColumn(dtype=pl.String),
+        "internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "external_cqs": EdgeColumn(dtype=pl.Int8),
         "external_rating_is_issue_specific": EdgeColumn(
             dtype=pl.Boolean, citation="PS1/26 Art. 139(2B)"
@@ -1370,6 +1416,8 @@ def _classifier_added_columns() -> dict[str, EdgeColumn]:
         "cp_eca_score": EdgeColumn(dtype=pl.Int8, citation="CRR Art. 137"),
         "cp_institution_cqs": EdgeColumn(dtype=pl.Int8),
         "cp_internal_model_id": EdgeColumn(dtype=pl.String),
+        "cp_internal_rating_grade": EdgeColumn(dtype=pl.String, required=False),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         # SME determination (CRR Art. 501 / PS1/26 Art. 153(4))
         "sme_size_metric_gbp": EdgeColumn(dtype=pl.Float64),
         "sme_size_source": EdgeColumn(dtype=pl.String),
@@ -1511,6 +1559,11 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
         # Collateral allocation (CRR Art. 193-230)
         "collateral_allocated": EdgeColumn(dtype=pl.Float64),
         "collateral_adjusted_value": EdgeColumn(dtype=pl.Float64),
+        "slotting_fccm_exposure_increase": EdgeColumn(
+            dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"
+        ),
+        "slotting_fccm_cvam": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
+        "slotting_fccm_haircuts": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
         "collateral_market_value": EdgeColumn(dtype=pl.Float64),
         "collateral_financial_value": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_value": EdgeColumn(dtype=pl.Float64),
@@ -1661,6 +1714,8 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             "country stands in",
         ),
         "guarantor_cqs": EdgeColumn(dtype=pl.Int8, required=False, citation="CRR Art. 235"),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "guarantor_pd": EdgeColumn(dtype=pl.Float64, required=False, citation="CRR Art. 161/236"),
         "guarantor_internal_pd": EdgeColumn(dtype=pl.Float64, required=False),
         # Financial Collateral Simple Method (CRR Art. 222): real values only
@@ -1809,6 +1864,11 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "ccf_original": EdgeColumn(dtype=pl.Float64),
         "ccf_unguaranteed": EdgeColumn(dtype=pl.Float64),
         "collateral_adjusted_value": EdgeColumn(dtype=pl.Float64),
+        "slotting_fccm_exposure_increase": EdgeColumn(
+            dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"
+        ),
+        "slotting_fccm_cvam": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
+        "slotting_fccm_haircuts": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
         "collateral_allocated": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_market_value": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_value": EdgeColumn(dtype=pl.Float64),
@@ -1838,6 +1898,8 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "cp_entity_type": EdgeColumn(dtype=pl.String),
         "cp_institution_cqs": EdgeColumn(dtype=pl.Int8),
         "cp_internal_model_id": EdgeColumn(dtype=pl.String),
+        "cp_internal_rating_grade": EdgeColumn(dtype=pl.String, required=False),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean),
         "cp_is_financial_sector_entity": EdgeColumn(dtype=pl.Boolean),
         "cp_is_investment_grade": EdgeColumn(dtype=pl.Boolean),
@@ -1901,6 +1963,7 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "guarantor_reference": EdgeColumn(dtype=pl.String),
         "has_facility_property_collateral": EdgeColumn(dtype=pl.Boolean),
         "has_income_cover": EdgeColumn(dtype=pl.Boolean),
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "has_one_day_maturity_floor": EdgeColumn(dtype=pl.Boolean),
         "has_property_collateral": EdgeColumn(dtype=pl.Boolean),
         "has_short_term_ecai": EdgeColumn(dtype=pl.Boolean),
@@ -1993,6 +2056,15 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "pre_crm_counterparty_reference": EdgeColumn(dtype=pl.String),
         "pre_crm_exposure_class": EdgeColumn(dtype=pl.String),
         "prior_charge_ltv": EdgeColumn(dtype=pl.Float64),
+        "external_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "own_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "external_pari_passu_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
         "product_type": EdgeColumn(dtype=pl.String),
         "property_collateral_value": EdgeColumn(dtype=pl.Float64),
         "property_type": EdgeColumn(dtype=pl.String),
@@ -2120,6 +2192,8 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "guarantor_is_equivalent_jurisdiction": EdgeColumn(
             dtype=pl.Boolean, required=False, citation="CRR Art. 116(5)"
         ),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "guarantor_pd": EdgeColumn(dtype=pl.Float64, required=False),
         "guarantor_rw": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "guarantor_scra_grade": EdgeColumn(dtype=pl.String, required=False),
@@ -2147,6 +2221,7 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "pre_crm_risk_weight": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "provision_on_drawn": EdgeColumn(dtype=pl.Float64, required=False),
         "provision_on_nominal": EdgeColumn(dtype=pl.Float64, required=False),
+        **_ccr_report_columns(),
         "source_netting_set_id": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "ccr_method": EdgeColumn(dtype=pl.String, required=False, inject=False),
         # Settlement-risk / default-fund audit band (Art. 308/309/378/379) —
@@ -2168,6 +2243,9 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
             required=False,
             inject=False,
         ),
+        "cva_effective_maturity_years": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_sft_covered": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "cva_covered_ead": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "pfe_multiplier": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "pfe_addon": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "rc_unmargined": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
@@ -2193,6 +2271,9 @@ SA_BRANCH_EDGE: EdgeContract = EdgeContract(
         "is_facility_share_candidate": EdgeColumn(
             dtype=pl.Boolean, required=False, default=False, fill_null_default=True
         ),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_internal_rating_grade": EdgeColumn(dtype=pl.String),
         "cp_is_core_market_participant": EdgeColumn(dtype=pl.Boolean),
         "is_presold": EdgeColumn(dtype=pl.Boolean),
@@ -2309,6 +2390,13 @@ SLOTTING_BRANCH_EDGE: EdgeContract = EdgeContract(
     name="slotting_branch",
     columns={
         **_calc_output_common_columns(),
+        "slotting_rwa_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "slotting_el_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "el_pre_adjustment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "el_after_adjustment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "post_model_adjustment_el": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "rwa_pre_adjustments": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "post_model_adjustment_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         # Facility-share fan-out carriers — see SA_BRANCH_EDGE. A specialised-
         # lending facility's undrawn candidate takes the slotting branch, so the
         # resolver's floored-branch predicate must be able to see it here too.
@@ -2327,6 +2415,7 @@ SLOTTING_BRANCH_EDGE: EdgeContract = EdgeContract(
         # columns follow the fact; a PS1/26 'Strong'/'Good' leg is short only on
         # column A/C, the firm's Art. 153(5)(d) election. The Art. 158(6) EL rate
         # and the C 08.06 / CR10 maturity rows follow it.
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "slotting_short_maturity_rw_applied": EdgeColumn(
             dtype=pl.Boolean, citation="PS1/26 Art. 153(5)(c)-(d)"
         ),
@@ -2597,10 +2686,15 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         ),
         # ------------------------------------------------------------------
         "correlation": EdgeColumn(dtype=pl.Float64),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_internal_rating_grade": EdgeColumn(dtype=pl.String),
         "cp_is_core_market_participant": EdgeColumn(dtype=pl.Boolean),
         "el_after_adjustment": EdgeColumn(dtype=pl.Float64),
         "el_excess": EdgeColumn(dtype=pl.Float64),
+        "slotting_rwa_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "slotting_el_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "el_pre_adjustment": EdgeColumn(dtype=pl.Float64),
         "el_shortfall": EdgeColumn(dtype=pl.Float64),
         "equity_type": EdgeColumn(dtype=pl.String, required=False),
@@ -2696,6 +2790,7 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         # SLOTTING_BRANCH_EDGE. C 08.06 / CR10 key their maturity rows on it, so
         # a column-B 'Strong' leg never sits on the 50% row, and a short-dated
         # 'Satisfactory'/'Weak'/'Default' leg sits on its < 2.5-year row.
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "slotting_short_maturity_rw_applied": EdgeColumn(
             dtype=pl.Boolean,
             citation="PS1/26 Art. 153(5)(c)-(d)",
@@ -2755,20 +2850,37 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         # aggregation stage's CVA roll-up so the COREP C 34.04 (P8.50) and
         # Pillar III CCR2 (P8.51) consumers can read the scalar from the results
         # LazyFrame (PRA PS1/26 Own Funds Part 4(b); CVA Part 4.2-4.4).
+        "retained_position_pool": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "retained_position_treatment": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "retained_position_cet1_deduction": EdgeColumn(
+            dtype=pl.Float64, required=False, inject=False
+        ),
+        "reporting_cva_coverage_complete": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
+        "reporting_credit_model_permission": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
+        "reporting_any_model_permission": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
+        "reporting_floor_applicable": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "cva_capital": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_reduced": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_systematic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_idiosyncratic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_hedged": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_hedged_systematic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_hedged_idiosyncratic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_misalignment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_full": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "cva_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
     },
 )
 """The reporting input contract — the aggregator's combined per-leg results frame.
 
-Two-seal-point invariant: this edge has exactly TWO legitimate seal sites, and
-no others may brand a frame ``aggregator_exit``:
-
-1. the aggregator itself (``engine/aggregator/aggregator.py``), which seals the
-   combined results frame at the end of ``OutputAggregator.aggregate``; and
-2. the post-aggregation BA-CVA roll-up in ``engine/stages/aggregate.py``, which
-   broadcasts the portfolio ``cva_rwa`` scalar onto the already-sealed frame via
-   ``reseal_with`` (the only sanctioned mutate-and-rebrand path). ``cva_rwa`` is
-   a declared optional column here precisely so that re-seal conforms.
+``OutputAggregator.aggregate`` broadcasts any portfolio permissions and BA-CVA
+scalars onto the combined results immediately before its producer seal.
 
 Of the ~300 declared columns, only a small ``REPORTING_SURFACE`` group is the
 actual reporting contract new template authors should read — see that frozenset.

@@ -90,7 +90,8 @@ def test_a_run_is_re_addressed_validated_and_reported_without_raising(
     assert outcome.mapping.placed_cells > 0
     assert outcome.mapping.canonical.header.module == "PRA001"
     assert outcome.written == (outcome.blocked_by is None)
-    assert outcome.blocked_by in (None, "unplaced_figures", "structure", "rules")
+    assert outcome.blocked_by in ("unplaced_figures", "perimeter")
+    assert any("firm reporting perimeter" in issue for issue in outcome.mapping.perimeter_findings)
 
 
 def test_the_written_file_is_the_estate_that_was_placed(
@@ -179,7 +180,11 @@ class TestFilingStatusEndpoint:
         assert payload["module"] == "PRA001"
         assert payload["placed_cells"] > 0
         assert isinstance(payload["is_submittable"], bool)
-        assert payload["blocked_by"] in (None, "unplaced_figures", "structure", "rules")
+        assert payload["blocked_by"] in ("unplaced_figures", "perimeter")
+        assert any("firm reporting perimeter" in issue for issue in payload["perimeter_findings"])
+        assert payload["perimeter_register"] and all(
+            item["filed"] is None for item in payload["perimeter_register"]
+        )
         assert payload["written"] is (payload["blocked_by"] is None)
         assert payload["unplaced_figures"] == sum(
             item["figures"] for item in payload["unplaced_by_reason"]
@@ -207,9 +212,10 @@ class TestFilingStatusEndpoint:
         # Was "unplaced_figures" with no validation: every unplaced figure of this run
         # was an OF 02.00 cell the published template lacks (taxonomy OF02.00.01.01).
         # With none left, the return is validated and the Error rules stand in the way.
-        assert strict["blocked_by"] == "rules"
+        assert strict["blocked_by"] == "perimeter"
         assert strict["unplaced_figures"] == 0
-        assert strict["validation"] is not None
+        assert strict["validation"] is None
+        assert strict["perimeter_findings"] == overridden["perimeter_findings"]
         assert overridden["blocked_by"] is None and overridden["written"] is True
         assert overridden["validation"] is not None
         # ... and a return written with an override is never called submittable.
@@ -265,7 +271,8 @@ class TestFilingPackageEndpoint:
 
         # Assert
         assert raised.value.status_code == 409
-        assert raised.value.detail["blocked_by"] == status["blocked_by"]  # type: ignore[index]
+        assert isinstance(raised.value.detail, dict)
+        assert raised.value.detail["blocked_by"] == status["blocked_by"]
 
     def test_an_identifier_that_is_not_an_lei_is_refused_not_used_as_a_path(
         self, registered: str
@@ -286,3 +293,87 @@ class TestFilingPackageEndpoint:
         assert isinstance(detail, dict)
         assert detail["blocked_by"] == "structure"
         assert detail["written"] is False
+
+
+@pytest.mark.parametrize("error_code", ["DQ001", "DQ005"])
+def test_unresolved_counterparty_prevents_release_even_with_mapping_overrides(
+    basel_run: CalculationResponse, tmp_path: Path, error_code: str
+) -> None:
+    from dataclasses import replace
+
+    from rwa_calc.api.models import APIError
+
+    invalid = replace(
+        basel_run,
+        errors=[
+            APIError(
+                code=error_code,
+                severity="error",
+                category="data_quality",
+                message="Unknown counterparty CP_X",
+            )
+        ],
+    )
+    with pytest.raises(ValueError, match="Unknown counterparty CP_X"):
+        ResultExporter().export_filing_package(
+            invalid,
+            tmp_path / "filing",
+            entity_identifier=LEI,
+            reference_date=REFERENCE_DATE,
+            allow_incomplete=True,
+            allow_rule_breaks=True,
+        )
+    assert not (tmp_path / "filing").exists()
+
+
+def test_irb_filing_requires_period_sources_even_when_stocks_are_flat(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from pydantic import TypeAdapter
+    from tests.unit.reporting.corep.test_c08_02_default_grade import _graded_frame
+
+    from rwa_calc.api.rest import create_api_app
+    from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
+
+    cached = ResultsCache(tmp_path / "irb").sink_results(
+        results=with_reporting_ledger(_graded_frame())
+    )
+    current = replace(_response(tmp_path, "BASEL_3_1"), results_path=cached.results_path)
+    prior = replace(current, reporting_date=date(2026, 12, 31))
+    current_id = rest.register_run(current)
+    prior_id = rest.register_run(prior)
+    try:
+        paths = create_api_app().openapi()["paths"]
+        for path in ("/api/filing/status", "/api/filing/package"):
+            assert "requestBody" in paths[path]["post"]
+        params = {"run_id": current_id, "entity_identifier": LEI}
+        status = rest.filing_status(**params)
+        assert [row["reason"] for row in status["missing_sources"]] == [
+            "missing_irb_opening_balance"
+        ]
+        params["prior_run_id"] = prior_id
+        flat = rest.filing_status(**params)
+        assert flat["is_complete"] is False
+        assert [row["reason"] for row in flat["missing_sources"]] == ["missing_irb_movement_ledger"]
+        bridge = {
+            "previous_date": "2026-12-31",
+            "reference_date": "2027-03-31",
+            "reporting_entity": LEI,
+            "reporting_basis": "individual",
+            "opening": "2100",
+            "closing": "2100",
+            "movements": [
+                {"cause": "asset_size", "amount": "200", "source_reference": "originations"},
+                {"cause": "asset_quality", "amount": "-200", "source_reference": "reratings"},
+            ],
+        }
+        model = TypeAdapter(IRBMovementBridge)
+        supplied = rest.filing_status(**params, movement_bridge=model.validate_python(bridge))
+        assert supplied["missing_sources"] == []
+        wrong_date = model.validate_python({**bridge, "previous_date": "2026-12-30"})
+        with pytest.raises(HTTPException, match="prior run") as raised:
+            rest.filing_status(**params, movement_bridge=wrong_date)
+        assert raised.value.status_code == 422
+    finally:
+        rest._RUNS.pop(current_id, None)
+        rest._RUNS.pop(prior_id, None)

@@ -48,6 +48,7 @@ from rwa_calc.contracts.errors import CalculationError
 from rwa_calc.engine.slotting.transforms import (
     apply_el_rates,
     apply_guarantee_substitution,
+    apply_slotting_adjustments,
     apply_slotting_weights,
     calculate_rwa,
     compute_el_shortfall_excess,
@@ -135,6 +136,7 @@ class SlottingCalculator:
             # Art. 235(1A): the substituted covered part carries no slotting
             # EL — zero it before the Art. 159 shortfall pool sees it.
             .pipe(zero_covered_expected_loss, config, pack=pack)
+            .pipe(apply_slotting_adjustments, config, pack=pack)
             .pipe(compute_el_shortfall_excess, errors=errors)
         )
 

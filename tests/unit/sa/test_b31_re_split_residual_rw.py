@@ -275,13 +275,35 @@ def _whole_loan(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+#: Columns the pipeline always carries that the Basel 3.1 loan-split weight reads: the
+#: ranked-charge shares (``hierarchy/enrich.py``), the split role and the property values
+#: (``re_split``) and the exposure value. Null here (an unsplit row with no prior charge),
+#: so the split share is the 55% cap over the row's own LTV.
+_RANKED_CHARGE_COLUMNS = (
+    "external_prior_charge_ltv",
+    "own_prior_charge_ltv",
+    "external_pari_passu_ltv",
+    "residential_collateral_value_uncapped",
+    "commercial_collateral_value_uncapped",
+    "ead_final",
+)
+
+
 def _whole_loan_rw(expr: pl.Expr, **overrides: Any) -> float:
     frame = pl.DataFrame(
-        [_whole_loan(**overrides)],
+        [
+            {
+                **dict.fromkeys(_RANKED_CHARGE_COLUMNS),
+                "re_split_role": None,
+                **_whole_loan(**overrides),
+            }
+        ],
         schema_overrides={
+            "re_split_role": pl.String,
             "_cqs_risk_weight": pl.Float64,
             RE_OBLIGOR_UNSECURED_RW_COL: pl.Float64,
             "cqs": pl.Int8,
+            **dict.fromkeys(_RANKED_CHARGE_COLUMNS, pl.Float64),
         },
     )
     return float(frame.select(expr.alias("rw"))["rw"][0])

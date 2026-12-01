@@ -271,8 +271,18 @@ class _Obligor:
 
     @property
     def residual_ead(self) -> float:
-        """The ``_res`` leg: the part of the loan above 55% of the property value."""
-        return self.drawn - _SECURED_EAD
+        """The ``_res`` leg: the part of the loan above 55% of the property value.
+
+        Non-qualifying property is weighted whole under Art. 124J (the Art. 124(4)
+        all-or-nothing gate, extended on master to single-type security), so the
+        whole loan is on the ``_sec`` leg and the ``_res`` leg is empty.
+        """
+        return self.drawn - _SECURED_EAD if self.qualifying else 0.0
+
+    @property
+    def secured_ead(self) -> float:
+        """The ``_sec`` leg: 55% of the property value, or the whole loan under Art. 124J."""
+        return self.drawn - self.residual_ead
 
 
 _SOLE_TRADER: dict[str, Any] = {"annual_revenue": None, "is_natural_person": True}
@@ -1079,14 +1089,16 @@ _CCY_SME_SOLE_TRADER: dict[str, Any] = {
 #: (obligor, its Art. 124L(1) weight, the loan's shortfall against Art. 123B(1)): the
 #: ``_res`` EAD 350,000 x (1.5 - 1) x the Art. 124L weight.
 _CURRENCY_MISMATCH: tuple[tuple[_Obligor, float, float], ...] = (
-    # (a) 75%: 427,500 / 881,250 against 558,750 / 1,012,500 (515,000 / 968,750 before).
+    # (a) 75%: qualifying 427,500 against 558,750 (515,000 before P1.496); non-qualifying
+    # on the rule, 1,012,500: Art. 124J weighs the whole loan on the _sec leg, which takes
+    # the multiplier (the shortfall of 131,250 there closed with master's Art. 124J route).
     (_Obligor("CCYST_RQ", "residential", True, **_CCY_SOLE_TRADER), _NATURAL_PERSON, 131_250.0),
-    (_Obligor("CCYST_RN", "residential", False, **_CCY_SOLE_TRADER), _NATURAL_PERSON, 131_250.0),
-    # (c) 85%: 462,500 / 998,750 against 611,250 / 1,147,500 (690,000 / 1,143,750 before,
-    # the qualifying one ABOVE the rule then: P1.496 takes it from 78,750 over to 148,750
-    # under, because its _res leg falls from the CQS 5 corporate 150% to 85%).
+    (_Obligor("CCYST_RN", "residential", False, **_CCY_SOLE_TRADER), _NATURAL_PERSON, 0.0),
+    # (c) 85%: qualifying 462,500 against 611,250 (690,000 before, ABOVE the rule then:
+    # P1.496 takes it from 78,750 over to 148,750 under, because its _res leg falls from
+    # the CQS 5 corporate 150% to 85%); non-qualifying on the rule, 1,147,500.
     (_Obligor("CCYSTSME5_RQ", "residential", True, **_CCY_SME_SOLE_TRADER), _OTHER_SME, 148_750.0),
-    (_Obligor("CCYSTSME5_RN", "residential", False, **_CCY_SME_SOLE_TRADER), _OTHER_SME, 148_750.0),
+    (_Obligor("CCYSTSME5_RN", "residential", False, **_CCY_SME_SOLE_TRADER), _OTHER_SME, 0.0),
 )
 _CCY_IDS = [case[0].ref for case in _CURRENCY_MISMATCH]
 
@@ -1133,9 +1145,14 @@ class TestCurrencyMismatchMissesTheResidualLeg:
     | sole trader       | qualifying | before P1.496 | now (pinned) | rule      | short by |
     |-------------------|------------|---------------|--------------|-----------|----------|
     | unrated, not SME  | yes        | 515,000       | 427,500      | 558,750   | 131,250  |
-    | unrated, not SME  | no         | 968,750       | 881,250      | 1,012,500 | 131,250  |
+    | unrated, not SME  | no         | 968,750       | 1,012,500    | 1,012,500 | 0        |
     | SME, CQS 5        | yes        | 690,000       | 462,500      | 611,250   | 148,750  |
-    | SME, CQS 5        | no         | 1,143,750     | 998,750      | 1,147,500 | 148,750  |
+    | SME, CQS 5        | no         | 1,143,750     | 1,147,500    | 1,147,500 | 0        |
+
+    The non-qualifying loans are on the rule: Art. 124J weighs the whole exposure, so
+    the Art. 124(4) all-or-nothing gate (extended to single-type security on master)
+    puts the whole loan on the ``_sec`` leg, which takes the multiplier, and leaves the
+    ``_res`` leg empty. The understatement is in the qualifying split only.
 
     An unrated SME sole trader is unmoved by P1.496 (85% before and after; 148,750 short on
     both trees), and a CQS 1-3 one moves towards the rule (CQS 1 qualifying 235,000 ->
@@ -1200,7 +1217,7 @@ class TestCurrencyMismatchMissesTheResidualLeg:
         """The loan's RWEA, and how far it is below Art. 123B (see the table). OWNER: P7.46."""
         # Arrange
         legs = _legs(b31_currency_mismatch_sa, f"L_{obligor.ref}")
-        secured_rwea = _SECURED_EAD * _with_mismatch(_secured_leg_rw(obligor, art_124l_rw))
+        secured_rwea = obligor.secured_ead * _with_mismatch(_secured_leg_rw(obligor, art_124l_rw))
         pinned = secured_rwea + obligor.residual_ead * art_124l_rw
         rule = secured_rwea + obligor.residual_ead * _with_mismatch(art_124l_rw)
 
@@ -1390,8 +1407,10 @@ class TestMixedSecurityUnreportedFlagResidualLeg:
 
     The Art. 124(4) column: an SME or corporate, both parts dependent, 540,000 x 60% +
     360,000 x 110% = 720,000 whatever its rating. A natural person keeps its residential
-    part not dependent on the engine's ``RE008`` reading of an unknown property count, and
-    a social housing body on Art. 124E(1)(d): 330,000 x 20% + 210,000 x Art. 124L +
+    part not dependent on the lenient reading of an unknown property count (on the strict
+    reading, which the engine applies to PURE residential security since the 2026-12-01
+    master merge, the sole traders are due 720,000 too), and a social housing body on
+    Art. 124E(1)(d): 330,000 x 20% + 210,000 x Art. 124L +
     396,000 (640,500 at 85%, 619,500 at 75%, 777,000 at 150%). Before P1.496 the CQS 5 SME
     was 3,000 over the rule and the SME sole trader 82,500 over; both are now short. The
     unrated sole trader's shortfall widens (71,500 -> 159,000); the CQS 1 SME's and the

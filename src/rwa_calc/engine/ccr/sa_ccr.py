@@ -234,9 +234,14 @@ def apply_legal_enforceability_gate(raw_ccr: RawCCRBundle) -> RawCCRBundle:
             how="left",
         )
         .with_columns(
+            *(
+                pl.when(pl.len().over("netting_set_id") == 1).then(pl.col(name)).alias(name)
+                for name in ("opening_alpha_add_on", "cva_effective_maturity_years")
+                if name in non_enforceable_df.columns
+            ),
             pl.concat_str(
                 [pl.col("netting_set_id"), pl.lit("__split__"), pl.col("trade_id")]
-            ).alias("netting_set_id")
+            ).alias("netting_set_id"),
         )
         .drop("trade_id")
         .select(non_enforceable_df.columns)

@@ -60,10 +60,10 @@ from rwa_calc.engine.aggregator._floor import (
 )
 from rwa_calc.engine.aggregator._lgd_floor_check import check_retail_re_portfolio_lgd_floors
 from rwa_calc.engine.aggregator._securitisation import (
-    EL_SUMMARY_MONEY_COLS,
     apply_residual_multiplier,
     generate_securitisation_audit,
     generate_securitisation_summary,
+    retained_position_ledger,
 )
 from rwa_calc.engine.aggregator._summaries import (
     generate_summary_by_approach,
@@ -108,8 +108,10 @@ class OutputAggregator:
         config: CalculationConfig,
         securitisation_audit: pl.LazyFrame | None = None,
         *,
+        securitisation_positions: pl.LazyFrame | None = None,
         pack: ResolvedRulepack | None = None,
         cva_rwa: float = 0.0,
+        reporting_context: pl.LazyFrame | None = None,
     ) -> AggregatedResultBundle:
         """
         Aggregate calculator outputs into final result bundle.
@@ -128,6 +130,8 @@ class OutputAggregator:
                 the ``output_floor`` / ``supporting_factors`` regime gates).
                 Production threads the orchestrator's pack; direct callers may
                 omit it, in which case one is resolved from ``config``.
+            reporting_context: One row of portfolio-level permissions and CVA values to
+                broadcast to the reporting ledger.
             cva_rwa: The portfolio BA-CVA RWEA (PS1/26 Art. 92(3)(d) x 12.5),
                 computed by the aggregation stage before this call. It enters
                 BOTH legs of the Basel 3.1 output floor's max and nothing else:
@@ -154,6 +158,15 @@ class OutputAggregator:
         combined_unmultiplied = pl.concat(
             [sa_results, irb_results, slotting_results], how="diagonal_relaxed"
         )
+
+        retained = None
+        if securitisation_positions is not None and securitisation_audit is not None:
+            retained = retained_position_ledger(
+                securitisation_positions, securitisation_audit, config.reporting_date
+            )
+            combined_unmultiplied = pl.concat(
+                [combined_unmultiplied, retained], how="diagonal_relaxed"
+            )
 
         # Concat equity if present
         equity_results = None
@@ -267,6 +280,19 @@ class OutputAggregator:
         # BEFORE applying the residual multiplier -- the pool slice needs
         # the un-multiplied parent EAD.
         securitisation_summary = generate_securitisation_summary(combined_unmultiplied)
+        if retained is not None and securitisation_summary is not None:
+            retained_totals = retained.group_by("retained_position_pool").agg(
+                pl.col("ead_final").sum().alias("retained_exposure_value"),
+                pl.col("rwa_final").sum().alias("retained_own_rwea"),
+                pl.col("sa_rwa").sum().alias("retained_standardised_rwea"),
+                pl.col("retained_position_cet1_deduction").sum().alias("retained_cet1_deduction"),
+            )
+            securitisation_summary = securitisation_summary.join(
+                retained_totals,
+                left_on="pool_reference",
+                right_on="retained_position_pool",
+                how="left",
+            )
         sec_audit_view = generate_securitisation_audit(combined_unmultiplied, securitisation_audit)
 
         # Apply the residual multiplier in-place so every downstream
@@ -388,10 +414,10 @@ class OutputAggregator:
         # IRB EL formula scales linearly with EAD, so this is equivalent to
         # multiplying the final EL summary by the residual fraction. The EL the
         # summary nets is the post-PS1/26 Art. 158(6A) ``el_after_adjustment``
-        # where carried, hence the wider EL_SUMMARY_MONEY_COLS (P1.209).
+        # where carried, including the complete OF 08 pre-/post-adjustment bridge.
         el_summary = compute_el_portfolio_summary(
-            apply_residual_multiplier(irb_results, EL_SUMMARY_MONEY_COLS),
-            apply_residual_multiplier(slotting_results, EL_SUMMARY_MONEY_COLS),
+            apply_residual_multiplier(irb_results),
+            apply_residual_multiplier(slotting_results),
         )
 
         # CRR Art. 164(4)/(5) portfolio-level A-IRB retail-RE LGD-floor backstop.
@@ -490,13 +516,23 @@ class OutputAggregator:
             post_floor_views["floor_impact"] = floor_impact
         if supporting_factor_impact is not None:
             post_floor_views["supporting_factor_impact"] = supporting_factor_impact
+        if reporting_context is not None:
+            post_floor_views["reporting_context"] = reporting_context
         post_floor_dfs = collect_views(post_floor_views)
+        results = post_floor_dfs["results"].lazy()
+        if reporting_context is not None:
+            # Portfolio scalars are collected above, independently of ledger projection.
+            # Broadcast only their values so permission rows cannot multiply exposures.
+            results = results.with_columns(
+                pl.lit(col.item(), dtype=col.dtype).alias(col.name)
+                for col in post_floor_dfs["reporting_context"].get_columns()
+            )
 
         return AggregatedResultBundle(
             # Producer seal (Phase 3): the aggregator's combined results
             # frame is the reporting input contract — pure plan ops over
             # the eager-backed wrap.
-            results=seal(post_floor_dfs["results"].lazy(), AGGREGATOR_EXIT_EDGE),
+            results=seal(results, AGGREGATOR_EXIT_EDGE),
             sa_results=sa_results,
             irb_results=irb_results,
             slotting_results=slotting_results,
@@ -603,8 +639,8 @@ def _facility_share_trea(
     kept = ~pl.col("exposure_reference").is_in(excluded)
     trial_combined = apply_residual_multiplier(combined.filter(kept))
     trial_el_summary = compute_el_portfolio_summary(
-        apply_residual_multiplier(irb_results.filter(kept), EL_SUMMARY_MONEY_COLS),
-        apply_residual_multiplier(slotting_results.filter(kept), EL_SUMMARY_MONEY_COLS),
+        apply_residual_multiplier(irb_results.filter(kept)),
+        apply_residual_multiplier(slotting_results.filter(kept)),
     )
     irb_t2, irb_cet1 = _capital_tier_inputs(trial_el_summary, config.output_floor)
     sa_t2 = config.output_floor.sa_t2_credit
@@ -1377,7 +1413,10 @@ def _crm_lgd_carriers() -> tuple[pl.Expr, pl.Expr, pl.Expr, pl.Expr]:
     is_airb = pl.col("approach_applied") == ApproachType.AIRB.value
 
     def basis(adjusted: str, market: str) -> pl.Expr:
-        return pl.when(is_airb).then(_optional_amount(market)).otherwise(_optional_amount(adjusted))
+        # Annex II OF08.01 c0180–0210 excludes protection already recognised in the exposure value.
+        return pl.when(_optional_amount("slotting_fccm_cvam").is_null()).then(
+            pl.when(is_airb).then(_optional_amount(market)).otherwise(_optional_amount(adjusted))
+        )
 
     financial = basis("collateral_financial_value", "collateral_financial_market_value")
     cash = basis("collateral_cash_value", "collateral_cash_market_value")

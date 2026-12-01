@@ -116,7 +116,9 @@ def _cr6a(framework: str, ledger: pl.LazyFrame) -> pl.DataFrame:
 
 
 def _cms2(ledger: pl.LazyFrame) -> pl.DataFrame:
+    """CMS2 for a firm with a credit model: the template is reported only then."""
     errors: list[str] = []
+    ledger = ledger.with_columns(pl.lit(value=True).alias("reporting_credit_model_permission"))
     frames = generate_cms2(ledger, set(ledger.collect_schema().names()), "BASEL_3_1", errors)
     assert "cms2" in frames, f"CMS2 not emitted: {errors}"
     return frames["cms2"]

@@ -343,11 +343,13 @@ class TestValuationsSplitAndConserve:
         rem = _row(crm_result, "EXP_GUAR__REM")
         guaranteed = _row(crm_result, "EXP_GUAR__G_GUARANTOR")
 
-        # Act
-        total = rem[column][0] + guaranteed[column][0]
-
-        # Assert
-        assert total == pytest.approx(base[column][0])
+        # This book uses A-IRB. The slotting-only FCCM fields are structurally
+        # absent on both legs. A reported zero would wrongly claim the method.
+        if column.startswith("slotting_fccm_"):
+            assert (base[column][0], rem[column][0], guaranteed[column][0]) == (None,) * 3
+        else:
+            total = rem[column][0] + guaranteed[column][0]
+            assert total == pytest.approx(base[column][0])
 
     def test_other_physical_value_is_genuinely_split_not_duplicated(
         self, crm_result: pl.DataFrame

@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Loan balances and lending-group data are now required before the calculator can produce a return. Repeated identical currency quotes count once, conflicting quotes stop the run, and the provision feed uses the latest observation per ID as of the reporting date. DQ024 identifies each excluded future provision ID and date. [Input schemas](../data-model/input-schemas.md)
+
+Basel 3.1 SA now applies Table 6A to short-term rated corporate SMEs and combines
+current short-term assessments per agency and issue under Article 138. Sparse rating frames retain their most recent unidentified assessment. Materially
+dependent corporate residential property uses the whole-loan risk weight.
+Where an assessment and exception are both missing, the calculator applies
+the Article 124E default and reports RE007. Basel 3.1 SA can also use ranked claim amounts in the collateral tank for Articles 124C and 124F–I. An equal-ranking or own senior lien stacks in LTV without attracting the external senior-lien surcharge.
+
+- Basel 3.1 slotting reconciles the loan's default status and assigned grade, records discrepancies, and carries assessed RWEA and EL adjustments into OF 08 and the provision comparison. [Slotting](../specifications/basel31/slotting-approach.md)
+- The Basel 3.1 retail mortgage PD minimum uses the location of the residential security. Exclusively non-UK residential security takes the other-retail minimum. [IRB approach](../specifications/basel31/irb-approach.md)
+- Originated securitisation allocations now require affirmative treatment and retention evidence. The new dated `securitisation_positions` feed contributes retained tranche RWEA to C/OF 02.00 and reconciles the underlying, tranche assessments and CET1 deductions per pool. [Input fields and migration](../specifications/securitisation-pool-allocation.md)
+
+Pooled Simple Method collateral now takes each recipient exposure's denomination when applying Article 222 cash and sovereign treatment. SA-CCR phases the frozen 1 January 2027 opening add-on and honours a dated CVA transition cessation. BA-CVA uses maturity per regulatory netting set and includes fair-valued, material-CVA SFTs using their supplied regulatory exposure values. An unresolved SFT scope decision identifies the missing bank input. [Input fields](../data-model/input-schemas.md#ba-cva-and-the-transitional-alpha-add-on)
+
+Basel 3.1 file runs now resolve the example derivative counterparty and approved IRB model IDs. The generator writes the permissions to the registered path. Missing required inputs or unresolved reference errors prevent filing. Preferential property weights require an affirmative assessment, effective by the reporting date, for every pledged property. Direct SA calculations apply the same reporting-date test to dated property assessments. COREP reporting can read older results containing only the exposure-level property assessment. UK PSE guarantees use the original maturity of the protected claim, and the unsolicited ECAI warning counts external assessments only.
+
+Selecting amount columns from the exposure ledger now preserves individual exposures for firms with populated or empty model-permission registers.
+
+Basel 3.1 loads BA-CVA, failed trades and default fund controls through the standard file loaders. The PRA001 CCR returns use their published methods, populations and collateral measures. The own-funds, BA-CVA and model-comparison templates now reconcile the credit and CVA contributions on their required bases. [COREP reporting guide](../features/corep-reporting.md#pra001-counterparty-credit-risk-and-ba-cva)
+
+Eligible financial collateral on a Basel 3.1 slotting exposure now reduces exposure value before conversion factors, risk-weighted exposure and expected loss. OF 08.01 and OF 08.06 report the corresponding collateral adjustments and the pre-conversion exposure after substitution.
+
+Basel 3.1 reporting files assigned IRB grades and supervisory slotting categories in the PRA001 taxonomy. OF 09.02 weights PD and LGD over each parameter’s eligible exposure. The single IRB movement statement accepts a dated, evidenced reconciliation for the reporting entity in Python and REST filing exports. Strict filing identifies missing opening stocks or period evidence even where balances are flat. [Output reporting](../specifications/output-reporting.md#templates)
+
+UK Basel 3.1 reporting accepts signed opening IRB cohorts, completed annual default observations, nominated ECAI mappings, geographic movements and a firm-level filing perimeter. COREP and Pillar 3 use the dated observations for backtesting. PRA001 exports check signed filing decisions and external risk reconciliation. [Reporting evidence](../data-model/reporting-evidence.md)
+
+UKB CR4 and CR5 include standardised equity and identify residential, commercial and ADC exposures. CR5 places regulatory mortgage parts in their individual bands, excludes junior-lien pricing from the disclosed weight and places transitional equity in its Article 133 end-state band. CR4 retains the actual RWEA. Before- and after-CRM figures use their respective classes and approaches.
+
 The rwa-filer dashboard adds a searchable **Break queue**, a worksheet-led **Cell inspector**, and **Revision review** with the filing verdict above the changed figures. All three keep the existing dark and light themes and open detailed evidence on demand. [Dashboard guide](../rwa-filer/dash.md)
 
 RWA Filer agents can now launch `rwa-filer mcp` over stdio, open returns from a configured folder and trace a blocking finding to its reported cells. The setup guide covers GitHub Copilot, Claude Desktop and Codex. [Desktop agent setup](../rwa-filer/desktop-agents.md)
@@ -1449,13 +1477,14 @@ filer guides each use their own published version. [Documentation releases](../d
     for commercial security (Art. 124E(6) has no obligor exception),
     residential security to an obligor that is neither a natural person nor
     social housing, and property with no `property_type` to such an obligor
-    (weighted whole by Art. 124I). Dependent residential exposures take
+    (weighted whole by Art. 124I); and residential security to a natural
+    person with neither `qualifying_property_count` nor `is_primary_residence`
+    reported (exceptions (a) / (b) not shown). Dependent residential exposures take
     Art. 124G Table 6B, multiplied by 1.25 behind charges held by others
     (Art. 124G(2)); non-qualifying residential property takes Art. 124J(1)
     150%.
-  - These stay not dependent, with warning `RE008`: a natural person with no
-    `qualifying_property_count` and no `is_primary_residence`; unassessed
-    mixed residential and commercial security; unassessed untyped property to
+  - These stay not dependent, with warning `RE008`: unassessed mixed
+    residential and commercial security; unassessed untyped property to
     a natural person or social housing; an explicit `False` on residential
     property that no exception supports.
   - A natural person identified only by `entity_type` (`individual`,

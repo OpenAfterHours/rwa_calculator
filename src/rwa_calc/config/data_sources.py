@@ -164,6 +164,12 @@ DATA_SOURCES = [
             "RWA totals (CRR Art. 244-246 / PS1/26 Art. 147A(1)(j))."
         ),
     ),
+    DataSourceFile(
+        id="securitisation_positions",
+        relative_path=Path("securitisation/securitisation_positions"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Dated complete inventory of retained securitisation positions, RWEA and CET1 deductions in reporting currency.",
+    ),
     # Counterparty Credit Risk (CCR) — P8.5
     # Four optional parquet-backed tables consumed by the SA-CCR pipeline
     # (CRR Art. 271-272). Composed into ``RawCCRBundle`` and attached to
@@ -192,6 +198,30 @@ DATA_SOURCES = [
         relative_path=Path("ccr/ccr_collateral"),
         requirement=RequirementLevel.OPTIONAL,
         description="Netting-set-keyed collateral inputs for SA-CCR (CRR Art. 275(1)).",
+    ),
+    DataSourceFile(
+        id="ccr_failed_trades",
+        relative_path=Path("ccr/failed_trades"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Failed settlement and free delivery transactions for settlement risk.",
+    ),
+    DataSourceFile(
+        id="ccr_default_fund_contributions",
+        relative_path=Path("ccr/default_fund_contributions"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Default fund contributions to central counterparties.",
+    ),
+    DataSourceFile(
+        id="cva_counterparties",
+        relative_path=Path("cva/cva_counterparties"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Counterparty scope, maturity, sector and credit quality for BA-CVA.",
+    ),
+    DataSourceFile(
+        id="cva_hedges",
+        relative_path=Path("cva/cva_hedges"),
+        requirement=RequirementLevel.OPTIONAL,
+        description="Eligible and ineligible hedge instruments for full BA-CVA.",
     ),
     # Securities Financing Transactions (SFT / FCCM) — SFT/FCCM separation
     # Phase 4. The FCCM EAD method (CRR Art. 220-223, 271(2)) for repos /

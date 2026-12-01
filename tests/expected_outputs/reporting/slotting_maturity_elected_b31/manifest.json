@@ -104,6 +104,11 @@
       "0300": "Float64",
       "0310": "Float64"
     },
+    "corep__c08_04__TOTAL": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0010": "Float64"
+    },
     "corep__c08_06__project_finance": {
       "row_ref": "String",
       "row_name": "String",
@@ -114,7 +119,6 @@
       "0040": "Float64",
       "0050": "Float64",
       "0060": "Float64",
-      "0070": "Float64",
       "0080": "Float64",
       "0090": "Float64",
       "0100": "Float64"
@@ -319,7 +323,9 @@
       },
       "c08_04": {
         "kind": "dict",
-        "keys": []
+        "keys": [
+          "TOTAL"
+        ]
       },
       "c08_05": {
         "kind": "dict",
@@ -349,10 +355,28 @@
       },
       "c34_04": null,
       "c34_08": null,
+      "c34_03": {
+        "kind": "dict",
+        "keys": []
+      },
+      "c34_10": null,
+      "of34_07": {
+        "kind": "dict",
+        "keys": []
+      },
+      "missing_reporting_inputs": [],
+      "of25_notional": null,
+      "of25_methods": null,
+      "of25_summary": null,
+      "of25_full": null,
+      "of25_reduced": null,
       "framework": "BASEL_3_1",
       "reporting_basis": null,
       "institution_type": null,
-      "errors": []
+      "errors": [
+        "OF 02: signed external risk contributions or explicit nil unavailable",
+        "OF 09: applicable quarterly geographic movement ledger unavailable"
+      ]
     },
     "pillar3": {
       "cr6": {

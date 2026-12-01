@@ -62,28 +62,6 @@
       "0235": "Float64",
       "0240": "Float64"
     },
-    "corep__c08_07": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64",
-      "0060": "Float64",
-      "0070": "Float64",
-      "0080": "Float64",
-      "0090": "Float64",
-      "0100": "Float64",
-      "0110": "Float64",
-      "0120": "Float64",
-      "0130": "Float64",
-      "0140": "Float64",
-      "0150": "Float64",
-      "0160": "Float64",
-      "0170": "Float64",
-      "0180": "Float64"
-    },
     "corep__c09_01__GB": {
       "row_ref": "String",
       "row_name": "String",
@@ -118,30 +96,6 @@
       "0010": "Float64",
       "0020": "Float64",
       "0030": "Float64"
-    },
-    "corep__of_02_01": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64"
-    },
-    "pillar3__cms1": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "Float64",
-      "b": "Float64",
-      "c": "Float64",
-      "d": "Float64"
-    },
-    "pillar3__cms2": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "Float64",
-      "b": "Float64",
-      "c": "Float64",
-      "d": "Float64"
     },
     "pillar3__cr4": {
       "row_ref": "String",
@@ -252,6 +206,7 @@
         "kind": "dict",
         "keys": []
       },
+      "of_02_01": null,
       "c09_01": {
         "kind": "dict",
         "keys": [
@@ -270,10 +225,29 @@
       },
       "c34_04": null,
       "c34_08": null,
+      "c34_03": {
+        "kind": "dict",
+        "keys": []
+      },
+      "c34_10": null,
+      "of34_07": {
+        "kind": "dict",
+        "keys": []
+      },
+      "missing_reporting_inputs": [],
+      "of25_notional": null,
+      "of25_methods": null,
+      "of25_summary": null,
+      "of25_full": null,
+      "of25_reduced": null,
       "framework": "BASEL_3_1",
       "reporting_basis": null,
       "institution_type": null,
-      "errors": []
+      "errors": [
+        "OF 02: signed external risk contributions or explicit nil unavailable",
+        "OF 09: applicable quarterly geographic movement ledger unavailable"
+      ],
+      "c08_07": null
     },
     "pillar3": {
       "cr6": {
@@ -296,6 +270,8 @@
         "kind": "dict",
         "keys": []
       },
+      "cms1": null,
+      "cms2": null,
       "ccr1": null,
       "ccr2": null,
       "ccr3": null,

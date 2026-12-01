@@ -32,8 +32,8 @@ Articles are grouped by the citing instrument and keyed by *base* article (`122`
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — content hash `e44f37a84314b2cc`
-- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `77131b722d9a38f0`
+- **CRR** (`crr` @ 2026-01-01) — content hash `ab915aab5875fc83`
+- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `738b5a20fbb9ef68`
 
 ## Summary
 
@@ -65,7 +65,7 @@ Package version `0.3.34`. Resolved packs:
 | 113 | 3 | 2 | 11 | 0 | 16 | MEDIUM |
 | 114 | 8 | 6 | 16 | 14 | 41 | HIGH |
 | 115 | 8 | 10 | 10 | 3 | 14 | HIGH |
-| 116 | 6 | 8 | 13 | 9 | 18 | HIGH |
+| 116 | 7 | 8 | 13 | 9 | 18 | HIGH |
 | 117 | 4 | 2 | 11 | 3 | 23 | HIGH |
 | 118 | 2 | 2 | 2 | 1 | 6 | HIGH |
 | 119 | 1 | 0 | 2 | 0 | 0 | LOW |
@@ -75,7 +75,7 @@ Package version `0.3.34`. Resolved packs:
 | 123 | 11 | 9 | 26 | 2 | 40 | HIGH |
 | 124 | 5 | 3 | 17 | 2 | 29 | HIGH |
 | 125 | 4 | 5 | 25 | 2 | 42 | HIGH |
-| 126 | 4 | 7 | 11 | 2 | 23 | HIGH |
+| 126 | 4 | 7 | 11 | 2 | 22 | HIGH |
 | 127 | 2 | 4 | 7 | 2 | 16 | HIGH |
 | 128 | 0 | 3 | 7 | 0 | 6 | MEDIUM |
 | 129 | 3 | 2 | 6 | 2 | 7 | HIGH |
@@ -88,7 +88,7 @@ Package version `0.3.34`. Resolved packs:
 | 135 | 1 | 0 | 3 | 0 | 0 | LOW |
 | 136 | 1 | 0 | 4 | 0 | 0 | LOW |
 | 137 | 3 | 2 | 5 | 0 | 9 | MEDIUM |
-| 138 | 1 | 1 | 5 | 0 | 3 | MEDIUM |
+| 138 | 2 | 1 | 5 | 0 | 3 | MEDIUM |
 | 139 | 2 | 1 | 5 | 0 | 2 | MEDIUM |
 | 140 | 5 | 0 | 6 | 0 | 8 | MEDIUM |
 | 141 | 1 | 0 | 1 | 0 | 0 | LOW |
@@ -111,7 +111,7 @@ Package version `0.3.34`. Resolved packs:
 | 163 | 4 | 4 | 8 | 0 | 11 | MEDIUM |
 | 164 | 5 | 5 | 11 | 0 | 16 | MEDIUM |
 | 165 | 2 | 3 | 3 | 0 | 3 | MEDIUM |
-| 166 | 4 | 6 | 10 | 1 | 37 | HIGH |
+| 166 | 4 | 7 | 10 | 1 | 37 | HIGH |
 | 169 | 0 | 0 | 0 | 0 | 2 | GAP |
 | 169A | 0 | 0 | 1 | 0 | 1 | UNCITED |
 | 171 | 0 | 0 | 1 | 0 | 0 | UNCITED |
@@ -143,7 +143,7 @@ Package version `0.3.34`. Resolved packs:
 | 219 | 3 | 2 | 12 | 0 | 19 | MEDIUM |
 | 220 | 2 | 0 | 9 | 0 | 13 | MEDIUM |
 | 221 | 0 | 0 | 2 | 0 | 1 | UNCITED |
-| 222 | 3 | 9 | 5 | 22 | 15 | HIGH |
+| 222 | 4 | 9 | 5 | 22 | 15 | HIGH |
 | 223 | 6 | 0 | 27 | 30 | 36 | HIGH |
 | 224 | 6 | 13 | 11 | 33 | 48 | HIGH |
 | 226 | 2 | 0 | 4 | 0 | 19 | MEDIUM |
@@ -161,19 +161,19 @@ Package version `0.3.34`. Resolved packs:
 | 237 | 2 | 0 | 5 | 0 | 27 | MEDIUM |
 | 238 | 4 | 3 | 6 | 0 | 15 | MEDIUM |
 | 239 | 2 | 0 | 2 | 0 | 14 | MEDIUM |
-| 244 | 2 | 0 | 6 | 0 | 4 | MEDIUM |
+| 244 | 2 | 2 | 5 | 0 | 4 | MEDIUM |
 | 245 | 1 | 0 | 1 | 0 | 0 | LOW |
 | 247 | 0 | 0 | 1 | 0 | 0 | UNCITED |
-| 259 | 0 | 0 | 2 | 0 | 0 | UNCITED |
+| 259 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 268 | 0 | 0 | 0 | 0 | 2 | GAP |
 | 271 | 1 | 0 | 10 | 0 | 30 | MEDIUM |
 | 272 | 0 | 0 | 14 | 0 | 27 | UNCITED |
 | 273a | 0 | 0 | 1 | 0 | 3 | UNCITED |
-| 274 | 4 | 4 | 18 | 0 | 67 | MEDIUM † |
+| 274 | 4 | 4 | 18 | 0 | 66 | MEDIUM † |
 | 275 | 0 | 0 | 8 | 0 | 45 | UNCITED † |
 | 277 | 4 | 0 | 8 | 0 | 30 | MEDIUM |
 | 277a | 0 | 6 | 9 | 0 | 25 | MEDIUM † |
-| 278 | 3 | 4 | 6 | 0 | 30 | MEDIUM |
+| 278 | 3 | 4 | 6 | 0 | 29 | MEDIUM |
 | 279 | 9 | 0 | 3 | 0 | 0 | LOW |
 | 279a | 3 | 22 | 5 | 0 | 11 | MEDIUM |
 | 279b | 0 | 4 | 5 | 0 | 39 | MEDIUM † |
@@ -214,8 +214,8 @@ Package version `0.3.34`. Resolved packs:
 
 | para. | Code fns | Pack | Src | Oracle | Tests | Confidence |
 |---|---|---|---|---|---|---|
-| 1 | 18 | 0 | 8 | 0 | 0 | LOW |
-| 4 | 9 | 14 | 7 | 0 | 0 | LOW |
+| 1 | 19 | 0 | 10 | 0 | 0 | LOW |
+| 4 | 10 | 14 | 8 | 0 | 0 | LOW |
 | 36 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 62 | 0 | 0 | 2 | 0 | 0 | UNCITED |
 | 92 | 7 | 4 | 40 | 0 | 77 | MEDIUM |
@@ -228,7 +228,7 @@ Package version `0.3.34`. Resolved packs:
 | 113 | 2 | 2 | 5 | 0 | 8 | MEDIUM |
 | 114 | 5 | 1 | 12 | 2 | 36 | HIGH |
 | 115 | 3 | 0 | 5 | 3 | 10 | HIGH |
-| 116 | 3 | 0 | 8 | 2 | 16 | HIGH |
+| 116 | 4 | 0 | 8 | 2 | 16 | HIGH |
 | 117 | 2 | 3 | 7 | 2 | 9 | HIGH |
 | 118 | 0 | 0 | 1 | 1 | 5 | UNCITED |
 | 120 | 1 | 4 | 13 | 2 | 53 | HIGH |
@@ -244,13 +244,13 @@ Package version `0.3.34`. Resolved packs:
 | 124A | 1 | 0 | 3 | 0 | 12 | MEDIUM |
 | 124C | 2 | 0 | 13 | 0 | 7 | MEDIUM |
 | 124E | 7 | 5 | 12 | 0 | 15 | MEDIUM |
-| 124F | 4 | 4 | 16 | 2 | 38 | HIGH |
+| 124F | 4 | 4 | 17 | 2 | 38 | HIGH |
 | 124G | 0 | 4 | 5 | 2 | 9 | HIGH |
 | 124H | 2 | 5 | 6 | 1 | 9 | HIGH |
 | 124I | 0 | 5 | 4 | 2 | 5 | HIGH |
 | 124J | 2 | 2 | 3 | 0 | 6 | MEDIUM |
 | 124K | 0 | 2 | 3 | 2 | 8 | HIGH |
-| 124L | 2 | 4 | 5 | 1 | 9 | HIGH |
+| 124L | 2 | 4 | 5 | 1 | 8 | HIGH |
 | 126 | 0 | 0 | 0 | 0 | 2 | GAP |
 | 127 | 4 | 5 | 8 | 2 | 19 | HIGH |
 | 128 | 2 | 1 | 5 | 1 | 9 | HIGH |
@@ -261,7 +261,7 @@ Package version `0.3.34`. Resolved packs:
 | 133 | 6 | 5 | 15 | 2 | 33 | HIGH |
 | 134 | 0 | 0 | 2 | 1 | 4 | UNCITED |
 | 136 | 0 | 0 | 1 | 0 | 0 | UNCITED |
-| 138 | 1 | 1 | 4 | 0 | 2 | MEDIUM |
+| 138 | 2 | 1 | 4 | 0 | 2 | MEDIUM |
 | 139 | 2 | 1 | 7 | 0 | 4 | MEDIUM |
 | 140 | 4 | 0 | 6 | 0 | 8 | MEDIUM |
 | 143 | 0 | 0 | 1 | 0 | 0 | UNCITED |
@@ -271,12 +271,12 @@ Package version `0.3.34`. Resolved packs:
 | 147B | 1 | 0 | 3 | 0 | 1 | MEDIUM |
 | 150 | 0 | 0 | 0 | 0 | 1 | GAP |
 | 151 | 1 | 0 | 4 | 0 | 2 | MEDIUM |
-| 153 | 7 | 11 | 20 | 11 | 58 | HIGH |
+| 153 | 9 | 11 | 21 | 11 | 58 | HIGH |
 | 154 | 3 | 2 | 7 | 6 | 18 | HIGH |
 | 155 | 0 | 0 | 1 | 0 | 5 | UNCITED |
 | 156 | 0 | 0 | 0 | 0 | 1 | GAP |
 | 157 | 1 | 0 | 2 | 0 | 2 | MEDIUM |
-| 158 | 2 | 3 | 7 | 0 | 4 | MEDIUM |
+| 158 | 4 | 3 | 7 | 0 | 4 | MEDIUM |
 | 159 | 3 | 0 | 4 | 0 | 11 | MEDIUM |
 | 160 | 3 | 1 | 7 | 2 | 24 | HIGH |
 | 161 | 5 | 6 | 10 | 5 | 57 | HIGH |
@@ -285,7 +285,7 @@ Package version `0.3.34`. Resolved packs:
 | 164 | 6 | 1 | 6 | 3 | 9 | HIGH |
 | 166 | 3 | 0 | 2 | 0 | 0 | LOW |
 | 166A | 0 | 3 | 10 | 0 | 15 | MEDIUM |
-| 166C | 1 | 1 | 1 | 1 | 12 | HIGH |
+| 166C | 2 | 2 | 3 | 1 | 12 | HIGH |
 | 166D | 6 | 3 | 7 | 0 | 9 | MEDIUM |
 | 169A | 1 | 1 | 5 | 0 | 4 | MEDIUM |
 | 169B | 0 | 0 | 0 | 0 | 1 | GAP |
@@ -311,7 +311,7 @@ Package version `0.3.34`. Resolved packs:
 | 218 | 0 | 0 | 1 | 0 | 1 | UNCITED |
 | 219 | 5 | 2 | 5 | 0 | 17 | MEDIUM |
 | 220 | 1 | 0 | 2 | 0 | 4 | MEDIUM |
-| 222 | 3 | 2 | 5 | 0 | 13 | MEDIUM |
+| 222 | 4 | 2 | 5 | 0 | 13 | MEDIUM |
 | 223 | 2 | 0 | 7 | 0 | 13 | MEDIUM |
 | 224 | 2 | 2 | 5 | 0 | 19 | MEDIUM |
 | 226 | 0 | 0 | 1 | 0 | 2 | UNCITED |
@@ -328,12 +328,12 @@ Package version `0.3.34`. Resolved packs:
 | 237 | 1 | 0 | 2 | 0 | 14 | MEDIUM |
 | 238 | 2 | 1 | 4 | 0 | 6 | MEDIUM |
 | 239 | 2 | 0 | 3 | 0 | 5 | MEDIUM |
-| 261 | 0 | 0 | 2 | 0 | 0 | UNCITED |
+| 261 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 271 | 0 | 0 | 0 | 0 | 1 | GAP |
-| 274 | 0 | 4 | 8 | 0 | 8 | MEDIUM |
+| 274 | 2 | 4 | 8 | 0 | 8 | MEDIUM |
 | 306 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 430 | 0 | 1 | 0 | 0 | 0 | LOW |
-| 452 | 0 | 0 | 3 | 0 | 0 | UNCITED |
+| 452 | 0 | 0 | 2 | 0 | 0 | UNCITED |
 | 453 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 456 | 2 | 0 | 4 | 0 | 2 | MEDIUM |
 | 501 | 0 | 2 | 0 | 0 | 0 | LOW |
@@ -394,12 +394,12 @@ These articles are named in `src/rwa_calc/` production source but carry no `@cit
 | CRR 212 | 2 | 0 | 0 | — | — |
 | PS1/26 228 | 1 | 0 | 0 | — | — |
 | CRR 247 | 1 | 0 | 0 | — | — |
-| CRR 259 | 2 | 0 | 0 | — | — |
-| PS1/26 261 | 2 | 0 | 0 | — | — |
+| CRR 259 | 1 | 0 | 0 | — | — |
+| PS1/26 261 | 1 | 0 | 0 | — | — |
 | CRR 280f | 2 | 0 | 0 | — | — |
 | CRR 305 | 2 | 0 | 0 | — | — |
 | PS1/26 306 | 1 | 0 | 0 | — | CRR Art. 306 |
-| PS1/26 452 | 3 | 0 | 0 | — | CRR Art. 452 |
+| PS1/26 452 | 2 | 0 | 0 | — | CRR Art. 452 |
 | PS1/26 453 | 1 | 0 | 0 | — | CRR Art. 453 |
 
 ## Gaps — cited but not implemented

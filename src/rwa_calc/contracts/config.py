@@ -427,8 +427,16 @@ class PostModelAdjustmentConfig:
     mortgage_rw_floor: Decimal = Decimal("0.0")  # Min RW for residential mortgages (e.g., 0.10)
     unrecognised_exposure_scalar: Decimal = Decimal("0.0")  # % of A-IRB modelled RWEA
 
+    # None inherits the applicable general assessment; zero excludes slotting.
+    slotting_pma_rwa_scalar: Decimal | None = None
+    slotting_pma_el_scalar: Decimal | None = None
+
     def __post_init__(self) -> None:
         """Validate PMA scalars per Art. 158(6A) — PMAs can only increase, not decrease."""
+        for name in ("slotting_pma_rwa_scalar", "slotting_pma_el_scalar"):
+            value = getattr(self, name)
+            if value is not None and value < 0:
+                raise ValueError(f"{name} must be >= 0 (got {value})")
         if self.pma_rwa_scalar < 0:
             msg = f"pma_rwa_scalar must be >= 0 (got {self.pma_rwa_scalar})"
             raise ValueError(msg)
@@ -460,6 +468,9 @@ class PostModelAdjustmentConfig:
         pma_el_scalar: Decimal = Decimal("0.0"),
         mortgage_rw_floor: Decimal = Decimal("0.10"),
         unrecognised_exposure_scalar: Decimal = Decimal("0.0"),
+        *,
+        slotting_pma_rwa_scalar: Decimal | None = None,
+        slotting_pma_el_scalar: Decimal | None = None,
     ) -> PostModelAdjustmentConfig:
         """
         Basel 3.1 post-model adjustment configuration.
@@ -475,6 +486,8 @@ class PostModelAdjustmentConfig:
         """
         return cls(
             enabled=True,
+            slotting_pma_rwa_scalar=slotting_pma_rwa_scalar,
+            slotting_pma_el_scalar=slotting_pma_el_scalar,
             pma_rwa_scalar=pma_rwa_scalar,
             pma_el_scalar=pma_el_scalar,
             mortgage_rw_floor=mortgage_rw_floor,
@@ -646,6 +659,8 @@ class CCRConfig:
     enable_ccp_exposures: bool = True
     mpor_floor_days: int = 10
     recognise_im: bool = True
+    # PRA CVA Risk Part 4.3: firms with Article 283 permission use DF_NS = 1.
+    cva_has_imm_permission: bool = False
 
 
 @cites("CRR Art. 220")
@@ -734,6 +749,9 @@ class CalculationConfig:
     ccr: CCRConfig = field(default_factory=CCRConfig)
     sft: SFTConfig = field(default_factory=SFTConfig)
     permission_mode: PermissionMode = PermissionMode.STANDARDISED
+    # Firm-level disclosures can include internal model permissions outside this
+    # credit calculator (e.g. market risk), including portfolios with no modelled legs.
+    uses_non_credit_internal_models: bool = False
     # Optional explicit IRBPermissions override. When None (default) the value
     # is derived in __post_init__ from permission_mode and regime_id. Passing a
     # non-None value (or replacing via ``dataclasses.replace``) lets callers
@@ -1135,6 +1153,7 @@ class CalculationConfig:
         recognise_im: bool = True,
         sft_method: Literal["fccm", "var", "imm"] = "fccm",
         reporting_entity: str | None = None,
+        uses_non_credit_internal_models: bool = False,
     ) -> CalculationConfig:
         """
         Create Basel 3.1 (PRA PS1/26) configuration.
@@ -1252,6 +1271,7 @@ class CalculationConfig:
             ),
             sft=SFTConfig(method=sft_method),
             permission_mode=permission_mode,
+            uses_non_credit_internal_models=uses_non_credit_internal_models,
             equity_transitional=EquityTransitionalConfig.basel_3_1(),
             eur_gbp_rate=Decimal("0.8732"),  # Used only to derive sme_balance_sheet_threshold
             sa_investment_grade_permission=sa_investment_grade_permission,

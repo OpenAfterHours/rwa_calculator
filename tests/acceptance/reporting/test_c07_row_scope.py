@@ -620,7 +620,6 @@ class TestBasel31RowScope:
         Basel 3.1 (P1.262) and lands in 0332. A null and a zero are different
         claims and this asserts neither — it asserts the figures.
         """
-        # Arrange / Act
         _results, corep = _run("b31")
         real_estate = _real_estate_sheet()
         expected_0010 = {
@@ -668,6 +667,29 @@ class TestBasel31RowScope:
         assert _cell(corep, _real_estate_sheet(), "0332", "0220") == pytest.approx(
             DRAWN_CORP_IPRE * table_6b_rw
         )
+
+    def test_guaranteed_mortgage_part_remains_outside_the_mortgage_rows(self) -> None:
+        from tests.fixtures.reporting_default_populations_portfolio import (
+            build_reporting_default_populations_bundle,
+        )
+
+        from rwa_calc.reporting.corep.c07 import c07_plans
+
+        report = "BASEL_3_1"
+        config = CalculationConfig.basel_3_1(
+            reporting_date=date(2027, 12, 31), permission_mode=PermissionMode.STANDARDISED
+        )
+        result = PipelineOrchestrator().run_with_data(
+            build_reporting_default_populations_bundle(report), config
+        )
+        ledger = result.results.collect()
+        sheet = "central_govt_central_bank"
+        plan = c07_plans(ledger.lazy(), set(ledger.columns), report, [])[sheet]
+        protected = plan.frame.filter(pl.col("property_type") == "residential")
+        assert protected["ead_final"].sum() == pytest.approx(100_000)
+        corep = COREPGenerator().generate_from_lazyframe(ledger.lazy(), framework=report)
+        for row in ("0330", "0331", "0332"):
+            assert _cell(corep, sheet, row, "0200") is None
 
     def test_the_survivor_leg_sits_inside_the_art_124f_secured_portion(self) -> None:
         """Adequacy for the RWEA below: above the Art. 124F(2) 55%-of-value cap the

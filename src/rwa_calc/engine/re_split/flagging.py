@@ -335,7 +335,7 @@ def _re_split_per_component_eligibility(
     is_mixed = rre_eligible & cre_eligible
     # PS1/26 Art. 124(4) all-or-nothing mixed-RE gate — no CRR equivalent.
     force_other_re = (
-        is_mixed & primitives["re_collateral_non_qualifying"]
+        (rre_eligible | cre_eligible) & primitives["re_collateral_non_qualifying"]
         if resolved_pack.feature("sa_re_split_art_124_4_all_or_nothing")
         else pl.lit(False)
     )
@@ -382,6 +382,9 @@ def _re_split_legacy_outputs(
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     if resolved_pack.feature("sa_re_split_whole_loan_path_applies"):
         cre_only_whole = (~rre_eligible) & cre_eligible & (~gates["is_npsme"])
+        # Art. 124G(1) / 124I: a materially dependent row is weighted whole
+        # (``is_income_rre_whole`` / ``is_income_untyped_cre_whole``, resolved below
+        # ahead of this ladder), whatever its obligor's original class.
         mode_expr = (
             pl.when(~is_candidate)
             .then(pl.lit(None, dtype=pl.String))

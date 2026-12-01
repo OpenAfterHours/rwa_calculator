@@ -616,6 +616,8 @@ EAD: float = 400_000.0
 # PS1/26 Art. 124G Table 6B / Art. 124I(1) / Art. 124F(1) hand-calculated weights.
 RW_124G_LTV_40: float = 0.30
 RW_124G_LTV_90: float = 0.60
+#: Art. 124G Table 6B, 70% < LTV <= 80% (a natural person with no count is dependent).
+RW_124G_LTV_75: float = 0.50
 RW_124I_LTV_50: float = 1.00
 RW_124F_NP_LTV_75: float = 0.20 * (0.55 / 0.75) + 0.75 * (1.0 - 0.55 / 0.75)
 RW_124F_LTV_40: float = 0.20

@@ -99,6 +99,7 @@ class CalculationFingerprint:
     data_signature: tuple[tuple[str, int, int], ...]
     reporting_entity: str | None = None
     reporting_basis: str | None = None
+    uses_non_credit_internal_models: bool = False
 
 
 def compute_fingerprint(
@@ -112,6 +113,7 @@ def compute_fingerprint(
     eur_gbp_rate: Decimal = Decimal("0.8732"),
     reporting_entity: str | None = None,
     reporting_basis: str | None = None,
+    uses_non_credit_internal_models: bool = False,
 ) -> CalculationFingerprint:
     """Fingerprint a calculation request against the current on-disk data.
 
@@ -133,6 +135,7 @@ def compute_fingerprint(
         data_signature=_data_signature(root, data_format),
         reporting_entity=reporting_entity,
         reporting_basis=reporting_basis,
+        uses_non_credit_internal_models=uses_non_credit_internal_models,
     )
 
 
@@ -430,6 +433,7 @@ def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
         ),
         reporting_entity=fp_raw.get("reporting_entity"),
         reporting_basis=fp_raw.get("reporting_basis"),
+        uses_non_credit_internal_models=fp_raw.get("uses_non_credit_internal_models", False),
     )
     resp_raw = raw["response"]
     # Decimal fields persist as strings (SummaryStatistics has no string fields,

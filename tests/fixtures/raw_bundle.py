@@ -32,7 +32,13 @@ from rwa_calc.contracts.bundles import RawDataBundle
 from rwa_calc.contracts.edges import RAW_TABLE_EDGES, seal_lenient
 from rwa_calc.contracts.errors import CalculationError, unreadable_input_dtype_error
 
-_REQUIRED_TABLES = ("facilities", "loans", "counterparties", "facility_mappings")
+_REQUIRED_TABLES = (
+    "facilities",
+    "loans",
+    "counterparties",
+    "facility_mappings",
+    "lending_mappings",
+)
 
 
 def seal_raw_table(

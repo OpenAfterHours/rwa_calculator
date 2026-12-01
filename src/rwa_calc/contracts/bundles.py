@@ -119,6 +119,7 @@ SEALED_FRAME_FIELDS: Mapping[str, str | tuple[str, ...]] = {
         "fx_rates",
         "model_permissions",
         "securitisation_allocations",
+        "securitisation_positions",
     )
 }
 
@@ -230,6 +231,7 @@ class RawDataBundle:
     fx_rates: pl.LazyFrame | None = None
     model_permissions: pl.LazyFrame | None = None
     securitisation_allocations: pl.LazyFrame | None = None
+    securitisation_positions: pl.LazyFrame | None = None
     # Multi-entity reporting registries (CRR Art. 6 / 11-18). Optional and
     # additive: None when no reporting scope is configured, in which case the
     # scope-resolver stage no-ops and behaviour is byte-identical to today.
@@ -1229,7 +1231,7 @@ def create_empty_raw_data_bundle() -> RawDataBundle:
         loans=RAW_TABLE_EDGES["loans"].empty_frame(),
         counterparties=RAW_TABLE_EDGES["counterparties"].empty_frame(),
         facility_mappings=RAW_TABLE_EDGES["facility_mappings"].empty_frame(),
-        lending_mappings=None,
+        lending_mappings=RAW_TABLE_EDGES["lending_mappings"].empty_frame(),
         org_mappings=None,
         contingents=None,
         collateral=None,

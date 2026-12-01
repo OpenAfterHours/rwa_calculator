@@ -138,12 +138,10 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 import polars as pl  # noqa: E402
-from tests.acceptance.reporting.test_supervisory_validations import RUNS  # noqa: E402
+from tests.acceptance.reporting.test_supervisory_validations import RUNS, GateInput  # noqa: E402
+from tests.fixtures.reporting_outputs import ReportingOutputs  # noqa: E402
 
-from rwa_calc.engine.pipeline import PipelineOrchestrator  # noqa: E402
-from rwa_calc.reporting.corep.generator import COREPGenerator  # noqa: E402
 from rwa_calc.reporting.filing import build_template_index, evaluate_all  # noqa: E402
-from rwa_calc.reporting.pillar3.generator import Pillar3Generator  # noqa: E402
 from rwa_filer.validate import (  # noqa: E402
     SINGLE_SHEET,
     STATUS_FAIL,
@@ -345,42 +343,30 @@ def observe_runs(limit: int | None = None) -> Observation:
         started = time.perf_counter()
         print(f"  [{index}/{len(runs)}] {regime}/{portfolio} ...", flush=True)
 
-        result = PipelineOrchestrator().run_with_data(run.build_bundle(), run.build_config())
-        prior = (
-            PipelineOrchestrator().run_with_data(run.build_bundle(), run.build_prior_config())
-            if run.build_prior_config is not None
-            else None
-        )
-        corep = COREPGenerator().generate_from_lazyframe(
-            result.results,
-            framework=framework,
-            # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
-            output_floor_summary=result.output_floor_summary,
-            previous_period_results=None if prior is None else prior.results,
-        )
-        pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
-
+        outputs = ReportingOutputs(run)
+        corep = outputs.corep(prior=True)
+        pillar3 = outputs.pillar3(prior=False, floor=False)
         report = evaluate_all(corep, pillar3, framework)
         _absorb_rules(observation, regime, report)
         _absorb_cells(observation, regime, corep, pillar3, framework)
-
-        observation.run_summaries.append(
-            {
-                "regime": regime,
-                "portfolio": portfolio,
-                "seconds": round(time.perf_counter() - started, 1),
-                **report.status_counts(),
-                "rules_enforced": report.rules_enforced,
-                "rules_executed": report.rules_executed,
-                "templates_emitted": len(report.templates_emitted),
-                "templates_uncovered": len(report.templates_uncovered),
-            }
-        )
-
-        del result, prior, corep, pillar3, report
+        observation.run_summaries.append(run_summary(run, report, time.perf_counter() - started))
+        del outputs, corep, pillar3, report
         gc.collect()
 
     return observation
+
+
+def run_summary(run: GateInput, report: ValidationReport, seconds: float) -> dict[str, Any]:
+    return {
+        "regime": run.regime,
+        "portfolio": run.portfolio,
+        "seconds": round(seconds, 1),
+        **report.status_counts(),
+        "rules_enforced": report.rules_enforced,
+        "rules_executed": report.rules_executed,
+        "templates_emitted": len(report.templates_emitted),
+        "templates_uncovered": len(report.templates_uncovered),
+    }
 
 
 def _absorb_rules(observation: Observation, regime: str, report: ValidationReport) -> None:
@@ -668,7 +654,8 @@ def check_builders_registered() -> dict[str, Any]:
         total += 1
         stem = path.stem
         qualified = f"{path.parent.name}.{stem}"
-        if stem in referenced or qualified in referenced:
+        package_path = ".".join(path.relative_to(_REPO_ROOT).with_suffix("").parts)
+        if referenced.intersection((stem, qualified, package_path)):
             continue
         rel = str(path.relative_to(_REPO_ROOT)).replace("\\", "/")
         if rel in _REGISTRATION_ALLOWLIST:

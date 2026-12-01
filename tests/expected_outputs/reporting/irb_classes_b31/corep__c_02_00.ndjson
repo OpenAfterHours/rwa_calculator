@@ -1,8 +1,8 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":89966251.49314295,"0020":null,"0030":14392168.750000007}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":89966251.49314295,"0020":null,"0030":15035356.25}
 {"row_ref":"0034","row_name":"Output floor activated","0010":null,"0020":null,"0030":0.0}
 {"row_ref":"0035","row_name":"Output floor multiplier","0010":null,"0020":null,"0030":0.6}
 {"row_ref":"0036","row_name":"Output floor adjustment (OF-ADJ)","0010":null,"0020":null,"0030":-34072393.75}
-{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":89966251.49314295,"0020":80774270.83333334,"0030":null}
+{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":89966251.49314295,"0020":81846250.0,"0030":null}
 {"row_ref":"0050","row_name":"Standardised Approach (SA)","0010":21000000.0,"0020":null,"0030":null}
 {"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":21000000.0,"0020":null,"0030":null}
 {"row_ref":"0070","row_name":"Central governments or central banks","0010":21000000.0,"0020":null,"0030":null}
@@ -21,19 +21,19 @@
 {"row_ref":"0200","row_name":"Collective investments undertakings (CIU)","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0210","row_name":"Subordinated debt, equity and other own funds instruments","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0211","row_name":"Other items","0010":0.0,"0020":null,"0030":null}
-{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":68966251.49314295,"0020":59774270.833333336,"0030":null}
+{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":68966251.49314295,"0020":60846250.0,"0030":null}
 {"row_ref":"0250","row_name":"Exposures subject to the FIRB approach","0010":68875533.81922278,"0020":59350000.0,"0030":null}
 {"row_ref":"0271","row_name":"Institutions","0010":4198445.904632194,"0020":8250000.0,"0030":null}
 {"row_ref":"0290","row_name":"Corporates - Specialised lending exposures","0010":0.0,"0020":0.0,"0030":null}
 {"row_ref":"0295","row_name":"Corporates - Financial corporates and large corporates","0010":null,"0020":null,"0030":null}
 {"row_ref":"0296","row_name":"Corporates - Other general corporates SME","0010":null,"0020":null,"0030":null}
 {"row_ref":"0297","row_name":"Corporates - Other general corporates non-SME","0010":64677087.91459059,"0020":51100000.0,"0030":null}
-{"row_ref":"0310","row_name":"Exposures subject to the AIRB approach","0010":90717.67392016244,"0020":424270.8333333333,"0030":null}
+{"row_ref":"0310","row_name":"Exposures subject to the AIRB approach","0010":90717.67392016244,"0020":1496250.0,"0030":null}
 {"row_ref":"0350","row_name":"Corporates - Specialised lending exposures","0010":null,"0020":null,"0030":null}
 {"row_ref":"0355","row_name":"Corporates - Other general corporates SME","0010":null,"0020":null,"0030":null}
 {"row_ref":"0356","row_name":"Corporates - Other general corporates non-SME","0010":null,"0020":null,"0030":null}
 {"row_ref":"0382","row_name":"Retail - Secured by residential immovable property SME","0010":null,"0020":null,"0030":null}
-{"row_ref":"0383","row_name":"Retail - Secured by residential immovable property non-SME","0010":74810.07655031877,"0020":390520.8333333333,"0030":null}
+{"row_ref":"0383","row_name":"Retail - Secured by residential immovable property non-SME","0010":74810.07655031877,"0020":1462500.0,"0030":null}
 {"row_ref":"0384","row_name":"Retail - Secured by commercial immovable property SME","0010":null,"0020":null,"0030":null}
 {"row_ref":"0385","row_name":"Retail - Secured by commercial immovable property non-SME","0010":null,"0020":null,"0030":null}
 {"row_ref":"0390","row_name":"Retail - Qualifying revolving","0010":15907.59736984368,"0020":33750.0,"0030":null}
@@ -54,5 +54,6 @@
 {"row_ref":"0590","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR OPERATIONAL RISK (OpR)","0010":null,"0020":null,"0030":null}
 {"row_ref":"0630","row_name":"ADDITIONAL RISK EXPOSURE AMOUNT DUE TO FIXED OVERHEADS","0010":null,"0020":null,"0030":null}
 {"row_ref":"0640","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR CREDIT VALUATION ADJUSTMENT","0010":null,"0020":null,"0030":null}
+{"row_ref":"0642","row_name":"Basic Approach (BA-CVA)","0010":null,"0020":null,"0030":null}
 {"row_ref":"0680","row_name":"TOTAL RISK EXPOSURE AMOUNT RELATED TO LARGE EXPOSURES IN THE TRADING BOOK","0010":null,"0020":null,"0030":null}
 {"row_ref":"0690","row_name":"OTHER RISK EXPOSURE AMOUNTS","0010":null,"0020":null,"0030":null}

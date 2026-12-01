@@ -71,8 +71,9 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
+from rwa_calc.reporting.kernel import with_own_rwea_as
 from rwa_calc.reporting.kernel.art147 import ART147_CLASS_COL, with_art147_class
-from rwa_calc.reporting.metadata import ReportingContext
+from rwa_calc.reporting.metadata import ReportingContext, model_reporting_scope
 from rwa_calc.reporting.pillar3.cms1 import (
     IN_CREDIT_RISK,
     MODELLED_APPROACHES,
@@ -124,14 +125,14 @@ def _class_row_cells(ref: str, classes: tuple[str, ...]) -> dict[str, CellSpec]:
     sa_classes = CMS2_SA_CLASS_MAP.get(ref, classes)
     return {
         "a": CellSpec(
-            Sum("rwa_final"),
+            Sum("cms_own_rwea"),
             predicate=_class_member(classes, approaches_origin=MODELLED_APPROACHES),
         ),
         "b": CellSpec(
             Sum("sa_rwa"),
             predicate=_class_member(classes, approaches_origin=MODELLED_APPROACHES),
         ),
-        "c": CellSpec(Sum("rwa_final"), predicate=_class_member(classes), empty_cell="zero"),
+        "c": CellSpec(Sum("cms_own_rwea"), predicate=_class_member(classes), empty_cell="zero"),
         "d": CellSpec(Sum("sa_rwa"), predicate=_class_member(sa_classes)),
     }
 
@@ -163,25 +164,25 @@ def build_cms2_spec() -> TemplateSpec:
                 equals=((IN_CREDIT_RISK, True),), approaches_origin=MODELLED_APPROACHES
             )
             published = RowPredicate(equals=((IN_CREDIT_RISK, True),))
-            cells[(row.ref, "a")] = CellSpec(Sum("rwa_final"), predicate=modelled)
+            cells[(row.ref, "a")] = CellSpec(Sum("cms_own_rwea"), predicate=modelled)
             cells[(row.ref, "b")] = CellSpec(Sum("sa_rwa"), predicate=modelled)
             cells[(row.ref, "c")] = CellSpec(
-                Sum("rwa_final"), predicate=published, empty_cell="zero"
+                Sum("cms_own_rwea"), predicate=published, empty_cell="zero"
             )
             cells[(row.ref, "d")] = CellSpec(Sum("sa_rwa"), predicate=published)
             continue
         if row.ref == "0041":
             firb = _class_member(_CORPORATE_CLASSES, approaches_origin=("foundation_irb",))
-            cells[(row.ref, "a")] = CellSpec(Sum("rwa_final"), predicate=firb)
+            cells[(row.ref, "a")] = CellSpec(Sum("cms_own_rwea"), predicate=firb)
             cells[(row.ref, "b")] = CellSpec(Sum("sa_rwa"), predicate=firb)
-            cells[(row.ref, "c")] = CellSpec(Sum("rwa_final"), predicate=firb, empty_cell="zero")
+            cells[(row.ref, "c")] = CellSpec(Sum("cms_own_rwea"), predicate=firb, empty_cell="zero")
             cells[(row.ref, "d")] = CellSpec(
                 Sum("sa_rwa"), predicate=_class_member(_CORPORATE_CLASSES)
             )
             continue
         if row.ref == "0042":
             airb = _class_member(_CORPORATE_CLASSES, approaches_origin=("advanced_irb",))
-            cells[(row.ref, "a")] = CellSpec(Sum("rwa_final"), predicate=airb)
+            cells[(row.ref, "a")] = CellSpec(Sum("cms_own_rwea"), predicate=airb)
             cells[(row.ref, "b")] = CellSpec(Sum("sa_rwa"), predicate=airb)
             cells[(row.ref, "c")] = CellSpec(Formula(refs=("a",), fn=_copy_of_a))
             continue
@@ -224,6 +225,9 @@ def cms2_plans(
     if not ({"rwa_final", "rwa"} & cols):
         errors.append("CMS2: missing RWA column")
         return {}
+    if not model_reporting_scope(results, cols, "reporting_credit_model_permission"):
+        return {}
+    results = with_own_rwea_as(results, cols, "cms_own_rwea", "rwa_final", "rwa")
     return {
         _SHEET_KEY: SheetPlan(
             spec=_CMS2_SPEC,

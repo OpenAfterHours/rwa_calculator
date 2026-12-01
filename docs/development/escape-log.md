@@ -49,6 +49,14 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-01 — quarterly loan, FX, provision and group inputs (D01/D02/D06/D08)
+
+**Escape class** — `path-never-exercised`. The golden ledgers supplied a balance, a unique FX quote, current provisions and an explicit lending-group feed.
+
+**Gate change** — `tests/integration/test_reporting_intake_controls.py` prices an independently calculated EUR 1m institution loan in the file loaders and in memory. It removes or nulls principal, repeats or contradicts the quote, moves a provision across the reporting boundary, and removes the mandatory relationship feed. Valid zero principal and a header-only group table remain covered. A failed calculation cannot produce a filing package.
+
+**Verified red** — on `9944ccb4`, `pytest tests/integration/test_reporting_intake_controls.py` produced 27 failures and 9 passes before the fixes. Missing principal still emitted a zero loan, duplicated quotes raised no DQ004, June's provision reduced March EAD from £880,000 to £780,000, and a missing group table still allowed calculation through each file loader.
+
 ## Related
 
 - `.claude/LESSONS.md` — the working set of traps every agent reads before
@@ -77,6 +85,25 @@ written. Every `Gate change` field therefore names the item that owns it; if a
 review returns `revise`, that field and its `Verified red` are what must be
 re-checked, and a red produced against a revised gate is not evidence for the
 gate that shipped.
+
+## 2026-12-01 — IRB grades, slotting, movement and geography in PRA001
+
+The previous reporting fixtures exercised numbers on internal rows while the PRA001 filing omitted the entire grade, slotting and movement grids. Geography included slotted exposure in its parameter denominator.
+
+| Review | Escape class | Gate change and observed failure before the fix |
+|---|---|---|
+| R03 | no-assertion-of-presence | `tests/unit/reporting/corep/test_pra_irb_returns.py` found zero OGR keys where three ordered identifiers were expected. It also checks the provider’s source grade and the serialized XBRL dimension. |
+| R04 | test-shared-the-assumption | The same test module found the project-finance amounts in `open_key_not_a_member`. It checks the published type and row, overlapping preferential conditions, and the total. |
+| R05 | no-gate-exists | The previous report had no dated movement input. The new flow regression could not import a bridge and the historic per-class return generated no PRA001 movement facts. It checks signed independent sources, the single grid and CCR exclusion. |
+| R08 | test-shared-the-assumption | The mixed geographic fixture reported 4.678344% instead of 0.826389% PD, with slotting and missing-parameter exposure in the calculation. It now checks separate denominators for both geography sheets. |
+
+The source-to-filing regression also checks £2m of eligible cash on an £8m Strong project loan. The source engine had retained gross EAD under slotting and both templates had hard-coded blank FCCM amounts. Article 166C(2) and the Credit Risk Mitigation Part, Appendix 1, Part Two give £6m EAD and £4.2m RWEA. The test verifies these amounts, the £2m signed deduction in both PRA grids and the treatment of an ineligible pledge. A separate registered £1m object-finance loan verifies that an Article 232 third-party deposit leaves both own-book pre-conversion grids at £1m while its £400k secured portion gives £720k of SA-equivalent RWEA.
+
+The elected short-maturity book preserves its four original loans and adds an £8m Strong project loan with £2m eligible GBP cash. The fifth exposure contributes £6m EAD, £3m RWEA and zero expected loss. Its £2m exposure-value relief was also incorrectly published in OF08.01 c0180 on the total rows. The regression checks that those rows exclude FCCM collateral from the CRM-in-LGD block.
+
+The period-source control now rejects a missing opening book and a flat balance with no movement ledger. The REST filing regression submits offsetting £200 movements through the dated request model. A separate 81-run census found that OF08.02 c0005 is a string in CRR and the numeric typed ordinal in Basel 3.1. The census now counts the numeric coordinate once; 263 of 339 column coordinates are live.
+
+The period-change diagnostic uses the filing reconciliation’s absolute £0.01 tolerance. Before the fix a £0.00000000745 floating-point difference on the £48.16m CRM book incorrectly signalled a movement. The regression checks both signs, the unchanged reported stocks and the continuing requirement for a sourced period ledger.
 
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
@@ -5799,3 +5826,48 @@ without pattern characters. **Gate change** in
 with distinguishable columns and checks both the facts and column lookup.
 **Observed red** with `pytest packages/rwa-filer/tests/readers/test_tabular.py -k literal`.
 Both formats reported `AssertionError: assert ['other'] == ['selected']` before the fix.
+
+
+## 2026-12-01 — Basel 3.1 short-term ratings and property charges
+
+- **Escape class** — `path-never-exercised`. Existing short-term fixtures used a single issue rating or a non-SME corporate. Property fixtures included a single legacy charge value, so they could not distinguish a senior from an equal-ranking claim. The corporate RRE split fixture assumed independence from property cash flows.
+- **Verified red** — In `tests/acceptance/basel31/test_sa_review_short_term_and_property.py`, the £1m short-term SME at CQS 3 gave £750k instead of £1m, and two agencies at CQS 1 and 4 selected 20% instead of 150%. A corporate loan at 100% LTV gave £1m for explicit dependence and £560k with no evidence. Both required £750k. The £200k loan with a separate £40k external pari-passu charge derived 62.5% LTV instead of 75%. Encoding it in the legacy aggregate gave £125k RWA instead of £100k.
+- **Gate change** — The acceptance module runs these cases from sealed loan, facility, counterparty, rating and collateral inputs through the normal pipeline. It varies agency, effective date, SME status, dependency, charge owner and rank and asserts the resulting exposure, band, RWA and OF 07.00 placement. PS1/26 Appendix 1 Articles 122(3), 124C, 124E–I and 138 anchor the expected figures.
+
+The Basel 3.1 snapshot comparison covers all 33 registered books. Four change on this batch. The row-scope landlord’s £2m at 40% LTV moves from corporate RWA of £1.5m to residential Article 124G RWA of £600,000. The owner-occupier stays at £80,000 RWA. The three IRB books (IRB classes, IRB coverage and retail CRE) carry their revised standardised comparators into the floor and reporting calculations. The retail CRE comparator is £330,000 for each shop and £315,000 for the dwelling. The same source records drive the hand checks and the comparison frames. A separate £100,000 sovereign-protected mortgage share tests that residential memorandum rows remain empty on the sovereign sheet.
+
+## 2026-12-01 — Slotting decisions, mortgage location and securitisation recognition
+
+| Finding | Escape class | Gate and verified red on `9944ccb4` |
+|---|---|---|
+| C03 | `test-shared-the-assumption` | `pytest tests/acceptance/reporting/test_slotting_default_and_adjustments.py -k supervisory_default` returned `('strong', True)` on the stale Strong grade and `('default', False)` on the contradictory performing flag. The test ties both Article 159 pools and the category row of OF 08.06 to the effective default. |
+| C04 | `path-never-exercised` | `pytest tests/acceptance/reporting/test_slotting_default_and_adjustments.py -k slotting_adjustments` returned `(None, None, 52500000.0)` for the base, uplift and RWEA with an assessed 10% adjustment. The regression checks OF 08.01 and the EL shortfall through the orchestrator. |
+| C06 | `path-never-exercised` | `pytest tests/integration/test_p1_337_mortgage_floor_property_location.py -k low_pd` returned 0.001 for solely overseas residential security at 0.0002 input PD. The regression checks the 0.0005 other-retail minimum, EL and RWEA against the UK case and CRR control. |
+| C17 | `test-shared-the-assumption` | `pytest tests/integration/test_securitisation_pipeline.py -k 'unknown_srt or retained_positions_reconcile'` returned zero RWA on the £1m underlying with unknown SRT under both regimes. The retained-inventory case also failed at the missing recognition fields. The gates cover external tranches, both recognition routes and own-funds totals. |
+
+## 2026-12-01 — File permissions, property qualifications, rating warnings and PSE protection
+
+| Finding | Earlier result | Regression control |
+| --- | --- | --- |
+| D04 | The generated CCR netting set referenced an absent institution. The IRB permission file was outside its registered path and the example internal ratings had no model linkage. | The file-to-OF 08 test checks the permitted model, approach, PD, LGD and class sheet. Filing tests exercise both missing required fields and unresolved references. |
+| D05 | An unknown property qualification could receive the Article 124F preference. With two pledges, reversing the same records changed RWA between £98,333.33 and £300,000. | The £400,000 mortgage tests cover true, false, missing and future assessments and both orderings. Both mixed cases take Article 124J and give £300,000. A direct SA branch with a future-dated affirmative assessment previously returned 20% for a low-LTV mortgage. The direct calculation now prices it at the natural person’s 75%, while an assessment effective on the reporting date gives 20%. |
+| D07 | The file run counted 64 internal assessments as unsolicited external ratings. | The mixed-agency test checks the count and agency, and the internal-only control produces no DQ015. |
+| C18 | A qualifying short-term UK PSE guarantee received 100%. Using a day-count fraction also excluded a July-to-October claim of exactly three months. | The comparable direct and guaranteed claims each produce £200,000 RWA on £1m up to the calendar boundary and £1m after it. |
+
+### 2026-12-01 · Closing IRB defaults were counted as opening obligations and historical observations
+
+The IRB-shapes snapshot reported an opening obligor, a new default, a one-year rate of 100% and a historical rate of 100% in the default PD band. It contained only a closing default. The fixed-band result also had no route to either published open Article 180(1)(f) variant. The off-balance-sheet SA-only fixture emitted an IRB-permission template and the geographic reports had no dated movement source.
+
+**Escape class** `path-never-exercised`. The positive-path fixtures supplied closing positions with current default flags. **Gate change** adds separately dated cohorts, default events, complete observation intervals and two agency-specific approved grades to the reporting estate. The integration suite checks distinct opening units, entrants, repeat defaults, incomplete annual observations, an SA-only closing book under two different firm permissions, the geographic threshold, same-basis external contributions and a typed-range XBRL round trip. **Observed red** on the pre-change worktree: `pytest tests/integration/test_historical_reporting_evidence.py` failed during collection with `ModuleNotFoundError: No module named 'rwa_calc.reporting.evidence'`. The previous registered IRB-shapes run independently reproduces the unsupported historical values.
+
+## 2026-12-01 — UKB CR5 mortgage bands and standardised equity
+
+- **Escape class** — `path-never-exercised`. Existing disclosure tests exercised physical mortgage splits and the loan branch. They did not reconcile an unsplit mortgage carrying a blended weight or the dedicated equity ledger to OF 07.00.
+- **Verified red** — The rich portfolio put the entire £400,000 mortgage in the CR5 25% band. OF 07.00 disclosed £366,666.67 at 20% and £33,333.33 at 75%. The June 2027 equity fixture reported zero standardised holdings on CR5 despite the holdings’ OF 07.00 figures. The original £2m corporate anchor was the only amount visible there.
+- **Gate change** — `tests/acceptance/reporting/test_ukb_cr5_review.py` compares the normal pipeline’s CR5 bands with OF 07.00 and CR4 with the applicable RWEA. It also checks mixed collateral, senior-lien income-dependent and corporate whole loans, origin and post-CRM approach transfers, and net exposure after a specific adjustment. Annex XX pages 2–8 define the expected amounts.
+
+## Basel 3.1 CCR, CVA and pre-floor model comparisons
+
+A structural address and a live numeric cell allowed the wrong economic measure to pass the reporting checks. A quarterly CCR exposure or a CVA charge could land in a monthly derivative position, collateral, or OEM transaction-count cell. Model comparisons could also pick up the post-floor allocation. The four capital feeds had worked in constructed bundles while file-backed calculations omitted them.
+
+The acceptance case `test_capital_reporting_controls.py` writes the standard files in CSV and Parquet and reconciles their capital to the same in-memory portfolio. It compares reporting-date market values and signed margin, transaction counts, gross notionals and netting set totals to the specific published facts. It checks the fixed all/excluding-CCP sheets, qualified currency enumeration members, independent CVA component/scope amounts, and the CMS1/CMS2 permission and pre-floor bases. Missing independently required source controls block an ordinary filing. The structural coverage test compares the supported address sets to PRA001 4.1.1.

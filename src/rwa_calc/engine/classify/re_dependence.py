@@ -66,8 +66,8 @@ Resolution under Basel 3.1 (``re_unassessed_material_dependence_is_dependent``):
   commercial type, so a CQS 1 corporate fell to its counterparty 20% and a
   natural person was dependent yet weighted by Art. 124G). For a natural person
   or social housing an exception can apply if the property is residential, so
-  it stays NOT dependent and is named by RE008, like a natural person's
-  residential property below;
+  it stays NOT dependent and is named by RE008 (unlike a natural person's PURE
+  residential property, below, whose type is known);
 - an exposure the classifier flags ADC (``is_adc``: under construction, a
   development-finance product, or a property row's ADC flag, to a corporate) is
   outside this resolution whatever its security: an ADC exposure is not a
@@ -93,10 +93,13 @@ Resolution under Basel 3.1 (``re_unassessed_material_dependence_is_dependent``):
   (``cp_is_social_housing``, exception (d)). Exceptions (c) and (e) have no
   input carrier, so they cannot be shown and an unassessed SPV or cooperative
   is dependent;
-- a natural person's unassessed residential exposure stays NOT dependent (the
-  owner's decision); where it is not shown to fall within (a) (the hierarchy's
-  ``re_collateral_is_primary_residence``, P1.473) or (b) (a
-  ``qualifying_property_count``) it is named by RE008;
+- a natural person's unassessed residential exposure is not dependent only
+  where an exception is shown: (a) the hierarchy's
+  ``re_collateral_is_primary_residence`` (P1.473) or (b) a
+  ``qualifying_property_count`` within the limit. With neither shown it is
+  dependent and named by RE007 (``_natural_person_exception_not_shown``; the
+  strict reading master adopted, 2026-12-01 — before it such a row was kept not
+  dependent and named by RE008);
 - mixed residential + commercial security with a null flag stays not dependent
   and is named by RE008. The null is decidable — for an obligor that is neither
   a natural person nor social housing BOTH parts are dependent by default (Art.
@@ -218,8 +221,6 @@ RE_DEPENDENCE_BASIS_COLUMN = "_re_dependence_basis"
 
 #: RE007 — a null flag resolved to materially dependent (no exception can apply).
 BASIS_DEFAULTED_DEPENDENT = "defaulted_dependent"
-#: RE008 — a natural person's unassessed residential exposure left not dependent.
-BASIS_UNASSESSED_NATURAL_PERSON = "unassessed_natural_person"
 #: RE008 — unassessed mixed residential + commercial security left not dependent.
 BASIS_UNASSESSED_MIXED = "unassessed_mixed"
 #: RE008 — unassessed security of unknown type (no ``property_type``) to an
@@ -265,7 +266,6 @@ def material_dependence_count_exprs() -> dict[str, pl.Expr]:
     basis = pl.col(RE_DEPENDENCE_BASIS_COLUMN)
     return {
         "re007": (basis == BASIS_DEFAULTED_DEPENDENT).sum(),
-        "re008_natural_person": (basis == BASIS_UNASSESSED_NATURAL_PERSON).sum(),
         "re008_mixed": (basis == BASIS_UNASSESSED_MIXED).sum(),
         "re008_untyped": (basis == BASIS_UNASSESSED_UNTYPED).sum(),
         "re008_unverified": (basis == BASIS_UNVERIFIED_EXCEPTION).sum(),
@@ -333,9 +333,6 @@ def _dependence_basis_expr(pack: ResolvedRulepack) -> pl.Expr:
     residential, commercial = real_estate_security_exprs()
     unassessed = pl.col("has_income_cover").is_null()
     pure_residential = residential & ~commercial
-    exception_shown = (
-        pl.col("cp_qualifying_property_count").is_not_null() | _single_primary_residence()
-    )
     breached = (
         _three_property_breach_expr(pack)
         if pack.feature("b31_art_124e_three_property_limit_applies")
@@ -348,8 +345,6 @@ def _dependence_basis_expr(pack: ResolvedRulepack) -> pl.Expr:
         .then(pl.lit(None, dtype=pl.String))
         .when(unassessed & _unassessed_is_dependent_expr())
         .then(pl.lit(BASIS_DEFAULTED_DEPENDENT))
-        .when(unassessed & pure_residential & _is_natural_person() & ~exception_shown)
-        .then(pl.lit(BASIS_UNASSESSED_NATURAL_PERSON))
         .when(unassessed & residential & commercial)
         .then(pl.lit(BASIS_UNASSESSED_MIXED))
         # Reached only where an exception can apply: the untyped rows of an obligor
@@ -382,10 +377,31 @@ def _unassessed_is_dependent_expr() -> pl.Expr:
     residential, commercial = real_estate_security_exprs()
     untyped = untyped_commercial_security_expr()
     pure_residential = residential & ~commercial
-    governed = _typed_commercial_security() | (
-        (pure_residential | untyped) & ~_exception_capable_obligor()
+    governed = (
+        _typed_commercial_security()
+        | ((pure_residential | untyped) & ~_exception_capable_obligor())
+        | (pure_residential & _natural_person_exception_not_shown())
     )
     return governed & ~_is_adc()
+
+
+def _natural_person_exception_not_shown() -> pl.Expr:
+    """A natural person (not social housing) for whom neither (a) nor (b) is shown.
+
+    Art. 124E(1) makes residential real estate dependent "unless" an exception
+    applies. For a natural person, exception (a) needs the single primary
+    residence (``re_collateral_is_primary_residence``) and (b) a property count
+    within the limit; with no count and no attested residence neither is shown,
+    so the exposure is dependent (RE007). A count above the limit is the
+    three-property breach (``_three_property_breach_expr``), dependent anyway.
+    Never null.
+    """
+    exception_shown = (
+        pl.col("cp_qualifying_property_count").is_not_null() | _single_primary_residence()
+    )
+    return (
+        _is_natural_person() & ~pl.col("cp_is_social_housing").eq_missing(True) & ~exception_shown
+    )
 
 
 def _typed_commercial_security() -> pl.Expr:

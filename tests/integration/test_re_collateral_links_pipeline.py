@@ -173,6 +173,7 @@ def _natural_person() -> dict[str, Any]:
         annual_revenue=None,
         total_assets=None,
         is_natural_person=True,
+        qualifying_property_count=1,
         borrower_income_currency="GBP",
     )
 

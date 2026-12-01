@@ -54,7 +54,8 @@ Why a cell can have no place
 A ZERO in a cell the taxonomy has no place for loses nothing — there is nothing
 to report there. A NON-ZERO figure with no place is a real gap between what we
 generate and what can be filed; ``CanonicalMapping.unplaced_figures`` counts
-exactly those, and ``scripts/filing_mapping_report.py`` ratchets it.
+exactly those, and ``scripts/filing_mapping_report.py`` ratchets it. A required
+period source that cannot supply a figure is listed separately in ``missing_sources``.
 
 Scope: the Basel 3.1 estate (module PRA001). Only numeric cells are mapped;
 label cells (a PD-band caption, say) carry no figure.
@@ -185,6 +186,8 @@ class CanonicalMapping:
 
     canonical: CanonicalReturn
     unplaced: pl.DataFrame
+    perimeter_findings: tuple[str, ...] = ()
+    perimeter_register: pl.DataFrame | None = None
 
     @property
     def placed_cells(self) -> int:
@@ -195,6 +198,11 @@ class CanonicalMapping:
     def unplaced_figures(self) -> pl.DataFrame:
         """The unplaced cells that carry a NON-ZERO figure — the real gap."""
         return self.unplaced.filter(pl.col("value") != 0)
+
+    @property
+    def missing_sources(self) -> pl.DataFrame:
+        """Mandatory return inputs for which no figure can be stated."""
+        return self.unplaced.filter(pl.col("value").is_null())
 
     def unplaced_by_reason(self) -> dict[tuple[str, str], int]:
         """Non-zero unplaced figures per ``(template, reason)``, sorted."""
@@ -250,15 +258,26 @@ def build_canonical_return(
         if table in pack.tables:
             tables_of.setdefault(binding.attribute, []).append(table)
 
+    issues: list[str] = []
     placed: list[pl.DataFrame] = []
     unplaced: list[pl.DataFrame] = []
     for template, sheets in index.frames.items():
         tables = tables_of.get(template, [])
         binding = next(b for b in index.bindings.values() if b.attribute == template)
         for sheet_key, frame in sheets.items():
+            if template in ("c08_05_ranges", "c08_05_agencies"):
+                try:
+                    placed.append(_mapped_backtest_facts(frame, sheet_key, pack.tables[tables[0]]))
+                except ValueError as exc:
+                    issues.append(f"OF 08.05.1: {exc}")
+                continue
             figures = _figures(frame)
             if figures.is_empty():
                 continue
+            if template == "c08_04":
+                gap = _movement_gap(figures, template, sheet_key)
+                if gap is not None:
+                    unplaced.append(gap)
             facts, leftover = _place_sheet(
                 figures,
                 template=template,
@@ -270,6 +289,10 @@ def build_canonical_return(
                 flags=flags,
                 averages=averages,
             )
+            if template == "c34_03":
+                currency = _ccr_currency_facts(frame, facts, pack)
+                if not currency.is_empty():
+                    placed.append(currency)
             placed.append(facts)
             unplaced.append(leftover)
 
@@ -278,8 +301,93 @@ def build_canonical_return(
     leftover = (
         pl.concat(unplaced, how="vertical") if unplaced else pl.DataFrame(schema=UNPLACED_SCHEMA)
     )
+    signed = corep.reporting_evidence
+    decisions = None
+    unsupported_indicators = set()
+    used = {pack.tables[code].filing_indicator for code in facts["table"].unique()}
+    declared = sorted(pack.filing_indicators)
+    register = pl.DataFrame(
+        {"indicator": declared, "has_facts": [code in used for code in declared]}
+    )
+    if signed is not None and signed.decisions is not None:
+        try:
+            decisions = signed.indicator_decisions()
+        except (ValueError, pl.exceptions.PolarsError) as exc:
+            issues.append(f"PRA001: invalid filing decisions: {exc}")
+    if signed is None:
+        issues.append("PRA001: firm reporting perimeter and signed filing decisions unavailable")
+    else:
+        if (
+            header.reference_date != signed.reference_date
+            or header.currency != signed.currency
+            or (signed.filing_identifier and header.entity_identifier != signed.filing_identifier)
+            or (header.consolidation_basis and header.consolidation_basis != signed.basis)
+        ):
+            issues.append("PRA001: filing header differs from the signed reporting perimeter")
+        if not signed.filing_identifier and header.entity_identifier != signed.entity:
+            issues.append(
+                "PRA001: no approved link between internal reporting entity and filing identifier"
+            )
+        expected = {table.filing_indicator for table in pack.tables.values()}
+        supplied = set(decisions or {})
+        if missing := sorted(expected - supplied):
+            issues.append("Unsigned filing indicators: " + ", ".join(missing))
+        if unknown := sorted(supplied - expected):
+            issues.append("Unrecognised filing indicators: " + ", ".join(unknown))
+        if decisions is not None and signed.decisions is not None:
+            current = signed.decisions.filter(
+                pl.lit(signed.reference_date).is_between("effective_from", "effective_to")
+            ).unique()
+            register = register.join(
+                current, on="indicator", how="full", coalesce=True, validate="1:1"
+            )
+        signed_nils = (
+            set(register.filter(pl.col("nil_return").fill_null(False))["indicator"])
+            if "nil_return" in register.columns
+            else set()
+        )
+        substantive = {
+            pack.tables[code].filing_indicator
+            for code in facts.filter(
+                (pl.col("value").fill_null(0) != 0) | (pl.col("text_value").fill_null("") != "")
+            )
+            .get_column("table")
+            .unique()
+        }
+        for code, filed in (decisions or {}).items():
+            if code in signed_nils:
+                if code in substantive:
+                    unsupported_indicators.add(code)
+                    issues.append(
+                        f"{code}: signed nil return conflicts with reported nonzero or nonblank facts"
+                    )
+            elif filed != (code in used):
+                if filed:
+                    unsupported_indicators.add(code)
+                issues.append(
+                    f"{code}: approved filing decision {filed} conflicts with available facts"
+                )
+        issues.extend(
+            message
+            for message in corep.errors
+            if message.startswith(("OF 02:", "OF 08.05", "OF 09:"))
+        )
     mapping = CanonicalMapping(
-        canonical=CanonicalReturn.from_frame(header, facts),
+        canonical=CanonicalReturn.from_frame(
+            header,
+            facts,
+            indicators=None
+            if decisions is None
+            else {
+                code: filed
+                for code, filed in decisions.items()
+                if code not in unsupported_indicators
+            },
+        ),
+        perimeter_findings=tuple(issues),
+        perimeter_register=register
+        if "filed" in register.columns
+        else register.with_columns(pl.lit(None, pl.Boolean).alias("filed")),
         unplaced=leftover.sort("template", "sheet", "row", "column"),
     )
     logger.info(
@@ -296,6 +404,91 @@ def build_canonical_return(
 # =============================================================================
 # Private helpers
 # =============================================================================
+
+
+def _mapped_backtest_facts(frame: pl.DataFrame, sheet_key: str, table: Table) -> pl.DataFrame:
+    """The typed PD-range key and, in the second variant, a separate ECAI Z member."""
+    from rwa_calc.reporting.corep.irb_sheets import B31_SHEET_KEYS
+
+    key, _, agency = sheet_key.partition("|")
+    sheet = next((code for code, name in B31_SHEET_KEYS.items() if name == key), None)
+    if sheet not in table.sheet_codes or (agency and not _accepts(table, agency)):
+        raise ValueError(f"{table.code}: invalid class or ECAI member {sheet_key}")
+    facts = []
+    for number, record in enumerate(frame.sort("0005").iter_rows(named=True), 1):
+        for col in dict.fromkeys((*table.key_codes, *table.column_codes)):
+            value = record.get(col)
+            if value is None:
+                continue
+            facts.append(
+                {
+                    "table": table.code,
+                    "sheet": sheet,
+                    "open_key": agency or None,
+                    "row": str(number),
+                    "column": col,
+                    "value": None if isinstance(value, str) else value,
+                    "text_value": value if isinstance(value, str) else None,
+                }
+            )
+    return pl.from_dicts(facts, schema=_PLACED_SCHEMA)
+
+
+def _ccr_currency_facts(
+    frame: pl.DataFrame, numeric: pl.DataFrame, pack: TaxonomyPack
+) -> pl.DataFrame:
+    """Place ISO currency codes in the ranked SA-CCR rows as taxonomy enumeration members."""
+    columns = [c for c in ("0010", "0020") if frame.schema.get(c) == pl.String]
+    if not columns:
+        return _empty_facts()
+    text = (
+        frame.select(pl.col("row_ref").alias("row"), *columns)
+        .unpivot(index="row", variable_name="column", value_name="currency")
+        .drop_nulls("currency")
+    )
+    if text.is_empty():
+        return _empty_facts()
+    locations = numeric.select("table", "sheet").unique()
+    if locations.height != 1:
+        raise ValueError("C 34.03 currency ranks have no unique published sheet")
+    table, sheet = locations.row(0)
+    cells = pack.cells.filter((pl.col("table") == table) & (pl.col("sheet") == sheet)).select(
+        "row", "column", "datapoint"
+    )
+    located = text.join(cells, on=["row", "column"], how="left")
+    if located["datapoint"].null_count():
+        raise ValueError("A C 34.03 currency rank is outside the published template cells")
+    # The reporting pack's enumeration validator checks the qualified member.
+    return located.select(
+        pl.lit(table).alias("table"),
+        pl.lit(sheet).alias("sheet"),
+        pl.lit(None, pl.String).alias("open_key"),
+        "row",
+        "column",
+        pl.lit(None, pl.Float64).alias("value"),
+        pl.concat_str(pl.lit("eba_CU:"), "currency").alias("text_value"),
+    )
+
+
+def _movement_gap(figures: pl.DataFrame, template: str, sheet_key: str) -> pl.DataFrame | None:
+    """Identify a missing stock, unsupported net-zero period, or unreconciled movement."""
+    values = dict(figures.filter(pl.col("column") == "0010").select("row", "value").iter_rows())
+    opening, closing = values.pop("0010", None), values.pop("0090", None)
+    value = None
+    if opening is None:
+        row, reason = "0010", "missing_irb_opening_balance"
+    elif closing is None:
+        row, reason = "0090", "missing_irb_closing_balance"
+    else:
+        residual = closing - opening - sum(values.values())
+        if abs(residual) > 0.01:
+            row, reason, value = "movement_reconciliation", "unattributed_irb_movement", residual
+        elif not values:
+            row, reason = "movement_reconciliation", "missing_irb_movement_ledger"
+        else:
+            return None
+    gap = pl.DataFrame({"row": [row], "column": ["0010"], "value": [value]})
+    return _unplaced(gap, template, sheet_key, pl.lit(reason))
 
 
 def _figures(frame: pl.DataFrame) -> pl.DataFrame:
@@ -368,15 +561,51 @@ def _place_sheet(
             open_key = _GEOGRAPHY_TOTAL_MEMBER if sheet_key == GEOGRAPHY_TOTAL_SHEET else sheet_key
 
     candidates = [pack.tables[table] for table in tables]
-    if all(table.open_rows for table in candidates):
+    typed_grade = (
+        template == "c08_02"
+        and len(candidates) == 1
+        and any(
+            key.code == "0005" and key.dimension == "eba_dim:OGR" for key in candidates[0].open_keys
+        )
+    )
+    if typed_grade:
+        key_value = pl.col("value")
+        keys = (
+            figures.filter(
+                (pl.col("column") == "0005")
+                & key_value.is_finite()
+                & (key_value >= 1)
+                & (key_value == key_value.floor())
+            )
+            .filter(key_value.is_unique() & pl.col("row").is_unique())
+            .select("row", key_value.cast(pl.Int64, strict=False).cast(pl.String).alias("_grade"))
+            .drop_nulls("_grade")
+        )
+        unidentified = figures.join(keys, on="row", how="anti")
+        figures = figures.join(keys, on="row").drop("row").rename({"_grade": "row"})
+    if not typed_grade and all(table.open_rows for table in candidates):
         return none_placed(REASON_OPEN_ROWS)
     if open_key is not None and not any(_accepts(table, open_key) for table in candidates):
         return none_placed(REASON_OPEN_KEY)
 
-    closed = [table.code for table in candidates if not table.open_rows]
+    closed = [table.code for table in candidates if typed_grade or not table.open_rows]
     cells = pack.cells.filter(pl.col("table").is_in(closed)).select(
         "table", "row", "column", "sheet", "datapoint"
     )
+    if typed_grade:
+        # Open-row data points in the pack have a wildcard row. The key itself
+        # is a pseudo-cell which the writer uses for the XBRL typed dimension.
+        cells = cells.drop("row")
+        grade_cell = pl.DataFrame(
+            {
+                "table": [candidates[0].code],
+                "column": ["0005"],
+                "sheet": [sheet_code],
+                "datapoint": [None],
+            },
+            schema=cells.schema,
+        )
+        cells = pl.concat([cells, grade_cell]).join(figures.select("row").unique(), how="cross")
     joined = figures.with_columns(pl.lit(sheet_code, pl.String).alias("sheet")).join(
         cells, on=["row", "column", "sheet"], how="left", nulls_equal=True
     )
@@ -412,6 +641,15 @@ def _place_sheet(
         .otherwise(pl.lit(REASON_CELL))
     )
     leftover = _unplaced(joined.filter(pl.col("table").is_null()), template, sheet_key, reason)
+    if typed_grade:
+        leftover = pl.concat(
+            [
+                leftover,
+                _unplaced(
+                    unidentified, template, sheet_key, pl.lit("missing_internal_grade_or_pd")
+                ),
+            ]
+        )
     return facts, leftover
 
 

@@ -65,6 +65,7 @@ from rwa_calc.contracts.errors import (
     ErrorSeverity,
 )
 from rwa_calc.domain.enums import SlottingCategory
+from rwa_calc.engine.irb.adjustments import art_159_expected_loss
 from rwa_calc.engine.sa.rw_adjustments import (
     apply_guarantee_substitution as sa_apply_guarantee_substitution,
 )
@@ -188,14 +189,16 @@ def apply_slotting_weights(
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     is_crr = not resolved_pack.feature("slotting_revised_tables")
     applied = _short_maturity_rw_applied(config, is_crr=is_crr)
+    stronger = _stronger_treatment(is_crr=is_crr)
     rw_expr = lookup_rw(
         col("slotting_category"),
         is_crr=is_crr,
         is_hvcre=col("is_hvcre"),
-        is_short=applied,
+        is_short=applied | stronger,
     )
     return lf.with_columns(
         applied.alias("slotting_short_maturity_rw_applied"),
+        stronger.alias("slotting_stronger_treatment"),
         risk_weight=rw_expr,
     )
 
@@ -256,13 +259,18 @@ def zero_covered_expected_loss(
     the borrower slotting EL.
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
-    if not resolved_pack.feature("slotting_guarantee_substitution"):
-        return lf
     cols = lf.collect_schema().names()
-    if "is_guarantee_beneficial" not in cols or "guaranteed_portion" not in cols:
-        return lf
-    covered = pl.col("is_guarantee_beneficial") & (pl.col("guaranteed_portion") > 0)
+    covered = pl.lit(False)
+    if (
+        resolved_pack.feature("slotting_guarantee_substitution")
+        and "is_guarantee_beneficial" in cols
+        and "guaranteed_portion" in cols
+    ):
+        covered = pl.col("is_guarantee_beneficial").eq_missing(True) & (
+            pl.col("guaranteed_portion") > 0
+        )
     return lf.with_columns(
+        covered.alias("_slotting_substituted"),
         pl.when(covered)
         .then(pl.lit(0.0))
         .otherwise(pl.col("slotting_el_rate"))
@@ -300,11 +308,52 @@ def apply_el_rates(
         col("slotting_category"),
         is_crr=is_crr,
         is_hvcre=col("is_hvcre"),
-        is_short=_short_maturity_rw_applied(config, is_crr=is_crr),
+        is_short=_short_maturity_rw_applied(config, is_crr=is_crr)
+        | _stronger_treatment(is_crr=is_crr),
     )
     return lf.with_columns(
         slotting_el_rate=el_rate_expr,
         expected_loss=el_rate_expr * col("ead_final"),
+    )
+
+
+@cites("PS1/26, paragraph 153")
+@cites("PS1/26, paragraph 158")
+def apply_slotting_adjustments(
+    lf: pl.LazyFrame, config: CalculationConfig, *, pack: ResolvedRulepack | None = None
+) -> pl.LazyFrame:
+    """Apply the assessed Art. 146(3)(b)/(c) increases to the modelled slotting part."""
+    resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
+    assessment = config.post_model_adjustments
+    if not resolved_pack.feature("post_model_adjustments") or not assessment.enabled:
+        return lf
+    rwa_override = assessment.slotting_pma_rwa_scalar
+    el_override = assessment.slotting_pma_el_scalar
+    rwa_scalar = assessment.pma_rwa_scalar if rwa_override is None else rwa_override
+    el_scalar = assessment.pma_el_scalar if el_override is None else el_override
+    if rwa_override is None and el_override is None and not (rwa_scalar or el_scalar):
+        return lf
+    # An explicit zero-rate decision is auditable even on a firm-wide positive PMA.
+    retained = pl.col("_slotting_substituted").not_()
+    rwa_scope = pl.lit("general" if rwa_override is None else "slotting")
+    el_scope = pl.lit("general" if el_override is None else "slotting")
+    rwa_add_on = (
+        pl.when(pl.col("_slotting_substituted"))
+        .then(0.0)
+        .otherwise(pl.col("rwa") * float(rwa_scalar))
+    )
+    # The covered amount was already removed from slotting EL by Art. 235(1A).
+    el_add_on = pl.col("expected_loss") * float(el_scalar)
+    return lf.with_columns(
+        slotting_rwa_pma_scope=pl.when(retained).then(rwa_scope).otherwise(pl.lit("substituted")),
+        slotting_el_pma_scope=pl.when(retained).then(el_scope).otherwise(pl.lit("substituted")),
+        rwa_pre_adjustments=pl.col("rwa"),
+        post_model_adjustment_rwa=rwa_add_on,
+        rwa=pl.col("rwa") + rwa_add_on,
+        rwa_final=pl.col("rwa") + rwa_add_on,
+        el_pre_adjustment=pl.col("expected_loss"),
+        post_model_adjustment_el=el_add_on,
+        el_after_adjustment=pl.col("expected_loss") + el_add_on,
     )
 
 
@@ -354,7 +403,7 @@ def compute_el_shortfall_excess(
             el_excess=lit(0.0),
         )
 
-    el = col("expected_loss").fill_null(0.0)
+    el = art_159_expected_loss(cols).fill_null(0.0)
     prov = col("provision_allocated").fill_null(0.0)
     # Art. 159(1)(c): Additional value adjustments (AVAs per Art. 34)
     ava = col("ava_amount").fill_null(0.0)
@@ -375,6 +424,8 @@ def apply_all(lf: pl.LazyFrame, config: CalculationConfig) -> pl.LazyFrame:
         .pipe(apply_slotting_weights, config)
         .pipe(calculate_rwa)
         .pipe(apply_el_rates, config)
+        .pipe(zero_covered_expected_loss, config)
+        .pipe(apply_slotting_adjustments, config)
         .pipe(compute_el_shortfall_excess)
     )
 
@@ -523,6 +574,26 @@ def lookup_el_rate(
 # =============================================================================
 # PRIVATE HELPERS
 # =============================================================================
+
+
+def _stronger_treatment(*, is_crr: bool) -> pl.Expr:
+    """Art. 153(5)(e)/(f): documented Strong IPRE or project finance election."""
+    if is_crr:
+        return lit(False)
+    elected = pl.coalesce(
+        pl.selectors.by_name("slotting_stronger_treatment", require_all=False), lit(False)
+    )
+    kind = pl.coalesce(
+        pl.selectors.by_name("sl_type", require_all=False), lit(None, dtype=pl.String)
+    )
+    return (
+        elected
+        & col("slotting_category").str.to_lowercase().eq_missing("strong")
+        & (
+            kind.eq_missing("project_finance")
+            | (kind.eq_missing("ipre") & col("is_hvcre").ne_missing(True))
+        )
+    )
 
 
 def _short_maturity_rw_applied(config: CalculationConfig, *, is_crr: bool) -> pl.Expr:

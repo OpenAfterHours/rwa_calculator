@@ -64,6 +64,7 @@ from rwa_calc.data.schemas import (
 )
 from tests.fixtures.irb_test_helpers import create_full_irb_model_permissions
 from tests.fixtures.raw_bundle import make_raw_bundle
+from tests.fixtures.reporting_grade_scale import TEST_GRADE
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for test assertions.
@@ -192,7 +193,8 @@ def _collateral() -> pl.DataFrame:
     property is RECOGNISED and the Art. 231 waterfall allocates it — which is what
     puts the commercial-only legs on the Art. 164(4)(c) LGD* blend rather than the
     flat unsecured floor. The currency is stated so it is not an unknown-currency
-    mismatch (CRM023).
+    mismatch (CRM023). The book supplies no separate Art. 124A assessment for
+    the standardised output-floor calculation.
     """
     return pl.DataFrame(
         [
@@ -245,6 +247,7 @@ def _internal(counterparty_reference: str) -> dict:
         "rating_reference": f"RCRE-RTG-{counterparty_reference}",
         "counterparty_reference": counterparty_reference,
         "rating_type": "internal",
+        "internal_rating_grade": TEST_GRADE[PD_RETAIL],
         "pd": PD_RETAIL,
         "model_id": _MODEL_ID,
         "rating_date": _VALUE_DATE,

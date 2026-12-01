@@ -28,6 +28,7 @@ from rwa_calc.reporting.filing.canonical import REASON_COLUMN
 from rwa_calc.reporting.filing.package import BLOCKED_BY_UNPLACED
 from rwa_filer.model import ReturnHeader
 from rwa_filer.xbrl.reader import read_instance
+from tests.fixtures.reporting_perimeter import quarterly_perimeter
 
 from ._builders import build_corep, build_frame
 
@@ -46,7 +47,11 @@ FIGURES = {"0010": {"0010": 1_000_000.0, "0030": -5_000.0}}
 
 
 def build(tmp_path: Path, cells: dict[str, dict[str, float]], **options: Any) -> FilingOutcome:
-    corep = build_corep(FRAMEWORK, c07_00={"corporate": build_frame(cells)})
+    corep = build_corep(
+        FRAMEWORK,
+        c07_00={"corporate": build_frame(cells)},
+        reporting_evidence=quarterly_perimeter(LEI, irb_permission=False, filed=("OF07.00.01",)),
+    )
     return build_filing_package(corep, HEADER, tmp_path / "out", **options)
 
 

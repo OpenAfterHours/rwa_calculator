@@ -51,7 +51,7 @@ from rwa_calc.contracts.edges import (
     seal,
     sealed_edge_of,
 )
-from rwa_calc.engine.classify.approach import assign_approach
+from rwa_calc.engine.classify.approach import assign_approach, reconcile_slotting_default
 from rwa_calc.engine.classify.attributes import (
     add_counterparty_attributes,
     derive_independent_flags,
@@ -188,6 +188,7 @@ class ExposureClassifier:
             has_model_permissions=has_model_permissions,
             pack=resolved_pack,
         )
+        classified = reconcile_slotting_default(classified, resolved_pack)
         # Review CL-08: a Standardised-Approach mortgage class resting on the
         # product label alone takes its counterparty's class (needs ``approach``).
         classified = withhold_unevidenced_re_class(classified)
@@ -217,19 +218,19 @@ class ExposureClassifier:
             if sealed_edge_of(data.exposures) == "ccr_exit"
             else CLASSIFIER_EXIT_EDGE
         )
+        classification_audit = build_audit_trail(classified)
         classified = seal(classified, exit_edge)
 
-        return self._build_bundle(classified, data, classification_errors)
+        return self._build_bundle(classified, data, classification_errors, classification_audit)
 
     def _build_bundle(
         self,
         classified: pl.LazyFrame,
         data: ResolvedHierarchyBundle,
         classification_errors: list[CalculationError],
+        classification_audit: pl.LazyFrame,
     ) -> ClassifiedExposuresBundle:
         """Assemble the classifier's output bundle around the unified frame."""
-        classification_audit = build_audit_trail(classified)
-
         return ClassifiedExposuresBundle(
             all_exposures=classified,
             equity_exposures=data.equity_exposures,

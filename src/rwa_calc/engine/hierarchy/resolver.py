@@ -74,6 +74,7 @@ from rwa_calc.engine.hierarchy.ratings import (
 from rwa_calc.engine.hierarchy.re_income_flag import settle_income_flag_by_security
 from rwa_calc.engine.hierarchy.re_links import expand_real_estate_links
 from rwa_calc.engine.hierarchy.unify import unify_exposures
+from rwa_calc.engine.utils import effective_property_qualification
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -147,8 +148,15 @@ class HierarchyResolver:
         # ``fx_rates`` reaches the unify step only to put each drawing in its
         # FACILITY's currency before headroom is netted (CM-02 / SF-01); the
         # run's conversion to the reporting currency still happens below.
+        loans, property_source = data.loans, data.collateral
+        if resolved_pack.feature("sa_re_split_art_124_4_all_or_nothing"):
+            # Raw edges provide a typed assessment date even for legacy undated files.
+            eligibility = effective_property_qualification(config.reporting_date)
+            loans = loans.with_columns(eligibility)
+            if property_source is not None:
+                property_source = property_source.with_columns(eligibility)
         exposures, exp_errors = self._unify_exposures(
-            data.loans,
+            loans,
             data.contingents,
             data.facilities,
             data.facility_mappings,
@@ -164,8 +172,15 @@ class HierarchyResolver:
         # specific, attached to a particular exposure rather than the
         # counterparty as a whole; when present, they override the counterparty-
         # level long-term rating for SA risk-weight routing.
+        # A future-dated assessment cannot affect the current return. Undated
+        # snapshot records remain eligible and sort behind dated versions.
+        current_ratings = (
+            ratings.filter(pl.col("rating_date").le(config.reporting_date).fill_null(True))
+            if ratings is not None
+            else None
+        )
         exposures = self._apply_short_term_rating_override(
-            exposures, ratings, counterparty_lookup, errors, pack=resolved_pack
+            exposures, current_ratings, counterparty_lookup, errors, pack=resolved_pack
         )
 
         # Apply FX conversion so threshold calculations use consistent currency.
@@ -177,7 +192,7 @@ class HierarchyResolver:
         # lending-group totals below assume reporting-currency amounts).
         exposures, collateral, guarantees, provisions, equity_exposures = convert_resolved_frames(
             exposures,
-            data.collateral,
+            property_source,
             data.guarantees,
             data.provisions,
             data.equity_exposures,

@@ -46,6 +46,7 @@ References:
 
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import cache
 from typing import NamedTuple
 
@@ -57,6 +58,7 @@ from tests.fixtures.reporting_crm_substitution_portfolio import (
     OB_S1,
     build_reporting_crm_substitution_bundle,
 )
+from tests.fixtures.reporting_historical_portfolio import reporting_scope
 from tests.fixtures.reporting_irb_classes_portfolio import (
     BEEL_RRE_DEF,
     DRAWN_QRRE,
@@ -78,6 +80,7 @@ from rwa_calc.contracts.edges import RAW_TABLE_EDGES
 from rwa_calc.engine.pipeline import PipelineOrchestrator
 from rwa_calc.reporting.corep.generator import COREPGenerator, COREPTemplateBundle
 from rwa_calc.reporting.corep.pd_scale import pd_band_col
+from rwa_calc.reporting.evidence import LEDGER_SCHEMAS, anniversary
 from rwa_calc.reporting.pillar3.generator import Pillar3Generator, Pillar3TemplateBundle
 
 # =============================================================================
@@ -114,8 +117,13 @@ RRE_AVERAGE_PD: float = (EAD_PERFORMING * PD_RRE + EAD_DEFAULTED * PD_DEFAULT) /
 
 ROW_DEFAULT: str = "0170"
 ROW_PERFORMING: str = "0060"
-C08_02_DEFAULT_ROW: str = "Default (100%)"
-C08_02_PERFORMING_ROW: str = "0.50% - 0.75%"
+C08_02_GRADES = {
+    "CRR": ("R1", "Default (100%)"),
+    "BASEL_3_1": (
+        '{"model":"TEST_FULL_IRB","grade":"R1"}',
+        '{"model":"TEST_FULL_IRB","grade":"Default (100%)"}',
+    ),
+}
 
 
 class _Run(NamedTuple):
@@ -209,7 +217,12 @@ def test_c08_05_reports_the_defaulted_obligor_in_the_100pct_row(framework: str) 
 
     # Assert
     default = _row(frame, ROW_DEFAULT)
-    assert (default["0010"], default["0020"], default["0030"]) == pytest.approx((1.0, 1.0, 1.0))
+    # For OF 08.05 the opening default is counted once in c0020, but cannot
+    # become a new default in the following year (c0030).
+    default_count = 0.0 if framework == "BASEL_3_1" else 1.0
+    assert (default["0010"], default["0020"], default["0030"]) == pytest.approx(
+        (1.0, 1.0, default_count)
+    )
     performing = _row(frame, ROW_PERFORMING)
     assert (performing["0010"], performing["0020"], performing["0030"]) == pytest.approx(
         (PD_RRE, float(len(PERFORMING_LEGS)), 0.0)
@@ -219,7 +232,7 @@ def test_c08_05_reports_the_defaulted_obligor_in_the_100pct_row(framework: str) 
 @pytest.mark.parametrize("framework", REGIMES)
 def test_c08_02_reports_the_defaulted_leg_on_a_default_row(framework: str) -> None:
     """C / OF 08.02: "PD of obligors in default shall be 100%". The defaulted leg
-    leaves the performing 0.50% - 0.75% band for the default row, at PD 100%."""
+    must be distinct from the performing grade R1 and report PD 100%."""
     # Arrange
     run = _irb_classes(framework)
     _assert_adequate(run.results)
@@ -228,10 +241,13 @@ def test_c08_02_reports_the_defaulted_leg_on_a_default_row(framework: str) -> No
     frame = run.corep.c08_02[RRE_SHEET[framework]]
 
     # Assert
-    assert frame["row_ref"].to_list() == [C08_02_PERFORMING_ROW, C08_02_DEFAULT_ROW]
-    default = _row(frame, C08_02_DEFAULT_ROW)
+    performing_key, default_key = C08_02_GRADES[framework]
+    assert frame["row_ref"].to_list() == [performing_key, default_key]
+    if framework == "BASEL_3_1":
+        assert frame["0005"].to_list() == [1, 2]
+    default = _row(frame, default_key)
     assert (default["0010"], default["0110"]) == pytest.approx((PD_DEFAULT, EAD_DEFAULTED))
-    performing = _row(frame, C08_02_PERFORMING_ROW)
+    performing = _row(frame, performing_key)
     assert (performing["0010"], performing["0110"]) == pytest.approx((PD_RRE, EAD_PERFORMING))
 
 
@@ -289,8 +305,8 @@ def test_cr6_reports_a_pd_of_100pct_on_the_default_row(framework: str) -> None:
 
 
 def test_cr9_reports_a_pd_of_100pct_on_the_default_row() -> None:
-    """Pillar 3 CR9 (Basel 3.1 only - the CRR estate has no CR9) columns f
-    (exposure-weighted PD) and g (arithmetic average PD): row 17 reports 100."""
+    """CR9 column f reports 100% for the default bucket. An opening default
+    contributes no new event to d or average opening PD of new defaults in g."""
     # Arrange
     run = _irb_classes("BASEL_3_1")
     _assert_adequate(run.results)
@@ -299,7 +315,9 @@ def test_cr9_reports_a_pd_of_100pct_on_the_default_row() -> None:
     default = _row(run.pillar3.cr9["advanced_irb - retail_rre_non_sme"], "17")
 
     # Assert
-    assert (default["f"], default["g"]) == pytest.approx((100.0, 100.0))
+    assert default["f"] == pytest.approx(100.0)
+    assert default["c"] == 1 and default["d"] == 0
+    assert default["g"] is None
 
 
 # =============================================================================
@@ -348,7 +366,30 @@ def test_unsubstituted_defaulted_legs_carry_pd_100pct_on_the_post_crm_carriers(
 @cache
 def _irb_classes(framework: str) -> _Run:
     """``irb-classes`` through one regime, with its COREP and Pillar 3 bundles."""
-    return _run(build_reporting_irb_classes_bundle(), framework)
+    evidence = reporting_scope(_irb_config(framework), with_history=True)
+    if evidence is not None:
+        opened = anniversary(evidence.reference_date, 1)
+        # Independent archived mortgage records, with one already in default.
+        cohorts = pl.DataFrame(
+            {
+                "opening_date": [opened] * 4,
+                "obligor": ["archived-a", "archived-b", "archived-c", "archived-d"],
+                "sheet": [RRE_SHEET[framework]] * 4,
+                "model": ["Archived RRE"] * 4,
+                "grade": ["P", "P", "P", "D"],
+                "pd_pre": [0.006, 0.006, 0.006, 1.0],
+                "pd_post": [0.006, 0.006, 0.006, 1.0],
+                "opening_default": [False, False, False, True],
+            }
+        )
+        evidence = replace(
+            evidence,
+            cohorts=cohorts,
+            defaults=pl.DataFrame(schema=LEDGER_SCHEMAS["defaults"]),
+            ecai_mapping=False,
+            ratings=None,
+        )
+    return _run(build_reporting_irb_classes_bundle(), framework, evidence)
 
 
 @cache
@@ -364,14 +405,17 @@ def _defaulted_crm_substitution(framework: str) -> _Run:
     return _run(_with_tables(bundle, counterparties=counterparties), framework)
 
 
-def _run(bundle: RawDataBundle, framework: str) -> _Run:
+def _run(bundle: RawDataBundle, framework: str, evidence=None) -> _Run:
     result = PipelineOrchestrator().run_with_data(bundle, _irb_config(framework))
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=framework,
         output_floor_summary=result.output_floor_summary,
+        reporting_evidence=evidence,
     )
-    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+    pillar3 = Pillar3Generator().generate_from_lazyframe(
+        result.results, framework=framework, reporting_evidence=evidence
+    )
     return _Run(result.results.collect(), corep, pillar3)
 
 

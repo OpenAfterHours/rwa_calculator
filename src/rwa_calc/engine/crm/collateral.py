@@ -61,6 +61,7 @@ from rwa_calc.engine.crm.expressions import (
     ccr_engine_row_expr,
     collateral_category_expr,
     collateral_lgd_expr,
+    fccm_exposure_exprs,
     flag_netting_rows,
     is_financial_collateral_type_expr,
     lgd_star_exposure_basis_expr,
@@ -1466,22 +1467,20 @@ def _apply_collateral_unified(
     # The CCF is applied to E*, not to the pre-collateral nominal — this is
     # the regulatorily mandated ordering and reverses the previous
     # implementation (which netted collateral against post-CCF ead_gross).
-    # FIRB / Slotting / AIRB keep ead_gross because under those approaches
-    # collateral modifies LGD (via lgd_post_crm), not EAD.
-    _has_he_col = "exposure_volatility_haircut" in entry_schema_names
-    # E' = ead_for_crm × (1 + HE), shared with the A-IRB LGD input floor blend.
-    e_for_lgd_star = lgd_star_exposure_basis_expr(has_volatility_haircut=_has_he_col)
+    # Part Two of the CRM decision tree and Art. 166C(2) require the FCCM for
+    # recognised financial collateral on a Basel 3.1 slotting exposure even
+    # when the firm's SA book elects the Simple Method. The pool already
+    # enforces instrument eligibility, attestation, currency, maturity and
+    # allocation. Formula IRB recognises this collateral in LGD instead.
+    e_for_lgd_star = lgd_star_exposure_basis_expr(
+        has_volatility_haircut="exposure_volatility_haircut" in entry_schema_names
+    )
     exposures = exposures.with_columns(
-        [
-            pl.when(pl.col("approach") == ApproachType.SA.value)
-            .then(
-                (e_for_lgd_star - pl.col("collateral_adjusted_value")).clip(lower_bound=0)
-                * pl.col("effective_ccf")
-            )
-            .otherwise(pl.col("ead_gross"))
-            .alias("ead_after_collateral"),
-            lgdu_expr.alias("lgd_unsecured"),
-        ]
+        *fccm_exposure_exprs(
+            e_for_lgd_star,
+            apply_to_slotting=resolved_pack.feature("slotting_fccm_adjusts_exposure"),
+        ),
+        lgdu_expr.alias("lgd_unsecured"),
     )
 
     # --- Calculate LGD post-CRM + audit ---

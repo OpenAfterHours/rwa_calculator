@@ -228,9 +228,8 @@ def test_a_forced_binding_floor_leaves_no_add_on_in_any_template(forced: _Forced
 
 @pytest.mark.parametrize("portfolio", ["irb-shapes", "rich"])
 def test_a_forced_binding_floor_leaves_slotting_rwea_unfloored(portfolio: str) -> None:
-    """OF 08.06 col 0080 ("See OF CR IRB 1 instructions for column 0260"): the two
-    maturity Total rows of every SL-type sheet add up to the slotting legs' own
-    RWEA."""
+    """OF 08.06 col 0080 ("See OF CR IRB 1 instructions for column 0260"): the overall
+    Total rows across all SL-type sheets add up to the slotting legs' own RWEA."""
     # Arrange
     sa_t2 = {"irb-shapes": 1_500_000.0, "rich": 6_000_000.0}[portfolio]
     run = _run(portfolio, sa_t2)
@@ -239,7 +238,7 @@ def test_a_forced_binding_floor_leaves_slotting_rwea_unfloored(portfolio: str) -
     assert floored > 0.0, "no add-on on the slotting legs: proves nothing"
     # Act
     reported = sum(
-        float(sheet.filter(pl.col("row_ref").is_in(["0110", "0120"]))["0080"].fill_null(0.0).sum())
+        float(sheet.filter(pl.col("row_ref") == "0095")["0080"].fill_null(0.0).sum())
         for sheet in run.corep.c08_06.values()
     )
     # Assert
@@ -247,8 +246,8 @@ def test_a_forced_binding_floor_leaves_slotting_rwea_unfloored(portfolio: str) -
 
 
 def test_a_forced_binding_floor_leaves_counterparty_rwea_unfloored() -> None:
-    """The add-on also lands on SA-CCR legs (floor-eligible in the engine). C 34.01
-    col 0020 and OF 09.01 col 0090 (the all-countries total) report their own
+    """The add-on also lands on SA-CCR legs (floor-eligible in the engine). C 34.02
+    row 0030 col 0200 and OF 09.01 col 0090 (the all-countries total) report their own
     RWEA; OF 07.00 col 0220 joins them once c07.py takes ``own_rwea``."""
     # Arrange
     run = _run("ccr", 400_000.0)
@@ -258,10 +257,10 @@ def test_a_forced_binding_floor_leaves_counterparty_rwea_unfloored() -> None:
     floored = float(sa_ccr["rwa_final"].sum()) - float(sa_ccr["rwa_pre_floor"].sum())
     assert run.summary.portfolio_floor_binding, "the floor does not bind: proves nothing"
     assert floored > 0.0, "no add-on on the SA-CCR legs: proves nothing"
-    assert run.corep.c34_01 is not None, "C 34.01 was not generated"
+    assert "all" in run.corep.c34_02, "C 34.02 total sheet was not generated"
     assert run.corep.c09_01 is not None, "OF 09.01 was not generated"
     # Act
-    c34_rwea = _cell(run.corep.c34_01, "0010", "0020")
+    c34_rwea = _cell(run.corep.c34_02["all"], "0030", "0200")
     c09_rwea = _cell(run.corep.c09_01["TOTAL"], "0170", "0090")
     # Assert
     assert c34_rwea == pytest.approx(float(sa_ccr["rwa_pre_floor"].sum()))

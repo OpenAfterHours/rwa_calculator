@@ -87,6 +87,7 @@ class CreditRiskCalc:
         audit_cache_max_runs: int | None = None,
         reporting_entity: str | None = None,
         reporting_basis: ReportingBasis | None = None,
+        uses_non_credit_internal_models: bool = False,
     ) -> None:
         self.data_path = Path(data_path)
         self.framework = framework
@@ -101,6 +102,7 @@ class CreditRiskCalc:
         self.audit_cache_max_runs = audit_cache_max_runs
         self.reporting_entity = reporting_entity
         self.reporting_basis = reporting_basis
+        self.uses_non_credit_internal_models = uses_non_credit_internal_models
 
         if cache_dir is None:
             import tempfile
@@ -375,10 +377,23 @@ class CreditRiskCalc:
         equal to the un-stamped one, so the no-scope path stays byte-identical.
         """
         basis = self.reporting_basis.value if self.reporting_basis is not None else None
+        evidence = None
+        if (
+            response.success
+            and self.framework == "BASEL_3_1"
+            and (self.data_path / "reporting" / "perimeter.json").is_file()
+        ):
+            from rwa_calc.reporting.evidence import ReportingEvidence
+
+            evidence = ReportingEvidence.from_directory(
+                self.data_path / "reporting", data_format=self.data_format
+            )
+            evidence.check_scope(self.reporting_date, self.reporting_entity, basis)
         return dataclasses.replace(
             response,
             reporting_entity=self.reporting_entity,
             reporting_basis=basis,
+            reporting_evidence=evidence,
         )
 
     def _create_config(self) -> CalculationConfig:
@@ -405,6 +420,7 @@ class CreditRiskCalc:
             return CalculationConfig.basel_3_1(
                 reporting_date=self.reporting_date,
                 permission_mode=mode,
+                uses_non_credit_internal_models=self.uses_non_credit_internal_models,
                 base_currency=self.base_currency,
                 log_level=self.log_level,
                 log_format=self.log_format,

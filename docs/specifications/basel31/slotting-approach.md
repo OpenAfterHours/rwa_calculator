@@ -331,6 +331,23 @@ instead of slotting (see [Model Permissions](model-permissions.md)).
 
 ---
 
+## Default and assessed adjustments
+
+An exposure in default uses the Default grade in both supervisory tables. A stale
+performing grade on a defaulted loan and an explicit Default grade on a performing
+flag both resolve to default. `CLS020` records the discrepancy. A cure requires
+both a performing grade and a cleared default status. The effective grade and
+status reach OF 08.06 and the defaulted Article 159 pool. On an uncovered £75m
+position, default gives £0 RWEA and £37.5m expected loss. [PRA IRB Articles 153 and 158](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2026/january/ps126app1.pdf)
+
+The firm's assessed general RWEA and EL post-model adjustments also apply to
+slotting. `PostModelAdjustmentConfig.slotting_pma_rwa_scalar` and
+`slotting_pma_el_scalar` independently override the corresponding general rate for
+this book. `None` inherits the general assessment and zero excludes that measure.
+`slotting_rwa_pma_scope` and `slotting_el_pma_scope` record the applicable source or substituted status. The monetary add-ons and pre-/post-adjustment amounts reach OF 08.01 and the
+adjusted EL enters the Article 159 comparison. A covered leg whose risk weight was
+substituted under the standardised approach carries no slotting uplift.
+
 ## Key Scenarios
 
 | Scenario ID | Description | Expected RW |

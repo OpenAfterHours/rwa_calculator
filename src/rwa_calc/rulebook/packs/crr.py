@@ -581,6 +581,11 @@ ENTRIES: dict[str, RuleEntry] = {
             "precedent. Flip enabled=False to restore zero relief",
         ),
     ),
+    "slotting_fccm_adjusts_exposure": Feature(
+        name="slotting_fccm_adjusts_exposure",
+        enabled=False,
+        citation=Citation("CRR", "166", "Legacy IRB exposure value"),
+    ),
     "slotting_revised_tables": Feature(
         name="slotting_revised_tables",
         enabled=False,

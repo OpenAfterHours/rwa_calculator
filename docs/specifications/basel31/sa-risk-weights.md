@@ -2414,25 +2414,602 @@ own-use premise no longer holds.
 
 ### Implementation
 
-The material dependency classification is an **input-driven flag** — the engine does not
-evaluate Art. 124E conditions internally. Institutions must determine material dependency
-upstream and supply it via the `is_income_producing` field on the collateral record.
+The material dependency classification is an **input-driven flag**: institutions determine
+material dependency upstream and supply it via `is_income_producing` on the collateral
+record (or `has_income_cover` on the loan / contingent row for property data carried
+there; a value the hierarchy reads from a linked collateral row wins — see *Which
+property rows are read* below). The flag is **tri-state** — the loader no longer
+defaults it, so an unreported flag reaches the engine as `null`, meaning *not assessed*
+(P1.262).
 
 | Input Field | Maps To | Values |
 |-------------|---------|--------|
-| `is_income_producing` | Art. 124E material dependency | `True` = materially dependent (whole-loan Art. 124G/124I); `False` = not materially dependent (loan-splitting Art. 124F/124H); `null` = defaults to `False` |
+| `is_income_producing` | Art. 124E material dependency | `True` = materially dependent (whole-loan Art. 124G / 124I, Art. 124J(1)); `False` = not materially dependent (loan-splitting Art. 124F / 124H, Art. 124H(3)); `null` = not assessed — resolved by the Art. 124E default below |
 
-The field flows through the pipeline as `has_income_cover` (renamed during collateral
-join) and determines the risk weight calculation path:
+Because Art. 124E makes dependence the **default**, the classifier
+(`engine/classify/re_dependence.py`, Feature `re_unassessed_material_dependence_is_dependent`)
+resolves a `null` flag as follows:
 
-- `False` → Art. 124F loan-splitting (residential) or Art. 124H loan-splitting (commercial)
+| Security on the exposure | Obligor | `null` resolves to | Why | Warning |
+|--------------------------|---------|--------------------|-----|---------|
+| Commercial only (`property_type` commercial) | any | **materially dependent** | Art. 124E(6) has no obligor exception, only the own-business-use attestation | `RE007` |
+| Property with no `property_type` (commercial by value only) | neither a natural person nor social housing | **materially dependent** | dependent whichever paragraph applies: Art. 124E(6) if commercial, Art. 124E(1) if residential (no exception can cover this obligor) | `RE007` |
+| Property with no `property_type` (commercial by value only) | natural person or social housing | not dependent | the type is unknown, and an Art. 124E(1) exception can apply if the property is residential — kept not dependent, as for a natural person's residential property (review round 9) | `RE008` |
+| Any security, on an exposure the classifier flags ADC (`is_adc`) | any (`is_adc` needs a corporate) | not dependent, as before P1.262 | Art. 124E does not govern an ADC exposure (Art. 124A(1)); Art. 124K weights it whatever its dependence (review round 11) | — |
+| Property typed `adc` (or any type other than residential / commercial), with `is_adc` unset | any | not dependent, as before P1.262 | an ADC exposure is not a regulatory real estate exposure (Art. 124A(1)) and takes Art. 124K, so neither paragraph of Art. 124E is its rule (review round 10; see *Known residuals*). Only where the type reaches the exposure: pledged to a contingent it arrives untyped and takes the untyped rows above (P1.527) | — |
+| Residential only | neither a natural person nor social housing | **materially dependent** | only Art. 124E(1)(c) (property SPV guaranteed by natural persons) or (e) (cooperative) could apply, and neither has an input carrier | `RE007` |
+| Residential only | social housing (`is_social_housing`) | not dependent | exception (d) | — |
+| Residential only | natural person, `qualifying_property_count` <= 3 | not dependent | exception (b) | — |
+| Residential only | natural person (flag or entity type), count > 3 | materially dependent | three-property limit breached (P1.142); identified by entity type too since P1.262 review round 12 | — |
+| Commercial only (`property_type` commercial) | natural person, count > 3 | **materially dependent** (the Art. 124E(6) default, not the count); an attested `False` stands | the three-property limit is an Art. 124E(1) exception for residential exposures and has no part in Art. 124E(6) (review round 13) | `RE007` |
+| Residential only | natural person, single primary residence attested (`is_primary_residence`), whatever the count | not dependent | exception (a) (P1.473) | — |
+| Residential only | natural person, count unknown, no primary residence attested | not dependent | owner decision: exceptions (a) / (b) are possible but not shown (the strict reading would make it dependent) | `RE008` |
+| Residential and commercial (mixed) | any | not dependent | no per-part dependent route yet (see *Known residuals*); not because the null is undecidable | `RE008` |
+| Mixed, or property with no `property_type` | natural person, count > 3, no single primary residence | materially dependent | the breach applies to the residential part of mixed security, and to security of unknown type, where a `null` is dependent under either paragraph (review round 13); a breached row is never named by `RE008` | — |
+| none | any | not dependent | not a real estate exposure | — |
+
+A natural person is identified by `is_natural_person` **or** a natural-person `entity_type`
+(`individual` / `natural_person` / `retail`), because `is_natural_person` is
+loader-defaulted to `False`. That holds for the three-property breach too: before
+P1.262 it read the flag alone, so an `individual` with the flag unset and four
+qualifying properties kept the Art. 124F split where its flagged twin took the
+Art. 124G whole-loan weight (review round 12, Basel 3.1 only). The move is **mostly up,
+and down behind charges ranking ahead**, where the Art. 124F split was above the Art.
+124G(2) weight (mortgage, EAD 400,000; each entity-type figure now equals its flagged
+twin's on both trees):
+
+| LTV / prior charges (share of value) | Before (Art. 124F) | Now (Art. 124G) | Direction |
+|---|---|---|---|
+| 0.75 / none | 165,333.33 | 200,000 (Table 6B 50%) | up |
+| 0.70 / 0.50 | 377,142.86 | 200,000 (40% x 1.25) | down 47% |
+| 0.90 / 0.50 | 382,222.22 | 300,000 (60% x 1.25) | down |
+| 0.60 / 0.20 | 213,333.33 | 175,000 (35% x 1.25) | down |
+
+The junior-charge reductions are the result Art. 124G(2) prescribes for a natural
+person above the limit; two pre-existing defects in the "before" figures make them
+larger (the Art. 124F(2) share divides by the whole LTV, and the Art. 124L(1)(a) 75%
+residual reads `is_natural_person` alone, so the residual took the counterparty 100%). An
+A-IRB `retail_mortgage` row's Standardised-equivalent (output-floor) figure moves the
+same way, and so does the commercial leg below: see *IRB rows already in a real-estate
+class*.
+
+The breach is an exception for **residential** exposures only (review round 13): Art.
+124E(1)(b) / (2) is part of the residential test, and a commercial exposure is decided by
+Art. 124E(6) alone. It used to be OR-ed onto every row, so it overrode an attested
+`False` on commercial property — a flagged natural person's commercial loan at LTV 0.5
+took Art. 124I 100% (400,000) instead of Art. 124H(1) 60% (240,000), before P1.262 as
+well. Pure commercial security that a `property_type` names commercial now keeps its own
+flag (that leg falls to 240,000, the rule's result). The breach still applies to mixed
+security, for its residential part, and to property with no `property_type`, where a
+`null` is dependent under either paragraph and an attested `False` is resolved as before
+P1.262 (dependent). An `individual` with the flag unset and commercial property attested
+`False` takes 400,000 at LTV 0.5, not 240,000, because the Art. 124H(1)
+natural-person-or-SME choice reads `is_natural_person` alone (see *Known residuals*).
+
+An explicit `False` that reaches the exposure (*Which property rows are read*, below) is
+the institution's own assessment and stands, apart from the residential breach above;
+where it is on residential security to an obligor that is neither a natural person nor
+social housing (only exceptions (c) / (e) could support it) the run raises `RE008`.
+
+The resolved flag flows through the pipeline as `has_income_cover` and determines the
+risk weight calculation path:
+
+- `False` → Art. 124F loan-splitting (residential) or Art. 124H loan-splitting / 124H(3)
+  (commercial)
 - `True` → Art. 124G Table 6B whole-loan (residential) or Art. 124I whole-loan (commercial)
+
+A **materially dependent residential** exposure in a non-real-estate class — for
+example a corporate's buy-to-let loan — is reclassified whole to `residential_mortgage`
+by the RE splitter (`re_split_mode = "whole"`, Feature
+`sa_re_split_income_rre_whole_loan_path_applies`), so "the entirety" of it takes
+Table 6B (Art. 124G(1)) and it is reported in exposure class Art. 112(1)(i). Before
+P1.262 such a row was excluded from the split and stayed at its counterparty weight.
+Standardised-Approach rows only — the splitter never touches IRB rows, so their
+Standardised-equivalent (output-floor) weight is unchanged by this route. A dependent
+commercial exposure whose `property_type` says commercial needs no route: the
+`property_type == "commercial"` limb of `is_commercial_re_class` already sends it to
+Art. 124I.
+
+**Property with no `property_type`** (review round 9). The property-value allocation
+counts a `real_estate` collateral row with no `property_type` as commercial (its value is
+the property value less the residential value), and so do the not-dependent loan-split and
+the Art. 124J weight; but no weight keyed on `property_type` sees it. A dependent exposure
+on such security in a non-real-estate class is therefore reclassified whole to
+`commercial_mortgage` and typed commercial by the RE splitter (Feature
+`sa_re_split_income_untyped_cre_whole_loan_path_applies`), so "the entirety" of it takes
+Art. 124I. Before, it stayed at its counterparty weight — a CQS 1 corporate at 20%, below
+every weight Art. 124 gives a dependent exposure. Because the type is unknown, an
+unreported flag on it is resolved dependent only for an obligor that is neither a natural
+person nor social housing (table above). "No `property_type`" means a **null** type: a
+property typed `adc` is commercial by value to the property-value allocation too, but its type
+is known and is not real estate in the Art. 124E sense (*Property typed `adc`* below).
+Measured through `PipelineOrchestrator`, Basel 3.1 SA, a 400,000 loan on one untyped
+property, at LTV 0.5 unless the row says otherwise:
+
+| Obligor | Flag | Before P1.262 | P1.262 round 8 | Now |
+|---------|------|---------------|----------------|-----|
+| CQS 1 corporate | `null` | 240,000 (Art. 124H(3) 60%) | 80,000 (corporate 20%) | 400,000 (Art. 124I 100%, `RE007`) |
+| SME | `null` | 240,000 (Art. 124H(1) 60%) | 340,000 (corporate SME 85%) | 400,000 (Art. 124I 100%, `RE007`) |
+| natural person (`retail_mortgage`) | `null` | 80,000 (Art. 124F 20%) | 120,000 (Art. 124G 30%) | 80,000 (Art. 124F 20%, `RE008`) |
+| CQS 1 corporate | `True` | 80,000 (corporate 20%) | 80,000 | 400,000 (Art. 124I 100%) |
+| CQS 1 corporate | `False` | 240,000 (Art. 124H(3) 60%) | 240,000 | 240,000 |
+| CQS 5 corporate | `True` | 600,000 (corporate 150%) | 600,000 | **400,000** (Art. 124I(1) 100%) |
+| CQS 5 corporate, LTV 0.9 | `True` | 600,000 | 600,000 | **440,000** (Art. 124I(2) 110%) |
+| CQS 5 corporate, LTV 0.7, prior charges 30% of the value | `True` | 600,000 | 600,000 | **500,000** (Art. 124I(3)(b) 125%) |
+| CQS 6 corporate | `True` | 600,000 | 600,000 | **400,000** |
+| CQS 5 SME | `True` | 600,000 (corporate SME 150%) | 600,000 | **400,000** |
+| CQS 6 institution, or an unrated institution weighted 150% | `True` | 600,000 (institution 150%) | 600,000 | **400,000** |
+| unrated corporate | `True` | 400,000 (corporate 100%) | 400,000 | 400,000 (440,000 at LTV 0.9) |
+| CQS 5 SME, LTV 1.5 | `null` | 468,000 (Art. 124H(1) split) | — | **440,000** (Art. 124I(2) 110%, `RE007`) |
+
+*Direction.* The route **raises** RWA for an obligor weighted below the Art. 124I weight
+and **lowers** it — the rows in bold — for an obligor weighted above it: Art. 124I(1)/(2)
+assign 100% / 110% "to the entirety of a regulatory commercial real estate exposure that
+is materially dependent", and Art. 124I(3) 100% / 125% / 137.5% where charges held by
+others rank ahead, with no counterparty term. Two populations fall:
+
+- *An explicit `True` on untyped security of an obligor weighted above the Art. 124I
+  weight* — whatever its class: a CQS 5 / 6 corporate or SME, or an institution, at 150%,
+  at any LTV (137.5% is the highest Art. 124I weight). Every class Art. 112(2) Table A2
+  ranks below real estate is routed (central governments and institutions included, so a
+  0% sovereign rises to 400,000). Before P1.262 a `True` on untyped security left the exposure in its
+  counterparty class at its own weight; a third comes off at LTV 0.5 (600,000 to
+  400,000). The first three such rows are pinned in
+  `tests/acceptance/test_p1_262_re_material_dependence_default.py`
+  (`TestPropertyWithNoPropertyType`).
+- *An unreported flag of an SME weighted 150% above LTV 1.2375*, which before P1.262 took
+  the uncapped Art. 124H(1) split — the same move as on typed commercial security
+  (*Direction of the commercial default* below).
+
+Art. 124I is mandatory for a dependent exposure, so these reductions are the rule, not a
+defect. The route is for Standardised-Approach rows only (the splitter never touches IRB
+rows), so the Standardised-equivalent (output-floor) weight of IRB rows does not move; an
+SA row's fall enters U-TREA and S-TREA alike. No registered portfolio reaches the
+explicit-`True` slice (all 65 registered runs measured, before and after).
+
+**Property typed `adc` without `is_adc`** (review round 10). `adc` is a valid
+`property_type` (no `DQ006`), and the property-value allocation counts such a row as
+commercial by value, exactly as it counts an untyped one. Round 9's untyped test was "commercial
+by value and not typed commercial", so it caught these rows too: an unreported flag was
+resolved dependent (`RE007`) and a dependent row was routed whole to Art. 124I and retyped
+`commercial` — a CQS 5 corporate flagged `True` fell from 600,000 to 400,000 (440,000 at
+LTV 0.9) and a CQS 1 corporate with the flag unreported rose from 240,000 to 400,000. Neither
+is the rule: under PS1/26 a real estate exposure is a regulatory real estate exposure only
+"if it is not an ADC exposure" (Art. 124A(1)), and an ADC exposure takes Art. 124K (150%,
+or 100% under Art. 124K(2)). So the untyped test now reads a **null** `property_type` only,
+and P1.262 leaves a property typed anything other than residential or commercial exactly
+where it was: no Art. 124E default, no dependent whole-loan route, and the pre-P1.262 flag
+precedence in the hierarchy (the keep-first row of the most specific level, as for mixed
+security; `engine/hierarchy/re_income_flag.py::other_typed_commercial_security_expr`).
+Measured through `PipelineOrchestrator` on a 400,000 loan, before P1.262 and now alike:
+Basel 3.1 SA — CQS 1 corporate, flag unreported, 240,000 (Art. 124H(3) 60% on the
+commercial reading); SME, unreported, 240,000 (Art. 124H(1)); CQS 1 corporate flagged `True`,
+80,000 (corporate 20%); CQS 5 corporate flagged `True`, 600,000 at LTV 0.5 and 0.9; CRR —
+the counterparty weight (`RE004`). As F-IRB rows their Standardised-equivalent weights and
+S-TREA (1,700,000 over the five) are unchanged too. Pinned in
+`tests/acceptance/test_p1_262_re_material_dependence_default.py`
+(`TestPropertyTypedAdcIsLeftWhereItWas`). That none of them takes Art. 124K is a separate,
+pre-existing defect (*Known residuals*). All of this holds for property pledged to an
+exposure or a loan. The hierarchy reads no property attribute through a `contingent`
+pledge, so a property typed `adc` pledged to a contingent reaches it untyped and IS
+resolved and routed as untyped — measured, with the reverse case of a natural person's
+`commercial`-typed property, under *Property attributes on a `contingent` pledge*
+(*Known residuals*, P1.527).
+
+**An exposure flagged ADC** (review round 11). The same reading covers an exposure the
+classifier flags `is_adc` (the collateral row's ADC flag, `is_under_construction` or a
+development-finance product, to a corporate): Art. 124E does not govern it, so an
+unreported flag reads as not dependent and neither `RE007` nor `RE008` counts it; an
+explicit flag stands. Round 10 resolved such a row dependent and counted it in `RE007`
+although Art. 124K(1) priced it at 150% either way (a 400,000 loan on residential property
+at LTV 0.4, or on commercial property to a CQS 1 corporate at LTV 0.5: 600,000 on both
+trees), so the warning told the firm that a default had moved a weight it cannot move.
+Pinned in `TestAdcExposureIsOutsideTheMaterialDependenceDefault`; CRR is unchanged
+(400,000 each).
+
+CRR is unchanged (the route's Feature is off): the untyped rows fail the Art. 126(2)(d)
+rental-coverage test (`RE004`) and keep the counterparty weight. A natural person's
+untyped property is priced by its `retail_mortgage` class, which the residential weights
+read, so it stays on the residential reading (not routed); the IRB rows' Standardised-
+equivalent weight is the counterparty's (the splitter never touches IRB rows) — both
+unchanged from before P1.262 and recorded below.
+
+**Direction of the residential default.** Moving an unassessed residential exposure of
+an obligor that is neither a natural person nor social housing from the Art. 124F split
+to Art. 124G usually **raises** RWA (an unrated corporate at LTV 0.4: 20% to 30%, RWA
+80,000 to 120,000 on 400,000), but it **lowers** it wherever the Art. 124F blend —
+`cp - (cp - 20%) x s`, with `cp` the Art. 124L counterparty weight and `s` the share of
+the loan inside the 20% band — is above the Art. 124G weight. Two populations:
+
+- *High-weight obligors at a high LTV, no prior charge.* A 150% obligor (a CQS 5 / 6
+  corporate) at LTV about 0.65 to 1.0: at LTV 0.9 the blend is 70.56% against Table 6B
+  60% (RWA 282,222.22 to 240,000).
+- *Any obligor weighted above the Art. 124G weight, behind large prior charges.*
+  Art. 124F(2)(a) cuts the 20% band by the charges not held by the institution that rank
+  ahead, while Art. 124G(2) only multiplies the band weight by 1.25 (LTV above 50%). At a
+  whole LTV of 0.8 (Table 6B 50% x 1.25 = 62.5%) the default lowers RWA for an **unrated
+  corporate** (100%) once those charges exceed about 33% of the property value, for a
+  non-retail SME (85%) about 42%, and for a 75% obligor about 48%. Measured through
+  `PipelineOrchestrator` on a 400,000 loan:
+
+  | Obligor | Prior charges (share of value) | Property value | Before (Art. 124F) | After (Art. 124G) | Change |
+  |---|---|---|---|---|---|
+  | unrated corporate | 40% | 1,000,000 | 280,000 | 250,000 | -10.7% |
+  | unrated corporate | 50% | 1,333,333.33 | 346,666.67 | 250,000 | -27.9% |
+  | SME (85%) | 40% | 1,000,000 | 242,500 | 250,000 | +3.1% |
+  | SME (85%) | 50% | 1,333,333.33 | 296,666.67 | 250,000 | -15.7% |
+
+  CRR is unchanged (Art. 125 35%: 140,000; the SMEs x the Art. 501 factor 0.7619:
+  106,666). The route is for Standardised-Approach rows only: an IRB row of the same
+  shape is never routed, so its Standardised-equivalent weight (its part of S-TREA)
+  keeps the counterparty weight and does not move; an SA row's change enters U-TREA and
+  S-TREA alike.
+
+The routing of a residential exposure already flagged dependent (above) lowers RWA for
+every obligor weighted above its Table 6B band (an unrated corporate at LTV 0.4: 100% to
+30%).
+
+**Direction of the commercial default.** Treating an unassessed commercial exposure as
+materially dependent — and, under *Commercial security reads each property* below, one
+with a `True` beside a `False` — moves it from Art. 124H to Art. 124I (100% at LTV <= 80%,
+110% above). For an obligor that is neither a natural person nor an SME, the `null`
+default on security whose `property_type` says commercial never lowers RWA (the whole-loan
+route for **untyped** security can: an explicit `True` there lowers RWA for any obligor
+weighted above the Art. 124I weight — *Property with no `property_type`* above):
+Art. 124H(3) assigns "the higher of: (a) 60%; and (b) the lower of: (i) the risk
+weight of the counterparty ...; and (ii) the risk weight that would be assigned to the
+exposure under Article 124I if the exposure was materially dependent". Art. 124H(1), for a
+natural person or an SME, has no such cap — "(a) the part of the exposure up to 55% of the
+value of the property shall be assigned a risk weight of 60%; and (b) the risk weight of
+the counterparty shall be assigned to the residual part" — so the move **lowers** RWA
+wherever that split is above the Art. 124I weight. A natural person's weight (75% / 100%)
+never gets there; an SME weighted 150% (a CQS 5 / 6 rating) with no prior charge does once
+LTV > 1.2375 (`60% x 0.55 / LTV + 150% x (1 - 0.55 / LTV) > 110%`). Measured through
+`PipelineOrchestrator` on a 400,000 loan (the first three rows pinned in
+`tests/acceptance/test_p1_262_re_material_dependence_default.py`):
+
+| Obligor | LTV | Commercial property rows | Before P1.262 (Art. 124H(1)) | Now (Art. 124I) |
+|---|---|---|---|---|
+| CQS 5 SME | 1.5 | one, unreported | 468,000 | 440,000 (110%, `RE007`) |
+| CQS 5 SME | 1.5 | two, `False` and `True` | 468,000 | 440,000 |
+| CQS 6 SME | 2.0 | one, unreported | 501,000 | 440,000 (`RE007`) |
+| CQS 5 SME | 1.0 | one, unreported | 402,000 | 440,000 (an increase) |
+
+Prior charges move the crossover (Art. 124H(2) shrinks the 60% part; Art. 124I(3) weights
+100% / 125% / 137.5%); not separately measured. An IRB SME's Standardised-equivalent
+(output-floor) weight follows the same articles, so its S-TREA would fall the same way where
+its Standardised-equivalent counterparty weight is 150%; the F-IRB CQS 5 SME probed in
+review round 8 (LTV 1.5) rose instead, `sa_rwa` 278,000 -> 440,000, because the engine gives
+that row a 75% Standardised-equivalent counterparty weight (a separate observation, not
+P1.262). Art. 124E(6) is mandatory, so the reduction is the rule, not a defect. CRR is
+unchanged.
+
+**IRB rows already in a real-estate class (output floor).** The default changes the flag,
+not the class, so an IRB row in `retail_mortgage` takes the dependent weights in its
+Standardised-equivalent (S-TREA) figure directly, with no splitter route involved:
+commercial security moves from Art. 124H(1) to Art. 124I, and residential security of an
+SME (neither a natural person nor social housing) from Art. 124F to Art. 124G. The
+Art. 124E default's moves measured on the registered runs (`PipelineOrchestrator`,
+before -> after P1.262) are all increases:
+
+| Run | Rows that move (`sa_rwa`) | S-TREA | Floor | Post-floor total |
+|---|---|---|---|---|
+| `b31/retail-cre` | natural-person and SME retail, shop 200,000 on a 300,000 loan (LTV 1.5): 208,500 -> 330,000 each (124H(1) 69.5% -> 124I 110%) | 581,500 -> 824,500 | binds (x = 60%, OF-ADJ -1,012.50) | 347,887.50 -> 493,687.50 (+145,800) |
+| `b31/irb-coverage` | NP commercial 140,875 -> 230,000; SME commercial 165,375 -> 270,000; SME residential 46,708.33 -> 66,500 | 9,288,958.33 -> 9,502,500 | does not bind (threshold 5,009,988.75 -> 5,138,113.75; U-TREA 9,545,749.48) | unchanged |
+
+The rows' own IRB RWEA does not move; on `b31/retail-cre` their `rwa_final` does, by the
+floor add-on allocated to them.
+
+The three-property breach changes (review rounds 12 and 13) reach the same figure, in
+**both directions**, and no registered run carries the shapes. A natural person by
+`entity_type` alone above the limit now takes Art. 124G (round 12). Commercial property
+attested not dependent keeps its `False` whatever the count (round 13). Measured on five
+A-IRB `retail_mortgage` loans (own LGD 20%, PD 1%, EAD 400,000 each, Basel 3.1;
+`TestB31OutputFloorThreePropertyBreach`):
+
+| Row | `sa_rwa` before P1.262 | `sa_rwa` now | Direction |
+|---|---|---|---|
+| `individual`, flag unset, residential LTV 0.75 | 165,333.33 (Art. 124F) | 200,000 (Art. 124G 50%) | up |
+| the same at LTV 0.70 behind prior charges of 0.50 of the value | 377,142.86 (Art. 124F) | 200,000 (Art. 124G 40% x 1.25) | down |
+| its `is_natural_person` twin | 200,000 | 200,000 | — |
+| `is_natural_person`, commercial LTV 0.5, attested `False` | 400,000 (Art. 124I) | 240,000 (Art. 124H(1) 60%) | down |
+| its entity-type twin | 400,000 (Art. 124H(3)) | 400,000 (Art. 124H(3); residual, rule 240,000) | — |
+
+S-TREA falls 1,542,476.19 -> 1,240,000. U-TREA is 501,323.78 on both trees (the A-IRB
+RWEA does not move) and OF-ADJ is -50,000 (the expected-loss shortfall). The threshold
+is 60% x S-TREA + OF-ADJ: 875,485.71 -> 694,000. The floor binds, so the post-floor
+total falls by 181,485.71. Both reductions are what the rule prescribes: Art. 124G(2)
+for the junior charge, Art. 124E(6) for the commercial attestation.
+
+**CRR.** CRR has no "dependent unless shown otherwise" rule — non-dependence is a
+condition the firm attests (Art. 125(2)(b) / 126(2)(b)) — so with the Feature off a `null`
+flag that is the only one reported still reads as not dependent.
+
+**Level precedence (Basel 3.1 only).** Under Basel 3.1 the flag of residential security
+is taken from the most specific source that reports one (commercial security reads each
+property instead — *Commercial security reads each property* below): a loan-level property
+row, then a facility-level one, then a counterparty-level one, then the loan row's own
+`has_income_cover` — so a property
+row that does not report the flag no longer **masks** a value reported elsewhere, and a
+collateral frame that does not describe a loan no longer overwrites the loan row's own
+`property_type` / `has_income_cover` (Feature
+`re_unassessed_income_flag_defers_to_other_sources`, `engine/hierarchy/enrich.py`). For
+example, a social-housing obligor's loan with a loan-level residential property row that
+reports no flag and a counterparty-level property row flagged `True` is materially
+dependent: Art. 124G 30% at LTV 0.4 (RWA 120,000 on 400,000), where the unreported row
+used to win as `False` and give the Art. 124F 20% (80,000).
+
+*Which property rows are read.* "A source that reports one" is scoped by what the
+hierarchy reads (`engine/hierarchy/re_income_flag.py::income_flag_level_lookups`). Under
+Basel 3.1 it reads every property row linked at a collateral level — at the exposure's own
+level rows pledged with `beneficiary_type` `loan` (or `exposure`) **and `contingent`**;
+then `facility`; then `counterparty`; rows of `collateral_type` `real_estate` or carrying
+`property_ltv` — and takes the **first reported** flag of each level (a row carrying
+`property_ltv` first), so an unreported row does not mask a row beside it that reports
+one. A flag on a row it does not read (an unrecognised `beneficiary_type`, a non-canonical
+`collateral_type` without `property_ltv`) does not reach the exposure, which is then
+resolved as unassessed: `RE007` says the engine read no flag, never that none was supplied.
+The `contingent` pledge is read because the property-coverage step already places that
+property at the exposure (`DIRECT_BENEFICIARY_TYPES`), so the exposure is real-estate
+secured by it. Until review round 7 both a `contingent` pledge's flag and a second row's
+flag at the same level were dropped, so an explicit `False` was resolved as unassessed —
+measured through `PipelineOrchestrator` on 400,000 of exposure to a corporate:
+
+| Shape | Flag | Round 6 (flag dropped) | Now | Single loan-level row |
+|---|---|---|---|---|
+| full-risk contingent, `contingent` pledge, unrated, LTV 0.4 | `False` | 120,000 (Art. 124G 30%, `RE007`) | 80,000 (Art. 124F 20%, `RE008`) | 80,000 |
+| the same, CQS 5, LTV 0.9 | `False` | 240,000 (Art. 124G 60%, `RE007`) | 282,222.22 (Art. 124F blend 70.56%, `RE008`) | 282,222.22 |
+| the same, unrated, LTV 0.4 | `True` | 120,000 (through the null default) | 120,000 (Art. 124G 30%) | 120,000 |
+| loan, two loan-level rows (half the value each), the one with `property_ltv` unreported, unrated, LTV 0.4 | `False` on the other | 120,000 (`RE007`) | 80,000 (`RE008`) | 80,000 |
+| the same, CQS 5, LTV 0.9 | `False` on the other | 240,000 (`RE007`) | 282,222.22 (`RE008`) | 282,222.22 |
+
+On **mixed** security the level's keep-first row speaks, unreported included (next
+paragraph), so a `True` on the commercial row beside an unreported residential row does not
+reach it (240,000 on the Art. 124(4) split, not the corporate 400,000). The property's other
+attributes (`property_ltv`, `property_type`, `is_qualifying_re`, `prior_charge_ltv`) are
+still taken from the level's keep-first row and from `loan` / `exposure` pledges only
+(*Known residuals*). CRR is unchanged: one row per level, no `contingent` pledge, a null read
+as `False` (140,000 / 191,111.11 / 140,000 for the contingent rows above, 140,000 /
+191,111.11 for the two-row loans).
+
+*Commercial security reads each property.* PS1/26 Art. 124E(6): a commercial real estate
+exposure "is materially dependent on the cash-flows generated by the property except where
+**each property that the exposure is secured by** is predominantly used by the borrower for
+its own business purpose". Under Basel 3.1 a purely commercial exposure therefore reads
+every linked property row, at every level (the exposure's own, its facility's, its
+counterparty's — each secures it): it is materially dependent if any row reports `True`,
+unassessed if none does and any row reports nothing — the Art. 124E(6) default, dependent,
+named by `RE007` — and not dependent only where every row reports `False`. An unreported
+row at a less specific level counts as much as one at the loan's own level (the opposite of
+the residential precedence above, where it defers to a reported flag). The loan row's
+own `has_income_cover`, the institution's assessment of the exposure as a whole, fills an
+unassessed flag (Feature `re_commercial_dependence_reads_each_property`,
+`engine/hierarchy/re_income_flag.py::settle_income_flag_by_security`). Review round 7 took
+the first reported flag, most specific level first, so a `False` on one property row
+covered an unreported or `True` row of the same exposure. Measured through
+`PipelineOrchestrator` on a 400,000 loan, commercial property at LTV 0.5 (two loan-level
+rows of half the value each, or a loan-level row and a counterparty-level copy):
+
+| Obligor | Property rows | Round 7 | Now | CRR (unchanged) |
+|---|---|---|---|---|
+| SME (Art. 124H(1)) | loan level: unreported (carries `property_ltv`), `False` | 240,000 | 400,000 (Art. 124I, `RE007`) | 152,380 |
+| SME | loan level: `False` (carries `property_ltv`), unreported | 240,000 | 400,000 (`RE007`) | 152,380 |
+| SME | loan level: `False`, `True` | 240,000 | 400,000 | 152,380 |
+| SME | loan level: `False`, `False` | 240,000 | 240,000 (Art. 124H(1) 60%) | 152,380 |
+| CQS 1 corporate (Art. 124H(3)) | loan level: unreported, `False` | 240,000 | 400,000 (`RE007`) | 200,000 |
+| SME | loan level unreported, counterparty level `False` | 240,000 | 400,000 (`RE007`) | 152,380 |
+| SME | loan level `False`, counterparty level `True` | 240,000 | 400,000 | 152,380 |
+| SME | loan level `False`, counterparty level unreported | 240,000 | 400,000 (`RE007`) | 152,380 |
+| SME | loan level `False`, facility level unreported (the loan is its facility's one, fully drawn, child) | 240,000 | 400,000 (`RE007`) | 152,380 |
+| SME | loan level unreported; loan row `has_income_cover` `False` | 240,000 | 240,000 (the exposure row's own assessment) | 152,380 |
+
+The last row is a reading, not the rule's text: the loan row's `has_income_cover` is the
+institution's Art. 124E(6) conclusion for the exposure as a whole, so it is taken to cover
+an unreported property row (but not to override one flagged `True`). Reading every
+unreported property row as unassessed regardless would make it 400,000 with `RE007`; the
+change is one argument in `re_income_flag.add_income_flag_scratch` (`exposure_flag`).
+
+An IRB row's Standardised-equivalent weight follows: an F-IRB CQS 1 corporate with an
+unreported and a `False` commercial row has `sa_rwa` 400,000 (round 7: Art. 124H(3)
+240,000), so S-TREA rises with it. Residential security keeps the first reported flag: the
+Art. 124E(1) exceptions turn on the obligor and the exposure, not on each property.
+
+*Except on mixed security.* Where the exposure is secured by residential **and**
+commercial property, the flag is what the keep-first row of the most specific level that
+links a property reports — a missing flag included, and with no loan-row fallback
+(`engine/hierarchy/re_income_flag.py::settle_income_flag_by_security`). A mixed exposure has
+no materially dependent route yet (see *Known residuals*): a `True` sends it to its
+counterparty weight. Letting a `True` reported at a less specific level or on the loan
+row through would therefore lower RWA for obligors weighted below the not-dependent
+Art. 124(4) split and raise it above, without reaching the dependent split either. So
+the loan-level null stands, is kept not dependent and is named by `RE008`, exactly the
+pre-P1.262 figure. For a 400,000 loan with loan-level residential and commercial
+property of 1,000,000 each, neither reporting the flag (measured through
+`PipelineOrchestrator`):
+
+| Obligor | `True` reported | Pre-P1.262 | P1.262 | Without the carve-out | Dependent Art. 124(4) split |
+|---|---|---|---|---|---|
+| CQS 1 corporate (20%) | on the loan row | 160,000 | 160,000 | 80,000 | about 260,000 |
+| CQS 1 corporate (20%) | a counterparty-level residential property, same value | 133,333.33 | 133,333.33 | 80,000 | about 213,333 |
+| unrated corporate (100%) | on the loan row | 240,000 | 240,000 | 400,000 | about 260,000 |
+
+The dependent split is the residential part at Table 6B 30% plus the commercial part at
+Art. 124I 100% (second row: 266,666.67 x 30% + 133,333.33 x 100%). CRR is 140,000 in every
+row (Art. 125 35%), unchanged.
+
+Keeping the loan row's property data **lowers** RWA for an obligor weighted above the
+real-estate weight. Before P1.262, a collateral file that described some *other* loan
+erased a loan row's `property_type`, so the row fell back to its counterparty weight. A
+CQS 5 corporate (150%) with commercial property at LTV 0.5 described on the loan row now
+takes the real-estate weight — Art. 124I(1) 100% with the flag unreported, Art. 124H(3)
+max(60%, min(150%, 100%)) = 100% with it `False` — so RWA falls from 600,000 to 400,000 on
+400,000. The same holds for an IRB row's Standardised-equivalent weight, the output-floor
+input: its `sa_rwa` falls by the same 200,000 and S-TREA with it. A CQS 1 corporate (20%)
+of the same shape rises from 80,000 to 400,000. This follows Art. 124(1), which applies
+Articles 124F-124I to every regulatory real estate exposure, and is the brief's "keep
+loan-row property data when a collateral frame exists".
+
+Two further moves follow from the default, both increases. *Other* (non-qualifying)
+residential real estate lent to an obligor that is neither a natural person nor social
+housing is now materially dependent, so it takes Art. 124J(1) 150% on the whole loan
+instead of the Art. 124J(2) counterparty weight (an unrated corporate at LTV 0.4: 400,000
+to 600,000 on 400,000, for an SA row and for an IRB row's `sa_rwa` alike). And a
+defaulted residential exposure of such an obligor with the flag unreported loses the flat
+Art. 127(3) 100%, which is only for one that is "not materially dependent", and takes the
+Art. 127(1) provision test (150% where specific credit risk adjustments are below 20%).
+
+**CRR is unchanged by P1.262**, including the precedence (the owner's sign-off). Under
+CRR a linked property row's missing flag still reads as `False` at its own level and
+masks a `True` reported at a less specific level or on the loan row, and a collateral
+frame still replaces the loan row's `property_type` / `has_income_cover`. This is **not**
+uniformly the conservative reading: CRR has no route for a materially dependent
+residential exposure outside the mortgage class, which keeps its counterparty weight
+instead of the CRR Art. 124(1) 100%. Surfacing those `True` flags would therefore lower
+RWA where the counterparty weight is below the Art. 125 35% (a CQS 1 corporate at LTV 0.4:
+140,000 to 80,000 on 400,000) and raise it elsewhere (an unrated corporate: 140,000 to
+400,000; commercial security: Art. 126 50% to Art. 124(1) 100%). The CRR fix — routing a
+dependent residential exposure to Art. 124(1) 100% — is a recorded P1.262 residual; until
+it exists the precedence stays as it was.
+
+**Known residuals.**
+
+- *Property typed `adc` without `is_adc` misses Art. 124K (Basel 3.1, pre-existing).*
+  The classifier's `is_adc` reads the collateral `is_adc` flag, `is_under_construction`
+  and a development / construction `product_type`, never `property_type = "adc"`, so a
+  corporate's term loan on property typed `adc`
+  with `is_adc` unset is priced as commercial real estate or at its counterparty weight
+  instead of Art. 124K's 150% (Basel 3.1; CRR has no Art. 124K). Measured on a 400,000
+  loan at LTV 0.5, Basel 3.1 SA, against Art. 124K(1) 600,000: CQS 1 corporate, flag
+  unreported, 240,000 (Art. 124H(3) 60%) and flagged `True` 80,000 (corporate 20%); SME,
+  unreported, 240,000 (Art. 124H(1)); CQS 5 corporate flagged `True` 600,000 (equal, by
+  its own 150%). Unchanged by P1.262 (review round 10 keeps these rows out of its
+  default and routes); the fix — derive `is_adc` from `property_type`, or reject the type
+  in favour of the flag — is its own item.
+- *Two reported rows that disagree (Basel 3.1, residential).* On residential security
+  the first reported flag within a level is taken (a row carrying `property_ltv` first,
+  then input order); a `True` and a `False` at the same level are not reconciled.
+  Unchanged from before P1.262. Commercial security reconciles them (any `True` makes it
+  dependent, Art. 124E(6)); mixed security takes the keep-first row.
+- *Property attributes on a `contingent` pledge, and the flag under CRR (P1.527).* A
+  property pledged with `beneficiary_type = "contingent"` gives its contingent a share of
+  the value and a derived LTV, and under Basel 3.1 its material-dependence flag, but not
+  its `property_type`, `property_ltv`, `is_qualifying_re` or `prior_charge_ltv` (the
+  attribute lookup's preserved `["exposure", "loan"]` filter in
+  `engine/hierarchy/enrich.py::add_collateral_ltv`; both regimes). The missing
+  `property_type` matters most since P1.262: the property reaches the contingent with a
+  null type, so the untyped default above decides it whatever the firm typed it, and
+  what this page says of `adc`-typed and of `commercial`-typed property holds for
+  property pledged to an exposure or a loan only. Measured, Basel 3.1 SA, full-risk
+  contingent, EAD 400,000, LTV 0.5 (P1.262 tree against the tree before it):
+    - `adc`-typed, CQS 1 corporate, flag unreported: 240,000 -> 400,000, with `RE007`
+      (dependent as untyped, whole to Art. 124I 100%, retyped `commercial`); its
+      loan-pledged twin stays at 240,000 (Art. 124H(3) 60%).
+    - `adc`-typed, CQS 1 corporate, flagged `True`: 240,000 -> 400,000 (twin: 80,000,
+      the corporate 20%).
+    - `adc`-typed, SME, flag unreported: 240,000 -> 400,000 (twin: 240,000,
+      Art. 124H(1)).
+    - `adc`-typed, CQS 5 corporate, flagged `True`: 400,000 on both trees (twin:
+      600,000, the corporate 150%).
+    - `commercial`-typed, natural person, flag unreported: 80,000 on both trees
+      (`retail_mortgage` 20%, not dependent as untyped, counted in `RE008` as property
+      with no `property_type`), where Art. 124E(6) makes it dependent and Art. 124I(1)
+      gives 400,000 — as its loan-pledged twin `NP_CRE_NULL` now takes.
+
+  CRR is unchanged in every case. The `adc` CQS 1 and natural-person commercial legs
+  are pinned at these figures in `tests/acceptance/test_p1_262_re_material_dependence_default.py`
+  (`OWNER: P1.527`); reading the attributes through the pledge moves them — the `adc`
+  ones down from 400,000, the natural-person commercial ones up from 80,000. Under CRR
+  the flag is not read through the pledge either, nor a second row's at the same
+  level: a `True` there is lost (an unrated corporate's contingent at LTV 0.4: Art. 125
+  140,000, where its loan twin stays at the corporate 100%, 400,000) — the CRR side of
+  the dependent-residential residual below.
+- *A lower-level `False` behind an unreported row (Basel 3.1, residential).* By the same
+  precedence, a loan-level residential property row with no flag plus a counterparty-level
+  row flagged `False` is not dependent and raises no `RE007` — the counterparty-level
+  `False` is taken as the assessment. For an obligor that is neither a natural person nor
+  social housing `RE008` names it (only Art. 124E(1)(c)/(e) could support a `False`); for
+  a natural person or social housing nothing does. Unchanged from before P1.262. On
+  commercial security this shape is now unassessed (review round 8, above).
+- *Residential property data on the loan row only.* A corporate loan carrying
+  `property_type = residential` and an LTV on the loan row, with no linked property, is
+  resolved dependent (`RE007`) but is not routed to Art. 124G: the splitter needs a
+  linked property value, so it keeps its counterparty weight (unchanged).
+- *IRB rows.* The splitter never touches IRB rows, so a dependent residential exposure
+  of an IRB corporate keeps the counterparty weight as its Standardised-equivalent
+  (output-floor) weight instead of Art. 124G (unchanged). The direction is **either**:
+  an unrated corporate's 100% overstates the Art. 124G 30% at LTV 0.4, but a CQS 1
+  corporate's 20% UNDERSTATES it, so S-TREA is too low there. Commercial security needs
+  no route, so the default does move IRB rows' S-TREA from Art. 124H to Art. 124I (a
+  CQS 1 corporate at LTV 0.5, Art. 124H(3): 240,000 to 400,000 on 400,000; an SME under
+  Art. 124H(1) can fall instead — *Direction of the commercial default* above).
+- *Natural persons by entity type in the weights (Basel 3.1, pre-existing).* Art. 124E
+  reads a natural person by flag or `entity_type` (`natural_person_expr`), but three
+  readers downstream still read `is_natural_person` alone: the Art. 124L(1)(a) 75% on
+  the residual of an Art. 124F split, the Art. 124H(1) natural-person-or-SME choice
+  (`engine/sa/b31_risk_weight_tables.py`) and the RE split's `is_npsme`
+  (`engine/re_split/flagging.py`). An `individual` with the flag unset therefore takes
+  the counterparty 100% on an Art. 124F residual, and Art. 124H(3) rather than
+  Art. 124H(1) on commercial property: at LTV 0.5, attested not dependent, 400,000
+  against its flagged twin's 240,000 (EAD 400,000; unchanged by P1.262).
+- *Dependent residential under CRR.* See the CRR paragraph above: a materially dependent
+  residential exposure outside the mortgage class keeps its counterparty weight instead
+  of CRR Art. 124(1) 100% (either direction; RWA-understating below 35%).
+- *Property with no `property_type` outside the splitter.* An IRB row's
+  Standardised-equivalent (S-TREA) weight stays the counterparty's (an F-IRB CQS 1
+  corporate, dependent: 80,000 against Art. 124I 400,000 on 400,000 — understated, as
+  before P1.262; an F-IRB CQS 5 corporate flagged `True`: 600,000 against 400,000 —
+  overstated, so the SA reducing slice above has no output-floor counterpart), and a
+  natural person's untyped property keeps the residential reading
+  of its `retail_mortgage` class whatever the hierarchy's commercial-by-value reading
+  says. The fix is a `property_type` the input supplies; an engine-side one is a residual.
+- *Social housing on property with no `property_type` (Basel 3.1).* An unreported flag is
+  kept not dependent (`RE008`), on the residential exception (d) — but the row is then
+  weighted on the commercial reading, Art. 124H(3): a CQS 1 social-housing entity at
+  LTV 0.5 gets max(60%, min(20%, 100%)) = 60%, RWA 240,000 on 400,000 (unchanged from
+  before P1.262). That matches neither consistent reading: commercial throughout would
+  make it dependent by Art. 124E(6) and take Art. 124I 100% (400,000); residential
+  throughout would keep the exception and take Art. 124F 20% (80,000). The fix is a
+  `property_type` the input supplies; an engine-side one is a residual.
+- *Mixed residential + commercial security (Basel 3.1): no per-part dependent route.*
+  Art. 124(4) splits a mixed exposure by the ratio of the property values into a
+  residential and a commercial part, each weighted by its own article. The engine's
+  Art. 124G whole-loan route takes pure residential security only (`~has_cre`) —
+  sending a mixed exposure whole to `residential_mortgage` would weight its commercial
+  part by Table 6B too — and there is no route that splits a mixed exposure into a
+  *dependent* residential part (Art. 124G) and a *dependent* commercial part
+  (Art. 124I). For an unrated or CQS 1 corporate with residential and commercial
+  property of 1,000,000 each and a 400,000 loan, that dependent split is 200,000 x 30%
+  (part LTV 0.2) + 200,000 x 100% = 260,000. The fix is a per-part dependent route in
+  the RE splitter (and a per-part flag where an institution assesses the parts
+  differently). Until then two cases fall short of the dependent split:
+    - *Flag `True` at the most specific level that links a property.* Not split; it
+      stays at its counterparty weight: unrated corporate
+      100%, RWA 400,000 (overstated); CQS 1 corporate 20%, 80,000 (understated).
+    - *Flag unreported.* For an obligor that is neither a natural person nor social
+      housing **both** parts are dependent by default (Art. 124E(1) and 124E(6)), so the
+      null *is* decidable part by part. It is kept not dependent (`RE008`) because
+      resolving it dependent would, for want of the per-part route, send it to the
+      counterparty weight as in the `True` case. It takes the not-dependent value-ratio
+      split instead, 200,000 at Art. 124F 20% + 200,000 at Art. 124H(3): unrated
+      corporate 240,000, CQS 1 corporate 160,000 (Art. 124H(3) 60%) — both understated
+      against 260,000. Unchanged from before P1.262, and so is a mixed exposure whose
+      `True` is reported only at a less specific level or on the loan row (the
+      *Except on mixed security* carve-out above).
+    - *Dependent, already in a real-estate class.* A natural person's mortgage is in
+      `retail_mortgage` before the splitter runs, so a `True` (or a breached
+      three-property limit) on mixed security is not split either: the row is weighted
+      whole by the `property_type` of its keep-first property row — Art. 124G if that
+      row is residential, Art. 124I if commercial. The same security therefore gives
+      120,000 (Table 6B 30%) or 400,000 (Art. 124I 100%) by row order (EAD 400,000,
+      LTV 0.5, a residential and a commercial property of equal value), against the
+      260,000 of the dependent split. Unchanged from before P1.262.
 
 !!! warning "Data Quality Responsibility"
     The three-property limit, SPE guarantor conditions, social housing status, and
-    own-business-use test are **not validated** by the calculator. Incorrect classification
-    routes exposures to the wrong risk weight track. Institutions must implement Art. 124E
-    assessment procedures upstream of the calculator input.
+    own-business-use test are **not validated** by the calculator beyond the inputs
+    above. Incorrect classification routes exposures to the wrong risk weight track.
+    Institutions must implement Art. 124E assessment procedures upstream of the
+    calculator input.
 
 ---
 

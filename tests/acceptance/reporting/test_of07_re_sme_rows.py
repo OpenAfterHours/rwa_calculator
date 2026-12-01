@@ -51,10 +51,12 @@ class name still says SME. Its loan-level LTV is what makes it REGULATORY real e
 ``LN_LARGE_CRE`` keeps row 0341 live in the pre-fix
 state (LESSONS B5's two-leg pattern); ``CRE_ALONE`` drops it, so row 0341 is
 empty before the fix and ``boe_b0960`` (0343 <= 0341) is red as well. The CRE
-books carry NO collateral file: any collateral file at all replaces a loan's own
-``property_type`` with the (null) collateral one
-(``engine/hierarchy/enrich.py::add_collateral_ltv``), which would take the leg off
-the real-estate sheet and make this half of the file vacuous. ``LN_SME_RRE`` is
+books carry NO collateral file: under CRR any collateral file at all replaces a
+loan's own ``property_type`` with the (null) collateral one
+(``engine/hierarchy/enrich.py::add_collateral_ltv``; Basel 3.1 keeps the loan's
+own since P1.262), which would take the leg off the real-estate sheet and make
+this half of the file vacuous. Each CRE loan attests ``has_income_cover`` False
+(Art. 124E(6) owner use, see ``_loan``). ``LN_SME_RRE`` is
 the shape that reaches defect (2) in BOTH regimes, so each regime is shown to
 fail on its own (LESSONS C7): its secured leg is ``residential_mortgage`` with
 ``is_sme`` True.
@@ -433,7 +435,13 @@ def _loan(
 ) -> dict[str, object]:
     """A drawn senior term loan; ``property_type`` and ``ltv`` on the loan, in a book
     with no collateral file, put it in class (i) as regulatory real estate without
-    making it a split candidate."""
+    making it a split candidate.
+
+    ``has_income_cover`` False attests the property is NOT materially dependent
+    (PS1/26 Art. 124E(6) owner use): since P1.262 an UNASSESSED commercial flag is
+    materially dependent under Basel 3.1 and would take Art. 124I, not the
+    Art. 124H rows 0341 / 0343 this file is about. CRR reads it as before.
+    """
     return {
         "loan_reference": reference,
         "counterparty_reference": cp_ref,
@@ -446,6 +454,7 @@ def _loan(
         "is_defaulted": False,
         "property_type": property_type,
         "ltv": ltv,
+        "has_income_cover": False,
     }
 
 

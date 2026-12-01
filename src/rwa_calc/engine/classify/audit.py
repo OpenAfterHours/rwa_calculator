@@ -23,9 +23,10 @@ Key responsibilities:
   was defaulted to pre-operational, CLS012 for slotted rows with no
   recognised grade, RE005 for a mortgage label without evidence of security,
   RE006 for an LTV derived from the property value, CLS017 (one per landed
-  approach) for rows demoted from A-IRB because no own LGD was supplied, and
+  approach) for rows demoted from A-IRB because no own LGD was supplied,
   CLS018 / CLS019 for an ``apply_fi_scalar`` flag read as (or withheld from)
-  FSE status under Basel 3.1 (eager — must run post-materialise).
+  FSE status under Basel 3.1, and RE007 / RE008 for the PS1/26 Art. 124E
+  material-dependence resolution (eager — must run post-materialise).
 - ``collect_group_threshold_warnings``: AGG004 aggregate warning for rows that
   failed the retail threshold only because of debt owed to other entities of
   the reporting group (solo / sub-consolidated runs; post-materialise).
@@ -42,6 +43,8 @@ References:
 - PS1/26 Glossary "real estate exposure" / Art. 124A(1)(a), CRR Art. 125(1):
   security, not a product label, makes an exposure real estate (RE005)
 - PS1/26 Art. 124C: LTV = amount of the loan / value of the property (RE006)
+- PS1/26 Art. 124E(1)/(6): real estate is materially dependent unless an
+  exception is shown (RE007 / RE008)
 - CRR Art. 123(c) / PS1/26 Art. 123A(1)(b)(ii): group-wide retail threshold
   (AGG004)
 - CRR Art. 4(1)(128D) / Commission Rec 2003/361/EC Art. 2: SME fallback
@@ -89,6 +92,8 @@ from rwa_calc.contracts.errors import (
     no_property_evidence_warning,
     pf_phase_unevidenced_warning,
     pse_equivalence_unasserted_warning,
+    re_dependence_defaulted_warning,
+    re_dependence_unevidenced_warning,
     slotting_category_missing_warning,
 )
 from rwa_calc.domain.enums import ApproachType, ExposureClass, SlottingCategory
@@ -100,6 +105,7 @@ from rwa_calc.engine.classify.attributes import (
     natural_person_expr,
     sme_size_exprs,
 )
+from rwa_calc.engine.classify.re_dependence import material_dependence_count_exprs
 from rwa_calc.engine.classify.re_evidence import re_evidence_count_exprs
 from rwa_calc.engine.classify.subtypes import (
     FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN,
@@ -272,8 +278,13 @@ def collect_classified_frame_warnings(
     - **CLS019** — Basel 3.1: ``apply_fi_scalar`` on a natural-person or
       retail-class row, where it is NOT read as FSE status. Both read the
       scratch flags ``derive_effective_fse_status`` wrote (False under CRR).
+    - **RE007** / **RE008** — the PS1/26 Art. 124E material-dependence
+      resolution (``re_dependence.material_dependence_count_exprs``, scratch
+      ``_re_dependence_basis``; P1.262): an unassessed flag treated as
+      dependent, and a not-dependent treatment no exception is shown for.
+      Always zero under CRR, where the Feature is off.
 
-    One collect for all nine: ``engine_eager_collect_sites`` is a
+    One collect for all ten: ``engine_eager_collect_sites`` is a
     non-increasing ratchet, so a new roll-up joins this select rather than
     adding a materialisation.
     """
@@ -309,6 +320,7 @@ def collect_classified_frame_warnings(
         ],
         pl.col(FSE_FROM_FI_SCALAR_COLUMN).sum().alias("fse_from_fi_scalar"),
         pl.col(FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN).sum().alias("fi_scalar_outside_fse_scope"),
+        *[expr.alias(name) for name, expr in material_dependence_count_exprs().items()],
     ).collect()
 
     errors: list[CalculationError] = []
@@ -343,6 +355,22 @@ def collect_classified_frame_warnings(
         demoted = counts[f"airb_lgd_demoted_{approach}"].item()
         if demoted:
             errors.append(airb_own_lgd_missing_warning(n=demoted, approach=approach))
+    re007_count = counts["re007"].item()
+    if re007_count:
+        errors.append(re_dependence_defaulted_warning(n=re007_count))
+    re008 = {
+        key: counts[f"re008_{key}"].item()
+        for key in ("natural_person", "mixed", "untyped", "unverified")
+    }
+    if any(re008.values()):
+        errors.append(
+            re_dependence_unevidenced_warning(
+                n_natural_person=re008["natural_person"],
+                n_mixed=re008["mixed"],
+                n_untyped=re008["untyped"],
+                n_unverified=re008["unverified"],
+            )
+        )
     return errors
 
 

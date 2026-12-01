@@ -71,6 +71,7 @@ from rwa_calc.engine.hierarchy.ratings import (
     build_rating_inheritance_lazy,
     disregard_implicit_support_ratings,
 )
+from rwa_calc.engine.hierarchy.re_income_flag import settle_income_flag_by_security
 from rwa_calc.engine.hierarchy.re_links import expand_real_estate_links
 from rwa_calc.engine.hierarchy.unify import unify_exposures
 from rwa_calc.rulebook import RulepackV0
@@ -206,10 +207,14 @@ class HierarchyResolver:
             data.collateral_links,
             enabled=config.enable_collateral_link_splitting,
         )
-        exposures = self._add_collateral_ltv(exposures, property_collateral)
+        exposures = self._add_collateral_ltv(exposures, property_collateral, pack=resolved_pack)
 
         # .over() window functions avoid group_by + join-back plan tree branching
         exposures = self._enrich_with_property_coverage(exposures, property_collateral)
+        # P1.262 (Basel 3.1; needs the coverage): pure commercial security reads
+        # each property (Art. 124E(6)); on MIXED security the most specific
+        # property level's income flag stands.
+        exposures = settle_income_flag_by_security(exposures, pack=resolved_pack)
         # PS1/26 Art. 147(5B): residential security on every route the CRM
         # allocates collateral on, links and the facility cascade included (P1.324).
         exposures = enrich_with_residential_security(exposures, collateral, data.collateral_links)
@@ -387,6 +392,8 @@ class HierarchyResolver:
         self,
         exposures: pl.LazyFrame,
         collateral: pl.LazyFrame | None,
+        *,
+        pack: ResolvedRulepack,
     ) -> pl.LazyFrame:
         """Delegate to :func:`enrich.add_collateral_ltv`."""
-        return add_collateral_ltv(exposures, collateral)
+        return add_collateral_ltv(exposures, collateral, pack=pack)

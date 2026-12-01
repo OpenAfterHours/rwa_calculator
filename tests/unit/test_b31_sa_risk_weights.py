@@ -3891,12 +3891,22 @@ class TestDefaultedResiREBasel31:
         )
         assert result["risk_weight"] == pytest.approx(1.00)
 
-    def test_defaulted_null_income_cover_defaults_non_income(
+    def test_defaulted_null_income_cover_in_a_classifier_bypassing_frame_reads_non_income(
         self,
         sa_calculator: SACalculator,
         b31_config: CalculationConfig,
     ) -> None:
-        """Null has_income_cover defaults to False (non-income) → 100%."""
+        """Guard for frames that bypass the classifier: a null flag reads non-income → 100%.
+
+        This pins ``calculate_branch``'s null handling ONLY — it is not the
+        regulatory treatment of an unassessed exposure. Since P1.262 the
+        classifier resolves ``has_income_cover`` (``engine/classify/
+        re_dependence.py``), so a pipeline row never reaches the SA calculator
+        null. Under Basel 3.1 an unassessed defaulted residential exposure to an
+        obligor that is neither a natural person nor social housing is materially
+        dependent (PS1/26 Art. 124E(1), RE007), so the flat Art. 127(3) 100% — for
+        one "not materially dependent" — does not apply to it.
+        """
         df = pl.DataFrame(
             {
                 "exposure_reference": ["NULL_INCOME"],

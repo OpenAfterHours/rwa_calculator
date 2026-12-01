@@ -768,12 +768,24 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # absence of data must not fabricate an LTV or a property type.
     "ltv": ColumnSpec(pl.Float64, required=False, domain=_LTV_DOMAIN),
     "property_type": ColumnSpec(pl.String, required=False),
-    # CRR Art. 126(2): the preferential 50% CRE risk weight requires
-    # demonstrated income cover (rental income >= 1.5x interest payments).
-    # Unknown defaults to False — without evidence the preferential treatment
-    # is withheld (conservative), matching the engine's fill_null(False)
-    # handling and the CLASSIFIER_OUTPUT_SCHEMA default.
-    "has_income_cover": ColumnSpec(pl.Boolean, default=False, required=False),
+    # Material dependence on the property's cash flows, for property data
+    # carried on the loan row: True = materially dependent (CRR Art. 125(2)(b) /
+    # 126(2)(b) not met; PS1/26 Art. 124G / 124I), False = not. A collateral
+    # ``is_income_producing`` the hierarchy READS wins over this one. Basel 3.1
+    # reads every linked property row (the first reported flag per level, a
+    # ``contingent`` pledge included) and falls back to this one where all are
+    # null (not on mixed residential + commercial security); on commercial
+    # security, which reads each property (PS1/26 Art. 124E(6)), it falls back to
+    # this one where any row is null and none True. CRR reads one row
+    # per level (``loan`` / ``exposure`` pledges at the exposure's own level) and
+    # uses this one only where no collateral file is supplied. No Boolean
+    # default on purpose (P1.262): null means "not assessed", which is NOT the
+    # same as False. Under Basel 3.1 the classifier resolves a null by PS1/26
+    # Art. 124E — residential RE is dependent unless an exception in 124E(1)(a)-(e)
+    # can apply, commercial RE is dependent unless 124E(6) is attested — and
+    # raises RE007 / RE008; under CRR, which has no such default, null is read as
+    # not dependent (``re_unassessed_material_dependence_is_dependent`` Feature).
+    "has_income_cover": ColumnSpec(pl.Boolean, required=False),
     # The loan-row twin of the collateral ``is_qualifying_re`` (CRR Art. 125(2) /
     # 126(2) attestation; Basel 3.1 Art. 124A), for property data carried on the
     # loan. The CRR Art. 126 50% needs an explicit True (PRA Credit Risk Part rule
@@ -855,10 +867,10 @@ CONTINGENTS_SCHEMA: dict[str, ColumnSpec] = {
     # under construction — drives the ADC classification derivation in the
     # classifier (combined with a corporate / non-natural-person gate).
     "is_under_construction": ColumnSpec(pl.Boolean, default=False, required=False),
-    # CRR Art. 126(2): preferential 50% CRE RW requires demonstrated income
-    # cover. Mirrored from LOAN_SCHEMA so contingent rows carry the same
-    # unknown->False conservative default; see the LOAN_SCHEMA notes.
-    "has_income_cover": ColumnSpec(pl.Boolean, default=False, required=False),
+    # Material dependence on the property's cash flows. Mirrored from
+    # LOAN_SCHEMA with the same null = "not assessed" meaning (no Boolean
+    # default, P1.262); see the LOAN_SCHEMA notes.
+    "has_income_cover": ColumnSpec(pl.Boolean, required=False),
     "has_one_day_maturity_floor": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_sft": ColumnSpec(pl.Boolean, default=False, required=False),
     "effective_maturity": ColumnSpec(pl.Float64, required=False, domain=_EFFECTIVE_MATURITY_DOMAIN),
@@ -991,7 +1003,9 @@ COUNTERPARTY_SCHEMA: dict[str, ColumnSpec] = {
     # the financed one"). Above the three-property limit the exposure routes to
     # the materially-dependent track (Art. 124G / 124J) unless its own security
     # is the single primary residence (collateral ``is_primary_residence``,
-    # Art. 124E(1)(a)). Null = unknown (no re-route).
+    # Art. 124E(1)(a)). Null = unknown: no re-route, and an unassessed
+    # natural-person residential exposure stays not materially dependent with an
+    # RE008 warning (P1.262 owner decision).
     "qualifying_property_count": ColumnSpec(
         pl.Int32, required=False, domain=_PROPERTY_COUNT_DOMAIN
     ),
@@ -1212,7 +1226,22 @@ COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
     # placeholders "ZZ" / "XX"), is likewise not evidence. The obligor's
     # ``country_code`` is NOT a proxy — the article locates the property.
     "property_country_code": ColumnSpec(pl.String, required=False),
-    "is_income_producing": ColumnSpec(pl.Boolean, default=False, required=False),
+    # Material dependence on the property's cash flows (True = the exposure's
+    # repayment materially depends on them: CRR Art. 125(2)(b) / 126(2)(b) not
+    # met; PS1/26 Art. 124G / 124I / 124J(1)). No Boolean default on purpose
+    # (P1.262): null means "not assessed", and the loader must not turn it into
+    # False. Basel 3.1 resolves a null by PS1/26 Art. 124E (dependent unless an
+    # exception can apply; RE007 / RE008) and lets it defer to a flag reported at a
+    # less specific level (not on mixed residential + commercial security, where
+    # the most specific level's null stands, nor on commercial security, where a
+    # null on any property row leaves the exposure unassessed beside a False —
+    # Art. 124E(6) "each property", ``re_commercial_dependence_reads_each_property``);
+    # CRR reads it as not dependent at its own level, exactly as the old default did
+    # (``re_unassessed_income_flag_defers_to_other_sources``). Basel 3.1 also
+    # reads a second row at the same level and a row pledged with
+    # ``beneficiary_type = "contingent"``; CRR reads one row per level (a row
+    # carrying ``property_ltv`` first) and no ``contingent`` pledge.
+    "is_income_producing": ColumnSpec(pl.Boolean, required=False),
     "is_adc": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_presold": ColumnSpec(pl.Boolean, default=False, required=False),
     # PRA PS1/26 Art. 124E(1)(a): True where this real-estate collateral is ONE
@@ -4380,7 +4409,10 @@ CLASSIFIER_OUTPUT_SCHEMA: dict[str, ColumnSpec] = {
 # - "secured_rre" / "secured_cre" — emitted in pairs for mixed RRE+CRE exposures
 #   (PRA PS1/26 Art. 124(4); CRR Art. 124(1) "any part of an exposure")
 # - "residual" — uncollateralised remainder, original counterparty class
-# - "whole" — B3.1 Art. 124H(3) non-NP/SME corporate CRE-only reclassification
+# - "whole" — B3.1 whole-loan reclassification: Art. 124H(3) non-NP/SME corporate
+#   CRE-only, and (P1.262) a materially dependent exposure in a non-real-estate
+#   class — Art. 124G for pure residential security, Art. 124I for security no
+#   property_type names
 RE_SPLITTER_OUTPUT_SCHEMA: dict[str, ColumnSpec] = {
     "split_parent_id": ColumnSpec(pl.String, required=False),
     "re_split_role": ColumnSpec(pl.String, required=False),

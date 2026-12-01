@@ -7,7 +7,8 @@ Pipeline position:
 Key responsibilities:
 - ``ExposureClassifier.classify``: the stage recipe — counterparty
   attribute join, SL join (with the project-finance phase resolution),
-  independent flags, subtype classification,
+  independent flags, the PS1/26 Art. 124E material-dependence resolution,
+  subtype classification,
   corporate→retail reclassification, RE-split candidate flagging, model
   permission resolution, approach assignment, B31 subclass derivation,
   the stage-exit ``materialise_edge``, the two post-materialise diagnostic
@@ -67,6 +68,7 @@ from rwa_calc.engine.classify.permissions import (
     emit_model_permission_diagnostics,
     resolve_model_permissions,
 )
+from rwa_calc.engine.classify.re_dependence import resolve_material_dependence
 from rwa_calc.engine.classify.re_evidence import withhold_unevidenced_re_class
 from rwa_calc.engine.classify.subtypes import (
     RETAIL_CLASS_WITH_OWN_LGD_COLUMN,
@@ -149,6 +151,9 @@ class ExposureClassifier:
         classification_errors = collect_input_warnings(data, config, pack=resolved_pack)
 
         classified = derive_independent_flags(exposures, config, schema_names, pack=resolved_pack)
+        # PS1/26 Art. 124E (P1.262): resolve the tri-state income flag before the
+        # RE loan-split flagging reads it.
+        classified = resolve_material_dependence(classified, pack=resolved_pack)
         classified = classify_exposure_subtypes(classified, config, pack=resolved_pack)
         classified = reclassify_corporate_to_retail(
             classified, config, schema_names, pack=resolved_pack
@@ -202,8 +207,8 @@ class ExposureClassifier:
             classification_errors.extend(emit_model_permission_diagnostics(classified))
 
         # Producer seal (Phase 3): validates the contract and strips
-        # intra-stage scratch (including _model_permission_diagnostic and
-        # _sl_project_phase_defaulted) —
+        # intra-stage scratch (including _model_permission_diagnostic,
+        # _sl_project_phase_defaulted and _re_dependence_basis) —
         # pure plan ops over the eager-backed frame. CCR runs carry the
         # SA-CCR provenance columns through, so the contract is selected
         # by the input frame's brand.

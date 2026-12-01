@@ -261,7 +261,8 @@ def _view_beneficiary_type_expr() -> pl.Expr:
 
     The view's readers do not agree on which labels are direct.
     ``enrich.add_collateral_ltv`` looks a property's attributes up at the direct
-    level for ``exposure`` / ``loan`` only, while the property-coverage and
+    level for ``exposure`` / ``loan`` only (under Basel 3.1 it reads the
+    material-dependence flag for ``contingent`` too), while the property-coverage and
     LTV-derivation steps (and the share above) also take ``contingent``, and an
     unknown label, as direct. A link to a contingent must say ``contingent`` (the
     CRM stage raises CRM010 on any other label), so without this its contingent
@@ -269,7 +270,9 @@ def _view_beneficiary_type_expr() -> pl.Expr:
     attributes, and was weighted as qualifying residential. Naming the level here
     makes all three readers place every link row where the share was measured.
     The unlinked rows keep their own labels: a contingent named by a collateral
-    row's own ``beneficiary_type`` is the attribute lookup's own, pre-existing gap.
+    row's own ``beneficiary_type`` is the attribute lookup's own, pre-existing
+    gap — closed under Basel 3.1 for the material-dependence flag only (P1.262
+    review round 7), still open for the other property attributes.
     """
     return pl.when(pl.col(_LEVEL) == "direct").then(pl.lit("exposure")).otherwise(pl.col(_LEVEL))
 

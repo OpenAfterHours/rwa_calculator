@@ -77,18 +77,83 @@ Within regulatory RE, Art. 124E classifies the exposure between two treatment tr
 | **Hard test** (loan-splitting) | Property cash flows are **NOT** a material source of repayment | Art. 124F (RESI) / Art. 124H (CRE) |
 | **Soft test** (whole-loan, LTV-banded) | Property cash flows **ARE** a material source of repayment | Art. 124G (RESI) / Art. 124I (CRE) |
 
-**Residential default rule (Art. 124E(1)):** A residential RE exposure is **presumed
-not materially dependent** on the property's cash flows. The presumption flips to
-"materially dependent" only where the borrower has **more than three financed
-residential properties**, in which case all subsequent properties enter the
+**Residential default rule (Art. 124E(1)):** A residential RE exposure **is
+materially dependent** on the property's cash flows *unless* it falls within one of
+five exceptions — a natural person's primary residence, natural persons within the
+three-property limit, a property SPV guaranteed by natural persons, social housing,
+or a cooperative of natural persons housing its members.
+
+**Commercial own-use test (Art. 124E(6)):** A commercial RE exposure **is materially
+dependent** *except* where each property is used **predominantly for the borrower's
+own business purpose** (and not let). Owner-occupied office, factory, or warehouse
+loans take the loan-splitting track; let-out CRE (rent-financed) takes the
 income-producing track.
 
-**Commercial own-use test (Art. 124E(6)):** A commercial RE exposure is **not
-materially dependent** if the property is used **predominantly for the borrower's
-own business purpose**. Owner-occupied office, factory, or warehouse loans take the
-loan-splitting track; let-out CRE (rent-financed) takes the income-producing track.
-
 The calculator consumes **`is_income_producing`** to route between the two tracks.
+Leave it unset and Basel 3.1 applies the Art. 124E default: commercial lending, and
+residential lending to an obligor that is neither a natural person nor social
+housing, are treated as materially dependent (`RE007`); a natural person whose
+property count is unknown stays on the loan-splitting track with an `RE008` warning.
+A natural person — `is_natural_person` set, or an `individual` / `natural_person` /
+`retail` entity type — with more than three qualifying properties
+(`qualifying_property_count`) is materially dependent on residential security whatever
+the flag says, unless the loan is secured by their single primary residence. Before
+P1.262 an `individual` with `is_natural_person` unset was missed and kept the loan
+split; the correction mostly raises RWA, but lowers it behind charges held by other
+lenders (377,142.86 to 200,000 on a 400,000 loan at LTV 0.70 behind 0.50 of the
+value). The count has no part in commercial security, which Art. 124E(6) decides
+alone: a commercial property attested not dependent stays not dependent whatever the
+count.
+A materially dependent residential loan to a corporate is weighted whole by
+Art. 124G Table 6B in the real-estate class. That usually raises RWA against the
+loan split, but lowers it for a 150% obligor at an LTV of about 0.65 to 1.0, and for
+an unrated corporate or SME whose loan ranks behind large charges held by other
+lenders: Art. 124F(2) shrinks the 20% band by those charges, while Art. 124G(2) only
+multiplies the Table 6B weight by 1.25. Treating commercial lending as materially
+dependent likewise usually raises RWA, but lowers it for an SME weighted 150% (a CQS 5
+or 6 rating) above an LTV of about 1.24, where the Art. 124I 110% is below the
+Art. 124H(1) split (60% up to 55% of the property value, the SME's 150% on the rest).
+Under Basel 3.1, on residential security an
+unset flag on one property row no longer hides a value reported for the same exposure
+elsewhere (a second property row pledged to the same loan, a property pledged to a
+contingent with `beneficiary_type` `contingent`, a counterparty-level property row,
+or the loan row's `has_income_cover`). Commercial security is read the other way
+round, because Art. 124E(6) asks about **each** property securing the exposure: any
+property row flagged `True` makes the exposure materially dependent, and any
+property row left unset leaves it unassessed — dependent, with an `RE007` warning —
+even where another row is flagged `False`; it is treated as not dependent only when
+every property row securing it (at the loan, facility or counterparty level) is
+flagged `False`, or when the loan row's own `has_income_cover` is `False` and no
+property row is flagged `True`. Where the exposure is secured by both residential
+and commercial property, the loan-level row's unset flag still stands (mixed
+security has no materially dependent route yet, so the loan split is kept, with an
+`RE008` warning). A property row with no `property_type` is counted as commercial, so
+a materially dependent loan on it takes the Art. 124I whole-loan weight in the
+real-estate class — which lowers RWA for a loan flagged `True` to an obligor weighted
+above that weight (a CQS 5 or 6 corporate or SME, or an institution, at 150%: 600,000
+to 400,000 on a 400,000 loan at LTV 0.5), since Art. 124I weights "the entirety" of the exposure with
+no counterparty term; because its type is unknown, an unset flag makes it materially
+dependent only for an obligor that is neither a natural person nor social housing
+(`RE007`) — for a natural person or social housing it stays on the loan-splitting
+track with an `RE008` warning. Supply `property_type` to avoid both. A property
+typed `adc` is not "no `property_type`": an ADC exposure is not regulatory real
+estate (PS1/26 Art. 124A(1)), so none of the above applies to it and it is priced
+as before — but set `is_adc` on the row, because the type alone does not send it to
+Art. 124K. An exposure flagged `is_adc` is likewise outside the material-dependence
+default: an unset flag reads as not dependent and raises no warning. **Except on a
+contingent:** the calculator does not yet read `property_type` (or `property_ltv`,
+`is_qualifying_re`, `prior_charge_ltv`) from a property pledged with
+`beneficiary_type` `contingent`, so such a property reaches the exposure as if it
+had no `property_type` and is treated as above whatever its type. A property typed
+`adc` pledged to a CQS 1 corporate's contingent with the flag unset is therefore
+materially dependent with an `RE007` warning and takes Art. 124I (400,000 on a
+400,000 contingent at LTV 0.5, against 240,000 for the same property pledged to a
+loan), and a property typed `commercial` pledged to a natural person's contingent
+stays not dependent with an `RE008` warning (80,000, where Art. 124E(6) and
+Art. 124I give 400,000). Plan item P1.527 owns the fix. CRR is
+unchanged: an unset flag reads as not dependent, and on a
+linked property row it still takes precedence over a flag reported at a less
+specific level.
 
 > **Details:** See [Material Dependency Classification (Art. 124E)](../../specifications/basel31/sa-risk-weights.md#real-estate--material-dependency-classification-art-124e) for the full default rule, the three-property limit, the own-use test, and re-assessment triggers (Art. 124E(5)/(7)).
 

@@ -145,8 +145,21 @@ class TestOtherREExpression:
         result = df.select(b31_other_re_rw_expr().alias("rw"))
         assert result["rw"][0] == pytest.approx(0.60)
 
-    def test_null_income_defaults_non_dependent(self) -> None:
-        """Null has_income_cover → non-dependent (conservative for CRE)."""
+    def test_null_income_flag_in_a_classifier_bypassing_frame_reads_non_dependent(
+        self,
+    ) -> None:
+        """Guard for frames that bypass the classifier: a null flag reads non-dependent.
+
+        This pins the SA expression's null handling ONLY — it is not the
+        regulatory treatment of an unassessed exposure. Since P1.262 the
+        classifier resolves ``has_income_cover`` before any weight is read
+        (``engine/classify/re_dependence.py``), so a pipeline row never reaches
+        this expression null: under Basel 3.1 unassessed commercial security is
+        materially dependent by PS1/26 Art. 124E(6) (Art. 124J(1) 150% for other
+        real estate, RE007), which is pinned end to end in
+        ``tests/acceptance/test_p1_262_re_material_dependence_default.py``.
+        Reading null as non-dependent here is NOT conservative under Basel 3.1.
+        """
         df = pl.DataFrame(
             {
                 "has_income_cover": [None],

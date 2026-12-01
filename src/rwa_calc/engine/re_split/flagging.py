@@ -23,6 +23,8 @@ References:
 - CRR Art. 124(1): "any part of an exposure" wording (mixed collateral)
 - PS1/26, paragraph 124.4: mixed-RE per-component eligibility gate
 - PRA PS1/26 Art. 124F / Art. 124H / Art. 124I / Art. 124J: B3.1 RE tables
+- PRA PS1/26 Art. 124G(1) / Art. 124I(1)-(2): whole-loan routes for a
+  materially dependent exposure (P1.262)
 - PRA PS1/26 Art. 124(3) / Art. 124K: ADC exclusion from the split
 """
 
@@ -35,6 +37,7 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.domain.enums import ExposureClass
+from rwa_calc.engine.hierarchy.re_income_flag import untyped_commercial_security_expr
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -92,6 +95,32 @@ def flag_property_reclassification_candidates(
       — single ``COMMERCIAL_MORTGAGE`` row so the existing
       ``b31_commercial_rw_expr`` Art. 124H(3) branch
       (max(60%, min(cp_rw, Art. 124I RW))) handles it.
+    - **B3.1 Art. 124G (RRE materially dependent):** ``re_split_mode =
+      "whole"`` — a pure-residential row whose ``has_income_cover`` is True
+      becomes a single ``RESIDENTIAL_MORTGAGE`` row, so
+      ``b31_residential_rw_expr`` weights "the entirety" of it by Table 6B
+      (Art. 124G(1)) whatever its counterparty class: Art. 124(1) puts no
+      counterparty limit on the real-estate weights (P1.262). Before, such a
+      row was excluded from the split and stayed at its corporate weight.
+      CRR has no such table, so the route is off there
+      (``sa_re_split_income_rre_whole_loan_path_applies``).
+    - **B3.1 Art. 124I (dependent, property of unknown type):** ``re_split_mode
+      = "whole"`` — a row whose security is pure commercial by value only (a
+      ``real_estate`` row with no ``property_type``,
+      ``untyped_commercial_security_expr``) and whose ``has_income_cover`` is
+      True becomes a single ``COMMERCIAL_MORTGAGE`` row typed "commercial", so
+      ``b31_commercial_rw_expr`` gives "the entirety" of it the Art. 124I weight
+      — the engine's commercial reading of an untyped property, as for the
+      not-dependent split. Before, no weight saw the commercial type and the row
+      stayed at its counterparty weight (a CQS 1 corporate's 20%; P1.262 review
+      round 9). A property a ``property_type`` names commercial already reaches
+      Art. 124I through ``sa/re_class.is_commercial_re_class`` and is not routed;
+      nor is one typed anything else ("adc": not regulatory real estate, PS1/26
+      Art. 124A(1) — review round 10), which keeps its counterparty weight as
+      before P1.262. The type must reach the row: the hierarchy reads no property
+      attribute through a ``contingent`` pledge, so a typed property pledged to a
+      contingent arrives with a null type and is routed as untyped (P1.527).
+      Off under CRR (``sa_re_split_income_untyped_cre_whole_loan_path_applies``).
 
     **Mixed RRE+CRE collateral (PRA PS1/26 Art. 124(4) and CRR Art.
     124(1) "any part" wording):** when an exposure carries both
@@ -112,11 +141,14 @@ def flag_property_reclassification_candidates(
     CIU, subordinated, high-risk, and exposures already classified
     as RESIDENTIAL_MORTGAGE / RETAIL_MORTGAGE / COMMERCIAL_MORTGAGE.
     """
+    resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     primitives = _re_split_property_primitives(schema_names)
-    gates = _re_split_candidate_gates(primitives)
-    eligibility = _re_split_per_component_eligibility(primitives, gates, config, pack=pack)
-    legacy_outputs = _re_split_legacy_outputs(primitives, gates, eligibility, config, pack=pack)
-    per_component_values = _re_split_per_component_values(primitives, eligibility)
+    gates = _re_split_candidate_gates(primitives, pack=resolved_pack)
+    eligibility = _re_split_per_component_eligibility(primitives, gates, config, pack=resolved_pack)
+    legacy_outputs = _re_split_legacy_outputs(
+        primitives, gates, eligibility, config, pack=resolved_pack
+    )
+    per_component_values = _re_split_per_component_values(primitives, gates, eligibility)
 
     return exposures.with_columns(
         [
@@ -179,6 +211,8 @@ def _re_split_property_primitives(schema_names: set[str]) -> dict[str, pl.Expr]:
 
 def _re_split_candidate_gates(
     primitives: dict[str, pl.Expr],
+    *,
+    pack: ResolvedRulepack,
 ) -> dict[str, pl.Expr]:
     """Build the row-level eligibility predicates that gate the split.
 
@@ -186,6 +220,13 @@ def _re_split_candidate_gates(
       has property collateral, not income-producing).
     - ``is_npsme``: counterparty is natural-person OR SME — drives the
       B3.1 Art. 124H(3) whole-loan path for pure-CRE non-NP/SME corporates.
+    - ``is_income_rre_whole``: B3.1 Art. 124G(1) — an eligible-class row
+      with pure residential security that is materially dependent; it is
+      never a split candidate (they exclude income rows) and is reclassified
+      whole to ``RESIDENTIAL_MORTGAGE`` instead. Always False under CRR.
+    - ``is_income_untyped_cre_whole``: B3.1 Art. 124I(1)/(2) — the same for
+      pure commercial security whose ``property_type`` is null, reclassified
+      whole to ``COMMERCIAL_MORTGAGE``. Always False under CRR.
 
     Already-classified RE rows are excluded because they're handled by the
     existing whole-loan path (CRR ``_apply_residential_mortgage_rw`` /
@@ -221,12 +262,37 @@ def _re_split_candidate_gates(
 
     is_candidate = is_eligible_class & primitives["has_property"] & ~is_income_producing & ~is_adc
 
+    # PS1/26 Art. 124G(1): "the entirety of" a materially dependent residential
+    # exposure takes Table 6B. Pure residential security only — a mixed
+    # dependent exposure keeps its pre-P1.262 treatment (Art. 124(4) residual).
+    is_income_rre_whole = (
+        is_eligible_class
+        & primitives["has_rre"]
+        & ~primitives["has_cre"]
+        & is_income_producing
+        & ~is_adc
+        if pack.feature("sa_re_split_income_rre_whole_loan_path_applies")
+        else pl.lit(False)
+    )
+
+    # PS1/26 Art. 124I(1)/(2): "the entirety of" a materially dependent commercial
+    # exposure. Only for security whose ``property_type`` is null (review round 9):
+    # the weights see a named commercial property through its type already, and a
+    # property typed "adc" is not regulatory real estate (round 10).
+    is_income_untyped_cre_whole = (
+        is_eligible_class & untyped_commercial_security_expr() & is_income_producing & ~is_adc
+        if pack.feature("sa_re_split_income_untyped_cre_whole_loan_path_applies")
+        else pl.lit(False)
+    )
+
     is_natural_person = pl.col("cp_is_natural_person").fill_null(False)
     is_sme_flag = pl.col("is_sme").fill_null(False)
 
     return {
         "is_candidate": is_candidate,
         "is_npsme": is_natural_person | is_sme_flag,
+        "is_income_rre_whole": is_income_rre_whole,
+        "is_income_untyped_cre_whole": is_income_untyped_cre_whole,
     }
 
 
@@ -298,12 +364,16 @@ def _re_split_legacy_outputs(
 
     ``re_split_mode`` is regime-gated:
     - **B3.1**: ``"whole"`` for the Art. 124H(3) pure-CRE non-NP/SME
-      corporate path (existing behaviour preserved); ``"split"`` for
-      NP/SME or any RRE-eligible row.
+      corporate path (existing behaviour preserved) and for the Art. 124G(1)
+      materially dependent pure-RRE path (``is_income_rre_whole``, which
+      targets ``RESIDENTIAL_MORTGAGE``); ``"split"`` for NP/SME or any
+      RRE-eligible row.
     - **CRR**: ``"split"`` whenever any component is eligible (Art. 125
       RRE / Art. 126 CRE).
     """
     is_candidate = gates["is_candidate"]
+    income_rre_whole = gates["is_income_rre_whole"]
+    income_cre_whole = gates["is_income_untyped_cre_whole"]
     is_mixed = eligibility["is_mixed"]
     is_residential_dominant = primitives["is_residential_dominant"]
     rre_eligible = eligibility["rre_eligible"]
@@ -330,8 +400,19 @@ def _re_split_legacy_outputs(
             .otherwise(pl.lit(None, dtype=pl.String))
         )
 
+    # B3.1 Art. 124G(1) dependent pure-RRE and Art. 124I dependent untyped CRE:
+    # never candidates, so they are resolved ahead of the candidate ladder (False
+    # throughout under CRR).
+    mode_expr = (
+        pl.when(income_rre_whole | income_cre_whole).then(pl.lit("whole")).otherwise(mode_expr)
+    )
+
     target_class_expr = (
-        pl.when(~is_candidate)
+        pl.when(income_rre_whole)
+        .then(pl.lit(_SECURED_TARGET_RESIDENTIAL))
+        .when(income_cre_whole)
+        .then(pl.lit(_SECURED_TARGET_COMMERCIAL))
+        .when(~is_candidate)
         .then(pl.lit(None, dtype=pl.String))
         .when(is_mixed)
         .then(pl.lit(None, dtype=pl.String))
@@ -341,7 +422,11 @@ def _re_split_legacy_outputs(
     )
 
     property_type_expr = (
-        pl.when(~is_candidate)
+        pl.when(income_rre_whole)
+        .then(pl.lit("residential"))
+        .when(income_cre_whole)
+        .then(pl.lit("commercial"))
+        .when(~is_candidate)
         .then(pl.lit(None, dtype=pl.String))
         .when(is_mixed)
         .then(pl.lit("mixed"))
@@ -368,22 +453,26 @@ def _re_split_legacy_outputs(
 
 def _re_split_per_component_values(
     primitives: dict[str, pl.Expr],
+    gates: dict[str, pl.Expr],
     eligibility: dict[str, pl.Expr],
 ) -> dict[str, pl.Expr]:
     """Build per-component property value expressions.
 
     Always emitted so the splitter can rely on their presence;
     ineligible components carry zero so allocation expressions
-    naturally short-circuit.
+    naturally short-circuit. An Art. 124G whole-loan row carries its
+    residential value too, and an Art. 124I untyped whole-loan row its
+    commercial value (the whole-mode LTV fallback reads them), while their
+    eligibility stays False, so no secured EAD is ever allocated to them.
     """
     return {
         "re_split_residential_value": (
-            pl.when(eligibility["rre_eligible"])
+            pl.when(eligibility["rre_eligible"] | gates["is_income_rre_whole"])
             .then(primitives["residential_value"])
             .otherwise(pl.lit(0.0))
         ),
         "re_split_commercial_value": (
-            pl.when(eligibility["cre_eligible"])
+            pl.when(eligibility["cre_eligible"] | gates["is_income_untyped_cre_whole"])
             .then(primitives["commercial_value"])
             .otherwise(pl.lit(0.0))
         ),

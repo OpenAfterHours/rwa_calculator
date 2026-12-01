@@ -290,7 +290,12 @@ class TestCountReRouteSparesThePrimaryResidence:
             (4, True, True, True, True),  # explicit income-producing flag stands
             (3, False, None, True, False),  # within the limit: (b) holds
             (None, False, None, True, False),  # count unknown: no re-route, and never null
-            (9, False, None, False, False),  # not a natural person: no count re-route
+            # Not a natural person: no count re-route. The flag is supplied (False)
+            # so the row isolates the count: left unset, the PS1/26 Art. 124E(1)
+            # default makes a corporate's residential exposure dependent anyway
+            # (P1.262), which the next row pins.
+            (9, False, False, False, False),
+            (9, False, None, False, True),  # not a natural person, unassessed: P1.262
         ],
         ids=[
             "home_over_limit",
@@ -300,6 +305,7 @@ class TestCountReRouteSparesThePrimaryResidence:
             "within_limit",
             "unknown_count",
             "not_natural_person",
+            "not_natural_person_unassessed",
         ],
     )
     def test_b31_truth_table(

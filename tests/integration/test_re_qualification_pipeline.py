@@ -241,8 +241,16 @@ class TestNonQualifyingPropertyUnderCrr:
         expected_rwa: float,
         pre_fix_rwa: float,
     ) -> None:
-        # Arrange
-        collateral = _property(1_000_000.0, "residential", 0.9, is_qualifying_re=is_qualifying_re)
+        # Arrange — not materially dependent, attested: under Basel 3.1 a
+        # corporate's UNASSESSED residential exposure is dependent (PS1/26
+        # Art. 124E(1), P1.262) and is weighted whole, not loan-split.
+        collateral = _property(
+            1_000_000.0,
+            "residential",
+            0.9,
+            is_qualifying_re=is_qualifying_re,
+            is_income_producing=False,
+        )
 
         # Act
         df = _run(regime, _CORPORATE, _loan(900_000.0, "term_loan"), collateral, cqs=1)
@@ -348,8 +356,16 @@ class TestArt124h3WholeLoanUnderBasel31:
     def test_junior_charge_whole_loan(
         self, regime: str, cqs: int | None, prior_charge_ltv: float | None, expected_rwa: float
     ) -> None:
-        # Arrange
-        collateral = _property(100_000.0, "commercial", 0.9, prior_charge_ltv=prior_charge_ltv)
+        # Arrange — not materially dependent, attested (Art. 124E(6)): an
+        # UNASSESSED commercial exposure is dependent under Basel 3.1 (P1.262)
+        # and would take Art. 124I, not the Art. 124H(3) whole loan pinned here.
+        collateral = _property(
+            100_000.0,
+            "commercial",
+            0.9,
+            prior_charge_ltv=prior_charge_ltv,
+            is_income_producing=False,
+        )
 
         # Act
         df = _run(regime, _CORPORATE, _loan(70_000.0, "term_loan"), collateral, cqs=cqs)
@@ -367,8 +383,9 @@ class TestArt124h3WholeLoanUnderBasel31:
         The whole-loan row is ``commercial_mortgage``, a class with no CQS table,
         so the counterparty weight was the 100% null fill whatever the rating.
         """
-        # Arrange
-        collateral = _property(1_000_000.0, "commercial", 0.4)
+        # Arrange — Art. 124E(6) owner-use attested (an unassessed flag would be
+        # materially dependent under Basel 3.1 and take Art. 124I, P1.262).
+        collateral = _property(1_000_000.0, "commercial", 0.4, is_income_producing=False)
 
         # Act
         df = _run("b31", _CORPORATE, _loan(400_000.0, "term_loan"), collateral, cqs=1)

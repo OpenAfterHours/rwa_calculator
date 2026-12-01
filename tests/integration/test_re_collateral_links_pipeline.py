@@ -310,6 +310,12 @@ def _contingent_bundle() -> Any:
                 "market_value": 400_000.0,
                 "property_type": "commercial",
                 "is_qualifying_re": False,
+                # Assessed NOT materially dependent (own business use, PS1/26
+                # Art. 124E(6)). Left unset, Basel 3.1 would default it to dependent
+                # (P1.262: Art. 124E(6) has no natural-person exception) and take
+                # Art. 124J(1) 150%; this test is about the link, so it states the
+                # assessment rather than rely on the default.
+                "is_income_producing": False,
                 "beneficiary_type": "loan",
                 "beneficiary_reference": "LN_A",
             }

@@ -59,6 +59,8 @@ constants — engine code declares no regulatory scalars):
 | B3.1 Art. 124F (RRE)            | 55% × prop val  | 20%        |
 | B3.1 Art. 124H(1)-(2) (CRE)     | 55% × prop val  | 60%        |
 | B3.1 Art. 124H(3) (CRE other)   | whole-loan      | n/a        |
+| B3.1 Art. 124G (RRE dependent)  | whole-loan      | n/a        |
+| B3.1 Art. 124I (untyped, dep.)  | whole-loan      | n/a        |
 
 The actual risk weight is *not* set by the splitter — each secured row
 is labelled ``RESIDENTIAL_MORTGAGE`` / ``COMMERCIAL_MORTGAGE`` with its
@@ -75,7 +77,12 @@ audit and COREP reconciliation):
 - ``secured`` — single-component preferential row (pure RRE or pure CRE)
 - ``secured_rre`` / ``secured_cre`` — emitted as a pair for mixed exposures
 - ``residual`` — uncollateralised remainder at counterparty RW
-- ``whole`` — B3.1 Art. 124H(3) non-NP/SME corporate CRE-only path
+- ``whole`` — B3.1 Art. 124H(3) non-NP/SME corporate CRE-only path, and the
+  B3.1 Art. 124G(1) path for a materially dependent pure-RRE exposure in a
+  non-real-estate class (reclassified to RESIDENTIAL_MORTGAGE, keeping its
+  ``has_income_cover = True``; P1.262), and the B3.1 Art. 124I path for a
+  materially dependent exposure whose property has no ``property_type``
+  (reclassified to COMMERCIAL_MORTGAGE, typed "commercial"; review round 9)
 
 Carrier-allocation contract (``carriers.py``):
 
@@ -321,7 +328,10 @@ def _split_unified_frame(
         )
     )
 
-    # Whole-loan reclassification (B3.1 CRE Art. 124H(3) corporate path).
+    # Whole-loan reclassification (B3.1 CRE Art. 124H(3) corporate path, and the
+    # Art. 124G(1) / Art. 124I materially dependent paths). ``has_income_cover`` is
+    # NOT overridden: an Art. 124G / 124I row keeps its True, an Art. 124H(3) row
+    # its False.
     whole_rows = (
         annotated.filter(is_whole_mode)
         .with_columns(
@@ -855,9 +865,11 @@ def _residual_columns(*, ead_col: str, schema_names: set[str]) -> list[pl.Expr]:
 def _new_ltv_for_whole_expr(ead_col: str) -> pl.Expr:
     """LTV for whole-mode rows: the row's own Art. 124C LTV, else EAD / value.
 
-    Whole mode is only emitted by the classifier for B3.1 pure-CRE non-
-    NP/SME corporates (Art. 124H(3)), so the eligible property value is
-    the CRE component value. The row is 1:1 with its parent, so the LTV the
+    Whole mode is emitted by the classifier for B3.1 pure-CRE non-NP/SME
+    corporates (Art. 124H(3)), for materially dependent pure-RRE rows
+    (Art. 124G(1)) and for materially dependent rows whose property has no
+    ``property_type`` (Art. 124I); each has exactly one non-zero component value, so the
+    property value is their sum. The row is 1:1 with its parent, so the LTV the
     hierarchy supplied (the firm's ``property_ltv``, or the one derived from
     the loan and the property value) still describes it — and only that one
     carries PS1/26 Art. 124C(3): "The amount of the loan which is used for the
@@ -868,7 +880,7 @@ def _new_ltv_for_whole_expr(ead_col: str) -> pl.Expr:
     70 behind a prior charge of 20 on a property of 100 was banded at 0.7
     rather than 0.9. EAD / value is the fallback where no LTV exists.
     """
-    prop = pl.col("_re_cre_value")
+    prop = pl.col("_re_rre_value") + pl.col("_re_cre_value")
     ead_over_value = (
         pl.when(prop > 0.0)
         .then(pl.col(ead_col).fill_null(0.0) / prop)

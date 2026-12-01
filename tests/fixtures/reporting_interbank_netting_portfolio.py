@@ -305,17 +305,18 @@ def _counterparties() -> pl.DataFrame:
     therefore the unrated-institution weight — 150% under Basel 3.1 (no SCRA
     grade is set, so the grade C fallback applies).
 
-    The Basel 3.1 output floor does NOT bind on this book (measured at reporting
-    date 2027-06-01, IRB permission): U-TREA 8,799,820.38 exceeds the floor
-    0.6 x S-TREA + OF-ADJ = 9,000,000 - 436,770.35 = 8,563,229.65 by 236,590.74,
-    and every loan's ``rwa_final`` equals its ``rwa_pre_floor``. S-TREA is the
-    full 15,000,000 (1,000,000 at 150% per loan) because the SA-equivalent
-    ignores IRB netting (open item P1.461); recognising the netting there can
-    only lower S-TREA and widen the margin. OF-ADJ is 12.5 x the 34,941.63 IRB
-    expected-loss shortfall deducted from CET1; without it the floor would be
-    9,000,000 and would bind. The margin is thin, so a change to OF-ADJ or to the
-    legs can flip the state: re-measure it before a Basel 3.1 registration
-    relies on it either way.
+    The Basel 3.1 output floor does NOT bind on this book (measured 2026-12-01 at
+    reporting date 2027-06-01, IRB permission): U-TREA 8,799,820.38 exceeds the
+    floor 0.6 x S-TREA + OF-ADJ = 0.6 x 11,647,209.47 - 436,770.35 = 6,551,555.32
+    by 2,248,265.06, and every loan's ``rwa_final`` equals its ``rwa_pre_floor``.
+    S-TREA is no longer the gross 15,000,000 (1,000,000 at 150% per loan): since
+    P1.474 (which absorbed P1.461) each loan's S-TREA leg recognises its netted
+    deposit as SA funded CRM, the Comprehensive Method's E*, where the firm elects
+    it (the default), so it is 11,647,209.47. Before P1.474 the floor sat
+    236,590.74 below U-TREA (8,563,229.65). OF-ADJ is 12.5 x the 34,941.63 IRB
+    expected-loss shortfall deducted from CET1. A change to OF-ADJ or to the legs
+    can still flip the state: re-measure it before a Basel 3.1 registration relies
+    on it either way.
     """
     rows: list[dict] = [
         {

@@ -27,7 +27,9 @@ filer guides each use their own published version. [Documentation releases](../d
 - **New error and warning codes from the plan validation (2026-11-23)** (errors
   are marked; the rest are warnings): `IRB009` retail IRB exposure priced on an
   Art. 161(1) corporate supervisory LGD (P1.351); `SA011` PSE outside the UK
-  with a null `is_equivalent_jurisdiction` (P1.298); `CLS018` financial sector
+  with a null `is_equivalent_jurisdiction` (P1.298); `CLS017` A-IRB-permitted row
+  demoted for want of an own LGD that would have taken it to A-IRB (P1.348);
+  `CLS018` financial sector
   entity status derived from `apply_fi_scalar`; `CLS019` `apply_fi_scalar` on a
   natural person or retail exposure, not read as FSE status (P1.400); `HIE007`
   lending mappings put a counterparty in several groups or form a cycle
@@ -707,7 +709,7 @@ filer guides each use their own published version. [Documentation releases](../d
   `total_rwea_c02_vs_ov1`. They were true statements about open items (plan
   P1.369 and P1.367), not regressions in the figures. P1.367 has since been
   fixed in this release: the engine now takes the floor over the whole book
-  (see "Basel 3.1 output floor is now taken over the whole book" under Fixed).
+  (see "The Basel 3.1 output floor is taken over the whole book" under Fixed).
 - **REPORTING: `boe_b0793` is reported as broken where OF-ADJ is not zero.**
   The rule computes `x · (S-TREA + OF-ADJ)`; PS1/26 Art. 92(2A) and Annex II
   §1.3.1 give `x · S-TREA + OF-ADJ`, and that is what OF 02.00 reports.
@@ -1725,6 +1727,24 @@ filer guides each use their own published version. [Documentation releases](../d
     specialised-lending record.
   - The `CLS008` reference cites Art. 147(4C)(b)(ii) and Art. 147A(1)(e)(ii)
     instead of Art. 147A(1)(d) (P1.321).
+- **Purchased corporate receivables on an engine-derived PD take A-IRB at the
+  supervisory LGD** (PRA PS1/26 Art. 161(2)(a) with Art. 151(7)(b); CRR Art.
+  161(2); P1.348). Both regimes. A purchased corporate receivable (senior,
+  subordinated or dilution risk) whose PD the engine derives from the EL
+  estimate (Art. 160(2)(a)/(b), 160(6)), on an obligor not in default, now
+  takes the Advanced IRB rung at the Art. 161(1)(e)-(g) LGD wherever an A-IRB
+  permission covers it; before, it fell to the Standardised Approach (A-IRB-only
+  map) or to F-IRB (A-IRB + F-IRB map). Defaulted obligors are excluded (Art.
+  160(3) fixes their PD at 100%). A non-SME obligor flagged
+  `is_managed_as_retail` fails the Art. 147(5)(a)(ii) SME limb, so its receivable
+  is corporate and also takes this route; an SME's stays on SA without an own
+  LGD. Example at EAD 100,000, EL 0.04%: CRR 100,000.00 -> 18,187.68; Basel 3.1
+  100,000.00 -> 59,500.00 post-floor. RWA can also rise: under Basel 3.1 an
+  A-IRB-only receivable with cash the SA recognises goes from SA 400,000.00 to
+  595,000.00 post-floor, because S-TREA for IRB rows does not yet reflect that
+  CRM (P1.516). Every other A-IRB-permitted row with no own LGD keeps its route,
+  and a new `CLS017` warning names it where an own LGD would have taken it to
+  A-IRB.
 - **Basel 3.1: counterparties flagged `apply_fi_scalar` are financial sector
   entities.** Basel 3.1 only; CRR is unchanged. The flag requests the Art.
   153(2) 1.25× correlation multiplier, which applies only to large and
@@ -1802,6 +1822,20 @@ filer guides each use their own published version. [Documentation releases](../d
   - Measured: `facility-share-binding` 1,699,200 → 1,643,200; the IRB fixture
     estate at 72.5%, −49.66m (−13%); the same estate at 60% no longer binds.
     CRR is unchanged (P1.367, P1.212).
+- **Basel 3.1 S-TREA prices each modelled row on its Standardised Approach
+  exposure value** (PRA PS1/26 Art. 92(3A)(b)(ii), Art. 111; P1.474). Every
+  F-IRB, A-IRB and slotting row now enters S-TREA at its SA Article 111
+  exposure value instead of its IRB EAD: the Table A1 conversion factor, net of
+  specific credit risk adjustments, with SA funded credit risk mitigation
+  recognised as one firm election (`OutputFloorConfig.recognise_sa_funded_crm`,
+  on by default). The value is reported in OF 08.01 column 0275. A defaulted
+  modelled row's Art. 127(1) weight tests its specific provisions against the
+  whole item's outstanding amount before CRM, on the SA basis. IRB EAD and
+  U-TREA are unchanged; S-TREA moves either way. On the new registered
+  `s-trea-basis` book the floor now binds (+1,328,935.20 TREA); `irb-shapes`
+  S-TREA falls by 80,100.51 and `declined-guarantee` by 52,500, neither binding.
+  This also closes P1.461 (netting reduces the S-TREA exposure value) and P2.27
+  (OF 08.01 column 0275 on the SA-equivalent exposure value).
 - **The Basel 3.1 output floor counts the IRB Tier 2 credit for excess
   provisions** (PS1/26 Art. 92(2A); Own Funds (CRR) Part Art. 62(d)). Basel 3.1
   only; RWA up where the floor binds. The 0.6% cap had been computed on a column

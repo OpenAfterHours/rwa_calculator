@@ -116,7 +116,9 @@ def subordinated_unsecured_lgd(pack: ResolvedRulepack) -> float:
 
 @cites("CRR Art. 223(4)")
 @cites("PS1/26 Art. 230(1)")
-def lgd_star_exposure_basis_expr(*, has_volatility_haircut: bool = True) -> pl.Expr:
+def lgd_star_exposure_basis_expr(
+    *, has_volatility_haircut: bool = True, basis: str = "ead_for_crm"
+) -> pl.Expr:
     """The Art. 230(1) exposure basis E' = E x (1 + HE) that LGD* divides by.
 
     ``E`` is ``ead_for_crm``, the CCF=100% exposure value (CRR Art. 223(4) /
@@ -130,15 +132,20 @@ def lgd_star_exposure_basis_expr(*, has_volatility_haircut: bool = True) -> pl.E
     Art. 161(5)(b) / 164(4)(c) A-IRB LGD *input floor* blend must divide by the
     same basis (``engine/crm/collateral.py``, ``engine/irb/formulas.py``).
 
+    The same E' grosses up the Art. 223(5) E* of the Comprehensive Method, so the
+    Basel 3.1 S-TREA leg of an IRB row reads it over that row's SA-equivalent
+    Art. 223(4) basis (``engine/crm/sa_equivalent.py``) through ``basis``.
+
     Args:
         has_volatility_haircut: False where the caller's frame predates the
             ``exposure_volatility_haircut`` column (pre-seal CRM inputs built
             by direct unit-test callers), which is equivalent to HE = 0.
+        basis: The column holding E — ``ead_for_crm`` unless stated.
     """
     if not has_volatility_haircut:
-        return pl.col("ead_for_crm")
+        return pl.col(basis)
     he_factor = pl.lit(1.0) + pl.col("exposure_volatility_haircut").fill_null(0.0)
-    return pl.col("ead_for_crm") * he_factor
+    return pl.col(basis) * he_factor
 
 
 def collateral_lgd_expr(pack: ResolvedRulepack) -> pl.Expr:

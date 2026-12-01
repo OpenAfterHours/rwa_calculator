@@ -66,9 +66,9 @@ scope. Beyond that:
   equal. In particular it is not row 0080's exposure value: column 0275 is a
   standardised-basis exposure value ("Article 111 ... for exposures to which
   risk weights are assigned in accordance with Article 113 to 134", p.112),
-  which the generator still builds from the IRB exposure value
-  (``corep/c08.py``; open plan items P2.27 / P1.474). Pinning the residual to
-  column 0110 would lock that construction in and go red on its correction.
+  which the generator builds from the row's Art. 111 ``ead_sa_equivalent``, not
+  from the IRB exposure value (``corep/c08.py``; P1.474), so it does not in
+  general equal column 0110 and the residual has no column 0110 to be pinned to.
   Every other column row 0080 lacks stays in scope, and a residual there is a
   finding to read, not a column to drop. Column 0080 in particular is in scope
   on every sheet: the taxonomy has no inflow cell on row 0080, so an inflow

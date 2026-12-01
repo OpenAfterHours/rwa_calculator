@@ -4615,7 +4615,9 @@ SA_RESULT_SCHEMA = {
     "sa_final_risk_weight": pl.Float64,
     "sa_rw_regulatory_ref": pl.String,
     # RWA calculation
-    "sa_rwa": pl.Float64,  # final_ead × risk_weight
+    # final_ead x risk_weight on an SA row; on a Basel 3.1 IRB / slotting row the
+    # S-TREA leg, ead_sa_equivalent x SA risk weight (PS1/26 Art. 92(3A), P1.474)
+    "sa_rwa": pl.Float64,
 }
 
 # Schema for IRB calculation results.

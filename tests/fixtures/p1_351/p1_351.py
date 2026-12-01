@@ -61,9 +61,14 @@ Route (measured — reachable in BOTH regimes):
 
 Two traps a naive CRR retail-F-IRB fixture falls into (both avoided here):
     - ``approach="advanced_irb"`` in the model_permission row sends the row to
-      SA (RW 0.75) instead of F-IRB — ``airb_expr`` requires
-      ``has_modelled_lgd``, which a null-LGD row can never satisfy. This
-      fixture uses ``approach="foundation_irb"``.
+      SA (RW 0.75) instead of F-IRB — ``airb_expr`` requires an A-IRB LGD: an
+      own estimate, or one the rule supplies (P1.348,
+      ``engine/classify/approach.py::_rule_set_airb_lgd_expr``). A null-LGD
+      row never has the first, and no retail row has the second: the retail
+      dilution LGD binds only on PD = the dilution EL (CRR Art. 163(3) /
+      164(1); PS1/26 Art. 163(3)(a) / 164(1)(b)), which no retail row derives.
+      So every row would land on SA. This fixture uses
+      ``approach="foundation_irb"``.
     - Setting ``is_managed_as_retail=True`` on the counterparty routes the row
       through ``_build_approach_expr``'s branch 1 (managed-as-retail without
       LGD -> SA, ``engine/classify/approach.py:285-289``) BEFORE it
@@ -274,9 +279,11 @@ class _ModelPermission:
     """
     P1.351 model permission: F-IRB only, no geographic/book restriction.
 
-    approach="foundation_irb" is load-bearing — "advanced_irb" would require
-    ``has_modelled_lgd`` (never satisfied by these null-LGD rows) and the row
-    would fall through to SA instead of reaching the F-IRB LGD dispatch.
+    approach="foundation_irb" is load-bearing — "advanced_irb" would require an
+    A-IRB LGD (an own estimate, or a rule-set one: P1.348's
+    ``engine/classify/approach.py::_rule_set_airb_lgd_expr``). No null-LGD retail
+    row here has either, so each would fall through to SA instead of reaching the
+    F-IRB LGD dispatch.
     """
 
     model_id: str

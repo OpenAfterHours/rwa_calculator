@@ -336,16 +336,12 @@ class).
 
     A declined guarantee leaves the covered undrawn amount on the firm's own conversion
     factor (Art. 166D(1)(a)), which is correct for the IRB exposure value. The
-    output-floor SA-equivalent uses that factor too, and that is **not** correct.
-    PS1/26 Art. 92(3A)(b)(ii) computes S-TREA as if the firm had no IRB permission,
-    which means on the Art. 111 SA factor. The engine computes S-TREA on the own
-    conversion factor for every A-IRB exposure, except a covered leg whose guarantor
-    is treated under the Standardised Approach. This is a known defect, open plan item
-    P1.474. A natural person's guarantee is declined before the guarantor is assigned
-    an approach, so its covered leg is on the own conversion factor like the rest.
-    Until P1.474 is fixed,
-    its S-TREA is too low where the own estimate is below the SA factor and too high
-    where it is above.
+    output-floor SA-equivalent does not use it: PS1/26 Art. 92(3A)(b)(ii) computes
+    S-TREA as if the firm had no IRB permission, which means on the Art. 111 SA factor,
+    and since P1.474 the engine prices every A-IRB, F-IRB and slotting leg's S-TREA on
+    that factor (its Art. 111 exposure value, `ead_sa_equivalent`), whatever the own
+    estimate — the natural person's declined covered leg included. See
+    [Output Floor — the S-TREA exposure value](../../specifications/basel31/output-floor.md#the-s-trea-exposure-value-of-irb-and-slotting-rows).
 
 ### Central Counterparty (CCP) Guarantors (Art. 107(2), Art. 235)
 
@@ -648,14 +644,7 @@ Disabled, a deposit nets only loans owed by the same counterparty, and any cross
 
 Enabling the perimeter is **RWA-reducing** on the own-funds side: an SA row's post-CRM exposure `E*` falls by the netted deposit, and an F-IRB row's `LGD*` falls as the synthetic cash collateral enters the weighted-LGD blend. Both effects reach the risk-weighted amount computed on the firm's own approach.
 
-The Basel 3.1 **output-floor basis is not reduced with it**. The standardised-equivalent amount (S-TREA) that the floor is measured against is computed for an IRB row on the *unreduced* exposure, so it is unchanged by the perimeter. The consequence runs the opposite way to the intuition: the own-funds amount falls while the floor basis stays put, so the output floor becomes **more likely to bind**, not less.
-
-!!! example "Illustration only — synthetic book"
-    On a synthetic two-counterparty book built for this change, enabling the
-    perimeter moved U-TREA from 8,770,039 to 7,600,701 while S-TREA stayed at
-    10,000,000 in both states. Those figures characterise that book, not any real
-    portfolio, and are quoted here only to show the two quantities moving
-    independently.
+Whether the Basel 3.1 **output-floor basis** falls with it depends on one firm election. The standardised-equivalent amount (S-TREA) that the floor is measured against prices an IRB row on its Standardised Approach exposure value (PS1/26 Art. 92(3A)(b)(ii), Art. 111), and on-balance-sheet netting is cash collateral there (Art. 219) — so it reduces that value exactly when the firm recognises SA funded credit risk mitigation in S-TREA (`OutputFloorConfig.recognise_sa_funded_crm`, on by default, the owner's decision; Art. 108(1), 191A). With the election on, S-TREA falls with the netted deposit too. With it off, the own-funds amount falls while the floor basis stays put, so the output floor becomes **more likely to bind**, not less. See [Output Floor — the S-TREA exposure value](../../specifications/basel31/output-floor.md#the-s-trea-exposure-value-of-irb-and-slotting-rows).
 
 #### CRM016 — Cross-Counterparty Netting Record
 

@@ -854,6 +854,47 @@ ENTRIES: dict[str, RuleEntry] = {
         enabled=False,
         citation=Citation("CRR", "147", "no Art. 147A IRB approach restrictions under CRR"),
     ),
+    # CRR Art. 161(2): "For dilution and default risk if an institution has received
+    # permission from the competent authority to use own LGD estimates for corporate
+    # exposures pursuant to Article 143 and it can decompose its EL estimates for
+    # purchased corporate receivables into PDs and LGDs in a manner the competent
+    # authority considers to be reliable, the LGD estimate for purchased corporate
+    # receivables may be used." The counterpart of PS1/26 Art. 151(7)(b)'s exception:
+    # an own-LGD (A-IRB) institution that cannot decompose applies the Art. 161(1)(e)-(g)
+    # value, on the Art. 160(2)(a)/(b) or Art. 160(6) first-sentence PD. So a purchased
+    # corporate receivable on a PD the engine derived needs no own LGD to take the A-IRB
+    # rung (P1.348) — the route the org-wide path (P1.278) already gave it — unless the
+    # obligor is in default: Art. 160(3) then sets the PD at 100%, which is not that PD
+    # (Art. 161(1)(e)/(f): "not able to estimate PDs"), so it needs an own LGD. Where the
+    # obligor is managed as retail it opens the managed-as-retail-without-LGD rung only for
+    # a non-SME, whose receivable fails Art. 147(5)(a)(ii) and stays corporate (Art.
+    # 147(7)), and only where the A-IRB rung takes it; an SME's receivable is retail-eligible
+    # (Art. 147(5)(a)(ii)), and retail default risk takes an own LGD (Art. 164(1)).
+    # On in both regimes; turning it off is the whole reversal.
+    "airb_purchased_corporate_receivables_supervisory_lgd": Feature(
+        name="airb_purchased_corporate_receivables_supervisory_lgd",
+        enabled=True,
+        citation=Citation(
+            "CRR",
+            "161(2)",
+            "own LGD only on a reliable EL decomposition; otherwise 161(1)(e)-(g) on A-IRB",
+        ),
+    ),
+    # CRR Art. 161(1)(g): "for dilution risk of purchased corporate receivables: 75 %" —
+    # no PD condition, unlike Art. 161(1)(e)/(f) ("where an institution is not able to
+    # estimate PDs ..."). So an F-IRB corporate dilution row holds the 75% whatever
+    # supplied its PD, and that F-IRB landing is not a CLS017 demotion (P1.348). The PD
+    # side is separate: Art. 160(6) sets the dilution PD equal to the EL estimate, so the
+    # A-IRB rung supplies the 75% only on a derived PD in both regimes (not this Feature).
+    "purchased_dilution_supervisory_lgd_requires_el_pd": Feature(
+        name="purchased_dilution_supervisory_lgd_requires_el_pd",
+        enabled=False,
+        citation=Citation(
+            "CRR",
+            "161(1)(g)",
+            "dilution LGD 75% with no PD condition",
+        ),
+    ),
     # CRR Art. 128 (150% high-risk class) was omitted from UK onshored CRR by
     # SI 2021/1078, so HIGH_RISK falls through to OTHER; Basel 3.1 re-introduces it.
     "b31_high_risk_class_applicable": Feature(
@@ -1223,11 +1264,10 @@ ENTRIES: dict[str, RuleEntry] = {
             "reference, and a spanning agreement raises a CRM016 audit record "
             "so that attestation is evidenced. Direction (measured): enabling "
             "this is RWA-reducing — an SA exposure's E* falls by the netted "
-            "deposit and an F-IRB exposure's LGD* falls with it — but the "
-            "output-floor basis S-TREA is UNCHANGED, because an IRB row's "
-            "SA-equivalent is computed on the unreduced EAD; only U-TREA falls, "
-            "so the floor becomes MORE likely to bind. Flip enabled=False to "
-            "restore the single-counterparty (P1.238) keying",
+            "deposit and an F-IRB exposure's LGD* falls with it. CRR Art. 92(3) "
+            "has no output floor, so no S-TREA leg moves (the Basel 3.1 pack "
+            "records how its S-TREA follows the SA funded-CRM election, P1.474). "
+            "Flip enabled=False to restore the single-counterparty (P1.238) keying",
         ),
     ),
     # On-balance-sheet netting currency scope. UK CRR Art. 219 (legislation.gov.uk,

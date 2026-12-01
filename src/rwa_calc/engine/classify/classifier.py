@@ -37,6 +37,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+import polars as pl
 from watchfire import cites
 
 from rwa_calc.contracts.bundles import (
@@ -68,6 +69,7 @@ from rwa_calc.engine.classify.permissions import (
 )
 from rwa_calc.engine.classify.re_evidence import withhold_unevidenced_re_class
 from rwa_calc.engine.classify.subtypes import (
+    RETAIL_CLASS_WITH_OWN_LGD_COLUMN,
     classify_exposure_subtypes,
     derive_effective_fse_status,
     derive_exposure_subclass,
@@ -82,8 +84,6 @@ from rwa_calc.engine.re_split.flagging import (
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
-    import polars as pl
-
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
     from rwa_calc.rulebook.resolve import ResolvedRulepack
@@ -169,7 +169,13 @@ class ExposureClassifier:
 
         has_model_permissions = data.model_permissions is not None
         if data.model_permissions is not None:
-            classified = resolve_model_permissions(classified, data.model_permissions)
+            # The CLS017 counterfactual (P1.348) also resolves the A-IRB permission on
+            # the retail class a withheld reclassification would have given the row.
+            classified = resolve_model_permissions(
+                classified,
+                data.model_permissions,
+                own_lgd_class=pl.col(RETAIL_CLASS_WITH_OWN_LGD_COLUMN),
+            )
 
         classified = assign_approach(
             classified,

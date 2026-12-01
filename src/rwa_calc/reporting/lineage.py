@@ -724,8 +724,11 @@ LINEAGE_PLANS: dict[str, _Provider] = {
     # C 08.03 — IRB by PD range (per exposure class; R24). Sparse PD-range rows
     # (populated bands + optional 9999 Unassigned) keyed on the derived
     # c08_pd_range / c08_pd_parent band labels. generate_c08_03 is the provider generator directly:
-    # its one post-execute pass (the provisions ladder, col 0110) lives on the
-    # reported frame the drill-down reads. Cols 0010/0020 Sum the sealed per-side
+    # its post-execute passes (the provisions ladder, col 0110, then that column's
+    # <= 0 sign) live on the reported frame the drill-down reads. The plans declare
+    # col 0110 in negative_cols (c08._C08_03_NEGATIVE_COLS: C 08.01 col 0290's
+    # metric, EBA v10306_s / BoE boe_b0310), so its drill-down is negated to match
+    # (CellQuery.sign "negated"). Cols 0010/0020 Sum the sealed per-side
     # gross carriers (reporting_gross_on_bs / _off_bs) over the band with a
     # origin-basis predicate — row-level and null outside their side — so they
     # need no post-pass. The post-CRM columns use the corresponding resultant-

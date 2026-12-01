@@ -575,6 +575,328 @@ When no model permission matches an exposure:
 - No error is raised (this is expected for exposures not covered by IRB approval)
 - The fallback is logged as a data quality note, not an error
 
+### A-IRB permission, no own LGD
+
+PS1/26 Art. 151(7)(b): an institution permitted to use the Advanced IRB Approach "shall,
+for exposures within the scope of the permission, provide its own estimates of LGDs in
+accordance with Section 6, except where the institution uses LGD values in accordance with
+Article 161(2) or points (b) or (c) of Article 164(1)" (CRR Art. 151(7) retail, 151(9)
+non-retail). On the model-permission path the A-IRB rung therefore needs an A-IRB LGD —
+an own estimate on `lgd` (or `ccr_modelled_lgd` for a CCR row), or one of the rule-set
+values below. A row with neither:
+
+- **Is routed as before**: to F-IRB where an F-IRB permission row also matches (the
+  A-IRB + F-IRB convention, Art. 161(1) supervisory LGDs), otherwise to SA — or to slotting
+  for specialised lending. Art. 149(1)/(2) govern a firm stopping an approach for a roll-out
+  class or type of exposures; no article prescribes a per-row fallback for a missing
+  estimate, and the candidate routes move RWA in a direction that depends on PD, so the
+  route is left unchanged (P1.348).
+- **Is no longer silent**: one **CLS017** warning per landed approach carries the count.
+  It is a counterfactual — the row would have taken the A-IRB rung had an LGD been present
+  — so rows that land the same way whatever their LGD (CCP, own-funds lines, the Art. 147A
+  restrictions and the IPRE / HVCRE forced slotting, no internal rating) never count. The
+  counterfactual row is the one the classifier would have built with an own LGD, so where
+  the LGD also changes the class — an SME managed as retail is reclassified to retail
+  (`reclassify_corporate_to_retail`) — the A-IRB rung is judged on that class (next
+  section). The managed-as-retail-without-LGD rung is counted on both permission sources,
+  and so is the specialised-lending A-IRB rung, whose LGD term applies on both: an SL row
+  without an LGD falls to slotting and draws CLS017 (`slotting`), except an IPRE / HVCRE row
+  under Art. 147A(1)(c), which is slotted whatever its LGD. On the org-wide path the
+  A-IRB rung itself has no LGD term, so a non-SL row not caught by the managed-as-retail
+  rung stays on A-IRB: with
+  no `purchased_receivables_subtype` it is priced on the fallback LGD and named by BR001 at
+  the pipeline exit; **with** a subtype it is priced at the supervisory subtype LGD and named
+  by nothing — residual (d) below.
+
+**Rule-set LGDs take the rule's route.** The populations below need no own estimate, and
+`engine/irb/transforms.py::apply_firb_lgd` prices them at the supervisory value. The rule is
+the same in both regimes: PS1/26 Art. 151(7)(b) excepts the Art. 161(2) / 164(1)(b)-(c)
+values from the own-estimate requirement, and CRR Art. 161(2) is its counterpart — an
+institution permitted own LGDs for corporates "may" use its own LGD for purchased
+corporate receivables only where it "can decompose its EL estimates for purchased
+corporate receivables into PDs and LGDs in a manner the competent authority considers to be
+reliable"; otherwise the Art. 161(1)(e)-(g) value stands (CRR Art. 164(1) the same for
+retail dilution).
+
+| Population | LGD | A-IRB route (both regimes) |
+|---|---|---|
+| Purchased corporate receivable (`exposure_class_irb` corporate / corporate SME), subtype exactly `senior` / `subordinated`, PD **derived** by Art. 160(2)(a)/(b) from `el_estimate` | Art. 161(1)(e) / (f) | A-IRB (PS1/26 Art. 161(2)(a)(i)/(ii); CRR Art. 161(2)) |
+| Purchased corporate receivable, subtype exactly `dilution_risk`, PD **derived** by the Art. 160(6) first sentence from `el_dilution_estimate` | Art. 161(1)(g): 100% / CRR 75% | A-IRB (PS1/26 Art. 161(2)(a)(iii); CRR Art. 161(2) with 160(6)) |
+| Retail dilution risk (a retail `exposure_class_irb`, subtype exactly `dilution_risk`) | Art. 164(1)(b) 100% / CRR Art. 164(1) 75% | A-IRB only on a PD set equal to the EL estimates for dilution risk (PS1/26 Art. 163(3)(a); CRR Art. 163(3)). No retail PD is derived, so today **none**: on the model path, and on the org-wide path for an obligor managed as retail, the row keeps its route (SA) and draws CLS017 (org-wide, not managed as retail: residual (d)) |
+
+- **The PD must be the derived one, both regimes.** PS1/26 Art. 161(2)(a)(i)/(ii)/(iii)
+  supply the senior, subordinated and dilution LGDs only where PD is determined by
+  Art. 160(2)(a), 160(2)(b) or the first sentence of Art. 160(6) (PD = the EL estimate for
+  dilution risk). CRR attaches the same pairing: Art. 161(1)(e)/(f) apply "where an
+  institution is not able to estimate PDs", Art. 160(6) sets the dilution PD "equal to the
+  EL estimate of the institution for dilution risk", and Art. 161(2)'s decomposition is the
+  only way out of either. The engine knows the PD is derived only where
+  `derive_purchased_receivables_pd` supplied it (`_pr_pd_derived`). Any PD already on the
+  row wins that derivation's coalesce: the firm's, **or the obligor's own default PD
+  inherited from the counterparty ratings join** (`hierarchy/ratings.py`, "own or
+  inherited from parent"). Neither is evidence of the method, however the row's
+  `el_estimate` / `el_dilution_estimate` reads, so such a row needs an own LGD for A-IRB
+  and without one is demoted and named by CLS017. Measured: a rated pool counterparty with
+  PD 0.1% and `el_dilution_estimate` 1% that took the dilution route would sit at
+  414,889.40 pre-floor / 587,500.00 post-floor under Basel 3.1, 41% below SA and 75% below
+  its own rule route (PD 1%, 1,628,408.48); under CRR at 329,837.08, 67% below SA and 75%
+  below its rule route (PD 1%, 1,294,584.74). It stays on SA at 1,000,000 with CLS017.
+- **An obligor in default is excluded, both regimes.** PS1/26 Art. 160(3) reads "An
+  institution shall use a PD of 100% for obligors in default" (CRR Art. 160(3) the same).
+  `derive_purchased_receivables_pd` still fills a defaulted obligor's PD — the F-IRB rung
+  needs one — but the IRB stage replaces it with 100%, which is not a PD "determined in
+  accordance with" Art. 160(2)(a)/(b) or 160(6) (CRR Art. 161(1)(e)/(f): "where an
+  institution is not able to estimate PDs"). So the rule supplies no A-IRB LGD, and an
+  A-IRB institution owes an own LGD-in-default and ELBE (Art. 181(1)(h)).
+  `engine/classify/approach.py::_rule_paired_pd_expr` reads `_pr_pd_derived` only
+  together with `~is_defaulted` (counterparty `default_status` or the row's own flag; a
+  null reads as performing). Without an own LGD a defaulted receivable keeps its pre-P1.348
+  route — SA on an A-IRB-only map, F-IRB beside an F-IRB permission — and draws CLS017 on
+  both. The F-IRB landing is named because its derived PD is not the one the Art.
+  161(1)(e)-(g) value pairs with, exactly as for any defaulted row without an own LGD; the
+  one exception is a CRR **dilution** row, whose F-IRB 75% carries no PD condition (next
+  bullet). Measured, senior receivable, EAD 1,000,000, `el_estimate` 30%, no PD, no LGD,
+  counterparty in default: SA 1,500,000 (150%) on the A-IRB-only map; F-IRB 0 with expected
+  loss 450,000 (CRR, LGD 45%) / 400,000 (Basel 3.1, LGD 40%) on the A-IRB + F-IRB map.
+  (Round 6 of this item omitted the default test, and the row reached A-IRB at the
+  supervisory LGD with the null BEEL read as 0 — K = LGD, EL 0, no error: CRR 5,625,000 /
+  EL 0 and Basel 3.1 5,000,000 / EL 0 on both maps, U-TREA 5,000,000 above S-TREA
+  1,500,000. The expected-loss fall took the Art. 159 shortfall deduction with it.) The
+  org-wide path is residual (f).
+- **On F-IRB the regimes differ on the dilution LGD alone.** CRR Art. 161(1)(g) reads "for
+  dilution risk of purchased corporate receivables: 75 %" — points (e)/(f) carry a PD
+  condition, (g) does not — so a CRR corporate dilution row that lands on F-IRB (an
+  A-IRB + F-IRB map, PD not derived) holds the rule's LGD whatever supplied its PD and draws
+  no CLS017. PS1/26 Art. 161(1)(g) gives the 100% only "where PD is determined in
+  accordance with the first sentence of Article 160(6)", so the Basel 3.1 row is named. The
+  regime difference is the `purchased_dilution_supervisory_lgd_requires_el_pd` pack Feature
+  (on under Basel 3.1, off under CRR); it reads only that F-IRB landing. No PD condition
+  means no default condition either: a CRR defaulted dilution row on F-IRB is not named,
+  the Basel 3.1 one is.
+- **Retail dilution follows the same rule, both regimes.** PS1/26 Art. 164(1)(b) gives
+  retail dilution its 100% "where PD is determined in accordance with point (a) of
+  Article 163(3)", and Art. 163(3)(a) reads "set PD equal to EL estimates for dilution
+  risk". CRR Art. 163(3) sets the PD the same way, and CRR Art. 164(1)'s 75% goes with it
+  (an own LGD only on a reliable decomposition). `derive_purchased_receivables_pd` derives
+  no retail PD, so a retail row's `internal_pd` can only be the obligor's rating PD from the
+  ratings join (`LOAN_SCHEMA`, the facility and contingent schemas carry no PD) — not the
+  Art. 163(3) PD — and `_pr_pd_derived` is never True on a retail row. A retail dilution
+  row without an own LGD therefore keeps its route and draws CLS017, in both regimes, on the
+  model path (SA, or wherever its other permissions send it) and on an org-wide permission
+  where the obligor is managed as retail (SA, via the managed-as-retail rung). The org-wide
+  row whose obligor is not managed as retail is residual (d). A retail Art. 163(3)
+  derivation would open the limb with no further change. (Round 4 of
+  this item routed the CRR row to A-IRB at 75% on its rating PD — 32,983.71 at PD 0.1%,
+  with no error, against 129,458.47 at PD = a 1% dilution EL and SA 75,000 — which CRR
+  Art. 163(3) does not allow.)
+- **The `airb_purchased_corporate_receivables_supervisory_lgd` pack Feature** (on in both
+  regimes; PS1/26 Art. 161(2)(a), CRR Art. 161(2)) gates the corporate limb, on the A-IRB
+  rung of the model-permission path (the org-wide A-IRB rung has no LGD term). It is the one
+  switch that would reverse the route.
+- **The managed-as-retail-without-LGD rung, both regimes.** The rung stops a row whose
+  obligor is managed as retail and qualifies as retail and that has no lending `lgd`, on
+  either permission source, and sends it to SA; it sits above the F-IRB and A-IRB rungs.
+  Its reason is that a retail-eligible exposure takes an own LGD for default risk (PS1/26
+  Art. 164(1)(a): "An institution shall provide own estimates of LGDs ..."; CRR
+  Art. 164(1)). But its conditions carry no natural-person / SME limb, and retail is only
+  "(i) exposures to one or more natural persons; or (ii) exposures to an SME" (PS1/26
+  Art. 147(5)(a); CRR Art. 147(5)(a)); any other credit obligation is corporate ("Any
+  credit obligation not assigned to an exposure class referred to in points (a), (b), (d)
+  ... shall be assigned to the corporate exposure class", PS1/26 Art. 147(4A); CRR
+  Art. 147(7)). `qualifies_as_retail` is the SA regulatory-retail test and does not supply
+  the limb: under Basel 3.1 it admits a non-SME through `is_managed_as_retail`, and under
+  CRR it reads the exposure threshold alone. So a derived-PD receivable whose obligor is
+  managed as retail splits on the obligor:
+    - **A non-SME obligor** (GBP 100m turnover; under CRR also no turnover and no balance
+      sheet, which the CRR SME test reads as not an SME) fails (a)(ii). The receivable is
+      a purchased corporate receivable with an own LGD or without
+      (`reclassify_corporate_to_retail` refuses it on `is_sme_by_size`), and its A-IRB LGD
+      is the rule's. It passes the rung (`engine/classify/approach.py::_retail_rung_exempt_expr`)
+      wherever the A-IRB rung takes it, and lands where the same receivable of an obligor
+      not managed as retail lands: A-IRB at 45% (CRR) / 40% (Basel 3.1), with no CLS017.
+      Measured through `PipelineOrchestrator`, EAD 100,000, senior, EL 0.04%, M = 1, on the
+      A-IRB-only and A-IRB + F-IRB model maps and the org-wide full-IRB map: CRR SA
+      100,000.00 → 18,187.68; Basel 3.1 SA 100,000.00 → 16,595.58 pre-floor, 59,500.00
+      post-floor (the floor binds: 60% × S-TREA 100,000 + OF-ADJ −500). Before, CLS017
+      told the firm to supply an LGD that Art. 151(7)(b) does not require.
+    - **Only where the A-IRB rung takes it** (the sign-off brief: general routing
+      unchanged). On an F-IRB-only map, or
+      where Art. 147A(1)(e) blocks A-IRB (a large corporate, or a null turnover — CLS008),
+      the non-SME's receivable keeps its pre-P1.348 SA route, and CLS017 stays silent
+      because an own LGD would not reach A-IRB either. The rung's missing SME limb holds
+      every non-SME row managed as retail on SA there, whatever supplied its PD; that
+      general routing is left for its own item (residual (g)). Opening the F-IRB-only map too was
+      measured and not adopted: SA → F-IRB at the Art. 161(1)(e) LGD, CRR 100,000.00 →
+      18,187.68, Basel 3.1 100,000.00 → 59,500.00 post-floor. A non-SME's receivable on a
+      firm PD, or in default, has no rule-set LGD: the rung holds it on SA, and CLS017
+      names it where an own LGD would have reached A-IRB.
+    - **An SME obligor** meets (a)(ii), so `reclassify_corporate_to_retail` puts the row
+      in retail as soon as it carries an own LGD. It is not a purchased **corporate**
+      receivable, which is all that Art. 160(2), 161(1)(e)-(g) and 161(2) govern. Without
+      an own LGD the rung therefore holds it on SA on every permission map, F-IRB-only
+      maps included, as before P1.348. CLS017 names it only where an own LGD would have
+      taken it to A-IRB, judged on RETAIL_OTHER (RETAIL_MORTGAGE where property secures
+      it), the class that LGD gives it, where no receivables PD is derived and Basel 3.1
+      does not read `apply_fi_scalar` as FSE status. So an SME's derived-PD receivable is
+      not named, and a firm-PD row is named only where the retail class holds an A-IRB
+      permission — on a RETAIL_OTHER A-IRB model map or the org-wide full-IRB map, not on
+      a CORPORATE_SME A-IRB map, where the LGD would have moved the row out of the
+      permission's class (the CLS017 message names the managed-as-retail rung, and the
+      class it withheld, as possible causes of an SA landing; CLS006 may also call the
+      retail permission filtered out by class). Measured, GBP 5m-turnover SME, EAD
+      100,000, senior: CRR SA 57,142.50, Basel 3.1 SA 75,000.00, on the A-IRB-only,
+      A-IRB + F-IRB and F-IRB-only model maps and the org-wide full-IRB and F-IRB-only
+      maps alike. (An earlier attempt let the SME's derived PD pass the rung: CRR
+      57,142.50 → 10,926.96 at EL 0.04% (−80.9%), Basel 3.1 75,000.00 → 13,089.57
+      pre-floor / 44,500.00 post-floor (−40.7%), on F-IRB where the map held no A-IRB.
+      Not adopted.)
+    - Neither is P1.278's org-wide receivable: that obligor is not managed as retail, so
+      it fails Art. 147(5)(b)-(d), is a corporate receivable, and never meets the rung.
+- **Residual (a) — the dilution PD itself, both regimes.** Art. 160(6) (CRR and PS1/26) sets
+  the dilution PD equal to the EL estimate for dilution risk, with the decomposition as the
+  only alternative; it is not conditioned on the institution being unable to estimate PDs,
+  as Art. 160(2) is. `derive_purchased_receivables_pd` nevertheless lets a PD already on
+  the row win over `el_dilution_estimate`, so a rated pool counterparty's obligor PD is used
+  as the dilution PD wherever the row lands. This item keeps such a row off A-IRB in both
+  regimes, but on F-IRB a CRR row keeps the Art. 161(1)(g) 75% at the obligor PD —
+  329,837.08 at PD 0.1% against 1,294,584.74 at PD = the 1% dilution EL — and a Basel 3.1
+  row keeps the (g) 100%. Refiled separately; no test pins the residual figures.
+- **Residual (b) — the retail Art. 163(3) PD.** No retail PD is derived at all, so
+  `el_dilution_estimate` is **ignored** on a retail row rather than merely outranked. On
+  the model path, and for an obligor managed as retail on the org-wide path, the row stays
+  on SA with CLS017; the org-wide row whose obligor is not managed as retail is residual (d).
+- **Residual (c) — ordinary rows without an LGD.** Which approach an A-IRB-covered row with
+  no own LGD and no rule-set LGD should land on is an owner decision (F-IRB lowers RWA at low
+  PD and raises it at high PD); the route is unchanged and named by CLS017.
+- **Residual (d) — the org-wide permission path.** Owner: a new Tier 1 plan item filed with
+  P1.348's merge, sequenced after it (`engine/classify/permissions.py` and
+  `engine/irb/transforms.py`). It is not P1.299, whose do-not-refile entry covers only the
+  org-wide row with **no** subtype, which BR001 names. `_build_orgwide_permission_exprs`
+  grants A-IRB with no LGD term, so neither the routing in this section nor CLS017 reaches
+  an org-wide row that the managed-as-retail rung does not catch, and `engine/irb/transforms.py::apply_firb_lgd`
+  prices a row with a `purchased_receivables_subtype` and no own LGD at the supervisory
+  subtype LGD (`supervisory_subtype`) without checking that the PD is the derived one, so
+  BR001 does not fire either. Measured through `PipelineOrchestrator`, identical before and
+  after P1.348, no error raised: CRR dilution on an obligor (individual) not managed as
+  retail, rating PD 0.1%, EAD 100,000: A-IRB 32,983.71 at LGD 75% (SA 75,000); CRR corporate
+  dilution on the obligor PD 0.1%, EAD 1,000,000: 329,837.08 (SA 1,000,000); CRR senior on a
+  firm PD 0.1%: 197,902.25 at LGD 45% (the model path gives SA 1,000,000 + CLS017); Basel
+  3.1 corporate dilution on the obligor PD 0.1% (also the individual not managed as retail,
+  which is IRB-classed corporate): 414,889.40 pre-floor / 587,500.00 post-floor at LGD 100%
+  (SA 1,000,000); Basel 3.1 senior on a firm PD 0.1%: 165,955.76 pre-floor / 595,000.00
+  post-floor at LGD 40%. Each sits below its SA amount, and each uses the supervisory
+  receivables LGD on a PD the rule does not pair it with.
+- **Residual (e) — CRR reporting placement.** Under CRR, a purchased corporate receivable
+  on a derived PD that now takes the A-IRB rung at the Art. 161(1)(e)-(g) supervisory value
+  carries `approach_applied = advanced_irb`, and `reporting/corep/irb_sheets.py` places IRB
+  rows by that label, so it reports in the own-estimates total. On an A-IRB + F-IRB map it
+  was `foundation_irb` at identical RWA (without the Art. 162(1) fixed-maturity election;
+  with it, the RWA moves too — see the measured table), so it moves (C 02.00 r0300 → r0360; C 08.01 F-IRB
+  → A-IRB sheet); on an A-IRB-only map it was on SA.
+  CRR Annex II para 75 reads: '"NO" = in case the supervisory estimates of LGD and credit
+  conversion factors are used (Foundation IRB)' and '"YES" = in case own estimates of LGD
+  and credit conversion factors are used (Advanced IRB) ... an CR IRB Total for F-IRB
+  positions and one CR IRB Total for A-IRB positions has to be reported', and C 02.00 r0250
+  is "IRB Approaches when neither own estimates of LGD nor Conversion Factors are used"
+  against r0310 "... when own estimates of LGD and/or Conversion Factor are used". A row
+  priced at a supervisory LGD is therefore arguably an F-IRB position for CRR reporting,
+  whichever rung priced it. The CRR org-wide path (P1.278) already reports these rows as
+  A-IRB. Basel 3.1 is unaffected: PS1/26 Art. 161(2)(a) applies the value under the
+  Advanced IRB Approach, and its Annex II places rows by the approach applied. Owner
+  decision; no registered portfolio carries the population, so no ratchet sees it.
+- **Residual (f) — a defaulted receivable on the org-wide path, both regimes.** The
+  org-wide A-IRB rung has no LGD term, so the default exclusion above does not reach it: a
+  purchased corporate receivable on a derived PD whose obligor is in default stays on A-IRB
+  at the supervisory subtype LGD, where the defaulted-exposure formula reads the null BEEL
+  as 0 — K = LGD and expected loss 0, with no error. Measured (senior, EAD 1,000,000,
+  `el_estimate` 30%, org-wide full IRB), identical before and after P1.348: CRR 5,625,000 /
+  EL 0, Basel 3.1 5,000,000 / EL 0 (U-TREA 5,000,000, S-TREA 1,500,000), against SA
+  1,500,000 or F-IRB 0 with EL 450,000 / 400,000. RWA is above SA, but the expected loss
+  — and with it the Art. 159 shortfall deduction — falls by the whole LGD × EAD. Owner: a
+  new plan item filed with P1.348's merge; `tests/acceptance/test_p1_348_airb_rule_set_lgd_route.py`
+  deliberately asserts no route, RWA or EL for it.
+- **Residual (g) — the managed-as-retail rung's missing SME limb, both regimes.** The
+  rung holds every row whose obligor is managed as retail and that qualifies as retail on
+  SA when `lgd` is null, but retail is natural persons or SMEs only (Art. 147(5)(a)), so a
+  non-SME's row is a corporate exposure the rung should not hold. P1.348 lets only the
+  non-SME's derived-PD receivable past, and only to A-IRB. Every other non-SME row managed
+  as retail without an `lgd` — any PD, any exposure — is still held on SA where an F-IRB
+  permission would take it (F-IRB needs no own LGD): an F-IRB-only map, an A-IRB + F-IRB
+  map (a firm-PD row, or one where Art. 147A(1)(e) blocks A-IRB). Measured on the P1.348
+  receivable (GBP 100m turnover, EAD 100,000, EL 0.04%) on an F-IRB-only map: SA 100,000.00
+  against F-IRB 18,187.68 (CRR) / 59,500.00 post-floor (Basel 3.1) — where the same row not
+  flagged `is_managed_as_retail` lands. RWA-reducing to fix; an owner decision, filed with
+  P1.348's merge.
+- A retail `senior` / `subordinated` subtype has no retail rate (Art. 161(1)(e)/(f) are
+  corporate rates), and a respelled subtype is priced on the generic seniority fallback, so
+  neither is a rule-set population: such a row still needs an own LGD and draws CLS017.
+
+**Measured** through `PipelineOrchestrator` (GBP, residual maturity exactly 1.0 year, so
+the maturity adjustment is 1; `tests/acceptance/test_p1_348_airb_rule_set_lgd_route.py`):
+
+| Scenario | Before | After |
+|---|---|---|
+| B31 senior receivable, EL 0.04% → PD 0.10%, A-IRB-only, EAD 1,000,000 | SA 1,000,000 | A-IRB 165,955.76 pre-floor; 595,000.00 post-floor (S-TREA 1,000,000, 60% transitional floor) |
+| B31 senior receivable, EL 0.90% → PD 2.25%, A-IRB-only | SA 1,000,000 | A-IRB 886,347.61 (floor not binding) |
+| B31 senior receivable, A-IRB + F-IRB | F-IRB, same RWA | A-IRB, same RWA (reporting moves F-IRB → A-IRB, as PS1/26 Art. 161(2)(a) places it) |
+| CRR senior receivable, EL 0.04% → PD 0.0889% / EL 0.90% → PD 2.00%, A-IRB-only | SA 1,000,000 | A-IRB 181,876.79 / 1,015,169.41 (LGD 45%; CRR has no output floor) |
+| CRR senior receivable, A-IRB + F-IRB | F-IRB 181,876.79 / 1,015,169.41 | A-IRB, same RWA (reporting moves F-IRB → A-IRB; see residual (e)). Not under the Art. 162(1) election — next row |
+| CRR senior receivable, EL 0.04%, A-IRB + F-IRB, `firb_fixed_maturity=True` (CRR Art. 162(1)), residual maturity 4 years / 1 year | F-IRB at the fixed M = 2.5: 293,390.18 at either maturity | A-IRB at the Art. 162(2) M: 404,903.56 at 4 years (+38.0%) / 181,876.79 at 1 year (−38.0%) |
+| Senior receivable on a derived PD, obligor managed as retail (GBP 5m SME, EAD 100,000), EL 0.04% / 0.9%, CORPORATE_SME A-IRB-only or A-IRB + F-IRB, or RETAIL_OTHER A-IRB, model map, or org-wide full IRB, both regimes | SA 57,142.50 (CRR) / 75,000.00 (B31), silent (managed-as-retail rung) | unchanged, no CLS017 (with an own LGD the row is retail, where no PD is derived, so it stays on SA) |
+| The same on an F-IRB-only map (model, or org-wide corporate {SA, F-IRB}), both regimes | SA 57,142.50 / 75,000.00, silent | unchanged, no CLS017 (no A-IRB route was within reach) |
+| The same on a firm PD 0.1% / 1%, RETAIL_OTHER A-IRB model map or org-wide full IRB, both regimes | SA, silent | unchanged, plus CLS017 (`standardised`); with an own LGD: retail A-IRB, CRR 9,015.34 / 36,966.69, Basel 3.1 11,162.93 pre-floor (44,437.50 post-floor) / 45,772.72 |
+| The same on a firm PD, CORPORATE_SME A-IRB model map (alone or with F-IRB), both regimes | SA, silent | unchanged, no CLS017 (an own LGD reclassifies it out of the permission's class: still SA) |
+| Senior receivable on a derived PD, obligor managed as retail but **not an SME** (GBP 100m turnover; under CRR also no turnover and no balance sheet), EAD 100,000, EL 0.04%, A-IRB-only or A-IRB + F-IRB model map, or org-wide full IRB, both regimes | SA 100,000.00, silent (no warning) | A-IRB at 45% / 40%, no CLS017: CRR 18,187.68 (−81.8%); Basel 3.1 16,595.58 pre-floor, 59,500.00 post-floor (−40.5%; S-TREA 100,000, the floor binds) |
+| The same non-SME receivable on an F-IRB-only map (model, or org-wide corporate {SA, F-IRB}), or Basel 3.1 where Art. 147A(1)(e) blocks A-IRB (GBP 500m or a null turnover), both regimes | SA 100,000.00, silent | unchanged (the rung is passed only where the A-IRB rung takes the row — residual (g); F-IRB would have given CRR 18,187.68 / Basel 3.1 59,500.00 post-floor) |
+| The same non-SME receivable in default, or on a firm PD, A-IRB map, both regimes | SA, plus CLS017 (`standardised`) | unchanged (no rule-set LGD) |
+| A specialised-lending row (project / object finance; CRR IPRE too), internal PD, no own LGD, org-wide full IRB, both regimes | slotting, silent | unchanged, plus CLS017 (`slotting`); Basel 3.1 IPRE / HVCRE: slotting whatever the LGD, no CLS017 |
+| Senior receivable with a firm PD (0.1% or 2%), no EL, no LGD, A-IRB-only, both regimes | SA 1,000,000, silent | unchanged, plus CLS017 |
+| B31 corporate dilution, `el_dilution_estimate` 0.1% → PD 0.1%, A-IRB-only, EAD 1,000,000 | SA 1,000,000 | A-IRB 414,889.40 pre-floor; 587,500.00 post-floor |
+| B31 corporate dilution, `el_dilution_estimate` 1% → PD 1%, A-IRB-only | SA 1,000,000 | A-IRB 1,628,408.48 (floor not binding) |
+| B31 corporate dilution, `el_dilution_estimate` 3% → PD 3%, A-IRB-only | SA 1,000,000 | A-IRB 2,441,124.48 |
+| CRR corporate dilution, `el_dilution_estimate` 1% → PD 1%, A-IRB-only | SA 1,000,000 | A-IRB 1,294,584.74 (LGD 75%) |
+| Corporate dilution, derived PD, A-IRB + F-IRB, both regimes | F-IRB at the (g) LGD, same RWA | A-IRB, same RWA (reporting moves F-IRB → A-IRB; CRR under the Art. 162(1) election: the maturity moves as for the senior row) |
+| Corporate dilution, obligor PD 0.1% from the rating, `el_dilution_estimate` none or 1%, A-IRB-only, both regimes | SA 1,000,000, silent | unchanged, plus CLS017 |
+| B31 corporate dilution, obligor PD 0.1%, A-IRB + F-IRB | F-IRB 414,889.40 pre-floor / 587,500.00 post-floor, silent | unchanged, plus CLS017 (`foundation_irb`) |
+| CRR corporate dilution, obligor PD 0.1%, A-IRB + F-IRB | F-IRB at LGD 75% (329,837.08; residual) | unchanged, no CLS017 |
+| Retail dilution receivable, rating PD 0.1% / 2%, `el_dilution_estimate` none or 1%, EAD 100,000, obligor managed as retail, model path or org-wide full IRB, both regimes | SA 75,000, silent | unchanged, plus CLS017 (`standardised`) |
+| Org-wide full IRB, a subtype, no own LGD, a non-derived PD, obligor not managed as retail (residual (d)) | A-IRB at the subtype LGD, silent | unchanged |
+| Senior receivable, `el_estimate` 30%, no PD, no LGD, obligor in default (counterparty or row flag), A-IRB-only, both regimes | SA 1,500,000, silent | unchanged, plus CLS017 (`standardised`) |
+| The same, A-IRB + F-IRB, both regimes | F-IRB 0, expected loss 450,000 (CRR) / 400,000 (B31), silent | unchanged, plus CLS017 (`foundation_irb`) |
+| Corporate dilution, `el_dilution_estimate` 30%, obligor in default, A-IRB + F-IRB | F-IRB, silent | unchanged; CLS017 under Basel 3.1 only (CRR (g) has no PD condition) |
+| The defaulted senior receivable on the org-wide full-IRB map (residual (f)) | A-IRB, K = LGD, EL 0, silent | unchanged |
+
+The direction depends on the route, and on the PD for all but the Basel 3.1 senior route,
+which reduces RWA at both measured PDs:
+
+- **Basel 3.1 corporate receivables**: senior −83.4% pre-floor / −40.5% post-floor at PD
+  0.10%, −11.4% at PD 2.25%; dilution −58.5% pre-floor / −41.25% post-floor at PD 0.1%,
+  +62.8% at PD 1%, +144.1% at PD 3%. The A-IRB + F-IRB rows only change reporting sheet.
+- **CRR corporate receivables (A-IRB-only map)**: senior −81.8% at PD 0.0889%, +1.5% at
+  PD 2.00%; dilution +29.5% at PD 1%. The A-IRB + F-IRB rows change the reported approach
+  (C 08.01 and C 02.00 move the row from F-IRB to A-IRB, r0300 → r0360) — which CRR Annex
+  II para 75 may not support for a supervisory-LGD row (residual (e)). They move no RWA
+  only where both approaches derive the same maturity, which is the default. Under the CRR
+  Art. 162(1) fixed-maturity election (`firb_fixed_maturity=True`) the F-IRB row took
+  M = 2.5 years and the A-IRB row now takes the Art. 162(2) M an own-LGD institution "shall
+  calculate ... for each of these exposures", so RWA follows the maturity: EAD 1,000,000,
+  EL 0.04%, 293,390.18 → 404,903.56 at 4 years (+38.0%) and → 181,876.79 at 1 year
+  (−38.0%). Basel 3.1 has no such election (PS1/26 Art. 162(1) is left blank).
+- **Receivables whose obligor is managed as retail**: an SME's moves no RWA in either
+  regime, on any permission map (it stays on SA). A non-SME's derived-PD receivable leaves
+  SA for A-IRB on every map that grants A-IRB, both regimes: EAD 100,000, EL 0.04%, CRR
+  100,000.00 → 18,187.68 (−81.8%); Basel 3.1 100,000.00 → 16,595.58 pre-floor, 59,500.00
+  post-floor (−40.5%) — 0.60 × S-TREA 100,000 − 12.5 × EL 40. On an F-IRB-only map, or
+  where Basel 3.1 Art. 147A blocks A-IRB, it stays on SA.
+- **Retail dilution**: no RWA moves in either regime.
+- **Output floor (Basel 3.1)**: these rows feed U-TREA at their IRB amount and S-TREA at
+  their SA amount (unchanged). The floor rows above are single-row books at the 2027
+  transitional 60% (PS1/26 Art. 92(5)): 0.60 × S-TREA plus the Art. 92(2A) OF-ADJ, here
+  −12.5 × the IRB expected loss with no provisions — 0.60 × 1,000,000 − 12.5 × 1,000 =
+  587,500.00 for the PD 0.1% corporate dilution row on an EL-derived PD. In a whole book
+  the floor binds on the book, not the row, so the post-floor effect of these rows depends
+  on the rest of the portfolio. CRR has no output floor.
+
 ---
 
 ## Key Scenarios
@@ -595,6 +917,19 @@ When no model permission matches an exposure:
 | B31-M10 | PF with A-IRB permission | A-IRB (no restriction) |
 | B31-M11 | Corporate at £440m boundary (exact threshold) | F-IRB (≥ £440m triggers Art. 147A(1)(e)) |
 | B31-M12 | Exposure with no model permission | SA (fallback) |
+| P1.348 | A-IRB permission (only), internal PD, no own LGD | SA, plus CLS017 (`standardised`) |
+| P1.348 | A-IRB + F-IRB permissions, internal PD, no own LGD | F-IRB, plus CLS017 (`foundation_irb`) |
+| P1.348 | Purchased corporate receivable (subtype, EL estimate, no PD / LGD), A-IRB permission | A-IRB at the Art. 161(1)(e)-(g) LGD, no CLS017, both regimes |
+| P1.348 | Purchased corporate receivable with a firm PD, no EL / LGD, A-IRB-only | SA, plus CLS017 (`standardised`) |
+| P1.348 | Purchased receivable on a derived PD, obligor managed as retail (SME), no LGD, any permission map (model path or org-wide) | SA via the managed-as-retail rung (unchanged), no CLS017, both regimes — an own LGD makes it retail, where no PD is derived |
+| P1.348 | The same on a firm PD, RETAIL_OTHER A-IRB model map or org-wide full IRB | SA via the managed-as-retail rung, plus CLS017 (`standardised`), both regimes |
+| P1.348 | The same on a firm PD, CORPORATE_SME A-IRB model map or an F-IRB-only map | SA via the managed-as-retail rung, no CLS017, both regimes |
+| P1.348 | Purchased receivable on a derived PD, obligor managed as retail but not an SME, no LGD, A-IRB-only / A-IRB + F-IRB model map or org-wide full IRB | A-IRB at the Art. 161(1)(e) LGD (passes the managed-as-retail rung), no CLS017, both regimes — the obligor fails Art. 147(5)(a)(ii), so the row is corporate with an own LGD or without |
+| P1.348 | The same non-SME receivable on an F-IRB-only map, or Basel 3.1 with Art. 147A(1)(e) blocking A-IRB | SA via the managed-as-retail rung (unchanged), no CLS017, both regimes |
+| P1.348 | Specialised lending (not Basel 3.1 IPRE / HVCRE), internal PD, no own LGD, org-wide full IRB | Slotting, plus CLS017 (`slotting`), both regimes |
+| P1.348 | CRR, `firb_fixed_maturity=True`, derived-PD senior receivable, A-IRB + F-IRB | A-IRB at the Art. 162(2) M (was F-IRB at M = 2.5) |
+| P1.348 | Corporate dilution receivable, obligor PD from the rating (with or without `el_dilution_estimate`), no LGD, A-IRB-only / A-IRB + F-IRB | SA / F-IRB, plus CLS017 |
+| P1.348 | Retail dilution receivable on a rating PD, no own LGD, A-IRB retail permission (model path; or org-wide with the obligor managed as retail) | SA, plus CLS017 (`standardised`), both regimes — the supervisory dilution LGD needs PD = the dilution EL (PS1/26 Art. 163(3)(a) / 164(1)(b); CRR Art. 163(3) / 164(1)) |
 
 ## Acceptance Tests
 

@@ -34,7 +34,7 @@ from regulatory tables by exposure class and CQS, then RWA = EAD × risk weight.
 | `sa_rw_adjustment_reason` | `String` | Reason for adjustment |
 | `sa_final_risk_weight` | `Float64` | Final SA risk weight |
 | `sa_rw_regulatory_ref` | `String` | CRR article or CRE reference |
-| `sa_rwa` | `Float64` | `final_ead × sa_final_risk_weight` |
+| `sa_rwa` | `Float64` | `final_ead × sa_final_risk_weight` on an SA row. Under Basel 3.1 every IRB / slotting row also carries it as its output-floor S-TREA leg, priced on `ead_sa_equivalent` — the SA Art. 111 exposure value (Table A1 factor, net of specific credit risk adjustments, with SA funded CRM where the firm elects it) — never on its IRB EAD (PS1/26 Art. 92(3A)(b)(ii)); a defaulted row's Art. 127(1) weight tests its specific credit risk adjustments against the SA outstanding amount on that same basis |
 
 The live aggregator exit also carries **`sa_rw_table_key`** (`Enum`, optional): the
 keyed SA table site whose cell the row's weight depends on and the exact key it read

@@ -100,11 +100,34 @@ in the LGD in accordance with Chapter 4.
 !!! warning "The subtype LGD binds on A-IRB too — not only Foundation"
     The derived PD is what opens the IRB gate, and on the **org-wide** permission path
     `airb_expr` requires only `has_internal_rating` — it carries no modelled-LGD limb
-    (`engine/classify/permissions.py::_build_orgwide_permission_exprs`), unlike the
-    model-permission path which does require `has_modelled_lgd`. A top-down pool with no LGD
-    of any kind therefore can and does land on **A-IRB**. Do not reason that a null `lgd`
-    forces the row to Foundation "where the supervisory LGD is applied" — that holds only
-    under model-level permissions, and it is the premise that hid an anti-conservative LGD.
+    (`engine/classify/permissions.py::_build_orgwide_permission_exprs`). The model-permission
+    path requires an A-IRB LGD (`engine/classify/approach.py::_rule_set_airb_lgd_expr`,
+    P1.348), and in both regimes a corporate row whose PD the Art. 160(2)/(6) method
+    derived, on an obligor not in default (Art. 160(3) sets that PD at 100%, so the rule
+    supplies no A-IRB LGD and an own LGD-in-default is owed), counts the subtype LGD as
+    one: PS1/26 Art. 161(2)(a), and CRR Art. 161(2),
+    which lets an own-LGD institution use its own LGD for purchased corporate receivables
+    only where it can decompose its EL estimates reliably. A top-down pool with no LGD of
+    any kind therefore can and does land on **A-IRB** on both permission paths, in both
+    regimes. Not where its obligor is an SME managed as retail and the row qualifies as
+    retail: that row meets Art. 147(5)(a)(ii), so with an own LGD it is retail rather than a
+    purchased corporate receivable, its default-risk LGD must be an own estimate (CRR
+    Art. 164(1); PS1/26 Art. 164(1)(a)), and the managed-as-retail-without-LGD rung keeps
+    it on SA on every permission map. A NON-SME obligor managed as retail fails (a)(ii), so
+    its receivable stays corporate and passes that rung to A-IRB wherever the A-IRB rung
+    takes it (`engine/classify/approach.py::_retail_rung_exempt_expr`). Do not reason that
+    a null `lgd` forces the row to Foundation "where the supervisory LGD is applied" — it
+    is the premise that hid an anti-conservative LGD.
+
+    The two paths still differ on a row whose PD the derivation did **not** supply (a firm
+    PD, or the obligor's rating PD): the model path demotes it and names it (CLS017); the
+    org-wide path keeps it on A-IRB at the subtype LGD with no error, because
+    `apply_firb_lgd` does not check where the PD came from (P1.348 residual (d); e.g.
+    329,837.08 for a 1,000,000 corporate dilution row on a 0.1% obligor PD, against SA
+    1,000,000). They differ on a defaulted obligor too: the model path keeps it off A-IRB
+    without an own LGD (SA, or F-IRB) and names it; the org-wide path keeps it on A-IRB at
+    the subtype LGD with the null BEEL read as 0 — K = LGD, expected loss 0, no error
+    (P1.348 residual (f)).
 
     `apply_firb_lgd` consequently applies the Art. 161(1)(e)–(g) subtype LGD whenever a row
     carries a `purchased_receivables_subtype` and has **no** own or modelled LGD, on either

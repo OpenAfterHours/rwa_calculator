@@ -505,15 +505,16 @@ mortgage, R = 0.04 QRRE, decay form for retail-other).
     P1.398 cross-approach swap had kept the covered undrawn amount on the Art. 111
     factor in the CRM-exit `ead_final` that the output-floor SA-equivalent (`sa_rwa`)
     reads, which is the basis Art. 92(3A)(b)(ii) requires ("as if permission to use ...
-    the IRB Approach has not been granted"). With no route there is no swap, so
-    `sa_rwa` now follows the firm's own conversion factor, as it already does on every
-    A-IRB leg whose guarantor is not treated under SA. That own-CCF basis is the open
-    defect P1.474, and P1.394 widens it to these legs. On the pinned example
-    (500,000 drawn, 300,000 undrawn, 60% covered, the engine's Art. 111 factor for it
-    0.50) the Art. 92(3A) S-TREA is 650,000 at any own
-    estimate; the engine reports 590,000 at an own conversion factor of 0.30 (626,000
-    before P1.394) and 740,000 at 0.80 (686,000 before). Pinned, and labelled as the
-    P1.474 defect, by
+    the IRB Approach has not been granted"). With no route there is no swap, so when
+    P1.394 landed `sa_rwa` followed the firm's own conversion factor, as it then did on
+    every A-IRB leg whose guarantor is not treated under SA. That own-CCF basis was the
+    defect P1.474 closed: since P1.474 every IRB and slotting leg's `sa_rwa` is priced
+    on its Art. 111 exposure value (`ead_sa_equivalent`, built in the CRM stage; see
+    [Output Floor](output-floor.md#the-s-trea-exposure-value-of-irb-and-slotting-rows)),
+    whatever the own estimate. On the pinned example (500,000 drawn, 300,000 undrawn,
+    60% covered, the engine's Art. 111 factor for it 0.50) the engine reports the Art.
+    92(3A) S-TREA of 650,000 at an own conversion factor of 0.30 and at 0.80 (P1.394
+    alone gave 590,000 and 740,000; before P1.394, 626,000 and 686,000). Pinned by
     `tests/integration/test_p1_394_b31_airb_natural_person_guarantor.py`.
 
 The FI scalar (Art. 153(2), 1.25× correlation multiplier) re-applies if the
@@ -1485,9 +1486,13 @@ value. The calculator applies this to SA exposures (pack Feature
 `on_bs_netting_sets_exposure_value_under_fcsm`, enabled in the Basel 3.1 pack).
 The deposit is reported in OF 07.00 column 0035, not column 0070.
 
-An IRB exposure's output-floor SA-equivalent still treats its netted deposit as
-Simple-Method cash, because the floor does not yet net the IRB exposure value
-(P2.27). That cash stands in for the Art. 219 reduction, so it is **not** put
+Under the Simple Method, an IRB exposure's output-floor SA-equivalent still treats
+its netted deposit as Simple-Method cash. P1.474 (which absorbed P2.27) put the S-TREA
+leg on the Art. 111 exposure value and nets the deposit inside the Comprehensive
+Method's E*, but kept the Simple-Method stand-in, because P1.462 was signed off on
+the condition that IRB S-TREA not rise for it; lifting it is an owner decision
+("Known residuals" in [Output Floor](output-floor.md#known-residuals)). That cash
+stands in for the Art. 219 reduction, so it is **not** put
 through the Art. 239(1) gate. Art. 219(3) reflects a netting maturity mismatch
 *"in accordance with paragraph 2 of Article 239"*, a scaling whose T is capped at
 five years, never the binary Simple-Method gate. Gating it would invert the relief.
@@ -1499,8 +1504,9 @@ the deposit matures before the loan or is on demand. For example, a 2-year depos
 against a 6-year loan gives S-TREA 2,000, where Art. 219 gives 4,525.16. For a
 deposit in another currency it errs the other way: the netting row keeps the
 Art. 222(3) 20% floor (4,000 EUR deposit at par: S-TREA 2,800), where Art. 219 with
-the Art. 219(2) 8% FX haircut gives 2,320. Both gaps are unchanged by P1.462 and
-close with P2.27, which therefore moves S-TREA in either direction.
+the Art. 219(2) 8% FX haircut gives 2,320. Both gaps are unchanged by P1.462 and by
+P1.474, and close only if the stand-in is lifted, which would move S-TREA in either
+direction.
 
 | 6,000 loan (6y), 4,000 deposit, SA RW 100% | Before P1.462 | Art. 219 |
 |---|---|---|

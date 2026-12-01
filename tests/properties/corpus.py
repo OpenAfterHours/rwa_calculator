@@ -221,10 +221,13 @@ EDGE_CASES: tuple[ExposureSpec, ...] = (
 #:   applies and does not bind, so 40% stands.
 #: - ``irb_lgd_branch_reason::supervisory_subtype`` — a SUBORDINATED claim on a
 #:   purchased corporate receivables pool the firm holds no PD for, so PD is the EL
-#:   estimate (Art. 160(2)(b)) and LGD is 100% (Art. 161(1)(f)), on F-IRB in both
-#:   regimes. Subordinated rather than senior because the senior rate equals the
-#:   seniority fallback in both regimes (45% CRR; 40% non-FSE Basel 3.1), so a
-#:   senior row cannot tell the subtype dispatch from the fallback; 100% against the
+#:   estimate (Art. 160(2)(b)) and LGD is 100% (Art. 161(1)(f)) in both regimes — on
+#:   A-IRB under CRR (Art. 161(2): the A-IRB firm applies the (f) value, P1.348) and on
+#:   F-IRB under Basel 3.1 (no revenue or total assets, so treated as a large corporate
+#:   and PS1/26 Art. 147A(1)(e) removes A-IRB). Subordinated rather than senior because
+#:   the senior rate equals the seniority fallback in both regimes (45% CRR; 40%
+#:   non-FSE Basel 3.1), so a senior row cannot tell the subtype dispatch from the
+#:   fallback; 100% against the
 #:   Art. 161(1)(b) 75% can. Corporate, never retail: retail subtype rows are the
 #:   open P1.351 defect population.
 #: - ``irb_lgd_branch_reason::ccr_modelled`` — an uncollateralised repo against an

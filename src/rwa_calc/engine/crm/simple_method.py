@@ -411,11 +411,11 @@ def compute_fcsm_columns(
     also declines a leg whose collateral outweighs the exposure (Art. 193;
     P1.346).
 
-    There is no approach filter: IRB rows linked to collateral carry the
-    columns too. Their IRB RWEA ignores them, but ``calculate_unified`` prices
-    every row on the SA path, so under Basel 3.1 they DO reach the
-    SA-equivalent ``sa_rwa`` the output floor reads — the Simple Method is
-    SA-only per Art. 222(1), and the IRB row's own capital is unaffected.
+    The columns are computed on every row, but an IRB / slotting row's own
+    capital is unaffected — the Simple Method is SA-only per Art. 222. They
+    reach such a row only through its Basel 3.1 S-TREA leg (``sa_rwa``, PS1/26
+    Art. 92(3A)), and only where the firm recognises SA funded CRM there
+    (``OutputFloorConfig.recognise_sa_funded_crm``, Art. 108(1) / 191A; P1.474).
 
     Basel 3.1 (pack Feature ``on_bs_netting_sets_exposure_value_under_fcsm``): the
     synthetic on-balance-sheet netting rows that secure an SA exposure are left

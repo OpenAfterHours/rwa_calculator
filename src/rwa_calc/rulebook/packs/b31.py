@@ -741,6 +741,43 @@ ENTRIES: dict[str, RuleEntry] = {
             "Art. 147A(1) IRB approach restrictions (FSE/large-corp/institution/sovereign/IPRE)",
         ),
     ),
+    # PS1/26 Art. 161(2)(a): "An institution using the Advanced IRB Approach shall
+    # apply" the Art. 161(1)(e)/(f)/(g) purchased-corporate-receivables LGD where the
+    # PD is determined under Art. 160(2)(a)/(b) or the first sentence of Art. 160(6)
+    # (never for an obligor in default: Art. 160(3) sets that PD at 100%);
+    # Art. 151(7)(b) excepts those values from the own-estimate requirement. So such a
+    # row needs no own LGD to take the A-IRB rung, and reports as A-IRB. Gates the
+    # corporate limb of engine/classify/approach.py::_rule_set_airb_lgd_expr (P1.348).
+    # Where the obligor is managed as retail it opens the managed-as-retail-without-LGD
+    # rung only for a non-SME, whose receivable fails Art. 147(5)(a)(ii) and stays
+    # corporate (Art. 147(4A)), and only where the A-IRB rung takes it; an SME's receivable
+    # is retail-eligible (Art. 147(5)(a)(ii)), and retail default risk takes an own LGD
+    # (Art. 164(1)(a)).
+    # The CRR pack carries the same value (CRR Art. 161(2)).
+    "airb_purchased_corporate_receivables_supervisory_lgd": Feature(
+        name="airb_purchased_corporate_receivables_supervisory_lgd",
+        enabled=True,
+        citation=Citation(
+            "PS1/26",
+            "161",
+            "(2)(a) A-IRB applies the (1)(e)-(g) LGD where PD is from Art. 160(2)(a)/(b)/(6)",
+        ),
+    ),
+    # PS1/26 Art. 161(1)(g): "for dilution risk of purchased corporate receivables where
+    # PD is determined in accordance with the first sentence of Article 160(6): 100%".
+    # Unlike CRR Art. 161(1)(g), the F-IRB value follows the PD method: a PD the firm
+    # (or the obligor's rating) supplied is not PD = the EL estimate for dilution risk,
+    # so a corporate dilution row on such a PD landing on F-IRB is a CLS017 demotion
+    # (engine/classify/approach.py::_firb_rule_lgd_expr, P1.348).
+    "purchased_dilution_supervisory_lgd_requires_el_pd": Feature(
+        name="purchased_dilution_supervisory_lgd_requires_el_pd",
+        enabled=True,
+        citation=Citation(
+            "PS1/26",
+            "161",
+            "(1)(g): the F-IRB dilution LGD only where PD = the dilution EL (160(6))",
+        ),
+    ),
     # Basel 3.1 re-introduces the 150% high-risk class (PRA PS1/26 Art. 128).
     "b31_high_risk_class_applicable": Feature(
         name="b31_high_risk_class_applicable",
@@ -1259,9 +1296,11 @@ ENTRIES: dict[str, RuleEntry] = {
             "reference, and a spanning agreement raises a CRM016 audit record "
             "so that attestation is evidenced. Direction (measured): enabling "
             "this is RWA-reducing — an SA exposure's E* falls by the netted "
-            "deposit and an F-IRB exposure's LGD* falls with it — but the "
-            "output-floor basis S-TREA is UNCHANGED, because an IRB row's "
-            "SA-equivalent is computed on the unreduced EAD; only U-TREA falls, "
+            "deposit and an F-IRB exposure's LGD* falls with it. The IRB row's "
+            "Art. 92(3A) S-TREA leg, priced on its Art. 111 SA exposure value, "
+            "falls by the netted deposit too where the firm recognises SA funded "
+            "CRM in S-TREA (OutputFloorConfig.recognise_sa_funded_crm, P1.474); "
+            "with that election off S-TREA is unchanged and only U-TREA falls, "
             "so the floor becomes MORE likely to bind. Flip enabled=False to "
             "restore the single-counterparty (P1.238) keying",
         ),

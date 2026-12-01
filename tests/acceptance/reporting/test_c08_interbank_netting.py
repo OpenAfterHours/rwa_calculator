@@ -419,11 +419,13 @@ def test_b31_output_floor_does_not_bind_on_this_book() -> None:
     The fixture states this, and the held Basel 3.1 registration will lean on it:
     whether the book binds decides which of its cells are floor-dependent (P1.461,
     P3.8) and whether it joins the binding set the floor-state census banks
-    (P5.64). Measured: U-TREA 8,799,820.38 against 0.6 x S-TREA + OF-ADJ =
-    9,000,000 - 436,770.35 = 8,563,229.65. S-TREA itself is not asserted: it is the
-    gross 15,000,000 because the SA-equivalent ignores IRB netting (P1.461), and
-    recognising the netting can only lower it. The margin is thin (OF-ADJ alone
-    keeps the floor below U-TREA), so a change that flips the state fails here.
+    (P5.64). Measured 2026-12-01: U-TREA 8,799,820.38 against 0.6 x S-TREA +
+    OF-ADJ = 0.6 x 11,647,209.47 - 436,770.35 = 6,551,555.32. S-TREA itself is not
+    asserted here: since P1.474 (which absorbed P1.461) each loan's S-TREA leg nets
+    its deposit through the Comprehensive Method's E* where the firm elects SA
+    funded CRM (the default), so it is below the gross 15,000,000 it was before
+    (threshold then 8,563,229.65, 236,590.74 under U-TREA). A change that flips
+    the state fails here.
 
     Arrange: the interbank netting portfolio under Basel 3.1, IRB permission.
     Act:     run the pipeline.

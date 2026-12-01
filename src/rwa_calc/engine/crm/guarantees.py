@@ -60,6 +60,11 @@ from rwa_calc.engine.crm.protection_value import (
     crm_basis_expr,
     value_unfunded_protection,
 )
+from rwa_calc.engine.crm.sa_equivalent import (
+    SA_EQUIVALENT_COLLATERAL,
+    SA_EQUIVALENT_FOR_CRM,
+    SA_EQUIVALENT_PRE_CRM,
+)
 from rwa_calc.engine.entity_class_maps import entity_type_to_sa_class
 from rwa_calc.engine.kernels.allocation import (
     expand_items_pro_rata,
@@ -112,6 +117,12 @@ def _stock_split_cols() -> tuple[str, ...]:
         # named once in expressions.py so the adjusted and market-value bases
         # cannot drift apart again.
         *COLLATERAL_VALUE_CARRIERS,
+        # The Basel 3.1 S-TREA leg's pre-CRM Art. 111 bases and the collateral its
+        # E* deducts (PS1/26 Art. 92(3A)), finalised after this split into
+        # ``ead_sa_equivalent``.
+        SA_EQUIVALENT_FOR_CRM,
+        SA_EQUIVALENT_PRE_CRM,
+        SA_EQUIVALENT_COLLATERAL,
     )
 
 
@@ -1280,7 +1291,9 @@ def redistribute_non_beneficial(
     computed for them is left in ``UNAPPLIED_REDISTRIBUTION_SCALE`` (1.0 on rows
     inside the scope). The Basel 3.1 SA pass over the whole frame uses it, so the
     SA benefit test sizes the SA-equivalent of an IRB or slotting leg without
-    moving the EAD that leg's own branch then weights.
+    moving the EAD that leg's own branch then weights. With a scope the column is
+    always written — all 1.0 on a frame with nothing to redistribute — so the
+    caller reads it without re-resolving the frame's schema.
 
     Kept elections and readings: the greedy order (a declined guarantee lets the
     best guarantor absorb its share, rather than being treated as absent);
@@ -1313,7 +1326,7 @@ def redistribute_non_beneficial(
         "guarantor_rw",
     ]
     if not all(c in cols for c in required):
-        return exposures
+        return with_unit_unapplied_scale(exposures, carrier_scope)
 
     is_sub_row = pl.col("parent_exposure_reference") != pl.col("exposure_reference")
     # The split emits one "<parent>__REM" remainder row per parent, but this runs
@@ -1389,6 +1402,21 @@ def redistribute_non_beneficial(
         exposures,
         ["_freed_share", "_spare_share", "_cum_spare", "_total_spare", "_redistribution_scale"],
     )
+
+
+def with_unit_unapplied_scale(
+    exposures: pl.LazyFrame, carrier_scope: pl.Expr | None
+) -> pl.LazyFrame:
+    """Write a 1.0 ``UNAPPLIED_REDISTRIBUTION_SCALE`` where a scoped pass redistributes nothing.
+
+    ``redistribute_non_beneficial`` with a ``carrier_scope`` always leaves the
+    column on the frame; this is its value on a frame it returns early from (no
+    guarantee split, or no guarantee machinery at all). Without a scope the frame
+    is returned unchanged.
+    """
+    if carrier_scope is None:
+        return exposures
+    return exposures.with_columns(pl.lit(1.0).alias(UNAPPLIED_REDISTRIBUTION_SCALE))
 
 
 @cites("CRR Art. 217")

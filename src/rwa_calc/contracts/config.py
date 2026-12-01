@@ -51,6 +51,14 @@ _INVESTMENT_GRADE_ELECTIONS: tuple[str, str] = (
     "output_floor_investment_grade_election",
 )
 
+# The default of the S-TREA SA funded-CRM election (``OutputFloorConfig.
+# recognise_sa_funded_crm``; PS1/26 Art. 108(1), 111(3), 191A(2)). OWNER
+# DECISION (P1.474, 2026-11-30): True for every SA CRM method — S-TREA recognises
+# SA funded CRM on IRB / slotting rows as the firm's SA book does, the RWA-reducing
+# state. Every default below reads this one line, so flipping it is a one-line
+# change.
+_DEFAULT_FLOOR_RECOGNISES_SA_FUNDED_CRM: bool = True
+
 # Source files of the frames that build a config — this module (factories,
 # ``__post_init__``, ``with_fx_rate``) and ``dataclasses`` (``replace``) — which a
 # construction-time warning skips to land on the caller's own line.
@@ -134,6 +142,31 @@ class OutputFloorConfig:
     # below remain for the config-side get_floor_percentage method until the
     # S11e carve deletes them.
     skip_transitional: bool = False
+
+    # Firm election (PS1/26 Art. 108(1) "may take into account credit risk
+    # mitigation", Art. 111(3) "may be amended", Art. 191A(2) "chooses to take into
+    # account"): whether the S-TREA leg of an IRB / slotting LOAN-BOOK row (Art.
+    # 111(3)'s scope: "not in scope of paragraph 2 or 2A") recognises SA funded
+    # credit protection. True follows the firm's own SA CRM method
+    # (``crm_collateral_method``) on every funded route such a row can take, at
+    # once — the Comprehensive Method's E* (which carries Art. 219 on-balance-
+    # sheet netting), the Simple Method's Art. 222 substitution, the Art. 232(2)
+    # life-insurance mapping, and on a SLOTTING row the Art. 232(1) third-party-
+    # deposit substitution (an F-IRB / A-IRB row never has one to recognise:
+    # ``engine/crm/third_party_deposit.py`` zeroes its deposit value upstream, so
+    # S-TREA prices that row unmitigated, conservatively, in either state) — as
+    # Annex II OF 08.01 col 0275 reports it ("after taking into account ... all
+    # credit risk mitigants"). False prices S-TREA on the unmitigated Art. 111(1)
+    # exposure value of those rows: conservative, and RWA-INCREASING against True
+    # wherever the floor binds. Neither state reaches a derivative or SFT row
+    # (Art. 111(2) / (2A)): its S-TREA leg is the CCR-Part exposure value its own
+    # capital uses, an SFT's including the collateral of the SFT method the firm
+    # chose. Where pooled collateral is shared, S-TREA keeps the IRB run's
+    # allocation of it (docs/specifications/basel31/output-floor.md, "Known
+    # residuals"). Engine-read by ``engine/crm/sa_equivalent.py`` and
+    # ``engine/sa/calculator.py``; inert under CRR, where the ``output_floor`` pack
+    # Feature is off (P1.474).
+    recognise_sa_funded_crm: bool = _DEFAULT_FLOOR_RECOGNISES_SA_FUNDED_CRM
 
     # Art. 92 para 2A(a): combinations where the output floor applies
     _FLOOR_APPLICABLE_COMBINATIONS: frozenset[tuple[InstitutionType, ReportingBasis]] = field(
@@ -223,6 +256,7 @@ class OutputFloorConfig:
         sa_t2_credit: float = 0.0,
         art_40_deductions: float = 0.0,
         skip_transitional: bool = False,
+        recognise_sa_funded_crm: bool = _DEFAULT_FLOOR_RECOGNISES_SA_FUNDED_CRM,
     ) -> OutputFloorConfig:
         """Basel 3.1 output floor configuration with transitional period.
 
@@ -243,6 +277,12 @@ class OutputFloorConfig:
             art_40_deductions: Art. 40 additional CET1 deductions (OF-ADJ input).
             skip_transitional: When True, bypass the PRA transitional schedule
                 and apply the full 72.5% floor immediately (Art. 92 para 5).
+            recognise_sa_funded_crm: Art. 108(1) / 191A firm election — whether
+                S-TREA recognises SA funded credit protection on IRB / slotting
+                loan-book rows (see the field). True follows the firm's SA CRM
+                method; False prices their S-TREA leg unmitigated. The default is
+                ``_DEFAULT_FLOOR_RECOGNISES_SA_FUNDED_CRM`` (True, the owner's
+                decision of 2026-11-30).
         """
         # PRA PS1/26 Art. 92(5) transitional schedule
         # NOTE: PRA compressed the BCBS 6-year phase-in to 4 years (2027-2030).
@@ -269,6 +309,7 @@ class OutputFloorConfig:
             sa_t2_credit=sa_t2_credit,
             art_40_deductions=art_40_deductions,
             skip_transitional=skip_transitional,
+            recognise_sa_funded_crm=recognise_sa_funded_crm,
         )
 
 
@@ -1075,6 +1116,7 @@ class CalculationConfig:
         sa_t2_credit: float = 0.0,
         art_40_deductions: float = 0.0,
         skip_transitional_floor: bool = False,
+        floor_recognises_sa_funded_crm: bool = _DEFAULT_FLOOR_RECOGNISES_SA_FUNDED_CRM,
         crm_collateral_method: CRMCollateralMethod = CRMCollateralMethod.COMPREHENSIVE,
         airb_collateral_method: AIRBCollateralMethod = AIRBCollateralMethod.LGD_MODELLING,
         enforce_retail_granularity: bool = False,
@@ -1139,6 +1181,15 @@ class CalculationConfig:
                 schedule (60%/65%/70%/72.5%) and apply the full 72.5% floor from
                 day one. Art. 92 para 5 says institutions "may apply" the transitional
                 rates — they are permissive, not mandatory.
+            floor_recognises_sa_funded_crm: PS1/26 Art. 108(1) / 111(3) / 191A
+                firm election, ``OutputFloorConfig.recognise_sa_funded_crm``:
+                whether the S-TREA leg of IRB / slotting loan-book rows recognises
+                SA funded credit protection under the firm's own SA CRM method.
+                True as Annex II OF 08.01 col 0275 reports it; False prices it on
+                the unmitigated Art. 111(1) exposure value. Default
+                ``_DEFAULT_FLOOR_RECOGNISES_SA_FUNDED_CRM`` (True; the owner's
+                decision of 2026-11-30, P1.474).
+                Derivative and SFT rows (Art. 111(2) / (2A)) are not reached.
             enforce_retail_granularity: optional firm method (RE-04) — when True the
                 BCBS CRE20.66 0.2%-of-portfolio test is used to evidence PS1/26
                 Art. 123A(1)(b)(iii), and an obligor above it is non-regulatory
@@ -1187,6 +1238,7 @@ class CalculationConfig:
                 sa_t2_credit=sa_t2_credit,
                 art_40_deductions=art_40_deductions,
                 skip_transitional=skip_transitional_floor,
+                recognise_sa_funded_crm=floor_recognises_sa_funded_crm,
             ),
             post_model_adjustments=(
                 post_model_adjustments or PostModelAdjustmentConfig.basel_3_1()

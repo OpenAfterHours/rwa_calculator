@@ -11,7 +11,8 @@ Key responsibilities:
 - SA drawn-first deduction of SPECIFIC credit risk adjustments only
   (CRR Art. 111(1) / PS1/26 Art. 111(1)(a)-(b)); general credit risk
   adjustments go to Tier 2 under Art. 110(1) / 62(c) and never reduce the SA
-  exposure value
+  exposure value. The split is shared with the Basel 3.1 SA-equivalent
+  exposure value of IRB / slotting rows (``sa_drawn_first_split``)
 - IRB/Slotting pass-through: both amounts feed the EL shortfall/excess
   comparison — the specific part on a defaulted exposure is PS1/26
   Art. 159(1) 'D', the rest (general credit risk adjustments included) 'B'
@@ -146,29 +147,12 @@ def resolve_provisions(
 
     # --- SA drawn-first deduction of SPECIFIC CRA; IRB/Slotting: no deduction ---
     is_sa = pl.col("approach") == ApproachType.SA.value
-    specific = pl.col("provision_specific_allocated")
+    sa_on_drawn, sa_on_nominal = sa_drawn_first_split()
 
-    floored_drawn = pl.col("drawn_amount").clip(lower_bound=0.0)
-
-    # provision_on_drawn: min(specific, floored_drawn) for SA; 0 for IRB
-    provision_on_drawn = (
-        pl.when(is_sa).then(pl.min_horizontal(specific, floored_drawn)).otherwise(pl.lit(0.0))
-    )
-
+    # provision_on_drawn / provision_on_nominal: the SA split for SA; 0 for IRB
     exposures = exposures.with_columns(
-        provision_on_drawn.alias("provision_on_drawn"),
-    )
-
-    # provision_on_nominal: min(remaining, nominal) for SA; 0 for IRB
-    remaining = (specific - pl.col("provision_on_drawn")).clip(lower_bound=0.0)
-    provision_on_nominal = (
-        pl.when(is_sa)
-        .then(pl.min_horizontal(remaining, pl.col("nominal_amount")))
-        .otherwise(pl.lit(0.0))
-    )
-
-    exposures = exposures.with_columns(
-        provision_on_nominal.alias("provision_on_nominal"),
+        pl.when(is_sa).then(sa_on_drawn).otherwise(pl.lit(0.0)).alias("provision_on_drawn"),
+        pl.when(is_sa).then(sa_on_nominal).otherwise(pl.lit(0.0)).alias("provision_on_nominal"),
     )
 
     # provision_deducted = on_drawn + on_nominal
@@ -184,6 +168,40 @@ def resolve_provisions(
     )
 
     return exposures
+
+
+@cites("CRR Art. 111")
+def sa_drawn_first_split() -> tuple[pl.Expr, pl.Expr]:
+    """The SA drawn-first split of ``provision_specific_allocated``, for any row.
+
+    CRR / PS1/26 Art. 111(1)(a)-(b): the exposure value of an asset item is its
+    accounting value "remaining after specific credit risk adjustments", and an
+    off-balance sheet item's is "its nominal value after reduction of specific
+    credit risk adjustments" times the conversion factor. The allocation is
+    applied to the drawn amount first and the remainder to the nominal; interest
+    is never reduced.
+
+    - ``on_drawn = min(provision_specific_allocated, max(0, drawn_amount))``
+    - ``on_nominal = min(max(0, provision_specific_allocated - on_drawn),
+      nominal_amount)``
+
+    Only SPECIFIC credit risk adjustments reduce the SA exposure value; general
+    credit risk adjustments go to Tier 2 under Art. 110(1) / 62(c).
+
+    Approach-agnostic: ``resolve_provisions`` applies it to SA rows only (an IRB
+    on-balance-sheet item is measured gross, PS1/26 Art. 166A(2)), and the Basel
+    3.1 S-TREA leg of an IRB / slotting row applies it to that row's SA-equivalent
+    exposure value (``engine/crm/sa_equivalent.py``). One definition, so the two
+    cannot split a provision differently.
+
+    Returns:
+        ``(on_drawn, on_nominal)`` expressions over
+        ``provision_specific_allocated``, ``drawn_amount`` and ``nominal_amount``.
+    """
+    specific = pl.col("provision_specific_allocated")
+    on_drawn = pl.min_horizontal(specific, pl.col("drawn_amount").clip(lower_bound=0.0))
+    remaining = (specific - on_drawn).clip(lower_bound=0.0)
+    return on_drawn, pl.min_horizontal(remaining, pl.col("nominal_amount"))
 
 
 def _resolve_provisions_multi_level(

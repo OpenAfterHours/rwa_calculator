@@ -131,15 +131,33 @@ _ELECTION_ROWS: dict[str, tuple[str, str, bool, str | None]] = {
 }
 
 
+def _sa_equivalent(approaches: list[str], ead: float) -> pl.Series:
+    """The CRM stage's ``ead_sa_equivalent`` carrier for rows of *approaches*.
+
+    Under Basel 3.1 the CRM stage seals every row's S-TREA exposure value
+    (PS1/26 Art. 92(3A)(b)(ii) / Art. 111, P1.474): null on an SA-branch row,
+    whose SA exposure value is its own ``ead_final``, and the Art. 111 value on an
+    IRB row — here *ead*, these rows being drawn, unprovisioned and uncollateralised
+    so the two bases coincide. ``calculate_unified`` prices ``sa_rwa`` on it; on a
+    frame that lacks it, an IRB row falls back to its ``ead_final`` with a WARNING.
+    """
+    return pl.Series(
+        [None if approach == ApproachType.SA.value else ead for approach in approaches],
+        dtype=pl.Float64,
+    )
+
+
 def _election_frame() -> pl.LazyFrame:
     """The unified (pre-split) frame ``calculate_unified`` sees: SA + IRB rows."""
     refs = list(_ELECTION_ROWS)
+    approaches = [_ELECTION_ROWS[r][0] for r in refs]
     return pl.LazyFrame(
         {
             "exposure_reference": refs,
-            "approach": [_ELECTION_ROWS[r][0] for r in refs],
+            "approach": approaches,
             "exposure_class": [_ELECTION_ROWS[r][1] for r in refs],
             "ead_final": [_EAD] * len(refs),
+            "ead_sa_equivalent": _sa_equivalent(approaches, _EAD),
             "cqs": pl.Series([None] * len(refs), dtype=pl.Int8),
             "cp_is_investment_grade": [_ELECTION_ROWS[r][2] for r in refs],
             "risk_type": pl.Series([_ELECTION_ROWS[r][3] for r in refs], dtype=pl.String),
@@ -433,6 +451,7 @@ class TestInvestmentGradeAssessmentCarrier:
                 "approach": [approach] * 3,
                 "exposure_class": ["corporate"] * 3,
                 "ead_final": [_EAD] * 3,
+                "ead_sa_equivalent": _sa_equivalent([approach] * 3, _EAD),
                 "ead_gross": [_EAD] * 3,
                 "provision_deducted": [0.0] * 3,
                 "provision_specific_allocated": [0.0] * 3,
@@ -681,6 +700,7 @@ class TestSACalculatorIGForFloor:
                 "exposure_class": ["CORPORATE"],
                 "approach": [approach],
                 "ead_final": [ead],
+                "ead_sa_equivalent": _sa_equivalent([approach], ead),
                 "cqs": [None],
                 "cp_is_investment_grade": [is_ig],
             }
@@ -728,6 +748,7 @@ class TestSACalculatorIGForFloor:
                 "exposure_class": ["CORPORATE"],
                 "approach": [ApproachType.FIRB.value],
                 "ead_final": [1_000_000.0],
+                "ead_sa_equivalent": _sa_equivalent([ApproachType.FIRB.value], 1_000_000.0),
                 "cqs": [3],
                 "cp_is_investment_grade": [True],
             }
@@ -748,6 +769,7 @@ class TestSACalculatorIGForFloor:
                 "exposure_class": ["CORPORATE_SME"],
                 "approach": [ApproachType.FIRB.value],
                 "ead_final": [500_000.0],
+                "ead_sa_equivalent": _sa_equivalent([ApproachType.FIRB.value], 500_000.0),
                 "cqs": [None],
                 "cp_is_investment_grade": [True],
             }
@@ -768,6 +790,7 @@ class TestSACalculatorIGForFloor:
                 "exposure_class": ["INSTITUTION"],
                 "approach": [ApproachType.FIRB.value],
                 "ead_final": [1_000_000.0],
+                "ead_sa_equivalent": _sa_equivalent([ApproachType.FIRB.value], 1_000_000.0),
                 "cqs": [None],
                 "cp_is_investment_grade": [False],
                 "cp_scra_grade": ["B"],

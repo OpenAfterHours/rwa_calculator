@@ -308,13 +308,15 @@ class TestC08ProvisionsSealedCarrier:
 
     def test_c08_03_col_0110_falls_back_to_provision_allocated(self) -> None:
         """The shared _provisions_postfix fixes C 08.03 col 0110 too: the PD
-        bucket reports +provision_allocated (0110 is not negated)."""
+        bucket reports -provision_allocated. Col 0110 carries no "(-)" label, but
+        it is C 08.01 col 0290's metric and the published sign rules (EBA
+        v10306_s, BoE boe_b0310) require it to be <= 0."""
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_irb_pd_bucket_allocated_only())
 
         corp = bundle.c08_03["corporate"]
-        # One populated LEAF bucket; 0110 is positive (C 08.03 has no §1.3
-        # negation). Parent bands repeat their children's span, so they are
-        # excluded from the sum — including them would double-count.
+        # One populated LEAF bucket, reported negative. Parent bands repeat their
+        # children's span, so they are excluded from the sum — including them
+        # would double-count.
         leaves = corp.filter(~pl.col("row_ref").is_in(list(C08_03_PD_PARENT_REFS)))
-        assert float(leaves["0110"].sum()) == pytest.approx(60.0)
+        assert float(leaves["0110"].sum()) == pytest.approx(-60.0)

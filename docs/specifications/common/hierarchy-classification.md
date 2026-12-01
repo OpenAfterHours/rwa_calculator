@@ -780,6 +780,39 @@ Under Basel 3.1, PRA PS1/26 Art. 147A mandates specific approaches by exposure s
     and the CRR/B31 comparison matrix in
     [`../../framework-comparison/key-differences.md#irb-approach-restrictions`](../../framework-comparison/key-differences.md#irb-approach-restrictions).
 
+!!! note "The A-IRB rung needs an A-IRB LGD (both regimes)"
+    On the model-permission path A-IRB requires an own LGD (`lgd`, or `ccr_modelled_lgd`
+    on a CCR row) or an LGD the rule supplies: a purchased corporate receivable whose PD
+    the Art. 160(2)/(6) method derived, on an obligor not in default (Art. 160(3) sets a
+    defaulted obligor's PD at 100%) (PS1/26 Art. 161(2)(a); CRR Art. 161(2)), or
+    retail dilution risk on a PD set
+    equal to the dilution EL (PS1/26 Art. 164(1)(b) / 163(3)(a); CRR Art. 164(1) /
+    163(3)), which no retail row derives today. A row with neither keeps its route (F-IRB
+    if an F-IRB permission also matches, else SA or slotting) and draws a **CLS017** warning naming the
+    approach it landed on (CRR Art. 151(7)/(9); PS1/26 Art. 151(7)(b)). The
+    managed-as-retail-without-LGD rung, on either permission source, reads the lending
+    `lgd` and holds a row whose obligor is managed as retail and qualifies as retail on SA
+    without one, because a retail-eligible exposure's default-risk LGD is an own estimate
+    (CRR Art. 164(1); PS1/26 Art. 164(1)(a)). Retail is natural persons or SMEs only
+    (Art. 147(5)(a)), and the rung has no such limb, so it lets one population past: a
+    non-SME obligor's derived-PD corporate receivable (not in default) fails (a)(ii), is
+    corporate with an own LGD or without (CRR Art. 147(7); PS1/26 Art. 147(4A)), and takes
+    A-IRB at the rule's LGD wherever the A-IRB rung takes it (on an F-IRB-only map, or where
+    Basel 3.1 Art. 147A blocks A-IRB, it keeps its SA route). An SME's receivable stays on
+    SA on every permission map, a derived-PD receivable included. CLS017 names a demotion
+    only where an own LGD would have taken the row to A-IRB, judged on the row as the
+    classifier would have built it with that LGD — an SME managed as retail is then in the
+    retail class, where no receivables PD is derived — so an SME's derived-PD receivable is
+    not named, and its firm-PD row only where the retail class holds an A-IRB permission.
+    The specialised-lending A-IRB rung needs an LGD on both
+    permission sources, so an SL row without one falls to slotting with CLS017 (except a
+    Basel 3.1 IPRE / HVCRE row, slotted whatever its LGD). The org-wide A-IRB
+    rung itself has no LGD term, so an org-wide non-SL row the managed-as-retail rung does
+    not catch stays on A-IRB without an LGD — with a `purchased_receivables_subtype` and a PD the
+    derivation did not supply it is priced at the supervisory subtype LGD and named by
+    nothing (P1.348 residual (d)). See
+    [Model Permissions](../basel31/model-permissions.md#a-irb-permission-no-own-lgd).
+
 ### Art. 112 Table A2 Priority Ordering
 
 When an exposure qualifies for multiple SA exposure classes, the highest-priority class takes precedence. See the priority table in the [Exposure Classification](#exposure-classification) section above. The classifier should apply this ordering systematically rather than relying on entity type alone.

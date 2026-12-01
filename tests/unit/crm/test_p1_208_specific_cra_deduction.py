@@ -701,13 +701,15 @@ class TestOutputFloorDefaultCoverageCountsSpecificOnly:
     ``risk_weight`` is overwritten by the IRB step; the Basel 3.1 SA step's
     snapshot ``risk_weight_pre_currency_mismatch`` keeps the SA-equivalent
     weight (the Art. 123B multiplier never applies to a corporate, so the two
-    are the same). ``sa_rwa`` is that weight times the SA-equivalent exposure,
-    which today is the IRB row's undeducted 100,000: pre-existing behaviour,
-    not a requirement. PS1/26 Art. 92(3A) computes S-TREA under the SA, whose
-    exposure value nets specific CRA (Art. 111(1)), so a later fix could make
-    it 85,000 / 75,000 — that must not collide with this test. At HEAD the two
-    cases give sa_rwa 150,000 / floor_rwa 90,000 and sa_rwa 100,000 /
-    floor_rwa 60,000 (floor 60% at 2027-06-30).
+    are the same). ``sa_rwa`` is that weight times the SA-equivalent exposure
+    value, which since P1.474 is the row's Art. 111(1) value net of its specific
+    CRA (``ead_sa_equivalent``; PS1/26 Art. 92(3A)(b)(ii)), not the IRB row's
+    undeducted 100,000: 85,000 / 75,000. Measured 2026-12-01, the two cases give
+    sa_rwa 127,500 / floor_rwa 76,500 and sa_rwa 75,000 / floor_rwa 45,000
+    (floor 60% at 2027-06-30); before P1.474 they gave 150,000 / 90,000 and
+    100,000 / 60,000. The exposure value is pinned by
+    ``tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py``, so this
+    test keeps to the weight.
     """
 
     @pytest.mark.parametrize(

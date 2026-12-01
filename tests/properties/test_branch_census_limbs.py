@@ -143,6 +143,11 @@ SUBORDINATED_PURCHASED_RECEIVABLES_LGD = 1.00
 #: Art. 160(2)(b): for a subordinated claim PD is the EL estimate itself — the
 #: ``el_estimate`` the leg carries in ``tests/properties/corpus.py``.
 SUBORDINATED_POOL_EL_ESTIMATE = 0.03
+#: The approach the derived-PD subordinated receivable lands on (P1.348). CRR Art.
+#: 161(2): an A-IRB firm applies the Art. 161(1)(f) value, so A-IRB. Basel 3.1: PS1/26
+#: Art. 147A(1)(e) removes A-IRB from an obligor with no revenue and no total assets
+#: (treated as large), so F-IRB.
+EXPECTED_SUBTYPE_APPROACH = {"CRR": "advanced_irb", "B31": "foundation_irb"}
 #: The repo's own-estimate LGD carried on ``ccr_modelled_lgd``.
 SFT_MODELLED_LGD = 0.30
 
@@ -296,15 +301,26 @@ def test_the_sovereign_floor_legs_carry_the_weight_their_limb_names(
 
 @pytest.mark.parametrize("regime", CENSUS_REGIMES)
 def test_the_subordinated_purchased_receivable_takes_the_subtype_lgd(regime: str) -> None:
-    """Art. 160(2)(b) PD and Art. 161(1)(f) LGD, on F-IRB, in both regimes.
+    """Art. 160(2)(b) PD and Art. 161(1)(f) LGD, in both regimes, on the IRB approach
+    each regime gives it.
 
     100% is the subtype's own rate. The seniority fallback for the same
     subordinated row is the Art. 161(1)(b) 75%, so a dispatch that fell through to
     seniority would fail here rather than pass on an equal number.
 
+    The approach differs by regime (P1.348). The corpus grants F-IRB and A-IRB
+    (``create_full_irb_model_permissions``) and the row carries no LGD. CRR: an
+    A-IRB firm that cannot decompose its EL applies the Art. 161(1)(f) value (CRR
+    Art. 161(2)), so the derived-PD row takes the A-IRB rung. Basel 3.1: the obligor
+    carries no revenue and no total assets, so it is treated as a large corporate and
+    PS1/26 Art. 147A(1)(e) removes A-IRB whatever its LGD, leaving F-IRB. Before
+    P1.348 the CRR row sat on F-IRB at the same PD, LGD and maturity (5 years), so
+    only its reported approach moved, not its RWA (11,265,420.00, measured).
+
     Arrange: the ``branch_limbs`` results under ``regime``.
     Act:     select the rows on ``supervisory_subtype``.
-    Assert:  exactly one F-IRB corporate row at PD = EL and LGD = 100%.
+    Assert:  exactly one corporate row, on ``EXPECTED_SUBTYPE_APPROACH[regime]``, at
+             PD = EL and LGD = 100%.
     """
     # Arrange
     df = results_df(CORPUS[BRANCH_LIMBS], regime)
@@ -315,7 +331,7 @@ def test_the_subordinated_purchased_receivable_takes_the_subtype_lgd(regime: str
     # Assert
     assert rows.height == 1, f"expected one supervisory_subtype row, got {rows.height}"
     row = rows.row(0, named=True)
-    assert row["approach_applied"] == "foundation_irb"
+    assert row["approach_applied"] == EXPECTED_SUBTYPE_APPROACH[regime]
     assert row["exposure_class"] == "corporate"
     assert row["pd"] == pytest.approx(SUBORDINATED_POOL_EL_ESTIMATE, abs=RATE_TOLERANCE)
     assert row["lgd"] == pytest.approx(SUBORDINATED_PURCHASED_RECEIVABLES_LGD, abs=RATE_TOLERANCE)

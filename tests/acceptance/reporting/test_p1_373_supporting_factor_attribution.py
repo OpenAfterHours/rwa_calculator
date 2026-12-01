@@ -233,7 +233,7 @@ _BLOCK_SPECS: tuple[_Spec, ...] = (
         lambda b: b.c08_02,
         lambda: get_c08_02_columns("CRR"),
         "corporate_sme",
-        "0.75% - 2.50%",
+        "G14",
         _IRB_SME_ONLY,
         _IRB_OVERLAP,
     ),

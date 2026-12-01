@@ -213,6 +213,8 @@ class ExposureSpec:
     sft_notional: float = 0.0
     #: The SFT's own-estimate LGD (``ccr_modelled_lgd``, the P1.215 A-IRB carrier).
     sft_modelled_lgd: float | None = None
+    #: Bank-assigned obligor grade from the same internal rating as the PD.
+    internal_grade: str | None = None
 
 
 #: A portfolio is an ordered tuple of specs. References are assigned positionally
@@ -537,6 +539,11 @@ def _rating(ref: str, cp_ref: str, spec: ExposureSpec) -> dict | None:
             "counterparty_reference": cp_ref,
             "rating_type": "internal",
             "pd": spec.internal_pd,
+            **(
+                {"internal_rating_grade": spec.internal_grade}
+                if spec.internal_grade is not None
+                else {}
+            ),
             "model_id": MODEL_ID,
             "rating_date": VALUE_DATE,
         }

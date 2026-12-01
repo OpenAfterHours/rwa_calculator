@@ -681,8 +681,11 @@ def test_identity_projection_generates_cell_identical_templates(
         else {"project_finance", "object_finance", "ipre"}
     )
     assert set(theirs.c08_06) == expected_sheets
-    assert _cell(theirs.c08_06["project_finance"], "0010", "0040") == pytest.approx(1_000_000.0)
-    assert _cell(theirs.c08_06["object_finance"], "0040", "0040") == pytest.approx(400_000.0)
+    strong_short, good_long = ("0025", "0055") if framework == "BASEL_3_1" else ("0010", "0040")
+    assert _cell(theirs.c08_06["project_finance"], strong_short, "0040") == pytest.approx(
+        1_000_000.0
+    )
+    assert _cell(theirs.c08_06["object_finance"], good_long, "0040") == pytest.approx(400_000.0)
 
 
 @pytest.mark.parametrize("framework", FRAMEWORKS)
@@ -743,7 +746,9 @@ def test_numeric_maturity_derives_band_with_exact_boundary_long(
     assert projected["slotting_short_maturity_rw_applied"].to_list()[-3:] == [True, False, False]
     assert "c08_06" in coverage.reachable_templates
     assert _cell(
-        COREPGenerator().generate(source).c08_06["object_finance"], "0040", "0040"
+        COREPGenerator().generate(source).c08_06["object_finance"],
+        "0055" if framework == "BASEL_3_1" else "0040",
+        "0040",
     ) == pytest.approx(400_000.0)
 
 

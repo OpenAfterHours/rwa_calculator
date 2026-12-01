@@ -1426,6 +1426,17 @@ def _effective_requirements(
     base = TEMPLATE_CELL_REQUIREMENTS[template_id]
     inputs = TEMPLATE_FORMULA_INPUTS.get(template_id, {})
     present = set(column_refs)
+    if template_id == "c08_06" and "0031" in present:  # OF08.06, PS1/26 Annex II
+        net_nominal = _both(
+            _ON_BS_GROSS, _OFF_BS_GROSS, _needs("on_bs_netting_amount"), _C08_01_CELLS["0070"]
+        )
+        base = {
+            **base,
+            "0020": net_nominal,
+            "0030": _both(net_nominal, _BS_SIDE),
+            "0031": _needs("slotting_fccm_cvam", "slotting_fccm_exposure_increase"),
+            "0060": _needs("ead_final", "risk_type"),
+        }
     resolved: dict[str, CellRequirement] = {}
 
     def resolve(ref: str, seen: frozenset[str]) -> CellRequirement:

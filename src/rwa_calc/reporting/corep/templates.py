@@ -862,7 +862,18 @@ CRR_C08_02_COLUMNS: list[COREPColumn] = [
 
 B31_C08_02_COLUMNS: list[COREPColumn] = [
     COREPColumn("0005", "Obligor grade row identifier", _GRP_INTERNAL_RATING),
-    *B31_C08_COLUMNS,
+    *(col for col in B31_C08_COLUMNS if col.ref < "0101"),
+    *(
+        COREPColumn(
+            ref, f"Fully adjusted off-balance-sheet exposure: {factor}", "Conversion factors"
+        )
+        for ref, factor in zip(
+            ("0101", "0102", "0103", "0104", "0105", "0106"),
+            ("10%", "20%", "40%", "50%", "100%", "Own estimate"),
+            strict=True,
+        )
+    ),
+    *(col for col in B31_C08_COLUMNS if col.ref > "0104" and col.ref not in {"0275", "0276"}),
 ]
 
 
@@ -1135,9 +1146,9 @@ OF_02_01_COLUMN_REFS: list[str] = [c.ref for c in OF_02_01_COLUMNS]
 # (< 2.5 years / ≥ 2.5 years).
 #
 # CRR: 4 SL types (PF, IPRE+HVCRE combined, OF, CF), 12 rows, 10 columns.
-# Basel 3.1: 5 SL types (HVCRE separated from IPRE), 14 rows (adds
-# "substantially stronger" sub-rows 0015/0025), 11 columns (adds col 0031
-# FCCM deduction; supporting factors removed from RWEA label).
+# Basel 3.1: 5 SL types (HVCRE separated from IPRE), 10 rows and 10 columns.
+# The two Strong preferential memorandum rows sit under row 0005. The single
+# Total is row 0095. Column 0031 reports the FCCM change and column 0070 is absent.
 #
 # References:
 # - CRR Art. 153(5) (slotting criteria), Regulation (EU) 2021/451 Annex I
@@ -1166,7 +1177,6 @@ B31_C08_06_COLUMNS: list[COREPColumn] = [
     COREPColumn("0040", _LBL_COL_EXPOSURE_VALUE_LC, _GRP_EXPOSURE_VALUE),
     COREPColumn("0050", "Of which: off-balance sheet items (exposure value)", _GRP_EXPOSURE_VALUE),
     COREPColumn("0060", "Of which: arising from counterparty credit risk", _GRP_EXPOSURE_VALUE),
-    COREPColumn("0070", "Risk weight", "Parameters"),
     COREPColumn("0080", _LBL_COL_RWEA_HYPHEN, "RWEA"),  # No "after supporting factors"
     COREPColumn("0090", _LBL_COL_EXPECTED_LOSS, "Memorandum"),
     COREPColumn("0100", _LBL_COL_VALUE_ADJUSTMENTS, "Memorandum"),
@@ -1194,24 +1204,18 @@ CRR_C08_06_ROWS: list[tuple[str, str, bool | None, str]] = [
     ("0120", "Total", False, ""),
 ]
 
-# Basel 3.1: 14 rows (adds "substantially stronger" sub-rows 0015 and 0025).
-# Sub-rows 0015/0025 are subsets of parent rows 0020/0040 respectively (not
-# mutually exclusive — sub-row exposures also appear in the parent row).
+# PRA001 OF08.06.01.01. Strong preferential can qualify on both grounds.
 B31_C08_06_ROWS: list[tuple[str, str, bool | None, str]] = [
-    ("0010", _LBL_SLOT_CAT1, True, "50%"),
-    ("0015", "Category 1 (Strong) — substantially stronger", False, "50%"),
-    ("0020", _LBL_SLOT_CAT1, False, "70%"),
-    ("0030", _LBL_SLOT_CAT2, True, "70%"),
-    ("0025", "Category 2 (Good) — substantially stronger", False, "70%"),
-    ("0040", _LBL_SLOT_CAT2, False, "90%"),
-    ("0050", _LBL_SLOT_CAT3, True, "115%"),
-    ("0060", _LBL_SLOT_CAT3, False, "115%"),
-    ("0070", _LBL_SLOT_CAT4, True, "250%"),
-    ("0080", _LBL_SLOT_CAT4, False, "250%"),
-    ("0090", _LBL_SLOT_CAT5, True, "0%"),
-    ("0100", _LBL_SLOT_CAT5, False, "0%"),
-    ("0110", "Total", True, ""),
-    ("0120", "Total", False, ""),
+    ("0005", "Strong preferential", None, ""),
+    ("0015", "Of which: substantially stronger", None, ""),
+    ("0025", "Of which: less than 2.5 years remaining until maturity", None, ""),
+    ("0035", "Strong: other", None, ""),
+    ("0045", "Good: less than 2.5 years remaining until maturity", None, ""),
+    ("0055", "Good: other", None, ""),
+    ("0065", "Satisfactory", None, ""),
+    ("0075", "Weak", None, ""),
+    ("0085", "Default", None, ""),
+    ("0095", "Total", None, ""),
 ]
 
 # Category name → slotting_category pipeline value mapping

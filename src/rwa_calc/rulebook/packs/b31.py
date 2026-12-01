@@ -563,6 +563,15 @@ ENTRIES: dict[str, RuleEntry] = {
             "covered part's EL",
         ),
     ),
+    "slotting_fccm_adjusts_exposure": Feature(
+        name="slotting_fccm_adjusts_exposure",
+        enabled=True,
+        citation=Citation(
+            "PS1/26",
+            "166C",
+            "Slotting exposure values under paragraph 2 and CRM Part Appendix 1, Part Two",
+        ),
+    ),
     "slotting_revised_tables": Feature(
         name="slotting_revised_tables",
         enabled=True,

@@ -104,6 +104,11 @@
       "0300": "Float64",
       "0310": "Float64"
     },
+    "corep__c08_04__TOTAL": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0010": "Float64"
+    },
     "corep__c08_06__project_finance": {
       "row_ref": "String",
       "row_name": "String",
@@ -114,7 +119,6 @@
       "0040": "Float64",
       "0050": "Float64",
       "0060": "Float64",
-      "0070": "Float64",
       "0080": "Float64",
       "0090": "Float64",
       "0100": "Float64"
@@ -319,7 +323,9 @@
       },
       "c08_04": {
         "kind": "dict",
-        "keys": []
+        "keys": [
+          "TOTAL"
+        ]
       },
       "c08_05": {
         "kind": "dict",

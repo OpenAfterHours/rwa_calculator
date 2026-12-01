@@ -265,7 +265,8 @@ class TestFilingPackageEndpoint:
 
         # Assert
         assert raised.value.status_code == 409
-        assert raised.value.detail["blocked_by"] == status["blocked_by"]  # type: ignore[index]
+        assert isinstance(raised.value.detail, dict)
+        assert raised.value.detail["blocked_by"] == status["blocked_by"]
 
     def test_an_identifier_that_is_not_an_lei_is_refused_not_used_as_a_path(
         self, registered: str
@@ -317,3 +318,56 @@ def test_unresolved_counterparty_prevents_release_even_with_mapping_overrides(
             allow_rule_breaks=True,
         )
     assert not (tmp_path / "filing").exists()
+
+
+def test_irb_filing_requires_period_sources_even_when_stocks_are_flat(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from pydantic import TypeAdapter
+    from tests.unit.reporting.corep.test_c08_02_default_grade import _graded_frame
+
+    from rwa_calc.api.rest import create_api_app
+    from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
+
+    cached = ResultsCache(tmp_path / "irb").sink_results(
+        results=with_reporting_ledger(_graded_frame())
+    )
+    current = replace(_response(tmp_path, "BASEL_3_1"), results_path=cached.results_path)
+    prior = replace(current, reporting_date=date(2026, 12, 31))
+    current_id = rest.register_run(current)
+    prior_id = rest.register_run(prior)
+    try:
+        paths = create_api_app().openapi()["paths"]
+        for path in ("/api/filing/status", "/api/filing/package"):
+            assert "requestBody" in paths[path]["post"]
+        params = {"run_id": current_id, "entity_identifier": LEI}
+        status = rest.filing_status(**params)
+        assert [row["reason"] for row in status["missing_sources"]] == [
+            "missing_irb_opening_balance"
+        ]
+        params["prior_run_id"] = prior_id
+        flat = rest.filing_status(**params)
+        assert flat["is_complete"] is False
+        assert [row["reason"] for row in flat["missing_sources"]] == ["missing_irb_movement_ledger"]
+        bridge = {
+            "previous_date": "2026-12-31",
+            "reference_date": "2027-03-31",
+            "reporting_entity": LEI,
+            "reporting_basis": "individual",
+            "opening": "2100",
+            "closing": "2100",
+            "movements": [
+                {"cause": "asset_size", "amount": "200", "source_reference": "originations"},
+                {"cause": "asset_quality", "amount": "-200", "source_reference": "reratings"},
+            ],
+        }
+        model = TypeAdapter(IRBMovementBridge)
+        supplied = rest.filing_status(**params, movement_bridge=model.validate_python(bridge))
+        assert supplied["missing_sources"] == []
+        wrong_date = model.validate_python({**bridge, "previous_date": "2026-12-30"})
+        with pytest.raises(HTTPException, match="prior run") as raised:
+            rest.filing_status(**params, movement_bridge=wrong_date)
+        assert raised.value.status_code == 422
+    finally:
+        rest._RUNS.pop(current_id, None)
+        rest._RUNS.pop(prior_id, None)

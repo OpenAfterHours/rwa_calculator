@@ -337,7 +337,7 @@ _SA_MEASURED = _Leg(
 _SL_ONLY_OURS = _slotting_leg("SL_ONLY_OURS", category="satisfactory", short=True)
 _SL_ONLY_THEIRS = _slotting_leg("SL_ONLY_THEIRS", category="weak", short=False)
 _SL_CATEGORY_MOVER = _slotting_leg("SL_CATEGORY_MOVER", category="satisfactory", short=True)
-_SL_MATURITY_MOVER = _slotting_leg("SL_MATURITY_MOVER", category="weak", short=True)
+_SL_MATURITY_MOVER = _slotting_leg("SL_MATURITY_MOVER", category="good", short=True)
 _SL_SHEET_MOVER = _slotting_leg("SL_SHEET_MOVER", category="default", short=False)
 _SL_MEASURED = _slotting_leg(
     "SL_MEASURED", category="satisfactory", short=False, ead=1_200_000.0, rwa=1_380_000.0
@@ -749,17 +749,21 @@ def test_c08_06_each_slotting_difference_reaches_its_own_attribution_term(
 
 
 @pytest.mark.parametrize("framework", FRAMEWORKS)
-def test_c08_06_weighted_risk_weight_is_refused_as_non_additive(framework: str) -> None:
+def test_c08_06_risk_weight_follows_the_published_measure_axis(framework: str) -> None:
     recon = _combined(framework)
     row_ref = _slotting_row_of(
         recon,
         ours=True,
-        reference="BASE_SL_STRONG_SHORT",
+        reference="BASE_SL_GOOD_SHORT",
     )
 
     result = decompose_cell(recon, "c08_06", "project_finance", row_ref, "0070")
 
     assert not result.decomposable
+    if framework == "BASEL_3_1":
+        # PRA001 OF08.06 omits the CRR weighted-risk-weight column.
+        assert result.kind == "unbound" and result.metric is None
+        return
     assert result.kind == "rows"
     assert result.metric == "weighted_avg"
     assert "non-additive" in (result.refusal or "")
@@ -3175,7 +3179,7 @@ def test_c08_06_placement_names_the_routed_sheet_not_the_raw_sl_type(
         (pl.col("template_id") == "c08_06")
         & (pl.col("sheet") == expected_sheet)
         & (pl.col("exposure_reference") == "SL_ROUTED")
-        & ~pl.col("row_ref").is_in(["0110", "0120"])
+        & ~pl.col("row_ref").is_in(["0095"] if framework == "BASEL_3_1" else ["0110", "0120"])
     )["row_ref"].unique()
     assert len(rows) == 1
     row_ref = str(rows[0])

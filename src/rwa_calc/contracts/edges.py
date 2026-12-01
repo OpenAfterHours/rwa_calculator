@@ -843,6 +843,7 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "is_payroll_loan": EdgeColumn(dtype=pl.Boolean),
         "is_buy_to_let": EdgeColumn(dtype=pl.Boolean),
         "is_under_construction": EdgeColumn(dtype=pl.Boolean),
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "has_one_day_maturity_floor": EdgeColumn(dtype=pl.Boolean),
         "is_sft": EdgeColumn(dtype=pl.Boolean),
         "effective_maturity": EdgeColumn(dtype=pl.Float64),
@@ -1322,6 +1323,8 @@ CP_LOOKUP_COUNTERPARTIES_EDGE: EdgeContract = EdgeContract(
         "external_cqs": EdgeColumn(dtype=pl.Int8),
         "external_rating_is_issue_specific": EdgeColumn(dtype=pl.Boolean),
         "internal_model_id": EdgeColumn(dtype=pl.String),
+        "internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "counterparty_has_parent": EdgeColumn(dtype=pl.Boolean),
     },
 )
@@ -1352,6 +1355,8 @@ CP_LOOKUP_RATING_INHERITANCE_EDGE: EdgeContract = EdgeContract(
         # external-only concept; internal ratings carry PD.
         "internal_pd": EdgeColumn(dtype=pl.Float64),
         "internal_model_id": EdgeColumn(dtype=pl.String),
+        "internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "external_cqs": EdgeColumn(dtype=pl.Int8),
         "external_rating_is_issue_specific": EdgeColumn(
             dtype=pl.Boolean, citation="PS1/26 Art. 139(2B)"
@@ -1411,6 +1416,8 @@ def _classifier_added_columns() -> dict[str, EdgeColumn]:
         "cp_eca_score": EdgeColumn(dtype=pl.Int8, citation="CRR Art. 137"),
         "cp_institution_cqs": EdgeColumn(dtype=pl.Int8),
         "cp_internal_model_id": EdgeColumn(dtype=pl.String),
+        "cp_internal_rating_grade": EdgeColumn(dtype=pl.String, required=False),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         # SME determination (CRR Art. 501 / PS1/26 Art. 153(4))
         "sme_size_metric_gbp": EdgeColumn(dtype=pl.Float64),
         "sme_size_source": EdgeColumn(dtype=pl.String),
@@ -1552,6 +1559,11 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
         # Collateral allocation (CRR Art. 193-230)
         "collateral_allocated": EdgeColumn(dtype=pl.Float64),
         "collateral_adjusted_value": EdgeColumn(dtype=pl.Float64),
+        "slotting_fccm_exposure_increase": EdgeColumn(
+            dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"
+        ),
+        "slotting_fccm_cvam": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
+        "slotting_fccm_haircuts": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
         "collateral_market_value": EdgeColumn(dtype=pl.Float64),
         "collateral_financial_value": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_value": EdgeColumn(dtype=pl.Float64),
@@ -1702,6 +1714,8 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             "country stands in",
         ),
         "guarantor_cqs": EdgeColumn(dtype=pl.Int8, required=False, citation="CRR Art. 235"),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "guarantor_pd": EdgeColumn(dtype=pl.Float64, required=False, citation="CRR Art. 161/236"),
         "guarantor_internal_pd": EdgeColumn(dtype=pl.Float64, required=False),
         # Financial Collateral Simple Method (CRR Art. 222): real values only
@@ -1850,6 +1864,11 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "ccf_original": EdgeColumn(dtype=pl.Float64),
         "ccf_unguaranteed": EdgeColumn(dtype=pl.Float64),
         "collateral_adjusted_value": EdgeColumn(dtype=pl.Float64),
+        "slotting_fccm_exposure_increase": EdgeColumn(
+            dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"
+        ),
+        "slotting_fccm_cvam": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
+        "slotting_fccm_haircuts": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
         "collateral_allocated": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_market_value": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_value": EdgeColumn(dtype=pl.Float64),
@@ -1879,6 +1898,8 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "cp_entity_type": EdgeColumn(dtype=pl.String),
         "cp_institution_cqs": EdgeColumn(dtype=pl.Int8),
         "cp_internal_model_id": EdgeColumn(dtype=pl.String),
+        "cp_internal_rating_grade": EdgeColumn(dtype=pl.String, required=False),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean),
         "cp_is_financial_sector_entity": EdgeColumn(dtype=pl.Boolean),
         "cp_is_investment_grade": EdgeColumn(dtype=pl.Boolean),
@@ -1942,6 +1963,7 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "guarantor_reference": EdgeColumn(dtype=pl.String),
         "has_facility_property_collateral": EdgeColumn(dtype=pl.Boolean),
         "has_income_cover": EdgeColumn(dtype=pl.Boolean),
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "has_one_day_maturity_floor": EdgeColumn(dtype=pl.Boolean),
         "has_property_collateral": EdgeColumn(dtype=pl.Boolean),
         "has_short_term_ecai": EdgeColumn(dtype=pl.Boolean),
@@ -2170,6 +2192,8 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "guarantor_is_equivalent_jurisdiction": EdgeColumn(
             dtype=pl.Boolean, required=False, citation="CRR Art. 116(5)"
         ),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "guarantor_pd": EdgeColumn(dtype=pl.Float64, required=False),
         "guarantor_rw": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "guarantor_scra_grade": EdgeColumn(dtype=pl.String, required=False),
@@ -2247,6 +2271,9 @@ SA_BRANCH_EDGE: EdgeContract = EdgeContract(
         "is_facility_share_candidate": EdgeColumn(
             dtype=pl.Boolean, required=False, default=False, fill_null_default=True
         ),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_internal_rating_grade": EdgeColumn(dtype=pl.String),
         "cp_is_core_market_participant": EdgeColumn(dtype=pl.Boolean),
         "is_presold": EdgeColumn(dtype=pl.Boolean),
@@ -2388,6 +2415,7 @@ SLOTTING_BRANCH_EDGE: EdgeContract = EdgeContract(
         # columns follow the fact; a PS1/26 'Strong'/'Good' leg is short only on
         # column A/C, the firm's Art. 153(5)(d) election. The Art. 158(6) EL rate
         # and the C 08.06 / CR10 maturity rows follow it.
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "slotting_short_maturity_rw_applied": EdgeColumn(
             dtype=pl.Boolean, citation="PS1/26 Art. 153(5)(c)-(d)"
         ),
@@ -2658,6 +2686,9 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         ),
         # ------------------------------------------------------------------
         "correlation": EdgeColumn(dtype=pl.Float64),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_internal_rating_grade": EdgeColumn(dtype=pl.String),
         "cp_is_core_market_participant": EdgeColumn(dtype=pl.Boolean),
         "el_after_adjustment": EdgeColumn(dtype=pl.Float64),
@@ -2759,6 +2790,7 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         # SLOTTING_BRANCH_EDGE. C 08.06 / CR10 key their maturity rows on it, so
         # a column-B 'Strong' leg never sits on the 50% row, and a short-dated
         # 'Satisfactory'/'Weak'/'Default' leg sits on its < 2.5-year row.
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "slotting_short_maturity_rw_applied": EdgeColumn(
             dtype=pl.Boolean,
             citation="PS1/26 Art. 153(5)(c)-(d)",

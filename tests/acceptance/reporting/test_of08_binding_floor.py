@@ -228,9 +228,8 @@ def test_a_forced_binding_floor_leaves_no_add_on_in_any_template(forced: _Forced
 
 @pytest.mark.parametrize("portfolio", ["irb-shapes", "rich"])
 def test_a_forced_binding_floor_leaves_slotting_rwea_unfloored(portfolio: str) -> None:
-    """OF 08.06 col 0080 ("See OF CR IRB 1 instructions for column 0260"): the two
-    maturity Total rows of every SL-type sheet add up to the slotting legs' own
-    RWEA."""
+    """OF 08.06 col 0080 ("See OF CR IRB 1 instructions for column 0260"): the overall
+    Total rows across all SL-type sheets add up to the slotting legs' own RWEA."""
     # Arrange
     sa_t2 = {"irb-shapes": 1_500_000.0, "rich": 6_000_000.0}[portfolio]
     run = _run(portfolio, sa_t2)
@@ -239,7 +238,7 @@ def test_a_forced_binding_floor_leaves_slotting_rwea_unfloored(portfolio: str) -
     assert floored > 0.0, "no add-on on the slotting legs: proves nothing"
     # Act
     reported = sum(
-        float(sheet.filter(pl.col("row_ref").is_in(["0110", "0120"]))["0080"].fill_null(0.0).sum())
+        float(sheet.filter(pl.col("row_ref") == "0095")["0080"].fill_null(0.0).sum())
         for sheet in run.corep.c08_06.values()
     )
     # Assert

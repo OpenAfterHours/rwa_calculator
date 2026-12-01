@@ -44,7 +44,6 @@ from rwa_calc.reporting.filing.canonical import (
     REASON_CELL,
     REASON_COLUMN,
     REASON_OPEN_KEY,
-    REASON_OPEN_ROWS,
     REASON_ROW,
     REASON_SHEET_COARSER,
     REASON_SHEET_UNPUBLISHED,
@@ -305,13 +304,13 @@ def test_a_country_the_open_axis_does_not_accept_cannot_be_placed() -> None:
     assert [row[-1] for row in unplaced(result)] == [REASON_OPEN_KEY]
 
 
-def test_an_open_row_table_is_not_yet_mapped() -> None:
+def test_a_pd_band_without_a_firm_grade_cannot_be_filed() -> None:
     # Arrange — OF 08.02 has no fixed rows; F-IRB institutions is published sheet
     # 0006 (re-anchored from the class key ``institution``).
     result = mapping(c08_02={OF08_INSTITUTIONS_FIRB: build_frame({"0.25% - 0.50%": {"0010": 1.0}})})
 
     # Act / Assert
-    assert [row[-1] for row in unplaced(result)] == [REASON_OPEN_ROWS]
+    assert [row[-1] for row in unplaced(result)] == ["missing_internal_grade_or_pd"]
 
 
 # ---------------------------------------------------------------------------

@@ -54,9 +54,9 @@ REGIMES: tuple[str, ...] = ("CRR", "B31")
 #: - an off-balance-sheet commitment on an IRB leg (LN004), so C 08.01 rows
 #:   0020/0030 partition something. No golden portfolio had one, which is
 #:   .claude/LESSONS.md B5 in its IRB form;
-#: - two distinct corporate PD bands (LN004/LN006 at 1.5%/2.0%, LN012 at 0.4%),
-#:   so the C 08.02 band boundary is load-bearing rather than agreeing with any
-#:   interval that happens to contain the whole class;
+#: - two bank-assigned corporate grades: B spans PDs 0.4% and 2.0%, with the
+#:   A obligor at 1.5% between them. The reported grade cannot be reconstructed
+#:   from adjacent PD intervals;
 #: - both balance-sheet sides on the SA corporate sheet (LN009/CT009, CT010).
 #:
 #: Deliberately small — thirteen obligors — because the assertion is about which
@@ -70,10 +70,17 @@ PORTFOLIO: tuple[ExposureSpec, ...] = (
         entity_type="corporate",
         drawn=3_000_000.0,
         internal_pd=0.015,
+        internal_grade="A",
         off_bs_nominal=1_500_000.0,
     ),
     ExposureSpec(entity_type="institution", drawn=1_800_000.0, internal_pd=0.004),
-    ExposureSpec(entity_type="corporate", drawn=5_000_000.0, internal_pd=0.02, firm_lgd=0.35),
+    ExposureSpec(
+        entity_type="corporate",
+        drawn=5_000_000.0,
+        internal_pd=0.02,
+        internal_grade="B",
+        firm_lgd=0.35,
+    ),
     ExposureSpec(entity_type="individual", drawn=500_000.0, internal_pd=0.03, firm_lgd=0.25),
     ExposureSpec(
         entity_type="corporate",
@@ -85,7 +92,7 @@ PORTFOLIO: tuple[ExposureSpec, ...] = (
     ExposureSpec(entity_type="corporate", drawn=1_200_000.0, off_bs_nominal=900_000.0),
     ExposureSpec(entity_type="corporate", drawn=0.0, off_bs_nominal=2_000_000.0),
     ExposureSpec(entity_type="equity", drawn=1_500_000.0, external_cqs=None),
-    ExposureSpec(entity_type="corporate", drawn=2_000_000.0, internal_pd=0.004),
+    ExposureSpec(entity_type="corporate", drawn=2_000_000.0, internal_pd=0.004, internal_grade="B"),
 )
 
 #: Regime -> the ``framework`` string the generators take.

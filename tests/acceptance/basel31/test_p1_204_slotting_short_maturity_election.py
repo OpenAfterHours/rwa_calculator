@@ -313,7 +313,7 @@ ROW_CASES = [
         "BASEL_3_1",
         False,
         "strong",
-        ("0020", "0010", "0120", "0110"),
+        ("0035", "0005", "0095", None),
         ("2", "1", "12", "11"),
         7_000_000.0,
         id="b31-default-strong",
@@ -322,7 +322,7 @@ ROW_CASES = [
         "BASEL_3_1",
         True,
         "strong",
-        ("0010", "0020", "0110", "0120"),
+        ("0025", "0035", "0095", None),
         ("1", "2", "11", "12"),
         5_000_000.0,
         id="b31-elected-strong",
@@ -342,7 +342,7 @@ ROW_CASES = [
         "BASEL_3_1",
         False,
         "satisfactory",
-        ("0050", "0060", "0110", "0120"),
+        ("0065", "0075", "0095", None),
         ("5", "6", "11", "12"),
         11_500_000.0,
         id="b31-default-satisfactory",
@@ -351,7 +351,7 @@ ROW_CASES = [
         "BASEL_3_1",
         True,
         "satisfactory",
-        ("0050", "0060", "0110", "0120"),
+        ("0065", "0075", "0095", None),
         ("5", "6", "11", "12"),
         11_500_000.0,
         id="b31-elected-satisfactory",
@@ -360,7 +360,7 @@ ROW_CASES = [
         "BASEL_3_1",
         False,
         "weak",
-        ("0070", "0080", "0110", "0120"),
+        ("0075", "0065", "0095", None),
         ("7", "8", "11", "12"),
         25_000_000.0,
         id="b31-default-weak",
@@ -369,7 +369,7 @@ ROW_CASES = [
         "BASEL_3_1",
         False,
         "default",
-        ("0090", "0100", "0110", "0120"),
+        ("0085", "0075", "0095", None),
         ("9", "10", "11", "12"),
         0.0,
         id="b31-default-default",
@@ -390,7 +390,7 @@ def test_reported_rows_follow_the_applied_column(
     framework: str,
     elected: bool,
     category: str,
-    c0806_rows: tuple[str, str, str, str],
+    c0806_rows: tuple[str, str, str, str | None],
     cr10_rows: tuple[str, str, str, str],
     rwea: float,
 ) -> None:
@@ -421,7 +421,8 @@ def test_reported_rows_follow_the_applied_column(
     assert _cell(c0806, c0806_row, "0080") == pytest.approx(rwea)
     assert (_cell(c0806, c0806_empty, "0040") or 0.0) == pytest.approx(0.0)
     assert _cell(c0806, c0806_total, "0040") == pytest.approx(_EAD)
-    assert (_cell(c0806, c0806_total_empty, "0040") or 0.0) == pytest.approx(0.0)
+    if c0806_total_empty is not None:
+        assert (_cell(c0806, c0806_total_empty, "0040") or 0.0) == pytest.approx(0.0)
     assert _cell(cr10, cr10_row, "d") == pytest.approx(_EAD)
     assert _cell(cr10, cr10_row, "c") == pytest.approx(leg["risk_weight"] * 100.0)
     assert (_cell(cr10, cr10_empty, "d") or 0.0) == pytest.approx(0.0)

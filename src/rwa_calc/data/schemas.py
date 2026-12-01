@@ -578,6 +578,8 @@ FACILITY_SCHEMA: dict[str, ColumnSpec] = {
     # corporate (non-natural-person) gate, a True value derives is_adc=True so
     # the SA branch routes to the 150% Art. 124K(1) ADC risk weight.
     "is_under_construction": ColumnSpec(pl.Boolean, default=False, required=False),
+    # Exposure-level decision under PRA Art. 153(5)(e)/(f), including all qualifying criteria.
+    "slotting_stronger_treatment": ColumnSpec(pl.Boolean, default=False, required=False),
     "has_one_day_maturity_floor": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_sft": ColumnSpec(pl.Boolean, default=False, required=False),
     "facility_termination_date": ColumnSpec(pl.Date, required=False),
@@ -691,6 +693,8 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # under construction — drives the ADC classification derivation in the
     # classifier (combined with a corporate / non-natural-person gate).
     "is_under_construction": ColumnSpec(pl.Boolean, default=False, required=False),
+    # Exposure-level decision under PRA Art. 153(5)(e)/(f), including all qualifying criteria.
+    "slotting_stronger_treatment": ColumnSpec(pl.Boolean, default=False, required=False),
     "has_one_day_maturity_floor": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_sft": ColumnSpec(pl.Boolean, default=False, required=False),
     "effective_maturity": ColumnSpec(pl.Float64, required=False, domain=_EFFECTIVE_MATURITY_DOMAIN),
@@ -854,10 +858,10 @@ CONTINGENTS_SCHEMA: dict[str, ColumnSpec] = {
     # under construction — drives the ADC classification derivation in the
     # classifier (combined with a corporate / non-natural-person gate).
     "is_under_construction": ColumnSpec(pl.Boolean, default=False, required=False),
-    # CRR Art. 126(2): preferential 50% CRE RW requires demonstrated income
-    # cover. Mirrored from LOAN_SCHEMA so contingent rows carry the same
-    # unknown->False conservative default; see the LOAN_SCHEMA notes.
+    # As for loans, preserve missing cash-flow dependence evidence for classification.
     "has_income_cover": ColumnSpec(pl.Boolean, required=False),
+    # Exposure-level decision under PRA Art. 153(5)(e)/(f), including all qualifying criteria.
+    "slotting_stronger_treatment": ColumnSpec(pl.Boolean, default=False, required=False),
     "has_one_day_maturity_floor": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_sft": ColumnSpec(pl.Boolean, default=False, required=False),
     "effective_maturity": ColumnSpec(pl.Float64, required=False, domain=_EFFECTIVE_MATURITY_DOMAIN),
@@ -4466,6 +4470,7 @@ RAW_EXPOSURE_SCHEMA = {
     "is_short_term_trade_lc": pl.Boolean,  # Short-term LC for goods movement - 20% CCF under F-IRB (Art. 166(8)(b))
     "is_payroll_loan": pl.Boolean,  # Payroll/pension loan — 35% RW under Basel 3.1 (Art. 123(4))
     "is_buy_to_let": pl.Boolean,  # BTL property lending - excluded from SME supporting factor (CRR Art. 501)
+    "slotting_stronger_treatment": pl.Boolean,
     "has_one_day_maturity_floor": pl.Boolean,  # Art. 162(3): repos/SFTs with daily margining — 1-day M floor
     "is_sft": pl.Boolean,  # CRR Art. 162(1): repurchase / securities / commodities lending/borrowing — F-IRB M = 0.5y
     "facility_termination_date": pl.Date,  # Art. 162(2A)(k): max contractual termination date for revolving facilities (Basel 3.1 M)

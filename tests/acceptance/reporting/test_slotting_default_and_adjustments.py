@@ -17,10 +17,10 @@ from rwa_calc.reporting.corep.generator import COREPGenerator
 @pytest.mark.parametrize(
     ("grade", "default_flag", "effective_grade", "rwa", "el", "report_row"),
     [
-        ("strong", False, "strong", 52_500_000, 300_000, "0020"),
-        ("strong", True, "default", 0, 37_500_000, "0100"),
-        ("default", False, "default", 0, 37_500_000, "0100"),
-        ("default", True, "default", 0, 37_500_000, "0100"),
+        ("strong", False, "strong", 52_500_000, 300_000, "0035"),
+        ("strong", True, "default", 0, 37_500_000, "0085"),
+        ("default", False, "default", 0, 37_500_000, "0085"),
+        ("default", True, "default", 0, 37_500_000, "0085"),
     ],
 )
 def test_supervisory_default_drives_grade_pool_and_report(

@@ -46,19 +46,6 @@ ALLOWLIST: frozenset[str] = frozenset(
 # justification comment naming the filter or invariant that makes the key
 # non-null at this site.
 LINE_ALLOWLIST: dict[str, frozenset[int]] = {
-    # redistribute_non_beneficial (P1.458): `.over(window)`, where window is
-    # ["parent_exposure_reference", "re_split_role"], neither of them in
-    # NULLABLE_PARTITION_KEYS. Rows with a null parent do pool into one
-    # partition, but such a row is not a guarantee leg
-    # (`is_sub_row = parent != exposure_reference` is null, so `declined` and
-    # `can_absorb` are False). It therefore adds 0 to `_freed_share` and
-    # `_spare_share`, and its `_redistribution_scale` falls to the 1.0
-    # otherwise-branch. A null `re_split_role` is the intended "unsplit" group
-    # within one parent. (Re-keyed 1269/1284/1288 -> 1334/1349/1353 when P1.397
-    # added the guarantor-counterparty join and its scratch columns above it,
-    # then -> 1347/1362/1366 when P1.474 added lines above them; the three
-    # windows themselves are unchanged.)
-    "src/rwa_calc/engine/crm/guarantees.py": frozenset({1347, 1362, 1366}),
     # _leg_property_share_expr (P1.492): the key is
     # `coalesce(parent_exposure_reference, exposure_reference)`, which is never
     # null because exposure_reference is a required non-null key. A row that is

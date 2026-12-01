@@ -54,7 +54,8 @@ Why a cell can have no place
 A ZERO in a cell the taxonomy has no place for loses nothing — there is nothing
 to report there. A NON-ZERO figure with no place is a real gap between what we
 generate and what can be filed; ``CanonicalMapping.unplaced_figures`` counts
-exactly those, and ``scripts/filing_mapping_report.py`` ratchets it.
+exactly those, and ``scripts/filing_mapping_report.py`` ratchets it. A required
+period source that cannot supply a figure is listed separately in ``missing_sources``.
 
 Scope: the Basel 3.1 estate (module PRA001). Only numeric cells are mapped;
 label cells (a PD-band caption, say) carry no figure.
@@ -196,6 +197,11 @@ class CanonicalMapping:
         """The unplaced cells that carry a NON-ZERO figure — the real gap."""
         return self.unplaced.filter(pl.col("value") != 0)
 
+    @property
+    def missing_sources(self) -> pl.DataFrame:
+        """Mandatory return inputs for which no figure can be stated."""
+        return self.unplaced.filter(pl.col("value").is_null())
+
     def unplaced_by_reason(self) -> dict[tuple[str, str], int]:
         """Non-zero unplaced figures per ``(template, reason)``, sorted."""
         counts = (
@@ -259,6 +265,10 @@ def build_canonical_return(
             figures = _figures(frame)
             if figures.is_empty():
                 continue
+            if template == "c08_04":
+                gap = _movement_gap(figures, template, sheet_key)
+                if gap is not None:
+                    unplaced.append(gap)
             facts, leftover = _place_sheet(
                 figures,
                 template=template,
@@ -338,6 +348,27 @@ def _ccr_currency_facts(
     )
 
 
+def _movement_gap(figures: pl.DataFrame, template: str, sheet_key: str) -> pl.DataFrame | None:
+    """Identify a missing stock, unsupported net-zero period, or unreconciled movement."""
+    values = dict(figures.filter(pl.col("column") == "0010").select("row", "value").iter_rows())
+    opening, closing = values.pop("0010", None), values.pop("0090", None)
+    value = None
+    if opening is None:
+        row, reason = "0010", "missing_irb_opening_balance"
+    elif closing is None:
+        row, reason = "0090", "missing_irb_closing_balance"
+    else:
+        residual = closing - opening - sum(values.values())
+        if abs(residual) > 0.01:
+            row, reason, value = "movement_reconciliation", "unattributed_irb_movement", residual
+        elif not values:
+            row, reason = "movement_reconciliation", "missing_irb_movement_ledger"
+        else:
+            return None
+    gap = pl.DataFrame({"row": [row], "column": ["0010"], "value": [value]})
+    return _unplaced(gap, template, sheet_key, pl.lit(reason))
+
+
 def _figures(frame: pl.DataFrame) -> pl.DataFrame:
     """One template frame as long ``(row, column, value)`` rows of reported figures.
 
@@ -408,15 +439,51 @@ def _place_sheet(
             open_key = _GEOGRAPHY_TOTAL_MEMBER if sheet_key == GEOGRAPHY_TOTAL_SHEET else sheet_key
 
     candidates = [pack.tables[table] for table in tables]
-    if all(table.open_rows for table in candidates):
+    typed_grade = (
+        template == "c08_02"
+        and len(candidates) == 1
+        and any(
+            key.code == "0005" and key.dimension == "eba_dim:OGR" for key in candidates[0].open_keys
+        )
+    )
+    if typed_grade:
+        key_value = pl.col("value")
+        keys = (
+            figures.filter(
+                (pl.col("column") == "0005")
+                & key_value.is_finite()
+                & (key_value >= 1)
+                & (key_value == key_value.floor())
+            )
+            .filter(key_value.is_unique() & pl.col("row").is_unique())
+            .select("row", key_value.cast(pl.Int64, strict=False).cast(pl.String).alias("_grade"))
+            .drop_nulls("_grade")
+        )
+        unidentified = figures.join(keys, on="row", how="anti")
+        figures = figures.join(keys, on="row").drop("row").rename({"_grade": "row"})
+    if not typed_grade and all(table.open_rows for table in candidates):
         return none_placed(REASON_OPEN_ROWS)
     if open_key is not None and not any(_accepts(table, open_key) for table in candidates):
         return none_placed(REASON_OPEN_KEY)
 
-    closed = [table.code for table in candidates if not table.open_rows]
+    closed = [table.code for table in candidates if typed_grade or not table.open_rows]
     cells = pack.cells.filter(pl.col("table").is_in(closed)).select(
         "table", "row", "column", "sheet", "datapoint"
     )
+    if typed_grade:
+        # Open-row data points in the pack have a wildcard row. The key itself
+        # is a pseudo-cell which the writer uses for the XBRL typed dimension.
+        cells = cells.drop("row")
+        grade_cell = pl.DataFrame(
+            {
+                "table": [candidates[0].code],
+                "column": ["0005"],
+                "sheet": [sheet_code],
+                "datapoint": [None],
+            },
+            schema=cells.schema,
+        )
+        cells = pl.concat([cells, grade_cell]).join(figures.select("row").unique(), how="cross")
     joined = figures.with_columns(pl.lit(sheet_code, pl.String).alias("sheet")).join(
         cells, on=["row", "column", "sheet"], how="left", nulls_equal=True
     )
@@ -452,6 +519,15 @@ def _place_sheet(
         .otherwise(pl.lit(REASON_CELL))
     )
     leftover = _unplaced(joined.filter(pl.col("table").is_null()), template, sheet_key, reason)
+    if typed_grade:
+        leftover = pl.concat(
+            [
+                leftover,
+                _unplaced(
+                    unidentified, template, sheet_key, pl.lit("missing_internal_grade_or_pd")
+                ),
+            ]
+        )
     return facts, leftover
 
 

@@ -103,6 +103,12 @@ def build_rating_inheritance_lazy(
     # defaulted to False (Boolean schema default), so no null fill is needed.
     long_term_only = ratings.filter(~pl.col("is_short_term"))
 
+    # The grade, scale and PD belong to the same effective assessment.
+    grade = pl.coalesce(
+        pl.selectors.by_name("internal_rating_grade", require_all=False),
+        pl.selectors.by_name("rating_value", require_all=False),
+        pl.lit(None, dtype=pl.String),
+    )
     # Best internal rating per counterparty (no CQS — that's external only)
     best_internal = (
         long_term_only.filter(pl.col("rating_type") == "internal")
@@ -113,6 +119,7 @@ def build_rating_inheritance_lazy(
             [
                 pl.col("counterparty_reference").alias("_int_cp"),
                 pl.col("pd").alias("internal_pd"),
+                grade.alias("internal_grade"),
                 pl.col("model_id").alias("internal_model_id"),
             ]
         )
@@ -160,6 +167,7 @@ def build_rating_inheritance_lazy(
         [
             pl.col("_int_cp").alias("_p_int_cp"),
             pl.col("internal_pd").alias("parent_internal_pd"),
+            pl.col("internal_grade").alias("parent_internal_grade"),
             pl.col("internal_model_id").alias("parent_internal_model_id"),
         ]
     )
@@ -174,6 +182,14 @@ def build_rating_inheritance_lazy(
     # External ratings are NOT inherited — they stay as the entity's own value
     result = result.with_columns(
         [
+            pl.when(pl.col("internal_pd").is_not_null())
+            .then(pl.col("internal_grade"))
+            .otherwise(pl.col("parent_internal_grade"))
+            .alias("internal_grade"),
+            pl.when(pl.col("internal_pd").is_not_null())
+            .then(pl.col("internal_model_id"))
+            .otherwise(pl.col("parent_internal_model_id"))
+            .alias("grade_model_id"),
             pl.coalesce(pl.col("internal_pd"), pl.col("parent_internal_pd")).alias("internal_pd"),
             pl.coalesce(pl.col("internal_model_id"), pl.col("parent_internal_model_id")).alias(
                 "internal_model_id"
@@ -193,6 +209,8 @@ def build_rating_inheritance_lazy(
         [
             "counterparty_reference",
             "internal_pd",
+            "internal_grade",
+            "grade_model_id",
             "internal_model_id",
             "external_cqs",
             "external_rating_is_issue_specific",

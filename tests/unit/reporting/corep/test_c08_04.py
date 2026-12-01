@@ -363,10 +363,9 @@ class TestC0804B31Features:
         gen = LedgerShimCorepGenerator()
         crr = gen.generate_from_lazyframe(_irb_flow_results(), framework="CRR")
         b31 = gen.generate_from_lazyframe(_irb_flow_results(), framework="BASEL_3_1")
-        for ec in crr.c08_04:
-            crr_closing = crr.c08_04[ec].filter(pl.col("row_ref") == "0090")["0010"][0]
-            b31_closing = b31.c08_04[ec].filter(pl.col("row_ref") == "0090")["0010"][0]
-            assert crr_closing == pytest.approx(b31_closing, rel=1e-4)
+        crr_closing = sum(_flow_value(sheet, "0090") for sheet in crr.c08_04.values())
+        assert list(b31.c08_04) == ["TOTAL"]
+        assert _flow_value(b31.c08_04["TOTAL"], "0090") == pytest.approx(crr_closing)
 
     def test_b31_framework_stored(self) -> None:
         gen = LedgerShimCorepGenerator()
@@ -559,9 +558,11 @@ class TestC0804PriorPeriod:
             framework="BASEL_3_1",
             previous_period_results=_irb_flow_prior(),
         )
-        corp = bundle.c08_04["corporate"]
-        assert _flow_value(corp, "0010") == pytest.approx(4000.0, rel=1e-4)
-        assert _flow_value(corp, "0080") == pytest.approx(550.0, rel=1e-4)
+        total = bundle.c08_04["TOTAL"]
+        assert _flow_value(total, "0010") == pytest.approx(
+            _irb_flow_prior().select(pl.col("rwa_final").sum()).collect().item()
+        )
+        assert _flow_value(total, "0080") is None
 
 
 class TestC0804NoPriorUnchanged:

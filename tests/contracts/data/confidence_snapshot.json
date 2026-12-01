@@ -3261,7 +3261,8 @@
         "firb_obs_fallback_ccf@crr",
         "firb_trade_lc_ccf@crr",
         "firb_uses_sa_ccf@crr",
-        "irb_purchased_receivable_commitment_ccf_applies@crr"
+        "irb_purchased_receivable_commitment_ccf_applies@crr",
+        "slotting_fccm_adjusts_exposure@crr"
       ],
       "source_files": [
         "contracts/edges.py",
@@ -6742,7 +6743,6 @@
         "rwa_calc.reporting.corep.c08::generate_c08_01",
         "rwa_calc.reporting.corep.c08::generate_c08_02",
         "rwa_calc.reporting.corep.c08::generate_c08_03",
-        "rwa_calc.reporting.corep.c08::generate_c08_04",
         "rwa_calc.reporting.corep.c08::generate_c08_05",
         "rwa_calc.reporting.corep.c08::generate_c08_06",
         "rwa_calc.reporting.corep.c08_07::generate_c08_07",
@@ -6750,6 +6750,7 @@
         "rwa_calc.reporting.corep.c08_sheets::with_total_sheets",
         "rwa_calc.reporting.corep.c09::generate_c09_01",
         "rwa_calc.reporting.corep.c09::generate_c09_02",
+        "rwa_calc.reporting.corep.irb_movements::generate_c08_04",
         "rwa_calc.reporting.corep.of02::generate_of_02_01"
       ],
       "confidence": "LOW",
@@ -6766,6 +6767,7 @@
         "reporting/corep/c08_07.py",
         "reporting/corep/c08_sheets.py",
         "reporting/corep/c09.py",
+        "reporting/corep/irb_movements.py",
         "reporting/corep/of02.py"
       ],
       "test_files": [],
@@ -9834,6 +9836,7 @@
     {
       "article": "166C",
       "code_functions": [
+        "rwa_calc.engine.crm.expressions::fccm_exposure_exprs",
         "rwa_calc.engine.irb.guarantee::restore_own_irb_exposure_value"
       ],
       "confidence": "HIGH",
@@ -9843,9 +9846,12 @@
         "ORC-FS1-B31"
       ],
       "pack_entries": [
-        "firb_uses_sa_ccf@b31"
+        "firb_uses_sa_ccf@b31",
+        "slotting_fccm_adjusts_exposure@b31"
       ],
       "source_files": [
+        "contracts/edges.py",
+        "engine/crm/expressions.py",
         "engine/irb/guarantee.py"
       ],
       "test_files": [
@@ -11158,8 +11164,8 @@
     }
   ],
   "pack_content_hashes": {
-    "b31": "68bc5baa1454e4bd259af89a019021e7a9f4067e24d3d097c60ebe8553a99edb",
-    "crr": "6dfdb1c2e44f1d510dd0a9474468084ca967fcf8cb6e95ceb424c409fddbe667"
+    "b31": "b690034bf82c639dcf4ffd0addf20837f60019e6b033f5de1bb63d925650041c",
+    "crr": "dd4326f27bf70d9bb30963d43820f3aa50f214881c8229aa94b622ba68783937"
   },
   "package_version": "0.3.34",
   "scoring_rule": {

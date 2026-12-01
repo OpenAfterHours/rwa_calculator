@@ -86,6 +86,25 @@ review returns `revise`, that field and its `Verified red` are what must be
 re-checked, and a red produced against a revised gate is not evidence for the
 gate that shipped.
 
+## 2026-12-01 — IRB grades, slotting, movement and geography in PRA001
+
+The previous reporting fixtures exercised numbers on internal rows while the PRA001 filing omitted the entire grade, slotting and movement grids. Geography included slotted exposure in its parameter denominator.
+
+| Review | Escape class | Gate change and observed failure before the fix |
+|---|---|---|
+| R03 | no-assertion-of-presence | `tests/unit/reporting/corep/test_pra_irb_returns.py` found zero OGR keys where three ordered identifiers were expected. It also checks the provider’s source grade and the serialized XBRL dimension. |
+| R04 | test-shared-the-assumption | The same test module found the project-finance amounts in `open_key_not_a_member`. It checks the published type and row, overlapping preferential conditions, and the total. |
+| R05 | no-gate-exists | The previous report had no dated movement input. The new flow regression could not import a bridge and the historic per-class return generated no PRA001 movement facts. It checks signed independent sources, the single grid and CCR exclusion. |
+| R08 | test-shared-the-assumption | The mixed geographic fixture reported 4.678344% instead of 0.826389% PD, with slotting and missing-parameter exposure in the calculation. It now checks separate denominators for both geography sheets. |
+
+The source-to-filing regression also checks £2m of eligible cash on an £8m Strong project loan. The source engine had retained gross EAD under slotting and both templates had hard-coded blank FCCM amounts. Article 166C(2) and the Credit Risk Mitigation Part, Appendix 1, Part Two give £6m EAD and £4.2m RWEA. The test verifies these amounts, the £2m signed deduction in both PRA grids and the treatment of an ineligible pledge. A separate registered £1m object-finance loan verifies that an Article 232 third-party deposit leaves both own-book pre-conversion grids at £1m while its £400k secured portion gives £720k of SA-equivalent RWEA.
+
+The elected short-maturity book preserves its four original loans and adds an £8m Strong project loan with £2m eligible GBP cash. The fifth exposure contributes £6m EAD, £3m RWEA and zero expected loss. Its £2m exposure-value relief was also incorrectly published in OF08.01 c0180 on the total rows. The regression checks that those rows exclude FCCM collateral from the CRM-in-LGD block.
+
+The period-source control now rejects a missing opening book and a flat balance with no movement ledger. The REST filing regression submits offsetting £200 movements through the dated request model. A separate 81-run census found that OF08.02 c0005 is a string in CRR and the numeric typed ordinal in Basel 3.1. The census now counts the numeric coordinate once; 263 of 339 column coordinates are live.
+
+The period-change diagnostic uses the filing reconciliation’s absolute £0.01 tolerance. Before the fix a £0.00000000745 floating-point difference on the £48.16m CRM book incorrectly signalled a movement. The regression checks both signs, the unchanged reported stocks and the continuing requirement for a sourced period ledger.
+
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
 - **Defect**: The four C 07.00 off-balance-sheet defects recorded in

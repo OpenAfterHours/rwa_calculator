@@ -41,6 +41,7 @@ from rwa_calc.data.schemas import (
     RECEIVABLE_COLLATERAL_TYPES,
     RECOGNISED_COLLATERAL_TYPES,
 )
+from rwa_calc.domain.enums import ApproachType
 from rwa_calc.engine.crm.eligibility import normalise_collateral_type_expr
 from rwa_calc.engine.kernels.allocation import (
     beneficiary_level_expr as kernel_beneficiary_level_expr,
@@ -506,6 +507,9 @@ CRM_ALLOC_COLUMNS: dict[str, str] = {
 # to be divided by the same share. ``on_bs_netting_amount`` was not on this list
 # and stayed whole on every leg of a partly guaranteed netted loan.
 COLLATERAL_VALUE_CARRIERS: tuple[str, ...] = (
+    "slotting_fccm_exposure_increase",
+    "slotting_fccm_cvam",
+    "slotting_fccm_haircuts",
     "collateral_adjusted_value",
     "collateral_market_value",
     "on_bs_netting_adjusted_value",
@@ -606,3 +610,39 @@ def flag_netting_rows(collateral: pl.LazyFrame, present: Collection[str]) -> pl.
             pl.col("collateral_reference") == on_bs_netting_reference_expr("beneficiary_reference")
         ).alias("_is_on_bs_netting")
     )
+
+
+@cites("PS1/26, paragraph 166C")
+def fccm_exposure_exprs(adjusted_exposure: pl.Expr, *, apply_to_slotting: bool) -> list[pl.Expr]:
+    """Apply the eligible collateral value before CCF and seal the slotting FCCM breakdown."""
+    recognised = pl.col("collateral_adjusted_value")
+    netted_deposit = pl.col("on_bs_netting_adjusted_value")
+    use_slotting = (
+        pl.lit(apply_to_slotting)
+        & (pl.col("approach") == ApproachType.SLOTTING.value)
+        & (pl.col("collateral_market_value") > 0)
+    )
+    using_fccm = (pl.col("approach") == ApproachType.SA.value) | use_slotting
+    # Art. 219 on-balance-sheet netting is reported separately in OF08.01
+    # c0035. Deduct it once from exposure value and exclude it from the
+    # collateral submitted in c0102 and the corresponding OF08.06 c0031.
+    cvam = (recognised - netted_deposit).clip(lower_bound=0)
+    pledged_market = (
+        pl.col("collateral_market_value")
+        - pl.coalesce(pl.selectors.by_name("on_bs_netting_amount", require_all=False), pl.lit(0.0))
+    ).clip(lower_bound=0)
+    return [
+        pl.when(using_fccm)
+        .then((adjusted_exposure - recognised).clip(lower_bound=0) * pl.col("effective_ccf"))
+        .otherwise(pl.col("ead_gross"))
+        .alias("ead_after_collateral"),
+        pl.when(use_slotting)
+        .then(adjusted_exposure - pl.col("ead_for_crm"))
+        .alias("slotting_fccm_exposure_increase"),
+        pl.when(use_slotting)
+        .then(pl.min_horizontal(cvam, (adjusted_exposure - netted_deposit).clip(lower_bound=0)))
+        .alias("slotting_fccm_cvam"),
+        pl.when(use_slotting)
+        .then((pledged_market - cvam).clip(lower_bound=0))
+        .alias("slotting_fccm_haircuts"),
+    ]

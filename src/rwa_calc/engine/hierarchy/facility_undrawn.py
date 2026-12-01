@@ -417,6 +417,7 @@ def _empty_facility_undrawn_frame() -> pl.LazyFrame:
             "is_payroll_loan": pl.Boolean,
             "is_buy_to_let": pl.Boolean,
             "is_under_construction": pl.Boolean,
+            "slotting_stronger_treatment": pl.Boolean,
             "has_one_day_maturity_floor": pl.Boolean,
             "is_sft": pl.Boolean,
             "netting_agreement_reference": pl.String,
@@ -770,6 +771,7 @@ def _undrawn_select_expressions() -> list[pl.Expr]:
         # development-finance facilities also surface the flag.
         pl.col("is_under_construction"),
         pl.col("has_one_day_maturity_floor"),
+        pl.col("slotting_stronger_treatment"),
         pl.col("is_sft"),
         pl.col("effective_maturity"),
         pl.lit(None).cast(pl.String).alias("netting_agreement_reference"),

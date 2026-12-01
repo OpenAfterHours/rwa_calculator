@@ -205,7 +205,7 @@ class TestC0801ExposureAfterAllCrm:
         assert total["0104"][0] == pytest.approx(8000.0)
         assert total["0104"][0] == pytest.approx(total["0090"][0])
 
-    def test_col_0104_holds_across_both_templates(self) -> None:
+    def test_col_0104_reports_after_all_crm_on_of08_01(self) -> None:
         """The identity holds on every populated OF 08.01 and OF 08.02 row that
         publishes column 0104 — the unrated-corporate rows 0190 / 0200 report a
         column 0090 and have no column 0104 (``of08_published_cells``).
@@ -222,7 +222,7 @@ class TestC0801ExposureAfterAllCrm:
                 (sheet, get_c08_01_unreported_cells("BASEL_3_1", key))
                 for key, sheet in bundle.c08_01.items()
             ],
-            *[(sheet, {}) for sheet in bundle.c08_02.values()],
+            # OF 08.02 c0104 is the 50% CCF bucket of the off-balance-sheet exposure.
         ]
         for sheet, unreported in sheets:
             for row in sheet.iter_rows(named=True):

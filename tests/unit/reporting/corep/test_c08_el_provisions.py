@@ -151,8 +151,8 @@ class TestC0801ExpectedLossSlottingCoalesce:
 
         sl_0280 = _get_total_row(bundle.c08_01[OF08_SPECIALISED_LENDING_FIRB_SLOTTING])["0280"][0]
         pf = bundle.c08_06["project_finance"]
-        # Rows 0110 (short-maturity Total) + 0120 (long-maturity Total), col 0090.
-        c0806_el = float(pf.filter(pl.col("row_ref").is_in(["0110", "0120"]))["0090"].sum())
+        # Published PRA row 0095 (all maturities), col 0090.
+        c0806_el = float(pf.filter(pl.col("row_ref") == "0095")["0090"].sum())
         assert sl_0280 == pytest.approx(75.0)
         assert sl_0280 == pytest.approx(c0806_el)
 

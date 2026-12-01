@@ -196,6 +196,8 @@ def add_counterparty_attributes(
         # derivative exposure routes through F-IRB/A-IRB instead of falling back
         # to SA (CRR Art. 153(1) corporate IRB; CRR Art. 162(2)(b) derivative M).
         pl.col("internal_model_id").alias("cp_internal_model_id"),
+        pl.col("grade_model_id").alias("cp_grade_model_id"),
+        pl.col("internal_grade").alias("cp_internal_rating_grade"),
         # Highest-level-of-consolidation figures (see group_size_exprs):
         # the SME size test, the PS1/26 Art. 147(4C)(b)(ii) large-corporate
         # subclass test and the Basel 3.1 large-FSE asset test read these;

@@ -250,7 +250,7 @@ class TestC0806TemplateDefinitions:
         assert len(CRR_C08_06_COLUMNS) == 10
 
     def test_b31_column_count(self):
-        assert len(B31_C08_06_COLUMNS) == 11
+        assert len(B31_C08_06_COLUMNS) == 10
 
     def test_b31_adds_fccm_column(self):
         b31_refs = {c.ref for c in B31_C08_06_COLUMNS}
@@ -262,7 +262,7 @@ class TestC0806TemplateDefinitions:
         assert len(CRR_C08_06_ROWS) == 12
 
     def test_b31_row_count(self):
-        assert len(B31_C08_06_ROWS) == 14
+        assert len(B31_C08_06_ROWS) == 10
 
     def test_b31_adds_substantially_stronger_rows(self):
         b31_refs = {row[0] for row in B31_C08_06_ROWS}
@@ -347,8 +347,8 @@ class TestC0806Generation:
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_slotting_results(), framework="BASEL_3_1")
         for sl_type, df in bundle.c08_06.items():
-            # 11 data columns + row_ref + row_name = 13
-            assert len(df.columns) == 13, f"{sl_type}: expected 13 cols, got {len(df.columns)}"
+            # Ten published data columns plus row_ref and row_name.
+            assert len(df.columns) == 12, f"{sl_type}: expected 12 cols, got {len(df.columns)}"
 
     def test_c08_06_empty_for_sa_only(self):
         gen = LedgerShimCorepGenerator()
@@ -582,7 +582,11 @@ class TestC0806ColumnValues:
 
         def c08_06_total(column_ref: str) -> float:
             return sum(
-                sheet.filter(pl.col("row_ref").is_in(["0110", "0120"]))[column_ref].sum()
+                sheet.filter(
+                    pl.col("row_ref").is_in(
+                        ["0095"] if framework == "BASEL_3_1" else ["0110", "0120"]
+                    )
+                )[column_ref].sum()
                 for sheet in bundle.c08_06.values()
             )
 
@@ -675,7 +679,7 @@ class TestC0806B31Features:
         bundle = gen.generate_from_lazyframe(_slotting_results(), framework="BASEL_3_1")
         pf = bundle.c08_06["project_finance"]
         # Strong/short has actual data — FCCM should be None
-        strong_short = pf.filter(pl.col("row_ref") == "0010")
+        strong_short = pf.filter(pl.col("row_ref") == "0005")
         assert strong_short["0031"][0] is None
 
     def test_b31_hvcre_separate_sl_type(self):
@@ -688,14 +692,14 @@ class TestC0806B31Features:
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_b31_slotting_with_hvcre(), framework="BASEL_3_1")
         hvcre = bundle.c08_06["hvcre"]
-        total_long = hvcre.filter(pl.col("row_ref") == "0120")
+        total_long = hvcre.filter(pl.col("row_ref") == "0095")
         assert total_long["0040"][0] == pytest.approx(1_000_000, rel=1e-4)
 
     def test_b31_ipre_excludes_hvcre(self):
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_b31_slotting_with_hvcre(), framework="BASEL_3_1")
         ipre = bundle.c08_06["ipre"]
-        total_long = ipre.filter(pl.col("row_ref") == "0120")
+        total_long = ipre.filter(pl.col("row_ref") == "0095")
         # Only IPRE exposure (2M), not HVCRE (1M)
         assert total_long["0040"][0] == pytest.approx(2_000_000, rel=1e-4)
 
@@ -706,8 +710,8 @@ class TestC0806B31Features:
             _b31_slotting_with_flagged_ipre(), framework="BASEL_3_1"
         )
 
-        ipre_total = bundle.c08_06["ipre"].filter(pl.col("row_ref") == "0120")["0040"][0]
-        hvcre_total = bundle.c08_06["hvcre"].filter(pl.col("row_ref") == "0120")["0040"][0]
+        ipre_total = bundle.c08_06["ipre"].filter(pl.col("row_ref") == "0095")["0040"][0]
+        hvcre_total = bundle.c08_06["hvcre"].filter(pl.col("row_ref") == "0095")["0040"][0]
 
         assert ipre_total == pytest.approx(2_000_000, rel=1e-4)
         assert hvcre_total == pytest.approx(1_000_000, rel=1e-4)
@@ -726,7 +730,7 @@ class TestC0806B31Features:
 
         assert "hvcre" not in bundle.c08_06
         pf = bundle.c08_06["project_finance"]
-        pf_total = pf.filter(pl.col("row_ref").is_in(["0110", "0120"]))["0040"].sum()
+        pf_total = pf.filter(pl.col("row_ref") == "0095")["0040"].sum()
         assert pf_total == pytest.approx(3_000_000, rel=1e-4)
 
     def test_b31_substantially_stronger_rows_present(self):
@@ -785,7 +789,7 @@ class TestC0806SupportingFactors:
             _slotting_with_supporting_factors(), framework="BASEL_3_1"
         )
         pf = bundle.c08_06["project_finance"]
-        strong_long = pf.filter(pl.col("row_ref") == "0020")
+        strong_long = pf.filter(pl.col("row_ref") == "0035")
         # B31 should use rwa_final (525K) — no separate post-factor under B31
         assert strong_long["0080"][0] == pytest.approx(525_000, rel=1e-4)
 

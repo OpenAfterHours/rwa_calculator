@@ -158,6 +158,7 @@ from rwa_calc.data.schemas import (
 from rwa_calc.domain.enums import ExposureClass
 from tests.fixtures.irb_test_helpers import create_full_irb_model_permissions
 from tests.fixtures.raw_bundle import make_raw_bundle
+from tests.fixtures.reporting_grade_scale import TEST_GRADE
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for test assertions.
@@ -336,6 +337,7 @@ def _ratings() -> pl.DataFrame:
             "rating_reference": f"QHR-RTG-{reference}",
             "counterparty_reference": reference,
             "rating_type": "internal",
+            "internal_rating_grade": TEST_GRADE[PD_RETAIL],
             "pd": PD_RETAIL,
             "model_id": _MODEL_ID,
             "rating_date": _VALUE_DATE,

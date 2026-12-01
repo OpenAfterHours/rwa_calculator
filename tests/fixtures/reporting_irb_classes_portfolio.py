@@ -499,7 +499,10 @@ def _ratings() -> pl.DataFrame:
         _internal(CP_RRE_DEF, pd=PD_RRE),
         _internal(CP_RRE_NON_UK, pd=PD_RRE),
         _internal(CP_QRRE, pd=PD_QRRE),
-        *(_internal(corp_cp(grade), pd=pd_value) for grade, pd_value in CORP_MASTERSCALE),
+        *(
+            _internal(corp_cp(grade), pd=pd_value, grade=grade)
+            for grade, pd_value in CORP_MASTERSCALE
+        ),
     ]
     return pl.DataFrame(rows, schema_overrides=dtypes_of(RATINGS_SCHEMA))
 
@@ -770,10 +773,18 @@ def _corp_drawn(index: int) -> float:
     return DRAWN_CORP_BASE + index * DRAWN_CORP_STEP
 
 
-def _internal(counterparty_reference: str, *, pd: float) -> dict:
+def _internal(counterparty_reference: str, *, pd: float, grade: str | None = None) -> dict:
     """Internal model rating row (PD + model_id — the IRB routing pair)."""
     return {
         "rating_reference": f"IRC-RTG-{counterparty_reference}",
+        "internal_rating_grade": grade
+        or (
+            "I2"
+            if counterparty_reference == CP_INST
+            else "QR3"
+            if counterparty_reference == CP_QRRE
+            else "R1"
+        ),
         "counterparty_reference": counterparty_reference,
         "rating_type": "internal",
         "pd": pd,

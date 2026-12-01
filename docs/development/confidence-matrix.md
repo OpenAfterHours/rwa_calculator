@@ -214,7 +214,7 @@ Package version `0.3.34`. Resolved packs:
 
 | para. | Code fns | Pack | Src | Oracle | Tests | Confidence |
 |---|---|---|---|---|---|---|
-| 1 | 19 | 0 | 9 | 0 | 0 | LOW |
+| 1 | 19 | 0 | 10 | 0 | 0 | LOW |
 | 4 | 10 | 14 | 8 | 0 | 0 | LOW |
 | 36 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 62 | 0 | 0 | 2 | 0 | 0 | UNCITED |

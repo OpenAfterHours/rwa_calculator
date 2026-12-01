@@ -6742,7 +6742,6 @@
         "rwa_calc.reporting.corep.c08::generate_c08_01",
         "rwa_calc.reporting.corep.c08::generate_c08_02",
         "rwa_calc.reporting.corep.c08::generate_c08_03",
-        "rwa_calc.reporting.corep.c08::generate_c08_04",
         "rwa_calc.reporting.corep.c08::generate_c08_05",
         "rwa_calc.reporting.corep.c08::generate_c08_06",
         "rwa_calc.reporting.corep.c08_07::generate_c08_07",
@@ -6750,6 +6749,7 @@
         "rwa_calc.reporting.corep.c08_sheets::with_total_sheets",
         "rwa_calc.reporting.corep.c09::generate_c09_01",
         "rwa_calc.reporting.corep.c09::generate_c09_02",
+        "rwa_calc.reporting.corep.irb_movements::generate_c08_04",
         "rwa_calc.reporting.corep.of02::generate_of_02_01"
       ],
       "confidence": "LOW",
@@ -6766,6 +6766,7 @@
         "reporting/corep/c08_07.py",
         "reporting/corep/c08_sheets.py",
         "reporting/corep/c09.py",
+        "reporting/corep/irb_movements.py",
         "reporting/corep/of02.py"
       ],
       "test_files": [],

@@ -910,7 +910,7 @@ def generate_c09_02(
         return {}
     data, spec, row_preds = built
     ead_col = pick(cols, "ead_final")
-    pd_col = pick(cols, "pd_floored", "pd")
+    pd_col = _geographic_pd(cols)
     lgd_col = pick(cols, "lgd_post_crm")
 
     def post(frame: pl.DataFrame, country_df: pl.DataFrame) -> pl.DataFrame:
@@ -919,7 +919,7 @@ def generate_c09_02(
         )
 
     return {
-        key: _render_sheet(spec, frame, row_preds, post=post)
+        key: _render_sheet(spec, frame, row_preds, post=None if framework == "BASEL_3_1" else post)
         for key, frame in _country_frames(data)
     }
 
@@ -967,6 +967,15 @@ def _c09_02_prepare(
     exprs: list[pl.Expr] = [_defaulted_expr(cols).alias("c09_defaulted")]
     if framework == c02_rows.FRAMEWORK_BASEL_3_1:
         exprs.extend(_of09_02_classification_exprs(set(data.columns)))
+        # OF 09.02 c0080/0090/0100 cross-reference the OF 08.01 parameters.
+        # Each average has its own eligible exposures, including a genuine zero.
+        if approach_col and "ead_final" in cols:
+            for parameter in (_geographic_pd(cols), pick(cols, "lgd_post_crm")):
+                if parameter:
+                    eligible = (pl.col(approach_col) != "slotting") & pl.col(parameter).is_finite()
+                    exprs.append(
+                        pl.when(eligible).then(pl.col("ead_final")).alias(f"weight_{parameter}")
+                    )
     else:
         sme = _sme_expr(cols)
         non_sme = sme.not_() if "exposure_reference" in cols else pl.lit(value=True)
@@ -1107,7 +1116,7 @@ def _c09_02_spec(
     # Pre-SF RWEA snapshot (col 0110); falls back to the post-SF ladder when the
     # aggregator did not seal it (mirrors C 07.00 col 0215 / C 08.01 col 0255).
     rwa_pre_col = "rwa_pre_factor" if "rwa_pre_factor" in cols else rwa_col
-    pd_col = pick(cols, "pd_floored", "pd")
+    pd_col = _geographic_pd(cols)
     lgd_col = pick(cols, "lgd_post_crm")
     rows = tuple(_Row(row_def.ref, row_def.name) for row_def in row_defs)
     row_preds: dict[str, RowPredicate | None] = {}
@@ -1154,9 +1163,17 @@ def _c09_02_spec(
             cells[(ref, null_ref)] = CellSpec(Formula(refs=(), fn=_const(None)))
         cells[(ref, "0050")] = CellSpec(Sum("gcra_provision_amount"), predicate=pred)
         cells[(ref, "0055")] = CellSpec(Sum("scra_provision_amount"), predicate=pred)
-        cells[(ref, "0080")] = _wavg_or_null(pd_col, ead_col, pred)
-        cells[(ref, "0090")] = _wavg_or_null(lgd_col, ead_col, pred)
-        cells[(ref, "0100")] = _wavg_or_null(lgd_col, ead_col, def_pred)
+        for column, parameter, population in (
+            ("0080", pd_col, pred),
+            ("0090", lgd_col, pred),
+            ("0100", lgd_col, def_pred),
+        ):
+            weight = ead_col
+            if framework == "BASEL_3_1":
+                weight = (
+                    f"weight_{parameter}" if approach_col and ead_col and ref != "0045" else None
+                )
+            cells[(ref, column)] = _wavg_or_null(parameter, weight, population)
         # ¶87 ULTIMATE-obligor columns: exposure value and RWEA, plus the CRR
         # supporting-factor adjustments that must foot against 0125. The PD/LGD
         # averages (0080/0090/0100) and expected loss (0130) stay on the
@@ -1411,6 +1428,11 @@ def _bind_or_null(binding: ValueBinding | None, pred: RowPredicate) -> CellSpec:
     if binding is None:
         return CellSpec(Formula(refs=(), fn=_const(None)))
     return CellSpec(binding, predicate=pred)
+
+
+def _geographic_pd(cols: set[str]) -> str | None:
+    """The floored PD, or the PD on a historical results frame."""
+    return pick(cols, "pd_floored", "pd")
 
 
 def _wavg_or_null(col: str | None, weight: str | None, pred: RowPredicate) -> CellSpec:

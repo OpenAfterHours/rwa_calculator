@@ -115,7 +115,7 @@ _B31_TABLES: Final[Mapping[str, TableBinding]] = {
     "OF08.01.01.02": TableBinding("c08_01", per_sheet=True, sheet_map="of08"),
     "OF08.02.01.01": TableBinding("c08_02", per_sheet=True, sheet_map="of08"),
     "OF08.03.01.01": TableBinding("c08_03", per_sheet=True, sheet_map="of08"),
-    "C08.04.01.01": TableBinding("c08_04", per_sheet=True, sheet_map="of08"),
+    "C08.04.01.01": TableBinding("c08_04", per_sheet=False),
     "OF08.05.00.01": TableBinding("c08_05", per_sheet=True, sheet_map="of08"),
     "OF08.05.01.01": TableBinding("c08_05", per_sheet=True, sheet_map="of08"),
     "OF08.06.01.01": TableBinding("c08_06", per_sheet=True),
@@ -169,6 +169,8 @@ def build_template_index(
             continue
         if isinstance(member, pl.DataFrame):
             frames[binding.attribute] = {SINGLE_SHEET: member}
+        elif not binding.per_sheet and isinstance(member, dict) and "TOTAL" in member:
+            frames[binding.attribute] = {SINGLE_SHEET: member["TOTAL"]}
         elif isinstance(member, dict) and member:
             frames[binding.attribute] = dict(member)
     return TemplateIndex(

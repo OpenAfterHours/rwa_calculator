@@ -189,14 +189,16 @@ def apply_slotting_weights(
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     is_crr = not resolved_pack.feature("slotting_revised_tables")
     applied = _short_maturity_rw_applied(config, is_crr=is_crr)
+    stronger = _stronger_treatment(is_crr=is_crr)
     rw_expr = lookup_rw(
         col("slotting_category"),
         is_crr=is_crr,
         is_hvcre=col("is_hvcre"),
-        is_short=applied,
+        is_short=applied | stronger,
     )
     return lf.with_columns(
         applied.alias("slotting_short_maturity_rw_applied"),
+        stronger.alias("slotting_stronger_treatment"),
         risk_weight=rw_expr,
     )
 
@@ -306,7 +308,8 @@ def apply_el_rates(
         col("slotting_category"),
         is_crr=is_crr,
         is_hvcre=col("is_hvcre"),
-        is_short=_short_maturity_rw_applied(config, is_crr=is_crr),
+        is_short=_short_maturity_rw_applied(config, is_crr=is_crr)
+        | _stronger_treatment(is_crr=is_crr),
     )
     return lf.with_columns(
         slotting_el_rate=el_rate_expr,
@@ -571,6 +574,26 @@ def lookup_el_rate(
 # =============================================================================
 # PRIVATE HELPERS
 # =============================================================================
+
+
+def _stronger_treatment(*, is_crr: bool) -> pl.Expr:
+    """Art. 153(5)(e)/(f): documented Strong IPRE or project finance election."""
+    if is_crr:
+        return lit(False)
+    elected = pl.coalesce(
+        pl.selectors.by_name("slotting_stronger_treatment", require_all=False), lit(False)
+    )
+    kind = pl.coalesce(
+        pl.selectors.by_name("sl_type", require_all=False), lit(None, dtype=pl.String)
+    )
+    return (
+        elected
+        & col("slotting_category").str.to_lowercase().eq_missing("strong")
+        & (
+            kind.eq_missing("project_finance")
+            | (kind.eq_missing("ipre") & col("is_hvcre").ne_missing(True))
+        )
+    )
 
 
 def _short_maturity_rw_applied(config: CalculationConfig, *, is_crr: bool) -> pl.Expr:

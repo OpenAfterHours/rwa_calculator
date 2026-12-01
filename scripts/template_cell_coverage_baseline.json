@@ -418,20 +418,20 @@
     "excludes": {
       "tests/fixtures/reporting_funded_protection_portfolio.py": "WITHHELD from RUNS deliberately, not an oversight. Registering it needs a config electing the Art. 222 SIMPLE Method (_fcsm_config); registered against _sa_config, which defaults to comprehensive, the fixture sits in the gate with its own feature silenced - C 07.00 col 0070 reads 0.00 under comprehensive and non-zero under SIMPLE on the identical bundle, and dropping its two runs left this census at 210 live / 129 dead unchanged, so it contributed no liveness. Registered CORRECTLY it exposes two ERROR-severity supervisory breaks (boe_b0471, v0308_m) that predate the carrier fix, so the registration is filed as a Tier 1 item with the Art. 222 defect rather than banked here. Its canonical config lives in tests/acceptance/reporting/test_funded_protection_coverage.py. Registering it should move the Simple Method (C 07.00 col 0070) and Art. 199 (C 08.01/02 cols 0200/0210, CR7-A cols e/f) columns off NO_FIXTURE."
     },
-    "seconds": 190.1
+    "seconds": 886.0
   },
   "counts": {
-    "template_column_pairs": 338,
-    "live": 255,
-    "dead": 83,
-    "emitted_pairs": 328,
-    "never_emitted_pairs": 10,
-    "non_numeric_columns_excluded": 4,
-    "frames": 2073,
-    "numeric_cells": 645664,
-    "non_null_cells": 120875,
-    "non_zero_cells": 35503,
-    "cell_fill_pct": 5.5
+    "template_column_pairs": 341,
+    "live": 265,
+    "dead": 76,
+    "emitted_pairs": 339,
+    "never_emitted_pairs": 2,
+    "non_numeric_columns_excluded": 11,
+    "frames": 1941,
+    "numeric_cells": 640104,
+    "non_null_cells": 117057,
+    "non_zero_cells": 34514,
+    "cell_fill_pct": 5.39
   },
   "caveats": [
     "reporting/ccr/b31: 1 derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
@@ -890,52 +890,10 @@
       "status": "always_zero"
     },
     {
-      "id": "p3/cr9_1/a",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Exposure class - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/b",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "PD range (firm-defined) - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/c",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Number of obligors at end of previous year - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/d",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: defaulted during the year - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/e",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Observed average default rate (%) - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
       "id": "p3/cr9_1/f",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Exposure-weighted average PD (%), post input floor - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/g",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Average PD at disclosure date (%), post input floor - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/h",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Average historical annual default rate (%) - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
+      "reason_code": "NO_FIXTURE",
+      "reason": "The signed IRB-shapes opening archive has no corresponding closing model/grade EAD matched to its Article 180 range. A closing approved model and grade attached to post-CRM exposure are needed for the CR6-equivalent exposure-weighted PD.",
+      "status": "always_zero"
     },
     {
       "id": "p3/ov1/b",
@@ -1066,6 +1024,11 @@
     "corep/c08_05/0030",
     "corep/c08_05/0040",
     "corep/c08_05/0050",
+    "corep/c08_05_ranges/0010",
+    "corep/c08_05_ranges/0020",
+    "corep/c08_05_ranges/0030",
+    "corep/c08_05_ranges/0040",
+    "corep/c08_05_ranges/0050",
     "corep/c08_06/0010",
     "corep/c08_06/0020",
     "corep/c08_06/0030",
@@ -1198,6 +1161,11 @@
     "p3/cr9/f",
     "p3/cr9/g",
     "p3/cr9/h",
+    "p3/cr9_1/c",
+    "p3/cr9_1/d",
+    "p3/cr9_1/e",
+    "p3/cr9_1/g",
+    "p3/cr9_1/h",
     "p3/ov1/a",
     "p3/ov1/c"
   ]

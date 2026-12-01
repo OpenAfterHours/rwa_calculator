@@ -284,17 +284,37 @@ def test_b31_output_floor_sa_equivalent_of_the_ecb_covered_leg_is_zero(
 
 
 def test_b31_output_floor_totals(runs: dict[str, _Run]) -> None:
-    """Basel 3.1 S-TREA and U-TREA over the two F-IRB loans, absolute.
+    """Basel 3.1 S-TREA and U-TREA over the whole book, absolute.
 
-    S-TREA = ECB loan (0 + 500,000) + control loan (500,000 + 500,000) = 1,500,000
-    (pre-fix 2,000,000). U-TREA = ECB loan (0 + 492,971.45) + control loan
-    (2 x 492,971.45) = 1,478,914.35 (pre-fix 1,971,885.80).
+    The floor is taken over the whole book (PS1/26 Art. 92(2A); P1.367 / P1.212,
+    97041541), so the two SA loans count in both totals at their own RWEA:
+    SA ECB loan (0 + 500,000) + SA control loan (500,000 + 500,000) = 1,500,000
+    (pre-fix 2,000,000).
+
+    S-TREA = SA loans 1,500,000 + the F-IRB loans' SA-equivalents, ECB loan
+    (0 + 500,000) + control loan (500,000 + 500,000) = 1,500,000, so 3,000,000
+    (pre-fix 4,000,000). U-TREA = SA loans 1,500,000 + F-IRB ECB loan
+    (0 + 492,971.45) + control loan (2 x 492,971.45) = 1,478,914.35, so
+    2,978,914.35 (pre-fix 3,971,885.80).
+
+    This pin pre-dated the whole-book floor by half an hour and asserted the
+    IRB-only totals (1,500,000 / 1,478,914.35) until 2026-12-01 (P5.94).
     """
     floor = runs["b31"].floor
     assert floor is not None, "a Basel 3.1 IRB run must publish an output-floor summary"
 
-    assert floor.s_trea == pytest.approx(1_500_000.0, rel=1e-9)
-    assert floor.u_trea == pytest.approx(3 * _IRB_LEG_RWEA["b31"], rel=1e-6)
+    sa_loans_rwea = (_ECB_RW * _COVERED + _SA_BORROWER_RW * (_LOAN_EAD - _COVERED)) + (
+        _CENTRAL_BANK_RW * _COVERED + _SA_BORROWER_RW * (_LOAN_EAD - _COVERED)
+    )
+    assert sa_loans_rwea == pytest.approx(1_500_000.0, rel=1e-12)
+    irb_sa_equivalent = sum(
+        leg["sa_rwa"]
+        for guarantor in (_ECB, _CENTRAL_BANK)
+        for leg in _legs(runs["b31"].results, _loan("IRB", guarantor))
+    )
+    assert irb_sa_equivalent == pytest.approx(1_500_000.0, rel=1e-9)
+    assert floor.s_trea == pytest.approx(sa_loans_rwea + irb_sa_equivalent, rel=1e-9)
+    assert floor.u_trea == pytest.approx(sa_loans_rwea + 3 * _IRB_LEG_RWEA["b31"], rel=1e-6)
 
 
 @pytest.mark.parametrize("regime", _REGIMES)

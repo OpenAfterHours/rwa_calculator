@@ -283,8 +283,8 @@ CATALOGUE: tuple[Mutant, ...] = (
         id="generic-benefit-cap-inverted",
         category="generic",
         target="src/rwa_calc/engine/sa/rw_adjustments.py",
-        old='& (pl.col("guarantor_rw") < pl.col("pre_crm_risk_weight"))',
-        new='& (pl.col("guarantor_rw") > pl.col("pre_crm_risk_weight"))',
+        old='& (pl.col("guarantor_rw") < rn)',
+        new='& (pl.col("guarantor_rw") > rn)',
         summary="SA guarantee benefit test inverted: only a worse guarantor is substituted",
         rationale=(
             "CRR Art. 193(1): no exposure with CRM may produce a higher RWEA than "
@@ -301,7 +301,10 @@ CATALOGUE: tuple[Mutant, ...] = (
             "no RUNS portfolio holds a third-party deposit, so it moved nothing "
             "the probe sees. The id predates the re-target (it is a benefit test "
             "now, not a cap) and is kept because the banked verdict sets are keyed "
-            "by id: a rename would leave detected_ids and force a re-bank."
+            "by id: a rename would leave detected_ids and force a re-bank. "
+            "P1.458 (1c72c709) moved the comparand from pre_crm_risk_weight to rn, "
+            "Art. 235(1)(b)'s whole-exposure unprotected weight, so the edit was "
+            "re-targeted to that text on 2026-12-01 (P5.94)."
         ),
     ),
     Mutant(

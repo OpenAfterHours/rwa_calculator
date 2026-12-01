@@ -60,6 +60,7 @@ from rwa_calc.engine.orchestrator import (
     SA_RESULTS,
     SLOTTING_RESULTS,
 )
+from rwa_calc.engine.utils import has_rows
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
@@ -119,26 +120,23 @@ def run(
         not modelled.isdisjoint(approaches) for approaches in permissions.permissions.values()
     )
     model_register = ctx.get(RAW_DATA).model_permissions
-    ledger = result.results
-    permission = pl.lit(credit_model)
     if model_register is not None:
-        ledger = ledger.join(
-            model_register.select(
-                pl.col("approach")
-                .is_in([method.value for method in modelled])
-                .any()
-                .alias("_credit_permission")
-            ),
-            how="cross",
+        # A supplied register, including an empty one, overrides config. Read
+        # only the first matching method and broadcast the portfolio decision:
+        # projecting ledger columns must never join exposures to permission rows.
+        credit_model = has_rows(
+            model_register.select("approach").filter(
+                pl.col("approach").is_in([method.value for method in modelled])
+            )
         )
-        permission = pl.col("_credit_permission")
-    any_model = permission | pl.lit(run_config.uses_non_credit_internal_models)
+    any_model = credit_model or run_config.uses_non_credit_internal_models
     carriers = {
         "reporting_cva_coverage_complete": pl.lit(not cva_errors),
-        "reporting_credit_model_permission": permission,
-        "reporting_any_model_permission": any_model,
-        "reporting_floor_applicable": any_model
-        & pl.lit(run_config.output_floor.is_floor_applicable()),
+        "reporting_credit_model_permission": pl.lit(credit_model),
+        "reporting_any_model_permission": pl.lit(any_model),
+        "reporting_floor_applicable": pl.lit(
+            any_model and run_config.output_floor.is_floor_applicable()
+        ),
     }
     if cva is not None and cva_rwea is not None:
         carriers["cva_rwa"] = pl.lit(cva_rwea, dtype=pl.Float64)
@@ -155,7 +153,7 @@ def run(
             cva_method="BA-CVA",
             cva_hedges_recognised=cva.hedges_recognised,
         )
-    result = replace(result, results=reseal_with(ledger, carriers, AGGREGATOR_EXIT_EDGE))
+    result = replace(result, results=reseal_with(result.results, carriers, AGGREGATOR_EXIT_EDGE))
 
     return ctx.put(RESULT, result)
 

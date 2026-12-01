@@ -1365,10 +1365,31 @@ unfunded protection is applied to the original exposure (Part 3).
       gap: only its row's own beneficiary gets the property, so the other linked loans get no
       real-estate treatment (P1.450). The correct figure shares the property's value between
       the linked loans, and neither feed produces it today.
-    - **Third-party deposits** (Art. 232(2)). They leave the collateral frame before the
-      allocator runs, so they are never split. A `collateral_links` row naming one is not
-      supported: like any links row naming an item absent from the allocator's input, it
-      currently fails the CRM stage (a known defect, separate from P1.444).
+    - **Third-party deposits** (Art. 232(1)). They leave the collateral frame before the
+      allocator runs, so they are never split. A deposit is read through its **own**
+      beneficiary pair only; its `collateral_links` rows are not used. The CRM stage drops
+      them before the allocator runs and raises one **CRM032** WARNING per deposit, naming
+      the pair that is read (`third_party_deposit.py::drop_third_party_deposit_links`;
+      P1.494, owner decision 2026-11-30). Only links whose reference has no row left in the
+      allocator's input are dropped: a reference stated on an own-bank row as well as a
+      deposit row (DQ004) keeps its links, which split the own-bank row as they would
+      without the deposit row, and raises no CRM032. Disregarding them is the conservative reading
+      PS1/26 Art. 193(2A) allows ("may choose to disregard any item of credit protection");
+      splitting the deposit across its links under this paragraph would lower RWA and is an
+      open owner question. Measured on one GBP 400,000 deposit held by a CQS 2 institution
+      against two GBP 1,000,000 unrated corporate loans: own pair at the first loan gives it
+      CRR 800,000 / Basel 3.1 720,000 whether or not a link also names it (credited once) or
+      names the other loan (left at 1,000,000); a null own pair gives no relief and the input
+      gate's DQ001 says so. A counterparty- or facility-level own pair currently gives a
+      deposit no relief at all (the substitution matches the pair to an exposure reference
+      only) - a known residual.
+
+    A link whose item is not in the allocator's input at all - a null `collateral_reference`
+    or no collateral row (the input gate's **CRM009** ERROR), or an item the CRM stage
+    removed before the split (own-issue collateral, CRM015) - gets no slice: the item has no
+    supply, the other items' split is unchanged, and the allocator records one rolled-up
+    **CRM009** WARNING naming the items (a null as `(null)`).
+    Before P1.494 such a link failed the whole CRM stage and the run returned no results.
 
     With no links table, or with splitting disabled (the allocator then never runs), every
     row is applied to its own beneficiary as stated — the engine reports the breach but does

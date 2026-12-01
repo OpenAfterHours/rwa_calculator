@@ -1130,7 +1130,7 @@ COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
     # honours an Art. 191A(2)(e)(i) "funded-only" election, the collateral is
     # re-anchored from the guarantee onto the original obligor exposure.
     "posted_by_counterparty_reference": ColumnSpec(pl.String, required=False),
-    # CRR/PS1-26 Art. 200(a)/232(2) with Art. 212(1) (P1.239/P1.240): cash on
+    # CRR/PS1-26 Art. 200(a)/232(1) with Art. 212(1) (P1.239/P1.240): cash on
     # deposit with (or cash-assimilated instruments held by) a THIRD-PARTY
     # institution, pledged to the lender, is "other funded credit protection" —
     # treated as a GUARANTEE by the deposit-holding institution (its own SA risk
@@ -2728,12 +2728,12 @@ RECOGNISED_COLLATERAL_TYPES: list[str] = [
     *OTHER_PHYSICAL_COLLATERAL_TYPES,
 ]
 
-# CRR/PS1-26 Art. 200(a)/232(2): cash-on-deposit collateral types eligible for the
+# CRR/PS1-26 Art. 200(a)/232(1): cash-on-deposit collateral types eligible for the
 # third-party-deposit (other-funded-protection) treatment when held at another
 # institution (P1.239/P1.240).
 THIRD_PARTY_DEPOSIT_COLLATERAL_TYPES: list[str] = ["cash", "deposit"]
 
-# CRR/PS1-26 Art. 232(2) applies only where the deposit holder is an INSTITUTION.
+# CRR/PS1-26 Art. 232(1) applies only where the deposit holder is an INSTITUTION.
 # The deposit row's issuer_type describes the holder; only these values reach the
 # institution risk-weight substitution — any other populated holder is out of
 # scope (no benefit + CRM017).
@@ -3820,9 +3820,11 @@ _EXPOSURE_BENEFICIARY_LEVELS = (
 #: behind these readers and are not the gate's to close: the own-issue gate
 #: finds its obligor from the pair, not from the link beneficiaries the item
 #: actually secures; and a ``collateral_links`` row naming a third-party
-#: deposit currently fails the CRM stage outright, because the deposit has
-#: left the frame the allocator expands (measured under both regimes, whether
-#: or not the pair resolves; DQ004's note, ``contracts/errors.py``).
+#: deposit is not used, because the deposit has left the frame the allocator
+#: expands - the CRM stage drops the row and reports it as CRM032, whether or
+#: not the pair resolves (P1.494, owner decision 2026-11-30: own pair only),
+#: unless the reference is also stated on a row that is not a deposit (DQ004),
+#: whose split keeps the links.
 _COLLATERAL_OWN_PAIR_READERS = (
     OwnPairReader(
         when=(
@@ -3870,9 +3872,8 @@ _COLLATERAL_OWN_PAIR_READERS = (
             "the exposures this pair names only (CRR / PS1/26 Art. 232(1); "
             "engine/crm/third_party_deposit.py). Its links are never used, so a "
             "pair that names no exposure gives the deposit no relief, and a pair "
-            "naming one exposure gives it to that one only. (While collateral_links "
-            "names a third-party deposit the CRM stage currently fails outright, a "
-            "separate engine defect: see DQ004.)"
+            "naming one exposure gives it to that one only. The CRM stage reports the "
+            "unused links as CRM032."
         ),
     ),
 )

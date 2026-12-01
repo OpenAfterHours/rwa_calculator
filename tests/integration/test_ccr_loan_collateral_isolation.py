@@ -43,7 +43,7 @@ Expected (both regimes):
       substitution (a 10,000,000 counterparty-level cash pool took the netting
       set's RWA to 0 in both regimes, pre-fix), the Art. 232(3) life-insurance
       mapping (a counterparty-level policy at insurer RW 20% cut the netting
-      set's weight to 20%), and a direct Art. 232(2) third-party deposit. The
+      set's weight to 20%), and a direct Art. 232(1) third-party deposit. The
       netting set keeps its own risk weight and RWA (CRR 50% / 2,740,008.76;
       Basel 3.1 30% / 1,513,478.51) and its Simple-Method / life-insurance
       carriers stay 0; a 1,000,000 loan beside it takes the whole Simple-Method
@@ -364,7 +364,7 @@ def test_counterparty_life_policy_leaves_the_netting_set_whole(regime: str) -> N
 
 @pytest.mark.parametrize("regime", ["crr", "b31"])
 def test_direct_third_party_deposit_on_the_netting_set_reduces_nothing(regime: str) -> None:
-    # Act: cash held at a CQS 1 institution (Art. 232(2): its 20% weight would
+    # Act: cash held at a CQS 1 institution (Art. 232(1): its 20% weight would
     # substitute on the covered part).
     results, _errors = _run(
         regime,

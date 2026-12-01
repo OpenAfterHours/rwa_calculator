@@ -292,7 +292,7 @@ def apply_life_insurance_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
 
 @cites("CRR Art. 232")
 def apply_third_party_deposit_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
-    """Apply Art. 232(2) third-party-deposit risk-weight substitution for SA.
+    """Apply Art. 232(1) third-party-deposit risk-weight substitution for SA.
 
     A cash deposit held at a third-party institution is other funded credit
     protection treated as a guarantee by that holder institution: the covered

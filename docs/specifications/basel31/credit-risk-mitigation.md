@@ -931,7 +931,10 @@ collateral.
   only repair: real-estate property attributes (LTV, property type, property coverage, the
   Art. 124 loan split) and third-party deposits are still applied once per row even when
   links name the item, and with no links table, or with splitting disabled, every row is
-  applied as stated (P1.444) — see the
+  applied as stated (P1.444). A third-party deposit is read through its own pair only and
+  its links are not used (**CRM032**, Art. 232(1) read with Art. 193(2A)); a link naming
+  an item the allocator does not hold, or with a null reference, gets no slice (**CRM009**
+  WARNING, P1.494) — see the
   [CRR CRM spec, Art. 193](../crr/credit-risk-mitigation.md#art-193-general-principles).
 - **AIRB own-LGD anti-double-counting (Art. 169A)**: Where collateral has been used to
   construct the firm's own LGD model, that collateral must not also contribute supervisory

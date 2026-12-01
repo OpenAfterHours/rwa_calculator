@@ -75,6 +75,7 @@ from rwa_calc.engine.crm.ofcp_routing import route_other_funded_protection
 from rwa_calc.engine.crm.simple_method import compute_fcsm_columns, undo_sa_ead_reduction
 from rwa_calc.engine.crm.third_party_deposit import (
     compute_third_party_deposit_columns,
+    drop_third_party_deposit_links,
     split_third_party_deposits,
 )
 from rwa_calc.engine.kernels.allocation import (
@@ -647,18 +648,15 @@ class CRMProcessor:
             collateral, exposures, data.counterparty_lookup, errors
         )
 
-        # Step 3.65: CRR/PS1-26 Art. 200(a)/232(2) — partition third-party deposits
-        # (cash held at another institution) out of the ordinary collateral frame
-        # so they feed NO cash-collateral value channel (SA E*, FIRB LGD*); they
-        # are re-introduced as an SA risk-weight substitution at the holder's
-        # institution RW (Step 4c). Own-bank deposits (null holder) are untouched.
+        # Step 3.65: CRR/PS1-26 Art. 200(a)/232(1) — third-party deposits (cash held at another
+        # institution) leave the collateral frame, feeding NO cash-collateral value channel (SA
+        # E*, FIRB LGD*); Step 4c re-introduces them as an SA RW substitution at the holder's RW.
         collateral, third_party_deposits = split_third_party_deposits(collateral)
 
-        # Step 3.7: Split each finite collateral value across its linked
-        # beneficiaries (CRR Art. 230-231) when a collateral_links table is
-        # supplied. No-op otherwise; the single-beneficiary path is unchanged.
+        # Step 3.7: split each finite collateral value across its linked beneficiaries (CRR
+        # Art. 230-231); links naming only a third-party deposit are dropped (CRM032, P1.494).
         collateral, link_allocation = self._apply_collateral_links(
-            exposures, collateral, data, config, errors
+            exposures, collateral, data, config, errors, third_party_deposits
         )
 
         # Step 3.8: Pre-compute FCSM columns if Simple Method is elected
@@ -706,7 +704,7 @@ class CRMProcessor:
             exposures, collateral, config, errors, present=ofcp_block_columns
         )
 
-        # Step 4c: Art. 200(a)/232(2) third-party-deposit SA RW substitution columns
+        # Step 4c: Art. 200(a)/232(1) third-party-deposit SA RW substitution columns
         # (holder institution RW on the covered part) + F-IRB deferral warning.
         exposures = self._apply_third_party_deposit_step(
             exposures,
@@ -1038,12 +1036,13 @@ class CRMProcessor:
         data: ClassifiedExposuresBundle,
         config: CalculationConfig,
         errors: list[CalculationError],
+        third_party_deposits: pl.LazyFrame | None,
     ) -> tuple[pl.LazyFrame | None, pl.LazyFrame | None]:
         """Expand the M:N collateral_links table into per-beneficiary slices.
 
-        Returns the (possibly expanded) collateral frame and the per-link
-        allocation audit. No-op (returns collateral unchanged, audit None) when
-        no collateral_links table is supplied or splitting is disabled.
+        Returns the (possibly expanded) collateral frame and the per-link audit,
+        after dropping links naming only a third-party deposit (CRM032). No-op
+        (collateral unchanged, audit None) with no links table or splitting off.
         """
         if (
             collateral is None
@@ -1057,9 +1056,10 @@ class CRMProcessor:
         ranked = with_crm_pool_basis(
             self._annotate_link_rank_metric(exposures, config)
         ).with_columns(pl.col(CRM_POOL_BASIS).alias("ead_for_crm"))
-        result = CollateralLinkAllocator().allocate_links(
-            ranked, collateral, data.collateral_links, config
+        links = drop_third_party_deposit_links(
+            data.collateral_links, third_party_deposits, collateral, errors
         )
+        result = CollateralLinkAllocator().allocate_links(ranked, collateral, links, config)
         errors.extend(result.errors)
         return result.collateral, result.audit
 
@@ -1216,7 +1216,7 @@ class CRMProcessor:
         present: Collection[str] | None = None,
         gate_frame: pl.LazyFrame | None = None,
     ) -> pl.LazyFrame:
-        """Pre-compute Art. 200(a)/232(2) third-party-deposit SA RW columns.
+        """Pre-compute Art. 200(a)/232(1) third-party-deposit SA RW columns.
 
         The holder institution's SA risk weight (derived from the deposit's
         issuer_cqs via the Art. 120/120A institution tables) substitutes on the

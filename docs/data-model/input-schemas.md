@@ -684,7 +684,12 @@ its links. So for those items the pair must name a level that holds **every**
 exposure the links name: the `counterparty` or `facility` they all sit under. A
 pair naming one of them leaves the others unread by those steps, and the input
 gate, which checks that the pair resolves, not that it covers every link, does
-not report it.
+not report it. A third-party deposit is the exception: its links are not used
+at all (the CRM stage drops them and raises one **CRM032** warning per deposit),
+and it protects only the exposure its own pair names — a `counterparty` or
+`facility` pair currently gives a deposit no relief. A link naming an item with
+no collateral row, or with a null `collateral_reference`, gives no relief either
+(**CRM009**).
 
 **Counterparty-credit-risk rows take no loan-table collateral.** The synthetic rows the CCR engines add — SA-CCR derivative and FCCM SFT netting sets, failed trades and CCP default-fund contributions (`risk_type` `CCR_DERIVATIVE`, `CCR_SFT`, `SETTLEMENT_FAILED_TRADE`, `CCR_DEFAULT_FUND`) — are left out of every collateral pool, pro-rata share and direct link from this table (Comprehensive and Simple Method, life-insurance policies and third-party deposits alike): their exposure value already reflects collateral under the Counterparty Credit Risk Part (CRR Art. 223(5A); PS1/26 Art. 191A(4)). A counterparty-level pledge is shared over the counterparty's other exposures only; a pledge whose only beneficiaries are CCR rows mitigates nothing and raises a rolled-up **CRM025** warning. Supply derivative and SFT collateral in `ccr_collateral` / `sft_collateral`. Guarantees and provisions still apply to derivative and SFT netting-set rows. Failed-trade and default-fund rows are own-funds requirements and take no collateral, guarantee or provision at all; a direct pointer at one raises **`DQ005`** at the input gate.
 

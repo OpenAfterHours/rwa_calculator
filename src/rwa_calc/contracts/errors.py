@@ -356,7 +356,7 @@ ERROR_OWN_ISSUE_COLLATERAL = "CRM015"
 # ``on_bs_netting_perimeter_is_agreement`` disabled the offset is instead refused
 # and the message says so; the trigger is identical in both states.
 ERROR_CROSS_COUNTERPARTY_NETTING = "CRM016"
-# Third-party deposit under FIRB (CRR/PS1-26 Art. 200(a)/232(2), P1.239/P1.240):
+# Third-party deposit under FIRB (CRR/PS1-26 Art. 200(a)/232(1), P1.239/P1.240):
 # cash on deposit with a third-party institution is "other funded credit
 # protection" treated as a guarantee at the holder institution's risk weight.
 # The SA risk-weight substitution is implemented; the FIRB analogue is a deferred
@@ -527,6 +527,16 @@ ERROR_NON_ART197_FLAGGED_FINANCIAL = "CRM026"
 # A-IRB Art. 161(5) LGD-floor credit and no C 08.01 col 0180 amount. One rolled-up
 # warning per run names the items.
 ERROR_UNATTESTED_FINANCIAL_COLLATERAL = "CRM031"
+# A deposit held by a third-party institution named in collateral_links (CRR /
+# PS1/26 Art. 232(1), with PS1/26 Art. 193(2A); P1.494). Such a deposit is
+# read through its OWN beneficiary pair only (engine/crm/third_party_deposit.py);
+# its collateral_links rows are not used - the firm may disregard an item of
+# credit protection, and splitting the deposit across the links (PS1/26 Art.
+# 193(7)) would lower RWA, an owner question (decision 2026-11-30). The rows of
+# a reference whose every collateral row is such a deposit are taken out before
+# the link allocator runs, and this warning names the deposit (one per deposit);
+# a reference that also has a row the allocator holds keeps its links for it.
+ERROR_THIRD_PARTY_DEPOSIT_LINKS_NOT_USED = "CRM032"
 
 # SA-CCR trade-input codes (review CC-06). Raised by the input gate
 # (contracts/ccr_input_checks.py), one row-named ERROR per offending trade, for the
@@ -1280,6 +1290,104 @@ def crm_warning(
         category=ErrorCategory.CRM,
         exposure_reference=exposure_reference,
         regulatory_reference=regulatory_reference,
+    )
+
+
+def collateral_link_item_absent_warning(*, references: Sequence[str | None]) -> CalculationError:
+    """Create the CRM009 WARNING for links naming an item the link allocator does not hold.
+
+    The CRM stage's twin of the input gate's CRM009 ERROR
+    (``contracts/validation.py``): a ``collateral_links`` row whose
+    ``collateral_reference`` names no row of the collateral frame the allocator
+    receives (``engine/crm/link_allocation.py``) gives no slice - the item has
+    no supply to split. Three causes reach it: the reference is null, the item
+    has no collateral row at all (the gate's CRM009 reports both), or the CRM
+    stage removed the item before the split, as it does own-issue collateral
+    (CRM015, CRR / PS1/26 Art. 194(4)). A link to a reference whose every row is
+    a third-party deposit is taken out before the allocator runs and is
+    reported as CRM032 instead. One rolled-up warning per run.
+
+    ``references`` holds each distinct absent reference once; a null reference
+    is shown as ``(null)``, after up to five named references sorted, in both
+    the message and ``actual_value`` - a null never reaches ``sorted`` or
+    ``str.join``, so the factory never raises on one.
+
+    Reference: CRR Art. 193/194 (eligibility and recognition of an item of
+    collateral); PS1/26 Art. 193(7) (an item of eligible collateral is
+    subdivided into portions, each allocated to one exposure it covers - a link
+    to an item that is not there has nothing to allocate).
+    """
+    named = sorted({reference for reference in references if reference is not None})
+    shown = named[:5] + (["(null)"] if any(r is None for r in references) else [])
+    listed = ", ".join(shown)
+    return CalculationError(
+        code=ERROR_COLLATERAL_LINK_UNKNOWN_COLLATERAL,
+        message=(
+            f"[collateral_links] {len(references)} linked collateral_reference value(s) "
+            f"name no item the CRM link allocator holds: {listed}. Each such link is given "
+            "no slice of collateral. The reference is null or the item has no collateral "
+            "row (see the input gate's CRM009), or the CRM stage removed it before the "
+            "split (own-issue collateral, CRM015)."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.CRM,
+        regulatory_reference="CRR Art. 193/194; PS1/26 Art. 193(7)",
+        field_name="collateral_reference",
+        expected_value="a collateral row the link allocator can split",
+        actual_value=listed,
+    )
+
+
+def third_party_deposit_links_not_used_warning(
+    *,
+    collateral_reference: str,
+    holder: str,
+    link_rows: int,
+    beneficiary_type: str | None,
+    beneficiary_reference: str | None,
+) -> CalculationError:
+    """Create the CRM032 WARNING for a third-party deposit named in collateral_links.
+
+    A deposit held by a third-party institution is read through its OWN
+    beneficiary pair only (``engine/crm/third_party_deposit.py``); the CRM
+    processor takes its ``collateral_links`` rows out before the link allocator
+    runs, so the links give it to no exposure. The message names the pair that
+    is read without promising relief under it: the holder-weight substitution
+    reaches only an SA exposure the pair names directly, held by an
+    institution, so a facility- or counterparty-level pair, a holder that is
+    not an institution, or an IRB exposure gives the deposit none (the last two
+    raise CRM017). An empty pair protects no exposure. One per deposit; the
+    reference travels in ``actual_value`` beside ``field_name``, never as an
+    exposure.
+
+    Reference: CRR Art. 232(1) ("a deposit with a third party institution may be
+    treated as a guarantee by the third party institution"); PS1/26 Art. 232(1)
+    and Art. 193(2A) ("may choose to disregard any item of credit protection").
+    """
+    if beneficiary_reference is None:
+        decides = "Its own beneficiary pair is empty, so the deposit protects no exposure."
+    else:
+        decides = (
+            f"Only its own beneficiary pair ({beneficiary_type} '{beneficiary_reference}') "
+            "is read, and any relief is given under that pair alone: none where it names a "
+            "facility or counterparty rather than an exposure, where the holder is not an "
+            "institution, or where the exposure is under the IRB approach (CRM017)."
+        )
+    return CalculationError(
+        code=ERROR_THIRD_PARTY_DEPOSIT_LINKS_NOT_USED,
+        message=(
+            f"[collateral_links] Collateral '{collateral_reference}' is a deposit held by "
+            f"the third-party institution '{holder}', named in {link_rows} "
+            "collateral_links row(s); its collateral_links rows are not used. "
+            f"{decides} To protect a particular exposure, point the deposit's own pair at "
+            "that exposure."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.CRM,
+        regulatory_reference="CRR Art. 232(1); PS1/26 Art. 232(1), Art. 193(2A)",
+        field_name="collateral_reference",
+        expected_value="a third-party deposit allocated by its own beneficiary pair",
+        actual_value=collateral_reference,
     )
 
 
@@ -2138,12 +2246,16 @@ def duplicate_collateral_reference_error(*, value: str, count: int) -> Calculati
       (``engine/hierarchy/enrich.py::add_collateral_ltv`` and the
       property-coverage lookup, then ``engine/re_split``), which never reads
       ``collateral_links``, so a duplicated property secures every row's
-      beneficiary. Third-party deposits leave the collateral frame before the
-      allocator runs
+      beneficiary. Third-party deposit rows leave the collateral frame before
+      the allocator runs
       (``engine/crm/third_party_deposit.py::split_third_party_deposits``), so
-      they are never split either; a links row naming one currently fails the
-      CRM stage, as does any links row naming an item absent from the
-      allocator's input (a separate defect).
+      they are never split either: each is applied by its own pair. The links
+      naming a reference go to the rows the allocator still holds - so a
+      reference stated on an own-bank row AND a deposit row has its links
+      split from the own-bank row(s) only - and when every row of the
+      reference is a third-party deposit its links are not used (CRM032). A
+      links row naming an item absent from the allocator's input gives no
+      slice (CRM009 WARNING).
     - With no links table, a links table that does not name the item, or
       splitting disabled (the allocator then never runs,
       ``engine/crm/processor.py``), every row is applied to its own beneficiary
@@ -2177,11 +2289,12 @@ def duplicate_collateral_reference_error(*, value: str, count: int) -> Calculati
             "names the item, its CRM collateral value is split once, at the smallest "
             "value its rows state. Real-estate property attributes (LTV, property type, "
             "property coverage, loan split) are still applied once per row even when "
-            "collateral_links names the item, and third-party deposits are never split "
-            "(each row is applied as stated; a collateral_links row naming a third-party "
-            "deposit is not supported). Otherwise (no links table, the item not in it, or "
-            "splitting disabled) every row is applied to its own beneficiary as stated, so "
-            "an item supplied on several rows at its full value is recognised once per row."
+            "collateral_links names the item, and third-party deposit rows are never split: "
+            "each is applied by its own pair, the links are split from the item's other "
+            "rows only, and when every row is a third-party deposit the links are not used "
+            "(CRM032). Otherwise (no links table, the item not in it, or splitting "
+            "disabled) every row is applied to its own beneficiary as stated, so an item "
+            "supplied on several rows at its full value is recognised once per row."
         ),
         severity=ErrorSeverity.ERROR,
         category=ErrorCategory.DATA_QUALITY,

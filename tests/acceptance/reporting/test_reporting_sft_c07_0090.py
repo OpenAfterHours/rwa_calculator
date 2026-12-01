@@ -61,16 +61,19 @@ _REGIMES: dict[str, tuple[str, Callable[[], CalculationConfig]]] = {
 }
 
 
-def _run(
-    regime_key: str,
-) -> tuple[pl.DataFrame, COREPTemplateBundle, Pillar3TemplateBundle]:
-    """Run the uncollateralised FCCM SFT portfolio through one regime."""
+type _SFTReports = tuple[str, pl.DataFrame, COREPTemplateBundle, Pillar3TemplateBundle]
+
+
+@pytest.fixture(scope="module", params=tuple(_REGIMES))
+def sft_reports(request: pytest.FixtureRequest) -> _SFTReports:
+    """Produce each regime's uncollateralised SFT reports once for all eight checks."""
+    regime_key: str = request.param
     framework, config_factory = _REGIMES[regime_key]
     result = PipelineOrchestrator().run_with_data(build_raw_data_bundle_ccr_a11(), config_factory())
     results_df = result.results.collect()
     corep = COREPGenerator().generate_from_lazyframe(result.results, framework=framework)
     pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
-    return results_df, corep, pillar3
+    return regime_key, results_df, corep, pillar3
 
 
 def _sft_ead(results_df: pl.DataFrame) -> float:
@@ -78,11 +81,10 @@ def _sft_ead(results_df: pl.DataFrame) -> float:
     return float(results_df.filter(pl.col("risk_type") == "CCR_SFT")["ead_final"].sum())
 
 
-@pytest.mark.parametrize("regime_key", list(_REGIMES))
 class TestSFTReportedUnderC07Row0090:
     """FCCM SFT EAD reports under C 07.00 row 0090, not the SA-CCR templates."""
 
-    def test_c07_row_0090_receives_sft_ead(self, regime_key: str) -> None:
+    def test_c07_row_0090_receives_sft_ead(self, sft_reports: _SFTReports) -> None:
         """
         C 07.00 row 0090 ("SFT netting sets") exposure value == the SFT EAD.
 
@@ -95,7 +97,7 @@ class TestSFTReportedUnderC07Row0090:
             - PS1/26 App. 17: C 07.00 row 0090 — SFT netting sets.
         """
         # Arrange + Act
-        results_df, corep, _ = _run(regime_key)
+        _, results_df, corep, _ = sft_reports
         sft_ead = _sft_ead(results_df)
 
         # Assert
@@ -112,9 +114,9 @@ class TestSFTReportedUnderC07Row0090:
             "PS1/26 App. 17 reports SFTs under C 07.00 row 0090."
         )
 
-    def test_sft_ead_uses_the_fccm_method_in_basel_31(self, regime_key: str) -> None:
+    def test_sft_ead_uses_the_fccm_method_in_basel_31(self, sft_reports: _SFTReports) -> None:
         """The Basel 3.1 FCCM row reports the SFT, separately from the SA-CCR row."""
-        results, corep, _ = _run(regime_key)
+        regime_key, results, corep, _ = sft_reports
         assert corep.c34_01 is None
         if regime_key == "crr":
             assert corep.c34_02 == {}
@@ -127,7 +129,7 @@ class TestSFTReportedUnderC07Row0090:
                 _sft_ead(results), rel=_REL_TOL
             )
 
-    def test_sft_ead_absent_from_pillar3_ccr(self, regime_key: str) -> None:
+    def test_sft_ead_absent_from_pillar3_ccr(self, sft_reports: _SFTReports) -> None:
         """
         The Pillar 3 CCR disclosure tables (CCR1/CCR8) are empty for an SFT book.
 
@@ -139,7 +141,7 @@ class TestSFTReportedUnderC07Row0090:
             - CRR Art. 439: CCR1/CCR8 disclose derivatives / CCP, not FCCM SFTs.
         """
         # Arrange + Act
-        _, _, pillar3 = _run(regime_key)
+        _, _, _, pillar3 = sft_reports
 
         # Assert
         assert pillar3.ccr1 is None, (
@@ -149,10 +151,10 @@ class TestSFTReportedUnderC07Row0090:
             "Pillar 3 CCR8 must be None for an SFT-only portfolio (Phase 7b)."
         )
 
-    def test_sft_ead_conserved_c34_to_c07(self, regime_key: str) -> None:
+    def test_sft_ead_conserved_c34_to_c07(self, sft_reports: _SFTReports) -> None:
         """One FCCM exposure reconciles across C 07.00 and the Basel CCR method return."""
         # Arrange + Act
-        results_df, corep, _ = _run(regime_key)
+        regime_key, results_df, corep, _ = sft_reports
         sft_ead = _sft_ead(results_df)
         assert sft_ead > 0.0, "Precondition: the SFT must carry a positive EAD."
 

@@ -163,3 +163,15 @@ def test_p1_291_the_rating_is_used_either_way(solicited: bool | None) -> None:
     out = apply_short_term_rating_override(_exposures(), _ratings(solicited), errors=[]).collect()
 
     assert out.height == 1, "the exposure must survive regardless of the solicitation flag"
+
+
+def test_solicitation_counts_external_assessments_only() -> None:
+    mixed = _ratings(False, False, True).with_columns(
+        pl.Series("rating_type", ["internal", "external", "external"]),
+        pl.Series("rating_agency", ["BANK", "ECAI A", "ECAI B"]),
+    )
+    warnings = _run(mixed)
+    assert len(warnings) == 1
+    assert warnings[0].message.startswith("1 ECAI ")
+    assert warnings[0].actual_value == "ECAI A"
+    assert not _run(mixed.filter(pl.col("rating_type") == "internal"))

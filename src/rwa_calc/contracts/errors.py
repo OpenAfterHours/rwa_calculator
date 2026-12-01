@@ -1769,7 +1769,7 @@ def misscoped_short_term_rating_warning(
     )
 
 
-def unsolicited_rating_not_filtered_warning(*, n: int) -> CalculationError:
+def unsolicited_rating_not_filtered_warning(*, n: int, agencies: str = "") -> CalculationError:
     """Create a DQ015 warning for unsolicited ECAI assessments used unfiltered.
 
     CRR / PS1-26 Art. 138 chapeau: an institution "shall use solicited credit
@@ -1804,6 +1804,7 @@ def unsolicited_rating_not_filtered_warning(*, n: int) -> CalculationError:
             "input, so it does not suppress them. Confirm the permission is held "
             "for each ECAI concerned, or omit the assessment."
         ),
+        actual_value=agencies or None,
         severity=ErrorSeverity.WARNING,
         category=ErrorCategory.DATA_QUALITY,
         regulatory_reference="CRR Art. 138",

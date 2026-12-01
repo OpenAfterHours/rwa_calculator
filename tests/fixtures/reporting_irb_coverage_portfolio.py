@@ -411,7 +411,7 @@ def _loan(
 
 
 def _property(reference: str, loan_reference: str, drawn: float, property_type: str) -> dict:
-    """An eligible GBP property pledged to one loan at :data:`PROPERTY_LTV`."""
+    """An Art. 199-eligible GBP pledge with no separate Art. 124A assessment."""
     return {
         "collateral_reference": reference,
         "collateral_type": "real_estate",

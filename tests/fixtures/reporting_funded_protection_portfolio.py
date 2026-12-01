@@ -501,6 +501,8 @@ def _irb_collateral(
         "is_adc": False,
         "is_presold": False,
         "is_qualifying_re": True,
+        "qualification_assessment_date": _VALUE_DATE,
+        "qualification_evidence_reference": f"{reference}-124A",
     }
 
 

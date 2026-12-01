@@ -376,6 +376,10 @@ def _collateral(loans: tuple[str, ...]) -> pl.DataFrame:
     rows: list[dict] = [
         {
             "collateral_reference": f"DFP-COL-{loan}",
+            # Both properties satisfy Art. 124A before either exposure defaults.
+            "is_qualifying_re": True,
+            "qualification_assessment_date": _VALUE_DATE,
+            "qualification_evidence_reference": f"DFP-COL-{loan}-124A",
             "collateral_type": "real_estate",
             "property_type": "residential",
             "currency": "GBP",

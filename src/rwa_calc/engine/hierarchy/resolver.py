@@ -53,6 +53,7 @@ from rwa_calc.engine.hierarchy.enrich import (
     attach_obligor_country_to_equity,
     enrich_with_property_coverage,
     enrich_with_residential_security,
+    property_qualification_as_of,
 )
 from rwa_calc.engine.hierarchy.facility_undrawn import calculate_facility_undrawn
 from rwa_calc.engine.hierarchy.graph import (
@@ -146,8 +147,15 @@ class HierarchyResolver:
         # ``fx_rates`` reaches the unify step only to put each drawing in its
         # FACILITY's currency before headroom is netted (CM-02 / SF-01); the
         # run's conversion to the reporting currency still happens below.
+        loans, property_source = data.loans, data.collateral
+        if resolved_pack.feature("sa_re_split_art_124_4_all_or_nothing"):
+            loans = property_qualification_as_of(loans, config.reporting_date)
+            if property_source is not None:
+                property_source = property_qualification_as_of(
+                    property_source, config.reporting_date
+                )
         exposures, exp_errors = self._unify_exposures(
-            data.loans,
+            loans,
             data.contingents,
             data.facilities,
             data.facility_mappings,
@@ -183,7 +191,7 @@ class HierarchyResolver:
         # lending-group totals below assume reporting-currency amounts).
         exposures, collateral, guarantees, provisions, equity_exposures = convert_resolved_frames(
             exposures,
-            data.collateral,
+            property_source,
             data.guarantees,
             data.provisions,
             data.equity_exposures,

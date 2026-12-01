@@ -73,7 +73,10 @@ from rwa_calc.engine.sa.guarantor_sovereign import (
     unrated_pse_guarantor_rw_expr,
     unrated_rgla_guarantor_rw_expr,
 )
-from rwa_calc.engine.sa.jurisdiction import pse_jurisdiction_not_permitted_expr
+from rwa_calc.engine.sa.jurisdiction import (
+    pse_jurisdiction_not_permitted_expr,
+    pse_short_term_eligible_expr,
+)
 from rwa_calc.rulebook.resolve import resolve
 
 if TYPE_CHECKING:
@@ -398,6 +401,13 @@ def build_guarantor_rw_expr(
             (gec == "pse") & pse_jurisdiction_not_permitted_expr(country_code_col, equivalence_col)
         )
         .then(pl.lit(float(_PSE_NON_EQUIVALENT_JURISDICTION_RW)))
+        .when(
+            (gec == "pse")
+            & pse_short_term_eligible_expr(
+                terms.short_original_maturity, country_col=country_code_col
+            )
+        )
+        .then(pl.lit(float(_CRR_PACK.scalar("pse_short_term_rw"))))
         # PSE guarantors — Art. 116(2) Table 2A for rated; unrated, Art. 116(1)
         # Table 2 on the guarantor's home sovereign CQS.
         .when(gec == "pse")

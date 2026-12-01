@@ -140,9 +140,33 @@ def pse_equivalence_unasserted_expr(country_col: str, equivalence_col: str) -> p
     return ~_is_uk_counterparty_expr(country_col) & pl.col(equivalence_col).is_null()
 
 
+# SA backfills original_maturity_years from days/365. Preserve the regulatory
+# calendar test before that backfill for the subsequent guarantee comparison.
+PSE_SHORT_ORIGINAL_MATURITY = "_pse_short_original_maturity"
+
+
 @cites("CRR Art. 116(3)")
 @cites("PS1/26, paragraph 116")
-def pse_short_term_eligible_expr(short_term_threshold_years: float) -> pl.Expr:
+def pse_original_maturity_is_short(original_years: pl.Expr, *, dated: bool) -> pl.Expr:
+    """Apply the explicit original tenor or compare inception with three calendar months.
+
+    For example, 1 July to 1 October is exactly three months despite spanning 92
+    days. An explicit tenor remains authoritative when both sources are supplied.
+    """
+    given = original_years.is_between(0.0, 0.25)
+    if not dated:
+        return given.fill_null(False)
+    start, end = pl.col("value_date").cast(pl.Date), pl.col("maturity_date").cast(pl.Date)
+    return pl.coalesce(given, end.is_between(start, start.dt.offset_by("3mo")), pl.lit(False))
+
+
+@cites("CRR Art. 116(3)")
+@cites("PS1/26, paragraph 116")
+def pse_short_term_eligible_expr(
+    short_original_maturity: pl.Expr,
+    *,
+    country_col: str = "cp_country_code",
+) -> pl.Expr:
     """Art. 116(3) short-term PSE eligibility — UK PSEs only (True = 20% applies).
 
     Art. 116(3) grants a flat 20% to PSE exposures "with an original maturity of
@@ -165,16 +189,10 @@ def pse_short_term_eligible_expr(short_term_threshold_years: float) -> pl.Expr:
        a short residual does not qualify.
 
     Args:
-        short_term_threshold_years: the "three months or less" bound in years,
-            passed by the caller so the numeric stays with the risk-weight
-            chain rather than being declared at this module's scope.
+        short_original_maturity: result of the three-calendar-month tenor test.
+        country_col: jurisdiction of the direct obligor or protection provider.
     """
-    original_maturity = pl.col("original_maturity_years")
-    return (
-        _is_uk_counterparty_expr()
-        & original_maturity.is_not_null()
-        & (original_maturity <= short_term_threshold_years)
-    )
+    return _is_uk_counterparty_expr(country_col) & short_original_maturity
 
 
 def _is_uk_counterparty_expr(country_col: str = "cp_country_code") -> pl.Expr:

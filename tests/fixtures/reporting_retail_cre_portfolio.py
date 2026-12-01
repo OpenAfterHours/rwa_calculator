@@ -192,7 +192,8 @@ def _collateral() -> pl.DataFrame:
     property is RECOGNISED and the Art. 231 waterfall allocates it — which is what
     puts the commercial-only legs on the Art. 164(4)(c) LGD* blend rather than the
     flat unsecured floor. The currency is stated so it is not an unknown-currency
-    mismatch (CRM023).
+    mismatch (CRM023). The book supplies no separate Art. 124A assessment for
+    the standardised output-floor calculation.
     """
     return pl.DataFrame(
         [

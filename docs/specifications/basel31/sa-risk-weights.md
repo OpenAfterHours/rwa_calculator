@@ -244,6 +244,8 @@ Largely unchanged from CRR. The key Basel 3.1 clarification is the treatment of 
 
 ## PSE and RGLA Risk Weights (Art. 115–116)
 
+Article 116(3) applies to both an eligible UK PSE guarantee and the equivalent direct exposure. The original maturity of the protected claim determines whether the three-month rule applies. The calculator uses the protected claim’s supplied original tenor or, when it is absent, compares maturity with the inception date plus three calendar months. Article 116(3) states that “For exposures to UK public sector entities with an original maturity of three months or less, the risk weight shall be 20%.” Substitution applies the provider’s direct weight under Article 235(1)(a). [PRA instrument, page 38](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2026/january/ps126app1.pdf#page=38)
+
 PSE (Public Sector Entities) and RGLA (Regional Governments and Local Authorities)
 risk weights are largely unchanged from CRR. The key Basel 3.1 clarification concerns
 non-UK unrated exposures.
@@ -1646,6 +1648,8 @@ See the [CRR Residential Mortgage spec](../crr/sa-risk-weights.md#residential-mo
 
 ## Real Estate — Qualifying Criteria (Art. 124A)
 
+Each property securing the exposure must have an affirmative Article 124A assessment effective by the reporting date. If any assessment is missing, negative or future-dated, the secured exposure takes Article 124J. A mortgage product label alone leaves the exposure on its counterparty treatment.
+
 Basel 3.1 introduces a gating requirement for preferential real estate risk weights. An
 exposure is a **regulatory real estate exposure** only if it is NOT an ADC exposure
 (Art. 124K) and meets **all six** criteria in Art. 124A(1). Exposures failing any criterion
@@ -1755,11 +1759,10 @@ Known residuals (filed from the P5.13 review, not fixed here):
   counterparty weight (see Art. 124H(3) below).
 
 !!! warning "Input Field: `is_qualifying_re`"
-    The calculator uses a single Boolean field `is_qualifying_re` in the input data.
-    When `False`, the exposure is routed to Art. 124J treatment **before** the standard
-    RE branches. The six Art. 124A(1) criteria must be pre-evaluated by the reporting
-    institution — the calculator does not validate individual criteria. If the field is
-    omitted, the exposure defaults to qualifying (`True`) for backward compatibility.
+    The firm assesses the six criteria in Article 124A(1). Record the outcome in
+    `is_qualifying_re`, with the assessment date and source reference when available.
+    Article 124J applies where a required assessment is false, unknown or future-dated.
+
 
 ---
 

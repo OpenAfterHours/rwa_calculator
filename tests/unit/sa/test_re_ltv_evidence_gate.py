@@ -101,6 +101,7 @@ class TestMortgageLabelWithoutLtv:
         rw = _risk_weight(
             sa_calculator,
             regime,
+            is_qualifying_re=True,
             exposure_class="retail_mortgage",
             ltv=Decimal("0.60"),
             cp_is_natural_person=True,

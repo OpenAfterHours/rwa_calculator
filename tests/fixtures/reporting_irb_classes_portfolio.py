@@ -650,8 +650,9 @@ def _collateral() -> pl.DataFrame:
     as possibly UK: they keep the floor.
 
     ``is_eligible_irb_collateral=True`` attests the Art. 199(2) conditions these
-    qualifying 60%-LTV residential properties meet. It was omitted while nothing on
-    the A-IRB path read it; since RD-9 the flag also gates the Foundation-basis
+    60%-LTV residential properties meet. Their separate Art. 124A assessment
+    for the standardised output-floor calculation is unspecified. Since RD-9 the
+    IRB eligibility flag also gates the Foundation-basis
     ``collateral_re_value``, which Pillar 3 CR7-A col d still binds on both approach
     limbs (defect D2), so leaving it unset published col c/d as 0.00 on the
     ``advanced_irb`` sheet. Number-neutral: the goldens are unchanged by attesting

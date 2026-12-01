@@ -581,14 +581,18 @@ def _collateral() -> pl.DataFrame:
     The RE branch fires only when a property ``collateral`` row is linked to the
     loan (``beneficiary_type='loan'``) so the HierarchyResolver populates the
     residential/commercial collateral-value columns the splitter reads — the
-    loan-level ``property_type``/``ltv`` alone are not sufficient.
+    loan-level ``property_type``/``ltv`` alone are not sufficient. Both synthetic
+    properties have a positive Art. 124A assessment at the reporting dates.
     """
     return pl.DataFrame(
         [
             # Residential mortgage: 400k loan / 666,667 value -> 60% LTV
-            # (<= 80% secured band -> preferential residential RW).
+            # (Basel 3.1 Art. 124F recognises up to 55% of property value).
             {
                 "collateral_reference": "RP-COLL-RRE",
+                "is_qualifying_re": True,
+                "qualification_assessment_date": date(2024, 12, 31),
+                "qualification_evidence_reference": "RP-COLL-RRE-124A",
                 "collateral_type": "real_estate",
                 "property_type": "residential",
                 "market_value": 666_667.0,
@@ -597,9 +601,12 @@ def _collateral() -> pl.DataFrame:
                 "beneficiary_reference": LN_RRE,
             },
             # Commercial RE: 10m loan / 20m value -> 50% LTV, income-producing
-            # with rental cover >= 1.5x (CRR Art. 126(2) preferential 50% gate).
+            # and materially dependent on rents (Basel 3.1 Art. 124I).
             {
                 "collateral_reference": "RP-COLL-CRE",
+                "is_qualifying_re": True,
+                "qualification_assessment_date": date(2024, 12, 31),
+                "qualification_evidence_reference": "RP-COLL-CRE-124A",
                 "collateral_type": "real_estate",
                 "property_type": "commercial",
                 "market_value": 20_000_000.0,

@@ -95,17 +95,16 @@ def merge_reports(count: int, directory: Path, destination: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, required=True)
-    parser.add_argument("--directory", type=Path, required=True)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--index", type=int)
-    group.add_argument("--merge", type=Path, metavar="OUTPUT")
+    group.add_argument("--merge", action="store_true")
     args = parser.parse_args()
     if args.count < 1:
         parser.error("--count must be positive")
     if args.merge:
-        merge_reports(args.count, args.directory, args.merge)
+        merge_reports(args.count, Path("benchmark-parts"), Path("benchmark-results.json"))
         return 0
-    return run_shard(args.index, args.count, args.directory)
+    return run_shard(args.index, args.count, Path("benchmark-parts"))
 
 
 if __name__ == "__main__":

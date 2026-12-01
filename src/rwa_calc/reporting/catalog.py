@@ -307,6 +307,21 @@ _TEMPLATES: tuple[_TemplateDef, ...] = (
     _TemplateDef("ccr8", "CCR8 — CCP exposures", "pillar3", _fixed(pt.CCR8_COLUMNS)),
 )
 
+_CRR_CCR_CATALOG = {
+    "c34_01": _TemplateDef(
+        "c34_01", "C 34.01 — CCR by approach", "corep", _fixed(ct.C34_01_COLUMNS)
+    ),
+    "c34_02": _TemplateDef(
+        "c34_02",
+        "C 34.02 — SA-CCR by netting set",
+        "corep",
+        _fixed(ct.C34_02_COLUMNS),
+        _NETTING_SET,
+    ),
+    "c34_04": _TemplateDef("c34_04", "C 34.04 — CVA capital", "corep", _fixed(ct.C34_04_COLUMNS)),
+    "c34_08": _TemplateDef("c34_08", "C 34.08 — CCP exposures", "corep", _fixed(ct.C34_08_COLUMNS)),
+}
+
 _BY_ID: dict[str, _TemplateDef] = {spec.id: spec for spec in _TEMPLATES}
 
 
@@ -344,7 +359,10 @@ def template_index(
         bundle = corep if spec.family == "corep" else pillar3
         if bundle is None:
             continue
-        info = _info_for(spec, getattr(bundle, spec.id, None), _framework_of(bundle))
+        framework = _framework_of(bundle)
+        if framework == "CRR":
+            spec = _CRR_CCR_CATALOG.get(spec.id, spec)
+        info = _info_for(spec, getattr(bundle, spec.id, None), framework)
         if info is not None:
             infos.append(info)
     return tuple(infos)
@@ -369,6 +387,8 @@ def template_sheet(
     bundle = corep if spec.family == "corep" else pillar3
     if bundle is None:
         return None
+    if _framework_of(bundle) == "CRR":
+        spec = _CRR_CCR_CATALOG.get(spec.id, spec)
     value = getattr(bundle, spec.id, None)
     info = _info_for(spec, value, _framework_of(bundle))
     if info is None:

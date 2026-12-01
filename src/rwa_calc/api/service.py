@@ -87,6 +87,7 @@ class CreditRiskCalc:
         audit_cache_max_runs: int | None = None,
         reporting_entity: str | None = None,
         reporting_basis: ReportingBasis | None = None,
+        uses_non_credit_internal_models: bool = False,
     ) -> None:
         self.data_path = Path(data_path)
         self.framework = framework
@@ -101,6 +102,7 @@ class CreditRiskCalc:
         self.audit_cache_max_runs = audit_cache_max_runs
         self.reporting_entity = reporting_entity
         self.reporting_basis = reporting_basis
+        self.uses_non_credit_internal_models = uses_non_credit_internal_models
 
         if cache_dir is None:
             import tempfile
@@ -418,6 +420,7 @@ class CreditRiskCalc:
             return CalculationConfig.basel_3_1(
                 reporting_date=self.reporting_date,
                 permission_mode=mode,
+                uses_non_credit_internal_models=self.uses_non_credit_internal_models,
                 base_currency=self.base_currency,
                 log_level=self.log_level,
                 log_format=self.log_format,

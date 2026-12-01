@@ -1468,22 +1468,21 @@ class CRMProcessor:
                 # Pre-CRM attributes for regulatory reporting
                 pl.col("counterparty_reference").alias("pre_crm_counterparty_reference"),
                 pl.col("exposure_class").alias("pre_crm_exposure_class"),
-                # Gross EAD = drawn + CCF-adjusted contingent (post-CCF; actual EAD basis)
                 pl.col("ead_pre_crm").alias("ead_gross"),
                 # CRR Art. 223(4) / PS1/26 Art. 223(4) override: CCF=100% basis for CRM
                 ead_for_crm_expr.alias("ead_for_crm"),
                 effective_ccf_expr.alias("effective_ccf"),
-                # Initialize subsequent EAD columns (will be adjusted by CRM)
                 pl.col("ead_pre_crm").alias("ead_after_collateral"),
                 pl.col("ead_pre_crm").alias("ead_after_guarantee"),
                 pl.col("ead_pre_crm").alias("ead_final"),
-                # Initialize collateral-related columns
                 pl.lit(0.0).alias("collateral_allocated"),
+                pl.lit(None, dtype=pl.Float64).alias("slotting_fccm_exposure_increase"),
+                pl.lit(None, dtype=pl.Float64).alias("slotting_fccm_cvam"),
+                pl.lit(None, dtype=pl.Float64).alias("slotting_fccm_haircuts"),
                 pl.lit(0.0).alias("collateral_adjusted_value"),
                 # The on-balance-sheet netting part of the line above (CRR Art. 219);
                 # written by the collateral step, zero on a path that never reaches it.
                 pl.lit(0.0).alias("on_bs_netting_adjusted_value"),
-                # Initialize guarantee-related columns
                 pl.lit(0.0).alias("guarantee_amount"),
                 pl.lit(None).cast(pl.String).alias("guarantor_reference"),
                 # Provision-related columns
@@ -1493,7 +1492,6 @@ class CRMProcessor:
                 # LGD for IRB (may be adjusted by collateral)
                 pl.col("lgd").fill_null(0.45).alias("lgd_pre_crm"),
                 pl.col("lgd").fill_null(0.45).alias("lgd_post_crm"),
-                # Initialize guarantee tracking columns
                 pl.lit(False).alias("is_guaranteed"),
                 pl.lit(0.0).alias("guaranteed_portion"),
                 pl.lit(0.0).alias("unguaranteed_portion"),

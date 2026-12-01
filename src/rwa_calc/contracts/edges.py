@@ -1565,6 +1565,11 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
         # Collateral allocation (CRR Art. 193-230)
         "collateral_allocated": EdgeColumn(dtype=pl.Float64),
         "collateral_adjusted_value": EdgeColumn(dtype=pl.Float64),
+        "slotting_fccm_exposure_increase": EdgeColumn(
+            dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"
+        ),
+        "slotting_fccm_cvam": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
+        "slotting_fccm_haircuts": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
         "collateral_market_value": EdgeColumn(dtype=pl.Float64),
         "collateral_financial_value": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_value": EdgeColumn(dtype=pl.Float64),
@@ -1865,6 +1870,11 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "ccf_original": EdgeColumn(dtype=pl.Float64),
         "ccf_unguaranteed": EdgeColumn(dtype=pl.Float64),
         "collateral_adjusted_value": EdgeColumn(dtype=pl.Float64),
+        "slotting_fccm_exposure_increase": EdgeColumn(
+            dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"
+        ),
+        "slotting_fccm_cvam": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
+        "slotting_fccm_haircuts": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
         "collateral_allocated": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_market_value": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_value": EdgeColumn(dtype=pl.Float64),

@@ -32,8 +32,8 @@ Articles are grouped by the citing instrument and keyed by *base* article (`122`
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — content hash `6dfdb1c2e44f1d51`
-- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `68bc5baa1454e4bd`
+- **CRR** (`crr` @ 2026-01-01) — content hash `dd4326f27bf70d9b`
+- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `b690034bf82c639d`
 
 ## Summary
 
@@ -111,7 +111,7 @@ Package version `0.3.34`. Resolved packs:
 | 163 | 4 | 4 | 8 | 0 | 11 | MEDIUM |
 | 164 | 5 | 5 | 11 | 0 | 16 | MEDIUM |
 | 165 | 2 | 3 | 3 | 0 | 3 | MEDIUM |
-| 166 | 4 | 6 | 10 | 1 | 37 | HIGH |
+| 166 | 4 | 7 | 10 | 1 | 37 | HIGH |
 | 169 | 0 | 0 | 0 | 0 | 2 | GAP |
 | 169A | 0 | 0 | 1 | 0 | 1 | UNCITED |
 | 171 | 0 | 0 | 1 | 0 | 0 | UNCITED |
@@ -285,7 +285,7 @@ Package version `0.3.34`. Resolved packs:
 | 164 | 6 | 1 | 6 | 3 | 9 | HIGH |
 | 166 | 3 | 0 | 2 | 0 | 0 | LOW |
 | 166A | 0 | 3 | 10 | 0 | 15 | MEDIUM |
-| 166C | 1 | 1 | 1 | 1 | 12 | HIGH |
+| 166C | 2 | 2 | 3 | 1 | 12 | HIGH |
 | 166D | 6 | 3 | 7 | 0 | 9 | MEDIUM |
 | 169A | 1 | 1 | 5 | 0 | 4 | MEDIUM |
 | 169B | 0 | 0 | 0 | 0 | 1 | GAP |

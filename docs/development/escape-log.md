@@ -97,6 +97,8 @@ The previous reporting fixtures exercised numbers on internal rows while the PRA
 | R05 | no-gate-exists | The previous report had no dated movement input. The new flow regression could not import a bridge and the historic per-class return generated no PRA001 movement facts. It checks signed independent sources, the single grid and CCR exclusion. |
 | R08 | test-shared-the-assumption | The mixed geographic fixture reported 4.678344% instead of 0.826389% PD, with slotting and missing-parameter exposure in the calculation. It now checks separate denominators for both geography sheets. |
 
+The source-to-filing regression also checks £2m of eligible cash on an £8m Strong project loan. The source engine had retained gross EAD under slotting and both templates had hard-coded blank FCCM amounts. Article 166C(2) and the Credit Risk Mitigation Part, Appendix 1, Part Two give £6m EAD and £4.2m RWEA. The test verifies these amounts, the £2m signed deduction in both PRA grids and the treatment of an ineligible pledge. A separate registered £1m object-finance loan verifies that an Article 232 third-party deposit leaves both own-book pre-conversion grids at £1m while its £400k secured portion gives £720k of SA-equivalent RWEA.
+
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
 - **Defect**: The four C 07.00 off-balance-sheet defects recorded in

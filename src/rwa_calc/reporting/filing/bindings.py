@@ -69,6 +69,15 @@ _C08_06_DATA_POINT_COLUMNS: Final = frozenset(
 #: DPM purely as row/column partitions of ONE template (a: the main body; b: the
 #: pre-supporting-factor columns 0210/0211; c/d: the memorandum rows 0290-0320),
 #: and our single frame carries the union — so all four bind to the same member.
+# Published eba_dim:TSL members for the specialised lending sheets (boe_b0632–boe_b0636).
+_SLOTTING_MEMBERS: Final = {
+    "project_finance": "x129",
+    "object_finance": "x131",
+    "commodities_finance": "x132",
+    "ipre": "x10001",
+    "hvcre": "x10002",
+}
+
 _CRR_TABLES: Final[Mapping[str, TableBinding]] = {
     "C 02.00": TableBinding("c_02_00", per_sheet=False),
     "C 07.00.a": TableBinding("c07_00", per_sheet=True, sheet_map="c07"),
@@ -172,7 +181,12 @@ def build_template_index(
         elif not binding.per_sheet and isinstance(member, dict) and "TOTAL" in member:
             frames[binding.attribute] = {SINGLE_SHEET: member["TOTAL"]}
         elif isinstance(member, dict) and member:
-            frames[binding.attribute] = dict(member)
+            if framework == "BASEL_3_1" and binding.attribute == "c08_06":
+                frames[binding.attribute] = {
+                    _SLOTTING_MEMBERS.get(key, key): frame for key, frame in member.items()
+                }
+            else:
+                frames[binding.attribute] = dict(member)
     return TemplateIndex(
         framework=framework,
         frames=frames,

@@ -108,7 +108,7 @@ article,heading,crr_article,left_blank,not_in_rulebook,in_snapshot,pack_entries,
 165,EQUITY EXPOSURES SUBJECT TO THE PD/LGD METHOD,,(1); (2); (3),,yes,,
 166,"EXPOSURES TO CORPORATES, INSTITUTIONS AND RETAIL EXPOSURES",,(1); (2); (3); (4); (5); (6); (7); (8); (9); (10),,yes,,engine/ccf.py::CCFCalculator._apply_purchased_receivable_ccf (166(5)); engine/ccf.py::CCFCalculator._apply_uk_residential_mortgage_ccf (166(1)); reporting/corep/ccf_buckets.py::_revolving_loan_commitment (166(5))
 166A,,,,,no,b31:irb_purchased_receivable_commitment_ccf; b31:irb_purchased_receivable_commitment_ccf_applies; b31:irb_purchased_receivable_commitment_ucc_ccf,
-166C,,,,,no,b31:firb_uses_sa_ccf,engine/irb/guarantee.py::restore_own_irb_exposure_value
+166C,,,,,no,b31:firb_uses_sa_ccf; b31:slotting_fccm_adjusts_exposure,engine/crm/expressions.py::fccm_exposure_exprs; engine/irb/guarantee.py::restore_own_irb_exposure_value
 166D,,,,,no,b31:airb_ead_floor_applies; b31:airb_obs_floor_b_multiplier; b31:airb_revolving_ccf_floor_multiplier,engine/ccf.py::_is_revolving_loan_commitment; engine/irb/adjustments.py::apply_post_model_adjustments; engine/irb/guarantee.py::restore_own_irb_exposure_value; reporting/corep/ccf_buckets.py::_own_estimate; reporting/corep/ccf_buckets.py::_revolving_loan_commitment; reporting/corep/ccf_buckets.py::of08_01_ccf_row_expr
 167,EQUITY EXPOSURES,,(1); (2),,yes,,
 168,OTHER NON CREDIT-OBLIGATION ASSETS,168,,,yes,,

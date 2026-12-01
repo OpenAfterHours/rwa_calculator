@@ -117,15 +117,6 @@ REASON_CELL: Final = "cell_not_reportable"
 #: ``GEOGRAPHY_TOTAL_SHEET`` in our per-country bundles.
 _GEOGRAPHY_TOTAL_MEMBER: Final = "x1"
 
-# eba_dim:TSL; published rules boe_b0632–boe_b0636 identify each member.
-_SLOTTING_MEMBERS: Final = {
-    "project_finance": "x129",
-    "object_finance": "x131",
-    "commodities_finance": "x132",
-    "ipre": "x10001",
-    "hvcre": "x10002",
-}
-
 #: The DPM data type of a yes/no metric.
 _TYPE_BOOLEAN: Final = "boolean"
 
@@ -399,8 +390,6 @@ def _place_sheet(
             sheet_code = codes[0]
         elif binding.per_sheet:
             open_key = _GEOGRAPHY_TOTAL_MEMBER if sheet_key == GEOGRAPHY_TOTAL_SHEET else sheet_key
-            if template == "c08_06":
-                open_key = _SLOTTING_MEMBERS.get(sheet_key, sheet_key)
 
     candidates = [pack.tables[table] for table in tables]
     typed_grade = (
@@ -411,8 +400,17 @@ def _place_sheet(
         )
     )
     if typed_grade:
-        keys = figures.filter(pl.col("column") == "0005").select(
-            "row", pl.col("value").cast(pl.Int64).cast(pl.String).alias("_grade")
+        key_value = pl.col("value")
+        keys = (
+            figures.filter(
+                (pl.col("column") == "0005")
+                & key_value.is_finite()
+                & (key_value >= 1)
+                & (key_value == key_value.floor())
+            )
+            .filter(key_value.is_unique() & pl.col("row").is_unique())
+            .select("row", key_value.cast(pl.Int64, strict=False).cast(pl.String).alias("_grade"))
+            .drop_nulls("_grade")
         )
         unidentified = figures.join(keys, on="row", how="anti")
         figures = figures.join(keys, on="row").drop("row").rename({"_grade": "row"})

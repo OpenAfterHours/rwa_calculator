@@ -338,8 +338,8 @@ Cell semantics (recorded decisions, this slice):
   CRR's 0080 prefers ``rwa_post_factor``; the maturity band is the sealed
   ``slotting_short_maturity_rw_applied`` (``kernel.slotting_maturity_band``,
   P1.204) and its fallback is asymmetric (no band column -> short band empty,
-  long band absorbs the category); the "substantially stronger" sub-rows are
-  unconditionally empty. Lineage-instrumented (R24): ``c08_06_plans`` exposes
+  long band absorbs the category). Basel 3.1 applies the separate evidenced
+  substantially stronger election to eligible Strong IPRE and project finance. Lineage-instrumented (R24): ``c08_06_plans`` exposes
   the per-SL-type plans, and because the row set is number-neutral but the
   EMPTY-row set is per-sheet, each sheet gets its OWN spec — an empty non-Total
   row's col 0070 (a fixed display RW, not a measured weighted average) is left
@@ -543,6 +543,22 @@ def _prepare(data: pl.DataFrame, cols: set[str]) -> pl.DataFrame:
     sources exist — underived columns make their tolerant terms match
     nothing, reproducing the retired absent-column behaviour)."""
     exprs: list[pl.Expr] = [pl.lit(1.0).alias("c08_one")]
+    if "risk_type" in cols:
+        exprs.append(
+            pl.col("risk_type")
+            .is_in(["CCR_DERIVATIVE", "CCR_SFT", "CCR_DEFAULT_FUND"])
+            .fill_null(False)
+            .alias("c08_counterparty_credit")
+        )
+    if "slotting_fccm_cvam" in cols:
+        exprs.extend(
+            [
+                pl.col("slotting_fccm_cvam").is_not_null().alias("c08_slotting_fccm"),
+                (pl.col("slotting_fccm_cvam") - pl.col("slotting_fccm_exposure_increase")).alias(
+                    "c08_slotting_fccm_change"
+                ),
+            ]
+        )
 
     # Defaulted ladder (retired _filter_defaulted precedence).
     if "is_defaulted" in cols:
@@ -787,9 +803,21 @@ def _value_cells(  # noqa: C901, PLR0915 - the full C 08.01/02 column surface
         # post-execute (the executor has no intra-row sub-waterfall verb). The
         # placeholder null is what an inert row keeps (R11).
         "0100": CellSpec(Formula(refs=(), fn=_const(None))),
-        "0101": CellSpec(Formula(refs=(), fn=_const(None))),
-        "0102": CellSpec(Formula(refs=(), fn=_const(None))),
-        "0103": CellSpec(Formula(refs=(), fn=_const(None))),
+        "0101": CellSpec(
+            Sum("slotting_fccm_exposure_increase"),
+            predicate=narrowed_post(("c08_slotting_fccm", True)),
+            empty_cell="null",
+        ),
+        "0102": CellSpec(
+            Sum("slotting_fccm_cvam"),
+            predicate=narrowed_post(("c08_slotting_fccm", True)),
+            empty_cell="null",
+        ),
+        "0103": CellSpec(
+            Sum("slotting_fccm_haircuts"),
+            predicate=narrowed_post(("c08_slotting_fccm", True)),
+            empty_cell="null",
+        ),
         # 0104 ("exposure after ALL CRM pre-conversion factors") = the 0090
         # waterfall adjusted for the slotting FCCM columns — filled by
         # ``_c08_after_all_crm`` post-execute, because 0090/0101/0102 are all
@@ -808,7 +836,11 @@ def _value_cells(  # noqa: C901, PLR0915 - the full C 08.01/02 column surface
         # exactly the basis the old 0100 carried before R11 moved it here.
         "0120": CellSpec(Sum(ead_col), predicate=narrowed_post(("c08_bs", "off"))),
         "0125": CellSpec(Sum(ead_col), predicate=narrowed_post(("c08_defaulted", True))),
-        "0130": CellSpec(Formula(refs=(), fn=_const(None))),
+        "0130": CellSpec(
+            Sum(ead_col),
+            predicate=narrowed_post(("c08_counterparty_credit", True)),
+            empty_cell="null",
+        ),
         "0140": _lfse_cell(cols, lambda: Sum(ead_col), post),
         # 0150/0160: the CRM-in-LGD twins of cols 0040/0050, mutually exclusive
         # with them and empty on today's calculator (module docstring).
@@ -1813,7 +1845,7 @@ def _c08_06_prepare(data: pl.DataFrame, cols: set[str]) -> pl.DataFrame:
     """Derive the off-balance discriminator (the kernel filter_off_bs rule:
     ``bs_type == "OFB"`` else ``exposure_type in {facility, contingent,
     facility_undrawn}`` else nothing) and the always-False carrier behind the
-    permanently-empty "substantially stronger" sub-rows."""
+    the short-maturity and separately evidenced substantially stronger sub-rows."""
     if "bs_type" in cols:
         off_bs = pl.col("bs_type") == "OFB"
     elif "exposure_type" in cols:
@@ -1827,7 +1859,21 @@ def _c08_06_prepare(data: pl.DataFrame, cols: set[str]) -> pl.DataFrame:
         if "slotting_stronger_treatment" in cols
         else pl.lit(False)
     )
+    # Physical Art. 235 substitutions have already left the post population. On
+    # a surviving leg, deduct the recorded netting and recognised protection
+    # amounts from the nominal before conversion.
+    # Annex II p.128 refers 0020 to OF 08.01 c0090, including on-BS netting.
+    gross = pl.sum_horizontal(
+        pl.selectors.by_name("reporting_gross_on_bs", "reporting_gross_off_bs", require_all=False),
+        pl.lit(0.0),
+    )
+    netting = pl.coalesce(
+        pl.selectors.by_name("on_bs_netting_amount", require_all=False), pl.lit(0.0)
+    )
+    net_nominal = gross - netting - pl.col(IRB_BLOCK_COL)
     return data.with_columns(
+        net_nominal.alias("c0806_net_nominal"),
+        pl.when(off_bs).then(net_nominal).otherwise(0.0).alias("c0806_net_off_bs"),
         stronger.alias("c0806_stronger"),
         short.alias("c0806_short"),
         (stronger | short).alias("c0806_preferential"),
@@ -1884,28 +1930,37 @@ def _c08_06_spec(
             SafeSum(("reporting_gross_on_bs", "reporting_gross_off_bs")),
             predicate=pred,
         )
-        # Col 0020 "EXPOSURE AFTER CRM SUBSTITUTION EFFECTS PRE CONVERSION
-        # FACTORS" — Annex II: "See CR-IRB 1 instructions for column 0090", the
-        # substitution waterfall. It binds col 0010's OWN pre-CCF gross carriers
-        # over the POST population, which IS that quantity: the covered part has
-        # left, so what remains is the exposure after substitution effects, still
-        # pre-conversion. The retired binding was wrong twice — ``ead_pre_ccf`` /
-        # ``exposure_post_crm`` are FUNDED-CRM carriers, not the substitution
-        # waterfall, and their absent-carrier fallback was a Formula copying col
-        # 0010, which no predicate can narrow, so the column could not follow the
-        # basis at all.
         cells[(ref, "0020")] = CellSpec(
-            SafeSum(("reporting_gross_on_bs", "reporting_gross_off_bs")),
+            Sum("c0806_net_nominal")
+            if framework == "BASEL_3_1"
+            else SafeSum(("reporting_gross_on_bs", "reporting_gross_off_bs")),
             predicate=post_pred,
         )
         cells[(ref, "0030")] = CellSpec(
-            Sum("reporting_gross_off_bs"), predicate=post_pred if framework == "BASEL_3_1" else pred
+            Sum("c0806_net_off_bs" if framework == "BASEL_3_1" else "reporting_gross_off_bs"),
+            predicate=post_pred if framework == "BASEL_3_1" else pred,
         )
         if "0031" in column_refs:
-            cells[(ref, "0031")] = CellSpec(Formula(refs=(), fn=_const(None)))
+            cells[(ref, "0031")] = CellSpec(
+                Sum("c08_slotting_fccm_change"),
+                predicate=_c08_06_post(
+                    RowPredicate(equals=(*pred.equals, ("c08_slotting_fccm", True)))
+                ),
+                empty_cell="null",
+            )
         cells[(ref, "0040")] = CellSpec(Sum(ead_col), predicate=post_pred)
         cells[(ref, "0050")] = CellSpec(Sum(ead_col), predicate=off_post, empty_cell="null")
-        cells[(ref, "0060")] = CellSpec(Formula(refs=(), fn=_const(None)))
+        cells[(ref, "0060")] = (
+            CellSpec(
+                Sum(ead_col),
+                predicate=_c08_06_post(
+                    RowPredicate(equals=(*pred.equals, ("c08_counterparty_credit", True)))
+                ),
+                empty_cell="null",
+            )
+            if framework == "BASEL_3_1"
+            else CellSpec(Formula(refs=(), fn=_const(None)))
+        )
         # Col 0070 on an EMPTY non-Total row is the zero-fill's fixed display risk
         # weight, so it is left UNBOUND; a CRR Total reports none (Annex II p.115).
         if "0070" in column_refs and ref not in empty_refs:

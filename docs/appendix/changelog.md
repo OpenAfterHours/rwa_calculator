@@ -25,6 +25,8 @@ Basel 3.1 file runs now resolve the example derivative counterparty and approved
 
 Basel 3.1 loads BA-CVA, failed trades and default fund controls through the standard file loaders. The PRA001 CCR returns use their published methods, populations and collateral measures. The own-funds, BA-CVA and model-comparison templates now reconcile the credit and CVA contributions on their required bases. [COREP reporting guide](../features/corep-reporting.md#pra001-counterparty-credit-risk-and-ba-cva)
 
+Eligible financial collateral on a Basel 3.1 slotting exposure now reduces exposure value before conversion factors, risk-weighted exposure and expected loss. OF 08.01 and OF 08.06 report the corresponding collateral adjustments and the pre-conversion exposure after substitution.
+
 Basel 3.1 reporting files assigned IRB grades and supervisory slotting categories in the PRA001 taxonomy. OF 09.02 weights PD and LGD over each parameter’s eligible exposure. The single IRB movement statement accepts a dated, evidenced reconciliation for the reporting entity. [Output reporting](../specifications/output-reporting.md#templates)
 
 The rwa-filer dashboard adds a searchable **Break queue**, a worksheet-led **Cell inspector**, and **Revision review** with the filing verdict above the changed figures. All three keep the existing dark and light themes and open detailed evidence on demand. [Dashboard guide](../rwa-filer/dash.md)

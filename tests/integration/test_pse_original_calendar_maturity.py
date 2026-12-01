@@ -62,3 +62,13 @@ def test_pse_three_calendar_month_boundary_on_direct_and_guaranteed_claims():
             exposure = rows.filter(pl.col("exposure_reference").str.starts_with(f"{route}-{key}"))
             assert exposure["ead_final"].sum() == pytest.approx(1e6)
             assert exposure["rwa_final"].sum() == pytest.approx(1e6 * expected)
+
+
+def test_pse_short_term_expression_accepts_the_existing_threshold_argument() -> None:
+    from rwa_calc.engine.sa.jurisdiction import pse_short_term_eligible_expr
+
+    exposures = pl.DataFrame(
+        {"cp_country_code": ["GB", "GB", "US"], "original_maturity_years": [0.25, 0.26, 0.2]}
+    )
+    flags = exposures.select(pse_short_term_eligible_expr(short_term_threshold_years=0.25))
+    assert flags.to_series().to_list() == [True, False, False]

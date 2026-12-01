@@ -746,6 +746,10 @@
   "rwa_calc.engine.hierarchy.property_location::derive_property_location_security": [
     "PS1/26, paragraph 154"
   ],
+  "rwa_calc.engine.hierarchy.ratings::applicable_external_assessments": [
+    "CRR Art. 138",
+    "PS1/26, paragraph 138"
+  ],
   "rwa_calc.engine.hierarchy.ratings::disregard_implicit_support_ratings": [
     "PS1/26, paragraph 138"
   ],

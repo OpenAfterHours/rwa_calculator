@@ -71,33 +71,18 @@ from rwa_calc.engine.kernels.allocation import (
     coalesce_attribute_levels,
     level_attribute_lookup,
 )
-from rwa_calc.engine.utils import has_required_columns, partition_by_nullable
+from rwa_calc.engine.utils import (
+    has_required_columns,
+    partition_by_nullable,
+)
 
 if TYPE_CHECKING:
-    from datetime import date
-
     from rwa_calc.contracts.bundles import CounterpartyLookup
     from rwa_calc.contracts.errors import CalculationError
     from rwa_calc.engine.hierarchy.facility_fx import FacilityFx
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
-
-
-def property_qualification_as_of(frame: pl.LazyFrame, reporting_date: date) -> pl.LazyFrame:
-    """Withhold property treatment supported only by an assessment after the reporting date.
-
-    A legacy undated affirmative flag attests the supplied snapshot. The optional
-    source reference and date remain in the intake for audit and reconciliation.
-    """
-    if not has_required_columns(frame, {"qualification_assessment_date"}):
-        return frame
-    return frame.with_columns(
-        pl.when(pl.col("qualification_assessment_date") > reporting_date)
-        .then(pl.lit(None, dtype=pl.Boolean))
-        .otherwise(pl.col("is_qualifying_re"))
-        .alias("is_qualifying_re")
-    )
 
 
 #: Scratch on the real-estate collateral rows: the allocation level each row is
@@ -1242,10 +1227,10 @@ def _prepare_short_term_lookup(
     # stopped being true (arch_check ``engine_presence_guard_sites``).
     plans = [st_ratings]
     if errors is not None:
-        agency = (
-            pl.col("rating_agency")
-            if has_required_columns(ratings, {"rating_agency"})
-            else pl.lit(None, dtype=pl.String)
+        # Standalone callers can supply a thin rating view without an agency.
+        # An optional selector resolves from the same plan as the warning count.
+        agency = pl.coalesce(
+            pl.selectors.by_name("rating_agency", require_all=False), pl.lit(None, pl.String)
         )
         plans.append(
             ratings.filter(

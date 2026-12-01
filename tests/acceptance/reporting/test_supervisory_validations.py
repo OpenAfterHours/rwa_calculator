@@ -543,6 +543,7 @@ from tests.fixtures.reporting_funded_protection_portfolio import (
 from tests.fixtures.reporting_guarantor_sovereign_portfolio import (
     build_reporting_guarantor_sovereign_bundle,
 )
+from tests.fixtures.reporting_historical_portfolio import reporting_scope
 from tests.fixtures.reporting_ig_election_portfolio import (
     build_reporting_ig_election_bundle,
     ig_election_config,
@@ -554,7 +555,6 @@ from tests.fixtures.reporting_intragroup_portfolio import (
     build_reporting_intragroup_bundle,
     intragroup_config,
 )
-from tests.fixtures.reporting_historical_portfolio import reporting_scope
 from tests.fixtures.reporting_irb_classes_portfolio import build_reporting_irb_classes_bundle
 from tests.fixtures.reporting_irb_coverage_portfolio import build_reporting_irb_coverage_bundle
 from tests.fixtures.reporting_irb_pairings_portfolio import build_reporting_irb_pairings_bundle

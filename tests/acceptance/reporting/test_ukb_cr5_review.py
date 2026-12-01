@@ -174,3 +174,52 @@ def test_ukb_reports_h3_without_junior_uplift_and_preserves_both_mixed_parts() -
         assert _cell(mixed.cr5, row, band) == 550_000
         assert _cell(mixed.cr5, row, "r") == pytest.approx(450_000)
     assert _cell(mixed.cr5, "7", "ad") == 0
+
+
+@pytest.mark.parametrize(
+    ("claim_field", "actual_rwea"),
+    [
+        ("external_prior_charge_amount", 250_000),
+        ("external_pari_passu_amount", 200_000),
+        ("own_prior_charge_amount", 200_000),
+    ],
+)
+def test_ukb_mortgage_band_uses_all_claims_but_removes_only_the_rank_adjustment(
+    claim_field: str, actual_rwea: int
+) -> None:
+    run = next(run for run in filed_runs() if run.portfolio == "rich")
+    raw = run.build_bundle()
+    mortgage = pl.col("beneficiary_reference") == "RP-LN-RRE"
+    collateral = raw.collateral.with_columns(
+        pl.when(mortgage).then(640_000.0).otherwise(pl.col("market_value")).alias("market_value"),
+        pl.when(mortgage).then(None).otherwise(pl.col("property_ltv")).alias("property_ltv"),
+        pl.when(mortgage)
+        .then(True)
+        .otherwise(pl.col("is_income_producing"))
+        .alias("is_income_producing"),
+        pl.when(mortgage).then(80_000.0).alias(claim_field),
+    )
+    loans = raw.loans.with_columns(
+        pl.when(pl.col("loan_reference") == "RP-LN-RRE")
+        .then(None)
+        .otherwise(pl.col("ltv"))
+        .alias("ltv")
+    )
+    bundle = replace(
+        raw,
+        loans=seal_raw_table(loans, "loans"),
+        collateral=seal_raw_table(collateral, "collateral"),
+    )
+    loan = (
+        PipelineOrchestrator()
+        .run_with_data(bundle, run.build_config())
+        .results.filter(pl.col("exposure_reference") == "RP-LN-RRE")
+    )
+    # Each claim gives (400k + 80k) / 640k = 75% LTV. Only a separate lender's
+    # senior claim increases the 50% capital weight, to 62.5%. Annex XX uses the
+    # 50% band in every CR5 disclosure while CR4 retains each actual RWEA.
+    assert loan.collect().get_column("ltv").item() == pytest.approx(0.75)
+    p3 = Pillar3Generator().generate_from_lazyframe(loan, framework="BASEL_3_1")
+    assert p3.cr4 is not None and p3.cr5 is not None
+    assert _cell(p3.cr5, "9b", "l") == _cell(p3.cr5, "9b", "ad") == 400_000
+    assert _cell(p3.cr4, "9b", "e") == actual_rwea

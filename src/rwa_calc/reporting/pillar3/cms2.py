@@ -9,12 +9,19 @@ Pipeline position:
 Cell semantics (recorded decisions, this slice):
 
 - Basel 3.1 only (the Art. 92(3A) internal-model gate); None under CRR.
-- Rows key the ORIGINATION class (the sealed raw ``exposure_class`` column,
-  via tolerant per-value limbs) — the CR6-A recorded pattern: the row axis
-  is Art. 147-shaped (the "of which" sub-rows are IRB-only concepts) with
-  no defaulted sink, and column b is defined as the SA recomputation "of
-  exposures reported in column (a)" — the same population, never
-  re-bucketed, so substitution moves no row (the CR6/CR9 obligor family).
+- Rows key the ORIGINATION class's Art. 147 reading
+  (``kernel.art147.ART147_CLASS_COL``, via tolerant per-value limbs) — the
+  CR6-A recorded pattern: the row axis is Art. 147-shaped (the "of which"
+  sub-rows are IRB-only concepts) with no defaulted sink, and column b is
+  defined as the SA recomputation "of exposures reported in column (a)" — the
+  same population, never re-bucketed, so substitution moves no row (the
+  CR6/CR9 obligor family). That key is the sealed raw ``exposure_class``, save
+  an SA real-estate leg (``residential_mortgage`` / ``commercial_mortgage``,
+  classes no asset-class row names), which follows its OBLIGOR's Art. 147
+  class: a corporate's secured loan on row 0040, a natural person's mortgage on
+  0050 / 0053 (P1.532). Keyed on the raw class the leg was claimed by no row
+  while the Total (``CMS2_TOTAL_CLASSES``) kept it, so the class rows stopped
+  footing to the Total in columns c and d.
 - Column a sums the actual ``rwa_final`` of the MODELLED origin approaches
   within the row's classes; column b sums their ``sa_rwa`` SA-equivalent
   (pre-supporting-factor — the engine's S-TREA/floor convention, recorded);
@@ -39,8 +46,8 @@ Cell semantics (recorded decisions, this slice):
   discriminators, recorded-null), 0070 Total.
 
 Lineage-instrumented (R21): ``cms2_plans`` exposes the single (no sheet axis)
-execution plan — its frame is the full sealed ledger (CMS2 keys the raw
-origination ``exposure_class`` directly, so no prepared discriminators) — so
+execution plan — its frame is the full sealed ledger plus its two derived
+discriminators (``IN_CREDIT_RISK`` and the Art. 147 class) — so
 ``reporting.lineage`` can drill into a reported cell. CMS2 is Basel 3.1 only, so
 ``cms2_plans`` (like ``generate_cms2``) yields NOTHING under CRR: lineage then
 degrades to a clean "no lineage" 404, never a crash.
@@ -64,6 +71,7 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
+from rwa_calc.reporting.kernel.art147 import ART147_CLASS_COL, with_art147_class
 from rwa_calc.reporting.metadata import ReportingContext
 from rwa_calc.reporting.pillar3.cms1 import (
     IN_CREDIT_RISK,
@@ -101,9 +109,10 @@ def _copy_of_a(cells: Mapping[str, float | None], _prior: bool) -> float | None:
 def _class_member(
     classes: tuple[str, ...], approaches_origin: tuple[str, ...] = ()
 ) -> RowPredicate:
-    """Origination-class membership (tolerant per-value limbs over the sealed
-    raw ``exposure_class`` column), optionally narrowed by origin approach."""
-    limbs = tuple(RowPredicate(equals=(("exposure_class", value),)) for value in classes)
+    """Art. 147 class membership (tolerant per-value limbs over the derived
+    ``ART147_CLASS_COL`` — the raw origination class, save an SA real-estate
+    leg's obligor class), optionally narrowed by origin approach."""
+    limbs = tuple(RowPredicate(equals=((ART147_CLASS_COL, value),)) for value in classes)
     if len(limbs) == 1:
         return RowPredicate(equals=limbs[0].equals, approaches_origin=approaches_origin)
     return RowPredicate(any_of=limbs, approaches_origin=approaches_origin)
@@ -200,10 +209,11 @@ def cms2_plans(
     """Build the single CMS2 execution plan (the lineage seam).
 
     CMS2 has no sheet axis, so the one plan keys under the single-frame
-    canonical key. The plan's frame is the full sealed ledger plus the ONE
-    derived discriminator the Total row keys (``cms1.derive_in_credit_risk`` —
-    shared with CMS1, which owns the population decision); the breakdown rows key
-    the raw origination ``exposure_class`` directly. CMS2 is Basel 3.1 only, so a
+    canonical key. The plan's frame is the full sealed ledger plus the TWO
+    derived discriminators: the one the Total row keys
+    (``cms1.derive_in_credit_risk`` — shared with CMS1, which owns the population
+    decision) and the Art. 147 class the breakdown rows key
+    (``kernel.art147.with_art147_class``). CMS2 is Basel 3.1 only, so a
     CRR run yields ``{}`` — lineage then returns a clean "no lineage" rather than
     crashing. Preserves the imperative generator's error contract: a missing RWA
     column records the CMS2 error and yields no plan. There is no post-execute
@@ -217,7 +227,7 @@ def cms2_plans(
     return {
         _SHEET_KEY: SheetPlan(
             spec=_CMS2_SPEC,
-            frame=derive_in_credit_risk(results, cols).collect(),
+            frame=with_art147_class(derive_in_credit_risk(results, cols).collect(), framework),
             ctx=ReportingContext(),
             negative_cols=frozenset(),
         )

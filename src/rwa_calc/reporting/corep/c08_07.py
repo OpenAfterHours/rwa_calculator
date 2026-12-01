@@ -9,9 +9,15 @@ Cell semantics (recorded decisions):
 
 - The population is the FULL results frame — SA enters every denominator, a null
   approach falls to SA, and slotting counts as IRB (the pinned
-  ``C08_07_IRB_APPROACHES``). The sheet key is the RAW ``exposure_class``: this is
-  the one COREP sheet deliberately NOT retargeted to the applied ladder, because
-  the Art. 147 origination taxonomy has no "defaulted" class.
+  ``C08_07_IRB_APPROACHES``). The row key is the Art. 147 class
+  (``kernel.art147.with_art147_class``): the RAW ``exposure_class`` — this is the
+  one COREP sheet deliberately NOT retargeted to the applied ladder, because the
+  Art. 147 origination taxonomy has no "defaulted" class — except on an SA
+  real-estate leg (``residential_mortgage`` / ``commercial_mortgage``, classes
+  Art. 147 does not have), which reports in its OBLIGOR's Art. 147 class: a
+  corporate's secured loan on the corporates row(s), a natural person's mortgage
+  on retail secured by residential property (P1.532; Annex II ¶83 / §3.3.6 rows
+  are Art. 147(2) / Art. 147B(1) classes, column 0020 covers the SA exposures).
 - The ROW AXIS differs by framework. CRR keys the Art. 147(2) exposure classes
   with a whole-population Total on row 0170. OF 08.07 keys the EIGHT
   Art. 147B(1) ROLL-OUT CLASSES on rows 0180-0250, with the Total on row 0260 and
@@ -84,6 +90,7 @@ from rwa_calc.reporting.corep.templates import (
     get_c08_07_rows,
 )
 from rwa_calc.reporting.kernel import own_rwea, pick
+from rwa_calc.reporting.kernel.art147 import ART147_CLASS_COL, with_art147_class
 from rwa_calc.reporting.metadata import ReportingContext
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -160,9 +167,10 @@ def _c08_07_prepared(
     """
     ead_col = pick(cols, "ead_final")
     approach_col = pick(cols, "reporting_approach_origin", "approach")
-    # Recorded basis: C 08.07 keys the RAW class over the FULL population
-    # (Art. 147 origination taxonomy has no "defaulted" class) — the one
-    # COREP sheet key deliberately NOT retargeted to the applied ladder.
+    # Recorded basis: C 08.07 keys the Art. 147 class over the FULL population —
+    # the RAW class (Art. 147 origination taxonomy has no "defaulted" class; the
+    # one COREP sheet key deliberately NOT retargeted to the applied ladder), save
+    # an SA real-estate leg, which follows its obligor (``with_art147_class``).
     ec_col = pick(cols, "exposure_class")
     if ead_col is None or approach_col is None or ec_col is None:
         missing = [
@@ -175,7 +183,7 @@ def _c08_07_prepared(
     data = results.collect()
     if data.height == 0:
         return None
-    data = data.with_columns(
+    data = with_art147_class(data, framework).with_columns(
         pl.col(approach_col).is_in(sorted(C08_07_IRB_APPROACHES)).alias("c0807_irb")
     )
     # CRR Art. 148/150 roll-out-plan discriminator (col 0040): an SA-treated leg
@@ -193,7 +201,7 @@ def _c08_07_prepared(
         )
     rwa_col = own_rwea(cols, "rwa_final", "rwa_post_factor", "rwa")
     row_defs = get_c08_07_rows(framework)
-    spec, null_rows = _c08_07_spec(row_defs, ec_col, ead_col, rwa_col, framework)
+    spec, null_rows = _c08_07_spec(row_defs, ART147_CLASS_COL, ead_col, rwa_col, framework)
     return spec, data, null_rows
 
 

@@ -445,7 +445,7 @@ class Pillar3Generator:
         """Generate the CR6-A scope-of-IRB-use template.
 
         Dispatch-router entry (Phase 7 S8): CR6-A is declarative — the cell
-        semantics live in ``pillar3/cr6a.py::build_cr6a_spec`` (origination-
+        semantics live in ``pillar3/cr6a.py::build_cr6a_spec`` (Art. 147-
         class rows, IRB/SA percentage formulas) and run through the one
         ``cellspec.execute`` executor.
 
@@ -614,7 +614,7 @@ class Pillar3Generator:
         """Generate the CMS2 by-asset-class output-floor comparison (Basel 3.1).
 
         Dispatch-router entry (Phase 7 S8): CMS2 is declarative — the cell
-        semantics live in ``pillar3/cms2.py::build_cms2_spec`` (origination-
+        semantics live in ``pillar3/cms2.py::build_cms2_spec`` (Art. 147-
         class rows; column c = the class's total actual RWA across ALL
         approaches, the recorded equity fix) and run through the one
         ``cellspec.execute`` executor.

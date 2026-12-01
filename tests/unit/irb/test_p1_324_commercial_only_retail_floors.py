@@ -252,6 +252,7 @@ def _frame() -> pl.LazyFrame:
             "residential_collateral_value_uncapped": [
                 leg.residential_value_uncapped for leg in _LEGS
             ],
+            "re_collateral_residential_non_uk_only": [False] * n,
             "re_collateral_may_be_residential": pl.Series(
                 [leg.may_be_residential for leg in _LEGS], dtype=pl.Boolean
             ),

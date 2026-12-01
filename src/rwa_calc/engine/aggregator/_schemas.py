@@ -48,12 +48,16 @@ SA_CCR_APPROACH: str = "standardised_ccr"
 # per PRA PS1/26 Art. 92 para 2A which references all of Part Three, Title II.
 # CCR exposures (SA-CCR derivatives + FCCM SFTs) are included per PS1/26
 # Art. 92(3A) (not on the S-TREA exclusion list).
-FLOOR_ELIGIBLE_APPROACHES: frozenset[str] = IRB_APPROACHES | frozenset(
-    {
-        "slotting",  # ApproachType.SLOTTING.value
-        "SLOTTING",  # Defensive: test fixtures may use uppercase
-        SA_CCR_APPROACH,  # CCR-via-SA rows (derivatives + SFTs) — PS1/26 Art. 92(3A)
-    }
+FLOOR_ELIGIBLE_APPROACHES: frozenset[str] = (
+    IRB_APPROACHES
+    | frozenset(
+        {
+            "slotting",  # ApproachType.SLOTTING.value
+            "SLOTTING",  # Defensive: test fixtures may use uppercase
+            "securitisation_modelled",  # SEC-IRBA / IAA use their SA equivalent under Art. 92(3A)(b)(iii)
+            SA_CCR_APPROACH,  # CCR-via-SA rows (derivatives + SFTs) — PS1/26 Art. 92(3A)
+        }
+    )
 )
 
 # Standardised Approach (SA) approach identifiers — the ApproachType.SA enum

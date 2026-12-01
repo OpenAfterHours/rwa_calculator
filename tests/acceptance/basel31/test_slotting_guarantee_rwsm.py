@@ -44,6 +44,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 
 import polars as pl
 import pytest
@@ -367,3 +368,21 @@ class TestSlottingRwsmNonBeneficialB31:
         """Non-beneficial: the covered part is NOT substituted, so its
         slotting EL stands (0.4% x 10M)."""
         assert float(results["expected_loss"].sum()) == pytest.approx(40_000.0)
+
+
+def test_scoped_pma_only_uplifts_the_retained_slotting_exposure() -> None:
+    cfg = _b31_config()
+    pma = replace(
+        cfg.post_model_adjustments,
+        slotting_pma_rwa_scalar=Decimal("0.10"),
+        slotting_pma_el_scalar=Decimal("0.20"),
+    )
+    frame = _run(replace(cfg, post_model_adjustments=pma), percentage_covered=0.6)
+    covered = _leg(frame, "guaranteed")
+    retained = _leg(frame, "retained")
+    assert covered["post_model_adjustment_rwa"] == covered["post_model_adjustment_el"] == 0
+    assert retained["post_model_adjustment_rwa"] == pytest.approx(
+        retained["rwa_pre_adjustments"] * 0.1
+    )
+    assert retained["post_model_adjustment_el"] == pytest.approx(retained["expected_loss"] * 0.2)
+    assert retained["el_shortfall"] == pytest.approx(retained["expected_loss"] * 1.2)

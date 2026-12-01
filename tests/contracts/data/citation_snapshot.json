@@ -184,6 +184,10 @@
     "CRR Art. 147(5)",
     "PS1/26, paragraph 147"
   ],
+  "rwa_calc.engine.classify.approach::reconcile_slotting_default": [
+    "PS1/26, paragraph 153",
+    "PS1/26, paragraph 158"
+  ],
   "rwa_calc.engine.classify.attributes::_build_is_defaulted_expr": [
     "CRR Art. 178",
     "CRR Art. 153"
@@ -1194,7 +1198,7 @@
     "CRR Art. 244",
     "PS1/26, paragraph 147A"
   ],
-  "rwa_calc.engine.securitisation.allocator::_srt_asserted_expr": [
+  "rwa_calc.engine.securitisation.allocator::_with_recognition_evidence": [
     "CRR Art. 244(1)",
     "CRR Art. 245(1)"
   ],
@@ -1232,6 +1236,10 @@
   "rwa_calc.engine.slotting.transforms::apply_guarantee_substitution": [
     "CRR Art. 235",
     "PS1/26, paragraph 235"
+  ],
+  "rwa_calc.engine.slotting.transforms::apply_slotting_adjustments": [
+    "PS1/26, paragraph 153",
+    "PS1/26, paragraph 158"
   ],
   "rwa_calc.engine.slotting.transforms::apply_slotting_weights": [
     "CRR Art. 153(5)",

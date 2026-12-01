@@ -248,6 +248,7 @@ def calculate_single_irb_exposure(
         "property_type": [None],
         "residential_collateral_value_uncapped": [0.0],
         "re_collateral_may_be_residential": [False],
+        "re_collateral_residential_non_uk_only": [False],
         "is_uk_residential_mortgage_commitment": [False],
     }
 

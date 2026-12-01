@@ -234,6 +234,7 @@ def pad_crm_exit_defaults(lf: pl.LazyFrame) -> pl.LazyFrame:
 #: commercial_only_property_security_expr`` reads (P1.324), with the neutral
 #: "no property evidence" values that keep a row on its pre-P1.324 treatment.
 _PROPERTY_SECURITY_DEFAULTS: dict[str, pl.Expr] = {
+    "re_collateral_residential_non_uk_only": pl.lit(False),
     "property_type": pl.lit(None, dtype=pl.String),
     "residential_collateral_value_uncapped": pl.lit(0.0),
     "re_collateral_may_be_residential": pl.lit(False),
@@ -244,7 +245,7 @@ _PROPERTY_SECURITY_DEFAULTS: dict[str, pl.Expr] = {
 def pad_property_security(lf: pl.LazyFrame) -> pl.LazyFrame:
     """Add the IRB floors' property-security carriers where a hand frame lacks them.
 
-    The Basel 3.1 PD / LGD / mortgage-RW floors read four columns that every
+    The Basel 3.1 PD / LGD / mortgage-RW floors read security columns that every
     IRB-input edge declares REQUIRED, with no presence guard, to tell a
     residential-secured ``retail_mortgage`` from a commercial-only one. A narrow
     test frame that calls those floors directly must carry them; this pads only

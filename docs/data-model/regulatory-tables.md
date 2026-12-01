@@ -6,8 +6,8 @@ Every cited regulatory value in the rulepack packs `src/rwa_calc/rulebook/packs/
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — 237 entries, content hash `fdedbd66ce18c88c`
-- **Basel 3.1** (`b31` @ 2027-01-01) — 273 entries, content hash `637a89f0aba31a1d`
+- **CRR** (`crr` @ 2026-01-01) — 238 entries, content hash `6dfdb1c2e44f1d51`
+- **Basel 3.1** (`b31` @ 2027-01-01) — 274 entries, content hash `68bc5baa1454e4bd`
 
 ## Regime features
 
@@ -235,6 +235,7 @@ Decimal-valued parameters (`ScalarParam`). Risk weights and factors are decimal 
 | `sa_ccr_supervisory_factor_other` | `0.08` | `0.08` | CRR Art. 280 |
 | `sa_sovereign_floor_trade_exemption_original_maturity_years` | — | `1` | PS1/26, paragraph 121 |
 | `sa_unrated_institution_trade_finance_max_residual_maturity_years` | `1` | — | CRR Art. 162(3) |
+| `securitisation_retained_full_rw` | `12.5` | `12.5` | CRR Art. 244(1)(b) |
 | `slotting_short_maturity_threshold_years` | `2.5` | `2.5` | CRR Art. 153(5) |
 | `unplaced_collateral_haircut` | `0.40` | `0.40` | CRR Art. 224 |
 

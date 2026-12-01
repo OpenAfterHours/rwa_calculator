@@ -252,8 +252,8 @@ article,title,b31_articles,in_snapshot,pack_entries,functions
 241,Nth-to-default credit derivatives,,yes,,
 242,Definitions,,yes,,
 243,Criteria for STS securitisations qualifying for differentiated capital treatment,,yes,,
-244,Traditional securitisation,,yes,,engine/securitisation/allocator.py::_srt_asserted_expr (244(1))
-245,Synthetic securitisation,,yes,,engine/securitisation/allocator.py::_srt_asserted_expr (245(1))
+244,Traditional securitisation,,yes,b31:securitisation_retained_full_rw (244(1)(b)); crr:securitisation_retained_full_rw (244(1)(b)),engine/securitisation/allocator.py::_with_recognition_evidence (244(1))
+245,Synthetic securitisation,,yes,,engine/securitisation/allocator.py::_with_recognition_evidence (245(1))
 246,Operational requirements for early amortisation provisions,,yes,,
 247,Calculation of risk-weighted exposure amounts,,yes,,
 248,Exposure value,,yes,,

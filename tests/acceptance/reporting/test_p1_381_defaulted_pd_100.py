@@ -114,8 +114,13 @@ RRE_AVERAGE_PD: float = (EAD_PERFORMING * PD_RRE + EAD_DEFAULTED * PD_DEFAULT) /
 
 ROW_DEFAULT: str = "0170"
 ROW_PERFORMING: str = "0060"
-C08_02_DEFAULT_ROW: str = "Default (100%)"
-C08_02_PERFORMING_ROW: str = "0.50% - 0.75%"
+C08_02_GRADES = {
+    "CRR": ("R1", "Default (100%)"),
+    "BASEL_3_1": (
+        '{"model":"TEST_FULL_IRB","grade":"R1"}',
+        '{"model":"TEST_FULL_IRB","grade":"Default (100%)"}',
+    ),
+}
 
 
 class _Run(NamedTuple):
@@ -219,7 +224,7 @@ def test_c08_05_reports_the_defaulted_obligor_in_the_100pct_row(framework: str) 
 @pytest.mark.parametrize("framework", REGIMES)
 def test_c08_02_reports_the_defaulted_leg_on_a_default_row(framework: str) -> None:
     """C / OF 08.02: "PD of obligors in default shall be 100%". The defaulted leg
-    leaves the performing 0.50% - 0.75% band for the default row, at PD 100%."""
+    must be distinct from the performing grade R1 and report PD 100%."""
     # Arrange
     run = _irb_classes(framework)
     _assert_adequate(run.results)
@@ -228,10 +233,13 @@ def test_c08_02_reports_the_defaulted_leg_on_a_default_row(framework: str) -> No
     frame = run.corep.c08_02[RRE_SHEET[framework]]
 
     # Assert
-    assert frame["row_ref"].to_list() == [C08_02_PERFORMING_ROW, C08_02_DEFAULT_ROW]
-    default = _row(frame, C08_02_DEFAULT_ROW)
+    performing_key, default_key = C08_02_GRADES[framework]
+    assert frame["row_ref"].to_list() == [performing_key, default_key]
+    if framework == "BASEL_3_1":
+        assert frame["0005"].to_list() == [1, 2]
+    default = _row(frame, default_key)
     assert (default["0010"], default["0110"]) == pytest.approx((PD_DEFAULT, EAD_DEFAULTED))
-    performing = _row(frame, C08_02_PERFORMING_ROW)
+    performing = _row(frame, performing_key)
     assert (performing["0010"], performing["0110"]) == pytest.approx((PD_RRE, EAD_PERFORMING))
 
 

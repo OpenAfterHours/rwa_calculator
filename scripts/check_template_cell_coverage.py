@@ -237,7 +237,9 @@ class Census(NamedTuple):
         assert what should be there, not only what is). A column no portfolio
         reaches is exactly the blind spot this census exists to name.
         """
-        return (self.declared | self.observed) - self.non_numeric
+        # A shared template coordinate can be a text label in one regime and
+        # a reported number in the other (CRR/Basel 3.1 OF08.02 c0005).
+        return (self.declared - self.non_numeric) | self.observed
 
     @property
     def dead(self) -> frozenset[ColumnKey]:
@@ -604,7 +606,7 @@ def _counts(measured: Census) -> dict[str, Any]:
         "dead": len(measured.dead),
         "emitted_pairs": len(measured.observed),
         "never_emitted_pairs": len(measured.pairs - measured.observed),
-        "non_numeric_columns_excluded": len(measured.non_numeric),
+        "non_numeric_columns_excluded": len(measured.non_numeric - measured.observed),
         "frames": measured.frames,
         "numeric_cells": measured.numeric_cells,
         "non_null_cells": measured.non_null_cells,

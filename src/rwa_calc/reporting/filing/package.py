@@ -78,11 +78,11 @@ class FilingOutcome:
 
     @property
     def blocked_by(self) -> str | None:
-        """Why nothing was written: ``"unplaced_figures"``, ``"structure"``, ``"rules"``."""
+        """Why nothing was written: ``"unplaced_figures"``, ``"missing_sources"``, ``"structure"`` or ``"rules"``."""
         if self.package is None:
-            return (
-                "missing_reporting_inputs" if self.missing_reporting_inputs else BLOCKED_BY_UNPLACED
-            )
+            if self.missing_reporting_inputs:
+                return "missing_reporting_inputs"
+            return BLOCKED_BY_UNPLACED if self.unplaced_figures.height else "missing_sources"
         return self.package.blocked_by
 
     @property
@@ -92,8 +92,8 @@ class FilingOutcome:
 
     @property
     def is_complete(self) -> bool:
-        """Whether every non-zero figure of the estate has a place in the taxonomy."""
-        return self.unplaced_figures.is_empty() and not self.missing_reporting_inputs
+        """Whether every mandatory source is present and every non-zero figure has a taxonomy cell."""
+        return self.unplaced_figures.is_empty() and self.mapping.missing_sources.is_empty() and not self.missing_reporting_inputs
 
     @property
     def is_submittable(self) -> bool:
@@ -154,10 +154,12 @@ def build_filing_package(
                 package=None,
                 missing_reporting_inputs=tuple(corep.missing_reporting_inputs),
             )
-    if missing and not allow_incomplete:
+    sources = mapping.missing_sources.height
+    if (missing or sources) and not allow_incomplete:
         logger.warning(
-            "filing package not written: %d non-zero figure(s) have no place in the taxonomy",
+            "filing package not written: %d unplaced figure(s), %d missing source(s)",
             missing,
+            sources,
         )
         return FilingOutcome(mapping=mapping, package=None)
 
@@ -170,11 +172,11 @@ def build_filing_package(
         allow_rule_breaks=allow_rule_breaks,
         always_zip=always_zip,
     )
-    if package.written and missing:
+    if package.written and (missing or sources):
         logger.warning(
-            "filing package written WITHOUT %d non-zero figure(s) that have no place in the "
-            "taxonomy",
+            "incomplete filing package written: %d unplaced figure(s), %d missing source(s)",
             missing,
+            sources,
         )
     return FilingOutcome(
         mapping=mapping,

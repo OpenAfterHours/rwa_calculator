@@ -546,7 +546,8 @@ class ResultExporter:
 
         Nothing is written while something stands in the way, and the outcome
         says what: a non-zero figure the taxonomy has no cell for
-        (``"unplaced_figures"``), a fact the taxonomy cannot express
+        (``"unplaced_figures"``), a mandatory period input that has no amount
+        (``"missing_sources"``), a fact the taxonomy cannot express
         (``"structure"``), or a rule check that does not pass (``"rules"``).
         None of these raises: each is an expected business outcome.
 

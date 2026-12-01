@@ -201,3 +201,10 @@ def test_template_cell_coverage_matches_the_baseline() -> None:
         f"{REGENERATE}\n"
         f"{result.stdout[-4000:]}\n{result.stderr}"
     )
+
+
+def test_numeric_grade_axis_remains_in_the_column_census() -> None:
+    payload = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+    counts = payload["counts"]
+    assert "corep/c08_02/0005" in payload["live_columns"]
+    assert counts["template_column_pairs"] == counts["live"] + counts["dead"]

@@ -18,7 +18,7 @@ of them explains without changing the verdict (`rwa-filer rulebook issues`;
 `rwa-filer` is a standalone package. It lives in the
 [rwa_calculator](https://github.com/OpenAfterHours/rwa_calculator) repository as a
 uv workspace member and is released separately from `rwa-calc`: it depends on
-Polars and, for its dashboard, a small web stack (Starlette, uvicorn, Jinja2), and
+Polars, a local dashboard (Starlette, uvicorn, Jinja2) and the Python MCP SDK, and
 never imports `rwa_calc`. `rwa-calc` uses it to validate the
 returns it generates; any other system that can produce template-level figures
 can use it the same way.
@@ -55,7 +55,33 @@ uv tool upgrade rwa-filer
 # The dashboard: open a return in the browser and walk from the verdict to the
 # broken rules to the cells on the template grid that broke them
 uvx rwa-filer@latest dash return.xbrl
+
+# Open the file picker with a local MCP endpoint for your agent.
+# Expand Connect agent, then tick Share with agent when opening a return.
+uvx rwa-filer dash --mcp
 ```
+
+For an agent-only session, configure your MCP client to launch `uvx rwa-filer mcp`
+over stdio. Give it a returns folder with `--root`, which defaults to the process's
+working directory. For example, a client that reads `mcpServers` can use this entry.
+
+```json
+{
+  "mcpServers": {
+    "rwa-filer": {
+      "command": "uvx",
+      "args": ["rwa-filer", "mcp", "--root", "/reporting/month-end/returns"]
+    }
+  }
+}
+```
+
+Replace the example path with your folder and ask “Open March/draft.xbrl and
+show me which cells caused the first blocking finding.” CSV and Parquet need
+an entity identifier, reference date and module. For Excel, use `rwa-filer[excel]`
+as the first argument. The agent can open multiple read-only snapshots per session.
+For desktop app configuration and examples using a checkout or the open dashboard,
+see [GitHub Copilot, Claude Desktop and Codex setup](https://openafterhours.github.io/rwa_calculator/rwa-filer/desktop-agents/).
 
 ```bash
 # Check a return: structure against the taxonomy, then the published rules
@@ -67,6 +93,14 @@ uvx rwa-filer@latest validate return.parquet \
 uvx rwa-filer@latest validate return.parquet --monetary-decimals 0 \
     --evidence evidence.jsonl.gz --require-complete \
     --entity 5493001KJTIIGC8Y1R12 --reference-date 2027-03-31 --module PRA001
+
+# Review warnings above a currency or basis-point threshold and hide zero-only
+# must-be-empty occurrences. The JSON report includes all failures.
+rwa-filer validate return.xbrl --warning-materiality 10 --warning-materiality-bps 1 \
+    --hide-zero-null-errors --report full-report.json
+
+# Show only errors in the working list and any requested breakdown.
+rwa-filer validate return.xbrl --errors-only
 
 # Validate it and write the XBRL submission file, with a manifest
 uvx rwa-filer@latest build return.parquet --out filing/ \

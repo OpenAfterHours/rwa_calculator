@@ -28,6 +28,26 @@ The address carries this session's token: keep it to yourself. Ctrl+C stops it.
     The dashboard shows `rwa-filer`'s own checks. A clean result is evidence that
     a return is well-formed, not a guarantee that the regulator will accept it.
 
+## Connect an agent to the open dashboard
+
+Start the dashboard with an empty workspace and an MCP endpoint on the same local port.
+
+```bash
+uvx rwa-filer dash --mcp
+```
+
+1. On **Open a return**, expand **Connect agent**. In a local agent client that supports Streamable HTTP, add the displayed server URL and the displayed `Authorization` header. If the client asks for a bearer token, enter just the value after `Bearer `. The credential lasts for this dashboard session.
+2. Choose a file, tick **Share with agent** and select **Validate**. Once the file opens, the connected agent can discover it. You can also share a previously opened return from its Overview page, and withdraw access there with **Stop sharing with agent**.
+3. Ask “What blocks this return?” or “Does that rule still fail after my adjustment?” The agent can list shared returns, inspect the current verdict and findings, look up a rule’s failed evaluations, and read reported facts by cell address. Results identify the draft revision and any problem applying the adjustments. Findings, evaluations and facts are paged.
+
+The agent has read-only access to the selected returns. Tool responses go to the agent client and its configured model. Exiting the dashboard ends the connection.
+
+For the connection settings in GitHub Copilot, Claude Desktop or Codex, see
+[Use the dashboard and chat together](desktop-agents.md#use-the-dashboard-and-chat-together).
+
+For an agent-only session, configure the client to launch `uvx rwa-filer mcp`
+and choose a returns directory. [Review returns through an agent](index.md#review-returns-through-an-agent)
+
 ## Options
 
 | Option | What it does |
@@ -35,12 +55,25 @@ The address carries this session's token: keep it to yourself. Ctrl+C stops it.
 | `FILE` | A return to open as the dashboard starts: `.parquet`, `.csv`, `.xlsx`, `.xbrl` or a `.zip` holding one |
 | `--entity`, `--reference-date`, `--module`, `--currency` | The return header. Required with a fact table; with a workbook or an instance, each one given overrides the file's own |
 | `--taxonomy VERSION` | The taxonomy release every return opened in this session is validated against, unless the open form names another. The default is the release live for each return's module (see [Taxonomy releases](index.md#taxonomy-releases)) |
+| `--mcp` | Enable agent connections and per-return sharing in the browser |
 | `--port N` | The port to try first (default 8765). If it is taken the next free one is used, so two dashboards can run side by side |
 | `--no-browser` | Print the address but do not open a browser |
 | `--workdir DIR` | Where the dashboard keeps files opened in it. The default is a new temporary folder |
 | `--progress` / `--no-progress` | Whether to show how far opening `FILE` has got before the dashboard starts. Shown by default in a terminal (see [Seeing how far a check has got](index.md#seeing-how-far-a-check-has-got)) |
 
 ## The pages
+
+The screenshots below use the sample PRA001 return from the dashboard tests.
+
+??? example "Screenshots of the analyst workflows"
+
+    ![Break queue showing the verdict, rule coverage and three failed rules.](../assets/rwa-filer/analyst-workflows/break-queue.png)
+
+    ![Cell inspector showing a selected original exposure of 1,000,000 GBP beside the worksheet.](../assets/rwa-filer/analyst-workflows/cell-inspector.png)
+
+    ![Revision review showing the two cleared blockers and the later file’s incomplete coverage.](../assets/rwa-filer/analyst-workflows/revision-review.png)
+
+    [View Cell inspector in the light theme](../assets/rwa-filer/analyst-workflows/cell-inspector-light.png)
 
 **Open a return.** Choose a file, or type the path of one on this machine. A
 fact table needs its header (entity, reference date, module); a workbook or an
@@ -49,13 +82,13 @@ The form also names the taxonomy release to validate against; left at its
 default, it is the release live for the return's module. Returns you open stay
 listed until the dashboard is stopped.
 
-Under **Break it down (optional)**, a fact table can be opened as a detail:
+Under **Reporting unit breakdown (optional)**, a fact table can be opened as a detail:
 several rows per cell, each saying in its own columns where it came from — a
 business unit, a source system, a journal. Name those columns, and optionally
 the column holding each line's own reference (see
 [A fact table with several rows per cell](index.md#a-fact-table-with-several-rows-per-cell)).
 The rows of a cell are added together, and the sum is the figure validated and
-filed; the rows are kept, so the Templates and Investigate pages can split any
+filed; the rows are kept, so the Cell inspector and Investigate pages can split any
 figure by those columns. A file opened without them can be broken down later
 from its Overview or Investigate page, which list the columns the file has that
 were not read.
@@ -70,17 +103,17 @@ not at the next refresh. A page of the same return asked for while it is being
 validated waits for that validation rather than starting another. If the file
 cannot be opened, the reason appears on the Open page with the form still
 filled in. You can leave the page meanwhile: the work is listed under **Under
-way** in the side navigation until it ends. The same progress page appears when
+way** in the navigation until it ends. The same progress page appears when
 a return is opened against another release, when another version is opened on
-the Compare page, after an override is drafted or withdrawn (the return is
+Revision review, after an override is drafted or withdrawn (the return is
 validated again with it), and while a package is built.
 
-Every page of a return shows, in the top bar, the taxonomy release it was
-validated against, the module's status in it (live or future) and whether the
-release was the default or chosen. When another shipped release has the module,
-a switch beside it opens the same file again against that release, as a second
-return beside the first, so the two can be compared. Drafted overrides are not
-carried across: a cell one release accepts may not exist in another.
+The top bar shows the open file and its filing verdict. Select the filename
+to see which taxonomy release was used, whether its module is live or future,
+and which other returns are open. Choosing a different release opens the same
+file as a second return for comparison. Each release has its own draft overrides.
+The navigation below the filename links to the four main views. **More tools**
+opens Investigate, Build & sign off, Referee and the taxonomy reference.
 
 One file is one return, validated on its own. Put every template of the return
 in that file: one fact table with a row per cell, one workbook (`rwa-filer
@@ -88,21 +121,18 @@ template --tables ...` writes the worksheets), or one instance. Rules that check
 one template against another run only when both are in the same return, so
 templates opened as separate files are never checked against each other.
 
-**Every page shows the return as it would be filed now.** Once you draft an
-override (see *Build & sign off* below), the Overview, the Rules, the template
-grid, the Build & sign off page and the verdict in the top bar are all worked
-out for the return with the drafted overrides applied, the way a build would
-validate it. A banner on each page says how many overrides are applied and how
+**Draft overrides.** Overview, Break queue, Cell inspector, Build & sign off
+and the verdict in the top bar show the working return with its drafted
+overrides applied. A build validates the same figures. A banner on each page says how many overrides are applied and how
 many blocking findings the return had as opened. An override that clears a
 break clears it on every page, and withdrawing it brings the break back. The
 return is validated again once each time the overrides change, not each time
 a page is drawn. The file itself is never changed: overrides live beside it
-until a build applies them. Compare is the exception: it compares the two
-files as they were opened.
+until a build applies them. Revision review compares the two files as they were opened.
 
-**Overview.** Whether anything blocks submission, and the counts behind the
-answer: structure findings, rule breaks by severity, how many of the rules the
-module enforces were executed, and — for every rule that was not — why
+**Overview.** The verdict leads directly to structure findings and the rules
+that need review. Below them, check the counts by severity, how many enforced
+rules ran and why the remaining rules did not run
 (`template_not_reported`, `no_data`, ...). "No breaks" is never shown on its own:
 a return on which few rules ran says so, as `VAL003` does on the command line.
 Each reported template is listed with the rules that read it.
@@ -117,11 +147,50 @@ and the regulator does not get those figures. Load each template the firm is
 required to report. A template the return declares not filed (a negative filing
 indicator in an XBRL instance) is not listed.
 
-**Rules.** Every enforced rule, filtered by status (failed, passed, not
-evaluated), severity, template, or words in its ID or label. Picking a rule shows
-the expression as the Bank's workbook states it, how many of its evaluations
-held and how many broke, and for each of the first breaks the cells it read with
-the values they held. Each of those cells links to the template grid.
+**Break queue.** The list opens on failed rules, with the whole return’s verdict
+and rule coverage above it. Search by rule ID or label. Open **Filters** to
+change the status, severity or template. Press `/` to search, `J` or `K` to
+move through matching rules, and Enter to open one.
+
+Selecting a rule opens its evidence. When it breaks in several places, use
+**Break** to choose an occurrence. Each source cell links to the Cell inspector
+and shows its working value or **Unreported**. The excess beyond rounding
+appears when available. Open **Evaluation trace and published rule** to see
+the recorded operands and rule text. **Back to results** returns to the same
+page and search.
+
+On **Failed**, open **Filters** and choose **Export failures** to preview the number of matching
+rules and occurrences. **Download Markdown** produces a report to read or paste
+into a message. **Download Excel** records the filters on a Summary sheet and
+links each occurrence to its Rules entry by rule ID. Both include visible
+breaks across all pages, with their published expressions, values and cell
+addresses. When the return has breakdown columns, select one to include each
+member's result and figures. An occurrence with no matching attribution is
+marked as unavailable.
+
+Open **Review filters** on any return tab. Enter a warning threshold in the
+return's currency or in basis points, then choose **Apply to this return**.
+The threshold applies to the excess beyond the published rule's
+rounding allowance. An excess equal to the threshold stays visible. A warning
+without a measurable excess in that unit also stays visible.
+
+**Hide errors and warnings caused solely by zeros in must-be-empty cells**
+applies to both severities. For example, if two cells checked by PRA001 warning
+`boe_b0430` contain `0` and `0.01`, selecting this option hides the occurrence
+for `0` and keeps the one for `0.01` visible. Settings follow the open
+return in this browser, including reloads and links to individual cells.
+Each newly opened return starts with all occurrences visible.
+
+Select **Errors only** to hide every warning in the review lists and template
+highlights. Combine it with the zero filter to hide zero-only errors too.
+Clear **Errors only** to see warnings at your selected materiality again.
+
+The rule lists, template and sheet flag counts, grid highlights, cell details
+and Investigate breakdown use the same visible occurrences. The Investigate
+CSV follows that view. Revision review and Build & sign off apply the settings to their
+lists of rule changes. Filing verdicts, downloaded validation evidence and
+the independent referee results use every occurrence. **Show all occurrences**
+clears the settings across tabs for this return.
 
 **Known issues with the published rules.** A result a known issue explains (see
 [Known issues with the published rules](index.md#known-issues-with-the-published-rules))
@@ -135,27 +204,25 @@ first passage of the instructions it rests on, what a firm can do meanwhile, and
 the command that prints the whole issue.
 The verdict beside it is unchanged.
 
-**Templates.** One table of the return, laid out in the publisher's own rows,
-columns and sheets — the layout `rwa-filer template` writes as a workbook. Cells
-the taxonomy does not accept on a sheet are hatched. Every cell a broken rule
-read is outlined, red for an Error rule and amber for a Warning one, including
-the empty cells a rule read at its default, which are often what the break is
-about. That is every break of the rule, not only the first few the Rules page
-lists: a rule that breaks on every row of every sheet marks every row. Pick a cell to see its row and column labels, its value and data type,
-and the broken rules that read it. Each rule is shown with the publisher's
-description of it, so `boe_b0713` reads as "the total exposure row 0010 shall
-equal the sum of all the sheets for each exposure class" rather than as a code.
-**Read the rule** expands it in place, without leaving the grid: how many of its
-evaluations broke, the break that read this cell with the value of every cell it
-read (each linking to that cell on the grid, this one outlined), and the
-expression and scope as the Bank's workbook states them. The panel widens while
-a rule is open, and a rule opened on one cell stays open as you pick others in
-the same browser tab. **Show only this rule's cells** greys out every other
-rule's marks; **Open on the Rules page** shows the rule with its first breaks
-and how many there are in all.
+**Cell inspector.** The worksheet follows the publisher’s rows and columns.
+Select the table and sheet name beside the heading to change worksheets. Find a
+row by label or code, or select **Flagged only**. A filtered sheet shows the
+matching and total row counts.
 
-For a return opened with breakdown columns, the panel also says **where this
-figure comes from**: the picked cell split by one of the columns (a switch
+Shaded cells are unavailable on that sheet. Red and amber edges identify
+cells read by a broken error or warning rule, including unreported cells read
+at a default value. Select a cell to see its coordinates, reported value and
+rule evidence. **Grid guide** explains the marks and keyboard controls. The arrow
+keys move focus within the worksheet and Enter opens the focused cell. Use
+**Draft override** to record a correction and a reason.
+
+Select **Review broken rules**, then **Read the rule** to see which evaluations
+broke, the cells they read and the Bank’s published expression and scope.
+**Show only this rule's cells** highlights that rule in the grid.
+**Open in break queue** opens its evidence and occurrence selector.
+
+For a return opened with breakdown columns, **Source breakdown** shows the
+picked cell split by one of the columns (a switch
 moves between them), each member's amount and share. A member that breaks,
 on its own figures, a broken rule reading the cell is marked in amber; a
 figure an override has changed shows the change as *Not in the detail*. Each
@@ -183,6 +250,20 @@ column is asked for, the rules are run on every member behind the progress
 page; the result is kept until the drafted overrides change. A return opened
 without breakdown columns shows the columns its file has and opens it again
 with the ones you pick.
+
+**Files with a supplied group.** On **Open a return**, find **Reporting unit breakdown** and
+use **Load choices from file**. Select the reporting-unit column, then choose
+the group code. The overview names the group used for validation and filing.
+**Investigate** shows how each unit stands on the failed group checks and lists
+the text reported by the group and its units. The template cell panel shows
+each unit's percentage, date or wording as supplied. Monetary cells also show
+each unit's share of the group figure. **Insufficient detail** identifies unit
+comparisons missing an input the group check read.
+
+Opening a return with flagged cells starts preparing its default breakdown in
+the background. Selecting a cell runs the controls it needs and reuses controls
+already worked out for that breakdown. If a selection takes a moment, the grid
+shows which row and column are loading. You can pick another cell while you wait.
 
 **Build & sign off.** The same three acts as `rwa-filer build`, `signoff` and
 `verify`, recording the same things:
@@ -222,25 +303,20 @@ with the ones you pick.
 A build from the dashboard is the build the command makes: the same return,
 overrides and options give byte-identical files.
 
-**Compare.** This return beside another one: a version already opened, or a
-file opened from the page, such as the instance already filed or the return your
-current system produces for the same date. The earlier one is the baseline.
-First, why they differ, as `rwa-filer compare` says it. Every cell is counted
-by category (the same, within the files' rounding, a zero against a blank, a
-template only one side files, material), and the material differences are
-grouped into findings. Each finding says which return the Bank's rules point
-at, with each rule's standing in both, and links to its cells. Rules are judged
-as the Bank's gateway runs them today: one its validations deny list switches
-off is named as switched off, never as broken. Then every cell that changed,
-was added or was removed, by table, filterable by kind, by category and by
-finding, with the difference in each figure. After that come
-any header field that differs, and what the change did to the verdict: the
-broken rules the later version fixed, the ones it newly breaks, and the
-blocking findings before and after. Swap the two to read the change the other
-way. The counts are `rwa-filer diff`'s own. A pair is compared once per
-session, so filtering does not re-run the rules. The first comparison of a pair
-that takes more than a second runs behind the progress page, and a second tab
-asking for the same pair waits for it rather than comparing again.
+**Revision review.** Open a second file or choose another return opened this
+session. The file you choose becomes the earlier version. Read the change in
+blocking findings alongside the later file’s validation coverage. **Swap files**
+reverses the comparison.
+
+- **Changed cells** lists earlier and later values side by side. Expand a cell to see the kind of change, its category and its evidence. Open **Filters** to narrow the list.
+- **Rule outcomes** shows which rules stopped failing and which started failing. Check the other file’s outcome to distinguish a passing rule from one that did not run.
+- **Findings** groups differences by the return and cells implicated. Each finding links to the relevant evidence. Rules on the Bank’s deny list carry their gateway status.
+- **Coverage** shows which checks ran on each file and which linked templates were missing.
+
+**Download brief** exports the comparison of both files as opened. The
+dashboard caches the comparison, so changing a filter or evidence section
+reuses the result. A comparison that takes more than a second runs behind the
+progress page. Two tabs requesting the same pair share the calculation.
 
 **Referee (Arelle).** The second opinion `rwa-filer referee` gives: the Arelle
 XBRL processor checks a written instance against the Bank's taxonomy package,

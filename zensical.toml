@@ -150,6 +150,7 @@ nav = [
   { "rwa-filer" = [
     "rwa-filer/index.md",
     { "Dashboard" = "rwa-filer/dash.md" },
+    { "Desktop agents" = "rwa-filer/desktop-agents.md" },
     { "Validation Rule Extracts" = "reference/validation-rules/index.md" },
   ]},
   { "Development" = [

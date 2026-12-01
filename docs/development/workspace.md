@@ -356,6 +356,30 @@ chooses the package from the tag prefix: `v*` publishes `rwa-calc`,
 publishing anything. Each package builds into its own directory so one release
 can never check or upload the other's artefacts.
 
+### Publishing the documentation
+
+After the production PyPI upload succeeds, `publish.yml` queues **Deploy
+Documentation** on the default branch. A merge to `master` or a TestPyPI
+upload leaves the public site at its previous release. Maintainers can preview
+pending documentation locally with `uv run zensical serve`.
+
+The Pages build waits for the published version to appear on PyPI. It reads
+the latest stable version with an available distribution for each package
+and builds one site from those Git tags. The calculator tag supplies its
+guides, API source and site theme. The filer tag supplies `docs/rwa-filer/`,
+`docs/reference/validation-rules/`, the filer navigation and the filer source.
+Shared development pages, plans and the appendix (including the repository
+changelog) come from the tags' common ancestor, so changes there become
+public once both releases include them. Put instructions for a new filer
+feature in the filer guide to publish them with the filer release.
+
+For a local `deploy.py --publish` run, the release script queues the same
+build after uploading the package and pushing its tag. If you opt out of the
+push, it prints the command to run once the tag is on GitHub. To retry Pages
+after a deployment failure, run `gh workflow run docs.yml`. A rebuild resolves
+both versions from PyPI again, including when retrying an older release after
+a newer one has shipped.
+
 ### Release order
 
 **Release `rwa-filer` first.** An installed `rwa-calc` resolves `rwa-filer` from

@@ -1871,8 +1871,9 @@ RUNS: tuple[GateInput, ...] = (
     #   C 08.01 and C 08.02, both regimes (C 07.00 reads the same carrier), take
     #   ``guaranteed_portion``, the covered EXPOSURE VALUE after the 20% factor
     #   (96,000), where Annex II asks for "the covered part of the original exposure
-    #   pre-conversion factors" (480,000). So the institution sheet files an inflow
-    #   of 96,000, and the SME's sheet keeps 704,000 where 320,000 remains.
+    #   pre-conversion factors" (480,000). So the institution sheet filed an inflow
+    #   of 96,000, and the SME's sheet kept 704,000 where 320,000 remains. Fixed
+    #   since by master's 46f4d8d2 (``crm_substitution.covered_pre_ccf``).
     # - R1 (P1.491): c0100 ("of which: off balance sheet items", an of-which of
     #   c0090) of C 08.01 and C 08.02, both regimes, leaves the inflow out while
     #   c0090 carries it. Under Basel 3.1 OF 08.01 r0010 c0100 and row 0030 c0090

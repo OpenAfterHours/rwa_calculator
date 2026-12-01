@@ -51,6 +51,7 @@ from rwa_filer.release import release_rulebook
 from rwa_filer.validate.checker import FINDING_COVERAGE_INSUFFICIENT
 from rwa_filer.validate.execution import published_finding
 from rwa_filer.validate.report import status_line
+from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
 
 if TYPE_CHECKING:
     from rwa_filer.boe.catalogue import Rule
@@ -84,8 +85,7 @@ REASON_TEXT: Final = {
 RULES_PER_PAGE: Final = 100
 #: Broken rules quoted on the overview.
 BREAKS_SHOWN: Final = 8
-#: Breaks of the picked rule the rules page lists — as many as a report records.
-#: The workspace keeps every one, for the grid; the page says how many there are.
+#: Size of the selected rule's evidence window. The queue can open any recorded occurrence.
 FAILURES_LISTED: Final = MAX_FAILURES
 
 
@@ -104,6 +104,7 @@ class TemplateSummary:
     cells: int
     passed: int
     failed: int
+    visible_failed: int
     not_evaluated: int
 
     @property
@@ -138,6 +139,7 @@ class RuleRow:
     deny: str = ""
     #: The known issues with the published rule that label its result.
     issues: tuple[IssueNote, ...] = ()
+    hidden: int = 0
 
     @property
     def is_error(self) -> bool:
@@ -224,14 +226,22 @@ class RulesPage:
     page: int
     pages: int
     selected: RuleDetail | None
+    previous_rule: tuple[str, int] | None
+    next_rule: tuple[str, int] | None
+    occurrence: int
+    occurrence_count: int
+    failure_offset: int
+    review: ReviewFilter
+    hidden_errors: int
+    hidden_warnings: int
 
 
-def overview(opened: OpenedReturn) -> Overview:
+def overview(opened: OpenedReturn, *, review: ReviewFilter = SHOW_ALL) -> Overview:
     """The overview of one validated return."""
     validation = opened.validation
     report = validation.report
     results = report.results if report else ()
-    rows = [_row(result, opened.pack, report) for result in results]
+    rows = [_row(result, opened.pack, report, review) for result in results]
     breaks = sorted(
         (row for row in rows if row.status == STATUS_FAIL),
         key=lambda row: (not row.is_error, row.rule_id),
@@ -256,10 +266,10 @@ def overview(opened: OpenedReturn) -> Overview:
             (reason, count, REASON_TEXT.get(reason, reason))
             for reason, count in (report.not_evaluated_reasons() if report else {}).items()
         ),
-        templates=_templates(opened, results),
+        templates=_templates(opened, rows),
         missing=_missing(opened.pack, missing),
         missing_rules=len({rule_id for item in missing for rule_id in item.rules}),
-        breaks=tuple(breaks[:BREAKS_SHOWN]),
+        breaks=tuple(row for row in breaks if row.unsatisfied > row.hidden)[:BREAKS_SHOWN],
         errors=sum(row.is_error for row in breaks),
         warnings=sum(not row.is_error for row in breaks),
     )
@@ -274,13 +284,98 @@ def rules_page(  # noqa: PLR0913 - one keyword per filter the page takes
     template: str = "",
     rule_id: str = "",
     page: int = 1,
+    occurrence: int = 1,
+    review: ReviewFilter = SHOW_ALL,
 ) -> RulesPage:
     """The rules page: ``status`` filtered by severity, template and text, paged."""
     report = opened.validation.report
     results = report.results if report else ()
     status = status if status in STATUSES else STATUS_FAIL
-    rows = [_row(result, opened.pack, report) for result in results]
+    if review.errors_only:
+        severity = ""  # The return-wide setting takes precedence over a tab's previous selection.
+    rows = [
+        _row(result, opened.pack, report, review)
+        for result in results
+        if result.status == STATUS_FAIL or not review.hides_severity(result.severity)
+    ]
     counts = Counter(row.status for row in rows)
+    matched = _matched(rows, status, severity, template, query)
+    hidden_errors = hidden_warnings = 0
+    if status == STATUS_FAIL and review.active:
+        hidden_errors = sum(row.hidden for row in matched if row.is_error)
+        hidden_warnings = sum(row.hidden for row in matched if not row.is_error)
+        matched = [row for row in matched if row.unsatisfied > row.hidden]
+    pages = max(1, math.ceil(len(matched) / RULES_PER_PAGE))
+    position = (
+        next((i for i, row in enumerate(matched) if row.rule_id == rule_id), None)
+        if rule_id
+        else None
+    )
+    page = position // RULES_PER_PAGE + 1 if position is not None else min(max(page, 1), pages)
+    shown = matched[(page - 1) * RULES_PER_PAGE : page * RULES_PER_PAGE]
+    picked = matched[position] if position is not None else None
+    if picked is None and rule_id and not review.active:
+        picked = next((row for row in rows if row.rule_id == rule_id), None)
+    detail = (
+        _detail(opened, picked, next(r for r in results if r.rule_id == picked.rule_id), review)
+        if picked
+        else None
+    )
+    occurrence_count = len(detail.failures) if detail else 0
+    occurrence = min(max(occurrence, 1), occurrence_count) if occurrence_count else 0
+    offset = ((occurrence - 1) // FAILURES_LISTED) * FAILURES_LISTED if occurrence else 0
+
+    def neighbor(step: int) -> tuple[str, int] | None:
+        if position is None or not 0 <= position + step < len(matched):
+            return None
+        index = position + step
+        return matched[index].rule_id, index // RULES_PER_PAGE + 1
+
+    return RulesPage(
+        review=review,
+        hidden_errors=hidden_errors,
+        hidden_warnings=hidden_warnings,
+        status=status,
+        severity=severity,
+        query=query,
+        template=template,
+        counts={item: counts.get(item, 0) for item in STATUSES},
+        templates=tuple(sorted({code for row in rows for code in row.templates})),
+        rows=tuple(shown),
+        matched=len(matched),
+        page=page,
+        pages=pages,
+        selected=replace(detail, failures=detail.failures[offset : offset + FAILURES_LISTED])
+        if detail
+        else None,
+        previous_rule=neighbor(-1),
+        next_rule=neighbor(1),
+        occurrence=occurrence,
+        occurrence_count=occurrence_count,
+        failure_offset=offset,
+    )
+
+
+def failed_rule_details(
+    opened: OpenedReturn, *, severity: str, template: str, query: str, review: ReviewFilter
+) -> tuple[RuleDetail, ...]:
+    """Every visible failure for the current filters, before either display limit."""
+    report = opened.validation.report
+    if report is None:
+        return ()
+    failed = {result.rule_id: result for result in report.results if result.status == STATUS_FAIL}
+    rows = [_row(result, opened.pack, report, review) for result in failed.values()]
+    matches = _matched(rows, STATUS_FAIL, "" if review.errors_only else severity, template, query)
+    return tuple(
+        _detail(opened, row, failed[row.rule_id], review)
+        for row in matches
+        if row.unsatisfied > row.hidden
+    )
+
+
+def _matched(
+    rows: list[RuleRow], status: str, severity: str, template: str, query: str
+) -> list[RuleRow]:
     needle = query.strip().lower()
     matched = [
         row
@@ -292,30 +387,12 @@ def rules_page(  # noqa: PLR0913 - one keyword per filter the page takes
     ]
     if status == STATUS_FAIL:
         matched.sort(key=lambda row: (not row.is_error, row.rule_id))
-    pages = max(1, math.ceil(len(matched) / RULES_PER_PAGE))
-    page = min(max(page, 1), pages)
-    shown = matched[(page - 1) * RULES_PER_PAGE : page * RULES_PER_PAGE]
-    picked = next((row for row in matched if row.rule_id == rule_id), None)
-    if picked is None and rule_id:
-        picked = next((row for row in rows if row.rule_id == rule_id), None)
-    if picked is None and shown:
-        picked = shown[0]
-    return RulesPage(
-        status=status,
-        severity=severity,
-        query=query,
-        template=template,
-        counts={item: counts.get(item, 0) for item in STATUSES},
-        templates=tuple(sorted({code for row in rows for code in row.templates})),
-        rows=tuple(shown),
-        matched=len(matched),
-        page=page,
-        pages=pages,
-        selected=_listed(_detail(opened, picked, results)) if picked else None,
-    )
+    return matched
 
 
-def rule_detail(opened: OpenedReturn, rule_id: str) -> RuleDetail | None:
+def rule_detail(
+    opened: OpenedReturn, rule_id: str, review: ReviewFilter = SHOW_ALL
+) -> RuleDetail | None:
     """One rule of the return in full, or ``None`` when the report holds no result for it.
 
     In full includes every break the validation recorded — all of them, in the
@@ -324,7 +401,11 @@ def rule_detail(opened: OpenedReturn, rule_id: str) -> RuleDetail | None:
     report = opened.validation.report
     results = report.results if report else ()
     result = next((item for item in results if item.rule_id == rule_id), None)
-    return _detail(opened, _row(result, opened.pack, report), results) if result else None
+    return (
+        _detail(opened, _row(result, opened.pack, report, review), result, review)
+        if result
+        else None
+    )
 
 
 def rule_label(info: PackInfo, rule_id: str) -> str:
@@ -357,7 +438,9 @@ def title_case(title: str) -> str:
 # =============================================================================
 
 
-def _row(result: RuleResult, pack: TaxonomyPack, report: RuleReport | None = None) -> RuleRow:
+def _row(
+    result: RuleResult, pack: TaxonomyPack, report: RuleReport | None, review: ReviewFilter
+) -> RuleRow:
     return RuleRow(
         rule_id=result.rule_id,
         severity=result.severity,
@@ -374,14 +457,16 @@ def _row(result: RuleResult, pack: TaxonomyPack, report: RuleReport | None = Non
         ),
         satisfied=result.satisfied,
         unsatisfied=result.unsatisfied,
+        hidden=review.hidden_count(result) if result.status == STATUS_FAIL else 0,
         reason=result.reason,
         deny=result.deny.describe() if result.deny is not None else "",
         issues=report.notes_for(result.rule_id) if report is not None else (),
     )
 
 
-def _detail(opened: OpenedReturn, row: RuleRow, results: tuple[RuleResult, ...]) -> RuleDetail:
-    result = next(item for item in results if item.rule_id == row.rule_id)
+def _detail(
+    opened: OpenedReturn, row: RuleRow, result: RuleResult, review: ReviewFilter
+) -> RuleDetail:
     rule = _rule(opened.release.version, opened.pack.info.module, row.rule_id)
     return RuleDetail(
         row=row,
@@ -389,7 +474,7 @@ def _detail(opened: OpenedReturn, row: RuleRow, results: tuple[RuleResult, ...])
         scope=rule.scope if rule else None,
         detail=result.detail,
         reason_text=REASON_TEXT.get(result.reason, result.reason),
-        failures=result.failures,
+        failures=review.visible(result) if row.status == STATUS_FAIL else result.failures,
         published=published_finding(result.formula) if result.formula is not None else "",
         issues=tuple(
             IssueCallout(note=note, issue=issue)
@@ -397,11 +482,6 @@ def _detail(opened: OpenedReturn, row: RuleRow, results: tuple[RuleResult, ...])
             if (issue := opened.release.issues.issue(note.issue_id)) is not None
         ),
     )
-
-
-def _listed(detail: RuleDetail) -> RuleDetail:
-    """``detail`` with its first ``FAILURES_LISTED`` breaks, as the rules page lists them."""
-    return replace(detail, failures=detail.failures[:FAILURES_LISTED])
 
 
 def _rule(version: str, module: str, rule_id: str) -> Rule | None:
@@ -418,15 +498,16 @@ def _rules_by_id(version: str, module: str) -> dict[str, Rule]:
     return {rule.rule_id: rule for rule in rulebook.rules} if rulebook is not None else {}
 
 
-def _templates(
-    opened: OpenedReturn, results: tuple[RuleResult, ...]
-) -> tuple[TemplateSummary, ...]:
+def _templates(opened: OpenedReturn, rows: list[RuleRow]) -> tuple[TemplateSummary, ...]:
     pack = opened.pack
     report = opened.validation.report
     statuses: dict[str, Counter[str]] = {}
-    for result in results:
-        for code in {pack.tables[t].filing_indicator for t in result.tables if t in pack.tables}:
-            statuses.setdefault(code, Counter())[result.status] += 1
+    visible_failed: Counter[str] = Counter()
+    for row in rows:
+        for code in row.templates:
+            statuses.setdefault(code, Counter())[row.status] += 1
+            if row.status == STATUS_FAIL and row.unsatisfied > row.hidden:
+                visible_failed[code] += 1
     facts = opened.ret.facts
     tables_by_indicator: dict[str, list[str]] = {}
     cells: Counter[str] = Counter()
@@ -448,6 +529,7 @@ def _templates(
                 cells=cells.get(code, 0),
                 passed=counts[STATUS_PASS],
                 failed=counts[STATUS_FAIL],
+                visible_failed=visible_failed[code],
                 not_evaluated=counts[STATUS_NOT_EVALUATED],
             )
         )

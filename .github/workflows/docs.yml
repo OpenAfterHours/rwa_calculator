@@ -1,14 +1,12 @@
 name: Deploy Documentation
 
 on:
-  push:
-    branches: [master, main]
-    paths:
-      - "docs/**"
-      - "zensical.toml"
-      - "src/rwa_calc/**"
-      - ".github/workflows/docs.yml"
   workflow_dispatch:
+    inputs:
+      published_tag:
+        description: Release tag to wait for on PyPI (optional for a rebuild)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -17,17 +15,23 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Resolve both current versions once the previous deployment has finished.
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
+    outputs:
+      artifact_name: ${{ env.PAGES_ARTIFACT }}
     steps:
       - uses: actions/configure-pages@v5
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       # Pinned, not `3.x`: `3.x` floats to the newest CPython, and a release
       # the lockfile has no wheels for makes `uv sync` build sdists from
@@ -42,15 +46,31 @@ jobs:
         uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
 
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --locked --group dev
+
+      - name: Prepare the installable package documentation
+        env:
+          PUBLISHED_TAG: ${{ inputs.published_tag }}
+        run: uv run --locked python -m scripts.prepare_release_docs --published-tag "$PUBLISHED_TAG"
 
       - name: Build documentation
-        run: uv run zensical build --clean
+        working-directory: build/released-docs
+        run: PYTHONPATH="$PWD/src:$PWD/packages/rwa-filer/src" "$GITHUB_WORKSPACE/.venv/bin/zensical" build --clean
 
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: build/released-docs/site
+          name: ${{ env.PAGES_ARTIFACT }}
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}

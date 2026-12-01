@@ -267,11 +267,10 @@ def test_the_rules_page_filters_by_status(client: TestClient, broken: OpenedRetu
     failed = next(item.rule_id for item in report.results if item.status == STATUS_FAIL)
 
     # Act
-    page = client.get(f"/returns/{broken.return_id}/rules?status=PASS&rule={passed}").text
-    listed = page[: page.index('id="rule-detail"')]
+    page = client.get(f"/returns/{broken.return_id}/rules?status=PASS").text
 
     # Assert
-    assert passed in listed and failed not in listed
+    assert f'data-rule="{passed}"' in page and f'data-rule="{failed}"' not in page
 
 
 def test_the_rules_page_searches_rule_ids(client: TestClient, broken: OpenedReturn) -> None:
@@ -282,10 +281,9 @@ def test_the_rules_page_searches_rule_ids(client: TestClient, broken: OpenedRetu
 
     # Act
     page = client.get(f"/returns/{broken.return_id}/rules?q={first}").text
-    listed = page[: page.index('id="rule-detail"')]
 
     # Assert
-    assert first in listed and second not in listed
+    assert f'data-rule="{first}"' in page and f'data-rule="{second}"' not in page
 
 
 # ---------------------------------------------------------------------------
@@ -319,7 +317,7 @@ def test_the_grid_marks_a_cell_a_broken_rule_read(client: TestClient, broken: Op
 
     # Assert — the cell's <td> carries the error mark and the selection.
     cell = re.search(
-        rf'<td class="([^"]*)"><a [^>]*aria-label="Row {address.row}, column {address.column}[,"]',
+        rf'<td class="([^"]*)">\s*<a href="[^"]*\?row={address.row}&amp;col={address.column}(?:&amp;|")',
         page,
     )
     assert cell is not None
@@ -354,7 +352,8 @@ def test_the_grid_greys_cells_the_sheet_does_not_accept(
 
     # Assert
     cell = re.search(
-        rf'<td class="([^"]*)"><a [^>]*aria-label="Row {locked[0]}, column {locked[1]}[,"]', page
+        rf'<td class="([^"]*)">\s*<a href="[^"]*\?row={locked[0]}&amp;col={locked[1]}(?:&amp;|")',
+        page,
     )
     assert cell is not None and "cell-locked" in cell.group(1)
 
@@ -374,7 +373,7 @@ def test_focusing_one_rule_leaves_the_others_cells_unmarked(
     # Assert — boe_b0708 marks column 0040; boe_b0721 does not read it.
     def column_0040(page: str) -> str:
         match = re.search(
-            r'<td class="([^"]*)"><a [^>]*aria-label="Row 0010, column 0040[,"]', page
+            r'<td class="([^"]*)">\s*<a href="[^"]*\?row=0010&amp;col=0040(?:&amp;|")', page
         )
         assert match is not None
         return match.group(1)
@@ -583,13 +582,15 @@ def test_the_rules_page_says_the_bank_switched_a_rule_off_and_when(
     assert result.deny is not None, "the dashboard validates on today's date, after 2026-10-19"
 
     # Act
+    base = f"/returns/{broken.return_id}/rules"
+    listed = client.get(base, params={"status": "NOT_EVALUATED", "q": result.rule_id}).text
     page = unescape(
-        client.get(f"/returns/{broken.return_id}/rules?status=NOT_EVALUATED&rule=boe_b0710").text
+        client.get(base, params={"status": "NOT_EVALUATED", "rule": result.rule_id}).text
     )
 
     # Assert — on the list, and in the detail, with the date and the known issue.
     detail = page[page.index('id="rule-detail"') :]
-    assert "Switched off by the Bank" in page
+    assert "Switched off by the Bank" in listed
     assert (
         "This rule was deactivated by the Bank of England on 19 October 2026 "
         "(validations deny list; known issues log #22)."
@@ -636,12 +637,13 @@ def test_a_known_issue_is_called_out_on_the_rules_page_and_in_the_cell_panel(
 
     # Act
     rules = unescape(client.get(f"{base}/rules?rule=boe_b0779").text)
+    listed = client.get(f"{base}/rules?q=boe_b0779").text
     cell = unescape(client.get(f"{base}/templates?table=OF08.07.01.01&row=0260&col=0050").text)
     overview = unescape(client.get(base).text)
 
     # Assert
     detail = rules[rules.index('id="rule-detail"') :]
-    assert "Known issue PI-23" in rules
+    assert "Known issue PI-23" in listed
     assert "Known issue with the published rule" in detail
     assert "rwa-filer rulebook issues PI-23" in detail
     assert "Known issue with the published rule" in cell
@@ -655,3 +657,117 @@ def test_the_reference_page_marks_the_rules_a_known_issue_names(client: TestClie
 
     assert "Known issue PI-23" in page
     assert "Open question PI-06" in question
+
+
+def test_mixed_zero_breaks_on_the_rules_page(client: TestClient, tmp_path: Path) -> None:
+    source = tmp_path / "mixed.csv"
+    source.write_text(
+        "table,sheet,row,column,value\nOF08.01.01.01,0006,0010,0101,0\n"
+        "OF08.01.01.01,0006,0010,0102,1\n"
+    )
+    url = _open(client, source, **HEADER_FORM) + "/rules"
+    listed = client.get(url, params={"hide_zero": "1", "q": "boe_b1039", "money": "10"})
+    assert listed.is_success and 'id="queue-results"' in listed.text
+    assert "1 error occurrence(s) and 0 warning occurrence(s) hidden" in listed.text
+    assert 'name="money"' in listed.text and "Show all occurrences" in listed.text
+    link = re.search(r'<a\b(?=[^>]*data-rule="boe_b1039")[^>]*href="([^"]+)"', listed.text)
+    assert link is not None
+    response = client.get(unescape(link[1]))
+    assert response.is_success and 'id="rule-detail"' in response.text
+    assert "column of v0 0102" in response.text and "column of v0 0101" not in response.text
+    assert "column of v0 0101" not in client.get(url, params={"rule": "boe_b1039"}).text
+    assert client.get(url, params={"money": "NaN"}).status_code == 400
+
+
+def test_review_settings_follow_the_return_through_tabs_and_reset(
+    client: TestClient, tmp_path: Path
+) -> None:
+    source = tmp_path / "review.csv"
+    source.write_text(
+        "table,sheet,row,column,value\nOF08.01.01.01,0006,0010,0101,0\n"
+        "OF08.01.01.01,0006,0010,0102,1\nOF08.03.01.01,0012,0070,0010,-5\n"
+    )
+    base = _open(client, source, **HEADER_FORM)
+    other = _open(client, source, **HEADER_FORM)
+    query = "table=OF08.01.01.01&sheet=0006&row=0010&col=0101"
+    mark = 'data-rule="boe_b1039"'
+    warning_url = f"{base}/templates?table=OF08.03.01.01&sheet=0012&row=0070&col=0010"
+    warning = 'data-rule="boe_b0317"'
+    assert warning in client.get(warning_url).text
+    assert mark in client.get(f"{base}/templates?{query}").text
+    evidence = client.get(f"{base}/evidence.jsonl")
+    assert evidence.status_code == 200 and "boe_b1039" in evidence.text
+    saved = client.post(
+        f"{base}/review",
+        data={
+            "section": "rules",
+            "query": "rule=boe_b1039",
+            "money": "5.01",
+            "bps": "1",
+            "hide_zero": "1",
+        },
+    )
+    assert saved.status_code == 200 and saved.url.path == f"{base}/rules"
+    assert saved.url.params["rule"] == "boe_b1039"
+    (templates_url,) = re.findall(r'<a\b[^>]*href="(/returns/[0-9a-f]+/templates)"', saved.text)
+    assert mark not in client.get(f"{templates_url}?{query}").text
+    nonzero = query.replace("col=0101", "col=0102")
+    assert mark in client.get(f"{templates_url}?{nonzero}").text
+    assert warning not in client.get(warning_url).text
+    for tab in ("", "/rules", "/investigate", "/compare", "/filing", "/referee"):
+        assert 'name="money" min="0" step="any" value="5.01"' in client.get(base + tab).text
+    assert 'data-verdict="blocked"' in client.get(base).text
+    assert client.get(f"{base}/evidence.jsonl").content == evidence.content
+    assert mark in client.get(f"{other}/templates?{query}").text
+    assert client.post(f"{base}/review", data={"money": "-1"}).status_code == 400
+    assert mark not in client.get(f"{base}/templates?{query}").text
+    reset = client.post(
+        f"{base}/review", data={"reset": "1", "section": "templates", "query": query}
+    )
+    assert reset.url.params["col"] == "0101" and mark in reset.text
+    assert warning in client.get(warning_url).text
+
+
+def test_zero_only_b0430_warning_disappears_from_rules_and_templates(
+    client: TestClient, tmp_path: Path
+) -> None:
+    source = tmp_path / "zero.csv"
+    source.write_text("table,sheet,row,column,value\nOF07.00.01.01,0002,0170,0010,0\n")
+    base = _open(client, source, **HEADER_FORM)
+    query = "q=boe_b0430&rule=boe_b0430"
+    grid = f"{base}/templates?table=OF07.00.01.01&sheet=0002&row=0170&col=0010"
+    marker = 'data-rule="boe_b0430"'
+    assert 'id="rule-detail"' in client.get(f"{base}/rules?{query}").text
+    assert marker in client.get(grid).text
+
+    rules = client.post(
+        f"{base}/review", data={"hide_zero": "1", "section": "rules", "query": query}
+    )
+    assert "1 warning occurrence(s) hidden" in rules.text
+    assert "No rule matches." in rules.text
+    assert marker not in client.get(grid).text
+
+
+def test_errors_only_follows_the_return_and_combines_with_the_zero_filter(
+    client: TestClient, tmp_path: Path
+) -> None:
+    source = tmp_path / "errors-and-warnings.csv"
+    source.write_text(
+        "table,sheet,row,column,value\n"
+        "OF07.00.01.01,0002,0170,0010,1\n"
+        "OF08.01.01.01,0006,0010,0101,0\n"
+    )
+    base = _open(client, source, **HEADER_FORM)
+    warning = f"{base}/templates?table=OF07.00.01.01&sheet=0002&row=0170&col=0010"
+    error = f"{base}/templates?table=OF08.01.01.01&sheet=0006&row=0010&col=0101"
+    assert 'data-rule="boe_b0430"' in client.get(warning).text
+
+    rules = client.post(f"{base}/review", data={"section": "rules", "errors_only": "1"})
+    assert "boe_b1039" in rules.text and "boe_b0430" not in rules.text
+    assert 'data-rule="boe_b0430"' not in client.get(warning).text
+    assert 'data-rule="boe_b1039"' in client.get(error).text
+
+    client.post(f"{base}/review", data={"section": "rules", "errors_only": "1", "hide_zero": "1"})
+    assert 'data-rule="boe_b1039"' not in client.get(error).text
+    client.post(f"{base}/review", data={"section": "rules", "reset": "1"})
+    assert 'data-rule="boe_b0430"' in client.get(warning).text

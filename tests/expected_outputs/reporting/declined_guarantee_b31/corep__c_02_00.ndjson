@@ -1,8 +1,8 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":1133455.6675275855,"0020":null,"0030":1074375.0}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":1133455.6675275853,"0020":null,"0030":1074375.0}
 {"row_ref":"0034","row_name":"Output floor activated","0010":null,"0020":null,"0030":0.0}
 {"row_ref":"0035","row_name":"Output floor multiplier","0010":null,"0020":null,"0030":0.6}
 {"row_ref":"0036","row_name":"Output floor adjustment (OF-ADJ)","0010":null,"0020":null,"0030":-31200.0}
-{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":1133455.6675275855,"0020":1842625.0,"0030":null}
+{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":1133455.6675275853,"0020":1842625.0,"0030":null}
 {"row_ref":"0050","row_name":"Standardised Approach (SA)","0010":112000.0,"0020":null,"0030":null}
 {"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":112000.0,"0020":null,"0030":null}
 {"row_ref":"0070","row_name":"Central governments or central banks","0010":0.0,"0020":null,"0030":null}

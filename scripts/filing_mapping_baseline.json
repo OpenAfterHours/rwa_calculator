@@ -1,7 +1,7 @@
 {
   "_comment": "Filing-mapping ratchet baseline (scripts/filing_mapping_report.py --check). placed_cells may not DECREASE; unplaced_figures, structure_findings and error_rule_breaks, and every cell of their breakdowns (unplaced_by_reason, structure_by_table, error_rules_by_rule), may not INCREASE. Re-measure with --update-baseline after a deliberate change and say why in _note; never type the numbers.",
-  "_note": "R06/R07/R12: the gate signs firm scope instead of inferring IRB permission from a closing book. Fixed and Article 180 mapped backtests now require independent dated opening cohorts and observed defaults, exercised on irb-shapes. Distinct placed coordinates 7550 to 7150 after withholding unsupported snapshot backtests and inapplicable OF 08.07; 891 unplaced, four structural findings, and 60 gateway error pairs are unchanged.",
-  "placed_cells": 7150,
+  "_note": "R06/R07/R12: the gate signs firm scope instead of inferring IRB permission from a closing book. Fixed and Article 180 mapped backtests now require independent dated opening cohorts and observed defaults, exercised on irb-shapes with independent opening controls across all fixed PD bands. Distinct placed coordinates 7550 to 7306 after withholding unsupported snapshot backtests and inapplicable OF 08.07; 891 unplaced, four structural findings, and 60 gateway error pairs are unchanged.",
+  "placed_cells": 7306,
   "unplaced_figures": 891,
   "unplaced_by_reason": {
     "c08_02|open_rows_not_mapped": 806,

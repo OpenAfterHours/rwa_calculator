@@ -6,8 +6,8 @@ Every cited regulatory value in the rulepack packs `src/rwa_calc/rulebook/packs/
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — 238 entries, content hash `6dfdb1c2e44f1d51`
-- **Basel 3.1** (`b31` @ 2027-01-01) — 274 entries, content hash `68bc5baa1454e4bd`
+- **CRR** (`crr` @ 2026-01-01) — 239 entries, content hash `dd4326f27bf70d9b`
+- **Basel 3.1** (`b31` @ 2027-01-01) — 275 entries, content hash `b690034bf82c639d`
 
 ## Regime features
 
@@ -78,6 +78,7 @@ On/off behaviour switches (`Feature`).
 | `sa_revised_risk_weight_tables` | off | on | CRR Art. 122 / PS1/26, paragraph 122 |
 | `sa_sl_inferred_rating_disapplied` | off | on | CRR Art. 139 / PS1/26, paragraph 139 |
 | `sa_unrated_institution_sovereign_floor_applies` | off | on | CRR Art. 121 / PS1/26, paragraph 121 |
+| `slotting_fccm_adjusts_exposure` | off | on | CRR Art. 166 / PS1/26, paragraph 166C |
 | `slotting_guarantee_substitution` | on | on | CRR Art. 235 / PS1/26, paragraph 235 |
 | `slotting_revised_tables` | off | on | CRR Art. 153(5) / PS1/26, paragraph 153 |
 | `sme_size_assets_fallback` | on | off | CRR Art. 4(1)(128D) / PS1/26, paragraph 122 |

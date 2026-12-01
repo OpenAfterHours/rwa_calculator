@@ -106,6 +106,7 @@ Basel 3.1 cell means the entry is not a simple scalar under that regime.
 | `sa_revised_risk_weight_tables` | off | on | CRR Art. 122 / PS1/26, paragraph 122 |
 | `sa_sl_inferred_rating_disapplied` | off | on | CRR Art. 139 / PS1/26, paragraph 139 |
 | `sa_unrated_institution_sovereign_floor_applies` | off | on | CRR Art. 121 / PS1/26, paragraph 121 |
+| `slotting_fccm_adjusts_exposure` | off | on | CRR Art. 166 / PS1/26, paragraph 166C |
 | `slotting_revised_tables` | off | on | CRR Art. 153(5) / PS1/26, paragraph 153 |
 | `sme_size_assets_fallback` | on | off | CRR Art. 4(1)(128D) / PS1/26, paragraph 122 |
 | `sme_turnover_threshold_inclusive` | off | on | CRR Art. 153(4) / PS1/26, paragraph 122 |

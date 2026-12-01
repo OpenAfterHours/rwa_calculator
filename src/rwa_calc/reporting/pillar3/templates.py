@@ -134,7 +134,7 @@ SA_DISCLOSURE_CLASSES: list[tuple[str, str, tuple[str, ...]]] = [
     (
         "9",
         "Secured by mortgages on immovable property",
-        ("retail_mortgage", "residential_mortgage", "commercial_mortgage"),
+        ("retail_mortgage", "residential_mortgage", "commercial_mortgage", "real_estate"),
     ),
     ("10", "Exposures in default", ("defaulted",)),
     ("11", "Items associated with particularly high risk", ()),

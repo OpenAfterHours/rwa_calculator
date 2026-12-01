@@ -117,7 +117,7 @@ def _ltv_bands_from_pack(name: str) -> list[dict[str, Decimal]]:
     return bands
 
 
-def _income_band_chain(ltv_expr: pl.Expr, name: str) -> pl.Expr:
+def b31_income_property_band_expr(ltv_expr: pl.Expr, name: str) -> pl.Expr:
     """Compile a pack income-RE ``BandedTable`` to a cumulative LTV when/then chain.
 
     Mirrors ``rulebook.compile.banded_expr`` but operates on a caller-supplied
@@ -671,7 +671,7 @@ def b31_residential_rw_expr(
     general = _b31_rre_split_terms(inputs, counterparty_rw_col).weight()
 
     # Income-producing residential (PRA PS1/26 Art. 124G, Table 6B)
-    base_income = _income_band_chain(ltv, "b31_residential_income_ltv_bands")
+    base_income = b31_income_property_band_expr(ltv, "b31_residential_income_ltv_bands")
     # Art. 124G(2): 1.25x multiplier for junior positions when LTV > 50%.
     # The multiplied RW is NOT capped at the 105% table maximum — e.g.
     # LTV > 100% gives 105% × 1.25 = 131.25%. (Contrast with Art. 124I(3)
@@ -719,7 +719,7 @@ def b31_commercial_rw_expr(counterparty_rw_col: str = "_cqs_risk_weight") -> pl.
     is_junior = inputs.prior_charge > 0.0
 
     # Income-producing CRE (PRA Art. 124I): 100% ≤80% LTV, 110% >80% LTV
-    base_income_rw = _income_band_chain(ltv, "b31_commercial_income_ltv_bands")
+    base_income_rw = b31_income_property_band_expr(ltv, "b31_commercial_income_ltv_bands")
     # Art. 124I(3): Junior charges replace the base with absolute RWs (not multipliers)
     junior_income_rw = (
         pl.when(ltv <= 0.60)

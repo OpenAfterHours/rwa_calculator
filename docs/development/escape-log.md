@@ -5799,3 +5799,10 @@ without pattern characters. **Gate change** in
 with distinguishable columns and checks both the facts and column lookup.
 **Observed red** with `pytest packages/rwa-filer/tests/readers/test_tabular.py -k literal`.
 Both formats reported `AssertionError: assert ['other'] == ['selected']` before the fix.
+
+
+## 2026-12-01 — UKB CR5 mortgage bands and standardised equity
+
+- **Escape class** — `path-never-exercised`. Existing disclosure tests exercised physical mortgage splits and the loan branch. They did not reconcile an unsplit mortgage carrying a blended weight or the dedicated equity ledger to OF 07.00.
+- **Verified red** — The rich portfolio put the entire £400,000 mortgage in the CR5 25% band. OF 07.00 disclosed £366,666.67 at 20% and £33,333.33 at 75%. The June 2027 equity fixture reported zero standardised holdings on CR5 despite the holdings’ OF 07.00 figures. The original £2m corporate anchor was the only amount visible there.
+- **Gate change** — `tests/acceptance/reporting/test_ukb_cr5_review.py` compares the normal pipeline’s CR5 bands with OF 07.00 and CR4 with the applicable RWEA. It also checks mixed collateral, senior-lien income-dependent and corporate whole loans, origin and post-CRM approach transfers, and net exposure after a specific adjustment. Annex XX pages 2–8 define the expected amounts.

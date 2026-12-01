@@ -42,6 +42,14 @@ LEDGER_SCHEMAS = {
         "effective_from": pl.Date,
         "effective_to": pl.Date,
     },
+    "nominations": {
+        "model": pl.String,
+        "agency": pl.String,
+        "effective_from": pl.Date,
+        "effective_to": pl.Date,
+        "source": pl.String,
+        "approved_by": pl.String,
+    },
     "movements": {
         "event_id": pl.String,
         "exposure": pl.String,
@@ -99,6 +107,7 @@ class ReportingEvidence:
     defaults: pl.DataFrame | None = None
     observations: pl.DataFrame | None = None
     ratings: pl.DataFrame | None = None
+    nominations: pl.DataFrame | None = None
     movements: pl.DataFrame | None = None
     contributors: pl.DataFrame | None = None
     decisions: pl.DataFrame | None = None

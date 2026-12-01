@@ -662,34 +662,7 @@
       "row_name": "String",
       "0010": "Float64"
     },
-    "corep__c08_05__corporate_financial_large_firb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
     "corep__c08_05__corporate_non_sme_firb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__retail_other_non_sme_airb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__total_airb": {
       "row_ref": "String",
       "row_name": "String",
       "0010": "Float64",
@@ -706,6 +679,50 @@
       "0030": "Float64",
       "0040": "Float64",
       "0050": "Float64"
+    },
+    "corep__c08_05_agencies__corporate_non_sme_firb__x267": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0005": "String",
+      "0006": "String"
+    },
+    "corep__c08_05_agencies__corporate_non_sme_firb__x268": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0005": "String",
+      "0006": "String"
+    },
+    "corep__c08_05_agencies__total_firb_slotting__x267": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0005": "String",
+      "0006": "String"
+    },
+    "corep__c08_05_agencies__total_firb_slotting__x268": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0005": "String",
+      "0006": "String"
+    },
+    "corep__c08_05_ranges__corporate_non_sme_firb": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0010": "Float64",
+      "0020": "Float64",
+      "0030": "Float64",
+      "0040": "Float64",
+      "0050": "Float64",
+      "0005": "String"
+    },
+    "corep__c08_05_ranges__total_firb_slotting": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0010": "Float64",
+      "0020": "Float64",
+      "0030": "Float64",
+      "0040": "Float64",
+      "0050": "Float64",
+      "0005": "String"
     },
     "corep__c08_06__project_finance": {
       "row_ref": "String",
@@ -965,6 +982,20 @@
       "row_name": "String",
       "a": "Float64"
     },
+    "pillar3__cr9_1__foundation_irb - corporate_other_non_sme": {
+      "row_ref": "String",
+      "row_name": "String",
+      "a": "String",
+      "b": "String",
+      "c": "Float64",
+      "d": "Float64",
+      "e": "Float64",
+      "f": "Float64",
+      "g": "Float64",
+      "h": "Float64",
+      "ecai_x267": "String",
+      "ecai_x268": "String"
+    },
     "pillar3__cr9__advanced_irb - retail_other_non_sme": {
       "row_ref": "String",
       "row_name": "String",
@@ -997,9 +1028,9 @@
       "c": "Float64",
       "d": "Float64",
       "e": "Float64",
-      "f": "Float64",
       "g": "Float64",
-      "h": "Float64"
+      "h": "Float64",
+      "f": "Float64"
     },
     "pillar3__ov1": {
       "row_ref": "String",
@@ -1056,10 +1087,7 @@
       "c08_05": {
         "kind": "dict",
         "keys": [
-          "corporate_financial_large_firb",
           "corporate_non_sme_firb",
-          "retail_other_non_sme_airb",
-          "total_airb",
           "total_firb_slotting"
         ]
       },
@@ -1090,7 +1118,26 @@
       "framework": "BASEL_3_1",
       "reporting_basis": null,
       "institution_type": null,
-      "errors": []
+      "errors": [
+        "OF 02: signed external risk contributions or explicit nil unavailable",
+        "OF 09: applicable quarterly geographic movement ledger unavailable"
+      ],
+      "c08_05_ranges": {
+        "kind": "dict",
+        "keys": [
+          "corporate_non_sme_firb",
+          "total_firb_slotting"
+        ]
+      },
+      "c08_05_agencies": {
+        "kind": "dict",
+        "keys": [
+          "corporate_non_sme_firb|x267",
+          "corporate_non_sme_firb|x268",
+          "total_firb_slotting|x267",
+          "total_firb_slotting|x268"
+        ]
+      }
     },
     "pillar3": {
       "cr6": {
@@ -1117,7 +1164,9 @@
       },
       "cr9_1": {
         "kind": "dict",
-        "keys": []
+        "keys": [
+          "foundation_irb - corporate_other_non_sme"
+        ]
       },
       "cr10": {
         "kind": "dict",

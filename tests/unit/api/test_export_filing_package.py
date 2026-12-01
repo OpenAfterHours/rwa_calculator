@@ -90,7 +90,8 @@ def test_a_run_is_re_addressed_validated_and_reported_without_raising(
     assert outcome.mapping.placed_cells > 0
     assert outcome.mapping.canonical.header.module == "PRA001"
     assert outcome.written == (outcome.blocked_by is None)
-    assert outcome.blocked_by in (None, "unplaced_figures", "structure", "rules")
+    assert outcome.blocked_by in ("unplaced_figures", "perimeter")
+    assert any("firm reporting perimeter" in issue for issue in outcome.mapping.perimeter_findings)
 
 
 def test_the_written_file_is_the_estate_that_was_placed(
@@ -179,7 +180,11 @@ class TestFilingStatusEndpoint:
         assert payload["module"] == "PRA001"
         assert payload["placed_cells"] > 0
         assert isinstance(payload["is_submittable"], bool)
-        assert payload["blocked_by"] in (None, "unplaced_figures", "structure", "rules")
+        assert payload["blocked_by"] in ("unplaced_figures", "perimeter")
+        assert any("firm reporting perimeter" in issue for issue in payload["perimeter_findings"])
+        assert payload["perimeter_register"] and all(
+            item["filed"] is None for item in payload["perimeter_register"]
+        )
         assert payload["written"] is (payload["blocked_by"] is None)
         assert payload["unplaced_figures"] == sum(
             item["figures"] for item in payload["unplaced_by_reason"]
@@ -207,9 +212,10 @@ class TestFilingStatusEndpoint:
         # Was "unplaced_figures" with no validation: every unplaced figure of this run
         # was an OF 02.00 cell the published template lacks (taxonomy OF02.00.01.01).
         # With none left, the return is validated and the Error rules stand in the way.
-        assert strict["blocked_by"] == "rules"
+        assert strict["blocked_by"] == "perimeter"
         assert strict["unplaced_figures"] == 0
-        assert strict["validation"] is not None
+        assert strict["validation"] is None
+        assert strict["perimeter_findings"] == overridden["perimeter_findings"]
         assert overridden["blocked_by"] is None and overridden["written"] is True
         assert overridden["validation"] is not None
         # ... and a return written with an override is never called submittable.

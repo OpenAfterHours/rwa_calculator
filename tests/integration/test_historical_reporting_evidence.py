@@ -299,6 +299,15 @@ def test_signed_contributors_reconcile_by_entity_basis_and_risk():
     assert cell(g.c_02_00, "0520", "0020") == 25
     assert cell(g.of_02_01, "0080", "0040") == expected_s
     assert cell(g.c_02_00, "0010", "0030") == expected_s * 0.725 + 2
+    from rwa_calc.reporting.pillar3.generator import Pillar3Generator
+
+    disclosed = Pillar3Generator().generate_from_lazyframe(
+        input_tank, framework="BASEL_3_1", reporting_evidence=ev
+    )
+    assert disclosed.cms1 is not None, disclosed.errors
+    assert cell(disclosed.cms1, "0080", "c") == expected_u
+    assert cell(disclosed.cms1, "0080", "d") == expected_s
+    assert cell(disclosed.cms1, "0050", "c") == 15
     assert not any(err.startswith("OF 02:") for err in g.errors)
     for bad, reason in (
         (replace(ev, expected_u_trea=1), "does not reconcile"),
@@ -371,6 +380,7 @@ def test_dated_file_tanks_are_available_on_calculation_response(tmp_path, fmt):
     fields = asdict(ev)
     for name in (
         "cohorts",
+        "nominations",
         "defaults",
         "observations",
         "ratings",
@@ -514,6 +524,11 @@ def test_signed_nil_positive_filing_indicator_is_distinct_from_unknown_or_negati
     assert any(reason.startswith("C34.03.01: approved filing decision True") for reason in findings)
     assert any(reason.startswith("OF08.05.01: signed nil return conflicts") for reason in findings)
     ret = result.mapping.canonical
+    assert "C34.03.01" not in ret.indicators and "OF08.05.01" not in ret.indicators
+    assert (
+        result.mapping.perimeter_register.filter(pl.col("indicator") == "C34.03.01")["filed"].item()
+        is True
+    )
     sample = CanonicalReturn.from_frame(
         ret.header,
         ret.table_facts("OF08.05.01.02"),
@@ -521,3 +536,81 @@ def test_signed_nil_positive_filing_indicator_is_distinct_from_unknown_or_negati
     )
     written = write_instance(sample, taxonomy="4.1.1")
     assert read_instance(written.content, taxonomy="4.1.1").ret.indicators == sample.indicators
+
+
+def test_each_effective_nominated_agency_has_an_equivalent_for_each_internal_range(tmp_path):
+    from dataclasses import replace
+
+    from rwa_calc.api.export import ResultExporter
+    from rwa_calc.reporting.corep.generator import COREPGenerator
+
+    ev = history()
+    higher = ev.cohorts.with_columns(
+        (pl.col("obligor") + "-high").alias("obligor"),
+        pl.lit("H").alias("grade"),
+        pl.lit(0.051).alias("pd_pre"),
+        pl.lit(0.052).alias("pd_post"),
+    )
+    high_maps = ev.ratings.with_columns(
+        pl.lit("H").alias("grade"),
+        pl.lit("4.25–6.75").alias("range_id"),
+        pl.lit(0.0425).alias("pd_lower"),
+        pl.lit(0.0675).alias("pd_upper"),
+        pl.when(pl.col("agency") == "x267")
+        .then(pl.lit("Ba1"))
+        .otherwise(pl.lit("BB+"))
+        .alias("rating"),
+    )
+    nominations = ev.ratings.select(
+        "model", "agency", "effective_from", "effective_to"
+    ).with_columns(pl.lit("IRC").alias("source"), pl.lit("CRO").alias("approved_by"))
+    missing = replace(
+        ev,
+        cohorts=pl.concat([ev.cohorts, higher]),
+        ratings=pl.concat([ev.ratings, high_maps.filter(pl.col("agency") == "x267")]),
+        nominations=nominations,
+    )
+    broken = _test_book(tmp_path, missing)
+    out = ResultExporter().export_filing_package(
+        broken, tmp_path / "return", reference_date=END, entity_identifier="5493001KJTIIGC8Y1R12"
+    )
+    assert any("M/H/x268" in reason for reason in out.mapping.perimeter_findings)
+    agency = out.mapping.canonical.table_facts("OF08.05.01.02")
+    assert {"Aa1", "AA+", "Ba1"} == set(agency.filter(pl.col("column") == "0006")["text_value"])
+    corrected = replace(
+        broken, reporting_evidence=replace(missing, ratings=pl.concat([ev.ratings, high_maps]))
+    )
+    g = COREPGenerator().generate(corrected)
+    assert not any("no external equivalent" in reason for reason in g.errors)
+    assert set(g.c08_05_agencies[LEAF + "|x268"]["0006"]) == {"AA+", "BB+"}
+
+
+def test_disclosure_observed_average_uses_the_available_series_while_h_keeps_five_years(tmp_path):
+    from dataclasses import replace
+
+    from rwa_calc.reporting.pillar3.generator import Pillar3Generator
+
+    ev = history()
+    earlier = ev.cohorts.filter(pl.col("opening_date").dt.year() == 2022).with_columns(
+        pl.lit(date(2021, 12, 31)).alias("opening_date")
+    )
+    events = earlier.select("obligor").with_columns(pl.lit(date(2022, 4, 1)).alias("event_date"))
+    coverage = ev.observations.head(1).with_columns(
+        pl.lit(date(2021, 12, 31)).alias("period_start"),
+        pl.lit(date(2022, 12, 31)).alias("period_end"),
+    )
+    six = replace(
+        ev,
+        cohorts=pl.concat([ev.cohorts, earlier]),
+        defaults=pl.concat([ev.defaults, events]),
+        observations=pl.concat([ev.observations, coverage]),
+    )
+    g = Pillar3Generator().generate(_test_book(tmp_path, six))
+    total = (
+        g.cr9["foundation_irb - corporate_other_non_sme"]
+        .filter(pl.col("row_ref") == "18")
+        .row(0, named=True)
+    )
+    assert total["e"] == pytest.approx(50) and total["h"] == pytest.approx(40)
+    fixed, _, _ = backtesting_tables(six)
+    assert fixed[LEAF].filter(pl.col("row_ref") == "0090")["0050"].item() == pytest.approx(0.4)

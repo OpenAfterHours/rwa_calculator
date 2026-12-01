@@ -31,14 +31,14 @@
       "templates_covered": 11
     },
     "b31/rich": {
-      "PASS": 256,
+      "PASS": 251,
       "FAIL": 2,
       "VACUOUS": 219,
-      "NOT_EVALUATED": 318,
+      "NOT_EVALUATED": 323,
       "rules_enforced": 795,
-      "rules_executed": 477,
-      "templates_emitted": 12,
-      "templates_covered": 12
+      "rules_executed": 472,
+      "templates_emitted": 11,
+      "templates_covered": 11
     },
     "crr/off-bs": {
       "PASS": 65,
@@ -51,14 +51,14 @@
       "templates_covered": 4
     },
     "b31/off-bs": {
-      "PASS": 73,
+      "PASS": 69,
       "FAIL": 1,
       "VACUOUS": 154,
-      "NOT_EVALUATED": 567,
+      "NOT_EVALUATED": 571,
       "rules_enforced": 795,
-      "rules_executed": 228,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 224,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/ccr": {
       "PASS": 68,
@@ -71,14 +71,14 @@
       "templates_covered": 6
     },
     "b31/ccr": {
-      "PASS": 78,
+      "PASS": 74,
       "FAIL": 1,
       "VACUOUS": 134,
-      "NOT_EVALUATED": 582,
+      "NOT_EVALUATED": 586,
       "rules_enforced": 795,
-      "rules_executed": 213,
-      "templates_emitted": 8,
-      "templates_covered": 5
+      "rules_executed": 209,
+      "templates_emitted": 7,
+      "templates_covered": 4
     },
     "crr/sa-classes": {
       "PASS": 74,
@@ -91,14 +91,14 @@
       "templates_covered": 4
     },
     "b31/sa-classes": {
-      "PASS": 80,
+      "PASS": 76,
       "FAIL": 1,
       "VACUOUS": 145,
-      "NOT_EVALUATED": 569,
+      "NOT_EVALUATED": 573,
       "rules_enforced": 795,
-      "rules_executed": 226,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 222,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/irb-classes": {
       "PASS": 90,
@@ -111,14 +111,14 @@
       "templates_covered": 8
     },
     "b31/irb-classes": {
-      "PASS": 188,
+      "PASS": 179,
       "FAIL": 3,
       "VACUOUS": 213,
-      "NOT_EVALUATED": 391,
+      "NOT_EVALUATED": 400,
       "rules_enforced": 795,
-      "rules_executed": 404,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 395,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "crr/crm-substitution": {
       "PASS": 136,
@@ -131,14 +131,14 @@
       "templates_covered": 11
     },
     "b31/crm-substitution": {
-      "PASS": 199,
+      "PASS": 194,
       "FAIL": 4,
       "VACUOUS": 207,
-      "NOT_EVALUATED": 385,
+      "NOT_EVALUATED": 390,
       "rules_enforced": 795,
-      "rules_executed": 410,
-      "templates_emitted": 12,
-      "templates_covered": 12
+      "rules_executed": 405,
+      "templates_emitted": 11,
+      "templates_covered": 11
     },
     "crr/re-split": {
       "PASS": 69,
@@ -151,14 +151,14 @@
       "templates_covered": 4
     },
     "b31/re-split": {
-      "PASS": 83,
+      "PASS": 79,
       "FAIL": 1,
       "VACUOUS": 144,
-      "NOT_EVALUATED": 567,
+      "NOT_EVALUATED": 571,
       "rules_enforced": 795,
-      "rules_executed": 228,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 224,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/art199": {
       "PASS": 57,
@@ -171,14 +171,14 @@
       "templates_covered": 8
     },
     "b31/art199": {
-      "PASS": 110,
+      "PASS": 105,
       "FAIL": 1,
       "VACUOUS": 82,
-      "NOT_EVALUATED": 602,
+      "NOT_EVALUATED": 607,
       "rules_enforced": 795,
-      "rules_executed": 193,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 188,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/irb-shapes": {
       "PASS": 94,
@@ -191,14 +191,14 @@
       "templates_covered": 9
     },
     "b31/irb-shapes": {
-      "PASS": 164,
+      "PASS": 163,
       "FAIL": 4,
       "VACUOUS": 58,
-      "NOT_EVALUATED": 569,
+      "NOT_EVALUATED": 570,
       "rules_enforced": 795,
-      "rules_executed": 226,
-      "templates_emitted": 10,
-      "templates_covered": 10
+      "rules_executed": 225,
+      "templates_emitted": 12,
+      "templates_covered": 11
     },
     "crr/netting": {
       "PASS": 57,
@@ -211,14 +211,14 @@
       "templates_covered": 4
     },
     "b31/netting": {
-      "PASS": 68,
+      "PASS": 64,
       "FAIL": 1,
       "VACUOUS": 141,
-      "NOT_EVALUATED": 585,
+      "NOT_EVALUATED": 589,
       "rules_enforced": 795,
-      "rules_executed": 210,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 206,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/netting-mismatch": {
       "PASS": 57,
@@ -231,14 +231,14 @@
       "templates_covered": 4
     },
     "b31/netting-mismatch": {
-      "PASS": 70,
+      "PASS": 66,
       "FAIL": 1,
       "VACUOUS": 139,
-      "NOT_EVALUATED": 585,
+      "NOT_EVALUATED": 589,
       "rules_enforced": 795,
-      "rules_executed": 210,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 206,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/interbank-netting": {
       "PASS": 54,
@@ -261,14 +261,14 @@
       "templates_covered": 4
     },
     "b31/over-collateralised": {
-      "PASS": 70,
+      "PASS": 66,
       "FAIL": 1,
       "VACUOUS": 139,
-      "NOT_EVALUATED": 585,
+      "NOT_EVALUATED": 589,
       "rules_enforced": 795,
-      "rules_executed": 210,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 206,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/facility-share-binding": {
       "PASS": 104,
@@ -291,24 +291,24 @@
       "templates_covered": 10
     },
     "b31/facility-share-binding": {
-      "PASS": 159,
+      "PASS": 154,
       "FAIL": 1,
       "VACUOUS": 225,
-      "NOT_EVALUATED": 410,
+      "NOT_EVALUATED": 415,
       "rules_enforced": 795,
-      "rules_executed": 385,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 380,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "b31/facility-share-nonbinding": {
-      "PASS": 152,
+      "PASS": 147,
       "FAIL": 2,
       "VACUOUS": 231,
-      "NOT_EVALUATED": 410,
+      "NOT_EVALUATED": 415,
       "rules_enforced": 795,
-      "rules_executed": 385,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 380,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "crr/row-scope": {
       "PASS": 60,
@@ -321,24 +321,24 @@
       "templates_covered": 4
     },
     "b31/row-scope": {
-      "PASS": 69,
+      "PASS": 65,
       "FAIL": 1,
       "VACUOUS": 158,
-      "NOT_EVALUATED": 567,
+      "NOT_EVALUATED": 571,
       "rules_enforced": 795,
-      "rules_executed": 228,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 224,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "b31/equity-transitional": {
-      "PASS": 64,
+      "PASS": 60,
       "FAIL": 5,
       "VACUOUS": 148,
-      "NOT_EVALUATED": 578,
+      "NOT_EVALUATED": 582,
       "rules_enforced": 795,
-      "rules_executed": 217,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 213,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/rw-ladder": {
       "PASS": 93,
@@ -351,14 +351,14 @@
       "templates_covered": 4
     },
     "b31/rw-ladder": {
-      "PASS": 111,
+      "PASS": 107,
       "FAIL": 1,
       "VACUOUS": 146,
-      "NOT_EVALUATED": 537,
+      "NOT_EVALUATED": 541,
       "rules_enforced": 795,
-      "rules_executed": 258,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 254,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/irb-mdb": {
       "PASS": 108,
@@ -391,14 +391,14 @@
       "templates_covered": 10
     },
     "b31/declined-guarantee": {
-      "PASS": 165,
+      "PASS": 160,
       "FAIL": 2,
       "VACUOUS": 224,
-      "NOT_EVALUATED": 404,
+      "NOT_EVALUATED": 409,
       "rules_enforced": 795,
-      "rules_executed": 391,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 386,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "crr/slotting-maturity": {
       "PASS": 46,
@@ -441,24 +441,24 @@
       "templates_covered": 4
     },
     "b31/default-populations": {
-      "PASS": 104,
+      "PASS": 100,
       "FAIL": 2,
       "VACUOUS": 155,
-      "NOT_EVALUATED": 534,
+      "NOT_EVALUATED": 538,
       "rules_enforced": 795,
-      "rules_executed": 261,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 257,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "b31/ig-election": {
-      "PASS": 155,
+      "PASS": 150,
       "FAIL": 2,
       "VACUOUS": 233,
-      "NOT_EVALUATED": 405,
+      "NOT_EVALUATED": 410,
       "rules_enforced": 795,
-      "rules_executed": 390,
-      "templates_emitted": 11,
-      "templates_covered": 11
+      "rules_executed": 385,
+      "templates_emitted": 10,
+      "templates_covered": 10
     },
     "crr/qrre-headroom": {
       "PASS": 71,
@@ -471,14 +471,14 @@
       "templates_covered": 8
     },
     "b31/qrre-headroom": {
-      "PASS": 117,
+      "PASS": 112,
       "FAIL": 2,
       "VACUOUS": 78,
-      "NOT_EVALUATED": 598,
+      "NOT_EVALUATED": 603,
       "rules_enforced": 795,
-      "rules_executed": 197,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 192,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/qrre-mof": {
       "PASS": 78,
@@ -491,14 +491,14 @@
       "templates_covered": 8
     },
     "b31/qrre-mof": {
-      "PASS": 137,
+      "PASS": 132,
       "FAIL": 1,
       "VACUOUS": 73,
-      "NOT_EVALUATED": 584,
+      "NOT_EVALUATED": 589,
       "rules_enforced": 795,
-      "rules_executed": 211,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 206,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/intragroup": {
       "PASS": 69,
@@ -511,14 +511,14 @@
       "templates_covered": 5
     },
     "b31/intragroup": {
-      "PASS": 78,
+      "PASS": 74,
       "FAIL": 1,
       "VACUOUS": 135,
-      "NOT_EVALUATED": 581,
+      "NOT_EVALUATED": 585,
       "rules_enforced": 795,
-      "rules_executed": 214,
-      "templates_emitted": 7,
-      "templates_covered": 5
+      "rules_executed": 210,
+      "templates_emitted": 6,
+      "templates_covered": 4
     },
     "crr/unrated-covered-bond": {
       "PASS": 54,
@@ -531,14 +531,14 @@
       "templates_covered": 4
     },
     "b31/unrated-covered-bond": {
-      "PASS": 69,
+      "PASS": 65,
       "FAIL": 1,
       "VACUOUS": 131,
-      "NOT_EVALUATED": 594,
+      "NOT_EVALUATED": 598,
       "rules_enforced": 795,
-      "rules_executed": 201,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 197,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/irb-coverage": {
       "PASS": 93,
@@ -551,14 +551,14 @@
       "templates_covered": 8
     },
     "b31/irb-coverage": {
-      "PASS": 184,
+      "PASS": 178,
       "FAIL": 7,
       "VACUOUS": 59,
-      "NOT_EVALUATED": 545,
+      "NOT_EVALUATED": 551,
       "rules_enforced": 795,
-      "rules_executed": 250,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 244,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/irb-specialised-lending": {
       "PASS": 66,
@@ -571,14 +571,14 @@
       "templates_covered": 9
     },
     "b31/irb-specialised-lending": {
-      "PASS": 113,
+      "PASS": 108,
       "FAIL": 0,
       "VACUOUS": 93,
-      "NOT_EVALUATED": 589,
+      "NOT_EVALUATED": 594,
       "rules_enforced": 795,
-      "rules_executed": 206,
-      "templates_emitted": 10,
-      "templates_covered": 10
+      "rules_executed": 201,
+      "templates_emitted": 9,
+      "templates_covered": 9
     },
     "crr/irb-pairings": {
       "PASS": 66,
@@ -591,14 +591,14 @@
       "templates_covered": 8
     },
     "b31/irb-pairings": {
-      "PASS": 118,
+      "PASS": 112,
       "FAIL": 1,
       "VACUOUS": 88,
-      "NOT_EVALUATED": 588,
+      "NOT_EVALUATED": 594,
       "rules_enforced": 795,
-      "rules_executed": 207,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 201,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/retail-cre": {
       "PASS": 67,
@@ -611,14 +611,14 @@
       "templates_covered": 8
     },
     "b31/retail-cre": {
-      "PASS": 122,
+      "PASS": 117,
       "FAIL": 0,
       "VACUOUS": 81,
-      "NOT_EVALUATED": 592,
+      "NOT_EVALUATED": 597,
       "rules_enforced": 795,
-      "rules_executed": 203,
-      "templates_emitted": 9,
-      "templates_covered": 9
+      "rules_executed": 198,
+      "templates_emitted": 8,
+      "templates_covered": 8
     },
     "crr/c02-irb-rows": {
       "PASS": 69,
@@ -641,14 +641,14 @@
       "templates_covered": 4
     },
     "b31/sovereign-derived": {
-      "PASS": 76,
+      "PASS": 72,
       "FAIL": 1,
       "VACUOUS": 145,
-      "NOT_EVALUATED": 573,
+      "NOT_EVALUATED": 577,
       "rules_enforced": 795,
-      "rules_executed": 222,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 218,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/guarantor-sovereign": {
       "PASS": 77,
@@ -661,14 +661,14 @@
       "templates_covered": 4
     },
     "b31/guarantor-sovereign": {
-      "PASS": 86,
+      "PASS": 82,
       "FAIL": 1,
       "VACUOUS": 135,
-      "NOT_EVALUATED": 573,
+      "NOT_EVALUATED": 577,
       "rules_enforced": 795,
-      "rules_executed": 222,
-      "templates_emitted": 5,
-      "templates_covered": 5
+      "rules_executed": 218,
+      "templates_emitted": 4,
+      "templates_covered": 4
     },
     "crr/s-trea-basis": {
       "PASS": 145,
@@ -681,14 +681,14 @@
       "templates_covered": 11
     },
     "b31/s-trea-basis": {
-      "PASS": 228,
+      "PASS": 223,
       "FAIL": 3,
       "VACUOUS": 184,
-      "NOT_EVALUATED": 380,
+      "NOT_EVALUATED": 385,
       "rules_enforced": 795,
-      "rules_executed": 415,
-      "templates_emitted": 12,
-      "templates_covered": 12
+      "rules_executed": 410,
+      "templates_emitted": 11,
+      "templates_covered": 11
     }
   },
   "known_broken_rules": [
@@ -971,35 +971,42 @@
       "portfolio": "ccr",
       "template": "c34_01",
       "reason": "the template-level engine reaches no rule on C 34.01 as we emit it - a partial template (column 0030 and rows 0020/0030 are not produced) - so to legs (a)-(g) it goes into a submission unchecked. The gateway engine does reach it on the canonical return and breaks v09801_m and v09804_m there (known_gateway_breaks). Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it.",
-      "rules_executed_on_this_run": 213
+      "rules_executed_on_this_run": 209
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "c34_02",
       "reason": "the C 34.x counterparty-credit-risk templates are stubs - C 34.02 emits a single 1 row x 1 column frame per netting set - so no published rule can resolve a reference against them and they go into a submission unchecked. Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it",
-      "rules_executed_on_this_run": 213
+      "rules_executed_on_this_run": 209
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "c34_08",
       "reason": "the template-level engine reaches no rule on C 34.08 as we emit it - a partial template (the total row 0090 is not produced) - so to legs (a)-(g) it goes into a submission unchecked. The gateway engine does reach it on the canonical return and breaks v09845_m there (known_gateway_breaks). Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it.",
-      "rules_executed_on_this_run": 213
+      "rules_executed_on_this_run": 209
     },
     {
       "regime": "b31",
       "portfolio": "intragroup",
       "template": "c34_01",
       "reason": "the template-level engine reaches no rule on C 34.01 as we emit it - a partial template (column 0030 and rows 0020/0030 are not produced) - so to legs (a)-(g) it goes into a submission unchecked. intragroup is the second run to emit it (its intragroup SA-CCR netting set; the SFT is FCCM and stays off C 34). The gateway engine does reach it on the canonical return and breaks v09801_m and v09804_m on this run too (known_gateway_breaks); completing C 34.01 is plan item P2.101. Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it.",
-      "rules_executed_on_this_run": 214
+      "rules_executed_on_this_run": 210
     },
     {
       "regime": "b31",
       "portfolio": "intragroup",
       "template": "c34_02",
       "reason": "the C 34.x counterparty-credit-risk templates are stubs - C 34.02 emits a single 1 row x 1 column frame per netting set (here intragroup's one SA-CCR netting set) - so no published rule can resolve a reference against them and they go into a submission unchecked. Production cannot block on this (it would reject correct CCR returns), so this ratchet is what keeps pressure on it",
-      "rules_executed_on_this_run": 214
+      "rules_executed_on_this_run": 210
+    },
+    {
+      "regime": "b31",
+      "portfolio": "irb-shapes",
+      "template": "c08_05_agencies",
+      "reason": "OF08.05.01.02 reports lexical rating equivalents and its row keys. The template-level numeric rule engine has no numeric assertion for this agency column. The dated two-agency fixture exercises both variants through the shipped taxonomy and the XBRL writer and reader.",
+      "rules_executed_on_this_run": 225
     },
     {
       "regime": "crr",
@@ -6567,10 +6574,6 @@
       "boe_b0769",
       "boe_b0770",
       "boe_b0771",
-      "boe_b0773",
-      "boe_b0774",
-      "boe_b0775",
-      "boe_b0776",
       "boe_b0778",
       "boe_b0779",
       "boe_b0783",

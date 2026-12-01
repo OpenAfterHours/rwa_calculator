@@ -1340,96 +1340,6 @@
       "row_name": "String",
       "0010": "Float64"
     },
-    "corep__c08_05__corporate_financial_large_firb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__corporate_non_sme_airb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__corporate_sme_firb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__retail_commercial_re_non_sme_airb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__retail_commercial_re_sme_airb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__retail_other_non_sme_airb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__retail_other_sme_airb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__retail_residential_re_sme_airb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__total_airb": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
-    "corep__c08_05__total_firb_slotting": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64"
-    },
     "corep__c08_07": {
       "row_ref": "String",
       "row_name": "String",
@@ -1697,114 +1607,6 @@
       "row_name": "String",
       "a": "Float64"
     },
-    "pillar3__cr9__advanced_irb - corporate_other_non_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__advanced_irb - retail_cre_non_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__advanced_irb - retail_cre_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__advanced_irb - retail_other_non_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__advanced_irb - retail_other_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__advanced_irb - retail_rre_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__foundation_irb - corporate_financial_large": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__foundation_irb - corporate_other_non_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
-    "pillar3__cr9__foundation_irb - corporate_sme": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "String",
-      "b": "String",
-      "c": "Float64",
-      "d": "Float64",
-      "e": "Float64",
-      "f": "Float64",
-      "g": "Float64",
-      "h": "Float64"
-    },
     "pillar3__ov1": {
       "row_ref": "String",
       "row_name": "String",
@@ -1878,18 +1680,7 @@
       },
       "c08_05": {
         "kind": "dict",
-        "keys": [
-          "corporate_financial_large_firb",
-          "corporate_non_sme_airb",
-          "corporate_sme_firb",
-          "retail_commercial_re_non_sme_airb",
-          "retail_commercial_re_sme_airb",
-          "retail_other_non_sme_airb",
-          "retail_other_sme_airb",
-          "retail_residential_re_sme_airb",
-          "total_airb",
-          "total_firb_slotting"
-        ]
+        "keys": []
       },
       "c08_06": {
         "kind": "dict",
@@ -1916,7 +1707,10 @@
       "framework": "BASEL_3_1",
       "reporting_basis": null,
       "institution_type": null,
-      "errors": []
+      "errors": [
+        "OF 02: signed external risk contributions or explicit nil unavailable",
+        "OF 09: applicable quarterly geographic movement ledger unavailable"
+      ]
     },
     "pillar3": {
       "cr6": {
@@ -1937,17 +1731,7 @@
       },
       "cr9": {
         "kind": "dict",
-        "keys": [
-          "advanced_irb - corporate_other_non_sme",
-          "advanced_irb - retail_cre_non_sme",
-          "advanced_irb - retail_cre_sme",
-          "advanced_irb - retail_other_non_sme",
-          "advanced_irb - retail_other_sme",
-          "advanced_irb - retail_rre_sme",
-          "foundation_irb - corporate_financial_large",
-          "foundation_irb - corporate_other_non_sme",
-          "foundation_irb - corporate_sme"
-        ]
+        "keys": []
       },
       "cr9_1": {
         "kind": "dict",

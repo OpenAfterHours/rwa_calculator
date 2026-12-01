@@ -289,6 +289,7 @@ def build_canonical_return(
     )
     signed = corep.reporting_evidence
     decisions = None
+    unsupported_indicators = set()
     used = {pack.tables[code].filing_indicator for code in facts["table"].unique()}
     declared = sorted(pack.filing_indicators)
     register = pl.DataFrame(
@@ -342,10 +343,13 @@ def build_canonical_return(
         for code, filed in (decisions or {}).items():
             if code in signed_nils:
                 if code in substantive:
+                    unsupported_indicators.add(code)
                     issues.append(
                         f"{code}: signed nil return conflicts with reported nonzero or nonblank facts"
                     )
             elif filed != (code in used):
+                if filed:
+                    unsupported_indicators.add(code)
                 issues.append(
                     f"{code}: approved filing decision {filed} conflicts with available facts"
                 )
@@ -355,7 +359,17 @@ def build_canonical_return(
             if message.startswith(("OF 02:", "OF 08.05", "OF 09:"))
         )
     mapping = CanonicalMapping(
-        canonical=CanonicalReturn.from_frame(header, facts, indicators=decisions),
+        canonical=CanonicalReturn.from_frame(
+            header,
+            facts,
+            indicators=None
+            if decisions is None
+            else {
+                code: filed
+                for code, filed in decisions.items()
+                if code not in unsupported_indicators
+            },
+        ),
         perimeter_findings=tuple(issues),
         perimeter_register=register
         if "filed" in register.columns

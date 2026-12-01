@@ -5,43 +5,11 @@ Pipeline position:
     sealed aggregator-exit ledger -> build_cr4_spec(framework)
         -> cellspec.execute() -> CR4 DataFrame
 
-Cell semantics (the recorded F3 class-basis decision —
-docs/plans/phase7-declarative-reporting.md §6):
-
-- The template narrows to the ORIGIN standardised population
-  (``reporting_approach_origin`` — the same membership as the retired
-  ``approach_applied`` filter; a post-substitution APPROACH retarget remains
-  an open F-decision, matching OV1) MINUS the non-credit-risk synthetic legs.
-  CR4 is SA CREDIT risk excluding counterparty credit risk and settlement
-  risk (disclosed in CCR1-CCR8), so ``sa_scope.sa_credit_risk_population``
-  drops the SA-CCR / FCCM-SFT netting sets, default-fund and failed-trade
-  legs BEFORE execution — over ALL columns, so a row's RWEA (col e) never
-  covers exposure the on/off-balance-sheet columns (a-d) omit — and
-  reclassifies the ``facility_undrawn`` commitment leg to off-balance-sheet.
-  See ``pillar3/sa_scope.py`` for the recorded population/BS decision.
-- Columns a/b ("exposures before CF/CCF and CRM") sum the sealed per-side
-  gross carriers (``reporting_gross_on_bs`` / ``reporting_gross_off_bs``) and
-  key each class row on ``reporting_class_origin`` — the obligor's applied
-  Art. 112 class, the COREP C 07.00 column 0010 "original exposure" basis
-  (Annex II ¶56 first-step assignment). The side lives in the carrier (null
-  outside its side), so the predicate carries no on/off-BS term; the population
-  is already ``sa_scope``-narrowed (CCR dropped, ``facility_undrawn``
-  reclassified off-BS). Uniform across a guaranteed exposure's physical legs, so
-  leg gross amounts re-sum to the obligor's original exposure.
-- Columns c/d (post-CF/post-CRM exposure value), e (RWEAs) and f (density
-  e/(c+d)) key on ``reporting_class`` — the post-substitution class
-  (C 07.00 column 0200 basis: the covered leg lands in the protection
-  provider's row per Annex II ¶56A/¶65 and EBA Q&A 2018_4093). Defaulted
-  exposures sit in row 10 under BOTH bases (Art. 112(2) assessment order).
-- Rows with no mapped pipeline class (11 high risk, 13 short-term claims,
-  14 CIU; B31 9a-9e RE memo sub-rows) stay unbound -> all-null.
-- Bound cells a-e report 0.0 for an empty subset (per-cell zero override on
-  the Pillar 3 null template); density f is a Formula e/(c+d) so its
-  denominator is exactly the on- plus off-BS post amounts, null when zero.
-
-Lineage-instrumented (R20): ``cr4_plans`` exposes the single (no sheet axis)
-execution plan — its frame is the SA credit-risk population — so
-``reporting.lineage`` can drill into a reported cell.
+UKB CR4 columns a/b use the origin approach and class; columns c–f use the
+post-CRM treatment. The pre-conversion exposure is net of specific credit
+adjustments. Physical property residuals retain the property class for
+disclosure. The actual RWEA, including any lien-priority or currency adjustment,
+drives column e. CRR retains the origin-approach population.
 
 References:
 - CRR Art. 444(e); PRA PS1/26 Annex XX (UK/UKB CR4 instructions)
@@ -51,6 +19,7 @@ References:
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from watchfire import cites
@@ -88,35 +57,44 @@ def _density(cells: Mapping[str, float | None], _prior: bool) -> float | None:
     return cells["e"] / denominator
 
 
-def _row_cells(row: P3Row) -> dict[str, CellSpec] | None:
+def _row_cells(row: P3Row, framework: str) -> dict[str, CellSpec] | None:
     """The column bindings for one CR4 row (None = row stays unbound/null)."""
-    if not row.is_total and not row.exposure_classes:
+    memo = row.ref in {"9a", "9b", "9c", "9d", "9e"}
+    if not row.is_total and not row.exposure_classes and not memo:
         return None
-    classes = row.exposure_classes  # () on the total row -> no class term
+    classes = (
+        ("retail_mortgage", "residential_mortgage", "commercial_mortgage")
+        if memo
+        else row.exposure_classes
+    )
+    terms = (("ukb_re_subrow", row.ref),) if memo else ()
+    approaches = ("standardised", "equity") if framework == "BASEL_3_1" else ()
+    origin = RowPredicate(classes_origin=classes, approaches_origin=approaches, equals=terms)
+    post = RowPredicate(classes=classes, approaches=approaches, equals=terms)
     return {
         "a": CellSpec(
             Sum("reporting_gross_on_bs"),
-            predicate=RowPredicate(classes_origin=classes),
+            predicate=origin,
             empty_cell="zero",
         ),
         "b": CellSpec(
             Sum("reporting_gross_off_bs"),
-            predicate=RowPredicate(classes_origin=classes),
+            predicate=origin,
             empty_cell="zero",
         ),
         "c": CellSpec(
             Sum("reporting_ead"),
-            predicate=RowPredicate(classes=classes, on_balance_sheet=True),
+            predicate=replace(post, on_balance_sheet=True),
             empty_cell="zero",
         ),
         "d": CellSpec(
             Sum("reporting_ead"),
-            predicate=RowPredicate(classes=classes, on_balance_sheet=False),
+            predicate=replace(post, on_balance_sheet=False),
             empty_cell="zero",
         ),
         "e": CellSpec(
             Sum("rwa_final"),
-            predicate=RowPredicate(classes=classes),
+            predicate=post,
             empty_cell="zero",
         ),
         "f": CellSpec(Formula(refs=("c", "d", "e"), fn=_density)),
@@ -135,7 +113,7 @@ def build_cr4_spec(framework: str) -> TemplateSpec:
     rows = tuple(get_cr4_rows(framework))
     cells: dict[tuple[str, str], CellSpec] = {}
     for row in rows:
-        row_cells = _row_cells(row)
+        row_cells = _row_cells(row, framework)
         if row_cells is None:
             continue
         for col_ref, cell in row_cells.items():
@@ -145,7 +123,9 @@ def build_cr4_spec(framework: str) -> TemplateSpec:
         rows=rows,
         column_refs=tuple(col.ref for col in get_cr4_columns(framework)),
         cells=cells,
-        predicate=RowPredicate(approaches_origin=("standardised",)),
+        predicate=RowPredicate(
+            approaches_origin=() if framework == "BASEL_3_1" else ("standardised",)
+        ),
         empty_cell="null",
     )
 
@@ -178,7 +158,7 @@ def cr4_plans(
         errors.append("CR4: missing EAD or RWA column")
         return {}
     spec = _CR4_SPECS.get(framework) or build_cr4_spec(framework)
-    frame = sa_credit_risk_population(results, cols).collect()
+    frame = sa_credit_risk_population(results, cols, framework).collect()
     return {
         _SHEET_KEY: SheetPlan(
             spec=spec,

@@ -61,6 +61,16 @@ uv run pytest -v
 uv run pytest --cov=src/rwa_calc --cov-report=html
 ```
 
+### Check financial outputs
+
+After generating the test fixtures, run the monetary comparison on its own for fast feedback.
+
+```bash
+uv run python scripts/reporting_ci.py --numbers-only
+```
+
+This runs every registered CRR and Basel 3.1 portfolio against its checked-in COREP and Pillar 3 expected outputs. It reports the portfolio and table for each difference and exits with a failure if any comparison fails. It uses the same comparisons and numerical tolerances as the reporting acceptance tests.
+
 ### By Category
 
 ```bash

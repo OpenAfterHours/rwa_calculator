@@ -399,8 +399,10 @@ jobs:
         run: uv run pytest tests/integration/test_spill_edges_parity.py tests/unit/test_materialise.py -q -o addopts=
 
   reporting-observations:
-    name: Calculate reporting portfolios
+    name: Reporting Numbers
     runs-on: ubuntu-latest
+    outputs:
+      upload: ${{ steps.observations.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
@@ -408,29 +410,14 @@ jobs:
       - run: uv run python tests/fixtures/generate_all.py
       - name: Calculate current portfolio outputs
         run: uv run python scripts/reporting_ci.py --output-dir ci-reporting --workers 2
-      - uses: actions/upload-artifact@v4
+      - id: observations
+        uses: actions/upload-artifact@v4
         with:
           name: reporting-observations
           path: ci-reporting/
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-
-  reporting-numbers:
-    name: Reporting Numbers
-    needs: reporting-observations
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require this run's measured observations
-        env:
-          RESULT: ${{ needs.reporting-observations.result }}
-        run: test "$RESULT" = success
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: reporting-observations
-          path: ci-reporting
       - name: Check numbers against the committed expectations
         run: python scripts/reporting_ci.py --check numbers --output-dir ci-reporting
 
@@ -442,7 +429,7 @@ jobs:
     steps:
       - name: Require this run's measured observations
         env:
-          RESULT: ${{ needs.reporting-observations.result }}
+          RESULT: ${{ needs.reporting-observations.outputs.upload }}
         run: test "$RESULT" = success
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -511,7 +498,7 @@ jobs:
     steps:
       - name: Require this run's measured observations
         env:
-          RESULT: ${{ needs.reporting-observations.result }}
+          RESULT: ${{ needs.reporting-observations.outputs.upload }}
         run: test "$RESULT" = success
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -529,7 +516,7 @@ jobs:
     steps:
       - name: Require this run's measured observations
         env:
-          RESULT: ${{ needs.reporting-observations.result }}
+          RESULT: ${{ needs.reporting-observations.outputs.upload }}
         run: test "$RESULT" = success
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -103,6 +103,8 @@ The elected short-maturity book preserves its four original loans and adds an £
 
 The period-source control now rejects a missing opening book and a flat balance with no movement ledger. The REST filing regression submits offsetting £200 movements through the dated request model. A separate 81-run census found that OF08.02 c0005 is a string in CRR and the numeric typed ordinal in Basel 3.1. The census now counts the numeric coordinate once; 263 of 339 column coordinates are live.
 
+The period-change diagnostic uses the filing reconciliation’s absolute £0.01 tolerance. Before the fix a £0.00000000745 floating-point difference on the £48.16m CRM book incorrectly signalled a movement. The regression checks both signs, the unchanged reported stocks and the continuing requirement for a sourced period ledger.
+
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
 - **Defect**: The four C 07.00 off-balance-sheet defects recorded in

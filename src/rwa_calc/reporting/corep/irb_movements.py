@@ -139,7 +139,7 @@ def flow_statement(
         if closing is None:
             raise ValueError("IRB movement bridge requires a current IRB balance")
         values.update(bridge.values(closing, opening))
-    elif opening is not None and closing != opening:
+    elif opening is not None and (closing is None or abs(closing - opening) > 0.01):
         errors.append(
             "C08.04: supply the dated movement bridge to attribute the change in IRB RWEA."
         )

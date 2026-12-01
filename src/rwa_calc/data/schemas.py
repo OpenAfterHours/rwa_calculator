@@ -1796,15 +1796,11 @@ TRADE_SCHEMA: dict[str, ColumnSpec] = {
     # null for non-credit rows (IR / FX / equity / commodity). Keyed by
     # COLUMN_VALUE_CONSTRAINTS["ccr.trades"]["credit_quality"] for input validation.
     "credit_quality": ColumnSpec(pl.String, required=False),
-    # PRA PS1/26 Art. 274(2A): firm-supplied legacy CVA-exemption flag. True
-    # when the trade was entered into prior to 1 Jan 2027 AND the counterparty
-    # is one of those listed in the CVA Risk Part 7.1(1)(a)/(b) (the
-    # non-financial / pension-scheme / intragroup CVA-exempt cohort). When True
-    # the netting set qualifies for the transitional alpha add-on (phased
-    # 60%/40%/20% of the (α=1.4 − α=1.0) × (RC+PFE) uplift across 2027-2029).
-    # Conservative default False — pre-2027 fixtures and the Python-bundle path
-    # see no transitional add-on. See SA_CCR_TRANSITIONAL_ADDON_PHASE in
-    # data/tables/sa_ccr_factors.py.
+    # Execution date, distinct from the economic start of a forward-starting trade.
+    "trade_date": ColumnSpec(pl.Date, required=False),
+    # PRA CCR Art. 274(2A): firm attests pre-2027 execution and that the
+    # counterparty meets CVA Risk 7.1(1)(a)/(b). When still elected, the
+    # phased charge uses opening_alpha_add_on on the regulatory netting set.
     "is_legacy_cva_exempt": ColumnSpec(pl.Boolean, default=False, required=False),
     # CRR Art. 277(4)(a) / Art. 277a(1) second sub-paragraph (unchanged by PS1/26):
     # an interest-rate trade whose primary risk driver is an inflation variable is
@@ -1853,6 +1849,17 @@ TRADE_SCHEMA: dict[str, ColumnSpec] = {
 #: formula (P8.11) — null in the unmargined CCR-A1 case.
 NETTING_SET_SCHEMA: dict[str, ColumnSpec] = {
     # Required (2).
+    # PRA CCR Part 1.2: frozen reporting-currency difference EAD(1.4) − EAD(1)
+    # on 1 January 2027 for the eligible legacy population of this regulatory set.
+    "opening_alpha_add_on": ColumnSpec(
+        pl.Float64, required=False, domain=_NON_NEGATIVE_AMOUNT_DOMAIN
+    ),
+    # First day on which the firm no longer uses the relevant CVA 7.1 transition.
+    "cva_transition_cessation_date": ColumnSpec(pl.Date, required=False),
+    # PRA CVA Risk Part 4.3: M_NS for this regulatory netting set.
+    "cva_effective_maturity_years": ColumnSpec(
+        pl.Float64, required=False, domain=_MATURITY_YEARS_DOMAIN
+    ),
     "netting_set_id": ColumnSpec(pl.String),
     "counterparty_reference": ColumnSpec(pl.String),
     # Optional with defaults (2).
@@ -2038,6 +2045,14 @@ SA_CCR_RECOGNISED_COLLATERAL_TYPES: set[str] = {"cash", "gold", "govt_bond", "co
 #: named LOAN_SCHEMA / CONTINGENTS_SCHEMA lending-side declarations.
 SFT_TRADE_SCHEMA: dict[str, ColumnSpec] = {
     # Required (7) — primary key + core economic terms + denormalised CP.
+    # CVA Risk 1.2 and 4.3. Terms apply to the covered transactions of the
+    # regulatory set, in reporting currency. Repeat equal values or supply once.
+    "cva_fair_valued": ColumnSpec(pl.Boolean, required=False),
+    "cva_risk_material": ColumnSpec(pl.Boolean, required=False),
+    "cva_covered_ead": ColumnSpec(pl.Float64, required=False, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+    "cva_effective_maturity_years": ColumnSpec(
+        pl.Float64, required=False, domain=_MATURITY_YEARS_DOMAIN
+    ),
     "trade_id": ColumnSpec(pl.String),
     "netting_set_id": ColumnSpec(pl.String),
     # Denormalised from the netting set; becomes the synthetic exposure row's
@@ -2352,7 +2367,10 @@ CVA_COUNTERPARTY_SCHEMA: dict[str, ColumnSpec] = {
     "counterparty_reference": ColumnSpec(pl.String),
     "cva_rw_sector": ColumnSpec(pl.String),
     "cva_rw_rating_band": ColumnSpec(pl.String),
-    "cva_effective_maturity_years": ColumnSpec(pl.Float64, domain=_MATURITY_YEARS_DOMAIN),
+    # Legacy single-covered-set input. Multi-set counterparties supply M_NS per set.
+    "cva_effective_maturity_years": ColumnSpec(
+        pl.Float64, required=False, domain=_MATURITY_YEARS_DOMAIN
+    ),
     "cva_in_scope": ColumnSpec(pl.Boolean, default=True, required=False),
 }
 

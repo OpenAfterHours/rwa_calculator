@@ -4160,6 +4160,7 @@
     {
       "article": "222",
       "code_functions": [
+        "rwa_calc.engine.crm.simple_method::_allocate_fcsm_pledges",
         "rwa_calc.engine.crm.simple_method::_fcsm_equity_collateral_rw",
         "rwa_calc.engine.crm.simple_method::compute_fcsm_columns",
         "rwa_calc.engine.sa.rw_adjustments::apply_fcsm_rw_substitution"
@@ -5610,7 +5611,6 @@
         "tests/acceptance/ccr/test_ccr_a7_commodity_oil_forward.py",
         "tests/acceptance/ccr/test_ccr_a8_commodity_electricity_swap.py",
         "tests/acceptance/ccr/test_ccr_a9_commodity_multi_bucket.py",
-        "tests/acceptance/ccr/test_ccr_alpha_addon_transitional.py",
         "tests/acceptance/ccr/test_ccr_d1_d3_simplified_oem_fallthrough.py",
         "tests/fixtures/ccr/golden_ccr_a10.py",
         "tests/fixtures/ccr/golden_ccr_a2.py",
@@ -6732,6 +6732,7 @@
     {
       "article": "1",
       "code_functions": [
+        "rwa_calc.engine.cva.ba_cva::_covered_rows",
         "rwa_calc.reporting.corep.c02::generate_c02_00",
         "rwa_calc.reporting.corep.c07::c07_plans",
         "rwa_calc.reporting.corep.c07::generate_c07",
@@ -6757,6 +6758,7 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
+        "engine/cva/ba_cva.py",
         "reporting/corep/c02.py",
         "reporting/corep/c07.py",
         "reporting/corep/c07_sheet_scope.py",
@@ -6774,6 +6776,7 @@
       "code_functions": [
         "rwa_calc.engine.crm.protection_screen::screen_unfunded_protection",
         "rwa_calc.engine.crm.simple_method::_fcsm_equity_collateral_rw",
+        "rwa_calc.engine.cva.ba_cva::_scva_per_counterparty",
         "rwa_calc.engine.equity.calculator::EquityCalculator._apply_standardised_equity_transitional",
         "rwa_calc.engine.equity.calculator::EquityCalculator._equity_holding_higher_of_rw",
         "rwa_calc.engine.equity.calculator::_standardised_transitional_scope_expr",
@@ -6805,6 +6808,7 @@
       "source_files": [
         "engine/crm/protection_screen.py",
         "engine/crm/simple_method.py",
+        "engine/cva/ba_cva.py",
         "engine/equity/calculator.py",
         "engine/equity_transitional.py",
         "reporting/corep/c34.py",
@@ -10460,6 +10464,7 @@
     {
       "article": "222",
       "code_functions": [
+        "rwa_calc.engine.crm.simple_method::_allocate_fcsm_pledges",
         "rwa_calc.engine.crm.simple_method::_fcsm_equity_collateral_rw",
         "rwa_calc.engine.crm.simple_method::_without_sa_netting_rows",
         "rwa_calc.engine.crm.simple_method::undo_sa_ead_reduction"
@@ -11021,10 +11026,13 @@
     },
     {
       "article": "274",
-      "code_functions": [],
+      "code_functions": [
+        "rwa_calc.engine.ccr.pipeline_adapter::_attach_transitional_add_on",
+        "rwa_calc.engine.ccr.pipeline_adapter::attach_alpha_applied"
+      ],
       "confidence": "MEDIUM",
       "framework": "PS1/26",
-      "layer_count": 3,
+      "layer_count": 4,
       "oracle_cases": [],
       "pack_entries": [
         "ccr_transitional_alpha_addon_applicable@b31",

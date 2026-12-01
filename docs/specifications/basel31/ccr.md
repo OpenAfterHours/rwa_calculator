@@ -132,50 +132,20 @@ for the engine-side routing of the synthetic CCR row into both legs.
 
 ### (c) BA-CVA netting-set inputs and coverage (CVA Risk Part 4)
 
-The Basic Approach to CVA risk (`engine/cva/ba_cva.py`, `cva_ba_cva`
-Feature — Basel 3.1 only; the CRR pack declares it off) reads one row per
-covered derivative netting set from the SA-CCR synthetic `ccr__` rows
-and joins the BA-CVA counterparty input (`cva_counterparties`:
-sector, credit-quality band, `M_NS`, `cva_in_scope`). PS1/26 CVA Risk
-Part 4.3 defines the netting-set terms of `SCVA_c`:
+The Basic Approach calculates each covered set’s contribution as
+`RW_c × M_NS × EAD_NS × DF_NS / alpha`. It sums contributions by counterparty
+before portfolio aggregation. The counterparty provides its sector, credit
+quality and overall scope. Two netting sets of the same counterparty can have
+different maturities and discount factors.
 
-> "EAD_NS is the exposure at default of the netting set, calculated in
-> the same manner in which the firm calculates exposure at default for
-> determining own funds requirements for counterparty credit risk, in
-> accordance with either Sections 3 to 5 of Counterparty Credit Risk
-> (CRR) Part or Section 6 of Chapter 6 of Title II of Part Three of
-> CRR; ... α = the value of α as specified in the Counterparty Credit
-> Risk (CRR) Part"
-
-So the engine (review item CC-15, 2026-11):
-
-- uses the netting set's SA-CCR exposure value `ead_ccr` as `EAD_NS` —
-  not the post-CRM `ead_final`, which lending-side CRM can reduce and
-  guarantee substitution splits across legs (a split netting set is
-  counted once);
-- divides each netting set by its own `alpha_applied` (1 for a
-  non-financial or pension-scheme counterparty) rather than by 1.4 for
-  every netting set — the old reading understated an NFC's `SCVA_c` by
-  `1 − 1/1.4 ≈ 28.6%` (NFC, EAD 10m, M 5, `OTHER` / `IG`: RWEA
-  12,837,454.56 → 17,972,436.38);
-- excludes FCCM SFT rows (`risk_type = "CCR_SFT"`): an SFT is a covered
-  transaction only when fair-valued and its CVA risk material (Part
-  1.2), neither of which the input carries.
-
-**Coverage warning CCR030 (CC-16).** Part 4.1 requires own funds for
-CVA risk on every covered transaction, and Part 1.2 makes every
-derivative a covered transaction except, among others, *"(a)
-derivatives transacted directly with a qualifying central
-counterparty"*. A counterparty with derivative netting sets but no
-`cva_counterparties` row has no sector, credit quality or `M_NS`, so it
-would drop out of the BA-CVA join with a zero charge. The engine emits
-one **CCR030** data-quality WARNING per such counterparty (also when
-the CVA input is absent altogether), naming the counterparty. Not
-warned: derivatives with a QCCP (the same predicate as the Art. 306 pin),
-SFT rows, and counterparties listed with `cva_in_scope = False` — the
-way to record a Part 3.2 exemption or a client-clearing exclusion
-(1)(b)–(d) that the input cannot otherwise express. The charge itself
-is not defaulted; the warning names the gap.
+Derivative sets use their pre-CRM `ead_ccr`. CRM reporting legs of one
+set count once. Direct QCCP derivatives are excluded. Fair-valued SFTs with
+material CVA risk enter with the covered set’s supplied exposure value under
+CVA Risk Part 4.3. The portfolio includes SFT-only counterparties and books.
+`CCR030` identifies a covered counterparty with no BA-CVA classification.
+The Art. 274(2) counterparty alpha applies to both products. Supervisory
+discounting uses the set’s maturity, or a factor of one where the firm holds
+Article 283 permission. [Input fields](../../data-model/input-schemas.md#ba-cva-and-the-transitional-alpha-add-on)
 
 ### (d) Collateral haircuts follow the Basel 3.1 Art. 224 table
 

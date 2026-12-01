@@ -98,12 +98,12 @@ text.
 !!! info "Transitional alpha add-on — Art. 274(2A) (legacy CVA-exempt trades)"
     For trades **entered into prior to 1 January 2027** with a
     counterparty referred to in CVA Part 7.1(1)(a) or (b) — broadly,
-    the CVA-exempt sovereign / NFC / pension counterparties — Art.
+    qualifying non-financial and pension counterparties — Art.
     274(2A) requires a transitional `alpha add-on` to be added back on
     top of the α = 1 EAD. The add-on is defined as `EAD(α=1.4) −
-    EAD(α=1)` and is phased in at **60% (2027) → 40% (2028) → 20%
+    EAD(α=1)` measured on **1 January 2027** and is phased in at **60% (2027) → 40% (2028) → 20%
     (2029) → 0% (2030+)**. The transitional does not apply to the
-    leverage-ratio EAD per Art. 274(2B). The engine applies it under
+    leverage-ratio EAD per Art. 274(2B). The supplied cessation date stops the uplift from that date. The engine applies it under
     Basel 3.1 to netting sets flagged `is_legacy_cva_exempt` that carry the
     α = 1 carve-out (`engine/ccr/pipeline_adapter.py::_attach_transitional_add_on`,
     gated by the `ccr_transitional_alpha_addon_applicable` pack Feature).

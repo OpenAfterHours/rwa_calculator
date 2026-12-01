@@ -39,6 +39,7 @@ from rwa_calc.contracts.errors import (
     ERROR_CCR_COLLATERAL_NOT_RECOGNISED,
     ERROR_CCR_MARGIN_TERMS_CONFLICT,
     ERROR_CCR_NO_REPORTING_CURRENCY_RATE,
+    ERROR_CCR_OPENING_ALPHA_NOT_SUPPLIED,
     CalculationError,
 )
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity
@@ -79,6 +80,25 @@ def collect_findings(plans: Sequence[FindingsPlan]) -> list[CalculationError]:
     for frame, (_, decode) in zip(frames, live, strict=True):
         errors.extend(decode(frame))
     return errors
+
+
+def opening_alpha_errors(missing: pl.DataFrame) -> list[CalculationError]:
+    """Report each eligible regulatory set without a usable opening valuation."""
+    return [
+        CalculationError(
+            code=ERROR_CCR_OPENING_ALPHA_NOT_SUPPLIED,
+            severity=ErrorSeverity.ERROR,
+            category=ErrorCategory.DATA_QUALITY,
+            field_name="opening_alpha_add_on",
+            exposure_reference=reference,
+            message=(
+                f"Netting set {reference!r} requires its non-negative 1 January 2027 "
+                "opening alpha add-on in the reporting currency."
+            ),
+            regulatory_reference="PRA CCR Part 1.2, Article 274(2A)",
+        )
+        for (reference,) in missing.iter_rows()
+    ]
 
 
 def ccr_collateral_errors(findings: pl.DataFrame, sample_cap: int = 5) -> list[CalculationError]:

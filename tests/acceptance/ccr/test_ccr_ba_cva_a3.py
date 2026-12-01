@@ -21,7 +21,7 @@ Key responsibilities:
 - Assert the single-CP K collapse:
       golden["k_reduced"] == approx(golden["scva_c"], rel=1e-9)
 - Assert the EAD-monotone decomposition (optional reinforcing):
-      golden["scva_ns1"] / golden["scva_ns2"] == approx(ead_ns1 / ead_ns2, rel=1e-9)
+      golden["scva_ns1"] / ead_ns1 < golden["scva_ns2"] / ead_ns2
 
 Green-on-arrival regression pin: the engine is already shipped (P8.60/62/63).
 The test is expected to PASS on first run.  It will fail if the BA-CVA engine
@@ -42,11 +42,8 @@ HOW THE CVA FRAME REACHES THE PIPELINE:
     cleanly (AssertionError).  Once the field exists, the guard fires and the
     CVA stage can compute cva_rwa.
 
-ENGINE-FIDELITY NOTE (shared M & DF):
-    The engine applies M_NS = cva_effective_maturity_years from the single
-    CVA-counterparty row to BOTH netting-set rows (keyed by counterparty_reference,
-    joined onto every NS row, then summed).  Both NS share M=4.0 and DF=0.906346.
-    Consequently SCVA_NS1/SCVA_NS2 == EAD_NS1/EAD_NS2 (assertion 7).
+Each netting set supplies its own maturity and discount factor. The historical
+counterparty fallback of four years must never override the two supplied values.
 
 References:
     - PS1/26 App.1 CVA Part 4.2 (K_reduced single-CP collapse, DSBA-CVA=0.65, rho=50%)
@@ -175,10 +172,9 @@ class TestCVAA3BACVAOneCounterpartyTwoNettingSets:
     Seven focused tests:
       1. PRIMARY: cva_rwa == approx(golden["cva_rwa"], rel=1e-6)
          Verifies the one-CP / two-NS SCVA aggregation and K-collapse formula:
-             DF_NS     = (1 - e^(-0.05*4.0)) / (0.05*4.0) = 0.906346...
-             SCVA_NS1  = (1/1.4) * 0.05 * 4.0 * ead_ns1 * DF_NS
-             SCVA_NS2  = (1/1.4) * 0.05 * 4.0 * ead_ns2 * DF_NS
-             SCVA_c    = SCVA_NS1 + SCVA_NS2
+             DF_i      = (1 - exp(-0.05 * M_i)) / (0.05 * M_i)
+            SCVA_NSi  = (1/1.4) * 0.05 * M_i * ead_nsi * DF_i
+            SCVA_c    = SCVA_NS1 + SCVA_NS2
              K_reduced = SCVA_c             (n=1 identity)
              OFR_CVA   = 0.65 * K_reduced
              RWEA_CVA  = OFR_CVA * 12.5
@@ -199,8 +195,8 @@ class TestCVAA3BACVAOneCounterpartyTwoNettingSets:
          Algebraic identity for n=1: sqrt[(rho*S)^2 + (1-rho^2)*S^2] = S.
 
       7. EAD-MONOTONE DECOMPOSITION (optional reinforcing):
-             golden["scva_ns1"] / golden["scva_ns2"] == approx(ead_ns1 / ead_ns2, rel=1e-9)
-         Shared M=4.0 and DF=0.906346 means SCVA ratio equals EAD ratio.
+             golden["scva_ns1"] / ead_ns1 < golden["scva_ns2"] / ead_ns2
+         The 3y and 5y sets receive separate discount factors.
 
     References:
         - PS1/26 App.1 CVA Part 4.2-4.4
@@ -255,7 +251,7 @@ class TestCVAA3BACVAOneCounterpartyTwoNettingSets:
             f"got {cva_rwa!r}. "
             f"Materialised ead_ns1={ead_ns1:,.4f} (NS_CVA_A3_1, 3y swap), "
             f"ead_ns2={ead_ns2:,.4f} (NS_CVA_A3_2, 5y swap). "
-            f"Intermediate values: DF_NS={golden['df_ns']:.10f}, "
+            f"Intermediate values: DF_NS={golden['df_ns1']:.10f}, "
             f"SCVA_NS1={golden['scva_ns1']:,.4f}, SCVA_NS2={golden['scva_ns2']:,.4f}, "
             f"SCVA_c={golden['scva_c']:,.4f}, OFR_CVA={golden['ofr_cva']:,.4f}."
         )
@@ -458,55 +454,10 @@ class TestCVAA3BACVAOneCounterpartyTwoNettingSets:
             "identity — check the K_reduced definition in compute_cva_a3_golden."
         )
 
-    def test_cva_a3_ead_monotone_decomposition(
-        self,
-        cva_a3_pipeline_result: tuple[object, float, float],
-    ) -> None:
-        """
-        EAD-monotone decomposition: scva_ns1 / scva_ns2 == approx(ead_ns1 / ead_ns2).
-
-        Because both NS share the same M=4.0 and DF=0.906346 (derived from the
-        single CVA-counterparty row keyed by CP_CVA_A3), the ratio of per-NS
-        SCVA contributions equals the ratio of their EADs:
-
-            SCVA_NS1 / SCVA_NS2 = [(1/alpha) * RW_c * M * DF * ead_ns1]
-                                  / [(1/alpha) * RW_c * M * DF * ead_ns2]
-                                = ead_ns1 / ead_ns2
-
-        This invariant tests that the golden helper correctly applies the SAME
-        M and DF to both NS (as the engine does via the counterparty-level join),
-        rather than per-NS distinct M values.
-
-        It also sanity-checks that EAD_NS1 != EAD_NS2 (3y vs 5y tenors) so
-        the ratio != 1.0, confirming the two netting sets are genuinely distinct.
-
-        Arrange:
-            Golden computed from materialised (ead_ns1, ead_ns2).
-        Act:
-            Compute scva ratio and ead ratio.
-        Assert:
-            golden["scva_ns1"] / golden["scva_ns2"] == approx(ead_ns1 / ead_ns2, rel=1e-9)
-
-        References:
-            - PS1/26 App.1 CVA Part 4.3 (M_NS and DF_NS applied per-NS; here
-              both share one M from the counterparty row)
-            - engine/cva/ba_cva.py::_scva_per_counterparty (join by
-              counterparty_reference propagates same M to all NS rows)
-        """
-        # Arrange
-        _result, ead_ns1, ead_ns2 = cva_a3_pipeline_result
+    def test_cva_a3_set_maturities_reach_aggregation(self, cva_a3_pipeline_result):
+        """The 3y and 5y swaps retain different maturity-discount factors."""
+        result, ead_ns1, ead_ns2 = cva_a3_pipeline_result
+        rows = result.results.collect().filter(pl.col("risk_type") == "CCR_DERIVATIVE")
+        assert sorted(rows["cva_effective_maturity_years"]) == [3.0, 5.0]
         golden = compute_cva_a3_golden(ead_ns1, ead_ns2)
-
-        scva_ns1 = golden["scva_ns1"]
-        scva_ns2 = golden["scva_ns2"]
-
-        # Assert — ratio of per-NS SCVA must equal ratio of EADs
-        assert scva_ns1 / scva_ns2 == pytest.approx(ead_ns1 / ead_ns2, rel=1e-9), (
-            f"CVA-A3: EAD-monotone decomposition invariant violated: "
-            f"scva_ns1/scva_ns2={scva_ns1 / scva_ns2:.10f} != "
-            f"ead_ns1/ead_ns2={ead_ns1 / ead_ns2:.10f}. "
-            f"scva_ns1={scva_ns1:.10f}, scva_ns2={scva_ns2:.10f}. "
-            f"ead_ns1={ead_ns1:.4f} (3y), ead_ns2={ead_ns2:.4f} (5y). "
-            "Shared M=4.0 and DF must be applied identically to both NS rows — "
-            "check the counterparty-level join in engine/cva/ba_cva.py."
-        )
+        assert golden["scva_ns1"] / ead_ns1 < golden["scva_ns2"] / ead_ns2

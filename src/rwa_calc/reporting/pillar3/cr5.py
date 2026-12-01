@@ -5,66 +5,18 @@ Pipeline position:
     sealed aggregator-exit ledger -> _with_rw_bucket() -> build_cr5_spec(framework)
         -> cellspec.execute() -> CR5 DataFrame
 
-Cell semantics (the recorded F3 class-basis decision —
-docs/plans/phase7-declarative-reporting.md §6):
+For UKB CR5, the band and post-CRM amount follow the protected or unprotected
+leg's post-CRM approach and class. Pre-conversion columns use its original
+approach and class and deduct specific credit adjustments. Dedicated standardised
+equity counts on its Article 133 end-state weight. Credit risk excludes CCR,
+settlement and securitisation exposures. CRR retains the origin-approach scope.
 
-- The template narrows to the ORIGIN standardised population
-  (``reporting_approach_origin``, matching CR4/OV1) MINUS the non-credit-risk
-  synthetic legs. CR5 is SA CREDIT risk excluding counterparty credit risk
-  and settlement risk (disclosed in CCR1-CCR8), so
-  ``sa_scope.sa_credit_risk_population`` drops the SA-CCR / FCCM-SFT netting
-  sets, default-fund and failed-trade legs BEFORE execution — over ALL columns
-  (bands, totals, RWEA and the ba/bb on/off-balance-sheet split) — and
-  reclassifies the ``facility_undrawn`` commitment leg to off-balance-sheet so
-  cols bb/bc cover the same population as the band/total columns. See
-  ``pillar3/sa_scope.py`` for the recorded population/BS decision.
-- CR5 carries ONLY post-CF/post-CRM figures (there is no "before CRM" column
-  anywhere in the template), so every class row keys uniformly on the
-  post-substitution ``reporting_class`` (C 07.00 column 0200 basis: the
-  covered leg of a guaranteed exposure bands in the protection provider's
-  row at the substituted risk weight).
-- Risk-weight band columns allocate ``reporting_ead`` on the derived
-  ``cr5_rw_bucket`` column with the generator-heritage ±0.5pp half-open
-  window. Rows that fired the Art. 123B 1.5x currency-mismatch multiplier
-  band on their PRE-multiplier risk weight (PS1/26 Annex XX: "reported
-  against the risk weight which would have applied if the currency mismatch
-  multiplier was not applied"); the RWEA elsewhere still reflects the
-  multiplier.
-- "Other/Deducted" is the residual Formula max(0, Total - Σ bands).
-- "Of which: unrated" (CRR col q / B31 col ae) is the exposure value for which
-  no nominated-ECAI credit assessment is available — an INPUT availability fact
-  (CRR Art. 444(e); PS1/26 Annex XX / EBA Annex XX), NOT a function of whether
-  the class treatment uses the rating. It keys on the sealed own-external-rating
-  carrier ``external_cqs`` (null = the leg carries no own ECAI assessment) via
-  the derived ``cr5_unrated`` flag, applied uniformly across every class row.
-  Because ``external_cqs`` partitions each row's legs into rated / unrated, the
-  column satisfies unrated ≤ Total and rated + unrated == Total per row. Frames
-  lacking the carrier (synthetic unit frames) fall back to all-unrated, so the
-  pre-fix column == Total behaviour is preserved there (mirrors the C 08
-  unrated-corporate discriminator, ``reporting/corep/c08.py``).
-  Known limitation (recorded): a guarantee-substituted ``__G_`` leg keeps the
-  OBLIGOR's ``external_cqs`` (the hierarchy resolves own ratings only; the CRM
-  split never repoints it) while CR5 bands that leg in the GUARANTOR's class
-  row — so a rated-guarantor leg from an unrated obligor counts as unrated in
-  the guarantor's row. Repointing to the guarantor's rating is an out-of-scope
-  engine change; unrated ≤ Total still holds.
-- Basel 3.1 rows 9/9f/9g additionally match the physical 55%-LTV split legs
-  by ``re_split_role`` ("secured"/"residual") — the Art. 124F/124L legs
-  carry reclassified exposure classes, so the role limb (not the class
-  limb) pulls them into the "Secured by mortgages" rows. The role lists
-  mirror the retired imperative predicate exactly; widening them to the
-  splitter's "secured_rre"/"secured_cre"/"whole" roles is a recorded
-  follow-up (plan §7), not a silent change.
-- Basel 3.1 extras: ba/bb gross on-/off-BS amounts, bc the EAD-weighted
-  average CF over off-BS rows, bd the post-CF-and-CRM total.
-- Bound cells report 0.0 for an empty subset (per-cell zero override);
-  unbound rows (11/13/14, B31 9a-9e) stay all-null; bc stays null when
-  off-BS is empty or ``ccf`` is absent.
-
-Lineage-instrumented (R21): ``cr5_plans`` exposes the single (no sheet axis)
-execution plan — its frame is the SA credit-risk population with the derived
-``cr5_rw_bucket`` banding and ``cr5_unrated`` flag columns — so
-``reporting.lineage`` can drill into a reported cell.
+UKB regulatory mortgage parts disclose at their own weights, including the
+counterparty-weighted residual of a physical split. The row on the sealed
+ledger retains its actual RWEA. The disclosed band excludes Article 123B's
+currency multiplier and the external-senior charges in Articles 124G, 124H(3)
+and 124I. Risk weights outside named UKB bands enter Others. Column ae uses
+the availability of an own external ECAI assessment.
 
 References:
 - CRR Art. 444(e); PRA PS1/26 Annex XX (UK/UKB CR5 instructions, incl. the
@@ -81,6 +33,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.engine.sa.b31_risk_weight_tables import b31_income_property_band_expr
 from rwa_calc.reporting.cellspec import (
     CellSpec,
     Formula,
@@ -90,6 +43,8 @@ from rwa_calc.reporting.cellspec import (
     WeightedAvg,
     execute,
 )
+from rwa_calc.reporting.kernel.bases import substituted_leg
+from rwa_calc.reporting.kernel.rw_parts import RW_PART_COL, split_risk_weight_parts
 from rwa_calc.reporting.metadata import ReportingContext
 from rwa_calc.reporting.pillar3.sa_scope import sa_credit_risk_population
 from rwa_calc.reporting.pillar3.templates import (
@@ -121,25 +76,23 @@ _BUCKET_COL = "cr5_rw_bucket"
 _UNRATED_COL = "cr5_unrated"
 
 
-def _membership(row: P3Row) -> RowPredicate | None:
-    """The row-membership predicate for one CR5 row (None = inert row).
-
-    Class membership keys on the post-substitution ``reporting_class``; the
-    Basel 3.1 rows carrying ``re_split_roles`` also match the physical
-    55%-LTV split legs by role (a union — the legs are reclassified out of
-    the row's class tuple).
-    """
+def _membership(row: P3Row, *, origin: bool = False) -> RowPredicate | None:
+    """Membership on the requested side of CRM. Property rows are mutually exclusive."""
     if row.is_total:
         return RowPredicate()
-    limbs: list[RowPredicate] = []
-    if row.exposure_classes:
-        limbs.append(RowPredicate(classes=row.exposure_classes))
-    limbs.extend(RowPredicate(equals=(("re_split_role", role),)) for role in row.re_split_roles)
-    if not limbs:
+    terms: tuple[tuple[str, str], ...] = ()
+    classes = row.exposure_classes
+    if row.ref in {"9a", "9b", "9c", "9d", "9e"}:
+        classes = ("retail_mortgage", "residential_mortgage", "commercial_mortgage")
+        terms = (("ukb_re_subrow", row.ref),)
+    if row.ref in {"9f", "9g"}:
+        classes = ("retail_mortgage", "residential_mortgage", "commercial_mortgage", "real_estate")
+        terms = (("ukb_split_detail", row.ref),)
+    if not classes:
         return None
-    if len(limbs) == 1:
-        return limbs[0]
-    return RowPredicate(any_of=tuple(limbs))
+    if origin:
+        return RowPredicate(classes_origin=classes, equals=terms)
+    return RowPredicate(classes=classes, equals=terms)
 
 
 def _other_deducted_fn(
@@ -163,6 +116,9 @@ def build_cr5_spec(framework: str) -> TemplateSpec:
     disclosure, keyed on the post-substitution class per the recorded F3
     decision.
     """
+    # UKB has an Others column for weights that the template does not name.
+    # Compare named bands to numerical precision; do not round a blend into one.
+    band_tolerance = 1e-10 if framework == "BASEL_3_1" else _BAND_TOL
     rows = tuple(get_cr5_rows(framework))
     bands = get_cr5_risk_weights(framework)
     column_refs = tuple(col.ref for col in get_cr5_columns(framework))
@@ -177,9 +133,12 @@ def build_cr5_spec(framework: str) -> TemplateSpec:
         member = _membership(row)
         if member is None:
             continue
+        if is_b31:
+            member = replace(member, approaches=("standardised", "equity"))
         for i, (rw_value, _label) in enumerate(bands):
             band = replace(
-                member, between=((_BUCKET_COL, rw_value - _BAND_TOL, rw_value + _BAND_TOL),)
+                member,
+                between=((_BUCKET_COL, rw_value - band_tolerance, rw_value + band_tolerance),),
             )
             cells[(row.ref, band_refs[i])] = CellSpec(
                 Sum("reporting_ead"), predicate=band, empty_cell="zero"
@@ -194,19 +153,22 @@ def build_cr5_spec(framework: str) -> TemplateSpec:
             empty_cell="zero",
         )
         if is_b31:
+            before_crm = _membership(row, origin=True)
+            assert before_crm is not None
+            before_crm = replace(before_crm, approaches_origin=("standardised", "equity"))
             cells[(row.ref, "ba")] = CellSpec(
                 Sum("reporting_gross_on_bs"),
-                predicate=member,
+                predicate=before_crm,
                 empty_cell="zero",
             )
             cells[(row.ref, "bb")] = CellSpec(
                 Sum("reporting_gross_off_bs"),
-                predicate=member,
+                predicate=before_crm,
                 empty_cell="zero",
             )
             cells[(row.ref, "bc")] = CellSpec(
-                WeightedAvg("ccf", weight="reporting_ead"),
-                predicate=replace(member, on_balance_sheet=False),
+                WeightedAvg("ccf", weight="reporting_gross_off_bs"),
+                predicate=replace(before_crm, on_balance_sheet=False),
             )
             cells[(row.ref, "bd")] = CellSpec(
                 Sum("reporting_ead"), predicate=member, empty_cell="zero"
@@ -216,7 +178,7 @@ def build_cr5_spec(framework: str) -> TemplateSpec:
         rows=rows,
         column_refs=column_refs,
         cells=cells,
-        predicate=RowPredicate(approaches_origin=("standardised",)),
+        predicate=RowPredicate(approaches_origin=() if is_b31 else ("standardised",)),
         empty_cell="null",
     )
 
@@ -251,8 +213,36 @@ def cr5_plans(
         errors.append("CR5: missing EAD or risk_weight column")
         return {}
     spec = _CR5_SPECS.get(framework) or build_cr5_spec(framework)
-    narrowed = sa_credit_risk_population(results, cols)
-    frame = _with_unrated_flag(_with_rw_bucket(narrowed, cols), cols).collect()
+    frame = sa_credit_risk_population(results, cols, framework)
+    if framework == "BASEL_3_1":
+        narrowed = split_risk_weight_parts(
+            frame.collect(),
+            exposure_cols=("reporting_ead", "reporting_gross_on_bs", "reporting_gross_off_bs"),
+            rwea_cols=(),
+        )
+        frame = narrowed.lazy()
+        cols = set(narrowed.columns)
+        roles = [name for name in (RW_PART_COL, "re_split_role") if name in cols]
+        if roles:
+            # Older ledgers identified physical parts without the newer property
+            # metadata. An evidenced Art. 124J part never qualifies for split detail.
+            eligible = (
+                pl.col("ukb_re_subrow").is_in(["9a", "9c"])
+                if "ukb_re_subrow" in cols
+                else pl.lit(True)
+            )
+            if "ukb_re_limb" in cols:
+                eligible &= ~pl.col("ukb_re_limb").eq_missing("other")
+            role = pl.coalesce(roles)
+            frame = frame.with_columns(
+                pl.when(eligible & role.is_in(["secured", "secured_rre", "secured_cre"]))
+                .then(pl.lit("9f"))
+                .when(eligible & (role == "residual"))
+                .then(pl.lit("9g"))
+                .alias("ukb_split_detail")
+            )
+
+    frame = _with_unrated_flag(_with_rw_bucket(frame, cols, framework), cols).collect()
     return {
         _SHEET_KEY: SheetPlan(
             spec=spec,
@@ -282,7 +272,7 @@ def generate_cr5(
     }
 
 
-def _with_rw_bucket(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
+def _with_rw_bucket(results: pl.LazyFrame, cols: set[str], framework: str) -> pl.LazyFrame:
     """Add the CR5 banding column ``cr5_rw_bucket``.
 
     PS1/26 Annex XX (UKB CR5): rows that fired the Art. 123B currency-
@@ -291,6 +281,12 @@ def _with_rw_bucket(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
     snapshot columns (CRR runs — the stage no-ops) band on it directly.
     """
     base = pl.col("reporting_rw" if "reporting_rw" in cols else "risk_weight")
+    if RW_PART_COL in cols:
+        base = (
+            pl.when(pl.col(RW_PART_COL).is_in(("secured", "residual")))
+            .then(pl.col("risk_weight"))
+            .otherwise(base)
+        )
     if {"risk_weight_pre_currency_mismatch", "currency_mismatch_multiplier_applied"} <= cols:
         bucket = (
             pl.when(pl.col("currency_mismatch_multiplier_applied").fill_null(value=False))
@@ -299,6 +295,10 @@ def _with_rw_bucket(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
         )
     else:
         bucket = base
+    if framework == "BASEL_3_1":
+        bucket = _before_lien_priority(bucket, cols)
+    if framework == "BASEL_3_1" and "risk_weight_pre_equity_transitional" in cols:
+        bucket = pl.coalesce("risk_weight_pre_equity_transitional", bucket)
     return results.with_columns(bucket.alias(_BUCKET_COL))
 
 
@@ -315,3 +315,57 @@ def _with_unrated_flag(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
     """
     unrated = pl.col("external_cqs").is_null() if "external_cqs" in cols else pl.lit(value=True)
     return results.with_columns(unrated.alias(_UNRATED_COL))
+
+
+def _before_lien_priority(weight: pl.Expr, cols: set[str]) -> pl.Expr:
+    """Annex XX p5: disclose G/I whole-loan weights before the external senior charge.
+
+    For 124H(3) the counterparty weight is already reflected in the applied weight:
+    replacing its Art. 124I upper bound by the smaller, senior-position bound gives
+    the 124H(3) weight without the junior charge. CR4 retains the actual RWEA.
+    """
+    required = {
+        "ltv",
+        "has_income_cover",
+        "ukb_re_limb",
+        "ukb_re_property",
+        "reporting_class",
+        "prior_charge_ltv",
+        "cp_is_natural_person",
+        "is_sme",
+    }
+    if not required <= cols:
+        return weight
+    charge = (
+        pl.coalesce("external_prior_charge_ltv", "prior_charge_ltv")
+        if "external_prior_charge_ltv" in cols
+        else pl.col("prior_charge_ltv")
+    )
+    eligible = (
+        (charge > 0)
+        & weight.is_not_null()
+        & pl.col("ltv").is_not_null()
+        & (pl.col("ukb_re_limb") == "regulatory")
+        & pl.col("reporting_class").is_in(
+            ("retail_mortgage", "residential_mortgage", "commercial_mortgage")
+        )
+    )
+    guaranteed = substituted_leg(cols)
+    if guaranteed is not None:
+        eligible &= ~guaranteed
+    ltv = pl.col("ltv")
+    income = pl.col("has_income_cover")
+    rre = pl.col("ukb_re_property") == "residential"
+    cre = pl.col("ukb_re_property") == "commercial"
+    corporate = ~pl.col("cp_is_natural_person").eq_missing(True) & ~pl.col("is_sme").eq_missing(
+        True
+    )
+    rre_base = b31_income_property_band_expr(ltv, "b31_residential_income_ltv_bands")
+    cre_base = b31_income_property_band_expr(ltv, "b31_commercial_income_ltv_bands")
+    return (
+        pl.when(eligible & rre & income)
+        .then(pl.min_horizontal(weight, rre_base))
+        .when(eligible & cre & (income | corporate))
+        .then(pl.min_horizontal(weight, cre_base))
+        .otherwise(weight)
+    )

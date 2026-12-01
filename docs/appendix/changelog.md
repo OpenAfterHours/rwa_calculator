@@ -31,6 +31,8 @@ Basel 3.1 reporting files assigned IRB grades and supervisory slotting categorie
 
 UK Basel 3.1 reporting accepts signed opening IRB cohorts, completed annual default observations, nominated ECAI mappings, geographic movements and a firm-level filing perimeter. COREP and Pillar 3 use the dated observations for backtesting. PRA001 exports check signed filing decisions and external risk reconciliation. [Reporting evidence](../data-model/reporting-evidence.md)
 
+UKB CR4 and CR5 include standardised equity and identify residential, commercial and ADC exposures. CR5 places regulatory mortgage parts in their individual bands, excludes junior-lien pricing from the disclosed weight and places transitional equity in its Article 133 end-state band. CR4 retains the actual RWEA. Before- and after-CRM figures use their respective classes and approaches.
+
 The rwa-filer dashboard adds a searchable **Break queue**, a worksheet-led **Cell inspector**, and **Revision review** with the filing verdict above the changed figures. All three keep the existing dark and light themes and open detailed evidence on demand. [Dashboard guide](../rwa-filer/dash.md)
 
 RWA Filer agents can now launch `rwa-filer mcp` over stdio, open returns from a configured folder and trace a blocking finding to its reported cells. The setup guide covers GitHub Copilot, Claude Desktop and Codex. [Desktop agent setup](../rwa-filer/desktop-agents.md)

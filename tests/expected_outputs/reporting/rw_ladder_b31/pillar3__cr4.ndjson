@@ -8,16 +8,16 @@
 {"row_ref":"7a","row_name":"  Of which: specialised lending","a":3700000.0,"b":0.0,"c":3700000.0,"d":0.0,"e":3560000.0,"f":0.9621621621621622}
 {"row_ref":"8","row_name":"Retail","a":6000.0,"b":0.0,"c":6000.0,"d":0.0,"e":2700.0,"f":0.45}
 {"row_ref":"9","row_name":"Secured by mortgages on immovable property","a":590000.0,"b":0.0,"c":590000.0,"d":0.0,"e":450500.0,"f":0.7635593220338983}
-{"row_ref":"9a","row_name":"  Residential RE — not income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9b","row_name":"  Residential RE — income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9c","row_name":"  Commercial RE — not income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9d","row_name":"  Commercial RE — income dependent","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"9e","row_name":"  Land acquisition, development and construction","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
+{"row_ref":"9a","row_name":"  Residential RE — not income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9b","row_name":"  Residential RE — income dependent","a":590000.0,"b":0.0,"c":590000.0,"d":0.0,"e":450500.0,"f":0.7635593220338983}
+{"row_ref":"9c","row_name":"  Commercial RE — not income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9d","row_name":"  Commercial RE — income dependent","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"9e","row_name":"  Land acquisition, development and construction","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"10","row_name":"Exposures in default","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
 {"row_ref":"11","row_name":"Items associated with particularly high risk","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
 {"row_ref":"12","row_name":"Covered bonds","a":7000000.0,"b":0.0,"c":7000000.0,"d":0.0,"e":1350000.0,"f":0.19285714285714287}
 {"row_ref":"13","row_name":"Short-term claims on institutions and corporates","a":null,"b":null,"c":null,"d":null,"e":null,"f":null}
-{"row_ref":"14","row_name":"Collective investment undertakings","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
-{"row_ref":"15","row_name":"Equity","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
+{"row_ref":"14","row_name":"Collective investment undertakings","a":40000.0,"b":0.0,"c":40000.0,"d":0.0,"e":500000.0,"f":12.5}
+{"row_ref":"15","row_name":"Equity","a":300000.0,"b":0.0,"c":300000.0,"d":0.0,"e":750000.0,"f":2.5}
 {"row_ref":"16","row_name":"Other items","a":0.0,"b":0.0,"c":0.0,"d":0.0,"e":0.0,"f":null}
-{"row_ref":"17","row_name":"Total","a":19796000.0,"b":0.0,"c":19796000.0,"d":0.0,"e":11438200.0,"f":0.5778035966861992}
+{"row_ref":"17","row_name":"Total","a":20136000.0,"b":0.0,"c":20136000.0,"d":0.0,"e":12688200.0,"f":0.6301251489868892}

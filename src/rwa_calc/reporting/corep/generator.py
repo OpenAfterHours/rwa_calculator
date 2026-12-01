@@ -371,11 +371,13 @@ class COREPGenerator:
         missing: list[str] = []
         ccr_returns: CCRReturns
         if framework == "BASEL_3_1":
-            ccr_returns = generate_ccr_returns(results, cols, errors)
+            ccr_returns = generate_ccr_returns(results, cols, errors, ccr_reporting_inputs, missing)
             if ccr_reporting_inputs is not None:
                 ccr_returns["c34_01"] = ccr_reporting_inputs.monthly_size()
                 ccr_returns["c34_08"] = ccr_reporting_inputs.margin_composition()
-            if ccr_returns.get("c34_03") and not (
+            approaches = ccr_returns.get("c34_02", {})
+            has_derivatives = "all" in approaches and "0030" in approaches["all"]["row_ref"]
+            if has_derivatives and not (
                 ccr_reporting_inputs is not None and ccr_reporting_inputs.monthly is not None
             ):
                 missing.append(
@@ -410,7 +412,15 @@ class COREPGenerator:
                 else None
             )
 
-        cva_returns = generate_cva(results, cols, framework)
+        cva_returns = generate_cva(results, cols, framework, ccr_reporting_inputs)
+        if (
+            framework == "BASEL_3_1"
+            and "reporting_cva_coverage_complete" in cols
+            and results.select((~pl.col("reporting_cva_coverage_complete")).any()).collect().item()
+        ):
+            missing.append(
+                "OF 02.00/25: unresolved BA-CVA population or valuation inputs; reconcile the run's named CVA errors"
+            )
         if "of25_summary" in cva_returns and "of25_methods" not in cva_returns:
             missing.append(
                 "OF 25.01/02: legacy ledger lacks BA-CVA method and components; rerun the calculation"
@@ -418,6 +428,7 @@ class COREPGenerator:
         if (
             "cva_sft_covered" in cols
             and "of25_summary" in cva_returns
+            and (ccr_reporting_inputs is None or ccr_reporting_inputs.sft_cva is None)
             and results.select(pl.col("cva_sft_covered").any()).collect().item()
         ):
             missing.append(
@@ -723,7 +734,7 @@ class COREPGenerator:
         cols: set[str],
         framework: str,
     ) -> pl.DataFrame | None:
-        """Generate C 34.04 — CVA capital (BA-CVA RWEA). Basel 3.1 only.
+        """C 34.04 is the Original Exposure Method. The supported methods have no OEM business.
 
         Dispatch-router entry (R27a): declarative in
         ``corep/c34.py::generate_c34_04``.

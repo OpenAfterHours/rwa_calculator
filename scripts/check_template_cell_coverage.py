@@ -105,6 +105,7 @@ if TYPE_CHECKING:
 
     from rwa_calc.contracts.bundles import RawDataBundle
     from rwa_calc.contracts.config import CalculationConfig
+    from rwa_calc.reporting.evidence import ReportingEvidence
 
 BASELINE_PATH = REPO_ROOT / "scripts" / "template_cell_coverage_baseline.json"
 
@@ -205,6 +206,7 @@ class RunSpec(NamedTuple):
     build_bundle: Callable[[], RawDataBundle]
     build_config: Callable[[], CalculationConfig]
     build_prior_config: Callable[[], CalculationConfig] | None = None
+    reporting_evidence: Callable[[], ReportingEvidence | None] | None = None
 
     def describe(self) -> str:
         return f"{self.source}/{self.portfolio}/{self.regime}"
@@ -286,6 +288,7 @@ def run_specs() -> tuple[RunSpec, ...]:
             run.build_bundle,
             run.build_config,
             run.build_prior_config,
+            run.reporting_evidence,
         )
         for run in RUNS
     )
@@ -631,9 +634,11 @@ def _generate(spec: RunSpec) -> tuple[Any, Any]:
             if spec.build_prior_config is not None
             else None
         )
+        evidence = spec.reporting_evidence() if spec.reporting_evidence else None
         corep = COREPGenerator().generate_from_lazyframe(
             result.results,
             framework=spec.framework,
+            reporting_evidence=evidence,
             # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
             output_floor_summary=result.output_floor_summary,
             previous_period_results=None if prior is None else prior.results,
@@ -641,6 +646,7 @@ def _generate(spec: RunSpec) -> tuple[Any, Any]:
         pillar3 = Pillar3Generator().generate_from_lazyframe(
             result.results,
             framework=spec.framework,
+            reporting_evidence=evidence,
             # CR8 is the Pillar 3 twin of C 08.04 and takes the same prior frame.
             # Withholding it here while COREP gets it would record CR8's flow
             # rows dead for a harness reason rather than an estate one.

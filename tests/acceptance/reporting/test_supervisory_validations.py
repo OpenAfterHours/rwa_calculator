@@ -665,11 +665,15 @@ MISSING_EVALUATED_SECTION = (
 )
 
 #: Leg (m)'s observed-red probe: one run, and one emitted row whose removal darkens
-#: a rule that has its only verdict on that run. Measured 2026-11-24 on the 31-run
-#: matrix: dropping C 02.00 r0160 from crr/rich moves v3335_i (ERROR, PASS on rich
-#: alone) and v0207_m (ERROR, a verdict on every CRR run) to NOT_EVALUATED there.
+#: a rule that has its only verdict on that run. Measured 2026-12-01 on the 65-run
+#: matrix: dropping C 02.00 r0211 from crr/rich moves v3338_i (a verdict on rich
+#: alone) and v0207_m (a verdict on every CRR run) to NOT_EVALUATED there, and
+#: moves nothing legs (a)-(l) compare. The earlier probe, r0160 (v3335_i), stopped
+#: proving anything once crr/c02-irb-rows (P5.75) gave v3335_i a verdict of its own;
+#: crr/rw-ladder r0210 (v4244_i) and b31/irb-coverage r0382 (boe_b0624, boe_b0648)
+#: also qualify, measured the same day.
 PROBE_RUN = ("crr", "rich")
-PROBE_ROW = "0160"
+PROBE_ROW = "0211"
 
 #: Header written into the register on every regeneration, so the file explains
 #: how to read itself to someone who never saw this module. Emitted from here

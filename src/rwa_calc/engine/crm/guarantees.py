@@ -303,7 +303,7 @@ def _prepare_guarantees(
 def _join_guarantor_counterparty(
     exposures: pl.LazyFrame, counterparty_lookup: pl.LazyFrame
 ) -> tuple[pl.LazyFrame, list[str]]:
-    """Join guarantor entity/country/equivalence/QCCP/SCRA; also returns the joined names.
+    """Join guarantor entity/country/equivalence/QCCP/SCRA/sovereign; returns joined names.
 
     ``guarantor_is_natural_person`` and ``guarantor_is_qccp`` are always joined: the
     Art. 201 gate (``guarantor_eligibility``) declines a guarantor whose own
@@ -320,13 +320,29 @@ def _join_guarantor_counterparty(
     guarantor's, not the obligor's ``cp_is_equivalent_jurisdiction``. The schema
     has no default (null means NOT equivalent), so a lookup without the column
     and an unmatched guarantor both carry a null, never a filled value.
+
+    ``guarantor_sovereign_cqs`` and ``guarantor_local_currency`` are the
+    guarantor's OWN ``sovereign_cqs`` and ``local_currency`` (P1.335), joined on
+    the same terms: an unrated institution, non-named MDB, PSE or RGLA guarantor
+    is weighted off its home central government's CQS (CRR Art. 121(1) Table 5,
+    Art. 116(1) Table 2, Art. 115(1)(a) Table 1A), and an unrated Basel 3.1
+    institution guarantor is floored at that government's weight when the cover
+    is not in its local currency (PS1/26 Art. 121(6)). Both are read off the
+    input, never derived from the country — the engine holds no country rating —
+    and neither has a default: a null sovereign CQS is an unrated government.
     """
     cp_names = counterparty_lookup.collect_schema().names()
     counterparty_lookup = ensure_columns(
         counterparty_lookup,
         {
             name: COUNTERPARTY_SCHEMA[name]
-            for name in ("is_natural_person", "is_qccp", "is_equivalent_jurisdiction")
+            for name in (
+                "is_natural_person",
+                "is_qccp",
+                "is_equivalent_jurisdiction",
+                "sovereign_cqs",
+                "local_currency",
+            )
         },
         present=cp_names,
     )
@@ -336,6 +352,8 @@ def _join_guarantor_counterparty(
         pl.col("is_natural_person").alias("guarantor_is_natural_person"),
         pl.col("is_qccp").alias("guarantor_is_qccp"),
         pl.col("is_equivalent_jurisdiction").alias("guarantor_is_equivalent_jurisdiction"),
+        pl.col("sovereign_cqs").cast(pl.Int32).alias("guarantor_sovereign_cqs"),
+        pl.col("local_currency").alias("guarantor_local_currency"),
     ]
     if "country_code" in cp_names:
         cp_select_cols.append(pl.col("country_code").alias("guarantor_country_code"))

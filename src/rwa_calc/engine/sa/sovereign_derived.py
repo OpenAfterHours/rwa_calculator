@@ -16,7 +16,8 @@ Key responsibilities:
   floors an unrated corporate (Art. 122(2)). The SA ladder reaches it through
   ``engine/sa/table_key_provenance.py::keyed_cqs_lookup``, which names the
   table key each row read beside the weight (P5.42); the PS1/26 Art. 121(6)
-  sovereign floor reads it directly.
+  sovereign floor and the guarantor-side home-sovereign weights
+  (``engine/sa/guarantor_sovereign.py``, P1.335) read it directly.
 - ``crr_art_121_4_trade_finance_expr``: the Art. 121(4) trade-finance predicate
   that holds those exposures — trade finance with a residual maturity of up to
   one year — out of the Art. 121(1) Table 5 ladder.
@@ -69,26 +70,29 @@ _RATED_CQS: tuple[CQS, ...] = (CQS.CQS1, CQS.CQS2, CQS.CQS3, CQS.CQS4, CQS.CQS5,
 
 
 def cqs_table_lookup_expr(
-    cqs_col: str,
+    cqs_col: str | pl.Expr,
     table: dict[CQS, Decimal],
     unrated_default: pl.Expr | float,
 ) -> pl.Expr:
     """Build a when/then chain mapping a CQS-bearing column to RW from a CQS table.
 
-    Parameterised on the CQS source column so it can drive any CQS-keyed
-    regulatory table — on ``cp_sovereign_cqs``, the sovereign-derived Tables 1A
-    (Art. 115(1)(a)), 2 (Art. 116(1)) and 5 (Art. 121(1)) and the CGCB Table 1
-    (Art. 114(2)); on ``cqs``, any own-rating table. The caller controls the
-    unrated fallback, as a constant or a Polars expression.
+    Parameterised on the CQS source — a column name or an expression — so it can
+    drive any CQS-keyed regulatory table: on ``cp_sovereign_cqs``, or on a
+    guarantor's own ``guarantor_sovereign_cqs`` (``engine/sa/guarantor_sovereign.py``),
+    the sovereign-derived Tables 1A (Art. 115(1)(a)), 2 (Art. 116(1)) and 5
+    (Art. 121(1)) and the CGCB Table 1 (Art. 114(2)); on ``cqs``, any own-rating
+    table. The caller controls the unrated fallback, as a constant or a Polars
+    expression.
 
     References:
         CRR Art. 115(1)(a) Table 1A / Art. 116(1) Table 2 / Art. 121(1) Table 5
         CRR Art. 121(2) — the unrated-central-government residual
         PRA PS1/26 Art. 115 / 116 (identical values)
     """
-    expr = pl.when(pl.col(cqs_col) == int(_RATED_CQS[0])).then(pl.lit(float(table[_RATED_CQS[0]])))
+    source = pl.col(cqs_col) if isinstance(cqs_col, str) else cqs_col
+    expr = pl.when(source == int(_RATED_CQS[0])).then(pl.lit(float(table[_RATED_CQS[0]])))
     for cqs_val in _RATED_CQS[1:]:
-        expr = expr.when(pl.col(cqs_col) == int(cqs_val)).then(pl.lit(float(table[cqs_val])))
+        expr = expr.when(source == int(cqs_val)).then(pl.lit(float(table[cqs_val])))
     if isinstance(unrated_default, pl.Expr):
         return expr.otherwise(unrated_default)
     return expr.otherwise(pl.lit(unrated_default))
@@ -96,7 +100,12 @@ def cqs_table_lookup_expr(
 
 @cites("CRR Art. 121")
 @cites("CRR Art. 162(3)")
-def crr_art_121_4_trade_finance_expr(reporting_date: date, max_residual_years: float) -> pl.Expr:
+def crr_art_121_4_trade_finance_expr(
+    reporting_date: date,
+    max_residual_years: float,
+    *,
+    residual_col: str | None = "residual_maturity_years",
+) -> pl.Expr:
     """Art. 121(4) trade-finance exposures to unrated institutions.
 
     Art. 121(4) prescribes 50% (20% where residual maturity is three months or
@@ -130,10 +139,13 @@ def crr_art_121_4_trade_finance_expr(reporting_date: date, max_residual_years: f
     is a different rule. ``eq_missing`` and the ``is_null`` arm keep the
     predicate null-safe without a ``fill_null`` site — a negated Kleene null
     would silently drop rows from the ladder.
+
+    ``residual_col=None`` reads the residual from ``maturity_date`` alone, for a
+    frame that carries no residual-maturity column (the IRB guarantee frame,
+    which prices a guaranteed exposure's covered part through
+    ``engine/sa/guarantor_sovereign.py``).
     """
-    residual = pl.coalesce(
-        pl.col("residual_maturity_years"),
-        exact_fractional_years_expr(reporting_date, "maturity_date"),
-    )
+    from_dates = exact_fractional_years_expr(reporting_date, "maturity_date")
+    residual = from_dates if residual_col is None else pl.coalesce(pl.col(residual_col), from_dates)
     within_point_b = residual.is_null() | (residual <= max_residual_years)
     return pl.col("is_short_term_trade_lc").eq_missing(True) & within_point_b

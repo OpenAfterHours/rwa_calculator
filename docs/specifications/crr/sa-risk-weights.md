@@ -299,11 +299,69 @@ class in neither shipped permission set (CRR `full_irb` has no entry; Basel 3.1
 the RWSM leg (`engine/irb/guarantee.py::_compute_guarantor_rw_sa`), which
 compiles the same builder — as does the Basel 3.1 output-floor SA-equivalent.
 
-The gate is **PSE-only**. The RGLA branch shares Table 2A's values (Table 1B) and
-the unrated fallback, but Art. 115 has no "Otherwise 100%" residual, so a
-third-country RGLA guarantor keeps its Table 1B weight. The Art. 116(3)
-short-term limb does not arise on the guarantor path, which has no short-term
-treatment.
+The gate is **PSE-only**. The RGLA branch shares Table 2A's values (Table 1B), but
+Art. 115 has no "Otherwise 100%" residual, so a third-country RGLA guarantor keeps
+its Table 1B weight. The Art. 116(3) short-term limb does not arise on the
+guarantor path, which has no short-term PSE treatment.
+
+#### Unrated guarantors on their own home sovereign (P1.335)
+
+For four guarantor classes the direct weight of an **unrated** provider is read off
+its home central government's CQS, so the covered part is too (Art. 235(1)):
+
+| Unrated guarantor | Rule | Weight |
+|---|---|---|
+| Institution (CRR) | Art. 121(1) Table 5; 121(2) | sovereign CQS 1-6: 20 / 50 / 100 / 100 / 100 / 150%; unrated sovereign: 100% |
+| Non-named MDB (CRR) | Art. 117(1) → Art. 121(1) Table 5 | as the institution, with no Art. 121(3) short-term branch |
+| PSE (both regimes) | Art. 116(1) Table 2 | sovereign CQS 1-6: 20 / 50 / 100 / 100 / 100 / 150%; unrated sovereign: 100% |
+| RGLA (both regimes) | Art. 115(5); Art. 115(1)(a) Table 1A | UK RGLA, cover denominated and funded in sterling: 20%; otherwise as Table 2 |
+
+The CQS is the **guarantor's own** counterparty-row `sovereign_cqs`, joined by
+`engine/crm/guarantees.py::_join_guarantor_counterparty` as `guarantor_sovereign_cqs`
+and read by `engine/sa/guarantor_sovereign.py`, exactly as the direct path reads
+`cp_sovereign_cqs`. It is never derived from the country: a null CQS is an unrated
+central government (100%), on both paths. The CRR institution branch keeps the
+Art. 121(3) 20% ahead of Table 5 for a cover of original maturity of three months
+or less (SA path only — the IRB path carries no short-term flag), and holds
+Art. 121(4) trade finance on the 100% residual exactly as the direct path does
+(`issuer_rating_seniority.crr_unrated_institution_rw_expr`): a trade-LC cover with a
+**residual** maturity of up to one year (Art. 162(3)(b)) is held out, while a trade LC
+with longer to run takes Table 5 like any other cover. That hold-out is an interim
+mirror of the direct path, not a conservative one: on the literal reading of
+Art. 121(4) ("Notwithstanding paragraphs 2 and 3", not 1) Table 5 still governs, so
+at sovereign CQS 6 the held-out 100% is below Table 5's 150%. Settling the reading is
+P1.338's. A third-country PSE
+reaches Table 2 only past the Art. 116(5) gate above. The Basel 3.1 institution is
+SCRA-graded instead, and floored by PS1/26 Art. 121(6) — see the
+[Basel 3.1 SA spec](../basel31/sa-risk-weights.md#scra-sovereign-floor-for-foreign-currency-exposures-art-1216).
+
+This retires the guarantor-only approximation the shared builder used to carry — a
+flat 100% for an unrated CRR institution or MDB, and "GB → 20%, else 100%" for an
+unrated PSE or RGLA. In both directions:
+
+| Unrated guarantor | Before P1.335 | Now |
+|---|---|---|
+| CRR institution / MDB, sovereign CQS 1 / 2 | 100% | **20% / 50%** |
+| CRR institution / MDB, sovereign CQS 6 | 100% | **150%** |
+| PSE / RGLA (non-GB), sovereign CQS 1 / 2 / 6 | 100% | **20% / 50% / 150%** |
+| GB PSE, no sovereign CQS on its row | 20% | **100%** (Art. 116(1)(b); no sterling 20% exists for a PSE) |
+| GB RGLA, sterling cover | 20% | 20% (Art. 115(5)) |
+| GB RGLA, non-sterling cover, no sovereign CQS | 20% | **100%** |
+| any, no sovereign CQS (non-GB) | 100% | 100% |
+
+A lower guarantor weight also flips the strict-`<` benefit test on more guarantees;
+a sovereign-CQS-6 guarantor (150%) over a 150% obligor is now declined. The builder
+feeds the IRB RWSM leg and the Basel 3.1 output-floor SA-equivalent as well. The SA
+and IRB outputs keep `guarantor_sovereign_cqs` and `guarantor_local_currency` beside
+`guarantor_rw`, so the carriers that priced the covered part stay auditable. The
+registered portfolio `tests/fixtures/reporting_guarantor_sovereign_portfolio.py`
+holds a leg of each kind.
+
+Known conservative omissions on the guarantor path, recorded rather than built:
+the Art. 116(3) short-term 20% for a UK PSE guarantor, the Art. 121(3) 20% for an
+unrated CRR RGLA guarantor (Art. 115(1) excludes only Arts. 119(2) and 120(2)), and
+the Art. 115(5) 20% for a **rated** UK RGLA guarantor in sterling (applied on the
+unrated limb only).
 
 ## MDB Exposures (CRR Art. 117)
 
@@ -351,10 +409,10 @@ Development Bank of Latin America.
     Table 3 rated: CQS 2 = **50%**; Art. 121 unrated), with the short-term preferential
     excluded: the direct exposure path in
     `sa/risk_weights.py::_apply_crr_risk_weight_overrides`, and — since P1.253 — the
-    guarantor / RWSM path in `sa/guarantor_rw.py::build_guarantor_rw_expr`. The unrated
-    guarantor case takes the conservative Art. 121 100% fallback because no
-    guarantor-sovereign CQS join exists in the CRM column production (the same
-    documented approximation as for unrated PSE / RGLA guarantors).
+    guarantor / RWSM path in `sa/guarantor_rw.py::build_guarantor_rw_expr`. Since
+    P1.335 the unrated guarantor case takes Art. 121(1) Table 5 on the guarantor's own
+    `sovereign_cqs` (Art. 121(2) 100% when it is null) — see
+    [Unrated guarantors on their own home sovereign](#unrated-guarantors-on-their-own-home-sovereign-p1335).
 
     Remaining cosmetic gap: the module *name* still implies a CRR home for a PS1/26
     table.

@@ -38,8 +38,8 @@ from rwa_calc.data.schemas import DOUBLE_DEFAULT_PROVIDER_ENTITY_TYPES
 from rwa_calc.domain.enums import ExposureClass
 from rwa_calc.engine.eu_sovereign import (
     build_domestic_cgcb_guarantor_expr,
-    denomination_currency_expr,
     funding_currency_expr,
+    guarantee_currency_expr,
 )
 from rwa_calc.engine.irb.formulas import (
     _double_default_multiplier_expr,
@@ -48,6 +48,7 @@ from rwa_calc.engine.irb.formulas import (
     firb_supervisory_lgd_values,
 )
 from rwa_calc.engine.sa.guarantor_rw import build_guarantor_rw_expr, ensure_guarantor_rw_columns
+from rwa_calc.engine.sa.guarantor_sovereign import guarantor_sovereign_terms
 from rwa_calc.engine.thresholds import regulatory_threshold
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import scalar_value
@@ -607,20 +608,7 @@ def _compute_guarantor_rw_sa(
     # fallback to the denomination — see `funding_currency_expr`) is ANDed in.
     _irb_schema_names = lf.collect_schema().names()
     _has_country = "guarantor_country_code" in _irb_schema_names
-    _has_exposure_ccy_irb = (
-        "original_currency" in _irb_schema_names or "currency" in _irb_schema_names
-    )
-    _has_guarantee_ccy_irb = "guarantee_currency" in _irb_schema_names
-    if _has_guarantee_ccy_irb and _has_exposure_ccy_irb:
-        _ccy_expr_irb = pl.col("guarantee_currency").fill_null(
-            denomination_currency_expr(_irb_schema_names)
-        )
-    elif _has_guarantee_ccy_irb:
-        _ccy_expr_irb = pl.col("guarantee_currency")
-    elif _has_exposure_ccy_irb:
-        _ccy_expr_irb = denomination_currency_expr(_irb_schema_names)
-    else:
-        _ccy_expr_irb = None
+    _ccy_expr_irb = guarantee_currency_expr(_irb_schema_names)
 
     _is_domestic_guarantor = (
         build_domestic_cgcb_guarantor_expr(
@@ -631,11 +619,16 @@ def _compute_guarantor_rw_sa(
     )
 
     # The shared expression reads the guarantor's country (the Art. 116(5) PSE
-    # gate and the unrated PSE/RGLA fallback), equivalence flag (Art. 116(5))
-    # and SCRA grade (B31 unrated institutions). The
-    # CRM guarantee join (engine/crm/guarantees.py) always carries them; inject
-    # typed nulls for a direct (non-pipeline) invocation that skipped it.
+    # gate), equivalence flag (Art. 116(5)), SCRA grade (B31 unrated
+    # institutions), home sovereign CQS and local currency (P1.335: the unrated
+    # institution / MDB / PSE / RGLA weights and the PS1/26 Art. 121(6) floor).
+    # The CRM guarantee join (engine/crm/guarantees.py) always carries them;
+    # inject typed nulls for a direct (non-pipeline) invocation that skipped it.
     lf = ensure_guarantor_rw_columns(lf, _irb_schema_names)
+    # The terms read only exposure-side columns the injection above never adds.
+    sovereign = guarantor_sovereign_terms(
+        _irb_schema_names, reporting_date=config.reporting_date, pack=resolved_pack
+    )
 
     return lf.with_columns(
         build_guarantor_rw_expr(
@@ -652,6 +645,7 @@ def _compute_guarantor_rw_sa(
             # scratch); long-term Table 3 applies throughout.
             short_term_flag_col=None,
             no_guarantee_expr=pl.col("guaranteed_portion").fill_null(0) <= 0,
+            sovereign=sovereign,
         ).alias("guarantor_rw_sa"),
     )
 

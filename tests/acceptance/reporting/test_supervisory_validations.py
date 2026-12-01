@@ -287,7 +287,7 @@ Cost, and why every run is load-bearing:
     entry of ``RUNS`` (most portfolios under both regimes, a few under one only),
     one more for each IRB-permissioned entry's prior period, and two for leg (m)'s
     probe (``crr/rich`` and its prior, generated once more). Count ``RUNS``, not
-    this prose — on 2026-11-30 it held sixty-three runs, thirty-one of them Basel
+    this prose — on 2026-11-30 it held sixty-five runs, thirty-two of them Basel
     3.1 and thirty-six with a prior period. The gateway leg adds one canonical
     return and one ``validate_return`` per Basel 3.1 run and no pipeline run: the
     pack is loaded once per process and the COREP bundle is the one the template
@@ -360,7 +360,7 @@ Cost, and why every run is load-bearing:
                            C 08.01 sheet. ``irb-classes``' single-leg QRRE row
                            still moves under a change that inflates one
                            facility's own contribution past the ceiling.
-    - ``sovereign-derived`` the ONLY run whose counterparties carry a sovereign
+    - ``sovereign-derived`` the ONLY run whose obligors carry a sovereign
                            credit quality step, so the only route by which a
                            change to a sovereign-derived risk weight (CRR Art.
                            121(1) Table 5, Art. 122(2); Art. 115(2)/(4),
@@ -388,6 +388,18 @@ Cost, and why every run is load-bearing:
                            published rule (C 07.00 col 0240 is a constant
                            null, P2.1): its golden and
                            ``test_of07_sovereign_derived.py`` hold them.
+    - ``guarantor-sovereign`` the ONLY run whose GUARANTORS carry a sovereign
+                           credit quality step and a local currency, so the
+                           only route by which a change to an unrated
+                           institution / MDB / PSE / RGLA guarantor's weight
+                           (CRR Art. 121(1) Table 5, 117(1), 116(1) Table 2,
+                           115(1)(a) Table 1A; PS1/26 Art. 121(6) on the
+                           guarantor) moves the covered part's C 07.00 /
+                           OF 07.00 inflow rows, or flips the Art. 193(1)
+                           benefit test. Like ``sovereign-derived`` under
+                           Basel 3.1 it is the sole route to no published
+                           rule: ``test_p1_335_guarantor_home_sovereign_
+                           pipeline.py`` pins the weights per leg.
     - ``unrated-covered-bond`` the exception: the sole route to no published
                            rule (the rules over its rows already reach a
                            verdict through ``rw-ladder`` and others). It is
@@ -518,6 +530,9 @@ from tests.fixtures.reporting_equity_transitional_portfolio import (
 )
 from tests.fixtures.reporting_funded_protection_portfolio import (
     build_reporting_art199_bundle,
+)
+from tests.fixtures.reporting_guarantor_sovereign_portfolio import (
+    build_reporting_guarantor_sovereign_bundle,
 )
 from tests.fixtures.reporting_ig_election_portfolio import (
     build_reporting_ig_election_bundle,
@@ -2034,6 +2049,32 @@ RUNS: tuple[GateInput, ...] = (
         "sovereign-derived",
         build_reporting_sovereign_derived_bundle,
         lambda: sovereign_derived_config("BASEL_3_1"),
+    ),
+    # Unrated guarantors on their OWN home sovereign — LESSONS B5, P1.335. The
+    # second run to set ``sovereign_cqs``, and the only one that sets it (and
+    # ``local_currency``) on a GUARANTOR row: ``sovereign-derived`` above sets it
+    # on obligors only. Until it was registered, an unrated institution / MDB /
+    # PSE / RGLA guarantor's weight (CRR Art. 121(1) Table 5, Art. 116(1) Table 2,
+    # Art. 115(1)(a) Table 1A) and the PS1/26 Art. 121(6) floor on an unrated
+    # institution guarantor could move no register cell. Measured over the 63
+    # runs above (2026-11-30): it brings no rule out of NOT_EVALUATED and binds
+    # no further rule; it adds placed cells and country sheets. Legs on both sides of the move and two that
+    # must not move: a 20% / 50% cover that substitutes, a sovereign-CQS-6 cover
+    # the benefit test now declines, a floored Basel 3.1 SCRA-A cover, and GB
+    # covers in sterling. SA-only, no prior frame, like the other SA books.
+    GateInput(
+        "crr",
+        "CRR",
+        "guarantor-sovereign",
+        build_reporting_guarantor_sovereign_bundle,
+        lambda: _sa_config("CRR"),
+    ),
+    GateInput(
+        "b31",
+        "BASEL_3_1",
+        "guarantor-sovereign",
+        build_reporting_guarantor_sovereign_bundle,
+        lambda: _sa_config("BASEL_3_1"),
     ),
 )
 

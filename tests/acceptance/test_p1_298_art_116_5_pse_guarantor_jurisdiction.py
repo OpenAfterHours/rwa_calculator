@@ -241,9 +241,12 @@ class TestIRBGuarantorJurisdictionGate:
         self, irb_results: dict[str, pl.DataFrame], regime: str, loan: str, expected: float
     ) -> None:
         """
-        Arrange: the fixture's unrated RGLA guarantors (GB, DE).
+        Arrange: the fixture's unrated RGLA guarantors (GB, DE), neither row carrying
+                 a sovereign_cqs (an unrated central government); GBP covers.
         Act:     the full IRB pipeline.
-        Assert:  the unrated RGLA fallback (GB 20%, other 100%) — no Art. 116(5) gate.
+        Assert:  the GB RGLA's sterling cover takes Art. 115(5)'s 20%; the DE RGLA
+                 takes Art. 115(1)(a)(ii)'s 100% (CRR Art. 115(1) with Art. 121(2))
+                 — no Art. 116(5) gate.
         """
         row = get_guaranteed_row(irb_results[regime], loan)
 

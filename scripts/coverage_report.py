@@ -207,6 +207,33 @@ EXCLUDED_PORTFOLIOS: dict[str, str] = {
         "rather than banked here. Full reasoning: the DELIBERATELY NOT REGISTERED comment "
         "in tests/acceptance/reporting/test_supervisory_validations.py."
     ),
+    "reporting_guarantor_sovereign_portfolio.py::build_guarantor_sovereign_irb_twin_bundle": (
+        "WITHHELD from RUNS deliberately: it is the registered guarantor-sovereign book plus "
+        "two F-IRB obligors, built only so tests/acceptance/test_p1_335_guarantor_home_"
+        "sovereign_pipeline.py can watch the IRB stage's SA-weight fallback price the same "
+        "guarantor weights (P1.335). Every SA leg is already registered through "
+        "build_reporting_guarantor_sovereign_bundle (both regimes); the IRB-to-SA "
+        "substitution columns it would add are already live through crm-substitution, and "
+        "registering it would cost two IRB runs plus their prior frames for no rule those "
+        "runs alone reach."
+    ),
+    "reporting_guarantor_sovereign_portfolio.py::build_guarantor_fx_cover_bundle": (
+        "WITHHELD from RUNS deliberately: a two-leg probe (one bundle per leg currency, so "
+        "four runs over both regimes) built only so tests/acceptance/test_p1_335_guarantor_"
+        "home_sovereign_pipeline.py can hold the guarantor's PS1/26 Art. 121(6) and "
+        "Art. 115(5) currency tests to the guarantee's currency under FX conversion "
+        "(P1.335 review). Its legs are a GB bank and a GB RGLA guarantor covering CQS 5 "
+        "corporates: the templates, rows and columns the registered guarantor-sovereign "
+        "book already fills. What it adds is a currency, which no published rule reads."
+    ),
+    "reporting_guarantor_sovereign_portfolio.py::build_guarantor_fx_cover_irb_bundle": (
+        "WITHHELD from RUNS deliberately: the FX probe's one F-IRB leg, built only so "
+        "tests/acceptance/test_p1_335_guarantor_home_sovereign_pipeline.py can watch the "
+        "IRB stage's SA-weight fallback floor a foreign-currency cover (P1.335 review). The "
+        "IRB-to-SA substitution columns it would add are already live through "
+        "crm-substitution, and registering it would cost IRB runs plus their prior frames "
+        "for no rule those runs alone reach."
+    ),
 }
 
 #: How many dead cells and never-evaluated rules to print. The full lists always

@@ -29,10 +29,16 @@ Key assertion:
         rwa_final     = 750,000 (EAD 1,000,000 × 0.75)
 
     Regression pin (CRR — must pass before AND after fix):
-        CRR has no SCRA. Unrated institution under CRR →
-        ``INSTITUTION_RISK_WEIGHTS_CRR[CQS.UNRATED] = 1.00``.
+        CRR has no SCRA. An unrated institution under CRR takes Art. 121(1) Table 5
+        on its home central government's CQS; the fixture's guarantor carries no
+        ``sovereign_cqs``, so Art. 121(2) (unrated central government) gives
+        ``INSTITUTION_RISK_WEIGHTS_CRR[CQS.UNRATED] = 1.00`` (P1.335).
         risk_weight   = 1.00
         rwa_final     = 1,000,000
+
+    The guarantor is a GB bank and the cover is GBP — its local currency — so
+    the PS1/26 Art. 121(6) sovereign floor (P1.335) does not reach the Basel 3.1
+    leg and the SCRA Grade B 75% stays observable.
 
     Cross-arm delta (CRR_rwa − B31_rwa):
         Post-fix: 1,000,000 − 750,000 = 250,000.
@@ -71,7 +77,7 @@ from tests.fixtures.p1_122b.p1_122b import (
 )
 
 # ---------------------------------------------------------------------------
-# Expected CRR values (CRR unrated institution = 1.00, Art. 121 fallback)
+# Expected CRR values (CRR unrated institution, unrated sovereign = 1.00, Art. 121(2))
 # ---------------------------------------------------------------------------
 
 _EXPECTED_GUARANTOR_RW_CRR: float = 1.00  # INSTITUTION_RISK_WEIGHTS_CRR[CQS.UNRATED]

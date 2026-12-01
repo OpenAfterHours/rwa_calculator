@@ -1622,6 +1622,24 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             citation="CRR Art. 116(5)",
         ),
         "guarantor_scra_grade": EdgeColumn(dtype=pl.String, required=False),
+        # The guarantor's OWN sovereign_cqs / local_currency (joined off its
+        # counterparty row, P1.335): the home-sovereign CQS an unrated institution,
+        # non-named MDB, PSE or RGLA guarantor is weighted off, and the currency the
+        # PS1/26 Art. 121(6) floor tests the cover against. Never derived from the
+        # country; Int32 like cp_sovereign_cqs (LESSONS D3).
+        "guarantor_sovereign_cqs": EdgeColumn(
+            dtype=pl.Int32,
+            required=False,
+            citation="CRR Art. 121(1)",
+            null_meaning="the guarantor's central government is unrated (Art. 121(2))",
+        ),
+        "guarantor_local_currency": EdgeColumn(
+            dtype=pl.String,
+            required=False,
+            citation="PS1/26 Art. 121(6)",
+            null_meaning="not supplied: the UK / EU domestic currency of the guarantor's "
+            "country stands in",
+        ),
         "guarantor_cqs": EdgeColumn(dtype=pl.Int8, required=False, citation="CRR Art. 235"),
         "guarantor_pd": EdgeColumn(dtype=pl.Float64, required=False, citation="CRR Art. 161/236"),
         "guarantor_internal_pd": EdgeColumn(dtype=pl.Float64, required=False),
@@ -2052,6 +2070,22 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "guarantor_pd": EdgeColumn(dtype=pl.Float64, required=False),
         "guarantor_rw": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "guarantor_scra_grade": EdgeColumn(dtype=pl.String, required=False),
+        # The home-sovereign carriers that priced an unrated guarantor (P1.335),
+        # declared so the calculator seal keeps them on the output as the audit
+        # trail of guarantor_rw (an undeclared column is stripped by conform).
+        "guarantor_sovereign_cqs": EdgeColumn(
+            dtype=pl.Int32,
+            required=False,
+            citation="CRR Art. 121(1)",
+            null_meaning="the guarantor's central government is unrated (Art. 121(2))",
+        ),
+        "guarantor_local_currency": EdgeColumn(
+            dtype=pl.String,
+            required=False,
+            citation="PS1/26 Art. 121(6)",
+            null_meaning="not supplied: the UK / EU domestic currency of the guarantor's "
+            "country stands in",
+        ),
         "guarantor_seniority": EdgeColumn(dtype=pl.String, required=False),
         "includes_restructuring": EdgeColumn(dtype=pl.Boolean, required=False),
         "is_guarantee_beneficial": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),

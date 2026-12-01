@@ -28,6 +28,9 @@ leg, each 100% guaranteed by its own guarantor):
   CP_P227_B, CQS 5) and on an F-IRB leg (borrower CP_P227_B_IRB, internal PD 1.5%).
 - ``internal``: guarantor with only an internal PD of 1% on the F-IRB leg - the
   shape of the reviewer's probe (P1.227 G34 re-booked ``ccp``).
+Every guarantor is GB with ``sovereign_cqs`` 1, so an SA-unrated twin of a class
+weighted off its central government (PSE, RGLA, institution, CRR MDB) is priced at
+20% (P1.335).
 Each flagged guarantor (``is_natural_person`` True) has an unflagged twin of the
 same entity type and rating, which is the adequacy control: the twin IS
 substituted, so the RW chain prices that type and the flagged assertion can fail.
@@ -110,6 +113,12 @@ _CASES: tuple[tuple[str, str], ...] = (("ecai", "sa"), ("ecai", "firb"), ("inter
 
 _GUARANTOR_CQS = 1
 _GUARANTOR_INTERNAL_PD = 0.01
+#: The GB guarantors' home central government's CQS. An ``internal``-shape guarantor
+#: has no ECAI rating, so an unrated PSE / RGLA / institution / MDB twin is weighted
+#: off it (Art. 116(1) Table 2, 115(1)(a) Table 1A, CRR 121(1) Table 5: 20% at CQS 1,
+#: P1.335). With no sovereign CQS on the row the Basel 3.1 PSE twin would be 100% —
+#: not below the F-IRB borrower's 98.6% — and the control below would lose its power.
+_GUARANTOR_SOVEREIGN_CQS = 1
 
 #: Borrower basis - see the module docstring for the derivation.
 _BORROWER_RWEA_SA = 1_500_000.0
@@ -164,6 +173,7 @@ def _build_bundle() -> RawDataBundle:
                         pl.lit(guarantor).alias("counterparty_reference"),
                         pl.lit(entity_type).alias("entity_type"),
                         pl.lit(flagged).alias("is_natural_person"),
+                        pl.lit(_GUARANTOR_SOVEREIGN_CQS).cast(pl.Int32).alias("sovereign_cqs"),
                     )
                 )
                 new_ratings.append(

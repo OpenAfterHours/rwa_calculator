@@ -70,8 +70,13 @@ from rwa_calc.engine.eu_sovereign import (
     country_domestic_currency_expr,
     denomination_currency_expr,
     funding_currency_expr,
+    guarantee_currency_expr,
 )
 from rwa_calc.engine.sa.guarantor_rw import build_guarantor_rw_expr, ensure_guarantor_rw_columns
+from rwa_calc.engine.sa.guarantor_sovereign import (
+    GuarantorSovereignTerms,
+    guarantor_sovereign_terms,
+)
 from rwa_calc.engine.sa.risk_weights import _SA_B31_RW
 from rwa_calc.engine.sa.table_key_provenance import supersede_key
 from rwa_calc.rulebook import RulepackV0
@@ -516,7 +521,8 @@ def apply_guarantee_substitution(
     )
 
     # Art. 114(4)/(7) domestic CGCB-guarantor currency check.
-    is_domestic_guarantor = _build_domestic_guarantor_expr(exposures.collect_schema().names())
+    schema_names = exposures.collect_schema().names()
+    is_domestic_guarantor = _build_domestic_guarantor_expr(schema_names)
 
     # CRR/PS1/26 Art. 120(2) Table 4 short-term institution guarantor flag.
     # The substituted exposure's original maturity (≤ 3 months / 0.25y)
@@ -526,7 +532,7 @@ def apply_guarantee_substitution(
     # ``apply_risk_weights`` from (maturity_date - value_date) when absent,
     # so it is always populated here.
     short_term_flag_col = "_inst_guarantor_short_term"
-    if "original_maturity_years" in exposures.collect_schema().names():
+    if "original_maturity_years" in schema_names:
         short_term_expr = pl.col("original_maturity_years").is_not_null() & (
             pl.col("original_maturity_years") <= 0.25
         )
@@ -534,6 +540,13 @@ def apply_guarantee_substitution(
         short_term_expr = pl.lit(False)
     exposures = exposures.with_columns(
         short_term_expr.fill_null(False).alias(short_term_flag_col),
+    )
+
+    # The guarantor's home-sovereign terms (P1.335): its own sovereign CQS for
+    # an unrated institution / MDB / PSE / RGLA guarantor, and the PS1/26
+    # Art. 121(6) floor on an unrated institution guarantor.
+    sovereign = guarantor_sovereign_terms(
+        schema_names, reporting_date=config.reporting_date, pack=resolved_pack
     )
 
     # Look up guarantor's RW based on exposure class + CQS. The short-term
@@ -544,6 +557,7 @@ def apply_guarantee_substitution(
             is_domestic_guarantor,
             resolved_pack.feature("sa_revised_risk_weight_tables"),
             institution_short_term_flag_col=short_term_flag_col,
+            sovereign=sovereign,
         ).alias("guarantor_rw"),
     ).drop(short_term_flag_col)
 
@@ -1101,6 +1115,10 @@ def _ensure_guarantee_substitution_columns(
                                                 means NOT equivalent, so an absent
                                                 flag gates a non-GB PSE to 100%)
         guarantor_scra_grade                  — null String (B31 SCRA dispatch fallback)
+        guarantor_sovereign_cqs               — null Int32 (an unrated central
+                                                government, P1.335)
+        guarantor_local_currency              — null String (Art. 121(6) falls back
+                                                to the country's domestic currency)
     """
     schema_names = exposures.collect_schema().names()
     if "guarantor_exposure_class" not in schema_names:
@@ -1157,18 +1175,7 @@ def _build_domestic_guarantor_expr(schema_names: list[str]) -> pl.Expr:
     guarantor's own CQS risk weight rather than 0%.
     """
     has_country = "guarantor_country_code" in schema_names
-    has_exposure_ccy = "currency" in schema_names or "original_currency" in schema_names
-    has_guarantee_ccy = "guarantee_currency" in schema_names
-
-    if has_guarantee_ccy and has_exposure_ccy:
-        ccy_expr = pl.col("guarantee_currency").fill_null(denomination_currency_expr(schema_names))
-    elif has_guarantee_ccy:
-        ccy_expr = pl.col("guarantee_currency")
-    elif has_exposure_ccy:
-        ccy_expr = denomination_currency_expr(schema_names)
-    else:
-        ccy_expr = None
-
+    ccy_expr = guarantee_currency_expr(schema_names)
     if not has_country or ccy_expr is None:
         return pl.lit(False)
     return build_domestic_cgcb_guarantor_expr(
@@ -1180,6 +1187,7 @@ def _build_guarantor_rw_expr(
     is_domestic_guarantor: pl.Expr,
     is_basel_3_1: bool,
     institution_short_term_flag_col: str | None = None,
+    sovereign: GuarantorSovereignTerms | None = None,
 ) -> pl.Expr:
     """Compile the shared guarantor RW chain with the SA path's bindings.
 
@@ -1190,7 +1198,8 @@ def _build_guarantor_rw_expr(
     (the Art. 116(5) PSE gate reads the guarantor's own
     ``guarantor_country_code`` / ``guarantor_is_equivalent_jurisdiction``),
     the Art. 114(4)/(7) domestic-CGCB currency test, the Art. 120(2)
-    short-term institution scratch flag, and the ``guaranteed_portion``
+    short-term institution scratch flag, the guarantor's home-sovereign terms
+    (``engine/sa/guarantor_sovereign.py``) and the ``guaranteed_portion``
     no-guarantee guard.
     """
     return build_guarantor_rw_expr(
@@ -1204,6 +1213,7 @@ def _build_guarantor_rw_expr(
         domestic_cgcb_expr=is_domestic_guarantor,
         short_term_flag_col=institution_short_term_flag_col,
         no_guarantee_expr=pl.col("guaranteed_portion") <= 0,
+        sovereign=sovereign,
     )
 
 

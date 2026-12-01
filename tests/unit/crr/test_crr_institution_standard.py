@@ -284,7 +284,12 @@ class TestGuarantorInstitutionFramework:
         sa_calculator: SACalculator,
         crr_config_eur: CalculationConfig,
     ) -> None:
-        """Unrated institution guarantor under CRR → 100% guarantor RW."""
+        """Unrated institution guarantor under CRR → 100% guarantor RW.
+
+        The frame states no guarantor ``sovereign_cqs``: an unrated central
+        government, so Art. 121(2) gives 100% (Art. 121(1) Table 5 on a stated
+        sovereign CQS is pinned in test_p1_335_guarantor_home_sovereign_rw.py).
+        """
         import polars as pl
 
         data = self._make_guaranteed_exposure("EUR", "DE", "DE")

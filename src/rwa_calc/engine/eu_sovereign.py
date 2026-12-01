@@ -19,7 +19,8 @@ Key responsibilities:
   ``Expr.replace_strict`` — the rulepack is the value home; this module is the
   consumer-side binding so the engine never imports ``data/tables``.
 - Build the domestic-currency-match / domestic-CGCB-guarantor boolean
-  expressions and the pre-FX denomination-currency selector.
+  expressions and the pre-FX denomination-, guarantee- and funding-currency
+  selectors.
 
 References:
 - CRR Art. 114(4)/(7): 0% RW for EU CGCB in a member state's domestic currency
@@ -240,6 +241,40 @@ def denomination_currency_expr(schema_names: list[str] | set[str]) -> pl.Expr:
     if "original_currency" in names:
         return pl.col("original_currency")
     return pl.col("currency")
+
+
+@cites("CRR Art. 235")
+@cites("PS1/26, paragraph 235")
+def guarantee_currency_expr(schema_names: list[str] | set[str]) -> pl.Expr | None:
+    """
+    Return the currency of the exposure to a guarantor — the guarantee's own.
+
+    Art. 235(1) prices the covered part as an exposure to the protection
+    provider, and that exposure is the claim under the guarantee, so its
+    currency is ``guarantee_currency``. A null guarantee currency (a legacy or
+    no-guarantee row) falls back to the exposure's pre-FX denomination; the
+    Art. 233(3) 8% FX haircut separately handles any mismatch between the two.
+    Read by the guarantor's Art. 114(4)/(7) domestic-currency test, its
+    Art. 115(5) sterling test and its PS1/26 Art. 121(6) local-currency test, on
+    the SA and IRB substitution paths alike.
+
+    Args:
+        schema_names: Column names from ``lf.collect_schema().names()``.
+
+    Returns:
+        Polars expression yielding the guarantee currency per row, or None when
+        the frame carries neither a guarantee nor an exposure currency.
+    """
+    names = set(schema_names)
+    has_exposure_ccy = "original_currency" in names or "currency" in names
+    has_guarantee_ccy = "guarantee_currency" in names
+    if has_guarantee_ccy and has_exposure_ccy:
+        return pl.col("guarantee_currency").fill_null(denomination_currency_expr(names))
+    if has_guarantee_ccy:
+        return pl.col("guarantee_currency")
+    if has_exposure_ccy:
+        return denomination_currency_expr(names)
+    return None
 
 
 @cites("CRR Art. 114")

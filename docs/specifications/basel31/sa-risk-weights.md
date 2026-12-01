@@ -861,6 +861,50 @@ treatment).
     defect reaches it. `tests/acceptance/reporting/test_of07_sovereign_derived.py`
     pins the weights, the limb and the OF 07.00 rows.
 
+**On an unrated institution guarantor (P1.335).** PS1/26 Art. 235(1)(a) gives the
+covered part of a guaranteed exposure "the risk weight of a comparable direct exposure
+to the protection provider", and Art. 121(6) is part of that direct weight. So the
+guarantor institution branch (`engine/sa/guarantor_sovereign.py::floor_unrated_institution_guarantor_rw_expr`,
+compiled by both the SA and the IRB substitution paths and by the output-floor
+SA-equivalent) applies the same floor to an unrated (SCRA-graded) institution
+guarantor, reading the **guarantor's own** counterparty row: `sovereign_cqs` and
+`local_currency`, joined as `guarantor_sovereign_cqs` / `guarantor_local_currency`.
+
+- **(a)** tests the guarantee's currency (the currency of the exposure to the
+  guarantor; the exposure's denomination where the guarantee states none) against the
+  guarantor's `local_currency`, or, where that is not supplied, the UK / EU
+  member-state domestic currency of its country. Where neither is known the floor does
+  not fire, as on the direct path. Both currencies read here are denominations, never
+  the converted reporting currency: `guarantee_currency` is taken from the guarantee's
+  pre-conversion `original_currency` (`engine/crm/guarantees.py`), and the exposure's
+  fallback goes through `denomination_currency_expr`. So the converted-currency defect
+  in condition (a) on the direct path (warning above) does not reach the guarantor
+  floor. Pinned through `PipelineOrchestrator` with FX conversion on
+  (`TestCoverCurrencyUnderFXConversion` in
+  `tests/acceptance/test_p1_335_guarantor_home_sovereign_pipeline.py`): a USD loan
+  under a USD cover from an unrated Grade A GB bank (`local_currency` GBP, null
+  `sovereign_cqs`) reads `currency` GBP after conversion, yet is floored at the
+  Art. 114(1) 100%, on the SA path and on the IRB consumer's SA-weight fallback for
+  an F-IRB obligor; the same leg in GBP stays at 40%. The same test holds the
+  Art. 115(5) sterling test of a GB RGLA guarantor to the guarantee's currency (USD
+  cover 100%, GBP cover 20%, both regimes).
+- **(b)** carries the covered exposure's own trade-LC flag and original maturity, as
+  the short-term branches already do. The exemption needs both: a trade-LC cover with
+  an original maturity of **less than** one year. At one year or more, with an unknown
+  original maturity, or for a short cover that is not a trade item, the floor applies.
+- The value is Art. 114(2) Table 1 on the guarantor's sovereign CQS, and the
+  Art. 114(1) 100% where that government is unrated — never the Table 5 / 1A / 2
+  sovereign-derived tables: an SCRA Grade A guarantor (40%) of a CQS 3 sovereign is
+  floored at **50%**, of a CQS 2 sovereign it stays at 40%.
+- Art. 121(6) applies "Notwithstanding paragraphs 2 to 5", so it also floors the
+  Art. 121(3) Table 5A short-term weight: a Grade A cover of original maturity of
+  three months or less (20%) from a guarantor of a CQS 3 sovereign is floored at
+  **50%** (SA path; the IRB path carries no short-term flag).
+
+A rated (ECRA) guarantor is outside the floor, and CRR has no Art. 121(6) (the
+regime decision is the cited `sa_unrated_institution_sovereign_floor_applies`
+Feature).
+
 !!! info "Distinct from Art. 121(4) Trade Finance Exception"
     Art. 121(4) and Art. 121(6) both reference trade finance, but they operate
     independently:

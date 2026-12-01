@@ -183,9 +183,10 @@ class TestCRRNonNamedMDBGuarantorUsesInstitutionTables:
         Assert:  RW == 1.00.
 
         Pre-fix failure: 0.50 (Table 2B unrated row) — a 50pp anti-conservative
-        understatement. No guarantor sovereign-CQS join exists in the CRM column
-        production, so the conservative Art. 121 unrated institution weight
-        stands (the documented SA-side approximation, as for PSE / RGLA).
+        understatement. The builder is called with no home-sovereign terms, which
+        reads as an unrated central government: Art. 121(2) 100%. With the
+        guarantor's own ``sovereign_cqs`` threaded (P1.335) the weight is Art. 121(1)
+        Table 5 on it — tests/unit/test_p1_335_guarantor_home_sovereign_rw.py.
         """
         # Arrange / Act
         rw = _evaluate_guarantor_rw(entity_type="mdb", cqs=None, is_basel_3_1=False)

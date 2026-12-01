@@ -86,6 +86,60 @@ def test_obligor_keys_follow_the_assigned_pd_before_input_floors() -> None:
     ]
 
 
+def test_model_grades_are_numbered_independently_on_each_sheet() -> None:
+    import json
+
+    from tests.unit.reporting.corep.test_c08_02_default_grade import _graded_frame
+
+    firb = (
+        _graded_frame()
+        .filter(~pl.col("is_defaulted"))
+        .with_columns(
+            pl.lit("F").alias("cp_grade_model_id"),
+            pl.Series("cp_internal_rating_grade", ["A", "B"]),
+            pl.Series("pd", [0.01, 0.02]),
+        )
+    )
+    airb = firb.with_columns(
+        pl.lit("advanced_irb").alias("approach_applied"),
+        pl.lit("A").alias("cp_grade_model_id"),
+        pl.Series("pd", [0.02, 0.01]),
+        (pl.col("exposure_reference") + "-A").alias("exposure_reference"),
+    )
+    sheets = (
+        LedgerShimCorepGenerator()
+        .generate_from_lazyframe(pl.concat([firb, airb]), framework="BASEL_3_1")
+        .c08_02
+    )
+    for sheet, model, grades in (
+        ("corporate_non_sme_firb", "F", ["A", "B"]),
+        ("corporate_non_sme_airb", "A", ["B", "A"]),
+    ):
+        ordered = sheets[sheet].sort("0005")
+        assert ordered["0005"].to_list() == [1, 2]
+        assert [json.loads(key) for key in ordered["row_ref"]] == [
+            {"model": model, "grade": grade} for grade in grades
+        ]
+
+
+def test_provider_default_grade_requires_the_exact_pd_endpoint() -> None:
+    from math import nextafter
+
+    from rwa_calc.reporting.corep.c08_grades import DEFAULT_GRADE, assigned_grades
+    from rwa_calc.reporting.corep.c08_sheets import BASIS
+
+    data = pl.DataFrame(
+        {
+            BASIS.basis_origin: [False, False, False],
+            BASIS.basis_post: [True, True, True],
+            "guarantor_internal_grade": ["G", "G", "G"],
+            "guarantor_pd": [nextafter(1.0, 0.0), 1.0, None],
+        }
+    )
+    _, graded = assigned_grades(data)
+    assert graded["c08_02_key_post"].to_list() == ["G", DEFAULT_GRADE, "G"]
+
+
 def test_dated_irb_movements_use_one_filed_grid_and_exclude_ccr() -> None:
     from datetime import date
     from decimal import Decimal

@@ -1022,12 +1022,144 @@ so each leg's own `E*` is its exposure value and C 07.00 / OF 07.00 col 0150 equ
 Out of scope, unchanged: IRB and slotting rows (Art. 235(1)(a)(ii) and Art. 236 size `E` on
 the Art. 166 / 166A-166D value, which collateral does not reduce), SA rows under the
 Financial Collateral Simple Method (no `E*`; `collateral_adjusted_value` is zeroed on SA
-rows), and G itself — `percentage_covered x E` and the Art. 233(2) cap still read the
-gross `E`. Implemented in `engine/crm/guarantees.py::_post_collateral_split_exprs`;
+rows — see the next section for their order), and G itself — `percentage_covered x E` and
+the Art. 233(2) cap still read the gross `E`. Implemented in
+`engine/crm/guarantees.py::_post_collateral_split_exprs`;
 pinned by `tests/unit/crm/test_guarantee_post_collateral_split.py` and
 `tests/acceptance/test_p1_459_sa_collateral_and_guarantee_pipeline.py`. Before P1.459 the
 cover fraction `GA / E` was taken on the gross `E` and applied to `E*` (16 of 40 covered
 in the example above), a regression from P1.218, whose acceptance case had no collateral.
+
+### Substituting Funded Protection and a Guarantee on One SA Exposure (P1.493)
+
+Funded protection that **substitutes a risk weight** rather than reducing the exposure
+value — Art. 222 Financial Collateral Simple Method collateral, an Art. 232 life-insurance
+policy, a deposit held by a third-party institution (Art. 232(1) / 200(1)(a)) — is the
+other form of CRM of Art. 193(5) beside a guarantee, under either collateral method. Its
+value (`fcsm_collateral_value`, `life_ins_collateral_value`, `third_party_deposit_value`,
+and the Art. 200(1) `ofcp_*` amounts routed from them) stays whole on the uncovered
+`__REM` leg and is zero on every guarantor leg, whatever the approach
+(`engine/crm/expressions.py::FUNDED_SUBSTITUTION_CARRIERS`). Before P1.493 every leg
+carried the whole value and the SA blend read it against that leg's own exposure value:
+the guarantor leg of a cash-secured loan took 0%, its guarantee was then declined, and
+the cash was counted once per leg.
+
+Where the funded value C and the guarantees together exceed the exposure E, no provision
+orders the two forms (CRR / PS1/26 Art. 193(5), PS1/26 Art. 191A(2)(d), 193(2)). **Owner
+decision 2026-11-30: the RWEA-minimising subdivision** — PS1/26 Art. 193(2A) lets the firm
+disregard any item of protection, so the most favourable non-double-counting subdivision
+is within the text. Moving a unit of cover between two protections changes RWEA by the
+difference of their weights, so the lower **effective** weight covers first. The order is
+decided **per guarantee**:
+
+```
+c = the weight the funded blend gives the covered part (Simple-Method collateral the
+    P1.346 decline disregards: the obligor's weight; a deposit: capped at it)
+g = a guarantee's weight, or the obligor's where the benefit test declines it
+g <= c:  the guarantee covers BEFORE the funded protection: it keeps the split's
+         min(GA, E) cover (pooled pro rata with the other guarantees where they exceed E)
+g >  c:  the guarantee covers AFTER it: the guarantees after C share
+         clip(E - C - cover before C, 0, their cover), pro rata
+C covers what the guarantees before it leave, up to its value; the rest, the obligor's weight
+where C + GA <= E nothing moves and the order does not matter
+```
+
+A declined protection is weighed at the obligor's weight, so it is placed after every
+protection that is not, and a surviving protection covers up to its own amount — with
+the one limit in the residuals below (the guarantees' own pro-rata pooling).
+
+| Loan 1,000,000, unrated corporate (r 100%) unless stated | CRR | Basel 3.1 | HEAD (CRR / B31) |
+|---|---|---|---|
+| cash 800,000 + 400,000 CQS 2 institution guarantee (cash first) | 100,000 | 60,000 | 0 / 0 |
+| cash 800,000 + 400,000 from a CQS 4 corporate (100%: declined) | 200,000 | 200,000 | 0 / 0 |
+| 900,000 CQS 1 corporate bond (20%) + 400,000 UK government guarantee (0%: guarantee first) | 120,000 | 120,000 | 120,000 / 120,000 |
+| obligor a CQS 1 corporate (20%); 800,000 CQS 3 bond (declined) + 400,000 UK government guarantee | 120,000 | 120,000 | 120,000 / 120,000 |
+| life policy 600,000 (70%); UK government 600,000 (0%: before) + CQS 4 corporate 400,000 (declined: after) | 280,000 | 280,000 | 280,000 / 280,000 |
+| cash 600,000; UK government 400,000 (0%, a tie: before) + CQS 2 institution 400,000 (after) | 0 | 0 | 0 / 0 |
+
+The last four HEAD figures were right only through the double count (or the guarantor
+leg's own substitution overriding it); they pin the order. One order for all of an
+exposure's guarantees, weighted by their cover, gives the last two 400,000 (both regimes)
+and CRR 100,000 / B31 60,000.
+
+**Where the fix lowers RWEA against HEAD.** Both populations are correct outcomes, not
+residuals; measured through `PipelineOrchestrator`, Simple Method unless stated:
+
+- *A guarantee that alone covers the exposure (GA >= E) beside cheaper funded
+  protection.* The split leaves `__REM` at EAD 0, so at HEAD the guarantor leg read the
+  whole funded value and the guarantee then covered the lot. 1,000,000 to the unrated
+  corporate, a 1,000,000 (or 1,200,000) CQS 2 institution guarantee:
+    - 600,000 cash: CRR 400,000 -> 200,000; Basel 3.1 300,000 -> 120,000;
+    - 600,000 life policy (20% insurer): CRR 500,000 -> 320,000; Basel 3.1 300,000 -> 240,000.
+- *A life policy mapped ABOVE the obligor's weight, beside a guarantee* (both methods).
+  Obligor a CQS 1 corporate (20%), the CQS 2 institution's 400,000 (declined: above 20%),
+  a 600,000 policy. At HEAD the guarantor leg read the policy, took its mapped weight as
+  the unprotected weight, and the guarantee's g then replaced it:
+    - insurer 100% (maps to 70%): CRR 620,000 -> 500,000; Basel 3.1 540,000 -> 500,000;
+    - insurer 50% (maps to 35%): CRR 350,000 -> 290,000; Basel 3.1 330,000 -> 290,000.
+  This reaches the **Basel 3.1 output floor** through an IRB row's SA-equivalent (an
+  `engine/sa` path): the same two loans on F-IRB give S-TREA 870,000 -> 790,000 with
+  U-TREA unchanged at 634,952.48, under both methods.
+
+Every other population moves up (the double count removed): the main book of
+`tests/acceptance/test_p1_493_funded_protection_and_guarantee_pipeline.py` rises CRR
+1,600,000 -> 2,000,000 / Basel 3.1 1,520,000 -> 1,720,000 (cash), and an F-IRB loan with
+600,000 cash and a 400,000 guarantee raises S-TREA 1,120,000 -> 1,240,000. No registered
+`RUNS` portfolio reaches either population (no golden or ratchet move).
+
+Mechanics. The CRM split sizes the guarantor legs on `E` (every guarantee before C) and
+records on each its cover if every guarantee covered after C, as a share of that cover
+(`guarantee_funded_first_scale`, `engine/crm/guarantees.py::_funded_first_amount_expr`;
+1.0 where there is no overlap, and on every IRB / slotting leg). On entry to the SA
+calculator, one group-by over the guaranteed exposures joins onto the legs of each
+exposure with an overlap its guarantor legs' cover, the cover that fits beside C, each
+carrier's guarantor-leg total and its funded values
+(`engine/crm/funded_first.py::attach_funded_first_transfer`). After the base risk weights
+and before the funded blends, the SA calculator marks each guarantor leg whose effective
+weight exceeds c (`engine/sa/rw_adjustments.py::_covers_after_funded_protection`, the one
+place to reverse the election — never null, and False on an exposure with no funded value
+to weigh) and shrinks those legs, moving what they give up to `__REM` as uncovered
+exposure (`engine/crm/funded_first.py::resize_to_funded_first`); every carrier is
+conserved, and the cover released leaves the leg spare protection for
+`redistribute_non_beneficial`. Pinned end to end, in both regimes, by
+`tests/acceptance/test_p1_493_funded_protection_and_guarantee_pipeline.py`, and the split,
+the re-sizing and the order choice by `tests/unit/crm/test_guarantee_funded_carrier_split.py`.
+
+Residuals, each conservative against the most favourable subdivision:
+
+- an exposure the real-estate splitter divided keeps every guarantee before C (a share
+  moved to `__REM` would have to land on the matching RE part; its remainders are
+  `__REM_sec` / `__REM_res`, so the re-sizing skips it);
+- a Basel 3.1 IRB or slotting row's SA-equivalent (`sa_rwa`, S-TREA) keeps every
+  guarantee before C too, so a declined SA-side guarantee still strands the funded
+  protection there. The double count itself is gone (both directions above). Measured
+  through `PipelineOrchestrator`, Basel 3.1 F-IRB, Simple Method, 1,000,000 to the unrated
+  corporate: 800,000 cash beside a declined 400,000 CQS 4 corporate guarantee gives
+  `sa_rwa` 400,000 (HEAD 0, most beneficial 200,000); an 800,000 20% life policy beside a
+  400,000 CQS 2 institution guarantee gives 240,000 (HEAD 200,000, most beneficial
+  220,000). S-TREA is overstated by those differences. The row's legs are sized on the
+  IRB exposure value, so the re-sizing cannot move EAD between them; an SA-side scale
+  factor on `sa_rwa` alone - the shape `UNAPPLIED_REDISTRIBUTION_SCALE` already uses for
+  `redistribute_non_beneficial` - is the route to closing it (filed as a plan item);
+- the order only **shrinks** legs. Where several guarantees together exceed E the split
+  pools them pro rata, and a guarantee before C keeps that pooled share even when one
+  after C gives cover up: 1,000,000 to the unrated corporate with a 600,000 UK government
+  guarantee (0%), a 600,000 CQS 2 institution guarantee and 300,000 cash gives CRR 100,000
+  / Basel 3.1 60,000 (HEAD, through the double count: 160,000 / 150,000) against a most
+  beneficial 50,000 / 30,000 (the government's whole 600,000 before the cash). The same
+  pooling stands without any funded protection: the split does not order guarantees
+  among themselves (pre-existing, outside P1.493);
+- on an off-balance-sheet item the room the guarantees after C keep, `E - C`, takes E at
+  the 100%-CCF basis the split sizes cover on (Art. 235(1)(a)) and C as the post-CCF
+  value the blend reads, so C covers less than it could and the order is offered only
+  where C + GA exceeds `E` at 100%, not the EAD (not measured; by algebra);
+- several substituting carrier types on one exposure are weighed at their value-weighted
+  weight, while the blends apply them one after another;
+- an Art. 232(3) life policy mapped above the obligor's weight is applied, not disregarded
+  (no benefit cap on the life-insurance blend, unlike the deposit blend and the P1.346
+  Simple-Method decline): 1,000,000 to a 20% obligor with a 600,000 policy at 70% gives
+  500,000 against 200,000 with the policy disregarded (Art. 193(2A)). Pre-existing and
+  independent of the guarantee; P1.493 only stops the policy reaching the guarantor leg.
 
 ### Tracking Fields
 

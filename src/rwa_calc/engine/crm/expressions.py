@@ -517,6 +517,32 @@ COLLATERAL_VALUE_CARRIERS: tuple[str, ...] = (
 )
 
 
+# Funded protection that SUBSTITUTES a risk weight for the portion it covers
+# rather than reducing the exposure value: the Art. 222 Financial Collateral
+# Simple Method value and the Art. 232 life-insurance and third-party-deposit
+# values (P1.493). Each is a currency stock the SA calculator blends against a
+# leg's own exposure value (``secured_pct = value / ead_final``), so on a
+# guaranteed exposure it is the OTHER form of credit risk mitigation of CRR /
+# PS1/26 Art. 193(5): none of it on a guarantor leg, all of it on ``__REM``
+# (``engine/crm/guarantees.py``). Copied whole onto every leg, each leg read the
+# whole value against its own exposure value and the collateral was counted once
+# per leg.
+FUNDED_SUBSTITUTION_CARRIERS: tuple[str, ...] = (
+    "fcsm_collateral_value",
+    "life_ins_collateral_value",
+    "third_party_deposit_value",
+)
+
+# The Art. 200(1) routing of the two Art. 232 values above onto the C 08.01
+# columns (``engine/crm/ofcp_routing.py``): amounts derived from them, so they
+# follow them onto ``__REM`` and off every guarantor leg.
+OTHER_FUNDED_PROTECTION_CARRIERS: tuple[str, ...] = (
+    "ofcp_lgd_cash_deposit",
+    "ofcp_lgd_life_insurance",
+    "ofcp_substitution_amount",
+)
+
+
 # Reference prefix of the synthetic cash-collateral rows on-balance-sheet netting
 # generates (CRR Art. 219): one row per netted loan, named prefix + that loan.
 _ON_BS_NETTING_REFERENCE_PREFIX = "NETTING_"

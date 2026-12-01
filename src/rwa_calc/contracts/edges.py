@@ -97,6 +97,17 @@ REPORTING_CLASS_PRE_DEFAULT_COL: str = "reporting_class_pre_default"
 # no swap.
 CROSS_APPROACH_CCF_OWN_EAD_COL: str = "ead_pre_cross_approach_ccf"
 
+# A guarantor leg's covered amount if every guarantee covered after the exposure's
+# funded protection, as a share of the covered amount the CRM split gave it
+# (P1.493), named once for its two sites: the CRM stage writes it on every guarantor
+# leg (``engine/crm/guarantees.py``), below 1.0 only on an SA exposure whose
+# Simple-Method / Art. 232 funded protection and guarantees together exceed it; the
+# SA stage reads it when it places each guarantee before or after the funded
+# protection and re-sizes the legs (``engine/crm/funded_first.py``,
+# ``engine/sa/rw_adjustments.py::apply_protection_order``), then sets it to 1.0 on
+# every leg it decided. Null on every row that is not a guarantor leg.
+FUNDED_FIRST_COVER_SCALE_COL: str = "guarantee_funded_first_scale"
+
 # The PS1/26 Art. 154(4A)(b) property-location carrier (P1.337), named once for its
 # two sites: the hierarchy stage writes it from the collateral rows'
 # ``property_country_code`` (``engine/hierarchy/property_location.py``) and the IRB
@@ -1596,6 +1607,15 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             required=False,
             citation="CRR Art. 166",
             null_meaning="null = no cross-approach CCF substitution on this row",
+        ),
+        # P1.493: a guarantor leg's funded-protection-first cover, as a share of
+        # the cover the split gave it. Injected as a typed null when the guarantee
+        # sub-step did not run, which is also its meaning off a guarantor leg.
+        FUNDED_FIRST_COVER_SCALE_COL: EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="CRR Art. 193",
+            null_meaning="null = not a guarantor leg",
         ),
         # guarantor_entity_type stays CONDITIONAL (inject=False): it is the
         # run-level presence SENTINEL for the SA/IRB guarantee-substitution

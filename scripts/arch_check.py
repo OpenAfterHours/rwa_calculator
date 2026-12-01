@@ -215,8 +215,17 @@ VALIDATION_ENUM_ALLOWLIST: dict[str, set[str]] = {
     # (collateral.py) and the guarantee leg-split (guarantees.py) cannot drift —
     # they did drift the moment the market-value basis was added, silently
     # reintroducing an N-per-leg double count. Engine-internal output column
-    # names, not an input-domain validation enum.
-    "engine/crm/expressions.py": {"CRM_ALLOC_COLUMNS", "COLLATERAL_VALUE_CARRIERS"},
+    # names, not an input-domain validation enum. FUNDED_SUBSTITUTION_CARRIERS and
+    # OTHER_FUNDED_PROTECTION_CARRIERS (P1.493) are the same kind of thing: the
+    # risk-weight-substituting funded-protection columns the guarantee leg-split
+    # keeps whole on ``__REM`` and off every guarantor leg, named once so the
+    # split and the SA protection-order step read one list.
+    "engine/crm/expressions.py": {
+        "CRM_ALLOC_COLUMNS",
+        "COLLATERAL_VALUE_CARRIERS",
+        "FUNDED_SUBSTITUTION_CARRIERS",
+        "OTHER_FUNDED_PROTECTION_CARRIERS",
+    },
     # Nullable-partition-key registry for the partition_by_nullable helper.
     # These are engine-internal column names tightly coupled to the helper's
     # AST-level contract test; keeping them in `data/schemas.py` would split

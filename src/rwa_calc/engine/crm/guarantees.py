@@ -9,7 +9,9 @@ Key responsibilities:
   ``protection_screen`` and ``protection_value``)
 - Multi-level guarantee resolution (direct / facility / counterparty)
 - Multi-guarantor row splitting; on an SA row the FCCM has reduced, the
-  covered part is sized on the post-collateral exposure (Art. 193(5))
+  covered part is sized on the post-collateral exposure (Art. 193(5)); funded
+  protection that substitutes a risk weight stays on the uncovered leg, with the
+  funded-first alternative recorded for the SA stage's order choice (P1.493)
 - Cross-approach CCF substitution (IRB exposure + SA guarantor)
 - Guarantor attribute lookup for risk weight substitution
 
@@ -27,7 +29,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
-from rwa_calc.contracts.edges import CROSS_APPROACH_CCF_OWN_EAD_COL
+from rwa_calc.contracts.edges import CROSS_APPROACH_CCF_OWN_EAD_COL, FUNDED_FIRST_COVER_SCALE_COL
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.data.schemas import COUNTERPARTY_SCHEMA, DIRECT_BENEFICIARY_TYPES
 from rwa_calc.domain.enums import ApproachType
@@ -39,6 +41,8 @@ from rwa_calc.engine.ccf import (
 )
 from rwa_calc.engine.crm.expressions import (
     COLLATERAL_VALUE_CARRIERS,
+    FUNDED_SUBSTITUTION_CARRIERS,
+    OTHER_FUNDED_PROTECTION_CARRIERS,
     lgd_star_exposure_basis_expr,
 )
 from rwa_calc.engine.crm.guarantor_eligibility import assign_guarantor_approach
@@ -111,7 +115,9 @@ def _redistributed_carriers() -> tuple[str, ...]:
     fraction (``_stock_split_cols``) — plus ``ead_final`` / ``ead_after_guarantee``,
     which the CRM exit copies from ``ead_after_collateral``. A column the split
     left whole on every leg (``ead_for_crm``, ``original_guarantee_amount``) is
-    not re-sized either. Absent entries are skipped.
+    not re-sized either, nor is the funded protection it keeps on ``__REM``
+    alone. ``resize_to_funded_first`` moves the same set. Absent entries are
+    skipped.
     """
     return (
         "ead_after_collateral",
@@ -549,6 +555,7 @@ def _apply_guarantee_splits(
         "_effective_amount",
         "_effective_ead",
         "_total_effective",
+        "_funded_first_amount",
         "amount_covered",
     ]
 
@@ -698,6 +705,7 @@ def _join_multi_guarantees(
             (pl.col("_guar_amount") * pl.col("_scale")).alias("_effective_amount"),
         )
         .with_columns(
+            _funded_first_amount_expr(join_names),
             # Coverage fraction of the split basis. Guard against a null/zero
             # basis (rows with no exposure value) to avoid division-by-zero.
             pl.when(pl.col("_split_basis") > 0)
@@ -787,6 +795,41 @@ def _post_collateral_split_exprs(names: list[str]) -> list[pl.Expr]:
     ]
 
 
+@cites("CRR Art. 193")
+@cites("PS1/26, paragraph 193")
+def _funded_first_amount_expr(names: list[str]) -> pl.Expr:
+    """A guarantor's covered amount if the risk-weight-substituting funded protection covers first.
+
+    CRR / PS1/26 Art. 193(5) subdivides an SA exposure into the parts each form of
+    credit risk mitigation covers, and PS1/26 Art. 191A(2)(d) / 193(2) forbid
+    counting any protection twice. The Art. 222 Simple-Method and Art. 232 values
+    (``FUNDED_SUBSTITUTION_CARRIERS``) do not reduce the exposure value, so the
+    split sizes the guarantee on the same E as without them — every guarantee
+    covers BEFORE the funded protection. This is the cover if every guarantee
+    covered after it instead: the funded protection C first, the guarantees
+    sharing min(GA, E - C), pro-rata like the split's own cap. No provision
+    orders the two forms; the SA stage, which knows the weights, places each
+    guarantee before or after C so the lower weight covers first and sizes the
+    ones after C from this (``engine/sa/rw_adjustments.py::apply_protection_order``,
+    owner decision 2026-11-30). Equal to ``_effective_amount`` wherever
+    C + GA <= E, where the order does not matter, and on every row that is not
+    SA or carries no such protection.
+    """
+    funded = [pl.col(name) for name in FUNDED_SUBSTITUTION_CARRIERS if name in names]
+    if not funded or "approach" not in names:
+        return pl.col("_effective_amount").alias("_funded_first_amount")
+    funded_total = pl.sum_horizontal(funded)
+    applies = (pl.col("approach") == ApproachType.SA.value) & (funded_total > 0)
+    basis = (pl.col("_split_basis") - funded_total).clip(lower_bound=0.0)
+    scale = pl.min_horizontal(pl.lit(1.0), basis / pl.col("_total_coverage"))
+    return (
+        pl.when(applies)
+        .then(pl.col("_guar_amount") * scale)
+        .otherwise(pl.col("_effective_amount"))
+        .alias("_funded_first_amount")
+    )
+
+
 @cites("CRR Art. 235")
 def _build_guarantor_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str]) -> pl.LazyFrame:
     """Build the per-guarantor sub-rows for guaranteed exposures.
@@ -797,6 +840,13 @@ def _build_guarantor_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str
     guarantee, so no collateral valuation carrier follows the guarantor leg: it
     stays whole on ``__REM``, and the leg's own E* (gross less collateral) is its
     exposure value — what C 07.00 / OF 07.00 col 0150 and col 0200 report.
+
+    The risk-weight-substituting funded protection (``FUNDED_SUBSTITUTION_CARRIERS``
+    and the ``OTHER_FUNDED_PROTECTION_CARRIERS`` routed from it) is that other form
+    on EVERY row, whatever the approach or the collateral method: none of it
+    follows a guarantor leg, all of it stays on ``__REM`` (P1.493). The leg also
+    carries ``FUNDED_FIRST_COVER_SCALE_COL``, its cover under the funded-first
+    subdivision as a share of its cover here (``_funded_first_amount_expr``).
 
     ``schema_names`` is the post-join column set from ``_join_multi_guarantees``
     (reused here so the joined schema is only materialised once).
@@ -819,6 +869,17 @@ def _build_guarantor_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str
         _leg_stock_expr(c, pl.col("_stock_ratio"), on_post_collateral_row=pl.lit(0.0))
         for c in _stock_split_cols()
         if c in schema_names
+    )
+    guar_stock_splits.extend(
+        (pl.col(c) * 0.0).alias(c)
+        for c in (*FUNDED_SUBSTITUTION_CARRIERS, *OTHER_FUNDED_PROTECTION_CARRIERS)
+        if c in schema_names
+    )
+    guar_stock_splits.append(
+        pl.when(pl.col("_effective_amount") > 0)
+        .then(pl.col("_funded_first_amount") / pl.col("_effective_amount"))
+        .otherwise(pl.lit(1.0))
+        .alias(FUNDED_FIRST_COVER_SCALE_COL)
     )
     return multi_joined.with_columns(guar_stock_splits)
 
@@ -856,7 +917,10 @@ def _build_remainder_sub_rows(multi_joined: pl.LazyFrame, schema_names: list[str
     Stock columns are split in proportion to the remainder's share of the parent
     EAD so downstream per-counterparty aggregations stay consistent — on a
     post-collateral SA row, the gross stock the guarantor legs did not take and
-    every collateral valuation carrier whole (``_build_guarantor_sub_rows``).
+    every collateral valuation carrier whole (``_build_guarantor_sub_rows``). On
+    every row it keeps the risk-weight-substituting funded protection whole
+    (``FUNDED_SUBSTITUTION_CARRIERS``, ``OTHER_FUNDED_PROTECTION_CARRIERS``): the
+    guarantor legs hold none of it (P1.493).
     ``schema_names`` is the post-join column set from ``_join_multi_guarantees``.
     """
     remainder = (

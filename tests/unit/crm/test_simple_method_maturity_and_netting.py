@@ -730,9 +730,9 @@ def test_b31_simple_method_nets_the_deposit_before_a_guarantee_split() -> None:
     corporate, no better than the obligor - leaves 2,000 at 100%. The
     Comprehensive run on the same bundle gives the same 2,000.
 
-    CRR is not parametrised here: it keeps the deposit as Simple-Method cash and
-    still reads 0 through the same duplication (a residual refiled as its own
-    item; P1.462 does not change CRR's figure).
+    CRR is not parametrised here: it keeps the deposit as Simple-Method cash, a
+    different path with its own test below (P1.493 removed the duplication there:
+    ``test_crr_simple_method_deposit_covers_before_a_declined_guarantee``).
 
     Arrange: 6,000 loan maturing in 6y; 4,000 GBP deposit maturing in 8y under
              the same agreement; a 3,000 guarantee from a 100%-weighted corporate.
@@ -764,6 +764,54 @@ def test_b31_simple_method_nets_the_deposit_before_a_guarantee_split() -> None:
     legs = bundle.results.collect().filter(pl.col("exposure_reference").str.starts_with("LN__"))
     assert legs.height == 2, "the guarantee did not split the loan - the duplication is not reached"
     assert legs["fcsm_collateral_value"].sum() == pytest.approx(0.0)
+    assert legs["rwa_final"].sum() == pytest.approx(_LOAN - _DEPOSIT)
+
+
+def test_crr_simple_method_deposit_covers_before_a_declined_guarantee() -> None:
+    """CRR twin of the Basel 3.1 test above: RWA 2,000 through the Simple Method (P1.493).
+
+    CRR keeps the netted deposit as Simple-Method cash (Art. 219 makes it cash
+    collateral). The guarantee split copied its 4,000 ``fcsm_collateral_value``
+    onto both legs, so each read fully secured at 0%: RWA 0 (measured on HEAD
+    6265ce4b). Now the 4,000 stays on the uncovered leg only, and the guarantor -
+    a 100% corporate, no better than the obligor, so declined - must not strand
+    it: the deposit covers 4,000 at 0% and the 2,000 it leaves takes the
+    obligor's 100% (CRR Art. 193(5), 222(3); P1.493 owner decision: the lower
+    weight covers first, a declined guarantee at the obligor's weight).
+
+    Arrange: the 6,000 loan netted against a 4,000 GBP deposit maturing after it;
+             a 3,000 guarantee from a 100%-weighted corporate.
+    Act:     run the pipeline under CRR with the Simple Method elected.
+    Assert:  the deposit is on the uncovered leg only, and RWA is 2,000.
+    """
+    # Arrange
+    guarantee = pl.DataFrame(
+        [
+            {
+                "guarantee_reference": "G1",
+                "guarantee_type": "guarantee",
+                "guarantor": _GUARANTOR,
+                "currency": "GBP",
+                "maturity_date": _years_on("crr", 10),
+                "amount_covered": 3_000.0,
+                "percentage_covered": None,
+                "beneficiary_type": "loan",
+                "beneficiary_reference": "LN",
+            }
+        ],
+        schema_overrides={"percentage_covered": pl.Float64},
+    )
+
+    # Act
+    bundle = _netted_bundle("crr", deposit_maturity=_years_on("crr", 8), guarantees=guarantee)
+
+    # Assert
+    legs = bundle.results.collect().filter(pl.col("exposure_reference").str.starts_with("LN__"))
+    assert legs.height == 2, "the guarantee did not split the loan - the duplication is not reached"
+    guarantor_leg = legs.filter(pl.col("exposure_reference").str.contains("__G_"))
+    assert guarantor_leg["is_guarantee_beneficial"].to_list() == [False]
+    assert legs["fcsm_collateral_value"].sum() == pytest.approx(_DEPOSIT)
+    assert guarantor_leg["fcsm_collateral_value"].sum() == pytest.approx(0.0)
     assert legs["rwa_final"].sum() == pytest.approx(_LOAN - _DEPOSIT)
 
 

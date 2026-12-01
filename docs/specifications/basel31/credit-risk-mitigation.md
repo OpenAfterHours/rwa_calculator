@@ -918,6 +918,21 @@ collateral.
   collateral stays on the uncovered leg — identical in both regimes; see "Collateral and a
   Guarantee on One SA Exposure" in the
   [CRR CRM spec](../crr/credit-risk-mitigation.md) (P1.459).
+- **Substituting funded protection and a guarantee (Art. 193(5), 193(2A))**: Simple-Method
+  collateral and Art. 232 life insurance / third-party deposits stay on the uncovered leg
+  only, under either collateral method; where they and the guarantees together exceed the
+  exposure, the protection with the lower effective weight covers first, decided per
+  guarantee (owner decision 2026-11-30, the RWEA-minimising subdivision Art. 193(2A)
+  permits), a declined one weighed at the obligor's weight so it covers after the others
+  (within the guarantees' own pro-rata pooling, a recorded residual). Identical in both
+  regimes, on SA exposures the real-estate splitter did not divide: an IRB or slotting
+  row's SA-equivalent and an RE-split exposure keep every guarantee before the funded
+  protection, so there a declined guarantee still strands it (recorded residuals, with
+  measured figures, in the CRR spec). RWEA falls against the pre-fix figures where a guarantee alone covers the
+  exposure beside cheaper funded protection, and where a life policy mapped above the
+  obligor's weight sits beside a guarantee — the latter also lowers S-TREA through an IRB
+  row's SA-equivalent; see "Substituting Funded Protection and a Guarantee on One SA
+  Exposure" in the [CRR CRM spec](../crr/credit-risk-mitigation.md) (P1.493).
 - **Para 3**: An institution must use the same CRM method for the same type of unfunded
   credit protection across its portfolio (consistency requirement).
 - **One item, several exposures (Art. 193(7))**: an item of eligible collateral covering

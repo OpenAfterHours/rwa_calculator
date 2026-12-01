@@ -2,15 +2,18 @@
 Standardised Approach post-base risk-weight adjustments.
 
 Plain typed functions applied after the base SA risk-weight assignment, in
-regulatory order: Art. 222 FCSM substitution, Art. 232 life-insurance
-mapping, Art. 235 guarantee substitution, the Basel 3.1 Art. 123B
-currency-mismatch multiplier, and the Basel 3.1 Art. 110A due-diligence
-override. ``SACalculator`` composes them via ``LazyFrame.pipe``.
+regulatory order: the Art. 193(5) order of funded protection and guarantees,
+Art. 222 FCSM substitution, Art. 232 life-insurance mapping, Art. 235 guarantee
+substitution, the Basel 3.1 Art. 123B currency-mismatch multiplier, and the
+Basel 3.1 Art. 110A due-diligence override. ``SACalculator`` composes them via
+``LazyFrame.pipe``.
 
 Pipeline position:
     CRMProcessor -> SACalculator -> Aggregation
 
 Key responsibilities:
+- Art. 193(5) protection order: whether an exposure's risk-weight-substituting
+  funded protection or its guarantees cover first (owner decision, P1.493)
 - Art. 222 Financial Collateral Simple Method RW substitution
 - Art. 232 life-insurance collateral RW mapping
 - Art. 235 unfunded credit protection (guarantee substitution)
@@ -48,6 +51,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.contracts.edges import FUNDED_FIRST_COVER_SCALE_COL
 from rwa_calc.contracts.errors import (
     ERROR_DUE_DILIGENCE_NOT_PERFORMED,
     ERROR_INCOME_CURRENCY_UNKNOWN,
@@ -84,7 +88,7 @@ from rwa_calc.rulebook.compile import scalar_value
 from rwa_calc.rulebook.resolve import resolve
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Callable, Collection
 
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.rulebook.resolve import ResolvedRulepack
@@ -151,6 +155,145 @@ _CENSUS_DD_NOT_PERFORMED = "_sa004_due_diligence_not_performed"
 _DUE_DILIGENCE_OVERRIDE_COLUMNS: dict[str, ColumnSpec] = {
     "due_diligence_override_rw": ColumnSpec(pl.Float64, required=False),
 }
+
+# Scratch columns of ``apply_protection_order``, dropped before it returns.
+_ORDER_GUARANTOR_RW = "_order_guarantor_rw"
+_COVERS_AFTER = "_order_covers_after_funded"
+
+
+def apply_funded_protection(
+    lf: pl.LazyFrame,
+    config: CalculationConfig,
+    *,
+    pack: ResolvedRulepack | None = None,
+    present: Collection[str],
+) -> pl.LazyFrame:
+    """The SA funded-protection block, in order, on one schema read.
+
+    :func:`apply_protection_order` (which of an exposure's guarantees cover before
+    and which after its funded protection, P1.493) re-sizes the guarantee legs,
+    then the three blends weight each leg's funded value against its own exposure
+    value: :func:`apply_fcsm_rw_substitution` (Art. 222),
+    :func:`apply_life_insurance_rw_mapping` and
+    :func:`apply_third_party_deposit_rw_mapping` (Art. 232). The order step and
+    the deposit blend read the frame's columns from the caller's one resolution,
+    ``present`` (``SACalculator``, from its input — the base risk weights add no
+    column either step tests for).
+    """
+    cols = list(present)
+    return (
+        lf.pipe(apply_protection_order, config, pack=pack, present=cols)
+        .pipe(apply_fcsm_rw_substitution, config, pack=pack)
+        .pipe(apply_life_insurance_rw_mapping)
+        .pipe(apply_third_party_deposit_rw_mapping, present=cols)
+    )
+
+
+@cites("CRR Art. 193")
+@cites("PS1/26, paragraph 191A")
+@cites("PS1/26, paragraph 193")
+def apply_protection_order(
+    lf: pl.LazyFrame,
+    config: CalculationConfig,
+    *,
+    pack: ResolvedRulepack | None = None,
+    present: Collection[str],
+) -> pl.LazyFrame:
+    """Decide, per guarantee, whether it covers before or after the exposure's funded protection.
+
+    An SA exposure can carry guarantees and funded protection that substitutes a
+    risk weight rather than reducing the exposure value — Art. 222 Simple-Method
+    collateral, an Art. 232 life-insurance policy or a deposit held by a
+    third-party institution. CRR / PS1/26 Art. 193(5): "subdivide the exposure
+    into parts covered by each form of credit risk mitigation" and weight each
+    part separately; PS1/26 Art. 191A(2)(d) and 193(2): never "double count the
+    effects of the credit protection". Where the funded value C and the cover
+    together exceed the exposure E, no provision says which protection covers the
+    overlap. OWNER DECISION 2026-11-30 (P1.493): the RWEA-minimising subdivision —
+    PS1/26 Art. 193(2A) lets the firm disregard any item of protection, so taking
+    the most favourable non-double-counting subdivision is within the text.
+
+    Moving a unit of cover from one protection to another changes RWEA by the
+    difference of their weights, so the lower weight covers first. The order is
+    decided per guarantee, not per exposure: a guarantee whose EFFECTIVE weight is
+    above the funded protection's covers after it, every other one before it
+    (:func:`_covers_after_funded_protection`, the one place to reverse the
+    election). The effective weights: a guarantee the benefit test would decline
+    (no guarantor weight, or one no lower than the obligor's —
+    ``apply_guarantee_substitution``) at the obligor's weight; Simple-Method
+    collateral the P1.346 decline disregards (``apply_fcsm_rw_substitution``) at
+    the obligor's weight too. So a declined protection is placed after every
+    protection that is not declined, and the survivor covers up to its own amount
+    — within the one limit below: the guarantees' own pro-rata pooling where they
+    together exceed E. A tie covers before: it is the same RWEA either way, and
+    keeping it out of the pool that shrinks leaves the shrinking to the
+    guarantees above C.
+
+    The CRM split sizes every guarantor leg on E (all guarantees before C) and
+    keeps C whole on ``__REM``; ``engine/crm/funded_first.py::attach_funded_first_transfer``
+    joined on what the other order needs. Runs after the base risk weights and
+    before the funded blends, where every weight is known, and re-sizes through
+    ``engine/crm/funded_first.py::resize_to_funded_first``: the guarantees before
+    C keep their cover, C covers what is left up to its value, and the guarantees
+    after C share the rest.
+
+    Not decided here (residuals, each conservative against the most favourable
+    subdivision, recorded in docs/specifications/crr/credit-risk-mitigation.md):
+    an exposure the real-estate splitter divided keeps every guarantee before C;
+    an IRB or slotting row's SA-equivalent (Basel 3.1 S-TREA) does too — the row's
+    own legs are sized on the IRB exposure value; the order only shrinks legs, so
+    where the guarantees alone exceed E the split's pro-rata pooling of them
+    stands; on an off-balance-sheet item the room left beside C takes E at the
+    100%-CCF basis and C post-CCF; and several substituting carrier types on one
+    exposure are weighed at their value-weighted weight.
+
+    No-op on a run without guarantees, and on any row that is not a leg of an SA
+    exposure with such protection overlapping its guarantees. ``present`` is the
+    frame's column set (``apply_funded_protection``).
+
+    References:
+        CRR / PS1/26 Art. 193(5): the parts covered by each form, weighted separately
+        PS1/26 Art. 191A(2)(d), 193(2): no double counting; 193(2A): disregard
+        CRR / PS1/26 Art. 222(3), 232(2)-(3), 235(1): the parts' weights
+    """
+    from rwa_calc.engine.crm.funded_first import (
+        FUNDED_FIRST_UNSPLIT_COL,
+        funded_first_scratch_columns,
+        funded_first_value_column,
+        resize_to_funded_first,
+    )
+
+    cols = list(present)
+    required = (
+        FUNDED_FIRST_COVER_SCALE_COL,
+        "guarantor_entity_type",
+        "guaranteed_portion",
+        "guarantee_amount",
+        "parent_exposure_reference",
+        "exposure_reference",
+    )
+    scratch = funded_first_scratch_columns(cols)
+    if not all(name in cols for name in required) or FUNDED_FIRST_UNSPLIT_COL not in cols:
+        return lf.drop(scratch)
+
+    resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
+    exposures = _ensure_guarantee_substitution_columns(lf, resolved_pack)
+    exposures = _with_guarantor_rw(
+        exposures,
+        resolved_pack,
+        reporting_date=config.reporting_date,
+        alias=_ORDER_GUARANTOR_RW,
+    )
+    exposures = exposures.with_columns(
+        _covers_after_funded_protection(
+            cols,
+            simple_method=config.crm_collateral_method == CRMCollateralMethod.SIMPLE,
+            decline_simple_method=resolved_pack.feature("fcsm_decline_non_beneficial"),
+            funded_value=funded_first_value_column,
+        ).alias(_COVERS_AFTER)
+    )
+    resized = resize_to_funded_first(exposures, pl.col(_COVERS_AFTER), present=cols)
+    return resized.drop([_ORDER_GUARANTOR_RW, _COVERS_AFTER, *scratch], strict=False)
 
 
 @cites("CRR Art. 193")
@@ -221,8 +364,7 @@ def apply_fcsm_rw_substitution(
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
 
     ead = pl.col("ead_final").fill_null(0.0)
-    fcsm_value = pl.col("fcsm_collateral_value").fill_null(0.0)
-    fcsm_rw = pl.col("fcsm_collateral_rw").fill_null(0.0)
+    fcsm_value, fcsm_rw = _funded_value_and_rw("fcsm_collateral_value", "fcsm_collateral_rw")
     unsecured_rw = pl.col("risk_weight")
 
     # Secured percentage (capped at 100%)
@@ -240,7 +382,7 @@ def apply_fcsm_rw_substitution(
     has_fcsm = fcsm_value > 0
     applied = has_fcsm
     if resolved_pack.feature("fcsm_decline_non_beneficial"):
-        applied = has_fcsm & ((fcsm_rw - unsecured_rw) <= 1e-12)
+        applied = has_fcsm & ~_fcsm_declined(fcsm_rw, unsecured_rw)
 
     return lf.with_columns(
         # Save pre-FCSM risk weight for audit
@@ -272,8 +414,7 @@ def apply_life_insurance_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
     This function is a no-op when no life insurance collateral is present.
     """
     ead = pl.col("ead_final").fill_null(0.0)
-    li_value = pl.col("life_ins_collateral_value").fill_null(0.0)
-    li_rw = pl.col("life_ins_secured_rw").fill_null(0.0)
+    li_value, li_rw = _funded_value_and_rw("life_ins_collateral_value", "life_ins_secured_rw")
 
     # Secured percentage (capped at 100%)
     secured_pct = pl.when(ead > 0).then((li_value / ead).clip(0.0, 1.0)).otherwise(0.0)
@@ -291,7 +432,9 @@ def apply_life_insurance_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
 
 
 @cites("CRR Art. 232")
-def apply_third_party_deposit_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
+def apply_third_party_deposit_rw_mapping(
+    lf: pl.LazyFrame, *, present: Collection[str] | None = None
+) -> pl.LazyFrame:
     """Apply Art. 232(1) third-party-deposit risk-weight substitution for SA.
 
     A cash deposit held at a third-party institution is other funded credit
@@ -303,15 +446,17 @@ def apply_third_party_deposit_rw_mapping(lf: pl.LazyFrame) -> pl.LazyFrame:
     Benefit-only cap (Art. 232 protection can never increase RWA): the blended
     weight is applied only where it is at or below the exposure's own weight, so
     a holder RW >= obligor RW leaves the exposure unchanged. No-op when no
-    third-party deposit is present (columns absent or value 0).
+    third-party deposit is present (columns absent or value 0). ``present`` is
+    the frame's column set where the caller has it (``apply_funded_protection``).
     """
-    cols = lf.collect_schema().names()
+    cols = list(present) if present is not None else lf.collect_schema().names()
     if "third_party_deposit_value" not in cols or "third_party_deposit_secured_rw" not in cols:
         return lf
 
     ead = pl.col("ead_final").fill_null(0.0)
-    value = pl.col("third_party_deposit_value").fill_null(0.0)
-    holder_rw = pl.col("third_party_deposit_secured_rw").fill_null(0.0)
+    value, holder_rw = _funded_value_and_rw(
+        "third_party_deposit_value", "third_party_deposit_secured_rw"
+    )
 
     secured_pct = pl.when(ead > 0).then((value / ead).clip(0.0, 1.0)).otherwise(0.0)
     unsecured_pct = pl.lit(1.0) - secured_pct
@@ -519,47 +664,9 @@ def apply_guarantee_substitution(
     exposures = exposures.with_columns(
         pl.col("risk_weight").alias("pre_crm_risk_weight"),
     )
-
-    # Art. 114(4)/(7) domestic CGCB-guarantor currency check.
-    schema_names = exposures.collect_schema().names()
-    is_domestic_guarantor = _build_domestic_guarantor_expr(schema_names)
-
-    # CRR/PS1/26 Art. 120(2) Table 4 short-term institution guarantor flag.
-    # The substituted exposure's original maturity (≤ 3 months / 0.25y)
-    # drives the short-term carve-out — same convention as the direct
-    # institution short-term branches in ``risk_weights.py`` (Art. 120(2),
-    # Art. 121(3)). ``original_maturity_years`` is derived earlier in
-    # ``apply_risk_weights`` from (maturity_date - value_date) when absent,
-    # so it is always populated here.
-    short_term_flag_col = "_inst_guarantor_short_term"
-    if "original_maturity_years" in schema_names:
-        short_term_expr = pl.col("original_maturity_years").is_not_null() & (
-            pl.col("original_maturity_years") <= 0.25
-        )
-    else:
-        short_term_expr = pl.lit(False)
-    exposures = exposures.with_columns(
-        short_term_expr.fill_null(False).alias(short_term_flag_col),
+    exposures = _with_guarantor_rw(
+        exposures, resolved_pack, reporting_date=config.reporting_date, alias="guarantor_rw"
     )
-
-    # The guarantor's home-sovereign terms (P1.335): its own sovereign CQS for
-    # an unrated institution / MDB / PSE / RGLA guarantor, and the PS1/26
-    # Art. 121(6) floor on an unrated institution guarantor.
-    sovereign = guarantor_sovereign_terms(
-        schema_names, reporting_date=config.reporting_date, pack=resolved_pack
-    )
-
-    # Look up guarantor's RW based on exposure class + CQS. The short-term
-    # flag is calculator scratch consumed only by this expression — drop it
-    # immediately so it never leaks into the branch/aggregator frames.
-    exposures = exposures.with_columns(
-        _build_guarantor_rw_expr(
-            is_domestic_guarantor,
-            resolved_pack.feature("sa_revised_risk_weight_tables"),
-            institution_short_term_flag_col=short_term_flag_col,
-            sovereign=sovereign,
-        ).alias("guarantor_rw"),
-    ).drop(short_term_flag_col)
 
     # The Art. 193(1) benefit test: no exposure with CRM may produce a HIGHER
     # RWEA than the identical unprotected exposure, and the Art. 235(1) formula
@@ -1131,6 +1238,170 @@ def _ensure_guarantee_substitution_columns(
             .alias("guarantor_exposure_class")
         )
     return ensure_guarantor_rw_columns(exposures, schema_names)
+
+
+def _with_guarantor_rw(
+    exposures: pl.LazyFrame, pack: ResolvedRulepack, *, reporting_date: date, alias: str
+) -> pl.LazyFrame:
+    """Add the guarantor's SA risk weight as ``alias`` (null on a row with no guarantee).
+
+    The one home of the guarantor-weight lookup for the two readers that need it:
+    the guarantee substitution itself and the protection-order choice that runs
+    before the funded blends (``apply_protection_order``). Both therefore see the
+    guarantor's home-sovereign terms (P1.335): its own sovereign CQS for an unrated
+    institution / MDB / PSE / RGLA guarantor, and the PS1/26 Art. 121(6) floor on an
+    unrated institution guarantor.
+    """
+    names = exposures.collect_schema().names()
+    # Art. 114(4)/(7) domestic CGCB-guarantor currency check.
+    is_domestic_guarantor = _build_domestic_guarantor_expr(names)
+
+    # CRR/PS1/26 Art. 120(2) Table 4 short-term institution guarantor flag.
+    # The substituted exposure's original maturity (≤ 3 months / 0.25y)
+    # drives the short-term carve-out — same convention as the direct
+    # institution short-term branches in ``risk_weights.py`` (Art. 120(2),
+    # Art. 121(3)). ``original_maturity_years`` is derived earlier in
+    # ``apply_risk_weights`` from (maturity_date - value_date) when absent,
+    # so it is always populated here.
+    short_term_flag_col = "_inst_guarantor_short_term"
+    if "original_maturity_years" in names:
+        short_term_expr = pl.col("original_maturity_years").is_not_null() & (
+            pl.col("original_maturity_years") <= 0.25
+        )
+    else:
+        short_term_expr = pl.lit(False)
+    exposures = exposures.with_columns(
+        short_term_expr.fill_null(False).alias(short_term_flag_col),
+    )
+
+    sovereign = guarantor_sovereign_terms(names, reporting_date=reporting_date, pack=pack)
+
+    # Look up guarantor's RW based on exposure class + CQS. The short-term
+    # flag is calculator scratch consumed only by this expression — drop it
+    # immediately so it never leaks into the branch/aggregator frames.
+    return exposures.with_columns(
+        _build_guarantor_rw_expr(
+            is_domestic_guarantor,
+            pack.feature("sa_revised_risk_weight_tables"),
+            institution_short_term_flag_col=short_term_flag_col,
+            sovereign=sovereign,
+        ).alias(alias),
+    ).drop(short_term_flag_col)
+
+
+@cites("CRR Art. 193")
+@cites("PS1/26, paragraph 193")
+def _covers_after_funded_protection(
+    schema_names: list[str],
+    *,
+    simple_method: bool,
+    decline_simple_method: bool,
+    funded_value: Callable[[str], str],
+) -> pl.Expr:
+    """THE protection-order choice (owner decision 2026-11-30, P1.493): True on a
+    guarantor leg whose guarantee should cover AFTER the exposure's funded protection.
+
+    True exactly where the leg's effective guarantee weight g exceeds the funded
+    weight c by more than 1e-12 (``apply_protection_order``) — a tolerance, as in
+    :func:`_fcsm_declined`, for the value-weighted average c can be:
+
+    - g, the leg's guarantor weight, or the obligor's where the benefit test would
+      decline the leg — the strict ``<`` of ``apply_guarantee_substitution``;
+    - c, the weight the funded blends give the part the exposure's funded value
+      covers (:func:`_funded_protection_rw`), read on the guarantor leg from the
+      exposure's funded values ``funded_value`` names (joined on by
+      ``engine/crm/funded_first.py::attach_funded_first_transfer``) and the leg's
+      own rates and obligor weight.
+
+    False — never null — on every other row: on ``__REM`` and on a row that is no
+    guarantee leg; and on a guarantor leg with no funded value to weigh, where c
+    is null (every leg of an exposure not in play, whose joined values are null).
+    ``engine/crm/funded_first.py::resize_to_funded_first`` re-sizes only an
+    exposure in play whose legs the real-estate splitter left whole, so a split
+    exposure's ``__REM_sec`` / ``__REM_res`` never has to receive what a leg gives
+    up. To revert to a fixed every-guarantee-first order return ``pl.lit(False)``;
+    to a fixed funded-first one return the guarantor-leg test alone.
+    """
+    reference = pl.col("exposure_reference")
+    obligor_rw = pl.col("risk_weight")
+    is_guarantor_leg = (pl.col("parent_exposure_reference") != reference) & ~reference.str.contains(
+        "__REM"
+    )
+    guarantor_rw = pl.col(_ORDER_GUARANTOR_RW)
+    effective_g = pl.when(guarantor_rw < obligor_rw).then(guarantor_rw).otherwise(obligor_rw)
+    funded_rw = _funded_protection_rw(
+        schema_names,
+        obligor_rw,
+        simple_method=simple_method,
+        decline=decline_simple_method,
+        funded_value=funded_value,
+    )
+    after = is_guarantor_leg & funded_rw.is_not_null() & ((effective_g - funded_rw) > 1e-12)
+    return after.fill_null(False)
+
+
+def _funded_protection_rw(
+    schema_names: list[str],
+    unsecured_rw: pl.Expr,
+    *,
+    simple_method: bool,
+    decline: bool,
+    funded_value: Callable[[str], str],
+) -> pl.Expr:
+    """The weight the funded blends give the part an exposure's funded protection covers.
+
+    Value-weighted over the substituting carriers present, each at the weight its
+    own blend applies: Simple-Method collateral (Simple Method only) at
+    ``fcsm_collateral_rw``, or the unsecured weight where the P1.346 decline
+    disregards it; a life-insurance policy at its Art. 232(3) mapped weight; a
+    third-party deposit at the holder's weight, capped at the unsecured weight.
+    The values are read from the column ``funded_value`` names for each carrier,
+    the rates from the row's own columns. Null where the funded values sum to zero.
+    """
+    names = set(schema_names)
+    parts: list[tuple[pl.Expr, pl.Expr]] = []
+
+    def part(value_col: str, rw_col: str) -> tuple[pl.Expr, pl.Expr] | None:
+        if funded_value(value_col) not in names or rw_col not in names:
+            return None
+        return _funded_value_and_rw(funded_value(value_col), rw_col)
+
+    fcsm = part("fcsm_collateral_value", "fcsm_collateral_rw") if simple_method else None
+    if fcsm is not None:
+        value, rw = fcsm
+        if decline:
+            rw = pl.when(_fcsm_declined(rw, unsecured_rw)).then(unsecured_rw).otherwise(rw)
+        parts.append((value, rw))
+    life = part("life_ins_collateral_value", "life_ins_secured_rw")
+    if life is not None:
+        parts.append(life)
+    deposit = part("third_party_deposit_value", "third_party_deposit_secured_rw")
+    if deposit is not None:
+        value, rw = deposit
+        parts.append((value, pl.min_horizontal(rw, unsecured_rw)))
+    if not parts:
+        return pl.lit(None, dtype=pl.Float64)
+    total = pl.sum_horizontal([value for value, _ in parts])
+    weighted = pl.sum_horizontal([value * rw for value, rw in parts])
+    return pl.when(total > 0).then(weighted / total)
+
+
+def _funded_value_and_rw(value_col: str, rw_col: str) -> tuple[pl.Expr, pl.Expr]:
+    """A substituting funded carrier and the weight its blend applies, each null read as 0.
+
+    The one reading of the pair for the three funded blends and the protection
+    order, so the order is decided on the values the blends weight.
+    """
+    return pl.col(value_col).fill_null(0.0), pl.col(rw_col).fill_null(0.0)
+
+
+def _fcsm_declined(fcsm_rw: pl.Expr, unsecured_rw: pl.Expr) -> pl.Expr:
+    """P1.346: Simple-Method collateral weighted ABOVE the exposure's own weight is declined.
+
+    On the two weights, not the blend, with a tolerance for the value-weighted
+    average behind ``fcsm_collateral_rw``: at equality the substitution stands.
+    """
+    return (fcsm_rw - unsecured_rw) > 1e-12
 
 
 @cites("CRR Art. 235")

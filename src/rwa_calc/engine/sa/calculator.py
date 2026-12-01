@@ -43,17 +43,16 @@ from rwa_calc.contracts.errors import (
 )
 from rwa_calc.domain.enums import ApproachType
 from rwa_calc.engine.branch_split import is_sa_branch_approach
+from rwa_calc.engine.crm.funded_first import attach_funded_first_transfer
 from rwa_calc.engine.crm.guarantees import UNAPPLIED_REDISTRIBUTION_SCALE
 from rwa_calc.engine.sa.factors_output import apply_supporting_factors, calculate_rwa
 from rwa_calc.engine.sa.risk_weights import apply_risk_weights
 from rwa_calc.engine.sa.rw_adjustments import (
     apply_currency_mismatch_multiplier,
     apply_due_diligence_override,
-    apply_fcsm_rw_substitution,
+    apply_funded_protection,
     apply_guarantee_substitution,
     apply_intragroup_zero_rw,
-    apply_life_insurance_rw_mapping,
-    apply_third_party_deposit_rw_mapping,
     due_diligence_census_exprs,
     due_diligence_not_performed_warnings,
     income_currency_unknown_census_exprs,
@@ -128,15 +127,19 @@ class SACalculator:
 
         if errors is not None:
             self._collect_entry_warnings(exposures, config, errors, pack=resolved_pack)
+        names = exposures.collect_schema().names()
+        # What the funded-first order of an exposure's protection would move
+        # between its legs, joined on before the risk weights (P1.493).
+        exposures, names = attach_funded_first_transfer(exposures, present=names)
 
         # Risk weights + CRM substitution + guarantee + mismatch + due diligence.
         # Runs unconditionally — also provides SA-equivalent RW for the
         # IRB output floor.
         exposures = (
             exposures.pipe(apply_risk_weights, config, pack=pack)
-            .pipe(apply_fcsm_rw_substitution, config, pack=pack)
-            .pipe(apply_life_insurance_rw_mapping)
-            .pipe(apply_third_party_deposit_rw_mapping)
+            # Which of an SA exposure's funded protection and guarantees covers
+            # first (P1.493), then the Art. 222 / Art. 232 funded blends.
+            .pipe(apply_funded_protection, config, pack=pack, present=names)
             # A multi-guarantor redistribution re-sizes SA-branch legs only: an
             # IRB / slotting leg keeps the EAD its own branch weights (and its
             # own benefit test), and its SA-side factor scales ``sa_rwa`` below.
@@ -221,12 +224,12 @@ class SACalculator:
         """
         if errors is not None:
             self._collect_entry_warnings(exposures, config, errors, pack=pack)
+        names = exposures.collect_schema().names()
+        exposures, names = attach_funded_first_transfer(exposures, present=names)
 
         exposures = (
             exposures.pipe(apply_risk_weights, config, pack=pack)
-            .pipe(apply_fcsm_rw_substitution, config, pack=pack)
-            .pipe(apply_life_insurance_rw_mapping)
-            .pipe(apply_third_party_deposit_rw_mapping)
+            .pipe(apply_funded_protection, config, pack=pack, present=names)
             .pipe(apply_guarantee_substitution, config, pack=pack)
             .pipe(apply_currency_mismatch_multiplier, config, pack=pack)
             .pipe(apply_due_diligence_override, config, pack=pack)

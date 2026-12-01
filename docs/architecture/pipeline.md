@@ -359,8 +359,9 @@ class SACalculator:
             self._collect_entry_warnings(exposures, config, errors, pack=pack)  # SA004 + SA005 + SA010
         return (
             exposures.pipe(apply_risk_weights, config, pack=pack)
-            .pipe(apply_fcsm_rw_substitution, config)
-            .pipe(apply_life_insurance_rw_mapping)
+            # Art. 193(5) order of funded protection vs guarantees (P1.493), then the
+            # Art. 222 FCSM and Art. 232 life-insurance / third-party-deposit blends
+            .pipe(apply_funded_protection, config, pack=pack)
             .pipe(apply_guarantee_substitution, config, pack=pack)
             .pipe(apply_currency_mismatch_multiplier, config, pack=pack)
             .pipe(apply_due_diligence_override, config, pack=pack)

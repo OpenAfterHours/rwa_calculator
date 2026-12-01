@@ -30,6 +30,7 @@ References:
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 import polars as pl
 
@@ -60,7 +61,16 @@ MONEY_COLS: tuple[str, ...] = (
     "sa_rwa",
     "rwa_post_factor",
     "rwa_pre_factor",
+    "rwa",
+    "rwa_pre_adjustments",
+    "post_model_adjustment_rwa",
+    "mortgage_rw_floor_adjustment",
+    "unrecognised_exposure_adjustment",
+    # Scale the entire PMA bridge together: OF 08 and Art. 159 use the same residual.
     "expected_loss",
+    "el_pre_adjustment",
+    "post_model_adjustment_el",
+    "el_after_adjustment",
     "el_shortfall",
     "el_excess",
     "provision_allocated",
@@ -72,16 +82,51 @@ MONEY_COLS: tuple[str, ...] = (
     "reporting_rwa",
 )
 
-# The money columns the Art. 159 EL summary needs scaled: MONEY_COLS plus
-# ``el_after_adjustment``, the post-PS1/26 Art. 158(6A) EL that
-# ``compute_el_portfolio_summary`` nets against Pool B
-# (``engine.irb.adjustments.art_159_expected_loss``). Applied ONLY to the branch
-# frames handed to that summary (Art. 159(2)(b) keeps securitised EL out of the
-# comparison), never to the combined results frame: there OF 08.01 cols
-# 0280/0281/0282 read ``el_pre_adjustment`` / ``post_model_adjustment_el`` /
-# ``el_after_adjustment`` together, and scaling one of the three alone would
-# break ``c0282 = c0280 + c0281`` (boe_b0743) on a securitised leg.
-EL_SUMMARY_MONEY_COLS: tuple[str, ...] = (*MONEY_COLS, "el_after_adjustment")
+
+def retained_position_ledger(
+    positions: pl.LazyFrame, allocations: pl.LazyFrame, as_of: date
+) -> pl.LazyFrame:
+    """Bring in each assessed retained tranche once for pools actually recognised at this date."""
+    accepted = (
+        allocations.select(
+            pl.col("securitisation_pool_allocations").explode().struct.field("pool_reference")
+        )
+        .drop_nulls()
+        .unique()
+    )
+    tranche = positions.filter(pl.col("reporting_date") == as_of).join(
+        accepted, on="pool_reference", how="semi"
+    )
+    own = pl.col("own_rwea")
+    approach = (
+        pl.when(pl.col("treatment") == "sec_irba")
+        .then(pl.lit("securitisation_irba"))
+        .otherwise(pl.lit("securitisation_standardised"))
+    )
+    return tranche.select(
+        # Struct encoding keeps identifiers containing separators distinct.
+        pl.concat_str(
+            pl.lit("sec__"), pl.struct("pool_reference", "position_reference").struct.json_encode()
+        ).alias("exposure_reference"),
+        pl.col("pool_reference").alias("retained_position_pool"),
+        pl.col("treatment").alias("retained_position_treatment"),
+        pl.col("cet1_deduction").alias("retained_position_cet1_deduction"),
+        pl.lit("securitisation_position").alias("exposure_type"),
+        pl.lit("securitisation").alias("exposure_class"),
+        pl.lit("SECURITISATION").alias("risk_type"),
+        approach.alias("approach_applied"),
+        approach.alias("approach"),
+        pl.col("exposure_value").alias("ead_final"),
+        pl.col("standardised_rwea").alias("sa_rwa"),
+        pl.when(pl.col("exposure_value") > 0)
+        .then(own / pl.col("exposure_value"))
+        .otherwise(0.0)
+        .alias("risk_weight"),
+        own.alias("rwa"),
+        own.alias("rwa_pre_factor"),
+        own.alias("rwa_post_factor"),
+        own.alias("rwa_final"),
+    )
 
 
 def apply_residual_multiplier(
@@ -124,10 +169,8 @@ def generate_securitisation_summary(lf: pl.LazyFrame) -> pl.LazyFrame | None:
     then ``ead_final`` / ``rwa_final`` / ``expected_loss`` are multiplied by
     the row's ``allocation_pct`` and summed by ``pool_reference``.
 
-    Phase 1 reports the placeholder ``total_rwa`` = standard RWA * pct; the
-    actual securitisation-framework RWA (SEC-SA / SEC-IRBA) is out of scope
-    and lands in a future phase. Downstream consumers should treat the
-    ``total_rwa`` column as a memorandum value, not regulatory capital.
+    ``total_rwa_placeholder`` records the proportional underlying credit RWA.
+    The aggregator joins the retained positions’ externally assessed capital separately.
 
     Returns ``None`` when the input frame lacks the required columns or no
     row has any pool allocation -- distinguishes "no securitisation in

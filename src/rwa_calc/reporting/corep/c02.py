@@ -136,7 +136,7 @@ Cell semantics (recorded decisions):
   OF 08 reports the same legs on a sheet outside its published axis and in the
   same approach's Total (``corep/c08_sheets.py``).
 - Rows this calculator computes zero-fill; the rows it does not (the other risk
-  types, rows 0450 / 0460 / 0470) stay empty. ONE EXCEPTION, Basel 3.1 only: an
+  types, rows 0450 / 0460) stay empty. Row 0470 uses recognised retained positions when present. ONE EXCEPTION, Basel 3.1 only: an
   IRB class row that IS its OF 08.01 sheet's total
   (``IrbSheet.total_is_the_slot`` — fourteen rows, every class sheet but the
   slotting one) is EMPTY when the sheet has no legs under the row's approach. A
@@ -553,13 +553,15 @@ def _aggregate(
     sa_mask = collected["_approach"].is_in(_SA_APPROACHES)
     # The equity approach is excluded from the IRB class group-bys entirely: it
     # reports at ``EQUITY_IRB`` and the IRB total, never a per-class IRB row.
-    modelled = collected.filter(~sa_mask & ~equity_mask)
+    sec_mask = pl.col("_approach").is_in(["securitisation_irba", "securitisation_standardised"])
+    modelled = collected.filter(~sa_mask & ~equity_mask & ~sec_mask)
     multipliers = collected["_pct"].drop_nulls()
     return _Ledger(
         total=_sum(collected),
         final_total=float(collected["_final"].sum()),
         multiplier=float(multipliers[0]) if multipliers.len() else None,
-        modelled_legs=modelled.height,
+        modelled_legs=modelled.height
+        + collected.filter(pl.col("_approach") == "securitisation_irba").height,
         by_approach={
             str(key[0]): amount for key, amount in _grouped(collected, "_approach").items()
         },
@@ -659,7 +661,13 @@ def _amounts_by_slot(ledger: _Ledger, framework: str) -> dict[rows.Slot, _Amount
     # Credit risk is the whole ledger (the only risk type in scope) in column
     # 0010. Its column 0020 is S-TREA as ``boe_b0716`` states it — the SA total
     # as reported plus the modelled book on SA — and not a second flat sum.
-    amounts[rows.CREDIT_RISK] = _Amount(ledger.total.own, sa.own + irb.standardised)
+    sec_approaches = ("securitisation_irba", "securitisation_standardised")
+    sec = _add(by_approach.get(approach, _NOTHING) for approach in sec_approaches)
+    if any(approach in by_approach for approach in sec_approaches):
+        amounts[rows.SECURITISATION] = sec
+    amounts[rows.CREDIT_RISK] = _Amount(
+        ledger.total.own, sa.own + irb.standardised + sec.standardised
+    )
     amounts[rows.SA] = sa
     amounts[rows.SA_CLASSES] = sa
     amounts[rows.SA_SPECIALISED_LENDING] = ledger.sa_class.get("specialised_lending", _NOTHING)

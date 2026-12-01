@@ -308,6 +308,7 @@ ERROR_FI_SCALAR_WITHOUT_FSE_FLAG = "CLS018"
 # an Art. 153 one, so the flag is NOT read as FSE status there (the retail leg
 # keeps its approach and LGD; the 1.25 correlation multiplier still applies).
 ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE = "CLS019"
+ERROR_SLOTTING_DEFAULT_MISMATCH = "CLS020"
 
 # CRM error codes
 ERROR_INELIGIBLE_COLLATERAL = "CRM001"
@@ -763,12 +764,9 @@ ERROR_SEC_INVALID_PCT = "SEC002"
 ERROR_SEC_UNKNOWN_REFERENCE = "SEC003"
 ERROR_SEC_DUPLICATE = "SEC004"
 ERROR_SEC_FULLY_SECURITISED = "SEC005"
-# An allocation row whose ``significant_risk_transfer`` is explicitly False
-# carves nothing out: CRR Art. 244(1) / 245(1) let the originator exclude the
-# underlying exposures only where significant credit risk has been transferred
-# (limb (a)) or every retained position takes 1,250% / is deducted (limb (b)),
-# and the engine has no securitisation-position route to evidence limb (b). The
-# exposure stays on balance sheet at its full weight; WARNING, one per run.
+# An originated pool lacks evidence of an effective Art. 244(1) / 245(1)
+# recognition route and complete retention inventory. The underlying share
+# stays at its full credit treatment. One warning per run lists affected loans.
 ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER = "SEC006"
 
 # Configuration error codes

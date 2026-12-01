@@ -38,6 +38,11 @@ _CONFIG = CalculationConfig.crr(reporting_date=date(2025, 12, 31))
 def _bundle(allocs: pl.LazyFrame | None, *, loans: list[str] | None = None) -> RawDataBundle:
     """Build a minimal RawDataBundle with the listed loan_references known."""
     loan_refs = loans or ["L001", "L002", "L003"]
+    if allocs is not None:
+        fields = allocs.collect_schema().names()
+        if "significant_risk_transfer" not in fields:
+            allocs = allocs.with_columns(pl.lit(True).alias("significant_risk_transfer"))
+        allocs = allocs.with_columns(pl.lit(True).alias("no_retained_positions"))
     return make_raw_bundle(
         facilities=pl.LazyFrame(
             schema={"facility_reference": pl.String, "counterparty_reference": pl.String}
@@ -308,14 +313,8 @@ class TestSignificantRiskTransferSEC006:
         assert ERROR_SEC_FULLY_SECURITISED in codes
         assert ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER not in codes
 
-    def test_null_srt_takes_the_documented_true_default(self) -> None:
-        """Orchestrator decision: the null -> True schema default is kept (owner decision).
-
-        Asserted end to end: the raw-table seal (``make_raw_bundle``, as the
-        loader) fills a null Boolean with the schema default before the allocator
-        runs, so this pins the user-visible contract, not the allocator's own
-        ``ne_missing(False)`` null branch (unreachable through a sealed bundle).
-        """
+    def test_null_srt_keeps_underlying_despite_no_retained_positions(self) -> None:
+        """An explicit empty inventory alone cannot evidence either recognition route."""
         # Arrange
         allocs = _srt_allocs(["POOL_A"], [1.0], [None])
 
@@ -324,8 +323,8 @@ class TestSignificantRiskTransferSEC006:
 
         # Assert
         assert lookup is not None
-        assert lookup.collect().row(0, named=True)["securitisation_residual_pct"] == 0.0
-        assert ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER not in [e.code for e in errors]
+        assert lookup.collect().row(0, named=True)["securitisation_residual_pct"] == 1.0
+        assert ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER in [e.code for e in errors]
 
     def test_mixed_pools_carve_out_only_the_srt_slice(self) -> None:
         """Pool A 0.5 with SRT + pool B 0.3 without: residual 0.5, only A is a slice."""

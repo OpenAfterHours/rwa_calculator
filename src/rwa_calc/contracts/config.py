@@ -427,8 +427,16 @@ class PostModelAdjustmentConfig:
     mortgage_rw_floor: Decimal = Decimal("0.0")  # Min RW for residential mortgages (e.g., 0.10)
     unrecognised_exposure_scalar: Decimal = Decimal("0.0")  # % of A-IRB modelled RWEA
 
+    # None inherits the applicable general assessment; zero excludes slotting.
+    slotting_pma_rwa_scalar: Decimal | None = None
+    slotting_pma_el_scalar: Decimal | None = None
+
     def __post_init__(self) -> None:
         """Validate PMA scalars per Art. 158(6A) — PMAs can only increase, not decrease."""
+        for name in ("slotting_pma_rwa_scalar", "slotting_pma_el_scalar"):
+            value = getattr(self, name)
+            if value is not None and value < 0:
+                raise ValueError(f"{name} must be >= 0 (got {value})")
         if self.pma_rwa_scalar < 0:
             msg = f"pma_rwa_scalar must be >= 0 (got {self.pma_rwa_scalar})"
             raise ValueError(msg)
@@ -460,6 +468,9 @@ class PostModelAdjustmentConfig:
         pma_el_scalar: Decimal = Decimal("0.0"),
         mortgage_rw_floor: Decimal = Decimal("0.10"),
         unrecognised_exposure_scalar: Decimal = Decimal("0.0"),
+        *,
+        slotting_pma_rwa_scalar: Decimal | None = None,
+        slotting_pma_el_scalar: Decimal | None = None,
     ) -> PostModelAdjustmentConfig:
         """
         Basel 3.1 post-model adjustment configuration.
@@ -475,6 +486,8 @@ class PostModelAdjustmentConfig:
         """
         return cls(
             enabled=True,
+            slotting_pma_rwa_scalar=slotting_pma_rwa_scalar,
+            slotting_pma_el_scalar=slotting_pma_el_scalar,
             pma_rwa_scalar=pma_rwa_scalar,
             pma_el_scalar=pma_el_scalar,
             mortgage_rw_floor=mortgage_rw_floor,

@@ -1,6 +1,6 @@
 {
   "_comment": "Declared input-domain ratchet (scripts/check_input_domains.py --check). One id per column carrying a ColumnSpec.domain, as <SCHEMA>::<column>. REMOVALS ARE A HARD FAILURE and --update-baseline refuses to make one: a domain that disappears is coverage going backwards, which is what clearing a red gate by deleting the bound looks like. Additions are the outcome we want and must still be banked here so the next removal is visible. docs/plans/test-space-correctness-proposal.md Phase 1.",
-  "count": 76,
+  "count": 80,
   "declared_domains": [
     "CCR_COLLATERAL_SCHEMA::haircut_override",
     "CCR_COLLATERAL_SCHEMA::issuer_cqs",
@@ -70,6 +70,10 @@
     "RATINGS_SCHEMA::cqs",
     "RATINGS_SCHEMA::pd",
     "SECURITISATION_ALLOCATION_SCHEMA::allocation_pct",
+    "SECURITISATION_POSITION_SCHEMA::cet1_deduction",
+    "SECURITISATION_POSITION_SCHEMA::exposure_value",
+    "SECURITISATION_POSITION_SCHEMA::own_rwea",
+    "SECURITISATION_POSITION_SCHEMA::standardised_rwea",
     "SFT_COLLATERAL_SCHEMA::issuer_cqs",
     "SFT_COLLATERAL_SCHEMA::residual_maturity_years",
     "SFT_TRADE_SCHEMA::ccr_modelled_lgd",

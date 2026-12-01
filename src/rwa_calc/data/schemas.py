@@ -1627,19 +1627,32 @@ SECURITISATION_ALLOCATION_SCHEMA: dict[str, ColumnSpec] = {
     # Fraction of the exposure transferred to this pool. Each row must be in
     # ``(0, 1]``; per-exposure sums must be in ``[0, 1]``.
     "allocation_pct": ColumnSpec(pl.Float64, domain=_ALLOCATION_FRACTION_DOMAIN),
-    # CRR Art. 244 (traditional) vs Art. 245 (synthetic). Carried for future
-    # use by the securitisation RWA framework — not consumed in phase 1.
+    # Transaction form determines the applicable legal recognition article.
     "transfer_type": ColumnSpec(pl.String, default="traditional", required=False),
-    # SRT assertion by the firm. The engine does not validate the Art. 244-246
-    # conditions behind a True. An explicit False carves nothing out (CRR
-    # Art. 244(1) / 245(1); SEC006, engine/securitisation/allocator.py); a null
-    # or absent value takes this default True (an owner decision, IV-04).
-    "significant_risk_transfer": ColumnSpec(pl.Boolean, default=True, required=False),
+    # Originator attests to the effective recognition route and its retained inventory.
+    "significant_risk_transfer": ColumnSpec(pl.Boolean, required=False),
+    "all_retained_1250_or_deducted": ColumnSpec(pl.Boolean, required=False),
+    "no_retained_positions": ColumnSpec(pl.Boolean, required=False),
     "effective_date": ColumnSpec(pl.Date, required=False),
 }
 
 
 # =============================================================================
+# Dated external inventory of retained positions in originated securitisations.
+# RWEA and deductions are already assessed in the calculation reporting currency.
+SECURITISATION_POSITION_SCHEMA: dict[str, ColumnSpec] = {
+    "pool_reference": ColumnSpec(pl.String),
+    "position_reference": ColumnSpec(pl.String),
+    "reporting_date": ColumnSpec(pl.Date),
+    "inventory_complete": ColumnSpec(pl.Boolean),
+    "treatment": ColumnSpec(pl.String),
+    "exposure_value": ColumnSpec(pl.Float64, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+    "own_rwea": ColumnSpec(pl.Float64, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+    "standardised_rwea": ColumnSpec(pl.Float64, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+    "cet1_deduction": ColumnSpec(pl.Float64, domain=_NON_NEGATIVE_AMOUNT_DOMAIN),
+}
+
+
 # COUNTERPARTY CREDIT RISK (CCR) INPUT SCHEMAS — P8.5
 # =============================================================================
 # Four parquet-backed input tables consumed by the SA-CCR pipeline (P8.20+).
@@ -3519,6 +3532,7 @@ TABLE_SCHEMAS: dict[str, dict[str, ColumnSpec]] = {
     "lending_mappings": LENDING_MAPPING_SCHEMA,
     "model_permissions": MODEL_PERMISSIONS_SCHEMA,
     "securitisation_allocations": SECURITISATION_ALLOCATION_SCHEMA,
+    "securitisation_positions": SECURITISATION_POSITION_SCHEMA,
     "reporting_entities": REPORTING_ENTITY_SCHEMA,
     "book_entity_mappings": BOOK_ENTITY_MAPPING_SCHEMA,
     "cva_counterparties": CVA_COUNTERPARTY_SCHEMA,
@@ -3552,6 +3566,7 @@ TABLE_KEY_COLUMNS: dict[str, str] = {
     "ciu_holdings": "holding_reference",
     "fx_rates": "currency_from",
     "securitisation_allocations": "exposure_reference",
+    "securitisation_positions": "position_reference",
     "cva_counterparties": "counterparty_reference",
     "cva_hedges": "cva_hedge_reference",
     "ccr.trades": "trade_id",

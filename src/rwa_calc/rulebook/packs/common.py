@@ -243,6 +243,13 @@ ENTRIES: dict[str, RuleEntry] = {
         value=Decimal("12.50"),
         citation=Citation("CRR", "379", "(1) Table 2 Col 4 non-DvP 1250% RW => 12.5"),
     ),
+    "securitisation_retained_full_rw": ScalarParam(
+        name="securitisation_retained_full_rw",
+        value=Decimal("12.5"),
+        citation=Citation(
+            "CRR", "244(1)(b)", "1,250% risk weight on all retained positions, also Art. 245(1)(b)"
+        ),
+    ),
     "own_funds_to_rwa_factor": ScalarParam(
         name="own_funds_to_rwa_factor",
         value=Decimal("12.5"),

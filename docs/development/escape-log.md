@@ -5799,3 +5799,13 @@ without pattern characters. **Gate change** in
 with distinguishable columns and checks both the facts and column lookup.
 **Observed red** with `pytest packages/rwa-filer/tests/readers/test_tabular.py -k literal`.
 Both formats reported `AssertionError: assert ['other'] == ['selected']` before the fix.
+
+
+## 2026-12-01 — Slotting decisions, mortgage location and securitisation recognition
+
+| Finding | Escape class | Gate and verified red on `9944ccb4` |
+|---|---|---|
+| C03 | `test-shared-the-assumption` | `pytest tests/acceptance/reporting/test_slotting_default_and_adjustments.py -k supervisory_default` returned `('strong', True)` on the stale Strong grade and `('default', False)` on the contradictory performing flag. The test ties both Article 159 pools and the category row of OF 08.06 to the effective default. |
+| C04 | `path-never-exercised` | `pytest tests/acceptance/reporting/test_slotting_default_and_adjustments.py -k slotting_adjustments` returned `(None, None, 52500000.0)` for the base, uplift and RWEA with an assessed 10% adjustment. The regression checks OF 08.01 and the EL shortfall through the orchestrator. |
+| C06 | `path-never-exercised` | `pytest tests/integration/test_p1_337_mortgage_floor_property_location.py -k low_pd` returned 0.001 for solely overseas residential security at 0.0002 input PD. The regression checks the 0.0005 other-retail minimum, EL and RWEA against the UK case and CRR control. |
+| C17 | `test-shared-the-assumption` | `pytest tests/integration/test_securitisation_pipeline.py -k 'unknown_srt or retained_positions_reconcile'` returned zero RWA on the £1m underlying with unknown SRT under both regimes. The retained-inventory case also failed at the missing recognition fields. The gates cover external tranches, both recognition routes and own-funds totals. |

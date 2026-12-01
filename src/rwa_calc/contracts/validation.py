@@ -530,6 +530,7 @@ def bundle_frames(bundle: RawDataBundle) -> dict[str, pl.LazyFrame | None]:
         "facility_mappings": bundle.facility_mappings,
         "model_permissions": bundle.model_permissions,
         "securitisation_allocations": bundle.securitisation_allocations,
+        "securitisation_positions": bundle.securitisation_positions,
         "cva_counterparties": bundle.cva_counterparties,
         "cva_hedges": bundle.cva_hedges,
     }

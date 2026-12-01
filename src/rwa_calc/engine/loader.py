@@ -263,6 +263,7 @@ class DataSourceConfig:
     fx_rates_file: Path | None = None
     model_permissions_file: Path | None = None
     securitisation_allocations_file: Path | None = None
+    securitisation_positions_file: Path | None = None
     # CCR inputs (P8.5) — composed into ``RawCCRBundle`` and attached to
     # ``RawDataBundle.ccr``. All four are optional at the firm level; firms
     # without derivative or SFT books leave them at None and the CCR stage
@@ -326,6 +327,7 @@ class DataSourceConfig:
             fx_rates_file=get_p("fx_rates"),
             model_permissions_file=get_p("model_permissions"),
             securitisation_allocations_file=get_p("securitisation_allocations"),
+            securitisation_positions_file=get_p("securitisation_positions"),
             ccr_trades_file=get_p("ccr_trades"),
             ccr_netting_sets_file=get_p("ccr_netting_sets"),
             ccr_margin_agreements_file=get_p("ccr_margin_agreements"),
@@ -824,6 +826,9 @@ def _build_bundle(
         specialised_lending=_opt("specialised_lending", config.specialised_lending_file),
         fx_rates=_opt("fx_rates", config.fx_rates_file),
         model_permissions=_opt("model_permissions", config.model_permissions_file),
+        securitisation_positions=_opt(
+            "securitisation_positions", config.securitisation_positions_file
+        ),
         securitisation_allocations=_opt(
             "securitisation_allocations", config.securitisation_allocations_file
         ),

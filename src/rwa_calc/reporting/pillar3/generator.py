@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.reporting.evidence import ReportingEvidence
 from rwa_calc.reporting.kernel import (
     available_columns as _available_columns,
 )
@@ -158,6 +159,7 @@ class Pillar3Generator:
         response: ResultsSource,
         *,
         previous_period_results: pl.LazyFrame | None = None,
+        reporting_evidence: ReportingEvidence | None = None,
     ) -> Pillar3TemplateBundle:
         """Generate all Pillar III templates from a results source (``ResultsSource``).
 
@@ -167,10 +169,12 @@ class Pillar3Generator:
         (row 8); otherwise CR8 rows 1-8 stay null (unchanged behaviour).
         """
         results_lf = response.scan_results()
+        reporting_evidence = ReportingEvidence.from_source(response, reporting_evidence)
         return self.generate_from_lazyframe(
             results_lf,
             framework=response.framework,
             previous_period_results=previous_period_results,
+            reporting_evidence=reporting_evidence,
         )
 
     def generate_from_lazyframe(
@@ -180,6 +184,7 @@ class Pillar3Generator:
         framework: str = "CRR",
         output_floor_summary: OutputFloorSummary | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        reporting_evidence: ReportingEvidence | None = None,
     ) -> Pillar3TemplateBundle:
         """Generate all Pillar III templates from a pipeline results LazyFrame.
 
@@ -211,6 +216,28 @@ class Pillar3Generator:
             prior_cols = _available_columns(previous_period_results)
             prior_irb_data = irb_non_slotting_population(previous_period_results, prior_cols)
 
+        from rwa_calc.reporting.history import disclosure_backtests
+
+        cr9, cr9_1 = {}, {}
+        if framework == "BASEL_3_1" and reporting_evidence is None:
+            cr9 = self._generate_all_cr9(results, cols, framework, errors)
+            errors.append("UKB CR9: dated opening cohort and firm reporting scope unavailable")
+        elif (
+            framework == "BASEL_3_1"
+            and reporting_evidence is not None
+            and reporting_evidence.irb_permission
+            and reporting_evidence.annual_backtest_due
+        ):
+            try:
+                cr9, cr9_1 = disclosure_backtests(
+                    reporting_evidence,
+                    self._generate_all_cr9(results, cols, framework, errors),
+                    results,
+                )
+            except (ValueError, pl.exceptions.PolarsError) as exc:
+                errors.append(f"UKB CR9: invalid history or model mapping: {exc}")
+            if reporting_evidence.cohorts is None or reporting_evidence.defaults is None:
+                errors.append("UKB CR9: opening cohort or default event ledger unavailable")
         return Pillar3TemplateBundle(
             ov1=self._generate_ov1(results, cols, framework, errors, output_floor_summary),
             cr4=self._generate_cr4(results, cols, framework, errors),
@@ -220,8 +247,8 @@ class Pillar3Generator:
             cr7=self._generate_cr7(results, cols, framework, errors),
             cr7a=self._generate_all_cr7a(results, cols, framework, errors),
             cr8=self._generate_cr8(irb_data, cols, errors, prior_irb_data),
-            cr9=self._generate_all_cr9(results, cols, framework, errors),
-            cr9_1=self._generate_cr9_1(results, cols, framework, errors),
+            cr9=cr9,
+            cr9_1=cr9_1,
             cr10=self._generate_all_cr10(results, cols, framework, errors),
             cms1=self._generate_cms1(results, cols, framework, errors),
             cms2=self._generate_cms2(results, cols, framework, errors),
@@ -310,6 +337,17 @@ class Pillar3Generator:
                 cr9_display = _cr9_display_names(bundle.cr9)
                 total_rows += _write_dict_sheets(
                     workbook, bundle.cr9, f"{prefix} CR9", cr9_display, column_name_map(CR9_COLUMNS)
+                )
+            if bundle.cr9_1:
+                total_rows += _write_dict_sheets(
+                    workbook,
+                    bundle.cr9_1,
+                    f"{prefix} CR9.1",
+                    _cr9_display_names(bundle.cr9_1),
+                    {
+                        **column_name_map(CR9_COLUMNS),
+                        "external_rating_equivalent": "Rating equivalent",
+                    },
                 )
             subtemplates = get_cr10_subtemplates(framework)
             total_rows += _write_dict_sheets(

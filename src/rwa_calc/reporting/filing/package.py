@@ -79,7 +79,11 @@ class FilingOutcome:
     def blocked_by(self) -> str | None:
         """Why nothing was written: ``"unplaced_figures"``, ``"structure"``, ``"rules"``."""
         if self.package is None:
-            return BLOCKED_BY_UNPLACED
+            return (
+                "perimeter"
+                if self.mapping.perimeter_findings and not self.unplaced_figures.height
+                else BLOCKED_BY_UNPLACED
+            )
         return self.package.blocked_by
 
     @property
@@ -97,6 +101,7 @@ class FilingOutcome:
         """Complete, written, and nothing found blocks submission."""
         return (
             self.is_complete
+            and not self.mapping.perimeter_findings
             and self.package is not None
             and self.package.written
             and self.package.validation.is_submittable
@@ -141,6 +146,9 @@ def build_filing_package(
     """
     mapping = build_canonical_return(corep, header, pack=pack)
     missing = mapping.unplaced_figures.height
+    if mapping.perimeter_findings and not allow_incomplete:
+        logger.warning("Filing perimeter incomplete: %s", "; ".join(mapping.perimeter_findings))
+        return FilingOutcome(mapping=mapping, package=None)
     if missing and not allow_incomplete:
         logger.warning(
             "filing package not written: %d non-zero figure(s) have no place in the taxonomy",

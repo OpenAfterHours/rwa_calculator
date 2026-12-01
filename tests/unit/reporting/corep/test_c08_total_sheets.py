@@ -63,7 +63,11 @@ SUMMED_OFF_BS_COLUMNS = ("0100", "0120", "0130")
 
 @pytest.fixture(scope="module")
 def bundle() -> COREPTemplateBundle:
-    return LedgerShimCorepGenerator().generate_from_lazyframe(irb_book(), framework=FRAMEWORK)
+    from tests.unit.reporting.corep._irb_sheet_frames import opening_sheet_history
+
+    return LedgerShimCorepGenerator().generate_from_lazyframe(
+        irb_book(), framework=FRAMEWORK, reporting_evidence=opening_sheet_history()
+    )
 
 
 def _covered(codes: tuple[str, ...]) -> tuple[Leg, ...]:

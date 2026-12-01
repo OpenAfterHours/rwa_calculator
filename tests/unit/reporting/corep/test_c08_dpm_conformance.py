@@ -33,6 +33,7 @@ from rwa_calc.reporting.corep.templates import (
     B31_C08_07_ROWS,
 )
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
+from tests.fixtures.reporting_historical_portfolio import permitted_reporting_scope
 
 # RE-ANCHORED 2026-11-13: the Basel 3.1 OF 08 sheets moved from exposure-class keys to the
 # published axis (taxonomy v4.1.1 OF08.01.01.01); each OF08_* name is one published sheet.
@@ -107,7 +108,11 @@ class TestC0802ExcludesSlotting:
                  treatment C 08.03/05 already give the slotting book.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_mixed_slotting_results(), framework=framework)
+        bundle = gen.generate_from_lazyframe(
+            _mixed_slotting_results(),
+            framework=framework,
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         assert irb_sheet(framework, "corporate", OF08_CORPORATE_NON_SME_FIRB) in bundle.c08_02
         assert (
@@ -124,7 +129,11 @@ class TestC0802ExcludesSlotting:
                  the full 10,000 EAD and row 0070 (obligor grades) is null.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_mixed_slotting_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _mixed_slotting_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         sheet = bundle.c08_01[OF08_SPECIALISED_LENDING_FIRB_SLOTTING]
         assert sheet.filter(pl.col("row_ref") == "0080")["0110"][0] == pytest.approx(10000.0)
@@ -139,7 +148,11 @@ class TestC0802ExcludesSlotting:
                  row — the cross-template identity the slotting rows used to break.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_mixed_slotting_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _mixed_slotting_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         grades_total = bundle.c08_01[OF08_CORPORATE_NON_SME_FIRB].filter(
             pl.col("row_ref") == "0070"
@@ -161,7 +174,11 @@ class TestC0801RweaAdjustmentIdentity:
         Assert:  every slotting row reports 0251 == 0260 == 7,800.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_mixed_slotting_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _mixed_slotting_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         sheet = bundle.c08_01[OF08_SPECIALISED_LENDING_FIRB_SLOTTING]
         for ref in _SLOTTING_ROWS:
@@ -177,7 +194,11 @@ class TestC0801RweaAdjustmentIdentity:
         Assert:  0260 == 0251 + 0252 + 0253 + 0254 wherever 0260 is populated.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_mixed_slotting_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _mixed_slotting_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         for sheet in bundle.c08_01.values():
             for row in sheet.iter_rows(named=True):
@@ -199,7 +220,11 @@ class TestC0801ExposureAfterAllCrm:
         Assert:  the total row's 0104 equals its 0090 (8,000) rather than null.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_mixed_slotting_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _mixed_slotting_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         total = bundle.c08_01[OF08_CORPORATE_NON_SME_FIRB].filter(pl.col("row_ref") == "0010")
         assert total["0104"][0] == pytest.approx(8000.0)
@@ -215,7 +240,11 @@ class TestC0801ExposureAfterAllCrm:
         Assert:  0104 == 0090 + 0101 + 0102 on the reported (signed) cells.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_mixed_slotting_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _mixed_slotting_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         sheets = [
             *[
@@ -290,7 +319,11 @@ class TestC0801OtherFundedCreditProtection:
                  place in a substitution-effect column under either approach.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_over_collateralised_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _over_collateralised_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         row = bundle.c08_01[OF08_RETAIL_RESIDENTIAL_NON_SME].filter(pl.col("row_ref") == "0010")
         assert row["0060"][0] == pytest.approx(0.0)
@@ -304,7 +337,11 @@ class TestC0801OtherFundedCreditProtection:
                  it, which is the point: the collateral acts through LGD.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_over_collateralised_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _over_collateralised_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         row = bundle.c08_01[OF08_RETAIL_RESIDENTIAL_NON_SME].filter(pl.col("row_ref") == "0010")
         assert row["0090"][0] == pytest.approx(700000.0)
@@ -318,7 +355,11 @@ class TestC0801OtherFundedCreditProtection:
         Assert:  every populated col 0090 is >= 0.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_over_collateralised_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _over_collateralised_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         populated = bundle.c08_01[OF08_RETAIL_RESIDENTIAL_NON_SME].filter(
             pl.col("0090").is_not_null()
@@ -335,7 +376,11 @@ class TestC0801OtherFundedCreditProtection:
                  199(2), (3) and (4)" for that column by name.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_over_collateralised_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _over_collateralised_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         row = bundle.c08_01[OF08_RETAIL_RESIDENTIAL_NON_SME].filter(pl.col("row_ref") == "0010")
         assert row["0190"][0] == pytest.approx(600000.0)
@@ -349,7 +394,11 @@ class TestC0801OtherFundedCreditProtection:
         Assert:  col 0060 empty, col 0090 the full exposure, under both.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_over_collateralised_results(), framework=framework)
+        bundle = gen.generate_from_lazyframe(
+            _over_collateralised_results(),
+            framework=framework,
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         row = bundle.c08_01[
             irb_sheet(framework, "retail_mortgage", OF08_RETAIL_RESIDENTIAL_NON_SME)
@@ -365,7 +414,11 @@ class TestC0801OtherFundedCreditProtection:
         Assert:  no grade row reports a negative col 0090.
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_over_collateralised_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _over_collateralised_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
 
         sheet = bundle.c08_02[OF08_RETAIL_RESIDENTIAL_NON_SME]
         assert sheet.height > 0
@@ -414,7 +467,9 @@ class TestC0801SubstitutionBlockCap:
                 "counterparty_reference": ["CP_D"],
             }
         )
-        bundle = gen.generate_from_lazyframe(results, framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            results, framework="BASEL_3_1", reporting_evidence=permitted_reporting_scope()
+        )
 
         row = bundle.c08_01[OF08_CORPORATE_NON_SME_FIRB].filter(pl.col("row_ref") == "0010")
         assert row["0060"][0] == pytest.approx(-300000.0)
@@ -478,7 +533,11 @@ class TestC0807CoverageAreFractions:
         boe_b0778) is not evaluated there.
         """
         gen = LedgerShimCorepGenerator()
-        df = gen.generate_from_lazyframe(_scope_of_use_results(), framework=framework).c08_07
+        df = gen.generate_from_lazyframe(
+            _scope_of_use_results(),
+            framework=framework,
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
 
         populated = df.filter(pl.col("0020").fill_null(0.0) > 0.0)
@@ -496,7 +555,11 @@ class TestC0807CoverageAreFractions:
         Assert:  no coverage cell exceeds 1 anywhere on the sheet.
         """
         gen = LedgerShimCorepGenerator()
-        df = gen.generate_from_lazyframe(_scope_of_use_results(), framework=framework).c08_07
+        df = gen.generate_from_lazyframe(
+            _scope_of_use_results(),
+            framework=framework,
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
 
         for ref in ("0030", "0040", "0050"):
@@ -541,7 +604,11 @@ class TestOf0807RolloutClassAxis:
                  so equity's 500 EAD and 1,250 RWEA are correctly outside it.
         """
         gen = LedgerShimCorepGenerator()
-        df = gen.generate_from_lazyframe(_scope_of_use_results(), framework="BASEL_3_1").c08_07
+        df = gen.generate_from_lazyframe(
+            _scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
 
         class_rows = df.filter(
@@ -561,7 +628,11 @@ class TestOf0807RolloutClassAxis:
         Assert:  the Total row's exposure and RWEA exclude both.
         """
         gen = LedgerShimCorepGenerator()
-        df = gen.generate_from_lazyframe(_scope_of_use_results(), framework="BASEL_3_1").c08_07
+        df = gen.generate_from_lazyframe(
+            _scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
 
         total = df.filter(pl.col("row_ref") == "0260")
@@ -576,7 +647,11 @@ class TestOf0807RolloutClassAxis:
         Assert:  row 0210 reports their union, 10,000.
         """
         gen = LedgerShimCorepGenerator()
-        df = gen.generate_from_lazyframe(_scope_of_use_results(), framework="BASEL_3_1").c08_07
+        df = gen.generate_from_lazyframe(
+            _scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
 
         row = df.filter(pl.col("row_ref") == "0210")
@@ -591,7 +666,11 @@ class TestOf0807RolloutClassAxis:
         Assert:  both rows render all-null rather than a misleading 0.0.
         """
         gen = LedgerShimCorepGenerator()
-        df = gen.generate_from_lazyframe(_scope_of_use_results(), framework="BASEL_3_1").c08_07
+        df = gen.generate_from_lazyframe(
+            _scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
 
         for ref in ("0200", "0240"):
@@ -607,7 +686,11 @@ class TestOf0807RolloutClassAxis:
         Assert:  row 0190 is fully IRB.
         """
         gen = LedgerShimCorepGenerator()
-        df = gen.generate_from_lazyframe(_scope_of_use_results(), framework="BASEL_3_1").c08_07
+        df = gen.generate_from_lazyframe(
+            _scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
 
         row = df.filter(pl.col("row_ref") == "0190")

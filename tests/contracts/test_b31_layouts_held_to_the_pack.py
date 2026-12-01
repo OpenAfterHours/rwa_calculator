@@ -185,6 +185,12 @@ DECLARED: dict[str, Callable[[], Layout]] = {
     "c08_03": lambda: Layout(_named(ct.get_c08_03_columns(FRAMEWORK)), _pd_scale()),
     "c08_04": lambda: Layout(_named(ct.get_c08_04_columns(FRAMEWORK)), _named(ct.C08_04_ROWS)),
     "c08_05": lambda: Layout(_named(ct.get_c08_05_columns(FRAMEWORK)), _pd_scale()),
+    "c08_05_ranges": lambda: Layout(
+        (("0005", "PD range"), *_named(ct.get_c08_05_columns(FRAMEWORK))), None
+    ),
+    "c08_05_agencies": lambda: Layout(
+        (("0005", "PD range"), ("0006", "External rating equivalent")), None
+    ),
     "c08_06": lambda: Layout(
         _named(ct.get_c08_06_columns(FRAMEWORK)),
         tuple((ref, label) for ref, label, _short, _rw in ct.get_c08_06_rows(FRAMEWORK)),
@@ -208,18 +214,7 @@ DECLARED: dict[str, Callable[[], Layout]] = {
 #: Tables bound to a member that are not a template we generate. Each reason is
 #: checked: the table is bound, keyed by open rows, and our member declares
 #: none of its key columns.
-NOT_GENERATED: dict[str, str] = {
-    "OF08.05.01.01": (
-        "OF 08.05.1, PD back-testing for estimates mapped to an external rating scale "
-        "(PS1/26 Annex II para 81): a separate, conditional template whose rows are keyed "
-        "by the firm's own PD ranges (key 0005). Our OF 08.05 is the fixed-scale "
-        "OF08.05.00.01. bindings.py binds both tables to c08_05, so the template-level "
-        "engine evaluates OF 08.05.1's three rules (boe_b0318 / b0354 / b0446) on our "
-        "OF 08.05 frame, and all three PASS on the book below - a binding finding, not a "
-        "layout one. OWNER: P2.110 - unbind OF08.05.01.01 from c08_05 and bank the "
-        "binding-rule drop in the coverage ratchet."
-    ),
-}
+NOT_GENERATED: dict[str, str] = {}
 
 #: Published rows a member does not generate by scope, not by defect: each scope
 #: a predicate on the row code and its reason, and each must still leave out a
@@ -562,7 +557,18 @@ def estate() -> COREPTemplateBundle:
         pl.lit(0.45).alias("lgd_post_crm"),
         ref.alias("counterparty_reference"),
     )
-    return LedgerShimCorepGenerator().generate_from_lazyframe(frame, framework=FRAMEWORK)
+    from datetime import date
+
+    from tests.fixtures.reporting_historical_portfolio import reporting_scope
+
+    from rwa_calc.contracts.config import CalculationConfig
+
+    archive = reporting_scope(
+        CalculationConfig.basel_3_1(reporting_date=date(2027, 12, 31)), with_history=True
+    )
+    return LedgerShimCorepGenerator().generate_from_lazyframe(
+        frame, framework=FRAMEWORK, reporting_evidence=archive
+    )
 
 
 # =============================================================================
@@ -897,8 +903,15 @@ def _figures(frame: pl.DataFrame, keys: set[str], *, nonzero: bool = False) -> s
         for name in frame.columns
         if name not in STRUCTURAL_COLUMNS and name not in keys and frame.schema[name].is_numeric()
     ]
+    lexical = {
+        (row, column)
+        for column in frame.columns
+        if column == "0006" and frame.schema[column] == pl.String
+        for row, value in frame.select("row_ref", column).iter_rows()
+        if value
+    }
     if not numeric:
-        return set()
+        return lexical
     long = (
         frame.select(pl.col("row_ref").cast(pl.String).alias("row"), *numeric)
         .unpivot(index="row", on=numeric, variable_name="column", value_name="value")
@@ -929,6 +942,10 @@ def _place(key: str, table: Table, binding: TableBinding) -> tuple[bool, str | N
     The code is None where the table's cells carry none (no axis, or an open
     one, whose member is not a cell coordinate)."""
     if table.fixed_axis is not None:
+        if table.open_axis is not None:
+            key, _, part = key.partition("|")
+            if not any(local_name(qname) == part for qname in table.open_axis.members):
+                return False, None
         sheet_map = SHEET_INDEX_MAPS.get(binding.sheet_map or "", {})
         codes = [code for code, entry in sheet_map.items() if key in entry.bundle_keys]
         if len(codes) != 1 or codes[0] not in table.sheet_codes:

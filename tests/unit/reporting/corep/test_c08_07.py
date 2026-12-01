@@ -14,6 +14,7 @@ from rwa_calc.reporting.corep.templates import (
     CRR_C08_07_ROWS,
 )
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
+from tests.fixtures.reporting_historical_portfolio import permitted_reporting_scope
 
 
 def _irb_scope_of_use_results() -> pl.LazyFrame:
@@ -222,7 +223,11 @@ class TestC0807Generation:
 
     def test_c0807_b31_has_correct_column_count(self) -> None:
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         # 18 data columns + row_ref + row_name = 20
@@ -236,7 +241,11 @@ class TestC0807Generation:
 
     def test_c0807_b31_has_10_rows(self) -> None:
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         assert bundle.c08_07 is not None
         assert len(bundle.c08_07) == 10
 
@@ -407,7 +416,11 @@ class TestC0807B31Features:
         population).
         """
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         total = df.filter(pl.col("row_ref") == "0260")
@@ -417,7 +430,11 @@ class TestC0807B31Features:
     def test_b31_irb_rwea(self) -> None:
         """Col 0150 (IRB RWEA) correct under B31."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         total = df.filter(pl.col("row_ref") == "0260")
@@ -427,7 +444,11 @@ class TestC0807B31Features:
     def test_b31_sa_rwea_other(self) -> None:
         """Col 0140 (SA RWEA: other) = roll-out-class SA RWEA when no sa_use_reason."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         total = df.filter(pl.col("row_ref") == "0260")
@@ -437,7 +458,11 @@ class TestC0807B31Features:
     def test_b31_materiality_columns_null_for_total(self) -> None:
         """Materiality cols 0160-0180 are null (requires institutional config)."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         total = df.filter(pl.col("row_ref") == "0260")
@@ -448,7 +473,11 @@ class TestC0807B31Features:
     def test_b31_materiality_row_present(self) -> None:
         """B31 has an aggregate immateriality row (0270)."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         mat_row = df.filter(pl.col("row_ref") == "0270")
@@ -457,7 +486,11 @@ class TestC0807B31Features:
     def test_b31_corporate_class_row(self) -> None:
         """B31 row 0210 is the Art. 147B(1)(d) combined-corporates roll-out class."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         row = df.filter(pl.col("row_ref") == "0210")
@@ -467,7 +500,11 @@ class TestC0807B31Features:
     def test_b31_sa_breakdown_cols_zero_without_reason(self) -> None:
         """SA RWEA breakdown cols 0070-0130 are 0 without sa_use_reason data."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         total = df.filter(pl.col("row_ref") == "0260")
@@ -477,7 +514,11 @@ class TestC0807B31Features:
     def test_b31_rwea_additive(self) -> None:
         """Col 0060 = sum of SA RWEA breakdown (0070-0140) + IRB RWEA (0150)."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         total = df.filter(pl.col("row_ref") == "0260")
@@ -591,7 +632,11 @@ class TestC0807EdgeCases:
     def test_c0807_b31_preserves_row_order(self) -> None:
         """B31 rows are emitted in the order defined by the template."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_scope_of_use_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_scope_of_use_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        )
         df = bundle.c08_07
         assert df is not None
         refs = df["row_ref"].to_list()
@@ -730,7 +775,11 @@ class TestC0807RolloutPlan:
         gen = LedgerShimCorepGenerator()
 
         # Act
-        df = gen.generate_from_lazyframe(_rollout_results(), framework="BASEL_3_1").c08_07
+        df = gen.generate_from_lazyframe(
+            _rollout_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
         shares = df.select("row_ref", "0020", "0030", "0040", "0050")
 
@@ -747,7 +796,11 @@ class TestC0807RolloutPlan:
     def test_b31_rollout_split(self) -> None:
         """The roll-out split applies identically under Basel 3.1 OF 08.07."""
         gen = LedgerShimCorepGenerator()
-        df = gen.generate_from_lazyframe(_rollout_results(), framework="BASEL_3_1").c08_07
+        df = gen.generate_from_lazyframe(
+            _rollout_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=permitted_reporting_scope(),
+        ).c08_07
         assert df is not None
         row = df.filter(pl.col("row_ref") == "0210")  # B31 combined corporates
         assert row["0040"][0] == pytest.approx(0.30, rel=1e-9)

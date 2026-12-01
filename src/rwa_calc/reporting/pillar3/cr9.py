@@ -1,79 +1,14 @@
-"""
-Pillar 3 CR9 / CR9.1 — IRB PD back-testing, declarative (Basel 3.1 only).
+"""Closing EAD-weighted PD for UKB CR9 column f (UK Disclosure Annex XXII).
 
-Pipeline position:
-    sealed aggregator-exit ledger -> _prepare() -> one TemplateSpec per
-    approach x Art. 147 leaf class -> cellspec.execute() -> dict[key, DataFrame]
-
-Cell semantics (the recorded F3 close-out —
-docs/plans/phase7-declarative-reporting.md §6):
-
-- Sheets key on the OBLIGOR basis — ``reporting_class_origin`` x
-  ``reporting_approach_origin`` — refined by the Annex XXII leaf taxonomy
-  (``CR9ClassSpec`` discriminators ``is_sme`` / ``property_type`` /
-  ``cp_is_financial_sector_entity``, resolved by the module-owned
-  ``_leaf_expr`` with the recorded absent-column degradation: a missing
-  discriminator drops its clause, except ``financial_large=True`` which
-  becomes match-nothing so residual corporates collapse onto the non-SME
-  leaf). The instructions mandate the obligor basis verbatim ("for each
-  obligor assigned to this exposure class (without considering any
-  substitution effects due to CRM)") — substitution never moves a sheet.
-- PD-band rows reuse the 17 fixed CR6 ranges, allocated half-open on the
-  derived ``cr9_alloc_pd`` (pre-input-floor ``pd``, falling back to
-  ``pd_floored``), with defaulted rows forced to the 100% band via the
-  normalized default flag ("All defaulted exposures shall be included in
-  the bucket representing PD of 100%" — the same recorded fix as CR6).
-  ONLY populated bands are emitted (plus the Total row, ref 18) — the
-  retired sparse-emission convention, preserved and recorded (CR6 by
-  contrast emits all 17 bands and nulls the empty ones).
-- Columns (single-run point-in-time PROXIES, preserved and recorded as the
-  F6-family follow-up — a true back-testing series needs prior-period
-  carriers the engine does not produce):
-  c = Σ ``prior_year_obligor_count`` when supplied, else the CURRENT
-  distinct-obligor count; d = distinct defaulted obligors (normalized
-  ``is_defaulted``, falling back to post-floor PD >= 100%); e = d/c x100
-  (0.0 when c is 0); f = EAD-weighted post-floor PD x100 (arithmetic mean
-  when no EAD column); g = arithmetic mean post-floor PD x100;
-  h = mean ``historical_annual_default_rate`` x100 when supplied, else a
-  copy of e.
-- Columns a (class display label) and b (PD-range label) are String cells
-  injected by a module post-step (the executor is Float64-only).
-
-CR9.1 (Art. 180(1)(f) ECAI-mapping back-testing) shares the class taxonomy
-and the c-h verbs but groups rows by the firm's ECAI grade
-(``external_rating_equivalent``) instead of PD bands, scoped to obligors
-flagged ``ecai_pd_mapping``. Neither column is produced by the engine, so
-CR9.1 is empty on the real pipeline (the recorded S1 accept-empty
-decision); it comes alive only on seeded frames.
-
-Lineage-instrumented (R26): ``cr9_plans`` / ``cr9_1_plans`` expose the
-per-(approach x leaf-class) execution plans keyed on the COMPOUND
-``f"{approach} - {class_key}"`` sheet key, and the thin ``generate_cr9`` /
-``generate_cr9_1`` iterate them so a cell's spec and its reported value key
-identically. Each plan's ``frame`` is the class-narrowed slice (the approach x
-``_leaf_expr`` pre-filter — the class narrowing lives in the pre-sliced frame,
-so the shared CR9 spec carries only PD-band terms; CR9.1 builds a per-class
-data-driven grade spec instead). The two post-execute passes stay on the
-reported frame the drill-down reads: CR9's ``_drop_empty_bands`` (sparse
-emission) drops empty band ROWS without changing any retained value, and the
-String label injection (cols ``a``/``b``, plus CR9.1's dynamic grade column)
-is skipped by the value-column sweep. CR9's value cells are counts / weighted
-averages / arithmetic means / intra-row formulas — no Sum cell, so the sweep
-reconciles by predicate-match count rather than a signed total; ``negative_cols``
-is empty (the obligor basis reports no substitution flow). Basel 3.1 ONLY: like
-CMS1/CMS2 under CRR, a CRR lineage request degrades to a clean no-lineage
-(``plans()`` yields ``{}``). CR9.1 is empty on the real portfolio, so it has no
-acceptance tie-out — only a seeded unit pin.
-
-References:
-- PRA PS1/26 Art. 452(h), Art. 180(1)(f), Annex XXII paras 12-15
-- docs/plans/phase7-declarative-reporting.md §3.2/§6 (S8, F3 close-out)
+The closing credit ledger determines the CR6 exposure-weighted PD and its
+approach, class and pre-floor PD band. Opening obligor counts, defaults and
+annual rates are resolved from dated reporting evidence in reporting.history.
+Both paths retain sparse PD-band rows and the total for each reported class.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -81,11 +16,7 @@ from watchfire import cites
 
 from rwa_calc.reporting.cellspec import (
     CellSpec,
-    Count,
-    Formula,
-    Mean,
     RowPredicate,
-    Sum,
     TemplateSpec,
     WeightedAvg,
     execute,
@@ -101,8 +32,6 @@ from rwa_calc.reporting.pillar3.templates import (
 from rwa_calc.reporting.plans import SheetPlan
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from rwa_calc.reporting.pillar3.templates import CR9ClassSpec
 
 # The origin-approach blocks, in the retained emission order.
@@ -133,19 +62,6 @@ _CR9_ROWS: tuple[P3Row, ...] = tuple(
 _BAND_BY_REF: dict[str, tuple[float, float]] = {
     ref: (lower, upper) for lower, upper, ref, _label in CR6_PD_RANGES
 }
-
-
-def _observed_rate(cells: Mapping[str, float | None], _prior: bool) -> float | None:
-    """Column e = d / c x100 (0.0 when the obligor count is zero)."""
-    obligors = cells["c"] or 0.0
-    if obligors <= 0:
-        return 0.0
-    return (cells["d"] or 0.0) / obligors * 100.0
-
-
-def _copy_of_e(cells: Mapping[str, float | None], _prior: bool) -> float | None:
-    """Column h fallback: the observed rate (no historical series carrier)."""
-    return cells["e"]
 
 
 def _leaf_expr(leaf: CR9ClassSpec, cols: set[str]) -> pl.Expr:
@@ -204,29 +120,12 @@ def _backtest_cells(
 ) -> dict[str, CellSpec]:
     """The c-h value bindings for one back-testing row (CR9 band / CR9.1
     grade / Total), over an already-narrowed membership predicate."""
-    if "prior_year_obligor_count" in cols:
-        obligors = CellSpec(Sum("prior_year_obligor_count"), predicate=member)
-    else:
-        obligors = CellSpec(Count("counterparty_reference", distinct=True), predicate=member)
-    if "ead_final" in cols or "reporting_ead" in cols:
-        ewa_pd = CellSpec(
+    if not ({"ead_final", "reporting_ead"} & cols):
+        return {}
+    return {
+        "f": CellSpec(
             WeightedAvg(report_source, weight="reporting_ead", scale=100.0), predicate=member
         )
-    else:
-        ewa_pd = CellSpec(Mean(report_source, scale=100.0), predicate=member)
-    if "historical_annual_default_rate" in cols:
-        hist = CellSpec(Mean("historical_annual_default_rate", scale=100.0), predicate=member)
-    else:
-        hist = CellSpec(Formula(refs=("e",), fn=_copy_of_e))
-
-    defaulted_member = replace(member, is_defaulted=True)
-    return {
-        "c": obligors,
-        "d": CellSpec(Count("counterparty_reference", distinct=True), predicate=defaulted_member),
-        "e": CellSpec(Formula(refs=("c", "d"), fn=_observed_rate)),
-        "f": ewa_pd,
-        "g": CellSpec(Mean(report_source, scale=100.0), predicate=member),
-        "h": hist,
     }
 
 

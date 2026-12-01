@@ -56,7 +56,11 @@ TIED_CODES = [code for code in CLASS_CODES if code != SLOTTING_SHEET_CODE]
 @pytest.fixture(scope="module")
 def bundle() -> COREPTemplateBundle:
     """The estate for a book with a leg on every published sheet."""
-    return LedgerShimCorepGenerator().generate_from_lazyframe(irb_book(), framework=FRAMEWORK)
+    from tests.unit.reporting.corep._irb_sheet_frames import opening_sheet_history
+
+    return LedgerShimCorepGenerator().generate_from_lazyframe(
+        irb_book(), framework=FRAMEWORK, reporting_evidence=opening_sheet_history()
+    )
 
 
 def _leaf_sum(frame: pl.DataFrame, col_ref: str) -> float:
@@ -401,7 +405,8 @@ def test_a_pair_with_no_sheet_is_recorded_as_an_error_on_each_template(
     errors = off_axis_bundle.errors
 
     # Assert
-    for template in ("C08.01", "C08.02", "C08.03", "C08.05"):
+    assert not off_axis_bundle.c08_05 and any("opening cohort" in err for err in errors)
+    for template in ("C08.01", "C08.02", "C08.03"):
         assert any(
             error.startswith(template) and "institution_airb" in error for error in errors
         ), f"{template} reports an A-IRB institution with no error"

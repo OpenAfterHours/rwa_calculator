@@ -185,6 +185,28 @@ _TEMPLATES: tuple[_TemplateDef, ...] = (
         _CLASS,
         irb_sheets.get_irb_sheet_labels,
     ),
+    _TemplateDef(
+        "c08_05_ranges",
+        "OF 08.05.1 — Internal PD ranges",
+        "corep",
+        lambda framework: [
+            ct.COREPColumn("0005", "Internal PD range"),
+            *ct.get_c08_05_columns(framework),
+        ],
+        _CLASS,
+    ),
+    _TemplateDef(
+        "c08_05_agencies",
+        "OF 08.05.1 — External rating equivalents",
+        "corep",
+        _fixed(
+            (
+                ct.COREPColumn("0005", "Internal PD range"),
+                ct.COREPColumn("0006", "External rating equivalent"),
+            )
+        ),
+        "Class and nominated ECAI",
+    ),
     _TemplateDef("c08_06", "C 08.06 — IRB slotting", "corep", ct.get_c08_06_columns, _CLASS),
     _TemplateDef("c08_07", "C 08.07 — IRB scope of use", "corep", ct.get_c08_07_columns),
     _TemplateDef("of_02_01", "OF 02.01 — Output floor", "corep", _fixed(ct.OF_02_01_COLUMNS)),

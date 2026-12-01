@@ -5799,3 +5799,10 @@ without pattern characters. **Gate change** in
 with distinguishable columns and checks both the facts and column lookup.
 **Observed red** with `pytest packages/rwa-filer/tests/readers/test_tabular.py -k literal`.
 Both formats reported `AssertionError: assert ['other'] == ['selected']` before the fix.
+
+
+### 2026-12-01 · Closing IRB defaults were counted as opening obligations and historical observations
+
+The IRB-shapes snapshot reported an opening obligor, a new default, a one-year rate of 100% and a historical rate of 100% in the default PD band. It contained only a closing default. The fixed-band result also had no route to either published open Article 180(1)(f) variant. The off-balance-sheet SA-only fixture emitted an IRB-permission template and the geographic reports had no dated movement source.
+
+**Escape class** `path-never-exercised`. The positive-path fixtures supplied closing positions with current default flags. **Gate change** adds separately dated cohorts, default events, complete observation intervals and two agency-specific approved grades to the reporting estate. The integration suite checks distinct opening units, entrants, repeat defaults, incomplete annual observations, an SA-only closing book under two different firm permissions, the geographic threshold, same-basis external contributions and a typed-range XBRL round trip. **Observed red** on the pre-change worktree: `pytest tests/integration/test_historical_reporting_evidence.py` failed during collection with `ModuleNotFoundError: No module named 'rwa_calc.reporting.evidence'`. The previous registered IRB-shapes run independently reproduces the unsupported historical values.

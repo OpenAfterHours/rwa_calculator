@@ -233,7 +233,8 @@ def generate_ccr_returns(
         sets = approach_controls(inputs.netting_controls, inputs.reference_date, sets)
     elif sets.height:
         missing.append(
-            "C 34.02: pre/post-CRM exposure before CVA deductions and specific wrong-way risk controls"
+            "C 34.02: supply signed netting-set CMV, agreement-level VM and NICA, "
+            "pre/post-CRM exposure before CVA deductions and specific wrong-way risk controls"
         )
     if sets.height and any(
         name not in sets or sets[name].null_count()

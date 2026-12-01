@@ -6781,7 +6781,7 @@
         "rwa_calc.engine.equity.calculator::EquityCalculator._equity_holding_higher_of_rw",
         "rwa_calc.engine.equity.calculator::_standardised_transitional_scope_expr",
         "rwa_calc.engine.equity_transitional::had_irb_permission_at_2026_year_end",
-        "rwa_calc.reporting.corep.c34::generate_c34_04",
+        "rwa_calc.reporting.corep.cva::generate_cva",
         "rwa_calc.reporting.pillar3.ccr::generate_ccr2",
         "rwa_calc.reporting.pillar3.generator::Pillar3Generator._generate_ccr2"
       ],
@@ -6811,7 +6811,7 @@
         "engine/cva/ba_cva.py",
         "engine/equity/calculator.py",
         "engine/equity_transitional.py",
-        "reporting/corep/c34.py",
+        "reporting/corep/cva.py",
         "reporting/pillar3/ccr.py",
         "reporting/pillar3/generator.py"
       ],

@@ -11,7 +11,6 @@ from tests.contracts._ci_workflow import WORKFLOW_PATH, gate_wiring_problems, jo
 @pytest.mark.parametrize(
     ("job", "gate"),
     [
-        ("reporting-numbers", "numbers"),
         ("template-coverage", "template"),
         ("filing-mapping", "filing"),
         ("coverage-ratchet", "coverage"),
@@ -25,7 +24,7 @@ def test_current_observations_are_required(job: str, gate: str) -> None:
     for line in (
         "needs: reporting-observations",
         "if: ${{ !cancelled() }}",
-        "RESULT: ${{ needs.reporting-observations.result }}",
+        "RESULT: ${{ needs.reporting-observations.outputs.upload }}",
         'run: test "$RESULT" = success',
         "uses: actions/download-artifact@v4",
         "name: reporting-observations",
@@ -39,6 +38,11 @@ def test_current_tree_produces_the_observations() -> None:
     assert not gate_wiring_problems("reporting-observations", command)
     block = job_block(WORKFLOW_PATH.read_text(), "reporting-observations")
     assert block is not None
-    assert "actions/upload-artifact@v4" in block
+    check = "python scripts/reporting_ci.py --check numbers --output-dir ci-reporting"
+    assert not gate_wiring_problems("reporting-observations", re.compile(re.escape(check)))
+    assert "name: Reporting Numbers" in block
+    assert "upload: ${{ steps.observations.outcome }}" in block
+    assert block.index("id: observations") < block.index("actions/upload-artifact@v4")
+    assert block.index("actions/upload-artifact@v4") < block.index(check)
     assert "if-no-files-found: error" in block
     assert "actions/download-artifact" not in block

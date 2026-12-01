@@ -158,3 +158,22 @@ def test_transition_trade_date_and_missing_snapshot_through_pipeline(
     rows = result.results.collect().filter(pl.col("risk_type") == "CCR_DERIVATIVE")
     assert rows["transitional_add_on"].item() == expected_add_on
     assert any(err.code == "CCR039" for err in result.errors) is missing
+
+
+def test_sft_coverage_warns_only_when_bank_scope_is_undetermined():
+    trades = [
+        sft_trade("missing-fair", "A", cva_fair_valued=None, cva_risk_material=True),
+        sft_trade("missing-material", "B", cva_fair_valued=True),
+        sft_trade("amortised", "C", cva_fair_valued=False),
+        sft_trade("immaterial", "D", cva_fair_valued=None, cva_risk_material=False),
+    ]
+    bundle = build_raw_data_bundle_sft_review(build_sft_bundle(trades))
+    result = PipelineOrchestrator().run_with_data(
+        replace(bundle, ccr=None, cva_counterparties=_counterparty(SFT_REVIEW_CP_CQS2)),
+        sft_review_config("b31"),
+    )
+    assert result.cva_rwa is None
+    assert {(e.exposure_reference, e.field_name) for e in result.errors if e.code == "CCR041"} == {
+        ("missing-fair", "cva_fair_valued"),
+        ("missing-material", "cva_risk_material"),
+    }

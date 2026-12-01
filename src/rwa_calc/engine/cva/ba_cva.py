@@ -90,6 +90,7 @@ from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.data.schemas import CVA_COUNTERPARTY_SCHEMA
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity, RiskType
 from rwa_calc.engine.sa.ccp_exposures import qccp_trade_exposure_expr
+from rwa_calc.engine.utils import partition_by_nullable
 from rwa_calc.rulebook.compile import scalar_value
 
 if TYPE_CHECKING:
@@ -368,10 +369,13 @@ def _scva_per_counterparty(
         )
     )
 
+    set_count = partition_by_nullable(
+        pl.len().over("counterparty_reference"), "counterparty_reference", pl.lit(0)
+    )
     sets = netting_sets.join(in_scope, on="counterparty_reference", how="inner").with_columns(
         pl.coalesce(
             m_ns,
-            pl.when(pl.len().over("counterparty_reference") == 1).then(pl.col("_legacy_maturity")),
+            pl.when(set_count == 1).then(pl.col("_legacy_maturity")),
         ).alias("cva_effective_maturity_years")
     )
     ead = pl.col("ead_ccr")

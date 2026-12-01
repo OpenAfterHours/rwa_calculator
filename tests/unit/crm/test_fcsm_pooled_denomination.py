@@ -58,3 +58,26 @@ def test_missing_currency_cannot_qualify_for_the_cash_exception():
         _make_exposures().drop("currency"), _make_collateral(), config
     ).collect()
     assert rows["fcsm_collateral_rw"].item() == pytest.approx(0.20)
+
+
+def test_facility_pledge_only_secures_members_of_the_named_facility():
+    config = CalculationConfig.basel_3_1(
+        date(2027, 3, 31), crm_collateral_method=CRMCollateralMethod.SIMPLE
+    )
+    # The unrelated loan has the same identifier as the pledged facility.
+    exposures = pl.concat(
+        [
+            _make_exposures(100_000, exposure_reference=loan).with_columns(
+                pl.lit(parent).alias("parent_facility_reference")
+            )
+            for loan, parent in [("FAC", "OTHER"), ("CHILD", "FAC")]
+        ]
+    )
+    pledge = _make_collateral(market_value=60_000, beneficiary_reference="FAC").with_columns(
+        pl.lit("facility").alias("beneficiary_type")
+    )
+    rows = compute_fcsm_columns(exposures, pledge, config).sort("exposure_reference").collect()
+    assert rows.select("exposure_reference", "fcsm_collateral_value").rows() == [
+        ("CHILD", 60_000.0),
+        ("FAC", 0.0),
+    ]

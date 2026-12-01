@@ -11108,7 +11108,6 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
-        "reporting/pillar3/cr9.py",
         "reporting/pillar3/generator.py",
         "reporting/tieouts.py"
       ],

@@ -277,7 +277,7 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
     """
     modelled = (
         pl.col("reporting_approach_origin")
-        .is_in([*MODELLED_APPROACHES, "securitisation_irba"])
+        .is_in([*MODELLED_APPROACHES, "securitisation_modelled"])
         .fill_null(value=False)
         if "reporting_approach_origin" in cols
         else pl.lit(value=False)

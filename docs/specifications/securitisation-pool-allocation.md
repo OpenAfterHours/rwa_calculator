@@ -27,7 +27,7 @@ via the data source registry.
 | `exposure_type` | String | Yes | One of `loan`, `contingent`, `facility`. Validated by `COLUMN_VALUE_CONSTRAINTS`. |
 | `pool_reference` | String | Yes | Free-text pool / SPV identifier. |
 | `allocation_pct` | Float64 | Yes | Fraction transferred to this pool. Each row must be in `(0, 1]`; per-exposure sums must be in `[0, 1]`. |
-| `transfer_type` | String | No | `traditional` (default) or `synthetic`. Carried for future use; not consumed in phase 1. |
+| `transfer_type` | String | No | `traditional` (default) or `synthetic`. Each current allocation in the pool must identify the same transaction form. |
 | `significant_risk_transfer` | Boolean | No | The firm attests that the effective transaction qualifies under Article 244(1)(a) or 245(1)(a), including applicable conditions. Missing or false supplies no SRT evidence. |
 | `all_retained_1250_or_deducted` | Boolean | No | The firm attests to the alternative route in Article 244(1)(b) or 245(1)(b). Each retained position must have the full 1,250% risk weight or a full CET1 deduction. |
 | `no_retained_positions` | Boolean | No | An explicit declaration of zero retained positions at the reporting date. Any matching position in the external inventory conflicts with this declaration. |
@@ -48,7 +48,7 @@ currency. The fields below are required on each row.
 |---|---|
 | `pool_reference`, `position_reference`, `reporting_date` | Originated pool, unique tranche identifier within that pool, and exact reporting date. |
 | `inventory_complete` | The firm attests that the feed contains every retained position for the pool at this date. |
-| `treatment` | `sec_irba`, `sec_sa`, `sec_erba`, `1250` or `deducted`. |
+| `treatment` | `sec_irba`, `sec_iaa`, `sec_sa`, `sec_erba`, `1250` or `deducted`. SEC-IRBA and the Internal Assessment Approach require a separate standardised comparator under Article 92(3A)(b)(iii). |
 | `exposure_value`, `own_rwea`, `standardised_rwea` | Assessed exposure, own-approach RWEA and output-floor standardised RWEA. For a standardised position, both RWEA amounts reflect the standardised treatment. |
 | `cet1_deduction` | Full exposure value for `deducted`, zero for risk-weighted positions. A deducted position carries zero RWEA. |
 

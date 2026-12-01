@@ -500,6 +500,9 @@ def test_unknown_srt_retains_the_underlying(framework: str) -> None:
     ("treatment", "srt", "alternative", "expected_own", "expected_sa"),
     [
         ("sec_irba", True, False, 60_000, 90_000),
+        ("sec_iaa", True, False, 30_000, 65_000),
+        ("sec_sa", True, False, 16_000, 16_000),
+        ("sec_erba", True, False, 12_000, 12_000),
         ("1250", False, True, 250_000, 250_000),
         ("deducted", False, True, 0, 0),
     ],
@@ -571,7 +574,14 @@ def test_retained_positions_reconcile_to_pool_and_own_funds(
     assert pillar3.ov1 is not None
     ov1 = pillar3.ov1
     assert ov1.filter(pl.col("row_ref") == "1")["a"].item() == pytest.approx(1_500_000)
-    method_ref = {"sec_irba": "17", "1250": "UK19a", "deducted": "UK19a"}[treatment]
+    method_ref = {
+        "sec_irba": "17",
+        "sec_erba": "18",
+        "sec_iaa": "18",
+        "sec_sa": "19",
+        "1250": "UK19a",
+        "deducted": "UK19a",
+    }[treatment]
     for ref in ("16", method_ref):
         assert ov1.filter(pl.col("row_ref") == ref)["a"].item() == pytest.approx(expected_own)
     if framework == "BASEL_3_1":
@@ -607,6 +617,7 @@ def test_retained_positions_reconcile_to_pool_and_own_funds(
         "inconsistent_zero_retention",
         "no_alternative_election",
         "future_transfer",
+        "invalid_form",
     ],
 )
 def test_unevidenced_transfers_keep_the_whole_underlying(issue: str) -> None:
@@ -626,6 +637,7 @@ def test_unevidenced_transfers_keep_the_whole_underlying(issue: str) -> None:
                 issue not in {"no_alternative_election", "missing_status"}
             ),
             "no_retained_positions": pl.lit(issue == "inconsistent_zero_retention"),
+            "transfer_type": pl.lit("invalid" if issue == "invalid_form" else "traditional"),
             "effective_date": pl.lit(
                 date(2028, 1, 1) if issue == "future_transfer" else cfg.reporting_date
             ),
@@ -672,6 +684,30 @@ def test_unevidenced_transfers_keep_the_whole_underlying(issue: str) -> None:
     )
     assert resolved is not None
     assert resolved.collect()["securitisation_residual_pct"].item() == 1.0
+    assert "SEC006" in {err.code for err in errors}
+
+
+@pytest.mark.parametrize("second_form", ["synthetic", "invalid"])
+def test_inconsistent_pool_form_keeps_both_underlyings(second_form: str) -> None:
+    from rwa_calc.engine.securitisation.allocator import SecuritisationAllocator
+
+    cfg = _config_for("BASEL_3_1")
+    raw = _srt_bundle(srt=True)
+    assert raw.securitisation_allocations is not None
+    second = reseal_with(
+        raw.securitisation_allocations,
+        {"exposure_reference": pl.lit("L002"), "transfer_type": pl.lit(second_form)},
+        RAW_TABLE_EDGES["securitisation_allocations"],
+    )
+    allocations = seal(
+        pl.concat([raw.securitisation_allocations, second]),
+        RAW_TABLE_EDGES["securitisation_allocations"],
+    )
+    _, resolved, errors = SecuritisationAllocator().allocate(
+        replace(raw, securitisation_allocations=allocations), cfg
+    )
+    assert resolved is not None
+    assert resolved.collect()["securitisation_residual_pct"].to_list() == [1.0, 1.0]
     assert "SEC006" in {err.code for err in errors}
 
 

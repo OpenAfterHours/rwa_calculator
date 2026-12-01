@@ -118,7 +118,7 @@ _MODELLED_APPROACHES: tuple[str, ...] = (
     "foundation_irb",
     "advanced_irb",
     "slotting",
-    "securitisation_irba",
+    "securitisation_modelled",
 )
 
 # Row 0020's population ("Counterparty credit risk"). Keyed by risk_type, never

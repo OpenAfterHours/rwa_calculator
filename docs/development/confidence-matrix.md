@@ -164,7 +164,7 @@ Package version `0.3.34`. Resolved packs:
 | 244 | 2 | 2 | 5 | 0 | 4 | MEDIUM |
 | 245 | 1 | 0 | 1 | 0 | 0 | LOW |
 | 247 | 0 | 0 | 1 | 0 | 0 | UNCITED |
-| 259 | 0 | 0 | 2 | 0 | 0 | UNCITED |
+| 259 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 268 | 0 | 0 | 0 | 0 | 2 | GAP |
 | 271 | 1 | 0 | 10 | 0 | 30 | MEDIUM |
 | 272 | 0 | 0 | 14 | 0 | 27 | UNCITED |
@@ -328,7 +328,7 @@ Package version `0.3.34`. Resolved packs:
 | 237 | 1 | 0 | 2 | 0 | 14 | MEDIUM |
 | 238 | 2 | 1 | 4 | 0 | 6 | MEDIUM |
 | 239 | 2 | 0 | 3 | 0 | 5 | MEDIUM |
-| 261 | 0 | 0 | 2 | 0 | 0 | UNCITED |
+| 261 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 271 | 0 | 0 | 0 | 0 | 1 | GAP |
 | 274 | 2 | 4 | 8 | 0 | 8 | MEDIUM |
 | 306 | 0 | 0 | 1 | 0 | 0 | UNCITED |
@@ -395,8 +395,8 @@ These articles are named in `src/rwa_calc/` production source but carry no `@cit
 | CRR 212 | 2 | 0 | 0 | — | — |
 | PS1/26 228 | 1 | 0 | 0 | — | — |
 | CRR 247 | 1 | 0 | 0 | — | — |
-| CRR 259 | 2 | 0 | 0 | — | — |
-| PS1/26 261 | 2 | 0 | 0 | — | — |
+| CRR 259 | 1 | 0 | 0 | — | — |
+| PS1/26 261 | 1 | 0 | 0 | — | — |
 | CRR 280f | 2 | 0 | 0 | — | — |
 | CRR 305 | 2 | 0 | 0 | — | — |
 | PS1/26 306 | 1 | 0 | 0 | — | CRR Art. 306 |

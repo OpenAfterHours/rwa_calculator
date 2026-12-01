@@ -169,7 +169,7 @@ Package version `0.3.34`. Resolved packs:
 | 271 | 1 | 0 | 10 | 0 | 30 | MEDIUM |
 | 272 | 0 | 0 | 14 | 0 | 27 | UNCITED |
 | 273a | 0 | 0 | 1 | 0 | 3 | UNCITED |
-| 274 | 4 | 4 | 18 | 0 | 67 | MEDIUM † |
+| 274 | 4 | 4 | 18 | 0 | 66 | MEDIUM † |
 | 275 | 0 | 0 | 8 | 0 | 45 | UNCITED † |
 | 277 | 4 | 0 | 8 | 0 | 30 | MEDIUM |
 | 277a | 0 | 6 | 9 | 0 | 25 | MEDIUM † |

@@ -1519,14 +1519,12 @@ def c08_05_plans(
     framework: str,
     errors: list[str],
 ) -> dict[str, SheetPlan]:
-    """Build the per-class C 08.05 execution plans for lineage (sparse PD rows).
-
-    Shares ``pd_scale.banded_rows`` / ``pd_scale.pd_band_col`` with C 08.03; each class sheet has
-    its OWN sparse-PD-range spec, keyed on the sealed ``reporting_class_origin``
-    over the IRB NON-slotting book (preserving ``generate_c08_05``'s error
-    contract). Execute-only (R13 deleted the rate postfix), so ``generate_c08_05``
-    is a plain ``execute`` of each plan — no post-execute pass, and no
-    "(-)"-labelled deduction column (``negative_cols`` empty)."""
+    """CRR snapshot lineage. Basel 3.1 requires separately dated reporting evidence."""
+    if framework == "BASEL_3_1":
+        errors.append(
+            "OF 08.05: closing positions do not establish opening cohorts or observed defaults"
+        )
+        return {}
     ec_col = pick(cols, "reporting_class_origin")
     if ec_col is None:
         errors.append("C08.05: Missing required column (exposure_class)")

@@ -554,6 +554,7 @@ from tests.fixtures.reporting_intragroup_portfolio import (
     build_reporting_intragroup_bundle,
     intragroup_config,
 )
+from tests.fixtures.reporting_historical_portfolio import reporting_scope
 from tests.fixtures.reporting_irb_classes_portfolio import build_reporting_irb_classes_bundle
 from tests.fixtures.reporting_irb_coverage_portfolio import build_reporting_irb_coverage_bundle
 from tests.fixtures.reporting_irb_pairings_portfolio import build_reporting_irb_pairings_bundle
@@ -1081,6 +1082,12 @@ class GateInput(NamedTuple):
     build_bundle: Callable[[], RawDataBundle]
     build_config: Callable[[], CalculationConfig]
     build_prior_config: Callable[[], CalculationConfig] | None = None
+
+    def reporting_evidence(self):
+        return reporting_scope(
+            self.build_config(),
+            with_history=self.framework == "BASEL_3_1" and self.portfolio == "irb-shapes",
+        )
 
 
 #: The runs, each the sole reachability route for a family of published
@@ -2509,11 +2516,14 @@ def _generate_run(
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=run.framework,
+        reporting_evidence=run.reporting_evidence(),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
         previous_period_results=None if prior is None else prior.results,
     )
-    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=run.framework)
+    pillar3 = Pillar3Generator().generate_from_lazyframe(
+        result.results, framework=run.framework, reporting_evidence=run.reporting_evidence()
+    )
     floor = (
         None
         if result.output_floor_summary is None

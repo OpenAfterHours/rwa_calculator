@@ -51,6 +51,7 @@ from rwa_filer.model import ReturnHeader
 from rwa_filer.release import resolve_release
 from rwa_filer.validate.returns import validate_return
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
+from tests.fixtures.reporting_historical_portfolio import permitted_reporting_scope
 from tests.unit.reporting.corep._c02_frames import MODELLED_LEGS, SLOTTING_LEGS, Leg, own
 from tests.unit.reporting.corep._irb_sheet_frames import (
     EXPECTED_SHEET_CODE,
@@ -88,7 +89,10 @@ def _bound_book(add_on: float = ADD_ON) -> pl.LazyFrame:
 
 def _generate(frame: pl.LazyFrame, prior: pl.LazyFrame | None = None) -> COREPTemplateBundle:
     return LedgerShimCorepGenerator().generate_from_lazyframe(
-        frame, framework=FRAMEWORK, previous_period_results=prior
+        frame,
+        framework=FRAMEWORK,
+        reporting_evidence=permitted_reporting_scope(),
+        previous_period_results=prior,
     )
 
 

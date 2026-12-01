@@ -54,6 +54,7 @@ from tests.acceptance.reporting.test_reporting_golden import (
     _frame_diffs,
     _read_golden,
 )
+from tests.fixtures.reporting_historical_portfolio import reporting_scope
 from tests.fixtures.reporting_irb_classes_portfolio import (
     CORP_MASTERSCALE,
     DRAWN_RRE_DEF,
@@ -127,6 +128,7 @@ def _run(regime_key: str) -> tuple[pl.DataFrame, COREPTemplateBundle]:
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=framework,
+        reporting_evidence=reporting_scope(_config(regime_key)),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
     )
@@ -143,10 +145,13 @@ def _generate_frames(regime_key: str) -> tuple[dict[str, pl.DataFrame], dict]:
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=framework,
+        reporting_evidence=reporting_scope(_config(regime_key)),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
     )
-    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+    pillar3 = Pillar3Generator().generate_from_lazyframe(
+        result.results, framework=framework, reporting_evidence=reporting_scope(_config(regime_key))
+    )
 
     corep_frames, corep_meta = _flatten_bundle("corep", corep)
     p3_frames, p3_meta = _flatten_bundle("pillar3", pillar3)
@@ -230,7 +235,7 @@ def test_every_irb_exposure_class_sheet_is_emitted(regime_key: str) -> None:
     for template, sheets in (
         ("C 08.01", corep.c08_01),
         ("C 08.03", corep.c08_03),
-        ("C 08.05", corep.c08_05),
+        *([("C 08.05", corep.c08_05)] if regime_key == "crr" else []),
     ):
         missing = sorted(expected_sheets - set(sheets))
         assert not missing, (

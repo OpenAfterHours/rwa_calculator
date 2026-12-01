@@ -482,6 +482,7 @@ def generate_run_frames(run: GateInput) -> tuple[dict[str, pl.DataFrame], dict[s
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=run.framework,
+        reporting_evidence=run.reporting_evidence(),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
         previous_period_results=prior_results,
@@ -489,6 +490,7 @@ def generate_run_frames(run: GateInput) -> tuple[dict[str, pl.DataFrame], dict[s
     pillar3 = Pillar3Generator().generate_from_lazyframe(
         result.results,
         framework=run.framework,
+        reporting_evidence=run.reporting_evidence(),
         # As api/rest.py generates it: OV1 row 27 (Basel 3.1) takes OF-ADJ from it.
         # api/export.py's Pillar 3 paths pass only a caller-supplied summary.
         output_floor_summary=result.output_floor_summary,

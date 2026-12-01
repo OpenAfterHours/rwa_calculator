@@ -353,12 +353,15 @@ def observe_runs(limit: int | None = None) -> Observation:
         )
         corep = COREPGenerator().generate_from_lazyframe(
             result.results,
+            reporting_evidence=run.reporting_evidence(),
             framework=framework,
             # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
             output_floor_summary=result.output_floor_summary,
             previous_period_results=None if prior is None else prior.results,
         )
-        pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+        pillar3 = Pillar3Generator().generate_from_lazyframe(
+            result.results, framework=framework, reporting_evidence=run.reporting_evidence()
+        )
 
         report = evaluate_all(corep, pillar3, framework)
         _absorb_rules(observation, regime, report)

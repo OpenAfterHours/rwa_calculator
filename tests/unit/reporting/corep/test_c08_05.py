@@ -16,6 +16,37 @@ from tests.unit.reporting.corep._irb_sheet_frames import (
 )
 
 
+def _opening_pd_grade_archive():
+    from dataclasses import replace
+    from datetime import date
+
+    from tests.fixtures.reporting_historical_portfolio import permitted_reporting_scope
+
+    opened = date(2026, 12, 31)
+    records = [
+        {
+            "opening_date": opened,
+            "obligor": key,
+            "sheet": "corporate_non_sme_" + approach,
+            "pd_pre": pd,
+            "pd_post": post,
+            "opening_default": defaulted,
+            "model": "A",
+            "grade": "G",
+        }
+        for key, approach, pd, post, defaulted in [
+            ("A", "firb", 0.001, 0.002, False),
+            ("B", "firb", 0.004, 0.005, False),
+            ("C", "airb", 0.01, 0.01, False),
+            ("D", "firb", 0.03, 0.03, False),
+            ("E", "firb", 1.0, 1.0, True),
+        ]
+    ]
+    return replace(
+        permitted_reporting_scope(), annual_backtest_due=True, cohorts=pl.from_dicts(records)
+    )
+
+
 def _irb_pd_backtest_results() -> pl.LazyFrame:
     """Synthetic results for C 08.05 PD backtesting tests.
 
@@ -220,7 +251,11 @@ class TestC0805PDRangeAssignment:
     def test_b31_allocation_uses_original_pd(self) -> None:
         """Basel 3.1 allocates rows by pd (pre-floor)."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_pd_backtest_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_pd_backtest_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=_opening_pd_grade_archive(),
+        )
         corp = bundle.c08_05[OF08_CORPORATE_NON_SME_FIRB]
         # E1: pd=0.001 → row 0030 (0.10 to <0.15); pd_floored=0.002 would have
         # landed in row 0040, so its absence is what pins the basis.
@@ -360,7 +395,11 @@ class TestC0805B31Features:
     def test_b31_col_0010_reports_post_floor_pd(self) -> None:
         """Basel 3.1 col 0010 reports post-input-floor PD."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_pd_backtest_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_pd_backtest_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=_opening_pd_grade_archive(),
+        )
         corp = bundle.c08_05[OF08_CORPORATE_NON_SME_FIRB]
         # E1: allocated to row 0030 by original PD 0.001, but col 0010 reports
         # the arithmetic avg of floored PD (0.002)
@@ -378,7 +417,11 @@ class TestC0805B31Features:
 
     def test_b31_still_5_columns(self) -> None:
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_pd_backtest_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_pd_backtest_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=_opening_pd_grade_archive(),
+        )
         corp = bundle.c08_05[OF08_CORPORATE_NON_SME_FIRB]
         # 5 data + row_ref + row_name = 7
         assert len(corp.columns) == 7
@@ -387,7 +430,11 @@ class TestC0805B31Features:
         """B31 may produce different row counts due to pre-floor PD allocation."""
         gen = LedgerShimCorepGenerator()
         crr_bundle = gen.generate_from_lazyframe(_irb_pd_backtest_results(), framework="CRR")
-        b31_bundle = gen.generate_from_lazyframe(_irb_pd_backtest_results(), framework="BASEL_3_1")
+        b31_bundle = gen.generate_from_lazyframe(
+            _irb_pd_backtest_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=_opening_pd_grade_archive(),
+        )
         crr_corp = crr_bundle.c08_05["corporate"]
         # Re-anchored: this read one Basel 3.1 ``corporate`` sheet. The published
         # axis (taxonomy OF08.05.00.01) splits it by approach — E3 is A-IRB (sheet
@@ -501,7 +548,11 @@ class TestC0805EdgeCases:
     def test_excel_export_prefix_b31(self) -> None:
         """Basel 3.1 export uses 'OF 08.05' prefix."""
         gen = LedgerShimCorepGenerator()
-        bundle = gen.generate_from_lazyframe(_irb_pd_backtest_results(), framework="BASEL_3_1")
+        bundle = gen.generate_from_lazyframe(
+            _irb_pd_backtest_results(),
+            framework="BASEL_3_1",
+            reporting_evidence=_opening_pd_grade_archive(),
+        )
         assert bundle.framework == "BASEL_3_1"
         assert len(bundle.c08_05) > 0
 

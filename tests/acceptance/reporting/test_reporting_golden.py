@@ -55,6 +55,7 @@ from typing import TYPE_CHECKING, Any
 
 import polars as pl
 import pytest
+from tests.fixtures.reporting_historical_portfolio import reporting_scope
 from tests.fixtures.reporting_portfolio import build_reporting_bundle
 
 if TYPE_CHECKING:
@@ -142,7 +143,11 @@ def _flatten_bundle(prefix: str, bundle: Any) -> tuple[dict[str, pl.DataFrame], 
     frames: dict[str, pl.DataFrame] = {}
     meta: dict = {}
     for f in dataclasses.fields(bundle):
+        if f.name == "reporting_evidence":
+            continue  # Input controls, not a reported frame or result metadata.
         value = getattr(bundle, f.name)
+        if f.name in ("c08_05_ranges", "c08_05_agencies") and not value:
+            continue
         key_base = f"{prefix}__{f.name}"
         if isinstance(value, pl.DataFrame):
             frames[key_base] = value
@@ -166,10 +171,13 @@ def _generate_frames(regime_key: str) -> tuple[dict[str, pl.DataFrame], dict]:
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=framework,
+        reporting_evidence=reporting_scope(config),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
     )
-    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+    pillar3 = Pillar3Generator().generate_from_lazyframe(
+        result.results, framework=framework, reporting_evidence=reporting_scope(config)
+    )
 
     corep_frames, corep_meta = _flatten_bundle("corep", corep)
     p3_frames, p3_meta = _flatten_bundle("pillar3", pillar3)

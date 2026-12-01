@@ -625,6 +625,11 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:152:206"
     ```
 
+??? quote "`applicable_external_assessments` — src/rwa_calc/engine/hierarchy/ratings.py:303"
+    ```python
+    --8<-- "src/rwa_calc/engine/hierarchy/ratings.py:303:325"
+    ```
+
 
 ### CRR Art. 139 — Issuer and issue credit assessment
 
@@ -2810,9 +2815,14 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 138 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`disregard_implicit_support_ratings` — src/rwa_calc/engine/hierarchy/ratings.py:204"
+??? quote "`disregard_implicit_support_ratings` — src/rwa_calc/engine/hierarchy/ratings.py:205"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/ratings.py:204:282"
+    --8<-- "src/rwa_calc/engine/hierarchy/ratings.py:205:283"
+    ```
+
+??? quote "`applicable_external_assessments` — src/rwa_calc/engine/hierarchy/ratings.py:304"
+    ```python
+    --8<-- "src/rwa_calc/engine/hierarchy/ratings.py:303:325"
     ```
 
 

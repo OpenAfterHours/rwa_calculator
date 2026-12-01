@@ -162,7 +162,9 @@ def _run(shape: str) -> tuple[pl.DataFrame, COREPTemplateBundle]:
             pl.scan_parquet(_FIXTURES_DIR / "facility.parquet"), FACILITY_SCHEMA
         ),
         loans=loans,
-        counterparties=pl.scan_parquet(_FIXTURES_DIR / "counterparty.parquet"),
+        counterparties=pl.scan_parquet(_FIXTURES_DIR / "counterparty.parquet").with_columns(
+            pl.when(pl.col("is_natural_person")).then(1).alias("qualifying_property_count")
+        ),
         facility_mappings=pl.scan_parquet(_FIXTURES_DIR / "facility_mapping.parquet"),
         lending_mappings=pl.scan_parquet(_FIXTURES_DIR / "lending_mapping.parquet"),
         collateral=change(pl.scan_parquet(_FIXTURES_DIR / "collateral.parquet")),

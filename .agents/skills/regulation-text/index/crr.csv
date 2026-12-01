@@ -147,7 +147,7 @@ article,title,b31_articles,in_snapshot,pack_entries,functions
 135,Use of credit assessments by ECAIs,135,yes,,engine/hierarchy/enrich.py::attach_counterparty_rating
 136,Mapping of ECAI's credit assessments,,yes,,engine/hierarchy/enrich.py::attach_counterparty_rating
 137,Use of credit assessments by export credit agencies,137,yes,b31:eca_meip_risk_weights; crr:eca_meip_risk_weights,engine/sa/risk_weights.py::_apply_b31_risk_weight_overrides; engine/sa/risk_weights.py::_apply_crr_risk_weight_overrides; engine/sa/risk_weights.py::_leased_residual_rw_expr
-138,General requirements,138,yes,crr:sa_implicit_support_ratings_disapplied,engine/hierarchy/enrich.py::attach_counterparty_rating
+138,General requirements,138,yes,crr:sa_implicit_support_ratings_disapplied,engine/hierarchy/enrich.py::attach_counterparty_rating; engine/hierarchy/ratings.py::applicable_external_assessments
 139,Issuer and issue credit assessment,139,yes,crr:sa_sl_inferred_rating_disapplied,engine/hierarchy/enrich.py::attach_counterparty_rating; engine/sa/issuer_rating_seniority.py::apply_issuer_rating_seniority_test
 140,Long-term and short-term credit assessments,140,yes,,engine/hierarchy/enrich.py::_apply_obligor_st_contamination_flags; engine/hierarchy/enrich.py::apply_short_term_rating_override; engine/sa/obligor_st_contamination.py::art_140_2_a_applies_expr; engine/sa/obligor_st_contamination.py::art_140_2_target_rw_expr; engine/sa/risk_weights.py::_apply_obligor_st_contamination_override
 141,Domestic and foreign currency items,141,yes,,engine/eu_sovereign.py::build_eu_domestic_currency_expr

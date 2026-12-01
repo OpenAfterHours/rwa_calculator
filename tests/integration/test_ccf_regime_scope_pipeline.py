@@ -358,6 +358,7 @@ def _mortgage_bundle(country: str = "GB", flag: bool | None = None) -> Any:
         "country_code": country,
         "default_status": False,
         "is_natural_person": True,
+        "qualifying_property_count": 1,
         "is_managed_as_retail": True,
     }
     loan = {

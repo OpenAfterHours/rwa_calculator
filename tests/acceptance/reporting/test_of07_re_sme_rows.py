@@ -445,6 +445,7 @@ def _loan(
         "seniority": "senior",
         "is_defaulted": False,
         "property_type": property_type,
+        "has_income_cover": False if property_type is not None else None,
         "ltv": ltv,
     }
 

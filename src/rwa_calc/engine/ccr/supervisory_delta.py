@@ -209,11 +209,13 @@ def compute_supervisory_delta_option(trades: pl.LazyFrame, reporting_date: date)
     phi_d1_at_expiry = (
         pl.when(log_moneyness > 0.0).then(1.0).when(log_moneyness < 0.0).then(0.0).otherwise(0.5)
     )
-    phi_d1 = pl.when(t_years > 0.0).then(normal_cdf(d1)).when(t_years == 0.0).then(phi_d1_at_expiry)
+    phi_d1 = (
+        pl.when(t_years > 0.0).then(normal_cdf(d1)).when(t_years.eq(0.0)).then(phi_d1_at_expiry)
+    )
     phi_neg_d1 = (
         pl.when(t_years > 0.0)
         .then(normal_cdf(-d1))
-        .when(t_years == 0.0)
+        .when(t_years.eq(0.0))
         .then(1.0 - phi_d1_at_expiry)
     )
 

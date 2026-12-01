@@ -1067,17 +1067,18 @@ def due_diligence_census_exprs(
     (CRR has no Art. 110A).
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
-    if not resolved_pack.feature("sa_due_diligence_override"):
-        return ()
-    exposure_class = pl.col("exposure_class")
-    exempt = exposure_class.is_in(list(_ART_110A_EXEMPT_CLASSES)) | (
-        (exposure_class == ExposureClass.MDB.value)
-        & pl.col("cp_entity_type").eq_missing("mdb_named")
-    )
-    unattested = (
-        is_sa_branch_approach() & ~exempt & pl.col("due_diligence_performed").eq_missing(False)
-    )
-    return (unattested.sum().alias(_CENSUS_DD_NOT_PERFORMED),)
+    census: list[pl.Expr] = []
+    if resolved_pack.feature("sa_due_diligence_override"):
+        exposure_class = pl.col("exposure_class")
+        exempt = exposure_class.is_in(list(_ART_110A_EXEMPT_CLASSES)) | (
+            (exposure_class == ExposureClass.MDB.value)
+            & pl.col("cp_entity_type").eq_missing("mdb_named")
+        )
+        unattested = (
+            is_sa_branch_approach() & ~exempt & pl.col("due_diligence_performed").eq_missing(False)
+        )
+        census.append(unattested.sum().alias(_CENSUS_DD_NOT_PERFORMED))
+    return tuple(census)
 
 
 def with_due_diligence_census_columns(lf: pl.LazyFrame, present: Collection[str]) -> pl.LazyFrame:

@@ -5085,7 +5085,6 @@
         "config/data_sources.py",
         "contracts/bundles.py",
         "contracts/edges.py",
-        "contracts/errors.py",
         "data/schemas.py",
         "engine/securitisation/allocator.py"
       ],
@@ -5136,8 +5135,7 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
-        "contracts/protocols.py",
-        "engine/aggregator/_securitisation.py"
+        "contracts/protocols.py"
       ],
       "test_files": [],
       "watchfire_index_gap": false
@@ -11000,8 +10998,7 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
-        "data/schemas.py",
-        "engine/aggregator/_securitisation.py"
+        "data/schemas.py"
       ],
       "test_files": [],
       "watchfire_index_gap": false

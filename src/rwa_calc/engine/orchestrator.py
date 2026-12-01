@@ -91,6 +91,19 @@ class PipelineError:
     context: dict = field(default_factory=dict)
 
 
+def crash_message(exc: BaseException) -> str:
+    """The ``PipelineError.message`` recorded for a crash: the exception's type, then its text.
+
+    The traceback is not kept, and ``str(exc)`` alone is empty or a bare key
+    for several exception types (``KeyError('exposure_reference')`` reads
+    ``'exposure_reference'``), which would leave the cause undiagnosable. So
+    every crash site — the fold, the stages that catch their own crashes
+    (securitisation allocator, equity) and the loader — records
+    ``"KeyError: 'exposure_reference'"`` instead (P1.495).
+    """
+    return f"{type(exc).__name__}: {exc}"
+
+
 def convert_pipeline_error(error: PipelineError) -> CalculationError:
     """Convert a stage-crash PipelineError to the standard error format.
 
@@ -189,10 +202,13 @@ class StageSpec:
         fn: the stage function — ``Stage(ctx, rulepack, run_config)``.
         error_type: ``PipelineError.error_type`` recorded when ``fn`` raises.
         halt: failure policy when ``fn`` raises. ``"immediate"`` — the run
-            returns the bare error result (no downstream error merge);
-            ``"merged"`` — the error result still flows through the facade's
-            error merge (loader/CCR/branch channels appended). Both policies
-            are verbatim ports of the pre-fold per-stage behaviour.
+            returns the empty error result at once, carrying the findings
+            the completed stages accumulated (BRANCH_ERRORS, bundle, then
+            STAGE_ERRORS — the clean-run merge order) and then the crash
+            error (P1.495); ``"merged"`` — the
+            error result still flows through the facade's full error merge
+            (branch channel included). Which stages take which policy is a
+            verbatim port of the pre-fold per-stage behaviour.
     """
 
     name: str
@@ -215,6 +231,9 @@ def run_stages(
     owns turning a halted context into the error result. Stages whose
     failure policy is "swallow and continue" (securitisation allocator,
     equity) implement it inside their own stage body.
+
+    The crash error's message names the exception's type as well as its
+    text (``crash_message``), so the cause stays diagnosable (P1.495).
     """
     for spec in stages:
         try:
@@ -223,7 +242,9 @@ def run_stages(
         except Exception as exc:  # noqa: BLE001 — per-stage failure policy, never silent
             ctx = append_pipeline_error(
                 ctx,
-                PipelineError(stage=spec.name, error_type=spec.error_type, message=str(exc)),
+                PipelineError(
+                    stage=spec.name, error_type=spec.error_type, message=crash_message(exc)
+                ),
             )
             return ctx.put(HALTED, spec.halt)
     return ctx

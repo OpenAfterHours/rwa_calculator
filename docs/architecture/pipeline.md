@@ -488,20 +488,37 @@ def apply_output_floor(
 
 ## Error Handling
 
-Each stage accumulates errors:
+Data-quality findings are never raised. Each one is a `CalculationError` that travels
+to `AggregatedResultBundle.errors` with its original code, severity, category and
+references unchanged. The facade (`engine/pipeline.py`) merges the channels in a fixed
+order:
 
-```python
-@dataclass
-class LazyFrameResult:
-    frame: pl.LazyFrame
-    errors: list[CalculationError] = field(default_factory=list)
+1. Branch-calculator warnings (`BRANCH_ERRORS`, written by the calculators stage),
+   already on `result.errors` because the aggregate stage merges them.
+2. The bundle findings carried on `RawDataBundle.errors`: the loader's and the
+   input-domain gate's (DQ*), then those the reporting-scope and securitisation
+   stages append to the bundle they republish (SCP*, SEC*).
+3. Each stage's findings, in pipeline order (`STAGE_ERRORS`: HIE*, CCR*, CLS*, CRM*,
+   RE*, equity).
+4. Crashes, as `PIPELINE_<STAGE>` codes (`PIPELINE_LOADER` for the loader). A crash
+   has no original code; its message names the exception type and text, for example
+   `[classifier] classification_error: KeyError: 'exposure_reference'`. That holds at
+   every crash site: the fold, the two stages that catch their own crashes, and the
+   loader (`orchestrator.crash_message`).
 
-# Pipeline accumulates across stages
-all_errors = []
-all_errors.extend(loader_result.errors)
-all_errors.extend(hierarchy_result.errors)
-# ... etc.
-```
+A stage that raises stops the run under its declared failure policy (`StageSpec.halt`
+in `engine/registry.py`):
+
+| Policy | Stages | Result |
+|---|---|---|
+| `"immediate"` | every stage before the calculators, and equity | An empty result (the sealed results frame with zero rows, no summaries). It still carries items 1 to 3 for every stage that completed before the crash, in the same order, then the `PIPELINE_<STAGE>` error last. Item 1 is non-empty only on an equity crash, the one immediate halt that follows the calculators. |
+| `"merged"` | calculators, aggregator | The empty result goes through the full merge above. |
+
+The findings matter most on a run that crashed, because they usually explain the
+crash. So a halted run reports every finding a clean run would have reported from
+the stages that completed before the crash (P1.495). The securitisation allocator
+and the equity calculator catch their own exceptions inside the stage: they record a
+`PIPELINE_<STAGE>` error and let the run continue.
 
 ## Next Steps
 

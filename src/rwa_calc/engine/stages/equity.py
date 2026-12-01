@@ -16,7 +16,8 @@ Key responsibilities:
   code/severity/category pass through untouched.
 - Swallow stage exceptions: equity is dropped (EQUITY_RESULT = None) and
   the run continues with a PIPELINE_EQUITY_CALCULATOR crash diagnostic
-  (verbatim pre-fold policy — a crash has no original code).
+  (verbatim pre-fold policy — a crash has no original code) whose message
+  names the exception's type and text (``crash_message``).
 - Opt-in audit cache: sink the CIU look-through vs fallback rationale.
 
 References:
@@ -36,6 +37,7 @@ from rwa_calc.engine.orchestrator import (
     PipelineError,
     append_pipeline_error,
     append_stage_errors,
+    crash_message,
 )
 from rwa_calc.observability.audit_cache import sink_audit
 
@@ -75,7 +77,7 @@ def run(
             PipelineError(
                 stage="equity_calculator",
                 error_type="equity_calculation_error",
-                message=str(exc),
+                message=crash_message(exc),
             ),
         )
         return ctx.put(EQUITY_RESULT, None)

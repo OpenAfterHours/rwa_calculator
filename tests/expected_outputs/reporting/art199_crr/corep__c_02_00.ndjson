@@ -1,5 +1,5 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":10357357.597389696}
-{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":10357357.597389696}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":10283329.160286883}
+{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":10283329.160286883}
 {"row_ref":"0050","row_name":"Standardised approach (SA)","0010":0.0}
 {"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":0.0}
 {"row_ref":"0070","row_name":"Central governments or central banks","0010":0.0}
@@ -18,13 +18,13 @@
 {"row_ref":"0200","row_name":"Collective investments undertakings (CIU)","0010":0.0}
 {"row_ref":"0210","row_name":"Equity","0010":0.0}
 {"row_ref":"0211","row_name":"Other items","0010":0.0}
-{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":10357357.597389696}
-{"row_ref":"0250","row_name":"IRB approaches when neither own estimates of LGD nor Conversion Factors are used","0010":10357357.597389696}
+{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":10283329.160286883}
+{"row_ref":"0250","row_name":"IRB approaches when neither own estimates of LGD nor Conversion Factors are used","0010":10283329.160286883}
 {"row_ref":"0260","row_name":"Central governments and central banks","0010":0.0}
 {"row_ref":"0270","row_name":"Institutions","0010":0.0}
 {"row_ref":"0280","row_name":"Corporates - SME","0010":0.0}
 {"row_ref":"0290","row_name":"Corporates - Specialised Lending","0010":0.0}
-{"row_ref":"0300","row_name":"Corporates - Other","0010":10357357.597389696}
+{"row_ref":"0300","row_name":"Corporates - Other","0010":10283329.160286883}
 {"row_ref":"0310","row_name":"IRB approaches when own estimates of LGD and/or Conversion Factors are used","0010":0.0}
 {"row_ref":"0320","row_name":"Central governments and central banks","0010":0.0}
 {"row_ref":"0330","row_name":"Institutions","0010":0.0}

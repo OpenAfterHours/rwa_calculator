@@ -1,5 +1,5 @@
 {"row_ref":"0010","row_name":"Central governments or central banks","0010":null,"0020":null,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":null,"0090":null}
-{"row_ref":"0020","row_name":"Regional governments or local authorities","0010":6500000.0,"0020":0.0,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":6500000.0,"0090":1750000.0}
+{"row_ref":"0020","row_name":"Regional governments or local authorities","0010":10000000.0,"0020":0.0,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":10000000.0,"0090":4140000.0}
 {"row_ref":"0030","row_name":"Public sector entities","0010":3500000.0,"0020":0.0,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":3500000.0,"0090":2750000.0}
 {"row_ref":"0040","row_name":"Multilateral development banks","0010":13500000.0,"0020":0.0,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":13500000.0,"0090":2200000.0}
 {"row_ref":"0050","row_name":"International organisations","0010":1500000.0,"0020":0.0,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":1500000.0,"0090":0.0}
@@ -26,4 +26,4 @@
 {"row_ref":"0143","row_name":"  Fall-back approach","0010":null,"0020":null,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":null,"0090":null}
 {"row_ref":"0150","row_name":"Subordinated debt, equity and other own funds instruments","0010":null,"0020":null,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":null,"0090":null}
 {"row_ref":"0160","row_name":"Other items","0010":null,"0020":null,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":null,"0090":null}
-{"row_ref":"0170","row_name":"Total exposures","0010":49000000.0,"0020":0.0,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":49000000.0,"0090":18450000.0}
+{"row_ref":"0170","row_name":"Total exposures","0010":52500000.0,"0020":0.0,"0040":null,"0050":null,"0055":null,"0060":null,"0061":null,"0070":null,"0075":52500000.0,"0090":20840000.0}

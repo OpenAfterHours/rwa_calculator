@@ -14,5 +14,5 @@
 {"row_ref":"14","row_name":"10 to <20","a":"10 to <20","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
 {"row_ref":"15","row_name":"20 to <30","a":"20 to <30","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
 {"row_ref":"16","row_name":"30.00 to <100.00","a":"30.00 to <100.00","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
-{"row_ref":"17","row_name":"100.00 (Default)","a":"100.00 (Default)","b":170000.0,"c":0.0,"d":null,"e":170000.0,"f":2.5,"g":1.0,"h":45.0,"i":5.0,"j":531250.0,"k":3.125,"l":34000.0,"m":null}
-{"row_ref":"18","row_name":"Total","a":"Total","b":510000.0,"c":0.0,"d":null,"e":510000.0,"f":2.5,"g":3.0,"h":45.0,"i":5.0,"j":750722.1012158953,"k":1.472004120031167,"l":37825.0,"m":null}
+{"row_ref":"17","row_name":"100.00 (Default)","a":"100.00 (Default)","b":170000.0,"c":0.0,"d":null,"e":170000.0,"f":100.0,"g":1.0,"h":45.0,"i":5.0,"j":531250.0,"k":3.125,"l":34000.0,"m":null}
+{"row_ref":"18","row_name":"Total","a":"Total","b":510000.0,"c":0.0,"d":null,"e":510000.0,"f":35.0,"g":3.0,"h":45.0,"i":5.0,"j":750722.1012158953,"k":1.472004120031167,"l":37825.0,"m":null}

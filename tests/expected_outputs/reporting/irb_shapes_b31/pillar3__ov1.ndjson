@@ -1,6 +1,6 @@
-{"row_ref":"1","row_name":"Credit risk (excluding CCR)","a":27958062.741096772,"b":null,"c":2236645.0192877417}
+{"row_ref":"1","row_name":"Credit risk (excluding CCR)","a":30683840.53015042,"b":null,"c":2454707.242412034}
 {"row_ref":"2","row_name":"Of which: standardised approach","a":0.0,"b":null,"c":0.0}
-{"row_ref":"3","row_name":"Of which: foundation IRB approach","a":14549763.589006305,"b":null,"c":1163981.0871205044}
+{"row_ref":"3","row_name":"Of which: foundation IRB approach","a":17275541.378059953,"b":null,"c":1382043.3102447963}
 {"row_ref":"4","row_name":"Of which: slotting approach","a":12670000.0,"b":null,"c":1013600.0}
 {"row_ref":"5","row_name":"Of which: advanced IRB approach","a":738299.1520904672,"b":null,"c":59063.93216723738}
 {"row_ref":"6","row_name":"Counterparty credit risk - CCR","a":0.0,"b":null,"c":0.0}
@@ -14,5 +14,5 @@
 {"row_ref":"14","row_name":"Equity investments in funds — fall-back approach","a":null,"b":null,"c":null}
 {"row_ref":"24","row_name":"Amounts below deduction thresholds (250% RW)","a":null,"b":null,"c":null}
 {"row_ref":"26","row_name":"Output floor multiplier","a":0.6,"b":null,"c":null}
-{"row_ref":"27","row_name":"Output floor adjustment","a":-2280549.9368670764,"b":null,"c":null}
-{"row_ref":"29","row_name":"Total","a":27958062.741096772,"b":null,"c":2236645.0192877417}
+{"row_ref":"27","row_name":"Output floor adjustment","a":-2368424.9368670764,"b":null,"c":null}
+{"row_ref":"29","row_name":"Total","a":30683840.53015042,"b":null,"c":2454707.242412034}

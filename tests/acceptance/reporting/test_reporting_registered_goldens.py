@@ -157,6 +157,22 @@ _PRIOR_FRAME_OWED: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+#: Prior-period runs whose IRB book is slotting-only, so C 08.04 and CR8 have no
+#: population and the opening balance is null BY TEMPLATE SCOPE, not because the
+#: prior frame was withheld. C 08.04 and CR8 cover the F-IRB / A-IRB graded book and
+#: exclude slotting (PS1/26 Annex II §3.3.4 ¶77A, ``reporting/corep/c08.py``; the
+#: CR8 population is ``reporting/pillar3/cr8.py::irb_non_slotting_population``).
+#: The slotting-maturity portfolio (P1.204) holds only slotting legs. Held two-way:
+#: an entry that starts freezing an opening balance (a graded IRB leg added to the
+#: book) fails the parity limb until it is removed.
+_SLOTTING_ONLY_PRIOR_RUNS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("crr", "slotting-maturity"),
+        ("b31", "slotting-maturity"),
+        ("b31", "slotting-maturity-elected"),
+    }
+)
+
 #: The opening-balance cells the parity limb reads: C 08.04 row 0010 col 0010 and
 #: its Pillar 3 twin, CR8 row 1 col a ("RWEA at the end of the previous period").
 _C08_04_PREFIX = "corep__c08_04__"
@@ -313,21 +329,31 @@ def test_registered_run_matches_its_golden(run: GateInput) -> None:
 def test_every_prior_period_run_freezes_its_opening_balance() -> None:
     """A run with a prior-period config freezes a non-null opening RWEA.
 
-    Arrange: every run in ``RUNS`` with ``build_prior_config`` set, and the owed
-             list of legacy goldens captured without the prior frame.
+    Arrange: every run in ``RUNS`` with ``build_prior_config`` set, the owed
+             list of legacy goldens captured without the prior frame, and the
+             slotting-only runs whose C 08.04 / CR8 population is empty by scope.
     Act:     read the C 08.04 row 0010 and CR8 row 1 cells from each golden.
-    Assert:  every non-owed run freezes a figure in BOTH; every owed run still
-             freezes neither (so a fix must shrink ``_PRIOR_FRAME_OWED``), and
-             every owed entry names a registered prior-period run.
+    Assert:  every other run freezes a figure in BOTH; every owed run and every
+             slotting-only run still freezes neither (so a fix must shrink the
+             list), and every listed entry names a registered prior-period run.
     """
     prior_runs = {(run.regime, run.portfolio): run for run in RUNS if run.build_prior_config}
-    stale_owed = sorted(f"{r}/{p}" for r, p in _PRIOR_FRAME_OWED - prior_runs.keys())
+    stale_owed = sorted(
+        f"{r}/{p}" for r, p in (_PRIOR_FRAME_OWED | _SLOTTING_ONLY_PRIOR_RUNS) - prior_runs.keys()
+    )
 
     problems: list[str] = []
     for key, run in sorted(prior_runs.items()):
         frozen = _frozen_opening_balances(golden_dir(run))
         if frozen is None:
             problems.append(f"{run_key(run)}: no golden")
+            continue
+        if key in _SLOTTING_ONLY_PRIOR_RUNS:
+            if any(frozen.values()):
+                problems.append(
+                    f"{run_key(run)}: slotting-only entry now freezes an opening balance "
+                    f"{frozen} - remove it from _SLOTTING_ONLY_PRIOR_RUNS"
+                )
             continue
         if key in _PRIOR_FRAME_OWED:
             if any(frozen.values()):
@@ -342,7 +368,9 @@ def test_every_prior_period_run_freezes_its_opening_balance() -> None:
                 "captured without the run's prior-period frame"
             )
 
-    assert not stale_owed, f"_PRIOR_FRAME_OWED names no registered prior run: {stale_owed}"
+    assert not stale_owed, (
+        f"_PRIOR_FRAME_OWED / _SLOTTING_ONLY_PRIOR_RUNS name no registered prior run: {stale_owed}"
+    )
     assert not problems, "prior-frame parity:\n  " + "\n  ".join(problems)
 
 

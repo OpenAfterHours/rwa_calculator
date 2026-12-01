@@ -1,6 +1,6 @@
-{"row_ref":"1","row_name":"Credit risk (excluding CCR)","a":1699200.0,"b":null,"c":135936.0}
+{"row_ref":"1","row_name":"Credit risk (excluding CCR)","a":1643200.0,"b":null,"c":131456.0}
 {"row_ref":"2","row_name":"Of which: standardised approach","a":140000.0,"b":null,"c":11200.0}
-{"row_ref":"3","row_name":"Of which: foundation IRB approach","a":1559200.0,"b":null,"c":124736.0}
+{"row_ref":"3","row_name":"Of which: foundation IRB approach","a":1503200.0,"b":null,"c":120256.0}
 {"row_ref":"4","row_name":"Of which: slotting approach","a":0.0,"b":null,"c":0.0}
 {"row_ref":"5","row_name":"Of which: advanced IRB approach","a":0.0,"b":null,"c":0.0}
 {"row_ref":"6","row_name":"Counterparty credit risk - CCR","a":0.0,"b":null,"c":0.0}
@@ -15,4 +15,4 @@
 {"row_ref":"24","row_name":"Amounts below deduction thresholds (250% RW)","a":null,"b":null,"c":null}
 {"row_ref":"26","row_name":"Output floor multiplier","a":0.6,"b":null,"c":null}
 {"row_ref":"27","row_name":"Output floor adjustment","a":-800.0,"b":null,"c":null}
-{"row_ref":"29","row_name":"Total","a":1699200.0,"b":null,"c":135936.0}
+{"row_ref":"29","row_name":"Total","a":1643200.0,"b":null,"c":131456.0}

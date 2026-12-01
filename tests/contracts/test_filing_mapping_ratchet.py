@@ -67,7 +67,7 @@ REBANK = f"  uv run python {SCRIPT_REL} --update-baseline"
 
 #: The workflow job that owns the measurement.
 CI_JOB = "filing-mapping"
-_INVOKES_CHECK = re.compile(re.escape(SCRIPT_REL) + r"[^\n]*?--check")
+_INVOKES_CHECK = re.compile(r"scripts/reporting_ci\.py\s+--check\s+filing\b")
 
 BREAKDOWN_KEY = "unplaced_by_reason"
 STRUCTURE_KEY = "structure_by_table"

@@ -2784,6 +2784,9 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         # aggregation stage's CVA roll-up so the COREP C 34.04 (P8.50) and
         # Pillar III CCR2 (P8.51) consumers can read the scalar from the results
         # LazyFrame (PRA PS1/26 Own Funds Part 4(b); CVA Part 4.2-4.4).
+        "reporting_cva_coverage_complete": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
         "reporting_credit_model_permission": EdgeColumn(
             dtype=pl.Boolean, required=False, inject=False
         ),

@@ -11,6 +11,7 @@ from pathlib import Path
 import polars as pl
 
 from rwa_calc.reporting.corep import ccr_layouts as layout
+from rwa_calc.reporting.corep.ccr_detail import dated_source
 from rwa_calc.reporting.corep.ccr_returns import grid
 
 
@@ -27,10 +28,16 @@ class CCRReportingInputs:
     reference_date: date
     monthly: pl.DataFrame | None = None
     collateral: pl.DataFrame | None = None
+    risk_drivers: pl.DataFrame | None = None
+    ccp_positions: pl.DataFrame | None = None
+    netting_controls: pl.DataFrame | None = None
+    sft_cva: pl.DataFrame | None = None
 
     @classmethod
     def from_directory(cls, directory: Path, reference_date: date) -> CCRReportingInputs:
-        """Read ccr_monthly_size and ccr_collateral_fair_values as CSV or Parquet."""
+        """Read the dated regulatory controls under the selected CSV/Parquet directory."""
+        if not directory.is_dir():
+            raise ValueError(f"Reporting control directory does not exist: {directory}")
 
         def read(name: str) -> pl.DataFrame | None:
             present = [
@@ -48,7 +55,45 @@ class CCRReportingInputs:
                 else pl.read_csv(present[0], infer_schema=False)
             )
 
-        return cls(reference_date, read("ccr_monthly_size"), read("ccr_collateral_fair_values"))
+        return cls(
+            reference_date,
+            read("ccr_monthly_size"),
+            read("ccr_collateral_fair_values"),
+            read("ccr_trade_risk_drivers"),
+            read("ccr_ccp_positions"),
+            read("ccr_netting_controls"),
+            read("cva_sft_attribution"),
+        )
+
+    def sft_cva_amounts(
+        self, method: str, *, sft_only: bool, portfolio_rwea: float
+    ) -> tuple[float, float] | None:
+        """Independent methodology-specific SFT-only RWEA and capital, Annex II §5.9.1."""
+        if self.sft_cva is None:
+            return None
+        frame = dated_source(
+            self.sft_cva, self.reference_date, ("method", "calculation_basis", "rwea", "capital")
+        ).with_columns(pl.col("rwea", "capital").cast(pl.Float64))
+        if frame.height != 1:
+            raise ValueError(
+                "Exactly one SFT-only CVA reconciliation is required for this BA-CVA method"
+            )
+        row = frame.row(0, named=True)
+        rwea, capital = row["rwea"], row["capital"]
+        if (
+            row["method"] != method
+            or not str(row["calculation_basis"] or "").strip()
+            or any(v is None or not math.isfinite(v) or v < 0 for v in (rwea, capital))
+            or not math.isclose(rwea, 12.5 * capital, rel_tol=1e-9, abs_tol=1e-6)
+        ):
+            raise ValueError(
+                "Invalid method, basis, or 12.5× capital reconciliation for SFT-only CVA"
+            )
+        if sft_only and not math.isclose(portfolio_rwea, rwea, rel_tol=1e-9, abs_tol=1e-6):
+            raise ValueError(
+                "An SFT-only CVA book must reconcile to its entire calculated CVA risk amount"
+            )
+        return rwea, capital
 
     def monthly_size(self) -> pl.DataFrame | None:
         """Form C 34.01 size, deduction, accounting assets and ratio for each month-end."""

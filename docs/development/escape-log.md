@@ -5799,3 +5799,10 @@ without pattern characters. **Gate change** in
 with distinguishable columns and checks both the facts and column lookup.
 **Observed red** with `pytest packages/rwa-filer/tests/readers/test_tabular.py -k literal`.
 Both formats reported `AssertionError: assert ['other'] == ['selected']` before the fix.
+
+
+## Basel 3.1 CCR, CVA and pre-floor model comparisons
+
+A structural address and a live numeric cell allowed the wrong economic measure to pass the reporting checks. A quarterly CCR exposure or a CVA charge could land in a monthly derivative position, collateral, or OEM transaction-count cell. Model comparisons could also pick up the post-floor allocation. The four capital feeds had worked in constructed bundles while file-backed calculations omitted them.
+
+The acceptance case `test_capital_reporting_controls.py` writes the standard files in CSV and Parquet and reconciles their capital to the same in-memory portfolio. It compares reporting-date market values and signed margin, transaction counts, gross notionals and netting set totals to the specific published facts. It checks the fixed all/excluding-CCP sheets, qualified currency enumeration members, independent CVA component/scope amounts, and the CMS1/CMS2 permission and pre-floor bases. Missing independently required source controls block an ordinary filing. The structural coverage test compares the supported address sets to PRA001 4.1.1.

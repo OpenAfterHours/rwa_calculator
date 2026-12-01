@@ -1031,33 +1031,19 @@ def _c34_04_seeded_frame() -> pl.DataFrame:
     )
 
 
-def test_c34_04_seeded_frame_plans_and_generate_key_identically() -> None:
-    # Arrange — C 34.04 (CVA) has no producing golden fixture (the CCR portfolio
-    # carries no CVA counterparties), so it has no acceptance tie-out; a seeded
-    # frame with a broadcast cva_rwa exercises the instrumentation instead.
-    from rwa_calc.reporting.corep.c34 import c34_04_frames, c34_04_plans
+def test_ba_cva_never_exposes_an_oem_cell_or_lineage() -> None:
+    from rwa_calc.reporting.corep.c34 import c34_04_frames, c34_04_plans, generate_c34_04
 
     frame = _c34_04_seeded_frame()
     cols = set(frame.columns)
-
-    # Act
-    plans = c34_04_plans(frame.lazy(), cols, "BASEL_3_1", [])
-    generated = c34_04_frames(frame.lazy(), cols, "BASEL_3_1", [])
-
-    # Assert — the one CVA plan is keyed identically by plans() and generate(); the
-    # cell reads the portfolio BA-CVA roll-up as a FirstNonNull broadcast constant.
-    assert set(plans) == {"c34_04"}
-    assert set(generated) == set(plans)
-    resolver = lineage.sheet_lineage(_FrameSource(frame, "BASEL_3_1"), "c34_04")
-    assert resolver is not None
-    cell = resolver.cell("0010", "0010")
-    assert cell is not None
-    assert (cell.query.kind, cell.query.metric) == ("rows", "first_non_null")
-    assert cell.cell_value == pytest.approx(4_429_997.983)
+    assert generate_c34_04(frame.lazy(), cols, "BASEL_3_1") is None
+    assert c34_04_frames(frame.lazy(), cols, "BASEL_3_1", []) == {}
+    assert c34_04_plans(frame.lazy(), cols, "BASEL_3_1", []) == {}
+    assert lineage.sheet_lineage(_FrameSource(frame, "BASEL_3_1"), "c34_04") is None
 
 
 def test_c34_04_degrades_to_no_lineage_under_crr() -> None:
-    # Arrange — C 34.04 is Basel 3.1 only; its plans() yield nothing under CRR.
+    # Arrange — The legacy CRR book also uses no Original Exposure Method.
     frame = _c34_04_seeded_frame()
 
     # Act / Assert — a CRR lineage request degrades to a clean no-lineage (the

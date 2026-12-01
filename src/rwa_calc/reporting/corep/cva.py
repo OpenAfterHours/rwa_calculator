@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import polars as pl
 
+if TYPE_CHECKING:
+    from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
 
-def generate_cva(results: pl.LazyFrame, cols: set[str], framework: str) -> dict[str, pl.DataFrame]:
+
+def generate_cva(
+    results: pl.LazyFrame, cols: set[str], framework: str, inputs: CCRReportingInputs | None = None
+) -> dict[str, pl.DataFrame]:
     """Read each portfolio scalar once. The full and reduced variants have distinct coordinates."""
     if framework != "BASEL_3_1" or "cva_rwa" not in cols:
         return {}
@@ -37,7 +44,23 @@ def generate_cva(results: pl.LazyFrame, cols: set[str], framework: str) -> dict[
     covered_sfts = "cva_sft_covered" in cols and bool(
         results.select(pl.col("cva_sft_covered").any()).collect().item()
     )
-    sft = None if covered_sfts else 0.0
+    sft_rwea = sft_capital = None if covered_sfts else 0.0
+    if inputs is not None and inputs.sft_cva is not None:
+        if not covered_sfts:
+            raise ValueError(
+                "SFT-only CVA attribution requires a calculated covered SFT population"
+            )
+        # If any derivative may contribute, retain the independently documented SFT charge.
+        derivative = "risk_type" in cols and bool(
+            results.select((pl.col("risk_type") == "CCR_DERIVATIVE").any()).collect().item()
+        )
+        amounts = inputs.sft_cva_amounts(
+            "full_ba_cva" if full else "reduced_ba_cva",
+            sft_only=not derivative,
+            portfolio_rwea=data["cva_rwa"],
+        )
+        if amounts is not None:
+            sft_rwea, sft_capital = amounts
     applied = "0030" if full else "0040"
     summary = _grid(
         [
@@ -45,9 +68,9 @@ def generate_cva(results: pl.LazyFrame, cols: set[str], framework: str) -> dict[
                 row,
                 label,
                 data["cva_rwa"] if row in ("0010", applied) else 0.0,
-                (sft if row in ("0010", applied) else 0.0) if row != "0050" else None,
+                (sft_rwea if row in ("0010", applied) else 0.0) if row != "0050" else None,
                 capital if row in ("0010", applied) else 0.0,
-                (sft if row in ("0010", applied) else 0.0) if row != "0050" else None,
+                (sft_capital if row in ("0010", applied) else 0.0) if row != "0050" else None,
             )
             for row, label in (
                 ("0010", "All exposures"),

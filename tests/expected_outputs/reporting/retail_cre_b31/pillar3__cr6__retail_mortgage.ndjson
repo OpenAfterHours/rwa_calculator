@@ -1,5 +1,5 @@
-{"row_ref":"1","row_name":"0.00 to <0.15","a":"0.00 to <0.15","b":900000.0,"c":0.0,"d":null,"e":900000.0,"f":0.06666666666666667,"g":3.0,"h":16.333333333333332,"i":4.583561643835616,"j":347887.5,"k":0.3865416666666667,"l":81.0,"m":null}
-{"row_ref":"2","row_name":"0.00 to <0.10","a":"0.00 to <0.10","b":900000.0,"c":0.0,"d":null,"e":900000.0,"f":0.06666666666666667,"g":3.0,"h":16.333333333333332,"i":4.583561643835616,"j":347887.5,"k":0.3865416666666667,"l":81.0,"m":null}
+{"row_ref":"1","row_name":"0.00 to <0.15","a":"0.00 to <0.15","b":900000.0,"c":0.0,"d":null,"e":900000.0,"f":0.06666666666666667,"g":3.0,"h":16.333333333333332,"i":4.583561643835616,"j":583987.5,"k":0.648875,"l":81.0,"m":null}
+{"row_ref":"2","row_name":"0.00 to <0.10","a":"0.00 to <0.10","b":900000.0,"c":0.0,"d":null,"e":900000.0,"f":0.06666666666666667,"g":3.0,"h":16.333333333333332,"i":4.583561643835616,"j":583987.5,"k":0.648875,"l":81.0,"m":null}
 {"row_ref":"3","row_name":"0.10 to <0.15","a":"0.10 to <0.15","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
 {"row_ref":"4","row_name":"0.15 to <0.25","a":"0.15 to <0.25","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
 {"row_ref":"5","row_name":"0.25 to <0.50","a":"0.25 to <0.50","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
@@ -15,4 +15,4 @@
 {"row_ref":"15","row_name":"20 to <30","a":"20 to <30","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
 {"row_ref":"16","row_name":"30.00 to <100.00","a":"30.00 to <100.00","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
 {"row_ref":"17","row_name":"100.00 (Default)","a":"100.00 (Default)","b":null,"c":null,"d":null,"e":null,"f":null,"g":null,"h":null,"i":null,"j":null,"k":null,"l":null,"m":null}
-{"row_ref":"18","row_name":"Total","a":"Total","b":900000.0,"c":0.0,"d":null,"e":900000.0,"f":0.06666666666666667,"g":3.0,"h":16.333333333333332,"i":4.583561643835616,"j":347887.5,"k":0.3865416666666667,"l":81.0,"m":null}
+{"row_ref":"18","row_name":"Total","a":"Total","b":900000.0,"c":0.0,"d":null,"e":900000.0,"f":0.06666666666666667,"g":3.0,"h":16.333333333333332,"i":4.583561643835616,"j":583987.5,"k":0.648875,"l":81.0,"m":null}

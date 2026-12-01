@@ -127,9 +127,7 @@ _ROW_SCOPED: str = "0040"
 _ROW_MEMO_RESIDENTIAL: str = "0310"
 _ROW_TOTAL: str = "0010"
 
-#: The Basel 3.1 rows this fixture can place on an out-of-scope sheet. The wider
-#: scoped family is 0330-0344 / 0350-0354 / 0360; see ``TestBasel31RowScope`` for
-#: which members are unreachable here and the measured reason for each.
+#: The Basel 3.1 residential parent and materially dependent child.
 _B31_SCOPED_ROWS: tuple[str, ...] = ("0330", "0332")
 
 #: The formula every member of the scope's rule family carries, verbatim from the
@@ -494,35 +492,10 @@ class TestBasel31RowScope:
     registered. These assertions are the only gate, which is why each one is
     stated over every money column rather than over the total alone.
 
-    Reachability, measured on this fixture — the rows it CAN place on an
-    out-of-scope sheet, and the ones it cannot:
-
-        0330, 0332   REACHED on the ``corporate`` sheet. 0332 rather than 0331
-                     because ``c07_md`` falls back to ``has_income_cover``
-                     (``corep/c07.py`` ladder), and the leg is income-producing.
-        0331         not reachable out of scope: it needs ``c07_md`` False, i.e.
-                     a non-income-producing residential leg — which is exactly a
-                     loan-split candidate, so the splitter reclassifies it onto
-                     the real-estate sheet.
-        0340-0344    NOT REACHABLE, and the reason is regulatory rather than
-        0353, 0354   incidental. Measured by building the leg: a corporate loan
-                     on income-producing COMMERCIAL property is reclassified to
-                     ``commercial_mortgage`` in both regimes (CRR RW 0.50 /
-                     Basel 3.1 RW 1.50) and lands on the real-estate sheet,
-                     because Art. 126(2) / Art. 124I make income production the
-                     CONDITION of the preferential commercial treatment — the
-                     mirror image of Art. 125(2)(b), which makes it a
-                     disqualifier for residential. Drop the income flag and
-                     Basel 3.1 removes the CRR rental-coverage gate, so the leg
-                     becomes a split candidate and is reclassified anyway. Every
-                     remaining escape from the candidate gate (``is_adc``,
-                     defaulted, equity, covered bond, high risk) either moves the
-                     leg to a different sheet for an unrelated reason or pins a
-                     class assignment that is itself questionable.
-        0350-0352    not reached: they need ``is_qualifying_re`` False, which this
-                     fixture does not set. See the module docstring for why
-                     setting it on the existing leg is not a free win.
-        0360         not reached: needs ``is_adc``, per above.
+    Under Basel 3.1 the income-dependent residential landlord is assigned to the
+    real-estate class under Article 124G. The real-estate sheet therefore has
+    positive values on both child rows. The corporate anchor provides a separate
+    class sheet on which none of those mortgage amounts may be reported.
 
     References:
     - PRA PS1/26 Annex II, OF 07.00 rows 0330 / 0331 / 0332
@@ -578,23 +551,43 @@ class TestBasel31RowScope:
     def test_the_residential_rows_survive_on_the_real_estate_sheet(self) -> None:
         """The survivor half — what distinguishes a scope from a deletion.
 
-        0330 is the parent and 0331 its not-materially-dependent half; the
-        survivor leg is a plain owner-occupier mortgage, so it lands in 0331 and
-        0332 stays null. A null and a zero are different claims and this asserts
-        neither — it asserts the figure.
+        Row 0330 includes the owner-occupier in 0331 and the landlord in 0332.
         """
-        # Arrange / Act
         _results, corep = _run("b31")
         real_estate = _real_estate_sheet()
-
-        # Assert
-        for row_ref in ("0330", "0331"):
+        expected = {
+            "0330": DRAWN_RRE + DRAWN_CORP_IPRE,
+            "0331": DRAWN_RRE,
+            "0332": DRAWN_CORP_IPRE,
+        }
+        for row_ref, exposure in expected.items():
             for column in _MONEY_COLS:
-                assert _cell(corep, real_estate, row_ref, column) is not None, (
-                    f"{real_estate}: row {row_ref} col {column} is NULL — the scope has "
-                    "zeroed the rows it exists to place"
-                )
-            assert _cell(corep, real_estate, row_ref, "0010") == pytest.approx(DRAWN_RRE)
+                assert _cell(corep, real_estate, row_ref, column) is not None
+            assert _cell(corep, real_estate, row_ref, "0010") == pytest.approx(exposure)
+        assert _cell(corep, real_estate, "0332", "0220") == pytest.approx(0.30 * DRAWN_CORP_IPRE)
+
+    def test_guaranteed_mortgage_part_remains_outside_the_mortgage_rows(self) -> None:
+        from tests.fixtures.reporting_default_populations_portfolio import (
+            build_reporting_default_populations_bundle,
+        )
+
+        from rwa_calc.reporting.corep.c07 import c07_plans
+
+        report = "BASEL_3_1"
+        config = CalculationConfig.basel_3_1(
+            reporting_date=date(2027, 12, 31), permission_mode=PermissionMode.STANDARDISED
+        )
+        result = PipelineOrchestrator().run_with_data(
+            build_reporting_default_populations_bundle(report), config
+        )
+        ledger = result.results.collect()
+        sheet = "central_govt_central_bank"
+        plan = c07_plans(ledger.lazy(), set(ledger.columns), report, [])[sheet]
+        protected = plan.frame.filter(pl.col("property_type") == "residential")
+        assert protected["ead_final"].sum() == pytest.approx(100_000)
+        corep = COREPGenerator().generate_from_lazyframe(ledger.lazy(), framework=report)
+        for row in ("0330", "0331", "0332"):
+            assert _cell(corep, sheet, row, "0200") is None
 
     def test_the_survivor_leg_sits_inside_the_art_124f_secured_portion(self) -> None:
         """Adequacy for the RWEA below: above the Art. 124F(2) 55%-of-value cap the

@@ -35,7 +35,11 @@ def test_slotting_exposures_file_under_published_rows_and_members() -> None:
     from tests.unit.test_corep_c08_06 import _slotting_results
 
     source = _slotting_results().with_columns(
-        (pl.col("exposure_reference") == "SL001").alias("slotting_stronger_treatment")
+        (pl.col("exposure_reference") == "SL001").alias("slotting_stronger_treatment"),
+        pl.when(pl.col("exposure_reference") == "SL001")
+        .then(pl.lit("CCR_DERIVATIVE"))
+        .otherwise(pl.lit("LOAN"))
+        .alias("risk_type"),
     )
     bundle = LedgerShimCorepGenerator().generate_from_lazyframe(source, framework="BASEL_3_1")
     mapped = build_canonical_return(bundle, header())
@@ -53,6 +57,10 @@ def test_slotting_exposures_file_under_published_rows_and_members() -> None:
     assert amounts["x10001", "0085"] == 100_000
     assert amounts["x131", "0035"] == 1_500_000
     assert "0070" not in facts["column"]
+    ccr = facts.filter(
+        (pl.col("open_key") == "x129") & (pl.col("row") == "0095") & (pl.col("column") == "0060")
+    )
+    assert ccr["value"].to_list() == [1_000_000]
 
 
 def test_obligor_keys_follow_the_assigned_pd_before_input_floors() -> None:
@@ -178,3 +186,197 @@ def test_missing_assigned_grade_stays_unplaced_without_an_invented_pool() -> Non
     rows = missing.filter((pl.col("template") == "c08_02") & (pl.col("column") == "0110"))
     assert "missing_internal_grade_or_pd" in rows["reason"]
     assert 3000.0 in rows["value"]
+
+
+def test_stronger_project_election_reaches_the_engine_and_the_filed_grade() -> None:
+    from dataclasses import replace
+
+    from rwa_calc.engine.pipeline import PipelineOrchestrator
+    from rwa_calc.reporting.corep.generator import COREPGenerator
+    from rwa_calc.reporting.filing.canonical import build_canonical_return
+    from tests.acceptance.reporting.test_supervisory_validations import RUNS
+    from tests.fixtures.raw_bundle import seal_raw_table
+    from tests.fixtures.reporting_slotting_maturity_portfolio import LN_GOOD_SHORT, LN_STRONG_LONG
+    from tests.unit.reporting.filing.test_canonical import header
+
+    run = next(r for r in RUNS if r.portfolio == "slotting-maturity" and r.regime == "b31")
+    source = run.build_bundle()
+    assert source.loans is not None
+    loans = source.loans.with_columns(
+        pl.col("loan_reference")
+        .is_in([LN_STRONG_LONG, LN_GOOD_SHORT])
+        .alias("slotting_stronger_treatment")
+    )
+    result = PipelineOrchestrator().run_with_data(
+        replace(source, loans=seal_raw_table(loans, "loans")), run.build_config()
+    )
+    rows = result.results.select(
+        "exposure_reference", "slotting_stronger_treatment", "risk_weight", "expected_loss"
+    ).collect()
+    good = rows.filter(pl.col("exposure_reference") == LN_GOOD_SHORT).row(0, named=True)
+    assert (good["slotting_stronger_treatment"], good["risk_weight"]) == (False, 0.9)
+    strong = rows.filter(pl.col("exposure_reference") == LN_STRONG_LONG).row(0, named=True)
+    assert (
+        strong["slotting_stronger_treatment"],
+        strong["risk_weight"],
+        strong["expected_loss"],
+    ) == (True, 0.5, 0.0)
+    corep = COREPGenerator().generate_from_lazyframe(result.results, framework=run.framework)
+    facts = build_canonical_return(corep, header()).canonical.facts
+    preferential = facts.filter(
+        (pl.col("table") == "OF08.06.01.01")
+        & (pl.col("open_key") == "x129")
+        & pl.col("row").is_in(["0005", "0015", "0025"])
+        & (pl.col("column") == "0080")
+    )
+    assert dict(preferential.select("row", "value").iter_rows()) == {
+        "0005": 4_000_000,
+        "0015": 4_000_000,
+        "0025": 0.0,
+    }
+
+
+def test_bridge_rejects_wrong_scope_unreconciled_movements_and_unattributed_filing() -> None:
+    from dataclasses import replace
+    from datetime import date
+    from decimal import Decimal
+
+    from rwa_calc.reporting.corep.irb_movements import IRBMovement, IRBMovementBridge
+    from rwa_calc.reporting.filing.canonical import build_canonical_return
+    from tests.unit.reporting.corep.test_c08_02_default_grade import _graded_frame
+    from tests.unit.reporting.filing.test_canonical import header
+
+    bridge = IRBMovementBridge(
+        date(2026, 12, 31),
+        date(2027, 3, 31),
+        "UK_BANK",
+        "individual",
+        Decimal(100),
+        Decimal(120),
+        (IRBMovement("other", Decimal(20), "Documented adjustment #3"),),
+    )
+    assert bridge.values(120.0, 100.0)["0080"] == 20
+    with pytest.raises(ValueError, match="different dates or scopes"):
+        bridge.validate_scope(date(2027, 3, 31), "OTHER_ENTITY", "individual")
+    with pytest.raises(ValueError, match="prior quarter-end"):
+        replace(bridge, previous_date=date(2026, 12, 30)).values(120.0, 100.0)
+    with pytest.raises(ValueError, match="opening plus signed movements"):
+        replace(bridge, movements=()).values(120.0, 100.0)
+    frame = _graded_frame()
+    prior = frame.with_columns((pl.col("rwa_final") * 0.9).alias("rwa_final"))
+    bundle = LedgerShimCorepGenerator().generate_from_lazyframe(
+        frame, framework="BASEL_3_1", previous_period_results=prior
+    )
+    mapping = build_canonical_return(bundle, header())
+    gaps = mapping.unplaced_figures.filter(pl.col("reason") == "unattributed_irb_movement")
+    assert gaps["value"].to_list() == [210.0]
+    assert bundle.c08_04["TOTAL"].filter(pl.col("row_ref") == "0080")["0010"][0] is None
+
+
+def test_other_funded_deposit_can_mitigate_assumed_sa_but_not_own_slotting() -> None:
+    from rwa_calc.engine.pipeline import PipelineOrchestrator
+    from rwa_calc.reporting.corep.generator import COREPGenerator
+    from tests.acceptance.reporting.test_supervisory_validations import RUNS
+
+    run = next(r for r in RUNS if r.portfolio == "s-trea-basis" and r.regime == "b31")
+    result = PipelineOrchestrator().run_with_data(run.build_bundle(), run.build_config())
+    bundle = COREPGenerator().generate_from_lazyframe(result.results, framework=run.framework)
+    slotting = (
+        bundle.c08_06["object_finance"].filter(pl.col("row_ref") == "0095").row(0, named=True)
+    )
+    total = (
+        bundle.c08_01["total_firb_slotting"].filter(pl.col("row_ref") == "0080").row(0, named=True)
+    )
+    assert (slotting["0010"], total["0070"], slotting["0020"], total["0090"]) == (
+        1_000_000,
+        0,
+        1_000_000,
+        1_000_000,
+    )
+    loan = (
+        result.results.filter(pl.col("exposure_reference") == "P1474_LN_T1")
+        .collect()
+        .row(0, named=True)
+    )
+    assert loan["third_party_deposit_value"] == 400_000
+    assert loan["sa_rwa"] == 720_000
+
+
+def test_recognised_financial_collateral_reduces_slotting_ead_rwea_and_filed_amounts() -> None:
+    from dataclasses import replace
+    from datetime import date
+
+    from rwa_calc.engine.pipeline import PipelineOrchestrator
+    from rwa_calc.reporting.corep.generator import COREPGenerator
+    from rwa_calc.reporting.filing.canonical import build_canonical_return
+    from tests.acceptance.reporting.test_supervisory_validations import RUNS
+    from tests.fixtures.raw_bundle import seal_raw_table
+    from tests.fixtures.reporting_slotting_maturity_portfolio import LN_GOOD_SHORT, LN_STRONG_LONG
+    from tests.unit.reporting.filing.test_canonical import header
+
+    run = next(r for r in RUNS if r.portfolio == "slotting-maturity" and r.regime == "b31")
+    source = run.build_bundle()
+    common = {
+        "collateral_type": "cash",
+        "currency": "GBP",
+        "market_value": 2_000_000.0,
+        "beneficiary_type": "loan",
+        "original_maturity_years": 15.0,
+        "residual_maturity_years": 10.0,
+        "valuation_date": date(2027, 5, 1),
+        "valuation_type": "market",
+    }
+    collateral = seal_raw_table(
+        pl.DataFrame(
+            [
+                {
+                    **common,
+                    "collateral_reference": "ELIGIBLE",
+                    "beneficiary_reference": LN_STRONG_LONG,
+                    "is_eligible_financial_collateral": True,
+                },
+                {
+                    **common,
+                    "collateral_reference": "INELIGIBLE",
+                    "beneficiary_reference": LN_GOOD_SHORT,
+                    "is_eligible_financial_collateral": False,
+                },
+            ]
+        ),
+        "collateral",
+    )
+    result = PipelineOrchestrator().run_with_data(
+        replace(source, collateral=collateral), run.build_config()
+    )
+    ledger = result.results.collect()
+    assert ledger.height, "\n".join(error.message for error in result.errors)
+    strong = ledger.filter(pl.col("exposure_reference") == LN_STRONG_LONG).row(0, named=True)
+    good = ledger.filter(pl.col("exposure_reference") == LN_GOOD_SHORT).row(0, named=True)
+    assert (strong["ead_final"], strong["rwa_final"], strong["expected_loss"]) == (
+        6_000_000,
+        4_200_000,
+        24_000,
+    )
+    assert good["ead_final"] == 6_000_000
+    corep = COREPGenerator().generate_from_lazyframe(result.results, framework=run.framework)
+    mapped = build_canonical_return(corep, header()).canonical.facts
+
+    def amounts(table: str, sheet: str | None, row: str):
+        return dict(
+            mapped.filter(
+                (pl.col("table") == table)
+                & pl.col("sheet").eq_missing(sheet)
+                & (pl.col("row") == row)
+            )
+            .select("column", "value")
+            .iter_rows()
+        )
+
+    slotting = amounts("OF08.06.01.01", None, "0095")
+    assert (slotting["0031"], slotting["0040"]) == (-2_000_000, 26_000_000)
+    summary = amounts("OF08.01.01.01", "0010", "0080")
+    assert (summary["0102"], summary["0104"], summary["0110"]) == (
+        -2_000_000,
+        26_000_000,
+        26_000_000,
+    )

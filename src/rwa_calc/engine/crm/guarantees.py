@@ -845,8 +845,7 @@ def _post_collateral_split_exprs(names: list[str]) -> list[pl.Expr]:
     cap: E*_100 there, the gross ``_crm_basis`` everywhere else) and
     ``_stock_basis`` (E', what the gross stock is divided over, so a guarantor
     leg holding Eg / E' of it has an E* of exactly Eg). Outside the row set:
-    IRB and slotting rows, whose Art. 235(1)(a)(ii) E is the Art. 166A-166D
-    value collateral does not reduce; an SA row under the Simple Method, whose
+    formula-IRB rows, and legacy slotting rows with no FCCM effect; an SA row under the Simple Method, whose
     ``collateral_adjusted_value`` ``undo_sa_ead_reduction`` has zeroed; and a
     direct caller's frame missing an input. Each keeps the gross split.
     """
@@ -861,8 +860,12 @@ def _post_collateral_split_exprs(names: list[str]) -> list[pl.Expr]:
     e_prime = lgd_star_exposure_basis_expr(
         has_volatility_haircut="exposure_volatility_haircut" in names
     )
+    slotting_fccm = pl.coalesce(
+        pl.selectors.by_name("slotting_fccm_cvam", require_all=False),
+        pl.lit(None, dtype=pl.Float64),
+    ).is_not_null()
     post_collateral = (
-        (pl.col("approach") == ApproachType.SA.value)
+        ((pl.col("approach") == ApproachType.SA.value) | slotting_fccm)
         & (pl.col("collateral_adjusted_value") > 0)
         & pl.col("ead_for_crm").is_not_null()
     )

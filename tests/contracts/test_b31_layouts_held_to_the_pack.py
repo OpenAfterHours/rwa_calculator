@@ -296,72 +296,6 @@ KNOWN_DIVERGENCES: dict[tuple[str, str], Known] = {
         "OF 02.00 row reports it: row 0010 is 6096.0 on this book, whose 7.0 of CVA RWEA "
         "only our C 34.04 reports, on a cell that means something else (P2.101).",
     ),
-    # --- OF 08.02 -----------------------------------------------------------
-    ("c08_02", COLUMNS_OURS): Known(
-        frozenset({"0275", "0276"}),
-        "OWNER: P2.71 (with P2.1's OF 08.02 sub-bullet) - OF 08.02 takes OF 08.01's "
-        "column list whole (templates.py B31_C08_02_COLUMNS), so it carries OF 08.01's "
-        "output-floor columns, which OF08.02.01.01 does not have.",
-    ),
-    ("c08_02", COLUMNS_PUBLISHED): Known(
-        frozenset({"0105", "0106"}),
-        "OWNER: P2.71 - OF08.02.01.01's conversion-factor breakdown ends in 0105 (100%) "
-        "and 0106 (own estimate); OF 08.01 has neither, so the inherited list lacks both.",
-    ),
-    ("c08_02", MEANING): Known(
-        frozenset({"column 0101", "column 0102", "column 0103", "column 0104"}),
-        "OWNER: P2.71 - the published 0101-0104 are the 10% / 20% / 40% / 50% "
-        "conversion-factor buckets; ours are OF 08.01's slotting financial-collateral "
-        "columns, and 0104 files the after-all-CRM exposure. Unseen today only because "
-        "OF 08.02's rows are not placed (open_rows_not_mapped).",
-    ),
-    # --- OF 08.06 -----------------------------------------------------------
-    ("c08_06", COLUMNS_OURS): Known(
-        frozenset({"0070"}),
-        "OWNER: P2.72 - OF08.06.01.01 has no column 0070; it is the CRR template's "
-        "printed slotting risk weight, which we still generate (0.5, 0.7, ...).",
-    ),
-    ("c08_06", ROWS_OURS): Known(
-        _span("0010", "0120"),
-        "OWNER: P2.72 - our Basel 3.1 OF 08.06 is built on the CRR row grid "
-        "(category x maturity, 0010-0120, plus 0015 / 0025).",
-    ),
-    ("c08_06", ROWS_PUBLISHED): Known(
-        frozenset({"0005", "0035", "0045", "0055", "0065", "0075", "0085", "0095"}),
-        "OWNER: P2.72 - the published rows are 0005-0095; of them only 0015 / 0025 "
-        "share a code with our CRR grid.",
-    ),
-    ("c08_06", MEANING): Known(
-        frozenset({"row 0025"}),
-        "OWNER: P2.72 - published row 0025 is 'Of which: less than 2.5 years remaining "
-        "until maturity' (under Strong); ours is 'Category 2 (Good) - substantially "
-        "stronger'. A code-set fix would pass it with the wrong population.",
-    ),
-    ("c08_06", SHEETS): Known(
-        frozenset({"commodities_finance", "hvcre", "ipre", "object_finance", "project_finance"}),
-        "OWNER: P2.72 - our OF 08.06 sheets are keyed by sl_type; the table's open axis "
-        "(eba_dim:TSL) takes its own members, none of which is one of our keys.",
-    ),
-    # --- C 08.04 ------------------------------------------------------------
-    ("c08_04", SHEET_AXIS): Known(
-        frozenset({"C08.04.01.01: no sheet axis, bound per sheet"}),
-        "OWNER: P2.73 - C08.04.01.01 has no z-axis; bindings.py binds it per sheet with "
-        "the OF 08 sheet map.",
-    ),
-    ("c08_04", SHEETS): Known(
-        frozenset(
-            {
-                "corporate",
-                "corporate_sme",
-                "institution",
-                "retail_mortgage",
-                "retail_other",
-                "retail_qrre",
-                "specialised_lending",
-            }
-        ),
-        "OWNER: P2.73 - one frame per exposure class, none of which the table can place.",
-    ),
     # --- OF 09.01 / OF 09.02 ------------------------------------------------
     ("c09_01", CELLS): Known(
         frozenset({"r0100 c0020"}),
@@ -369,14 +303,6 @@ KNOWN_DIVERGENCES: dict[tuple[str, str], Known] = {
         "(exposures in default) has no column 0020; c09.py declares that memo on every "
         "row, and on row 0100 its predicate (the raw exposure_class 'defaulted', which a "
         "sealed leg never carries) matches nothing, so the zero-fill writes 0.0.",
-    ),
-    ("c09_02", CELLS): Known(
-        frozenset({"r0045 c0080", "r0045 c0090", "r0045 c0100"}),
-        "OWNER: P2.85 - row 0045 (specialised lending under slotting) has no PD or LGD "
-        "cells; c09.py::_wavg_or_null averages every leg of a row, slotting included "
-        "(the weight P2.85 replaces), so the slotting-only row reports a PD of 0.0 (its "
-        "legs carry none and are averaged in as zero) and the slotting legs' LGD (the "
-        "b31 golden: 0.0 and 0.45).",
     ),
     # --- C 34 ---------------------------------------------------------------
     ("c34_01", COLUMNS_PUBLISHED): Known(_span("0030", "0090"), _C34_REASON),
@@ -883,10 +809,8 @@ def _known(member: str, limb: str) -> frozenset[str]:
 
 def _frames(estate: COREPTemplateBundle, member: str) -> dict[str, pl.DataFrame]:
     """A member's generated frames by sheet key; a single frame keys ``SINGLE_SHEET``."""
-    generated = getattr(estate, member, None)
-    if isinstance(generated, pl.DataFrame):
-        return {SINGLE_SHEET: generated}
-    return {key: frame for key, frame in (generated or {}).items() if frame.height}
+    index = build_template_index(estate, None, FRAMEWORK)
+    return {key: frame for key, frame in index.frames.get(member, {}).items() if frame.height}
 
 
 def _figures(frame: pl.DataFrame, keys: set[str], *, nonzero: bool = False) -> set[tuple[str, str]]:

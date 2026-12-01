@@ -3,6 +3,8 @@
 The RWA Calculator generates COREP (COmmon REPorting) credit risk templates for regulatory
 submissions. These templates follow the EBA DPM taxonomy as defined in Regulation (EU) 2021/451.
 
+The results ledger carries the firm’s model-permission and floor-applicability decisions on each exposure. A supplied model-permissions register takes precedence over configuration. An empty register records no credit model permission. Selecting a subset of ledger columns preserves the number and value of exposures.
+
 ## PRA001 counterparty credit risk and BA-CVA
 
 The Basel 3.1 generator uses trade counts and gross notional, netting-set replacement cost and PFE, and pre-floor weighted exposure amounts in C 34.02. The two fixed sheets cover all counterparties and all counterparties excluding CCPs. SA-CCR is row 0030 and FCCM SFTs are row 0090. C 34.03 uses trade hedging sets for positive/negative market values. OF 34.07 applies to the IRB-weighted CCR book. C 34.10 shows CCP trades and default fund contributions. OEM C 34.04 applies only where the original exposure method is used.

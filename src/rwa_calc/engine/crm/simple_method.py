@@ -958,14 +958,13 @@ def _allocate_fcsm_pledges(
             pl.col(_FCSM_POOL_BASIS),
             pl.col(_FCSM_EXP_RESIDUAL).alias("_resolved_exp_residual_maturity_years"),
         )
-        group = "beneficiary_reference"
-        total = pl.col(_FCSM_POOL_BASIS).sum().over(group)
+        total = pl.col(_FCSM_POOL_BASIS).sum().over("beneficiary_reference")
         membership = membership.with_columns(
             pl.when(total > 0)
             .then(pl.col(_FCSM_POOL_BASIS) / total)
             .otherwise(0.0)
             .alias("_fcsm_share"),
-            pl.col("_resolved_exp_residual_maturity_years").max().over(group),
+            pl.col("_resolved_exp_residual_maturity_years").max().over("beneficiary_reference"),
         )
         lookups.append(membership)
     recipients = pl.concat(lookups).with_columns(

@@ -98,6 +98,8 @@ def sft_trade(trade_id: str, netting_set_id: str, **overrides: Any) -> dict[str,
         "netting_set_id": netting_set_id,
         "counterparty_reference": SFT_REVIEW_CP_CQS2,
         "notional": SFT_REVIEW_NOTIONAL,
+        # The credit-haircut scenarios use amortised-cost trades unless overridden.
+        "cva_fair_valued": False,
         "currency": "GBP",
         "start_date": date(2026, 6, 1),
         "maturity_date": date(2028, 6, 30),

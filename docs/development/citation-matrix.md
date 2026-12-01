@@ -1567,7 +1567,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`_allocate_fcsm_pledges` — src/rwa_calc/engine/crm/simple_method.py:913"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:913:990"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:913:989"
     ```
 
 ??? quote "`apply_fcsm_rw_substitution` — src/rwa_calc/engine/sa/rw_adjustments.py:308"
@@ -1897,9 +1897,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/simple_method.py:856:910"
     ```
 
-??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1036"
+??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1035"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1036:1113"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1035:1112"
     ```
 
 
@@ -2160,9 +2160,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 1.2 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_covered_rows` — src/rwa_calc/engine/cva/ba_cva.py:285"
+??? quote "`_covered_rows` — src/rwa_calc/engine/cva/ba_cva.py:286"
     ```python
-    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:285:300"
+    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:286:301"
     ```
 
 
@@ -2204,9 +2204,9 @@ Last generated: 2026-12-01.
 
 ### PS1/26, paragraph 4.3 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_scva_per_counterparty` — src/rwa_calc/engine/cva/ba_cva.py:322"
+??? quote "`_scva_per_counterparty` — src/rwa_calc/engine/cva/ba_cva.py:323"
     ```python
-    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:322:404"
+    --8<-- "src/rwa_calc/engine/cva/ba_cva.py:323:408"
     ```
 
 ??? quote "`_apply_standardised_equity_transitional` — src/rwa_calc/engine/equity/calculator.py:1063"
@@ -3580,9 +3580,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/simple_method.py:790:828"
     ```
 
-??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1037"
+??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1036"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1036:1113"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1035:1112"
     ```
 
 
@@ -3600,7 +3600,7 @@ Last generated: 2026-12-01.
 
 ??? quote "`_allocate_fcsm_pledges` — src/rwa_calc/engine/crm/simple_method.py:914"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:913:990"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:913:989"
     ```
 
 
@@ -3675,9 +3675,9 @@ Last generated: 2026-12-01.
     --8<-- "src/rwa_calc/engine/crm/simple_method.py:856:910"
     ```
 
-??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1038"
+??? quote "`_apply_maturity_eligibility_gate` — src/rwa_calc/engine/crm/simple_method.py:1037"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1036:1113"
+    --8<-- "src/rwa_calc/engine/crm/simple_method.py:1035:1112"
     ```
 
 

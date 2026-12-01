@@ -124,6 +124,7 @@ def _make_exposure_a() -> pl.LazyFrame:
     return pl.LazyFrame(
         {
             "exposure_reference": ["FAC_REPO_A"],
+            "parent_facility_reference": ["FAC_REPO_A"],
             "ead_gross": [_EAD],
             "ead_pre_crm": [_EAD],
             "ead": [_EAD],
@@ -145,6 +146,7 @@ def _make_exposure_b() -> pl.LazyFrame:
     return pl.LazyFrame(
         {
             "exposure_reference": ["FAC_REPO_B"],
+            "parent_facility_reference": ["FAC_REPO_B"],
             "ead_gross": [_EAD],
             "ead_pre_crm": [_EAD],
             "ead": [_EAD],
@@ -166,6 +168,7 @@ def _make_exposure_c() -> pl.LazyFrame:
     return pl.LazyFrame(
         {
             "exposure_reference": ["FAC_OBS_C"],
+            "parent_facility_reference": ["FAC_OBS_C"],
             "ead_gross": [_EAD],
             "ead_pre_crm": [_EAD],
             "ead": [_EAD],
@@ -426,6 +429,7 @@ class TestRunB_SFT_NonCMP_TenPercentFloor:
         exposures_with_fcsm = pl.LazyFrame(
             {
                 "exposure_reference": ["FAC_REPO_B"],
+                "parent_facility_reference": ["FAC_REPO_B"],
                 "ead_final": [_EAD],
                 "risk_weight": [1.0],
                 "fcsm_collateral_value": [_COLLATERAL_VALUE],  # 1,000,000

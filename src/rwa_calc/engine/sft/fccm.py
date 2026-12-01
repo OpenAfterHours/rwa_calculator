@@ -250,13 +250,13 @@ def sft_bundle_to_exposures(
         unknown = trades_df.filter(
             (pl.col("cva_fair_valued") & pl.col("cva_risk_material")).is_null()
         )
-        for (trade_id,) in unknown.select("trade_id").iter_rows():
+        for trade_id, fair_valued in unknown.select("trade_id", "cva_fair_valued").iter_rows():
             collateral_errors.append(
                 CalculationError(
                     code=ERROR_CVA_SFT_SCOPE_UNKNOWN,
                     severity=ErrorSeverity.WARNING,
                     category=ErrorCategory.DATA_QUALITY,
-                    field_name="cva_risk_material",
+                    field_name="cva_fair_valued" if fair_valued is None else "cva_risk_material",
                     exposure_reference=trade_id,
                     message=f"SFT {trade_id!r} has unresolved BA-CVA scope. Supply its fair-value and CVA materiality decisions.",
                     regulatory_reference="PRA CVA Risk Part 1.2",

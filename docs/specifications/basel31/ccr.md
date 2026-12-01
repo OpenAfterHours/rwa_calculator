@@ -142,6 +142,9 @@ Derivative sets use their pre-CRM `ead_ccr`. CRM reporting legs of one
 set count once. Direct QCCP derivatives are excluded. Fair-valued SFTs with
 material CVA risk enter with the covered set’s supplied exposure value under
 CVA Risk Part 4.3. The portfolio includes SFT-only counterparties and books.
+A confirmed negative fair-value or materiality decision excludes an SFT. When
+the remaining evidence leaves coverage unresolved, `CCR041` identifies the
+trade and its missing input for review.
 `CCR030` identifies a covered counterparty with no BA-CVA classification.
 The Art. 274(2) counterparty alpha applies to both products. Supervisory
 discounting uses the set’s maturity, or a factor of one where the firm holds

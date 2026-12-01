@@ -23,6 +23,8 @@ Pooled Simple Method collateral now takes each recipient exposure's denomination
 
 Basel 3.1 file runs now resolve the example derivative counterparty and approved IRB model IDs. The generator writes the permissions to the registered path. Missing required inputs or unresolved reference errors prevent filing. Preferential property weights require an affirmative assessment, effective by the reporting date, for every pledged property. UK PSE guarantees use the original maturity of the protected claim, and the unsolicited ECAI warning counts external assessments only.
 
+Selecting amount columns from the exposure ledger now preserves individual exposures for firms with populated or empty model-permission registers.
+
 Basel 3.1 loads BA-CVA, failed trades and default fund controls through the standard file loaders. The PRA001 CCR returns use their published methods, populations and collateral measures. The own-funds, BA-CVA and model-comparison templates now reconcile the credit and CVA contributions on their required bases. [COREP reporting guide](../features/corep-reporting.md#pra001-counterparty-credit-risk-and-ba-cva)
 
 The rwa-filer dashboard adds a searchable **Break queue**, a worksheet-led **Cell inspector**, and **Revision review** with the filing verdict above the changed figures. All three keep the existing dark and light themes and open detailed evidence on demand. [Dashboard guide](../rwa-filer/dash.md)

@@ -367,7 +367,10 @@
       "framework": "BASEL_3_1",
       "reporting_basis": null,
       "institution_type": null,
-      "errors": []
+      "errors": [
+        "OF 02: signed external risk contributions or explicit nil unavailable",
+        "OF 09: applicable quarterly geographic movement ledger unavailable"
+      ]
     },
     "pillar3": {
       "cr6": {

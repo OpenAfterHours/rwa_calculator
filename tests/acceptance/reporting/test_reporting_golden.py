@@ -154,7 +154,10 @@ def _flatten_bundle(prefix: str, bundle: Any) -> tuple[dict[str, pl.DataFrame], 
         elif isinstance(value, dict):
             meta[f.name] = {"kind": "dict", "keys": sorted(value.keys())}
             for sub_key, sub_df in value.items():
-                frames[f"{key_base}__{sub_key}"] = sub_df
+                # This compound open axis contains a pipe in memory. Keep fixture
+                # filenames portable while preserving the original dict key in metadata.
+                file_key = sub_key.replace("|", "__") if f.name == "c08_05_agencies" else sub_key
+                frames[f"{key_base}__{file_key}"] = sub_df
         elif value is None:
             meta[f.name] = None
         else:

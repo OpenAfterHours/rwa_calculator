@@ -31,49 +31,11 @@ def apply_external_contributions(
         errors.append("OF 02: signed external risk contributions or explicit nil unavailable")
     if own is None or records is None:
         return own, floor
-    adds = {}
-    seen = set()
-    fields = (
-        "risk",
-        "reference_date",
-        "entity",
-        "basis",
-        "source",
-        "approved_by",
-        "own_modelled",
-        "own_standardised",
-        "standardised_floor",
-    )
-    for risk, dt, entity, basis, source, approval, model, sa, sta in records.select(
-        fields
-    ).iter_rows():
-        if (
-            (dt, entity, basis) != (evidence.reference_date, evidence.entity, evidence.basis)
-            or not source
-            or not approval
-        ):
-            raise ValueError(
-                f"{risk}: contribution date, entity, basis and sign-off must match the reporting scope"
-            )
-        if (
-            risk not in _EXTERNAL_RISKS
-            or risk in seen
-            or any(v is None or not isfinite(v) or v < 0 for v in (model, sa, sta))
-        ):
-            raise ValueError(
-                f"{risk}: duplicate or unsupported external contribution, or invalid RWA"
-            )
-        seen.add(risk)
-        row, ofrow = _EXTERNAL_RISKS[risk]
-        previous = own.filter(pl.col("row_ref") == row)["0010"].item()
-        if previous not in (0, None):
-            raise ValueError(f"{risk}: nonzero amount already included by the engine")
-        adds[row] = (model, sa, sta)
-    if set(seen) != set(_EXTERNAL_RISKS):
-        errors.append(
-            "OF 02: missing signed external risk or explicit nil: "
-            + ", ".join(sorted(set(_EXTERNAL_RISKS) - seen))
-        )
+    signed = _signed_amounts(evidence, records, errors, "OF 02")
+    adds = {_EXTERNAL_RISKS[risk][0]: amounts for risk, amounts in signed.items()}
+    for row in adds:
+        if own.filter(pl.col("row_ref") == row)["0010"].item() not in (None, 0):
+            raise ValueError(f"{row}: external risk already included by the engine")
 
     def get(frame, ref, col):
         return frame.filter(pl.col("row_ref") == ref)[col].item()
@@ -115,6 +77,8 @@ def apply_external_contributions(
             )
             if adjustment is None:
                 errors.append("OF 02: signed firm-wide OF-ADJ required for external contributions")
+    if floor is None and evidence.expected_s_trea is not None:
+        errors.append("OF 02: signed firm S-TREA has no calculated same-basis comparison")
     if evidence.expected_u_trea is None or (floor is not None and evidence.expected_s_trea is None):
         errors.append(
             "OF 02: independent approved firm U-TREA and, where applicable, S-TREA reconciliation unavailable"
@@ -124,6 +88,80 @@ def apply_external_contributions(
     ):
         raise ValueError("Approved firm U-TREA does not reconcile to the same-basis components")
     return _cells(own, modifications), floor
+
+
+def apply_disclosed_contributions(
+    cms: pl.DataFrame, evidence: ReportingEvidence, errors: list[str]
+) -> pl.DataFrame:
+    """Add the same approved money to the risk rows and grand total in UKB CMS1."""
+    if evidence.contributors is None:
+        return cms
+    amounts = _signed_amounts(evidence, evidence.contributors, errors, "UKB CMS1")
+    updates = {}
+    totals = [0.0, 0.0, 0.0, 0.0]
+    for risk, (model, sa, sta) in amounts.items():
+        ref = _EXTERNAL_RISKS[risk][1]
+        previous = cms.filter(pl.col("row_ref") == ref).row(0, named=True)
+        for i, (col, value) in enumerate(
+            zip(("a", "b", "c", "d"), (model, sa, model + sa, sta), strict=True)
+        ):
+            updates[(ref, col)] = (previous[col] or 0.0) + value
+            totals[i] += value
+    base = cms.filter(pl.col("row_ref") == "0080").row(0, named=True)
+    for col, value in zip(("a", "b", "c", "d"), totals, strict=True):
+        updates[("0080", col)] = (base[col] or 0.0) + value
+    for col, approved in (("c", evidence.expected_u_trea), ("d", evidence.expected_s_trea)):
+        if approved is None:
+            errors.append(f"UKB CMS1: missing independent approval for total column {col}")
+        elif not isclose(updates[("0080", col)], approved, rel_tol=0, abs_tol=0.01):
+            raise ValueError(f"Approved firm TREA does not reconcile to CMS1 column {col}")
+    return _cells(cms, updates)
+
+
+def _signed_amounts(
+    evidence: ReportingEvidence, records: pl.DataFrame, errors: list[str], label: str
+) -> dict[str, tuple[float, float, float]]:
+    adds = {}
+    seen = set()
+    fields = (
+        "risk",
+        "reference_date",
+        "entity",
+        "basis",
+        "source",
+        "approved_by",
+        "own_modelled",
+        "own_standardised",
+        "standardised_floor",
+    )
+    for risk, dt, entity, basis, source, approval, model, sa, sta in records.select(
+        fields
+    ).iter_rows():
+        if (
+            (dt, entity, basis) != (evidence.reference_date, evidence.entity, evidence.basis)
+            or not source
+            or not approval
+        ):
+            raise ValueError(
+                f"{risk}: contribution date, entity, basis and sign-off must match the reporting scope"
+            )
+        if (
+            risk not in _EXTERNAL_RISKS
+            or risk in seen
+            or any(v is None or not isfinite(v) or v < 0 for v in (model, sa, sta))
+        ):
+            raise ValueError(
+                f"{risk}: duplicate or unsupported external contribution, or invalid RWA"
+            )
+        seen.add(risk)
+        adds[risk] = (model, sa, sta)
+    if set(seen) != set(_EXTERNAL_RISKS):
+        errors.append(
+            f"{label}: missing signed external risk or explicit nil: "
+            + ", ".join(sorted(set(_EXTERNAL_RISKS) - seen))
+        )
+
+    return adds
 
 
 def _cells(frame, updates):

@@ -36,6 +36,7 @@ def backtesting_tables(
         anniversary(closing, n): anniversary(closing, n - 1)
         for n in range(1, evidence.history_years + 1)
     }
+    prescribed = set(openings)
     confirmed = set()
     if evidence.observations is not None:
         coverage = evidence.observations.select(
@@ -55,6 +56,10 @@ def backtesting_tables(
                 raise ValueError(
                     "Annual observations require dates, completeness, source and approval"
                 )
+            if complete and disclosure and end <= closing:
+                if start != anniversary(end, 1) and end != anniversary(start, -1):
+                    raise ValueError("An approved observed default rate must span one year")
+                openings[start] = end
             if complete and openings.get(start) == end:
                 confirmed.add(start)
     last_open = anniversary(closing, 1)
@@ -106,6 +111,7 @@ def backtesting_tables(
         if evidence.mapped_models is not None
         else {m["model"] for m in mappings}
     )
+    maps_by_grade = defaultdict(list)
     for mapping in mappings:
         if (
             not all(mapping[field] for field in ("model", "grade", "range_id", "agency", "rating"))
@@ -117,6 +123,33 @@ def backtesting_tables(
             or not 0 <= mapping["pd_lower"] < mapping["pd_upper"] <= 1
         ):
             raise ValueError("Invalid ECAI range, external rating or approval interval")
+        maps_by_grade[(mapping["model"], mapping["grade"])].append(mapping)
+    # A missing grade-agency cross is not a blank rating equivalent. An explicit
+    # nomination can identify an agency entirely absent from the grade feed.
+    roster: dict[tuple[str, date], set[str]] = defaultdict(set)
+    if evidence.nominations is not None and evidence.ecai_mapping:
+        for record in evidence.nominations.select(
+            "model", "agency", "effective_from", "effective_to", "source", "approved_by"
+        ).iter_rows(named=True):
+            if (
+                not record["source"]
+                or not record["approved_by"]
+                or not record["model"]
+                or not record["agency"]
+                or not isinstance(record["effective_from"], date)
+                or not isinstance(record["effective_to"], date)
+                or record["effective_to"] < record["effective_from"]
+            ):
+                raise ValueError("Invalid ECAI nomination, approval or effective dates")
+            for opened in openings:
+                if record["effective_from"] <= opened <= record["effective_to"]:
+                    roster[(record["model"], opened)].add(record["agency"])
+    else:
+        for record in mappings:
+            for opened in openings:
+                if record["effective_from"] <= opened <= record["effective_to"]:
+                    roster[(record["model"], opened)].add(record["agency"])
+    missing_equivalents = set()
     groups: dict[tuple[str, str, str, str], dict[date, dict[str, tuple[float, bool, bool]]]] = (
         defaultdict(lambda: defaultdict(dict))
     )
@@ -148,11 +181,8 @@ def backtesting_tables(
             membership.append(("fixed", "18", "Total"))
         mapped = [
             m
-            for m in mappings
-            if model in mapped_models
-            and m["model"] == model
-            and m["grade"] == grade
-            and m["effective_from"] <= opened <= m["effective_to"]
+            for m in maps_by_grade[(model, grade)]
+            if model in mapped_models and m["effective_from"] <= opened <= m["effective_to"]
         ]
         if evidence.ecai_mapping and model in mapped_models and not mapped:
             missing_mappings.add((model, grade, opened))
@@ -161,6 +191,16 @@ def backtesting_tables(
             for m in mapped
         ):
             raise ValueError("Opening pre-floor PD is outside its approved mapped range")
+        if model in mapped_models:
+            required = roster[(model, opened)]
+            delivered = {m["agency"] for m in mapped}
+            if delivered - required:
+                raise ValueError(
+                    f"{model}: supplied grade maps to an agency without an effective nomination"
+                )
+            missing_equivalents.update(
+                (model, grade, agency, opened) for agency in required - delivered
+            )
         ranges = {m["range_id"] for m in mapped}
         if len(ranges) > 1:
             raise ValueError("One opening grade maps to competing PD ranges")
@@ -191,6 +231,11 @@ def backtesting_tables(
                         "Distinct opening PDs for the same obligor in a reported bucket"
                     )
                 members[obligor] = values
+    if missing_equivalents and findings is not None:
+        for model, grade, agency, opened in sorted(missing_equivalents):
+            findings.append(
+                f"OF 08.05.1: no external equivalent for {model}/{grade}/{agency} on {opened}"
+            )
     if missing_mappings and findings is not None:
         findings.append(
             f"OF 08.05.1: {len(missing_mappings)} opening model/grade/date combinations lack effective mapping evidence"
@@ -201,12 +246,12 @@ def backtesting_tables(
         members = years.get(anniversary(closing, 1))
         if not members:
             continue
-        period_rates = []
+        period_rates = {}
         for opened in openings:
             cohort = years.get(opened, {})
             performing = sum(not already for _, already, _ in cohort.values())
             if performing and evidence.defaults is not None and opened in confirmed:
-                period_rates.append(sum(new for _, _, new in cohort.values()) / performing)
+                period_rates[opened] = sum(new for _, _, new in cohort.values()) / performing
         performing = sum(not already for _, already, _ in members.values())
         defaults = (
             sum(new for _, _, new in members.values())
@@ -220,7 +265,9 @@ def backtesting_tables(
             "0020": float(len(members)),
             "0030": None if defaults is None else float(defaults),
             "0040": None if defaults is None or not performing else defaults / performing,
-            "0050": mean(period_rates) if len(period_rates) == len(openings) else None,
+            "0050": mean(period_rates[dt] for dt in prescribed)
+            if prescribed <= period_rates.keys()
+            else None,
         }
         if disclosure:
             mean_default_pd = [pd for pd, _, new in members.values() if new]
@@ -231,7 +278,7 @@ def backtesting_tables(
                 "b": label,
                 "c": row["0020"],
                 "d": row["0030"],
-                "e": mean(period_rates) * 100 if period_rates else None,
+                "e": mean(period_rates.values()) * 100 if period_rates else None,
                 "f": None,
                 "g": mean(mean_default_pd) * 100
                 if mean_default_pd and defaults is not None
@@ -278,13 +325,14 @@ def disclosure_backtests(
     evidence: ReportingEvidence,
     closing_cr9: dict[str, pl.DataFrame],
     closing: pl.LazyFrame | None = None,
+    findings: list[str] | None = None,
 ) -> tuple[dict[str, pl.DataFrame], dict[str, pl.DataFrame]]:
     """UKB CR9/9.1 use percentage points and opening class/PD bands.
 
     Column f is the exposure-weighted PD at disclosure (CR6). Only that
     measure is read from the closing exposure ledger.
     """
-    fixed, graded, agencies = backtesting_tables(evidence, disclosure=True)
+    fixed, graded, agencies = backtesting_tables(evidence, disclosure=True, findings=findings)
     replacements = {
         "corporate_non_sme": "corporate_other_non_sme",
         "retail_residential_re": "retail_rre",

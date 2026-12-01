@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.reporting.contributions import apply_disclosed_contributions
 from rwa_calc.reporting.evidence import ReportingEvidence
 from rwa_calc.reporting.kernel import (
     available_columns as _available_columns,
@@ -233,11 +234,32 @@ class Pillar3Generator:
                     reporting_evidence,
                     self._generate_all_cr9(results, cols, framework, errors),
                     results,
+                    findings=errors,
                 )
             except (ValueError, pl.exceptions.PolarsError) as exc:
                 errors.append(f"UKB CR9: invalid history or model mapping: {exc}")
             if reporting_evidence.cohorts is None or reporting_evidence.defaults is None:
                 errors.append("UKB CR9: opening cohort or default event ledger unavailable")
+        cms_ledger = results
+        if (
+            reporting_evidence is not None
+            and reporting_evidence.contributors is not None
+            and "rwa_pre_floor" in cols
+        ):
+            cms_ledger = results.with_columns(
+                pl.coalesce("rwa_pre_floor", "rwa_final").alias("rwa_final")
+            )
+        cms1 = self._generate_cms1(cms_ledger, cols, framework, errors)
+        if (
+            cms1 is not None
+            and reporting_evidence is not None
+            and reporting_evidence.contributors is not None
+        ):
+            try:
+                cms1 = apply_disclosed_contributions(cms1, reporting_evidence, errors)
+            except (ValueError, pl.exceptions.PolarsError) as exc:
+                errors.append(f"UKB CMS1: {exc}")
+                cms1 = None
         return Pillar3TemplateBundle(
             ov1=self._generate_ov1(results, cols, framework, errors, output_floor_summary),
             cr4=self._generate_cr4(results, cols, framework, errors),
@@ -250,7 +272,7 @@ class Pillar3Generator:
             cr9=cr9,
             cr9_1=cr9_1,
             cr10=self._generate_all_cr10(results, cols, framework, errors),
-            cms1=self._generate_cms1(results, cols, framework, errors),
+            cms1=cms1,
             cms2=self._generate_cms2(results, cols, framework, errors),
             ccr1=self._generate_ccr1(results, cols, errors),
             ccr2=self._generate_ccr2(results, cols, framework, errors),

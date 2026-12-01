@@ -1377,6 +1377,8 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
 
 def _filing_payload(outcome: FilingOutcome) -> dict:
     """The filing verdict as a JSON-friendly dict."""
+    from fastapi.encoders import jsonable_encoder
+
     from rwa_filer.validate.report import to_record
 
     mapping = outcome.mapping
@@ -1387,6 +1389,10 @@ def _filing_payload(outcome: FilingOutcome) -> dict:
         "written": outcome.written,
         "blocked_by": outcome.blocked_by,
         "module": mapping.canonical.header.module,
+        "perimeter_findings": list(mapping.perimeter_findings),
+        "perimeter_register": []
+        if mapping.perimeter_register is None
+        else jsonable_encoder(mapping.perimeter_register.to_dicts()),
         "placed_cells": mapping.placed_cells,
         "unplaced_figures": outcome.unplaced_figures.height,
         "missing_reporting_inputs": list(outcome.missing_reporting_inputs),

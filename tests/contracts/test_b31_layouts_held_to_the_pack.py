@@ -49,7 +49,7 @@ fix's own change.
 
 Scope:
 - CRR is not held: the repository holds no EBA taxonomy to hold it to.
-- ``NOT_GENERATED``: OF 08.05.1 is bound but is not a template we generate.
+- The typed OF 08.05.1 variants use their own regulatory layouts.
 - ``PUBLISHED_ROWS_NOT_GENERATED``: OF 02.00's rows for what the engine does not
   compute (market risk by approach, SA-CVA, AA-CVA, the 0690 of-which rows, the
   investment-firm rows). Its settlement/delivery rows 0500 / 0510 and BA-CVA row

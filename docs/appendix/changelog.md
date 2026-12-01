@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Basel 3.1 loads BA-CVA, failed trades and default fund controls through the standard file loaders. The PRA001 CCR returns use their published methods, populations and collateral measures. The own-funds, BA-CVA and model-comparison templates now reconcile the credit and CVA contributions on their required bases. [COREP reporting guide](../features/corep-reporting.md#pra001-counterparty-credit-risk-and-ba-cva)
+
 The rwa-filer dashboard adds a searchable **Break queue**, a worksheet-led **Cell inspector**, and **Revision review** with the filing verdict above the changed figures. All three keep the existing dark and light themes and open detailed evidence on demand. [Dashboard guide](../rwa-filer/dash.md)
 
 RWA Filer agents can now launch `rwa-filer mcp` over stdio, open returns from a configured folder and trace a blocking finding to its reported cells. The setup guide covers GitHub Copilot, Claude Desktop and Codex. [Desktop agent setup](../rwa-filer/desktop-agents.md)

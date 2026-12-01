@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import OutputFloorSummary
     from rwa_calc.contracts.config import OutputFloorConfig
     from rwa_calc.contracts.errors import CalculationError
+    from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
     from rwa_calc.reporting.corep.generator import COREPTemplateBundle
     from rwa_calc.reporting.facts import FilingMetadata
     from rwa_calc.reporting.filing import FilingOutcome
@@ -268,6 +269,7 @@ class ResultExporter:
         output_path: Path,
         *,
         output_floor_config: OutputFloorConfig | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
         metadata: FilingMetadata | None = None,
         previous_period_results: pl.LazyFrame | None = None,
     ) -> ExportResult:
@@ -312,6 +314,7 @@ class ResultExporter:
             # without OF-ADJ cannot state the output floor at all.
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
+            ccr_reporting_inputs=ccr_reporting_inputs,
             previous_period_results=previous_period_results,
         )
         return generator.export_to_excel(bundle, output_path, metadata=metadata)
@@ -354,6 +357,7 @@ class ResultExporter:
         *,
         fmt: Literal["parquet", "ndjson"] = "parquet",
         output_floor_config: OutputFloorConfig | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
         metadata: FilingMetadata | None = None,
         previous_period_results: pl.LazyFrame | None = None,
     ) -> ExportResult:
@@ -387,6 +391,7 @@ class ResultExporter:
             # without OF-ADJ cannot state the output floor at all.
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
+            ccr_reporting_inputs=ccr_reporting_inputs,
             previous_period_results=previous_period_results,
         )
         frame = build_fact_frame(bundle, None, metadata=metadata)
@@ -503,6 +508,7 @@ class ResultExporter:
         currency: str = "GBP",
         entity_scheme: str | None = None,
         output_floor_config: OutputFloorConfig | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
         previous_period_results: pl.LazyFrame | None = None,
         monetary_decimals: int = -3,
         allow_incomplete: bool = False,
@@ -574,6 +580,7 @@ class ResultExporter:
             # without OF-ADJ cannot state the output floor at all.
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
+            ccr_reporting_inputs=ccr_reporting_inputs,
             previous_period_results=previous_period_results,
         )
         header = ReturnHeader(

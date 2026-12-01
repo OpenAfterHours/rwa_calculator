@@ -34,6 +34,7 @@ import polars as pl
 from rwa_calc.config.data_sources import DataSourceRegistry
 from rwa_calc.contracts.bundles import (
     CCRCollateralBundle,
+    FailedTradesBundle,
     MarginAgreementBundle,
     NettingSetBundle,
     RawCCRBundle,
@@ -48,6 +49,7 @@ from rwa_calc.contracts.edges import (
     SFT_TABLE_EDGES,
     EdgeContract,
     brand,
+    edge_columns_from_specs,
     seal_lenient,
 )
 from rwa_calc.contracts.errors import (
@@ -65,6 +67,10 @@ from rwa_calc.data.column_spec import (
 )
 from rwa_calc.data.schemas import (
     CCR_COLLATERAL_SCHEMA,
+    CVA_COUNTERPARTY_SCHEMA,
+    CVA_HEDGE_SCHEMA,
+    DF_CONTRIBUTION_SCHEMA,
+    FAILED_TRADE_SCHEMA,
     MARGIN_AGREEMENT_SCHEMA,
     NETTING_SET_SCHEMA,
     TRADE_SCHEMA,
@@ -272,6 +278,10 @@ class DataSourceConfig:
     ccr_netting_sets_file: Path | None = None
     ccr_margin_agreements_file: Path | None = None
     ccr_collateral_file: Path | None = None
+    ccr_failed_trades_file: Path | None = None
+    ccr_default_fund_contributions_file: Path | None = None
+    cva_counterparties_file: Path | None = None
+    cva_hedges_file: Path | None = None
     # SFT (FCCM) inputs (SFT/FCCM separation Phase 4) — composed into
     # ``RawSFTBundle`` and attached to ``RawDataBundle.sft``. ``sft_trades``
     # is the single primary dataload; ``sft_collateral`` is optional and
@@ -330,6 +340,10 @@ class DataSourceConfig:
             ccr_netting_sets_file=get_p("ccr_netting_sets"),
             ccr_margin_agreements_file=get_p("ccr_margin_agreements"),
             ccr_collateral_file=get_p("ccr_collateral"),
+            ccr_failed_trades_file=get_p("ccr_failed_trades"),
+            ccr_default_fund_contributions_file=get_p("ccr_default_fund_contributions"),
+            cva_counterparties_file=get_p("cva_counterparties"),
+            cva_hedges_file=get_p("cva_hedges"),
             sft_trades_file=get_p("sft_trades"),
             sft_collateral_file=get_p("sft_collateral"),
             reporting_entities_file=get_p("reporting_entities"),
@@ -521,6 +535,11 @@ def _load_ccr_file_optional(
         # Force schema resolution so corrupt parquet / scan failures
         # surface here rather than being swallowed downstream.
         lf.collect_schema()
+        if field_name in RAW_TABLE_EDGES:
+            return _seal_table(lf, field_name, enforce_schemas, errors)
+        if field_name in ("ccr.failed_trades", "ccr.default_fund_contributions"):
+            edge = EdgeContract(name=field_name, columns=edge_columns_from_specs(schema))
+            return _seal_optional_table(lf, edge, field_name, enforce_schemas, errors)
         if enforce_schemas:
             lf = enforce_schema(lf, schema, strict=False)
         return lf
@@ -576,11 +595,33 @@ def _build_raw_ccr_bundle(
         "ccr_margin_agreements": (config.ccr_margin_agreements_file, MARGIN_AGREEMENT_SCHEMA),
         "ccr_collateral": (config.ccr_collateral_file, CCR_COLLATERAL_SCHEMA),
     }
-    if all(path is None for path, _ in ccr_paths.values()):
+    failed = _load_ccr_file_optional(
+        base_path,
+        scan_fn,
+        enforce_schemas,
+        load_errors,
+        "ccr.failed_trades",
+        config.ccr_failed_trades_file,
+        FAILED_TRADE_SCHEMA,
+    )
+    contributions = _load_ccr_file_optional(
+        base_path,
+        scan_fn,
+        enforce_schemas,
+        load_errors,
+        "ccr.default_fund_contributions",
+        config.ccr_default_fund_contributions_file,
+        DF_CONTRIBUTION_SCHEMA,
+    )
+    derivatives_configured = any(path is not None for path, _ in ccr_paths.values())
+    if not derivatives_configured and failed is None and contributions is None:
         return None
 
     leaf_frames: dict[str, pl.LazyFrame] = {}
     for field_name, (path, schema) in ccr_paths.items():
+        if path is None and not derivatives_configured:
+            leaf_frames[field_name] = _empty_ccr_lazyframe(schema)
+            continue
         if path is None:
             # Partial-files case: another CCR file is set, but this one is
             # not. Emit DQ007 (matches optional_file_load_error wording) and
@@ -614,10 +655,12 @@ def _build_raw_ccr_bundle(
             margin_agreements=leaf_frames["ccr_margin_agreements"]
         ),
         ccr_collateral=CCRCollateralBundle(ccr_collateral=leaf_frames["ccr_collateral"]),
+        failed_trades=FailedTradesBundle(failed) if failed is not None else None,
+        default_fund_contributions=contributions,
     )
 
 
-def _seal_sft_table(
+def _seal_optional_table(
     lf: pl.LazyFrame,
     edge: EdgeContract,
     field_name: str,
@@ -679,7 +722,9 @@ def _load_sft_file_optional(
         lf.collect_schema()
         if not has_rows(lf):
             return None
-        return _seal_sft_table(lf, SFT_TABLE_EDGES[field_name], field_name, enforce_schemas, errors)
+        return _seal_optional_table(
+            lf, SFT_TABLE_EDGES[field_name], field_name, enforce_schemas, errors
+        )
     except FileNotFoundError:
         logger.debug("optional SFT input %s not present; treating as absent", relative_path)
         return None
@@ -832,6 +877,24 @@ def _build_bundle(
         # None, non-blocking validation, sealed against RAW_TABLE_EDGES.
         reporting_entities=_opt("reporting_entities", config.reporting_entities_file),
         book_entity_mappings=_opt("book_entity_mappings", config.book_entity_mappings_file),
+        cva_counterparties=_load_ccr_file_optional(
+            base_path,
+            scan_fn,
+            enforce_schemas,
+            load_errors,
+            "cva_counterparties",
+            config.cva_counterparties_file,
+            CVA_COUNTERPARTY_SCHEMA,
+        ),
+        cva_hedges=_load_ccr_file_optional(
+            base_path,
+            scan_fn,
+            enforce_schemas,
+            load_errors,
+            "cva_hedges",
+            config.cva_hedges_file,
+            CVA_HEDGE_SCHEMA,
+        ),
         ccr=ccr_bundle,
         sft=sft_bundle,
     )

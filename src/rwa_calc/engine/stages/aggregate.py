@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from rwa_calc.contracts.edges import AGGREGATOR_EXIT_EDGE, reseal_with
+from rwa_calc.domain.enums import ApproachType
 from rwa_calc.engine.orchestrator import (
     BRANCH_ERRORS,
     COMPONENTS,
@@ -109,30 +110,48 @@ def run(
 
     if cva_errors:
         result = replace(result, errors=list(result.errors) + cva_errors)
+    permissions = run_config.irb_permissions
+    modelled = {ApproachType.FIRB, ApproachType.AIRB, ApproachType.SLOTTING}
+    credit_model = permissions is not None and any(
+        not modelled.isdisjoint(approaches) for approaches in permissions.permissions.values()
+    )
+    model_register = ctx.get(RAW_DATA).model_permissions
+    ledger = result.results
+    permission = pl.lit(credit_model)
+    if model_register is not None:
+        ledger = ledger.join(
+            model_register.select(
+                pl.col("approach")
+                .is_in([method.value for method in modelled])
+                .any()
+                .alias("_credit_permission")
+            ),
+            how="cross",
+        )
+        permission = pl.col("_credit_permission")
+    any_model = permission | pl.lit(run_config.uses_non_credit_internal_models)
+    carriers = {
+        "reporting_credit_model_permission": permission,
+        "reporting_any_model_permission": any_model,
+        "reporting_floor_applicable": any_model
+        & pl.lit(run_config.output_floor.is_floor_applicable()),
+    }
     if cva is not None and cva_rwea is not None:
-        # ``cva_rwa`` is additive to the default-risk total (Σ rwa_final); it is
-        # not folded into ``rwa_final`` (PS1/26 Own Funds 4(b)). It is also
-        # broadcast as a constant ``cva_rwa`` column on the (re-sealed) results
-        # frame so the downstream COREP C 34.04 grid (P8.50) and the Pillar III
-        # CCR2 disclosure (P8.51) can read the portfolio CVA RWEA from the
-        # LazyFrame alone — the scalar is otherwise bundle-only. ``cva_rwa`` is a
-        # declared optional column on ``AGGREGATOR_EXIT_EDGE``, so the re-seal
-        # conforms and re-brands the frame without violating the producer-seal
-        # contract. ``reseal_with`` is the single sanctioned mutate-and-rebrand
-        # path — this is the second of the exit edge's two legitimate seal
-        # points (the aggregator being the first).
-        cva_results = reseal_with(
-            result.results,
-            {"cva_rwa": pl.lit(cva_rwea, dtype=pl.Float64)},
-            AGGREGATOR_EXIT_EDGE,
+        carriers["cva_rwa"] = pl.lit(cva_rwea, dtype=pl.Float64)
+        carriers.update(
+            {
+                f"cva_{name}": pl.lit(value, dtype=pl.Float64)
+                for name, value in cva._asdict().items()
+                if name not in ("rwea", "hedges_recognised") and value is not None
+            }
         )
         result = replace(
             result,
-            results=cva_results,
             cva_rwa=cva_rwea,
             cva_method="BA-CVA",
             cva_hedges_recognised=cva.hedges_recognised,
         )
+    result = replace(result, results=reseal_with(ledger, carriers, AGGREGATOR_EXIT_EDGE))
 
     return ctx.put(RESULT, result)
 

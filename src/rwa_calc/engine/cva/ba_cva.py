@@ -107,6 +107,15 @@ class BaCvaResult(NamedTuple):
 
     rwea: float | None
     hedges_recognised: bool
+    capital: float | None = None
+    k_reduced: float | None = None
+    systematic: float | None = None
+    idiosyncratic: float | None = None
+    k_hedged: float | None = None
+    hedged_systematic: float | None = None
+    hedged_idiosyncratic: float | None = None
+    misalignment: float | None = None
+    k_full: float | None = None
 
 
 def compute_ba_cva_rwa(
@@ -178,14 +187,20 @@ def compute_ba_cva_rwa(
             return BaCvaResult(rwea=None, hedges_recognised=False)
         sum_scva = float(aggregate.item(0, "sum_scva") or 0.0)
         sum_scva_sq = float(aggregate.item(0, "sum_scva_sq") or 0.0)
-        k_reduced = math.sqrt((rho * sum_scva) ** 2 + (1.0 - rho**2) * sum_scva_sq)
+        systematic = (rho * sum_scva) ** 2
+        idiosyncratic = (1.0 - rho**2) * sum_scva_sq
+        k_reduced = math.sqrt(systematic + idiosyncratic)
         return BaCvaResult(
             rwea=_rwea_or_none(ds_ba_cva * k_reduced * own_funds_to_rwa),
             hedges_recognised=False,
+            capital=ds_ba_cva * k_reduced,
+            k_reduced=k_reduced,
+            systematic=systematic,
+            idiosyncratic=idiosyncratic,
         )
 
     # Full version (PS1/26 4.5-4.10).
-    rwea = _full_rwea(
+    return _full_rwea(
         scva,
         cva_hedges,
         pack,
@@ -196,7 +211,6 @@ def compute_ba_cva_rwa(
         own_funds_to_rwa,
         discount_rate,
     )
-    return BaCvaResult(rwea=rwea, hedges_recognised=rwea is not None)
 
 
 def uncovered_cva_counterparty_errors(
@@ -341,7 +355,7 @@ def _full_rwea(
     ds_ba_cva: float,
     own_funds_to_rwa: float,
     discount_rate: float,
-) -> float | None:
+) -> BaCvaResult:
     """RWEA_CVA = DS_BA-CVA . K_full . 12.5 with K_full = beta.K_reduced +
     (1-beta).K_hedged (PS1/26 4.5-4.10; Own Funds 4(b)).
 
@@ -398,7 +412,7 @@ def _full_rwea(
     # Materialise every portfolio sum in one collect.
     aggregate = _collect_sums(pl.concat([net, index_term], how="horizontal"))
     if aggregate is None:
-        return None
+        return BaCvaResult(None, False)
 
     sum_net = float(aggregate.item(0, "sum_net") or 0.0)
     sum_net_sq = float(aggregate.item(0, "sum_net_sq") or 0.0)
@@ -408,12 +422,30 @@ def _full_rwea(
     ih = float(aggregate.item(0, "ih") or 0.0)
 
     # K_hedged (PS1/26 4.6) and K_reduced (PS1/26 4.2).
-    k_hedged = math.sqrt((rho * sum_net - ih) ** 2 + (1.0 - rho**2) * sum_net_sq + sum_hma)
-    k_reduced = math.sqrt((rho * sum_scva) ** 2 + (1.0 - rho**2) * sum_scva_sq)
+    hedged_systematic = (rho * sum_net - ih) ** 2
+    hedged_idiosyncratic = (1.0 - rho**2) * sum_net_sq
+    k_hedged = math.sqrt(hedged_systematic + hedged_idiosyncratic + sum_hma)
+    systematic = (rho * sum_scva) ** 2
+    idiosyncratic = (1.0 - rho**2) * sum_scva_sq
+    k_reduced = math.sqrt(systematic + idiosyncratic)
 
     # K_full and RWEA_CVA (PS1/26 4.5; Own Funds 4(b)).
     k_full = beta * k_reduced + (1.0 - beta) * k_hedged
-    return _rwea_or_none(ds_ba_cva * k_full * own_funds_to_rwa)
+    capital = ds_ba_cva * k_full
+    rwea = _rwea_or_none(capital * own_funds_to_rwa)
+    return BaCvaResult(
+        rwea=rwea,
+        hedges_recognised=rwea is not None,
+        capital=capital,
+        k_reduced=k_reduced,
+        systematic=systematic,
+        idiosyncratic=idiosyncratic,
+        k_hedged=k_hedged,
+        hedged_systematic=hedged_systematic,
+        hedged_idiosyncratic=hedged_idiosyncratic,
+        misalignment=sum_hma,
+        k_full=k_full,
+    )
 
 
 def _hedge_correlation_rows(pack: ResolvedRulepack) -> tuple[dict[str, float], float]:

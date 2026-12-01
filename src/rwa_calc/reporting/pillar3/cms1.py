@@ -83,7 +83,12 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
-from rwa_calc.reporting.metadata import ReportingContext
+from rwa_calc.reporting.kernel import with_own_rwea_as
+from rwa_calc.reporting.metadata import (
+    ReportingContext,
+    model_reporting_scope,
+    with_ba_cva_risk_row,
+)
 from rwa_calc.reporting.pillar3.templates import CMS1_COLUMNS, CMS1_ROWS, CMS2_TOTAL_CLASSES
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -175,12 +180,12 @@ def build_cms1_spec() -> TemplateSpec:
         # a MODELLED / b its COMPLEMENT: together the row's whole population,
         # so c (their Formula sum) is the row's whole actual RWA.
         cells[(ref, "a")] = CellSpec(
-            Sum("rwa_final"),
+            Sum("cms_own_rwea"),
             predicate=_predicate(is_ccr, modelled=True, in_credit_risk=in_cr),
             empty_cell="null" if residual else "zero",
         )
         cells[(ref, "b")] = CellSpec(
-            Sum("rwa_final"),
+            Sum("cms_own_rwea"),
             predicate=_predicate(is_ccr, modelled=False, in_credit_risk=in_cr),
             empty_cell="null" if residual else "zero",
         )
@@ -193,6 +198,9 @@ def build_cms1_spec() -> TemplateSpec:
             predicate=_predicate(is_ccr, modelled=None, in_credit_risk=in_cr),
             empty_cell="null" if residual else "zero",
         )
+    cva = RowPredicate(equals=(("is_ba_cva_risk", True),))
+    for column in ("b", "c", "d"):
+        cells[("0030", column)] = CellSpec(Sum("cms_own_rwea"), predicate=cva, empty_cell="null")
     return TemplateSpec(
         name="cms1",
         rows=tuple(CMS1_ROWS),
@@ -224,6 +232,9 @@ def cms1_plans(
     if not ({"rwa_final", "rwa"} & cols):
         errors.append("CMS1: missing RWA column")
         return {}
+    if not model_reporting_scope(results, cols, "reporting_any_model_permission"):
+        return {}
+    results = with_own_rwea_as(results, cols, "cms_own_rwea", "rwa_final", "rwa")
     return {
         _SHEET_KEY: SheetPlan(
             spec=_CMS1_SPEC,
@@ -275,9 +286,10 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
         if "risk_type" in cols
         else pl.lit(value=False)
     )
-    return derive_in_credit_risk(
+    prepared = derive_in_credit_risk(
         results.with_columns(modelled.alias(_IS_MODELLED), is_ccr.alias(_IS_CCR)), cols
     )
+    return with_ba_cva_risk_row(prepared, cols, own="cms_own_rwea", modelled=_IS_MODELLED)
 
 
 def derive_in_credit_risk(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:

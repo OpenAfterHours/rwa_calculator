@@ -838,6 +838,8 @@ def filing_package(
         zf.write(package.manifest_path, package.manifest_path.name)
         if not outcome.is_complete:
             zf.writestr("unplaced_figures.csv", outcome.unplaced_figures.write_csv())
+        if outcome.missing_reporting_inputs:
+            zf.writestr("missing_reporting_inputs.txt", "\n".join(outcome.missing_reporting_inputs))
     return _file(zip_path)
 
 
@@ -1387,6 +1389,7 @@ def _filing_payload(outcome: FilingOutcome) -> dict:
         "module": mapping.canonical.header.module,
         "placed_cells": mapping.placed_cells,
         "unplaced_figures": outcome.unplaced_figures.height,
+        "missing_reporting_inputs": list(outcome.missing_reporting_inputs),
         "unplaced_by_reason": [
             {"template": template, "reason": reason, "figures": count}
             for (template, reason), count in sorted(mapping.unplaced_by_reason().items())

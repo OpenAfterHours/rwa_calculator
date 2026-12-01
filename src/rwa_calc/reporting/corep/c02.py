@@ -166,7 +166,7 @@ References:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -380,6 +380,16 @@ def generate_c02_00(
         ledger = _totals_only(results, own_col=own_col, final_col=final_col)
 
     amounts = _amounts_by_slot(ledger, framework)
+    cva = (
+        results.select(pl.col("cva_rwa").first()).collect().item()
+        if is_b31 and "cva_rwa" in cols
+        else None
+    )
+    if cva is not None:
+        amount = _Amount(cva, cva)
+        amounts[rows.CVA] = amounts[rows.BA_CVA] = amount
+        ledger = replace(ledger, total=ledger.total + amount, final_total=ledger.final_total + cva)
+        amounts[rows.TOTAL] = ledger.total
     class_rows = _sa_class_rows(ledger.sa_class)
     if ledger.has_breakdown:
         _warn_if_a_breakdown_strands(amounts, class_rows, framework)
@@ -399,7 +409,9 @@ def generate_c02_00(
     if is_b31 and (output_floor_config is None or output_floor_config.is_floor_applicable()):
         floor = _output_floor(
             ledger,
-            s_trea=amounts[rows.CREDIT_RISK].standardised if standardised_known else None,
+            s_trea=(amounts[rows.CREDIT_RISK].standardised + (cva or 0.0))
+            if standardised_known
+            else None,
             summary=output_floor_summary,
         )
         _warn_if_the_engine_floor_differs(ledger, floor)
@@ -783,12 +795,8 @@ def _warn_if_the_engine_floor_differs(ledger: _Ledger, floor: _Floor) -> None:
     The template's TREA is max(U-TREA, floor) — row 0010, columns 0010 and 0030;
     ``boe_b0560`` and its siblings take exactly that maximum. Since P1.367 the
     engine takes the same whole-book max (PS1/26 Art. 92(3) / 92(3A)), so on a
-    credit-risk-only book the two agree and this stays silent. What can still
-    separate them is a component in the engine's max that this template's
-    credit-risk floor does not state — the BA-CVA RWEA, which the engine puts in
-    both legs and which OF 02.00's CVA row does not yet carry — and Pillar 3 OV1
-    discloses the engine's figure. Not an error channel: neither figure is this
-    template's to correct, and silence would hide the gap.
+    book the independently aggregated RWEA and BA-CVA reconcile. Any difference
+    identifies an unstated component or a source inconsistency.
     """
     add_on = ledger.final_total - ledger.total.own
     if floor.amount is None:
@@ -804,7 +812,7 @@ def _warn_if_the_engine_floor_differs(ledger: _Ledger, floor: _Floor) -> None:
     if abs(ledger.final_total - template_trea) > _TOLERANCE:
         logger.warning(
             "OF 02.00: the engine's post-floor total (%.2f) differs from max(U-TREA %.2f, "
-            "floor %.2f) by %.2f — a component of the engine's floor (e.g. BA-CVA) is not "
+            "floor %.2f) by %.2f — a component of the engine's floor is not "
             "stated on this template",
             ledger.final_total,
             ledger.total.own,

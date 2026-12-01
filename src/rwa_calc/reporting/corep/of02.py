@@ -81,7 +81,11 @@ from rwa_calc.reporting.corep.templates import (
     OF_02_01_COLUMN_REFS,
     OF_02_01_ROW_SECTIONS,
 )
-from rwa_calc.reporting.metadata import ReportingContext
+from rwa_calc.reporting.metadata import (
+    ReportingContext,
+    model_reporting_scope,
+    with_ba_cva_risk_row,
+)
 from rwa_calc.reporting.plans import SheetPlan
 
 if TYPE_CHECKING:
@@ -93,7 +97,7 @@ if TYPE_CHECKING:
 # calculator): CVA, securitisation, market risk, op risk, other. Row 0020
 # (CCR) is BOUND — it zero-fills on a book with no CCR, which is a claim
 # this calculator can actually make.
-_NULL_ROWS: tuple[str, ...] = ("0030", "0040", "0050", "0060", "0070")
+_NULL_ROWS: tuple[str, ...] = ("0040", "0050", "0060", "0070")
 
 # 0010 (credit risk excl. CCR) + 0020 (CCR) partition the book; 0080 is the
 # whole book, and therefore their sum.
@@ -167,6 +171,8 @@ def generate_of_02_01(
     # (Art. 92 para 2A restricts the floor to 3 entity-type/basis combos).
     if output_floor_config is not None and not output_floor_config.is_floor_applicable():
         return None
+    if not model_reporting_scope(results, cols, "reporting_floor_applicable"):
+        return None
     if "rwa_pre_floor" not in cols or "sa_rwa" not in cols:
         errors.append(
             "OF 02.01 skipped: rwa_pre_floor and/or sa_rwa columns not found "
@@ -174,6 +180,9 @@ def generate_of_02_01(
         )
         return None
     frame = execute(_of_02_01_spec(), _prepare(results, cols))
+    frame = frame.with_columns(
+        pl.when(pl.col("row_ref") == "0030").then(None).otherwise(pl.col("0010")).alias("0010")
+    )
     return _null_fixed_rows(frame, list(_NULL_ROWS))
 
 
@@ -197,6 +206,9 @@ def _of_02_01_spec() -> TemplateSpec:
         cells[(ref, "0030")] = CellSpec(Formula(refs=("0010", "0020"), fn=_u_trea))
         # 0040 (S-TREA) spans the row's whole population, modelled or not.
         cells[(ref, "0040")] = CellSpec(Sum("sa_rwa"), predicate=_predicate(is_ccr, modelled=None))
+    cva = RowPredicate(equals=(("is_ba_cva_risk", True),))
+    for column in ("0020", "0030", "0040"):
+        cells[("0030", column)] = CellSpec(Sum("rwa_pre_floor"), predicate=cva, empty_cell="null")
     return TemplateSpec(
         name="of_02_01", rows=rows, column_refs=column_refs, cells=cells, empty_cell="zero"
     )
@@ -222,6 +234,8 @@ def of_02_01_plans(
     ``_null_fixed_rows`` post-pass stays on the reported frame.
     """
     if framework != "BASEL_3_1":
+        return {}
+    if not model_reporting_scope(results, cols, "reporting_floor_applicable"):
         return {}
     if "rwa_pre_floor" not in cols or "sa_rwa" not in cols:
         errors.append(
@@ -273,7 +287,8 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
         if "risk_type" in cols
         else pl.lit(value=False)
     )
-    return results.with_columns(modelled.alias(_IS_MODELLED), is_ccr.alias(_IS_CCR))
+    prepared = results.with_columns(modelled.alias(_IS_MODELLED), is_ccr.alias(_IS_CCR))
+    return with_ba_cva_risk_row(prepared, cols, own="rwa_pre_floor", modelled=_IS_MODELLED)
 
 
 def _predicate(is_ccr: bool | None, *, modelled: bool | None) -> RowPredicate | None:

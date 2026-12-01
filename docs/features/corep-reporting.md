@@ -3,6 +3,23 @@
 The RWA Calculator generates COREP (COmmon REPorting) credit risk templates for regulatory
 submissions. These templates follow the EBA DPM taxonomy as defined in Regulation (EU) 2021/451.
 
+## PRA001 counterparty credit risk and BA-CVA
+
+The Basel 3.1 generator uses trade counts and gross notional, netting-set replacement cost and PFE, and pre-floor weighted exposure amounts in C 34.02. The two fixed sheets cover all counterparties and all counterparties excluding CCPs. SA-CCR is row 0030 and FCCM SFTs are row 0090. C 34.03 uses trade hedging sets for positive/negative market values. OF 34.07 applies to the IRB-weighted CCR book. C 34.10 shows CCP trades and default fund contributions. OEM C 34.04 applies only where the original exposure method is used.
+
+Supply the reporting quarter's independent controls through `CCRReportingInputs(reference_date, monthly, collateral)` in the `ccr_reporting_inputs` argument to `COREPGenerator.generate`, `export_to_corep`, `export_corep_facts`, or `export_filing_package`. `CCRReportingInputs.from_directory(directory, reference_date)` reads one CSV or Parquet file per supplied control. Values use the reporting currency.
+
+| File stem | Fields |
+| --- | --- |
+| `ccr_monthly_size` | `month_end`, `source_ref`, `long_value`, `short_value`, `long_internal_hedges`, `short_internal_hedges`, `total_assets`. Submit unsigned amounts for all three consecutive calendar month-ends. |
+| `ccr_collateral_fair_values` | `reference_date`, unique `source_ref`, `book` (`derivative`/`sft`), `direction` (`received`/`posted`), `segregation` (`segregated`/`unsegregated`), `role` (`im`/`vm`/`security`), `asset_type`, `fair_value`. Asset types are `domestic_cash`, `foreign_cash`, `domestic_sovereign_debt`, `other_sovereign_debt`, `government_agency_debt`, `corporate_bonds`, `equity`, `other`. File fair value before haircut. An empty collateral file confirms a nil population. |
+
+A return with a missing applicable control records the source requirement in `missing_reporting_inputs`. The filing exporter holds the package unless incomplete export is explicitly requested. Excel includes the control list. The legacy CRR reporting path is unchanged.
+
+The standard data layout accepts `cva/cva_counterparties`, `cva/cva_hedges`, `ccr/failed_trades` and `ccr/default_fund_contributions` in the selected file format. OF 25.01 reports the applied BA-CVA method, capital, risk exposure amount and non-centrally cleared derivatives notional. OF 25.02 uses the full or reduced calculation's actual components. OF 02.00 rows 0640 and 0642 take BA-CVA RWEA. Its total includes that charge once. A covered SFT requires an independently reconciled SFT-only CVA amount. OF 02.01 applies to an in-scope internal-model firm. CMS1 uses the firm-wide internal-model scope and CMS2 uses credit-model scope. Each uses the own pre-floor RWEA for its comparisons.
+
+[Bank of England reporting instructions, Annex II §§1.3, 3.9 and 5.9](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2026/january/annex-ii-reporting-instructions.pdf)
+
 ## Why COREP Matters
 
 UK-regulated banks submit quarterly COREP returns to the PRA as part of ongoing supervisory

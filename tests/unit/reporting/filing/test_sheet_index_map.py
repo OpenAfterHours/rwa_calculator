@@ -53,6 +53,8 @@ _SA_SHEET_KEYS = frozenset(C07_00_SA_SHEET_MAP.values()) | {C07_00_TOTAL_SHEET_K
 _ENGINE_CLASSES = frozenset(member.value for member in ExposureClass)
 
 EMITTABLE_BY_MAP: dict[str, frozenset[str]] = {
+    "c34_02": frozenset({"all", "excluding_ccps"}),
+    "c34_03": frozenset({"sa_ccr"}),
     "c07": _SA_SHEET_KEYS,
     "of07": _SA_SHEET_KEYS,
     "of08": frozenset(B31_SHEET_KEYS.values()),

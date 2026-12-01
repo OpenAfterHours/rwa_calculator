@@ -509,11 +509,22 @@ _OF08_SHEETS: Final[tuple[SheetCode, ...]] = (
     ),
 )
 
+_C34_02_SHEETS = (
+    SheetCode("0001", "All CCR exposures", ("all",), "Annex II §3.9.3"),
+    SheetCode("0002", "Excluding exposures to CCPs", ("excluding_ccps",), "Annex II §3.9.3"),
+)
+_C34_03_SHEETS = (
+    SheetCode("0001", "SA-CCR", ("sa_ccr",), "Annex II §3.9.4"),
+    SheetCode("0002", "Simplified SA-CCR", (), "Annex II §3.9.4"),
+)
+
 #: Named sheet-index maps. A template whose sheet dict is keyed by something the
 #: publisher does not index positionally (country code, specialised-lending type,
 #: netting set) has NO map: it can only be iterated wholesale via an ``(All)``
 #: scope, never addressed by a specific code.
 SHEET_INDEX_MAPS: Final[Mapping[str, Mapping[str, SheetCode]]] = {
+    "c34_02": {entry.code: entry for entry in _C34_02_SHEETS},
+    "c34_03": {entry.code: entry for entry in _C34_03_SHEETS},
     "c07": {entry.code: entry for entry in _C07_SHEETS},
     "of07": {entry.code: entry for entry in _OF07_SHEETS},
     "c08": {entry.code: entry for entry in _C08_SHEETS},

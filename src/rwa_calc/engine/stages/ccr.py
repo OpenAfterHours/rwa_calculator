@@ -241,4 +241,5 @@ def _dfc_rows_to_exposures(
         pl.col("k_ccp_published"),
         pl.col("k_cm"),
         pl.col("dfc_rwea"),
+        pl.col("df_i_contribution_amount").alias("ccr_df_exposure"),
     )

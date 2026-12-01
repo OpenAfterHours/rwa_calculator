@@ -4,7 +4,7 @@ Securitisation pool allocator stage.
 Pipeline position:
     Loader -> SecuritisationAllocator -> HierarchyResolver -> ...
 
-Phase 1 scope: flag and exclude. The user supplies a many-rows-per-exposure
+The user supplies a many-rows-per-exposure
 ``securitisation_allocations`` table mapping each securitised exposure (loan,
 contingent, or facility-undrawn parent) to one or more pools with a fractional
 allocation. This stage resolves the table into a per-exposure lookup carrying:
@@ -66,6 +66,7 @@ from rwa_calc.contracts.errors import (
     CalculationError,
     securitisation_warning,
 )
+from rwa_calc.data.schemas import VALID_TRANSFER_TYPES
 from rwa_calc.domain.enums import ErrorSeverity
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import scalar_value
@@ -542,8 +543,10 @@ def _with_recognition_evidence(
         valid_deduction = (
             (treatment == "deducted") & (deduction == amount) & (own == 0) & (standardised == 0)
         )
-        risk_weighted = treatment.is_in(["sec_irba", "sec_sa", "sec_erba"]) & (deduction == 0)
-        consistent = (treatment == "sec_irba") | (standardised == own)
+        risk_weighted = treatment.is_in(["sec_irba", "sec_iaa", "sec_sa", "sec_erba"]) & (
+            deduction == 0
+        )
+        consistent = treatment.is_in(["sec_irba", "sec_iaa"]) | (standardised == own)
         valid = (
             complete
             & valid_amounts
@@ -570,10 +573,13 @@ def _with_recognition_evidence(
         recognised = (empty & (srt | alternate)) | (
             documented & (srt | (alternate & pl.col("_all_penalised")))
         )
+    current_pool_forms = pl.col("transfer_type").filter(pl.col("_current"))
+    recognised = recognised & pl.col("transfer_type").is_in(sorted(VALID_TRANSFER_TYPES))
     return allocations.with_columns(
         (
             (pl.col("pool_reference").str.len_chars() > 0).eq_missing(True)
             & pl.col("_current")
+            & (current_pool_forms.n_unique().over("pool_reference") == 1)
             & recognised.eq_missing(True).filter(pl.col("_current")).all().over("pool_reference")
         ).alias("_recognised")
     )
@@ -590,7 +596,7 @@ def _no_srt_warning(retained: pl.DataFrame, *, sample: int = 5) -> CalculationEr
     return securitisation_warning(
         code=ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER,
         message=(
-            f"{retained.height} securitisation allocation row(s) set "
+            f"{retained.height} securitisation allocation row(s) "
             "lack consistent, effective evidence of a recognition route and retained-position inventory; no carve-out applied, so the "
             "allocated share stays on balance sheet at its full risk weight "
             f"(exposures: {named}{more}). The originator may exclude underlying "

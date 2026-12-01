@@ -95,7 +95,7 @@ def _b31_results_floor_binding() -> pl.LazyFrame:
 
 
 def _sa_only_results_with_floor_cols() -> pl.LazyFrame:
-    """A 100%-standardised book: no IRB model, no slotting.
+    """A model-permitted firm with a 100%-standardised credit book.
 
     The modelled partition (col 0010) must be EMPTY, and U-TREA == S-TREA == 1100, so
     the floor cannot bind.
@@ -103,6 +103,7 @@ def _sa_only_results_with_floor_cols() -> pl.LazyFrame:
     return pl.LazyFrame(
         {
             "exposure_reference": ["E1", "E2"],
+            "reporting_floor_applicable": [True, True],
             "approach_applied": ["standardised", "standardised"],
             "exposure_class": ["corporate", "institution"],
             "ead_final": [1000.0, 500.0],
@@ -314,7 +315,7 @@ class TestOF0201Generation:
         results = pl.LazyFrame(
             {
                 "exposure_reference": ["E1"],
-                "approach_applied": ["standardised"],
+                "approach_applied": ["foundation_irb"],
                 "exposure_class": ["corporate"],
                 "ead_final": [1000.0],
                 "rwa_final": [500.0],
@@ -656,10 +657,7 @@ class TestOF0201EdgeCases:
             }
         )
         bundle = gen.generate_from_lazyframe(results, framework="BASEL_3_1")
-        assert bundle.of_02_01 is not None
-        cr_row = _row(bundle.of_02_01, "0010")
-        for col_ref in _COLS:
-            assert cr_row[col_ref] == pytest.approx(0.0)
+        assert bundle.of_02_01 is None
 
     def test_null_rwa_values_treated_as_zero(self) -> None:
         """Null rwa_pre_floor/sa_rwa values are treated as 0 on both partitions.

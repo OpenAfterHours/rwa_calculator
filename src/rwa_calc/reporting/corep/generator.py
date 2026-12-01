@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from rwa_calc.reporting.corep import ccr_layouts
 from rwa_calc.reporting.corep.c02 import generate_c02_00
 from rwa_calc.reporting.corep.c07 import generate_c07_with_total
 from rwa_calc.reporting.corep.c08 import (
@@ -56,6 +57,9 @@ from rwa_calc.reporting.corep.c34 import (
     generate_c34_04,
     generate_c34_08,
 )
+from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
+from rwa_calc.reporting.corep.ccr_returns import CCRReturns, generate_ccr_returns
+from rwa_calc.reporting.corep.cva import generate_cva
 from rwa_calc.reporting.corep.irb_sheets import get_irb_sheet_tabs
 from rwa_calc.reporting.corep.of02 import generate_of_02_01
 from rwa_calc.reporting.corep.sheet_labels import get_c07_sheet_labels
@@ -187,6 +191,15 @@ class COREPTemplateBundle:
     c34_02: dict[str, pl.DataFrame] = field(default_factory=dict)
     c34_04: pl.DataFrame | None = None
     c34_08: pl.DataFrame | None = None
+    c34_03: dict[str, pl.DataFrame] = field(default_factory=dict)
+    c34_10: pl.DataFrame | None = None
+    of34_07: dict[str, pl.DataFrame] = field(default_factory=dict)
+    missing_reporting_inputs: list[str] = field(default_factory=list)
+    of25_notional: pl.DataFrame | None = None
+    of25_methods: pl.DataFrame | None = None
+    of25_summary: pl.DataFrame | None = None
+    of25_full: pl.DataFrame | None = None
+    of25_reduced: pl.DataFrame | None = None
     framework: str = "CRR"
     reporting_basis: str | None = None
     institution_type: str | None = None
@@ -222,6 +235,7 @@ class COREPGenerator:
         output_floor_summary: OutputFloorSummary | None = None,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a calculation results source.
 
@@ -231,6 +245,15 @@ class COREPGenerator:
         residual (row 0080); otherwise C 08.04 rows 0010-0080 stay null
         (unchanged behaviour).
         """
+        date = getattr(response, "reporting_date", None)
+        if (
+            ccr_reporting_inputs is not None
+            and date is not None
+            and date != ccr_reporting_inputs.reference_date
+        ):
+            raise ValueError(
+                "CCR reporting controls have a different reference date from the calculation"
+            )
         results_lf = response.scan_results()
         return self.generate_from_lazyframe(
             results_lf,
@@ -238,6 +261,7 @@ class COREPGenerator:
             output_floor_summary=output_floor_summary,
             output_floor_config=output_floor_config,
             previous_period_results=previous_period_results,
+            ccr_reporting_inputs=ccr_reporting_inputs,
         )
 
     def generate_from_lazyframe(
@@ -248,6 +272,7 @@ class COREPGenerator:
         output_floor_summary: OutputFloorSummary | None = None,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a results LazyFrame.
 
@@ -339,10 +364,32 @@ class COREPGenerator:
         c09_02 = generate_c09_02(results, cols, framework, errors)
 
         # C 34.01 / 02 / 04 / 08 — Counterparty Credit Risk (CCR)
-        c34_01 = self._generate_c34_01(results, cols)
-        c34_02 = self._generate_c34_02(results, cols)
-        c34_04 = self._generate_c34_04(results, cols, framework)
-        c34_08 = self._generate_c34_08(results, cols)
+        missing: list[str] = []
+        ccr_returns: CCRReturns
+        if framework == "BASEL_3_1":
+            ccr_returns = generate_ccr_returns(results, cols, errors)
+            if ccr_reporting_inputs is not None:
+                ccr_returns["c34_01"] = ccr_reporting_inputs.monthly_size()
+                ccr_returns["c34_08"] = ccr_reporting_inputs.margin_composition()
+            if ccr_returns.get("c34_03") and not (
+                ccr_reporting_inputs is not None and ccr_reporting_inputs.monthly is not None
+            ):
+                missing.append(
+                    "C 34.01: three month-end derivative-size and accounting asset controls"
+                )
+            if ccr_returns.get("c34_02") and not (
+                ccr_reporting_inputs is not None and ccr_reporting_inputs.collateral is not None
+            ):
+                missing.append(
+                    "C 34.08: collateral fair values by regulatory category, direction and segregation, or an evidenced nil book"
+                )
+        else:
+            ccr_returns = {
+                "c34_01": self._generate_c34_01(results, cols),
+                "c34_02": self._generate_c34_02(results, cols),
+                "c34_04": self._generate_c34_04(results, cols, framework),
+                "c34_08": self._generate_c34_08(results, cols),
+            }
 
         # Extract reporting_basis / institution_type for bundle metadata
         _rb = None
@@ -359,6 +406,19 @@ class COREPGenerator:
                 else None
             )
 
+        cva_returns = generate_cva(results, cols, framework)
+        if "of25_summary" in cva_returns and "of25_methods" not in cva_returns:
+            missing.append(
+                "OF 25.01/02: legacy ledger lacks BA-CVA method and components; rerun the calculation"
+            )
+        if (
+            "cva_sft_covered" in cols
+            and "of25_summary" in cva_returns
+            and results.select(pl.col("cva_sft_covered").any()).collect().item()
+        ):
+            missing.append(
+                "OF 25.01: covered SFTs require a separate SFT-only CVA risk and capital reconciliation"
+            )
         return COREPTemplateBundle(
             c07_00=c07_00,
             c08_01=c08_01,
@@ -372,10 +432,13 @@ class COREPGenerator:
             c_02_00=c_02_00,
             c09_01=c09_01,
             c09_02=c09_02,
-            c34_01=c34_01,
-            c34_02=c34_02,
-            c34_04=c34_04,
-            c34_08=c34_08,
+            of25_summary=cva_returns.get("of25_summary"),
+            of25_methods=cva_returns.get("of25_methods"),
+            of25_full=cva_returns.get("of25_full"),
+            of25_reduced=cva_returns.get("of25_reduced"),
+            of25_notional=cva_returns.get("of25_notional"),
+            **ccr_returns,
+            missing_reporting_inputs=missing,
             framework=framework,
             reporting_basis=_rb,
             institution_type=_it,
@@ -529,6 +592,34 @@ class COREPGenerator:
                 "OF 09.02" if is_b31 else "C 09.02",
                 column_name_map(get_c09_02_columns(framework)),
             )
+        if is_b31:
+            for frames, label, headers in (
+                ({"": bundle.c34_01}, "C 34.01", ccr_layouts.C34_01_COLUMNS),
+                (bundle.c34_02, "C 34.02", ccr_layouts.C34_02_COLUMNS),
+                (bundle.c34_03, "C 34.03", ccr_layouts.C34_03_COLUMNS),
+                ({"": bundle.c34_08}, "C 34.08", ccr_layouts.C34_08_COLUMNS),
+                ({"": bundle.c34_10}, "C 34.10", ccr_layouts.C34_10_COLUMNS),
+                (bundle.of34_07, "OF 34.07", ccr_layouts.OF34_07_COLUMNS),
+                ({"notional": bundle.of25_notional}, "OF 25.01", {"0010": "Amount"}),
+                ({"methods": bundle.of25_methods}, "OF 25.01", ccr_layouts.OF25_METHODS_COLUMNS),
+                ({"summary": bundle.of25_summary}, "OF 25.01", ccr_layouts.OF25_SUMMARY_COLUMNS),
+                (
+                    {"full": bundle.of25_full, "reduced": bundle.of25_reduced},
+                    "OF 25.02",
+                    ccr_layouts.OF25_BA_COLUMNS,
+                ),
+            ):
+                for key, frame in frames.items():
+                    if frame is not None:
+                        name = f"{label} {key}".strip()
+                        if label == "OF 34.07":
+                            name = f"{label} {irb_tabs.get(key, key)}"
+                        total += write_template_sheet(workbook, frame, name, headers)
+            if bundle.missing_reporting_inputs:
+                worksheet = workbook.add_worksheet("Reporting input gaps")
+                worksheet.set_column(0, 0, 110)
+                for i, message in enumerate(bundle.missing_reporting_inputs):
+                    worksheet.write(i, 0, message)
         return total
 
     @staticmethod

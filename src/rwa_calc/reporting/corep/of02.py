@@ -46,12 +46,10 @@ Cell semantics (recorded decisions, this slice):
   so the aggregator populates equity's ``sa_rwa`` as its own pre-floor RWA
   (Basel 3.1 equity is SA-only, Art. 147A) — without which column 0040
   would silently drop equity's standardised-equivalent RWA (R4).
-- **Rows.** 0010 ("Credit risk excluding CCR") and 0020 ("Counterparty
-  credit risk") partition the credit-risk book by ``risk_type``; 0080
-  (Total) is the whole book and hence their sum. Rows 0030-0070
-  (CVA/market/op-risk/other) stay empty. Retained securitisation positions populate row 0040. The remaining rows are a fixed all-null set —
-  genuinely out of scope for a credit-risk calculator, and null is not
-  the same claim as 0.0.
+- **Rows.** 0010 covers credit risk excluding CCR. Row 0020 covers CCR,
+  row 0030 covers BA-CVA and row 0040 covers recognised retained
+  securitisation positions. Row 0080 includes each charge once. Rows
+  0050–0070 remain null for market risk, operational risk and other risks.
 - NO empty-frame early return: an empty portfolio still yields the 8-row
   frame with 0.0 on the populated rows.
 
@@ -81,7 +79,11 @@ from rwa_calc.reporting.corep.templates import (
     OF_02_01_COLUMN_REFS,
     OF_02_01_ROW_SECTIONS,
 )
-from rwa_calc.reporting.metadata import ReportingContext
+from rwa_calc.reporting.metadata import (
+    ReportingContext,
+    model_reporting_scope,
+    with_ba_cva_risk_row,
+)
 from rwa_calc.reporting.plans import SheetPlan
 
 if TYPE_CHECKING:
@@ -90,10 +92,10 @@ if TYPE_CHECKING:
     from rwa_calc.contracts.config import OutputFloorConfig
 
 # The fixed all-null risk-type rows (out of scope for a credit-risk-only
-# calculator): CVA, market risk, op risk, other. Row 0020
+# calculator): market risk, operational risk and other. Row 0020
 # (CCR) is BOUND — it zero-fills on a book with no CCR, which is a claim
 # this calculator can actually make.
-_NULL_ROWS: tuple[str, ...] = ("0030", "0050", "0060", "0070")
+_NULL_ROWS: tuple[str, ...] = ("0050", "0060", "0070")
 
 # 0010 (credit risk excl. CCR) + 0020 (CCR) partition the book; 0080 is the
 # whole book, and therefore their sum.
@@ -176,6 +178,8 @@ def generate_of_02_01(
     # (Art. 92 para 2A restricts the floor to 3 entity-type/basis combos).
     if output_floor_config is not None and not output_floor_config.is_floor_applicable():
         return None
+    if not model_reporting_scope(results, cols, "reporting_floor_applicable"):
+        return None
     if "rwa_pre_floor" not in cols or "sa_rwa" not in cols:
         errors.append(
             "OF 02.01 skipped: rwa_pre_floor and/or sa_rwa columns not found "
@@ -183,6 +187,9 @@ def generate_of_02_01(
         )
         return None
     frame = execute(_of_02_01_spec(), _prepare(results, cols))
+    frame = frame.with_columns(
+        pl.when(pl.col("row_ref") == "0030").then(None).otherwise(pl.col("0010")).alias("0010")
+    )
     return _null_fixed_rows(frame, list(_NULL_ROWS))
 
 
@@ -216,6 +223,9 @@ def _of_02_01_spec() -> TemplateSpec:
             predicate=_predicate(is_ccr, modelled=None, sec_row=ref),
             empty_cell="null" if ref == "0040" else "zero",
         )
+    cva = RowPredicate(equals=(("is_ba_cva_risk", True),))
+    for column in ("0020", "0030", "0040"):
+        cells[("0030", column)] = CellSpec(Sum("rwa_pre_floor"), predicate=cva, empty_cell="null")
     return TemplateSpec(
         name="of_02_01", rows=rows, column_refs=column_refs, cells=cells, empty_cell="zero"
     )
@@ -241,6 +251,8 @@ def of_02_01_plans(
     ``_null_fixed_rows`` post-pass stays on the reported frame.
     """
     if framework != "BASEL_3_1":
+        return {}
+    if not model_reporting_scope(results, cols, "reporting_floor_applicable"):
         return {}
     if "rwa_pre_floor" not in cols or "sa_rwa" not in cols:
         errors.append(
@@ -295,9 +307,10 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
     is_sec = (
         pl.col("risk_type").eq_missing("SECURITISATION") if "risk_type" in cols else pl.lit(False)
     )
-    return results.with_columns(
+    prepared = results.with_columns(
         modelled.alias(_IS_MODELLED), is_ccr.alias(_IS_CCR), is_sec.alias("of02_is_securitisation")
     )
+    return with_ba_cva_risk_row(prepared, cols, own="rwa_pre_floor", modelled=_IS_MODELLED)
 
 
 def _predicate(is_ccr: bool | None, *, modelled: bool | None, sec_row: str) -> RowPredicate | None:

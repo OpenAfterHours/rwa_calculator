@@ -572,7 +572,8 @@ class TestKnownEngineGaps:
     @pytest.mark.xfail(
         strict=True,
         reason=(
-            "OWNER: P1.263. The CRR CRE rental-coverage input is unreachable "
+            "OWNER: P1.528 (re-owned from P1.263, closed 2026-12-01). The CRR CRE "
+            "rental-coverage input is unreachable "
             "end-to-end: rental_to_interest_ratio is on COLLATERAL_SCHEMA but on no "
             "edge contract, so HIERARCHY_EXIT_EDGE strips it before the classifier and "
             "flagging.py takes its conservative pl.lit(False) branch. Engine change "

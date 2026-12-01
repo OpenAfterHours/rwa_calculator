@@ -54,5 +54,6 @@
 {"row_ref":"0590","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR OPERATIONAL RISK (OpR)","0010":null,"0020":null,"0030":null}
 {"row_ref":"0630","row_name":"ADDITIONAL RISK EXPOSURE AMOUNT DUE TO FIXED OVERHEADS","0010":null,"0020":null,"0030":null}
 {"row_ref":"0640","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR CREDIT VALUATION ADJUSTMENT","0010":null,"0020":null,"0030":null}
+{"row_ref":"0642","row_name":"Basic Approach (BA-CVA)","0010":null,"0020":null,"0030":null}
 {"row_ref":"0680","row_name":"TOTAL RISK EXPOSURE AMOUNT RELATED TO LARGE EXPOSURES IN THE TRADING BOOK","0010":null,"0020":null,"0030":null}
 {"row_ref":"0690","row_name":"OTHER RISK EXPOSURE AMOUNTS","0010":null,"0020":null,"0030":null}

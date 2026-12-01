@@ -2035,7 +2035,8 @@
     {
       "article": "138",
       "code_functions": [
-        "rwa_calc.engine.hierarchy.enrich::attach_counterparty_rating"
+        "rwa_calc.engine.hierarchy.enrich::attach_counterparty_rating",
+        "rwa_calc.engine.hierarchy.ratings::applicable_external_assessments"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
@@ -8147,7 +8148,7 @@
     {
       "article": "124E",
       "code_functions": [
-        "rwa_calc.engine.classify.attributes::_build_has_income_cover_expr",
+        "rwa_calc.engine.classify.attributes::_property_dependence_exprs",
         "rwa_calc.engine.hierarchy.enrich::_single_primary_residence_expr"
       ],
       "confidence": "MEDIUM",
@@ -8162,6 +8163,7 @@
         "contracts/edges.py",
         "data/schemas.py",
         "engine/classify/attributes.py",
+        "engine/classify/audit.py",
         "engine/hierarchy/enrich.py"
       ],
       "test_files": [
@@ -8200,6 +8202,7 @@
         "engine/crm/guarantees.py",
         "engine/hierarchy/enrich.py",
         "engine/re_split/carriers.py",
+        "engine/re_split/charge_terms.py",
         "engine/re_split/flagging.py",
         "engine/re_split/params.py",
         "engine/re_split/splitter.py",
@@ -8762,6 +8765,7 @@
     {
       "article": "138",
       "code_functions": [
+        "rwa_calc.engine.hierarchy.ratings::applicable_external_assessments",
         "rwa_calc.engine.hierarchy.ratings::disregard_implicit_support_ratings"
       ],
       "confidence": "MEDIUM",

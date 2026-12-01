@@ -49,6 +49,7 @@ from rwa_calc.data.schemas import (
     CLASSIFIER_OUTPUT_SCHEMA,
     CRM_OUTPUT_SCHEMA,
     HIERARCHY_OUTPUT_SCHEMA,
+    LOAN_SCHEMA,
 )
 from rwa_calc.domain import table_keys as tk
 from rwa_calc.domain.enums import CQS, ApproachType, EquityType
@@ -125,7 +126,9 @@ from rwa_calc.engine.sa.issuer_rating_seniority import (
     crr_unrated_institution_rw,
 )
 from rwa_calc.engine.sa.jurisdiction import (
+    PSE_SHORT_ORIGINAL_MATURITY,
     pse_jurisdiction_not_permitted_expr,
+    pse_original_maturity_is_short,
     pse_short_term_eligible_expr,
 )
 from rwa_calc.engine.sa.obligor_st_contamination import (
@@ -154,6 +157,7 @@ from rwa_calc.engine.sa.table_key_provenance import (
     supersede_key,
     traced_when,
 )
+from rwa_calc.engine.utils import effective_property_qualification
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import lookup_float_map, scalar_value
 from rwa_calc.rulebook.resolve import resolve
@@ -194,6 +198,8 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     "is_adc": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_presold": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_qualifying_re": ColumnSpec(pl.Boolean, required=False),
+    "qualification_assessment_date": LOAN_SCHEMA["qualification_assessment_date"],
+    "re_collateral_non_qualifying": ColumnSpec(pl.Boolean, default=False, required=False),
     "prior_charge_ltv": ColumnSpec(pl.Float64, default=0.0, required=False),
     "external_prior_charge_ltv": ColumnSpec(pl.Float64, required=False),
     "own_prior_charge_ltv": ColumnSpec(pl.Float64, required=False),
@@ -400,6 +406,9 @@ def apply_risk_weights(
     # currency columns the frame carries, so both are resolved once per call.
     rw_table = _cqs_risk_weight_table(resolved_pack)
     schema_names = exposures.collect_schema().names()
+    # Direct SA inputs can carry their own dated loan assessment.
+    if resolved_pack.feature("sa_re_split_art_124_4_all_or_nothing"):
+        exposures = exposures.with_columns(effective_property_qualification(config.reporting_date))
     # The carrier is read only by the Basel 3.1 Art. 124J branch of the override
     # chain this Feature selects, so CRR runs never build it.
     if resolved_pack.feature("sa_revised_risk_weight_overrides"):
@@ -1039,6 +1048,9 @@ def _prepare_risk_weight_lookup(
         pl.col("maturity_date").cast(pl.Int32) - pl.col("value_date").cast(pl.Int32)
     ).cast(pl.Float64) / 365.0
     exposures = exposures.with_columns(
+        pse_original_maturity_is_short(pl.col("original_maturity_years"), dated=True).alias(
+            PSE_SHORT_ORIGINAL_MATURITY
+        ),
         pl.when(pl.col("original_maturity_years").is_null())
         .then(derived_original)
         .otherwise(pl.col("original_maturity_years"))
@@ -1215,7 +1227,9 @@ def _apply_b31_risk_weight_overrides(
         chain.when((uc == "PSE") & pse_jurisdiction_not_permitted_expr())
         .then(pl.lit(_SA_SHARED_RW["pse_non_equivalent_jurisdiction"]))
         # PSE short-term (Art. 116(3)): UK PSE, ORIGINAL maturity <= 3m -> 20%.
-        .when((uc == "PSE") & pse_short_term_eligible_expr(0.25))  # Art. 116(3) 3 months
+        .when(
+            (uc == "PSE") & pse_short_term_eligible_expr(pl.col(PSE_SHORT_ORIGINAL_MATURITY))
+        )  # Art. 116(3) 3 months
         .then(pl.lit(_SA_SHARED_RW["pse_short_term"]))
         # PSE unrated: sovereign-derived RW lookup (Art. 116(1), Table 2).
         # Maps cp_sovereign_cqs -> RW; falls back to 100% when sovereign
@@ -1433,7 +1447,9 @@ def _apply_crr_risk_weight_overrides(
         chain.when((uc == "PSE") & pse_jurisdiction_not_permitted_expr())
         .then(pl.lit(_SA_SHARED_RW["pse_non_equivalent_jurisdiction"]))
         # PSE short-term (Art. 116(3)): UK PSE, ORIGINAL maturity <= 3m -> 20%.
-        .when((uc == "PSE") & pse_short_term_eligible_expr(0.25))  # Art. 116(3) 3 months
+        .when(
+            (uc == "PSE") & pse_short_term_eligible_expr(pl.col(PSE_SHORT_ORIGINAL_MATURITY))
+        )  # Art. 116(3) 3 months
         .then(pl.lit(_SA_SHARED_RW["pse_short_term"]))
         # PSE unrated: sovereign-derived RW lookup (Art. 116(1), Table 2).
         # Maps cp_sovereign_cqs -> RW; falls back to 100% when sovereign

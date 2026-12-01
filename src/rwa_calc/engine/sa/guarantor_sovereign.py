@@ -64,6 +64,10 @@ from rwa_calc.engine.sa.crr_risk_weight_tables import (
     RGLA_RISK_WEIGHTS_SOVEREIGN_DERIVED,
     RGLA_UNRATED_DEFAULT_RW,
 )
+from rwa_calc.engine.sa.jurisdiction import (
+    PSE_SHORT_ORIGINAL_MATURITY,
+    pse_original_maturity_is_short,
+)
 from rwa_calc.engine.sa.sovereign_derived import (
     cqs_table_lookup_expr,
     crr_art_121_4_trade_finance_expr,
@@ -102,6 +106,7 @@ class GuarantorSovereignTerms:
             the floor does not apply in the run's regime.
     """
 
+    short_original_maturity: pl.Expr
     sovereign_cqs: pl.Expr
     is_trade_finance: pl.Expr
     is_uk_sterling: pl.Expr
@@ -176,11 +181,26 @@ def guarantor_sovereign_terms(
             funding_currency_expr(names),
         )
 
+    original = (
+        pl.col("original_maturity_years")
+        if "original_maturity_years" in names
+        else pl.lit(None, dtype=pl.Float64)
+    )
     sovereign_floor = None
     if currency is not None and pack.feature("sa_unrated_institution_sovereign_floor_applies"):
-        sovereign_floor = _sovereign_floor_predicate(names, currency, trade_lc, pack)
+        sovereign_floor = _sovereign_floor_predicate(original, currency, trade_lc, pack)
 
+    # SA retains the calendar comparison before imputing years from day count.
+    # An IRB or standalone caller can reach substitution before any SA pass.
+    short_maturity = (
+        pl.col(PSE_SHORT_ORIGINAL_MATURITY)
+        if PSE_SHORT_ORIGINAL_MATURITY in names
+        else pse_original_maturity_is_short(
+            original, dated={"value_date", "maturity_date"} <= names
+        )
+    )
     return GuarantorSovereignTerms(
+        short_original_maturity=short_maturity,
         sovereign_cqs=pl.col(GUARANTOR_SOVEREIGN_CQS_COL),
         is_trade_finance=is_trade_finance,
         is_uk_sterling=is_uk_sterling,
@@ -195,6 +215,7 @@ def no_guarantor_sovereign_terms() -> GuarantorSovereignTerms:
     (100%), no sterling relief is shown and no Art. 121(6) floor is evaluated.
     """
     return GuarantorSovereignTerms(
+        short_original_maturity=pl.lit(False),
         sovereign_cqs=pl.lit(None, dtype=pl.Int32),
         is_trade_finance=pl.lit(False),
         is_uk_sterling=pl.lit(False),
@@ -311,7 +332,7 @@ def floor_unrated_institution_guarantor_rw_expr(
 
 
 def _sovereign_floor_predicate(
-    names: set[str], currency: pl.Expr, trade_lc: pl.Expr, pack: ResolvedRulepack
+    original: pl.Expr, currency: pl.Expr, trade_lc: pl.Expr, pack: ResolvedRulepack
 ) -> pl.Expr:
     """PS1/26 Art. 121(6)(a) and (b) for the exposure to an institution guarantor.
 
@@ -329,11 +350,6 @@ def _sovereign_floor_predicate(
         country_domestic_currency_expr(_GUARANTOR_COUNTRY_COL),
     )
     is_foreign = currency.ne(local_currency)
-    original = (
-        pl.col("original_maturity_years")
-        if "original_maturity_years" in names
-        else pl.lit(None, dtype=pl.Float64)
-    )
     exemption_years = float(
         pack.scalar("sa_sovereign_floor_trade_exemption_original_maturity_years")
     )

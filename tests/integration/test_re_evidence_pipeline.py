@@ -458,18 +458,19 @@ class TestMortgageWithoutPropertyEvidence:
         assert "RE005" in codes
 
     @pytest.mark.parametrize(
-        ("regime", "expected_rw"),
+        ("regime", "qualifies", "expected_rw"),
         [
-            # CRR Art. 125: LTV 0.60 <= 0.80 -> 35%.
-            ("crr", 0.35),
-            # B31 Art. 124F: 20% x 0.55/0.60 + 75% x 0.05/0.60.
-            ("b31", (0.2 * 0.55 + 0.75 * 0.05) / 0.60),
+            ("crr", None, 0.35),
+            ("b31", None, 0.75),  # Art. 124J: natural person's obligor weight.
+            ("b31", True, (0.2 * 0.55 + 0.75 * 0.05) / 0.60),  # Art. 124F.
         ],
     )
-    def test_loan_level_ltv_is_evidence(self, regime: str, expected_rw: float) -> None:
-        """A populated LTV (here on the loan row) is evidence: RE weights still apply."""
-        # Act
-        df, codes = _run(regime, _INDIVIDUAL, _loan(80_000.0, "mortgage", ltv=0.60), None)
+    def test_loan_level_ltv_is_evidence(
+        self, regime: str, qualifies: bool | None, expected_rw: float
+    ) -> None:
+        """The loan LTV supports mortgage classification. Basel preference requires qualification."""
+        loan = _loan(80_000.0, "mortgage", ltv=0.60, is_qualifying_re=qualifies)
+        df, codes = _run(regime, _INDIVIDUAL, loan, None)
 
         # Assert
         row = _single(df)

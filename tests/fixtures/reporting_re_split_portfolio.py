@@ -562,6 +562,8 @@ def _property(
         "is_adc": False,
         "is_presold": False,
         "is_qualifying_re": True,
+        "qualification_assessment_date": _VALUE_DATE,
+        "qualification_evidence_reference": f"{loan_ref}-COL{suffix}-124A",
         "prior_charge_ltv": prior_charge_ltv,
         "rental_to_interest_ratio": rental_to_interest_ratio,
     }

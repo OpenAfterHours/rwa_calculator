@@ -78,7 +78,7 @@ def generate_all_fixtures(fixtures_dir: Path) -> list[FixtureGroupResult]:
         ("Guarantees", "guarantee", _generate_guarantees),
         ("Provisions", "provision", _generate_provisions),
         ("FX Rates", "fx_rates", _generate_fx_rates),
-        ("Model Permissions", "model_permissions", _generate_model_permissions),
+        ("Model Permissions", "config", _generate_model_permissions),
         ("P1.114 (null book_code / null country_code)", "p1_114", _generate_p1114),
         ("P1.112 (non-UK unrated PSE sovereign-derived RW)", "p1_112", _generate_p1112),
         ("P1.98 (subordinated corporate A-IRB LGD floor fallback)", "p1_98", _generate_p198),
@@ -886,16 +886,13 @@ def _generate_fx_rates(output_dir: Path) -> list[tuple[str, int]]:
 
 
 def _generate_model_permissions(output_dir: Path) -> list[tuple[str, int]]:
-    """Generate model permissions fixtures."""
-    sys.path.insert(0, str(output_dir))
-    try:
-        from model_permissions import create_model_permissions, save_model_permissions
+    """Write approved models at the registered file-intake location."""
+    from tests.fixtures.model_permissions.model_permissions import create_model_permissions
 
-        df = create_model_permissions()
-        save_model_permissions(output_dir)
-        return [(MODEL_PERMISSIONS_PARQUET, len(df))]
-    finally:
-        sys.path.remove(str(output_dir))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    df = create_model_permissions()
+    df.write_parquet(output_dir / MODEL_PERMISSIONS_PARQUET)
+    return [(MODEL_PERMISSIONS_PARQUET, len(df))]
 
 
 def _generate_p1114(output_dir: Path) -> list[tuple[str, int]]:
@@ -3878,7 +3875,7 @@ def print_data_integrity_check(fixtures_dir: Path) -> None:
             print("[OK] All provision loan references valid")
 
         # Check 12: Model ID references (ratings → model_permissions)
-        model_perms_path = fixtures_dir / "model_permissions" / MODEL_PERMISSIONS_PARQUET
+        model_perms_path = fixtures_dir / "config" / MODEL_PERMISSIONS_PARQUET
         if model_perms_path.exists():
             model_perms = pl.read_parquet(model_perms_path)
             valid_model_ids = set(model_perms["model_id"].to_list())

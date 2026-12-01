@@ -17,7 +17,7 @@ input changed in memory:
     attested NOT to meet Art. 124A (``is_qualifying_re`` False). It was reported in
     0330 AND 0350.
 - ``loan_level_ltv``: ``LN_ADC_NP_001`` with no property collateral and its own
-  LTV, so ``property_type`` is null. The engine weights it under the Art. 124F loan
+  LTV and affirmative loan-level qualification assessment, so ``property_type`` is null. The engine weights it under the Art. 124F loan
   split. It was reported in no limb row of either template.
 - ``unvalued_property``: ``LN_ADC_NP_001``'s property with no market value and no
   LTV. Art. 124A(1)(d) ("the value of the property is determined in accordance
@@ -155,7 +155,11 @@ def _run(shape: str) -> tuple[pl.DataFrame, COREPTemplateBundle]:
             pl.when(pl.col("loan_reference") == _NP_LOAN)
             .then(pl.lit(loan_ltv))
             .otherwise(pl.col("ltv"))
-            .alias("ltv")
+            .alias("ltv"),
+            pl.when(pl.col("loan_reference") == _NP_LOAN)
+            .then(True)
+            .otherwise(pl.col("is_qualifying_re"))
+            .alias("is_qualifying_re"),
         )
     bundle = make_raw_bundle(
         facilities=ensure_columns(

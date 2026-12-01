@@ -654,7 +654,8 @@ def check_builders_registered() -> dict[str, Any]:
         total += 1
         stem = path.stem
         qualified = f"{path.parent.name}.{stem}"
-        if stem in referenced or qualified in referenced:
+        package_path = ".".join(path.relative_to(_REPO_ROOT).with_suffix("").parts)
+        if referenced.intersection((stem, qualified, package_path)):
             continue
         rel = str(path.relative_to(_REPO_ROOT)).replace("\\", "/")
         if rel in _REGISTRATION_ALLOWLIST:

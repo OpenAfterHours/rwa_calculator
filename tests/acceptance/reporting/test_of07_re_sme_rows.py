@@ -366,8 +366,22 @@ def _cre_bundle() -> RawDataBundle:
     return _bundle(
         [(CP_SME, 10_000_000.0), (CP_LARGE, 250_000_000.0)],
         [
-            _loan(LN_SME_CRE, CP_SME, DRAWN_SME_CRE, property_type="commercial", ltv=CRE_LTV),
-            _loan(LN_LARGE_CRE, CP_LARGE, DRAWN_LARGE_CRE, property_type="commercial", ltv=CRE_LTV),
+            _loan(
+                LN_SME_CRE,
+                CP_SME,
+                DRAWN_SME_CRE,
+                property_type="commercial",
+                ltv=CRE_LTV,
+                qualifying=True,
+            ),
+            _loan(
+                LN_LARGE_CRE,
+                CP_LARGE,
+                DRAWN_LARGE_CRE,
+                property_type="commercial",
+                ltv=CRE_LTV,
+                qualifying=True,
+            ),
         ],
     )
 
@@ -376,7 +390,16 @@ def _cre_alone_bundle() -> RawDataBundle:
     """The SME's loan-level CRE loan alone, no collateral file."""
     return _bundle(
         [(CP_SME, 10_000_000.0)],
-        [_loan(LN_SME_CRE, CP_SME, DRAWN_SME_CRE, property_type="commercial", ltv=CRE_LTV)],
+        [
+            _loan(
+                LN_SME_CRE,
+                CP_SME,
+                DRAWN_SME_CRE,
+                property_type="commercial",
+                ltv=CRE_LTV,
+                qualifying=True,
+            )
+        ],
     )
 
 
@@ -429,10 +452,16 @@ def _counterparty(reference: str, *, annual_revenue: float) -> dict[str, object]
 
 
 def _loan(
-    reference: str, cp_ref: str, drawn: float, *, property_type: str | None, ltv: float | None
+    reference: str,
+    cp_ref: str,
+    drawn: float,
+    *,
+    property_type: str | None,
+    ltv: float | None,
+    qualifying: bool | None = None,
 ) -> dict[str, object]:
     """A drawn senior term loan; ``property_type`` and ``ltv`` on the loan, in a book
-    with no collateral file, put it in class (i) as regulatory real estate without
+    with no collateral file, accompany the direct affirmative assessment without
     making it a split candidate."""
     return {
         "loan_reference": reference,
@@ -445,6 +474,7 @@ def _loan(
         "seniority": "senior",
         "is_defaulted": False,
         "property_type": property_type,
+        "is_qualifying_re": qualifying,
         "has_income_cover": False if property_type is not None else None,
         "ltv": ltv,
     }

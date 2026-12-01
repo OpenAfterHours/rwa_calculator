@@ -286,3 +286,34 @@ class TestFilingPackageEndpoint:
         assert isinstance(detail, dict)
         assert detail["blocked_by"] == "structure"
         assert detail["written"] is False
+
+
+@pytest.mark.parametrize("error_code", ["DQ001", "DQ005"])
+def test_unresolved_counterparty_prevents_release_even_with_mapping_overrides(
+    basel_run: CalculationResponse, tmp_path: Path, error_code: str
+) -> None:
+    from dataclasses import replace
+
+    from rwa_calc.api.models import APIError
+
+    invalid = replace(
+        basel_run,
+        errors=[
+            APIError(
+                code=error_code,
+                severity="error",
+                category="data_quality",
+                message="Unknown counterparty CP_X",
+            )
+        ],
+    )
+    with pytest.raises(ValueError, match="Unknown counterparty CP_X"):
+        ResultExporter().export_filing_package(
+            invalid,
+            tmp_path / "filing",
+            entity_identifier=LEI,
+            reference_date=REFERENCE_DATE,
+            allow_incomplete=True,
+            allow_rule_breaks=True,
+        )
+    assert not (tmp_path / "filing").exists()

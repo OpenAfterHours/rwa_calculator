@@ -1,8 +1,8 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":9545749.476281228,"0020":null,"0030":5138113.75}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":9545749.476281228,"0020":null,"0030":5419213.75}
 {"row_ref":"0034","row_name":"Output floor activated","0010":null,"0020":null,"0030":0.0}
 {"row_ref":"0035","row_name":"Output floor multiplier","0010":null,"0020":null,"0030":0.6}
 {"row_ref":"0036","row_name":"Output floor adjustment (OF-ADJ)","0010":null,"0020":null,"0030":-563386.25}
-{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":9545749.476281228,"0020":9502500.0,"0030":null}
+{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":9545749.476281228,"0020":9971000.0,"0030":null}
 {"row_ref":"0050","row_name":"Standardised Approach (SA)","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0070","row_name":"Central governments or central banks","0010":0.0,"0020":null,"0030":null}
@@ -21,21 +21,21 @@
 {"row_ref":"0200","row_name":"Collective investments undertakings (CIU)","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0210","row_name":"Subordinated debt, equity and other own funds instruments","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0211","row_name":"Other items","0010":0.0,"0020":null,"0030":null}
-{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":9545749.47628123,"0020":9502500.0,"0030":null}
+{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":9545749.47628123,"0020":9971000.0,"0030":null}
 {"row_ref":"0250","row_name":"Exposures subject to the FIRB approach","0010":6798790.266376859,"0020":6411000.0,"0030":null}
 {"row_ref":"0271","row_name":"Institutions","0010":38324.20629733143,"0020":81600.0,"0030":null}
 {"row_ref":"0290","row_name":"Corporates - Specialised lending exposures","0010":0.0,"0020":0.0,"0030":null}
 {"row_ref":"0295","row_name":"Corporates - Financial corporates and large corporates","0010":5502108.020052821,"0020":5340000.0,"0030":null}
 {"row_ref":"0296","row_name":"Corporates - Other general corporates SME","0010":1258358.0400267052,"0020":989400.0,"0030":null}
 {"row_ref":"0297","row_name":"Corporates - Other general corporates non-SME","0010":null,"0020":null,"0030":null}
-{"row_ref":"0310","row_name":"Exposures subject to the AIRB approach","0010":2746959.20990437,"0020":3091500.0,"0030":null}
+{"row_ref":"0310","row_name":"Exposures subject to the AIRB approach","0010":2746959.20990437,"0020":3560000.0,"0030":null}
 {"row_ref":"0350","row_name":"Corporates - Specialised lending exposures","0010":null,"0020":null,"0030":null}
 {"row_ref":"0355","row_name":"Corporates - Other general corporates SME","0010":null,"0020":null,"0030":null}
 {"row_ref":"0356","row_name":"Corporates - Other general corporates non-SME","0010":2236085.4601301295,"0020":2300000.0,"0030":null}
-{"row_ref":"0382","row_name":"Retail - Secured by residential immovable property SME","0010":94567.3471179912,"0020":66500.0,"0030":null}
+{"row_ref":"0382","row_name":"Retail - Secured by residential immovable property SME","0010":94567.3471179912,"0020":285000.0,"0030":null}
 {"row_ref":"0383","row_name":"Retail - Secured by residential immovable property non-SME","0010":null,"0020":null,"0030":null}
-{"row_ref":"0384","row_name":"Retail - Secured by commercial immovable property SME","0010":134385.1774834612,"0020":270000.0,"0030":null}
-{"row_ref":"0385","row_name":"Retail - Secured by commercial immovable property non-SME","0010":114476.26230072619,"0020":230000.0,"0030":null}
+{"row_ref":"0384","row_name":"Retail - Secured by commercial immovable property SME","0010":134385.1774834612,"0020":405000.0,"0030":null}
+{"row_ref":"0385","row_name":"Retail - Secured by commercial immovable property non-SME","0010":114476.26230072619,"0020":345000.0,"0030":null}
 {"row_ref":"0390","row_name":"Retail - Qualifying revolving","0010":null,"0020":null,"0030":null}
 {"row_ref":"0400","row_name":"Retail - Other SME","0010":89303.98019843308,"0020":120000.0,"0030":null}
 {"row_ref":"0410","row_name":"Retail - Other non-SME","0010":78140.98267362894,"0020":105000.0,"0030":null}

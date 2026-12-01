@@ -60,6 +60,7 @@ def _rw(sa_calculator: SACalculator, *, cqs: int | None, ltv: str, prior: str) -
         sa_calculator,
         ead=Decimal("70000"),
         config=CalculationConfig.basel_3_1(reporting_date=date(2027, 3, 31)),
+        is_qualifying_re=True,
         exposure_class="commercial_mortgage",
         property_type="commercial",
         cqs=cqs,

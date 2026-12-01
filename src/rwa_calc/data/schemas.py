@@ -768,12 +768,11 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # absence of data must not fabricate an LTV or a property type.
     "ltv": ColumnSpec(pl.Float64, required=False, domain=_LTV_DOMAIN),
     "property_type": ColumnSpec(pl.String, required=False),
-    # CRR Art. 126(2): the preferential 50% CRE risk weight requires
-    # demonstrated income cover (rental income >= 1.5x interest payments).
-    # Unknown defaults to False — without evidence the preferential treatment
-    # is withheld (conservative), matching the engine's fill_null(False)
-    # handling and the CLASSIFIER_OUTPUT_SCHEMA default.
+    # Preserve missing dependence evidence through intake. The applicable
+    # property and regime rules determine the treatment at classification.
     "has_income_cover": ColumnSpec(pl.Boolean, required=False),
+    "qualification_assessment_date": ColumnSpec(pl.Date, required=False),
+    "qualification_evidence_reference": ColumnSpec(pl.String, required=False),
     # The loan-row twin of the collateral ``is_qualifying_re`` (CRR Art. 125(2) /
     # 126(2) attestation; Basel 3.1 Art. 124A), for property data carried on the
     # loan. The CRR Art. 126 50% needs an explicit True (PRA Credit Risk Part rule
@@ -1207,6 +1206,8 @@ COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
     # CRM019 raised) — absence of attestation must not fabricate cash treatment.
     # Only consulted for credit_linked_note collateral rows (P1.274).
     "is_own_issued_cln": ColumnSpec(pl.Boolean, required=False),
+    "qualification_assessment_date": ColumnSpec(pl.Date, required=False),
+    "qualification_evidence_reference": ColumnSpec(pl.String, required=False),
     "valuation_date": ColumnSpec(pl.Date, required=False),
     "valuation_type": ColumnSpec(pl.String, required=False),
     "property_type": ColumnSpec(pl.String, required=False),

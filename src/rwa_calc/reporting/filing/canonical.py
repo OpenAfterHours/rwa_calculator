@@ -54,7 +54,8 @@ Why a cell can have no place
 A ZERO in a cell the taxonomy has no place for loses nothing — there is nothing
 to report there. A NON-ZERO figure with no place is a real gap between what we
 generate and what can be filed; ``CanonicalMapping.unplaced_figures`` counts
-exactly those, and ``scripts/filing_mapping_report.py`` ratchets it.
+exactly those, and ``scripts/filing_mapping_report.py`` ratchets it. A required
+period source that cannot supply a figure is listed separately in ``missing_sources``.
 
 Scope: the Basel 3.1 estate (module PRA001). Only numeric cells are mapped;
 label cells (a PD-band caption, say) carry no figure.
@@ -196,6 +197,11 @@ class CanonicalMapping:
         """The unplaced cells that carry a NON-ZERO figure — the real gap."""
         return self.unplaced.filter(pl.col("value") != 0)
 
+    @property
+    def missing_sources(self) -> pl.DataFrame:
+        """Mandatory return inputs for which no figure can be stated."""
+        return self.unplaced.filter(pl.col("value").is_null())
+
     def unplaced_by_reason(self) -> dict[tuple[str, str], int]:
         """Non-zero unplaced figures per ``(template, reason)``, sorted."""
         counts = (
@@ -260,29 +266,9 @@ def build_canonical_return(
             if figures.is_empty():
                 continue
             if template == "c08_04":
-                # Never export a partial period bridge as if the gap were zero.
-                values = dict(
-                    figures.filter(pl.col("column") == "0010").select("row", "value").iter_rows()
-                )
-                if "0010" in values and "0090" in values:
-                    movement = (
-                        values["0090"]
-                        - values["0010"]
-                        - sum(value for row, value in values.items() if row not in {"0010", "0090"})
-                    )
-                    if abs(movement) > 0.01:
-                        difference = pl.DataFrame(
-                            {
-                                "row": ["movement_reconciliation"],
-                                "column": ["0010"],
-                                "value": [movement],
-                            }
-                        )
-                        unplaced.append(
-                            _unplaced(
-                                difference, template, sheet_key, pl.lit("unattributed_irb_movement")
-                            )
-                        )
+                gap = _movement_gap(figures, template, sheet_key)
+                if gap is not None:
+                    unplaced.append(gap)
             facts, leftover = _place_sheet(
                 figures,
                 template=template,
@@ -320,6 +306,27 @@ def build_canonical_return(
 # =============================================================================
 # Private helpers
 # =============================================================================
+
+
+def _movement_gap(figures: pl.DataFrame, template: str, sheet_key: str) -> pl.DataFrame | None:
+    """Identify a missing stock, unsupported net-zero period, or unreconciled movement."""
+    values = dict(figures.filter(pl.col("column") == "0010").select("row", "value").iter_rows())
+    opening, closing = values.pop("0010", None), values.pop("0090", None)
+    value = None
+    if opening is None:
+        row, reason = "0010", "missing_irb_opening_balance"
+    elif closing is None:
+        row, reason = "0090", "missing_irb_closing_balance"
+    else:
+        residual = closing - opening - sum(values.values())
+        if abs(residual) > 0.01:
+            row, reason, value = "movement_reconciliation", "unattributed_irb_movement", residual
+        elif not values:
+            row, reason = "movement_reconciliation", "missing_irb_movement_ledger"
+        else:
+            return None
+    gap = pl.DataFrame({"row": [row], "column": ["0010"], "value": [value]})
+    return _unplaced(gap, template, sheet_key, pl.lit(reason))
 
 
 def _figures(frame: pl.DataFrame) -> pl.DataFrame:

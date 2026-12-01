@@ -418,29 +418,29 @@
     "excludes": {
       "tests/fixtures/reporting_funded_protection_portfolio.py": "WITHHELD from RUNS deliberately, not an oversight. Registering it needs a config electing the Art. 222 SIMPLE Method (_fcsm_config); registered against _sa_config, which defaults to comprehensive, the fixture sits in the gate with its own feature silenced - C 07.00 col 0070 reads 0.00 under comprehensive and non-zero under SIMPLE on the identical bundle, and dropping its two runs left this census at 210 live / 129 dead unchanged, so it contributed no liveness. Registered CORRECTLY it exposes two ERROR-severity supervisory breaks (boe_b0471, v0308_m) that predate the carrier fix, so the registration is filed as a Tier 1 item with the Art. 222 defect rather than banked here. Its canonical config lives in tests/acceptance/reporting/test_funded_protection_coverage.py. Registering it should move the Simple Method (C 07.00 col 0070) and Art. 199 (C 08.01/02 cols 0200/0210, CR7-A cols e/f) columns off NO_FIXTURE."
     },
-    "seconds": 190.1
+    "seconds": 520.9
   },
   "counts": {
-    "template_column_pairs": 338,
-    "live": 255,
-    "dead": 83,
-    "emitted_pairs": 328,
+    "template_column_pairs": 339,
+    "live": 263,
+    "dead": 76,
+    "emitted_pairs": 329,
     "never_emitted_pairs": 10,
-    "non_numeric_columns_excluded": 4,
-    "frames": 2073,
-    "numeric_cells": 645664,
-    "non_null_cells": 120875,
-    "non_zero_cells": 35503,
-    "cell_fill_pct": 5.5
+    "non_numeric_columns_excluded": 3,
+    "frames": 2056,
+    "numeric_cells": 647048,
+    "non_null_cells": 122486,
+    "non_zero_cells": 35665,
+    "cell_fill_pct": 5.51
   },
   "caveats": [
     "reporting/ccr/b31: 1 derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
     "reporting/intragroup/b31: 3 derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
     "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
     "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
-    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
-    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/crr: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/b31: input-domain gate raised 1 error(s) not already on the bundle"
   ],
   "caveat_identities": [],
@@ -489,26 +489,14 @@
     },
     {
       "id": "corep/c08_01/0101",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Volatility adjustment to the exposure (slotting FCCM) - a structural null: no FCCM-under-slotting carrier is sealed (corep/postpass.py::c08_after_all_crm).",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_01/0102",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Financial collateral adjusted value Cvam (slotting FCCM) - the same unsealed FCCM-under-slotting carrier as col 0101.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The enrolled slotting FCCM position is a GBP loan. It has no exposure volatility adjustment under the comprehensive method.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_01/0103",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Of which: volatility and maturity adjustments (slotting FCCM) - an 'of which' of col 0102, same unsealed carrier.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_01/0130",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: arising from CCR - bound to the recorded constant None; CCR provenance is not attributed on the IRB templates.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The enrolled slotting FCCM position is secured by same-currency GBP cash of sufficient maturity. Its collateral volatility and maturity adjustments are zero.",
       "status": "always_zero"
     },
     {
@@ -560,30 +548,6 @@
       "status": "always_zero"
     },
     {
-      "id": "corep/c08_02/0101",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Volatility adjustment to the exposure (slotting FCCM) - a structural null: no FCCM-under-slotting carrier is sealed (corep/postpass.py::c08_after_all_crm).",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0102",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Financial collateral adjusted value Cvam (slotting FCCM) - the same unsealed FCCM-under-slotting carrier as col 0101.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0103",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Of which: volatility and maturity adjustments (slotting FCCM) - an 'of which' of col 0102, same unsealed carrier.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0130",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: arising from CCR - bound to the recorded constant None; CCR provenance is not attributed on the IRB templates.",
-      "status": "always_zero"
-    },
-    {
       "id": "corep/c08_02/0150",
       "reason_code": "ENGINE_CANNOT_PRODUCE",
       "reason": "Guarantees recognised in LGD - bound to the recorded constant 0.0: mutually exclusive with the substitution col 0040 and empty on today's calculator.",
@@ -632,15 +596,9 @@
       "status": "always_zero"
     },
     {
-      "id": "corep/c08_06/0031",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Change in exposure due to FCCM (B31) - bound to the recorded constant None; no FCCM-under-slotting carrier is sealed.",
-      "status": "always_zero"
-    },
-    {
       "id": "corep/c08_06/0060",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: arising from counterparty credit risk - bound to the recorded constant None; CCR provenance is not attributed on the slotting template.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The measured portfolios contain no CCR exposure subject to supervisory slotting. The slotting return reads the CCR transaction type and reports eligible exposure when present.",
       "status": "always_zero"
     },
     {
@@ -980,10 +938,12 @@
     "corep/c08_01/0080",
     "corep/c08_01/0090",
     "corep/c08_01/0100",
+    "corep/c08_01/0102",
     "corep/c08_01/0104",
     "corep/c08_01/0110",
     "corep/c08_01/0120",
     "corep/c08_01/0125",
+    "corep/c08_01/0130",
     "corep/c08_01/0140",
     "corep/c08_01/0170",
     "corep/c08_01/0172",
@@ -1009,6 +969,7 @@
     "corep/c08_01/0290",
     "corep/c08_01/0300",
     "corep/c08_01/0310",
+    "corep/c08_02/0005",
     "corep/c08_02/0010",
     "corep/c08_02/0020",
     "corep/c08_02/0030",
@@ -1020,10 +981,16 @@
     "corep/c08_02/0080",
     "corep/c08_02/0090",
     "corep/c08_02/0100",
+    "corep/c08_02/0101",
+    "corep/c08_02/0102",
+    "corep/c08_02/0103",
     "corep/c08_02/0104",
+    "corep/c08_02/0105",
+    "corep/c08_02/0106",
     "corep/c08_02/0110",
     "corep/c08_02/0120",
     "corep/c08_02/0125",
+    "corep/c08_02/0130",
     "corep/c08_02/0140",
     "corep/c08_02/0170",
     "corep/c08_02/0172",
@@ -1042,8 +1009,6 @@
     "corep/c08_02/0260",
     "corep/c08_02/0265",
     "corep/c08_02/0270",
-    "corep/c08_02/0275",
-    "corep/c08_02/0276",
     "corep/c08_02/0280",
     "corep/c08_02/0282",
     "corep/c08_02/0290",
@@ -1069,6 +1034,7 @@
     "corep/c08_06/0010",
     "corep/c08_06/0020",
     "corep/c08_06/0030",
+    "corep/c08_06/0031",
     "corep/c08_06/0040",
     "corep/c08_06/0050",
     "corep/c08_06/0070",

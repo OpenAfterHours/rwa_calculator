@@ -6070,7 +6070,7 @@
       "template_level": "FAIL",
       "gateway": "PASS",
       "severity": "ERROR",
-      "reason": "publisher issue PI-04, in part: EL of GBP 38.40 against zero original exposure on the substituted G03 grade gives the template-level FAIL. Our defect, OWNER: P2.98: the template comparator does not reproduce the filed interval comparison at the monetary facts\u2019 declared precision. The gateway correctly passes all 16 comparisons on irb-coverage under the published i<= operator.",
+      "reason": "publisher issue PI-04, in part: EL of GBP 38.40 against zero original exposure on the substituted G03 grade gives the template-level FAIL. The different verdict is our defect, OWNER: P2.98: the template comparator does not reproduce the filed interval comparison at the monetary facts\u2019 declared precision. The gateway correctly passes all 16 comparisons on irb-coverage under the published i<= operator.",
       "portfolios": [
         "irb-coverage"
       ],

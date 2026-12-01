@@ -49,6 +49,7 @@ from rwa_calc.api.service import CreditRiskCalc, get_supported_frameworks
 from rwa_calc.api.validation import DataPathValidator
 from rwa_calc.domain.enums import ReportingBasis
 from rwa_calc.reporting import catalog, lineage
+from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
 from rwa_calc.reporting.facts import FilingMetadata
 
 if TYPE_CHECKING:
@@ -741,6 +742,7 @@ def export(
     return _export_pillar3(fmt, response, tmp, metadata, exporter, previous_period_results)
 
 
+@router.post("/filing/status", responses=_RESP_FILING)
 @router.get("/filing/status", responses=_RESP_FILING)
 def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filing/package
     run_id: str,
@@ -749,6 +751,7 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     monetary_decimals: int = -3,
     allow_incomplete: bool = False,
     allow_rule_breaks: bool = False,
+    movement_bridge: IRBMovementBridge | None = None,
 ) -> dict:
     """Answer "can this run be filed as an XBRL return, and if not, why not?".
 
@@ -756,7 +759,9 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     validates it with the Bank of England's rules, and returns the verdict
     without keeping any file.
 
-    Three things can stand in the way, reported in ``blocked_by``:
+    POST accepts a dated IRB movement bridge in the request body.
+    ``missing_sources`` identifies a mandatory opening balance or period ledger.
+    Other reasons reported in ``blocked_by`` are:
     ``unplaced_figures`` (the run computes figures the taxonomy has no cell
     for — listed per template and reason), ``structure`` (a placed fact the
     taxonomy cannot express) and ``rules`` (a rule check does not pass). None
@@ -784,10 +789,12 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
             monetary_decimals,
             allow_incomplete,
             allow_rule_breaks,
+            movement_bridge,
         )
         return _filing_payload(outcome)
 
 
+@router.post("/filing/package", responses=_RESP_FILING)
 @router.get("/filing/package", responses=_RESP_FILING)
 def filing_package(
     run_id: str,
@@ -796,6 +803,7 @@ def filing_package(
     monetary_decimals: int = -3,
     allow_incomplete: bool = False,
     allow_rule_breaks: bool = False,
+    movement_bridge: IRBMovementBridge | None = None,
 ) -> FileResponse:
     """Download the run's XBRL filing package: the instance and its manifest, zipped.
 
@@ -824,6 +832,7 @@ def filing_package(
             monetary_decimals,
             allow_incomplete,
             allow_rule_breaks,
+            movement_bridge,
         )
         package = outcome.package
         if package is None or package.instance_path is None or package.manifest_path is None:
@@ -836,8 +845,10 @@ def filing_package(
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(package.instance_path, package.instance_path.name)
         zf.write(package.manifest_path, package.manifest_path.name)
-        if not outcome.is_complete:
+        if not outcome.unplaced_figures.is_empty():
             zf.writestr("unplaced_figures.csv", outcome.unplaced_figures.write_csv())
+        if not outcome.mapping.missing_sources.is_empty():
+            zf.writestr("missing_sources.csv", outcome.mapping.missing_sources.write_csv())
     return _file(zip_path)
 
 
@@ -1347,6 +1358,7 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
     monetary_decimals: int,
     allow_incomplete: bool,
     allow_rule_breaks: bool,
+    movement_bridge: IRBMovementBridge | None = None,
 ) -> FilingOutcome:
     """Build (or try to build) the run's filing package in ``directory``.
 
@@ -1356,15 +1368,32 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
     """
     from rwa_filer.release import ReleaseNotFoundError
 
-    previous_period_results = _resolve_export_inputs("corep", response, prior_run_id)
+    prior = _require_prior_run(prior_run_id, response) if prior_run_id is not None else None
     try:
+        if (
+            movement_bridge
+            and prior
+            and (
+                movement_bridge.previous_date != prior.reporting_date
+                or (
+                    prior.reporting_entity
+                    and prior.reporting_entity != movement_bridge.reporting_entity
+                )
+                or (
+                    prior.reporting_basis
+                    and prior.reporting_basis != movement_bridge.reporting_basis
+                )
+            )
+        ):
+            raise ValueError("IRB movement bridge and prior run have different dates or scopes")
         return ResultExporter().export_filing_package(
             response,
             directory,
             entity_identifier=entity_identifier,
             reference_date=response.reporting_date,
-            previous_period_results=previous_period_results,
+            previous_period_results=prior.scan_results() if prior else None,
             monetary_decimals=monetary_decimals,
+            movement_bridge=movement_bridge,
             allow_incomplete=allow_incomplete,
             allow_rule_breaks=allow_rule_breaks,
             name=f"rwa_filing_{response.framework}_{response.reporting_date.isoformat()}",
@@ -1387,6 +1416,7 @@ def _filing_payload(outcome: FilingOutcome) -> dict:
         "module": mapping.canonical.header.module,
         "placed_cells": mapping.placed_cells,
         "unplaced_figures": outcome.unplaced_figures.height,
+        "missing_sources": mapping.missing_sources.to_dicts(),
         "unplaced_by_reason": [
             {"template": template, "reason": reason, "figures": count}
             for (template, reason), count in sorted(mapping.unplaced_by_reason().items())

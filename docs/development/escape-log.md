@@ -93,6 +93,8 @@ The source-to-filing regression also checks £2m of eligible cash on an £8m Str
 
 The elected short-maturity book preserves its four original loans and adds an £8m Strong project loan with £2m eligible GBP cash. The fifth exposure contributes £6m EAD, £3m RWEA and zero expected loss. Its £2m exposure-value relief was also incorrectly published in OF08.01 c0180 on the total rows. The regression checks that those rows exclude FCCM collateral from the CRM-in-LGD block.
 
+The period-source control now rejects a missing opening book and a flat balance with no movement ledger. The REST filing regression submits offsetting £200 movements through the dated request model. A separate 81-run census found that OF08.02 c0005 is a string in CRR and the numeric typed ordinal in Basel 3.1. The census now counts the numeric coordinate once; 263 of 339 column coordinates are live.
+
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
 - **Defect**: The four C 07.00 off-balance-sheet defects recorded in

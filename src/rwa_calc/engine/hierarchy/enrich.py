@@ -903,7 +903,7 @@ def _join_root_facility_limit(
         .otherwise(pl.lit(0.0))
     )
     return with_root.with_columns(
-        pl.when(drawing == 0.0)
+        pl.when(drawing.eq(0.0))
         .then(pl.lit(0.0))
         .otherwise(drawing * pl.col("_root_fx_factor"))
         .alias("root_facility_utilisation")

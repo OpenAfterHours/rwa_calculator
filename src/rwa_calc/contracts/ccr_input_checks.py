@@ -361,7 +361,7 @@ def ccr_notional_limb_findings(
             pl.col("notional").cast(pl.Float64),
             pl.col("currency").cast(pl.String),
             # Kleene OR: a null notional is True on its own, no fill needed.
-            (pl.col("notional").is_null() | (pl.col("notional") == 0.0)).alias("_no_notional"),
+            (pl.col("notional").is_null() | pl.col("notional").eq(0.0)).alias("_no_notional"),
         )
         .join(
             _netting_set_counterparties(bundle.ccr.netting_sets.netting_sets),

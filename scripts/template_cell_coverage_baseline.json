@@ -418,29 +418,28 @@
     "excludes": {
       "tests/fixtures/reporting_funded_protection_portfolio.py": "WITHHELD from RUNS deliberately, not an oversight. Registering it needs a config electing the Art. 222 SIMPLE Method (_fcsm_config); registered against _sa_config, which defaults to comprehensive, the fixture sits in the gate with its own feature silenced - C 07.00 col 0070 reads 0.00 under comprehensive and non-zero under SIMPLE on the identical bundle, and dropping its two runs left this census at 210 live / 129 dead unchanged, so it contributed no liveness. Registered CORRECTLY it exposes two ERROR-severity supervisory breaks (boe_b0471, v0308_m) that predate the carrier fix, so the registration is filed as a Tier 1 item with the Art. 222 defect rather than banked here. Its canonical config lives in tests/acceptance/reporting/test_funded_protection_coverage.py. Registering it should move the Simple Method (C 07.00 col 0070) and Art. 199 (C 08.01/02 cols 0200/0210, CR7-A cols e/f) columns off NO_FIXTURE."
     },
-    "seconds": 520.9
+    "seconds": 164.5
   },
   "counts": {
-    "template_column_pairs": 339,
-    "live": 263,
-    "dead": 76,
-    "emitted_pairs": 329,
-    "never_emitted_pairs": 10,
+    "template_column_pairs": 410,
+    "live": 294,
+    "dead": 116,
+    "emitted_pairs": 364,
+    "never_emitted_pairs": 46,
     "non_numeric_columns_excluded": 3,
-    "frames": 2056,
-    "numeric_cells": 647048,
-    "non_null_cells": 122486,
-    "non_zero_cells": 35665,
+    "frames": 2019,
+    "numeric_cells": 645471,
+    "non_null_cells": 122129,
+    "non_zero_cells": 35550,
     "cell_fill_pct": 5.51
   },
   "caveats": [
-    "reporting/ccr/b31: 1 derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
-    "reporting/intragroup/b31: 3 derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
+    "reporting/intragroup/b31: 3 covered counterparty(ies) have no BA-CVA input row - no CVA charge for them",
     "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
     "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/crr: input-domain gate raised 1 error(s) not already on the bundle",
-    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
-    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/b31: input-domain gate raised 1 error(s) not already on the bundle"
   ],
   "caveat_identities": [],
@@ -740,16 +739,256 @@
       "status": "always_zero"
     },
     {
+      "id": "corep/c34_01/0030",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0040",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0050",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0060",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0070",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0080",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0090",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0050",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered SA-CCR netting sets with measured CMV have no net negative market value. Signed netting-set CMV is split into its positive and negative parts before aggregation.",
+      "status": "always_zero"
+    },
+    {
+      "id": "corep/c34_02/0060",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack agreement-level signed variation margin and NICA. The dated netting controls in the quarterly file-input test exercise net receipt and posting.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0070",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack agreement-level signed variation margin and NICA. The dated netting controls in the quarterly file-input test exercise net receipt and posting.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0080",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack agreement-level signed variation margin and NICA. The dated netting controls in the quarterly file-input test exercise net receipt and posting.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0090",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack agreement-level signed variation margin and NICA. The dated netting controls in the quarterly file-input test exercise net receipt and posting.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0120",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "This column is open only for the internal model method. The CCR engine calculates SA-CCR for derivatives and FCCM for SFTs. No IMM current exposure, EEPE or approved alpha is supplied.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0130",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "This column is open only for the internal model method. The CCR engine calculates SA-CCR for derivatives and FCCM for SFTs. No IMM current exposure, EEPE or approved alpha is supplied.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0140",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "This column is open only for the internal model method. The CCR engine calculates SA-CCR for derivatives and FCCM for SFTs. No IMM current exposure, EEPE or approved alpha is supplied.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0150",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack the independent pre/post-CRM netting-set exposure before CVA deductions. The quarterly file-input control provides the two amounts and checks their published coordinates.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0160",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack the independent pre/post-CRM netting-set exposure before CVA deductions. The quarterly file-input control provides the two amounts and checks their published coordinates.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_03/0010",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The currency key is a taxonomy enumeration. No registered census run supplies ranked hedge-set currencies. The quarterly file-input test validates GBP and the ordered EUR/USD pair as typed facts.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_03/0020",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The currency key is a taxonomy enumeration. No registered census run supplies ranked hedge-set currencies. The quarterly file-input test validates GBP and the ordered EUR/USD pair as typed facts.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_03/0060",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered SA-CCR hedge-set CMVs are nonnegative. Gross market values are split after signed trade values have been netted within each hedge set.",
+      "status": "always_zero"
+    },
+    {
       "id": "corep/c34_04/0010",
       "reason_code": "NO_FIXTURE",
       "reason": "BA-CVA risk-weighted exposure amount - C 34.04 is presence-gated on cva_rwa and is never emitted: no fixture supplies CVA-eligible derivative counterparties under Basel 3.1, so the template is absent from the estate entirely.",
       "status": "never_emitted"
     },
     {
-      "id": "p3/ccr2/a",
+      "id": "corep/c34_08/0030",
       "reason_code": "NO_FIXTURE",
-      "reason": "RWEAs (BA-CVA) - the Pillar 3 twin of C 34.04, presence-gated on cva_rwa and never emitted; no fixture supplies CVA counterparties under Basel 3.1.",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
       "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0040",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0050",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0060",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0070",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0080",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0090",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0100",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0110",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0120",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0130",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0140",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0150",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0160",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0170",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0180",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/of25_full/0010",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered CVA book uses reduced BA-CVA. The separate hedged full BA-CVA file control checks the capital and component columns of OF 25.02.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/of25_full/0020",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered CVA book uses reduced BA-CVA. The separate hedged full BA-CVA file control checks the capital and component columns of OF 25.02.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/of25_methods/0020",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "The field is the PRA approval date for SA-CVA or notification date for the alternative approach. The engine implements reduced and full BA-CVA. Neither supported method calls for this date.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/of25_summary/0020",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered positive BA-CVA example is derivative-only, so SFT attribution is zero. The covered-SFT file control verifies the independently reconciled charge for both full and reduced BA-CVA.",
+      "status": "always_zero"
+    },
+    {
+      "id": "corep/of25_summary/0040",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered positive BA-CVA example is derivative-only, so SFT attribution is zero. The covered-SFT file control verifies the independently reconciled charge for both full and reduced BA-CVA.",
+      "status": "always_zero"
     },
     {
       "id": "p3/cr5/aa",
@@ -1070,17 +1309,48 @@
     "corep/c34_01/0010",
     "corep/c34_01/0020",
     "corep/c34_02/0010",
+    "corep/c34_02/0020",
+    "corep/c34_02/0030",
+    "corep/c34_02/0040",
+    "corep/c34_02/0100",
+    "corep/c34_02/0110",
+    "corep/c34_02/0170",
+    "corep/c34_02/0180",
+    "corep/c34_02/0190",
+    "corep/c34_02/0200",
+    "corep/c34_02/0210",
+    "corep/c34_02/0220",
+    "corep/c34_03/0030",
+    "corep/c34_03/0040",
+    "corep/c34_03/0050",
+    "corep/c34_03/0070",
     "corep/c34_08/0010",
     "corep/c34_08/0020",
+    "corep/c34_10/0010",
+    "corep/c34_10/0020",
     "corep/c_02_00/0010",
     "corep/c_02_00/0020",
     "corep/c_02_00/0030",
+    "corep/of25_methods/0010",
+    "corep/of25_notional/0010",
+    "corep/of25_reduced/0010",
+    "corep/of25_reduced/0020",
+    "corep/of25_summary/0010",
+    "corep/of25_summary/0030",
+    "corep/of34_07/0010",
+    "corep/of34_07/0020",
+    "corep/of34_07/0030",
+    "corep/of34_07/0040",
+    "corep/of34_07/0050",
+    "corep/of34_07/0060",
+    "corep/of34_07/0070",
     "corep/of_02_01/0010",
     "corep/of_02_01/0020",
     "corep/of_02_01/0030",
     "corep/of_02_01/0040",
     "p3/ccr1/a",
     "p3/ccr1/b",
+    "p3/ccr2/a",
     "p3/ccr3/a",
     "p3/ccr8/a",
     "p3/ccr8/b",

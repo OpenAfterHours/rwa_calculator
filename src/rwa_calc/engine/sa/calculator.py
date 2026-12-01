@@ -43,18 +43,21 @@ from rwa_calc.contracts.errors import (
 )
 from rwa_calc.domain.enums import ApproachType
 from rwa_calc.engine.branch_split import is_sa_branch_approach
+from rwa_calc.engine.crm.funded_first import attach_funded_first_transfer
+from rwa_calc.engine.crm.guarantees import UNAPPLIED_REDISTRIBUTION_SCALE
 from rwa_calc.engine.sa.factors_output import apply_supporting_factors, calculate_rwa
 from rwa_calc.engine.sa.risk_weights import apply_risk_weights
 from rwa_calc.engine.sa.rw_adjustments import (
     apply_currency_mismatch_multiplier,
     apply_due_diligence_override,
-    apply_fcsm_rw_substitution,
+    apply_funded_protection,
     apply_guarantee_substitution,
     apply_intragroup_zero_rw,
-    apply_life_insurance_rw_mapping,
-    apply_third_party_deposit_rw_mapping,
+    due_diligence_census_exprs,
+    due_diligence_not_performed_warnings,
     income_currency_unknown_census_exprs,
     income_currency_unknown_warnings,
+    with_due_diligence_census_columns,
     with_income_currency_census_columns,
 )
 from rwa_calc.rulebook import RulepackV0
@@ -124,18 +127,22 @@ class SACalculator:
 
         if errors is not None:
             self._collect_entry_warnings(exposures, config, errors, pack=resolved_pack)
+        names = exposures.collect_schema().names()
+        # What the funded-first order of an exposure's protection would move
+        # between its legs, joined on before the risk weights (P1.493).
+        exposures, names = attach_funded_first_transfer(exposures, present=names)
 
         # Risk weights + CRM substitution + guarantee + mismatch + due diligence.
         # Runs unconditionally — also provides SA-equivalent RW for the
         # IRB output floor.
         exposures = (
             exposures.pipe(apply_risk_weights, config, pack=pack)
-            .pipe(apply_fcsm_rw_substitution, config)
-            .pipe(apply_life_insurance_rw_mapping)
-            .pipe(apply_third_party_deposit_rw_mapping)
-            # IRB and slotting legs are reallocated between their guarantors by
-            # their own calculators, on their own benefit test — never on this
-            # SA-equivalent one (``redistribute_non_beneficial``).
+            # Which of an SA exposure's funded protection and guarantees covers
+            # first (P1.493), then the Art. 222 / Art. 232 funded blends.
+            .pipe(apply_funded_protection, config, pack=pack, present=names)
+            # A multi-guarantor redistribution re-sizes SA-branch legs only: an
+            # IRB / slotting leg keeps the EAD its own branch weights (and its
+            # own benefit test), and its SA-side factor scales ``sa_rwa`` below.
             .pipe(
                 apply_guarantee_substitution,
                 config,
@@ -143,7 +150,7 @@ class SACalculator:
                 redistribution_scope=is_sa_branch,
             )
             .pipe(apply_currency_mismatch_multiplier, config, pack=pack)
-            .pipe(apply_due_diligence_override, config, errors=errors, pack=pack)
+            .pipe(apply_due_diligence_override, config, pack=pack)
             # CRR Art. 113(6): final 0% override for eligible core-UK-group
             # intragroup rows — runs last so the SA-equivalent RW captured for
             # the output floor below (and rwa_pre_factor) reflects the 0%.
@@ -152,12 +159,23 @@ class SACalculator:
 
         # Store SA-equivalent RWA for ALL rows before the IRB calculator
         # overwrites risk_weight. The output floor needs: floor_rwa = floor_pct × sa_rwa.
+        # On an IRB / slotting leg of a multi-guarantor exposure the SA-side
+        # redistribution was left unapplied to the leg's carriers; its factor
+        # sizes the SA-equivalent here, then is dropped.
         schema = exposures.collect_schema()
         ead_col = "ead_final" if "ead_final" in schema.names() else "ead"
+        has_unapplied_scale = UNAPPLIED_REDISTRIBUTION_SCALE in schema.names()
         if resolved_pack.feature("output_floor"):
-            exposures = exposures.with_columns(
-                (pl.col(ead_col) * pl.col("risk_weight")).alias("sa_rwa"),
+            sa_size = (
+                pl.col(ead_col) * pl.col(UNAPPLIED_REDISTRIBUTION_SCALE)
+                if has_unapplied_scale
+                else pl.col(ead_col)
             )
+            exposures = exposures.with_columns(
+                (sa_size * pl.col("risk_weight")).alias("sa_rwa"),
+            )
+        if has_unapplied_scale:
+            exposures = exposures.drop(UNAPPLIED_REDISTRIBUTION_SCALE)
 
         # Pre-factor RWA — SA-branch rows only. IRB / slotting rows keep
         # their existing rwa_pre_factor (or null if absent).
@@ -206,15 +224,15 @@ class SACalculator:
         """
         if errors is not None:
             self._collect_entry_warnings(exposures, config, errors, pack=pack)
+        names = exposures.collect_schema().names()
+        exposures, names = attach_funded_first_transfer(exposures, present=names)
 
         exposures = (
             exposures.pipe(apply_risk_weights, config, pack=pack)
-            .pipe(apply_fcsm_rw_substitution, config)
-            .pipe(apply_life_insurance_rw_mapping)
-            .pipe(apply_third_party_deposit_rw_mapping)
+            .pipe(apply_funded_protection, config, pack=pack, present=names)
             .pipe(apply_guarantee_substitution, config, pack=pack)
             .pipe(apply_currency_mismatch_multiplier, config, pack=pack)
-            .pipe(apply_due_diligence_override, config, errors=errors, pack=pack)
+            .pipe(apply_due_diligence_override, config, pack=pack)
             # CRR Art. 113(6): final 0% override for eligible core-UK-group
             # intragroup rows (before RWA is computed from risk_weight).
             .pipe(apply_intragroup_zero_rw, config, pack=pack)
@@ -242,13 +260,16 @@ class SACalculator:
         *,
         pack: ResolvedRulepack | None = None,
     ) -> None:
-        """Emit SA005 and SA010 from ONE collect over the calculator's input.
+        """Emit SA004, SA005 and SA010 from ONE collect over the calculator's input.
 
         SA010 (PS1/26 Art. 123B(3), RE-05) counts the Art. 123B-scope rows with
         no borrower income currency; its aggregates come from
         ``rw_adjustments.income_currency_unknown_census_exprs`` and are empty
-        under CRR. Folding them into the SA005 check's collect keeps the
-        pipeline's fixed collect budget unchanged.
+        under CRR. SA004 (PS1/26 Art. 110A) counts the in-scope SA rows whose
+        ``due_diligence_performed`` is False
+        (``rw_adjustments.due_diligence_census_exprs``), also empty under CRR.
+        Folding both into the SA005 check's collect keeps the pipeline's fixed
+        collect budget unchanged.
 
         SA005 — equity-class rows may be in the main exposure table.
 
@@ -257,7 +278,7 @@ class SACalculator:
         treatment available via the dedicated equity_exposures input table:
         CIU look-through/mandate-based approaches, the PS1/26 General Provisions
         rules 4.2 / 4.3 transitional weights (2027-2029), type-specific weights
-        (central_bank 0%, subordinated_debt 150%, speculative 400%), and IRB
+        (central_bank 0%, subordinated_debt 150%, higher-risk 400%), and IRB
         Simple method (CRR).
 
         The check is based on the approach column containing equity values,
@@ -273,15 +294,20 @@ class SACalculator:
             if checks_equity
             else []
         )
-        if not census and not equity:
+        due_diligence = due_diligence_census_exprs(config, pack=pack)
+        if not census and not equity and not due_diligence:
             return
         if census:
             exposures = with_income_currency_census_columns(exposures, schema.names())
+        if due_diligence:
+            exposures = with_due_diligence_census_columns(exposures, schema.names())
         # The calculator's input is eager-backed (re_split_exit edge), so this
         # one aggregate collect is cheap.
-        counts = exposures.select(*equity, *census).collect()
+        counts = exposures.select(*equity, *census, *due_diligence).collect()
         if census:
             errors.extend(income_currency_unknown_warnings(counts))
+        if due_diligence:
+            errors.extend(due_diligence_not_performed_warnings(counts))
         if checks_equity and counts["_has_equity"].item():
             errors.append(
                 CalculationError(
@@ -290,7 +316,7 @@ class SACalculator:
                         "Equity-class exposures detected in main exposure table. "
                         "These receive default SA equity risk weights (250% Basel 3.1 "
                         "Art. 133(3), 100% CRR Art. 133(2)). For type-specific weights "
-                        "(central_bank 0%, subordinated_debt 150%, speculative 400%), "
+                        "(central_bank 0%, subordinated_debt 150%, higher-risk 400%), "
                         "CIU approaches, the rules 4.2 / 4.3 transitional weights "
                         "(2027-2029), or IRB Simple, "
                         "use the dedicated equity_exposures input table."

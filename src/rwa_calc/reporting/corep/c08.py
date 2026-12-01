@@ -19,12 +19,10 @@ Cell semantics (recorded decisions, this slice):
   (Art. 92(2A)). Each class sheet's r0010 c0260 is one data point with an
   un-floored OF 02.00 class row.
 - The pre-CRM surfaces key the sealed ``reporting_class_origin`` (== raw
-  ``exposure_class`` for IRB rows — the obligor basis, number-neutral
-  convergence; no applied-class ladder and NO specialised-lending merge,
-  unlike C 07.00). C 08.01/02 and C 08.03's post-CRM value block additionally
-  key the sealed post-substitution class/approach. C 08.02/03/04/05 exclude
-  slotting per template. C 08.07 alone keeps the RAW class key (Art. 147
-  origination taxonomy over the FULL population).
+  ``exposure_class`` on IRB rows; no applied-class ladder, NO specialised-lending
+  merge). C 08.01/02 and C 08.03's post-CRM block also key the post-substitution
+  class/approach; C 08.02/03/04/05 exclude slotting; C 08.07 alone keeps the RAW
+  class key (Art. 147 origination taxonomy over the FULL population).
 - C 08.01 IS TWO POPULATIONS PER SHEET — the recorded two-basis decision,
   C 07.00's (``corep/c07.py``) on the IRB surface. A sheet's cells split by
   BASIS, the flags derived by ``kernel/bases.py``:
@@ -44,12 +42,9 @@ Cell semantics (recorded decisions, this slice):
       covered part's exposure value and RWEA must leave the obligor's sheet and
       land on the protection provider's, exactly as cols 0070/0080 already move
       it pre-conversion.
-  Binding cols 0110/0260 to the ORIGIN population was a build shortfall, not a
-  decision: a 10,000,000 slotting loan fully guaranteed by a CQS1 corporate
-  reported ``0090 = 0`` (the whole exposure had left) while simultaneously
-  reporting ``0110 = 10,000,000`` and ``0260 = 2,000,000`` as still there — and
-  since the C 07.00 fix put the same money on the guarantor's SA sheet, the
-  estate DOUBLE-COUNTED it across two templates.
+  Binding cols 0110/0260 to the ORIGIN population was a build shortfall: a fully
+  guaranteed 10,000,000 slotting loan reported 0090 = 0 beside 0110 = 10,000,000,
+  double-counting it against the guarantor's C 07.00 sheet.
   UNDER CRR THE COL 0110 CLAUSE IS ABSENT (PS1/26 added it), and the basis rests
   instead on two things Annex II states positively: col 0110 is the post-CCF
   continuation of col 0090 — itself "after taking into account outflows and
@@ -76,11 +71,9 @@ Cell semantics (recorded decisions, this slice):
   rather than an oversight: it is a number-changing change to a template whose
   dependents are the ``boe_b0752`` / ``boe_b0814`` families, which reach every
   column C 08.01 moves (measured — see the C 08.02 bullet below).
-  MATURITY IS THE ONE THAT HAS NOT CHANGED: ``irb_maturity_m`` has no post-CRM
-  twin, because substitution does not substitute M, so col 0250 and C 08.03
-  col 0080 both carry the OBLIGOR's maturity on whichever sheet the leg lands.
-  Cost, on the record: a fully-outflowed sheet reports a real LGD and maturity
-  against ``0110 = 0``.
+  MATURITY HAS NOT CHANGED: ``irb_maturity_m`` has no post-CRM twin (substitution
+  does not substitute M), so col 0250 and C 08.03 col 0080 carry the OBLIGOR's M
+  wherever the leg lands; a fully-outflowed sheet reports LGD and M against 0110 = 0.
   Expected-loss cols 0280-0282 are different: the engine seals their post-CRM
   amounts after guarantee substitution, so they follow the POST population and
   tie to C 08.03 col 0100 (``boe_b0739`` / ``v09777_m``). EBA Q&A 2017_3509
@@ -94,16 +87,12 @@ Cell semantics (recorded decisions, this slice):
   (``boe_b0752_10`` c0110, ``_11`` c0140, ``_25`` c0251, ``_26``-``_28``
   c0252-0254, ``_29`` c0260, ``_30`` c0265, ``_31`` c0270, plus the
   ``boe_b0814_09`` / ``_18`` twins). Leaving C 08.02 behind broke five of them on
-  the CRM-substitution portfolio the moment C 08.01 moved — measured, not
-  predicted: 6,000,000 vs 4,000,000 on c0110 and 4,283,321 vs 2,855,547 on
-  c0251/c0260, across three sheets.
+  the CRM-substitution portfolio (measured: c0110 6,000,000 vs 4,000,000).
   WHERE AN ARRIVED LEG LANDS ON C 08.02 IS R12'S DECISION, EXTENDED FROM THE
   SCALAR TO THE FRAME: the "Unassigned" residual row, via the derived
-  ``c08_02_key_post`` (``_c08_02_keyed``). R12's reasoning is untouched — the
-  ledger carries the OBLIGOR's grade, never the guarantor's — so an arrived leg's
-  exposure value and RWEA may not assert a grade in this sheet's scale either,
-  and the row already meaning "an exposure whose grade we do not carry" is where
-  the col 0080 scalar and the legs that make it up both belong.
+  ``c08_02_key_post`` (``_c08_02_keyed``): the ledger carries the OBLIGOR's grade,
+  never the guarantor's, so an arrived leg may not assert a grade in this sheet's
+  scale, and the row meaning "a grade we do not carry" takes it.
 - C 08.03 HAS AN EXPLICIT TWO-BASIS COLUMN MATRIX REACHING BOTH THE SHEET AND
   THE ROW AXIS. Cols 0010/0020/0030/0060/0110 read the obligor/origin
   population; cols 0040/0050/0070/0080/0090/0100 read the post-substitution
@@ -346,9 +335,10 @@ Cell semantics (recorded decisions, this slice):
   row definition), live rows and both maturity-split Total rows compute on
   data (0050/0060/0070/0031 null where the retired code reported None; a CRR
   Total's 0070 is always blank, ``c08_06_cells.c08_06_risk_weight_cell``).
-  CRR's 0080 prefers ``rwa_post_factor``; the maturity fallback is
-  asymmetric (no ``is_short_maturity`` column -> short band empty, long
-  band absorbs the category); the "substantially stronger" sub-rows are
+  CRR's 0080 prefers ``rwa_post_factor``; the maturity band is the sealed
+  ``slotting_short_maturity_rw_applied`` (``kernel.slotting_maturity_band``,
+  P1.204) and its fallback is asymmetric (no band column -> short band empty,
+  long band absorbs the category); the "substantially stronger" sub-rows are
   unconditionally empty. Lineage-instrumented (R24): ``c08_06_plans`` exposes
   the per-SL-type plans, and because the row set is number-neutral but the
   EMPTY-row set is per-sheet, each sheet gets its OWN spec — an empty non-Total
@@ -377,6 +367,7 @@ from typing import TYPE_CHECKING, Literal
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.contracts.edges import INVESTMENT_GRADE_ASSESSED_COL
 from rwa_calc.reporting.cellspec import (
     CellSpec,
     Count,
@@ -457,6 +448,7 @@ from rwa_calc.reporting.kernel import (
     pick,
     sheet_axis,
     sheet_frame,
+    slotting_maturity_band,
     with_own_rwea_as,
 )
 from rwa_calc.reporting.metadata import ReportingContext
@@ -498,6 +490,7 @@ _NEGATIVE_COLS: frozenset[str] = frozenset(
 # null ``cp_internal_rating_grade``. A destination class with no unassigned-grade
 # legs of its own has the row added for the inflow (``c08_02_plans``).
 _C08_02_INFLOW_ROW: str = "Unassigned"
+_C08_02_DEFAULT_ROW: str = PD_BANDS[-1][2]  # a defaulted leg's row: the 100% band (P1.381)
 
 # C 08.04's RWEA fallback ladder, behind the own-approach carrier (``own_rwea``):
 # DELIBERATELY two-wide (no ``rwa_post_factor``) — the retired ladder. One home,
@@ -618,11 +611,11 @@ def _prepare(data: pl.DataFrame, cols: set[str]) -> pl.DataFrame:
         )
         unrated = pl.col("sa_cqs").is_null() if "sa_cqs" in cols else pl.lit(value=True)
         exprs.append((corp & unrated).alias("c08_unrated_corp"))
-        if "cp_is_investment_grade" in cols:
-            ig = pl.col("cp_is_investment_grade").fill_null(value=False) == True  # noqa: E712
+        # Row 0200: legs Art. 122(8)(b) weights at the para 6(a) 65% (Annex II: "consistent
+        # with" the floor approach); never where para 11, Art. 133 or Art. 127 sets the weight.
+        if INVESTMENT_GRADE_ASSESSED_COL in cols:
+            ig = pl.col(INVESTMENT_GRADE_ASSESSED_COL).fill_null(value=False)
             exprs.append((corp & unrated & ig).alias("c08_unrated_ig"))
-        elif "pd_floored" in cols:
-            exprs.append((corp & unrated & (pl.col("pd_floored") <= 0.005)).alias("c08_unrated_ig"))
 
     # Col 0280/0282 expected-loss coalesce (R10a). The formula-IRB post-model-
     # adjustment EL columns (``el_pre_adjustment`` / ``el_after_adjustment``,
@@ -1259,7 +1252,10 @@ def _c08_02_keyed(
 
     ``c08_02_key`` (the ORIGIN axis) is the retired rule: distinct firm grades
     when the grade column has values (null grades -> "Unassigned"), else the
-    populated fixed PD bands (out-of-band/null PD -> "Unassigned").
+    populated fixed PD bands (out-of-band/null PD -> "Unassigned"). A defaulted leg
+    keys the 100% row, after every performing grade (Annex II C / OF 08.02 col
+    0005): by its 100% PD on the band path, by ``c08_defaulted`` on the grade path
+    (P1.381); an "Unassigned" row, where one exists, follows it.
 
     ``c08_02_key_post`` (the POST axis) is the same key EXCEPT on a leg that
     ARRIVED on this sheet by substitution (post-basis here, origin-basis
@@ -1286,12 +1282,18 @@ def _c08_02_keyed(
     if grade_col is not None and grade_col in class_df.columns:
         non_null = native.filter(pl.col(grade_col).is_not_null())
         if len(non_null) > 0:
-            keyed = class_df.with_columns(
-                pl.col(grade_col).fill_null(_C08_02_INFLOW_ROW).alias("c08_02_key")
+            dflt = pl.col("c08_defaulted") if "c08_defaulted" in class_df.columns else False
+            key = (
+                pl.when(dflt)
+                .then(pl.lit(_C08_02_DEFAULT_ROW))
+                .otherwise(pl.col(grade_col).fill_null(_C08_02_INFLOW_ROW))
+                .alias("c08_02_key")
             )
-            labels = non_null[grade_col].unique().sort().to_list()
-            if len(non_null) < len(native):
-                labels.append(_C08_02_INFLOW_ROW)
+            keyed = class_df.with_columns(key)
+            present = set(native.select(key)["c08_02_key"].to_list())
+            trailing = (_C08_02_DEFAULT_ROW, _C08_02_INFLOW_ROW)
+            labels = sorted(present.difference(trailing))
+            labels.extend(label for label in trailing if label in present)
             return labels, _c08_02_post_key(keyed)
     band_expr: pl.Expr = pl.lit(_C08_02_INFLOW_ROW)
     for lower, upper, label in reversed(PD_BANDS):
@@ -1779,11 +1781,16 @@ def _c08_06_row_defs(framework: str) -> list[tuple[str, str, bool | None, str]]:
 def _c08_06_row_preds(
     row_defs: list[tuple[str, str, bool | None, str]], cols: set[str]
 ) -> dict[str, RowPredicate]:
-    """Each row's category x maturity subset predicate (the asymmetric
-    ``is_short_maturity`` fallback preserved)."""
-    has_maturity = "is_short_maturity" in cols
+    """Each row's category x maturity subset predicate (asymmetric fallback kept).
+
+    The band is ``kernel.slotting_maturity_band``: a Basel 3.1 short-dated
+    'Strong' / 'Good' leg without the Art. 153(5)(d) election is weighted on
+    column B / D and sits on the long-band row; every other short-dated leg (CRR,
+    the election, or a grade whose Table A column is the same on both rows) sits
+    on its < 2.5-year row."""
+    band_col = slotting_maturity_band(cols)
     return {
-        row_def[0]: _c08_06_row_pred(row_def[1], row_def[2], has_maturity=has_maturity)
+        row_def[0]: _c08_06_row_pred(row_def[1], row_def[2], band_col=band_col)
         for row_def in row_defs
     }
 
@@ -1954,9 +1961,10 @@ def _c08_06_prepare(data: pl.DataFrame, cols: set[str]) -> pl.DataFrame:
     )
 
 
-def _c08_06_row_pred(label: str, is_short: bool | None, *, has_maturity: bool) -> RowPredicate:
-    """One category x maturity row subset. The retired asymmetric fallback
-    is preserved: with no maturity column the SHORT band is empty while the
+def _c08_06_row_pred(label: str, is_short: bool | None, *, band_col: str | None) -> RowPredicate:
+    """One category x maturity row subset, keyed on ``band_col`` (the maturity
+    band carrier ``_c08_06_row_preds`` resolved). The retired asymmetric
+    fallback is preserved: with no band column the SHORT band is empty while the
     LONG band absorbs the whole category."""
     never = RowPredicate(equals=(("c0806_never", True),))
     if "substantially stronger" in label:
@@ -1965,8 +1973,8 @@ def _c08_06_row_pred(label: str, is_short: bool | None, *, has_maturity: bool) -
     if label != "Total":
         terms.append(("slotting_category", C08_06_CATEGORY_MAP[label]))
     if is_short is not None:
-        if has_maturity:
-            terms.append(("is_short_maturity", is_short))
+        if band_col is not None:
+            terms.append((band_col, is_short))
         elif is_short:
             return never
     return RowPredicate(equals=tuple(terms))

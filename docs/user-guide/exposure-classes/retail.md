@@ -295,20 +295,34 @@ def calculate_adjusted_exposure(exposures, residential_collateral):
 
 **Lending Group Threshold Check:**
 
-The adjusted exposure is aggregated across the connected-client group. When a
-counterparty is not part of an explicit lending group, the counterparty itself
-acts as a group-of-one (CRR Art. 4(1)(39)) — every exposure booked against that
-obligor counts toward the limit, not just the current line.
+The adjusted exposure is aggregated across the connected-client group. The
+groups come from `lending_mappings`, read as directed `parent -> child` edges: a
+group is a lead and every counterparty reachable from it ("directly or
+indirectly", CRR Art. 4(1)(39)(a)), so a chain `G -> X -> Y` is one group and a
+cycle `A -> B`, `B -> A` is one group. A counterparty reachable from two leads
+that do not reach each other (`P1 -> Y`, `P2 -> Y`) belongs to both groups and
+counts toward each; it is itself tested against the **largest** group that
+contains it. When a counterparty is in no group, the counterparty itself acts as
+a group-of-one — every exposure booked against that obligor counts toward the
+limit, not just the current line. `engine/hierarchy/lending_groups.py` resolves
+the groups; `HIE007` names each shared member and each cycle.
 
 ```python
 # Total adjusted exposure to the connected-client group (from hierarchy resolver).
-# If a lending_group_reference exists, sum across every member; otherwise sum
-# across the counterparty's own exposures.
-group_key = exposure.lending_group_reference or exposure.counterparty_reference
-adjusted_group_exposure = sum(
-    exp.exposure_for_retail_threshold
-    for exp in all_exposures
-    if (exp.lending_group_reference or exp.counterparty_reference) == group_key
+# groups_containing(cp) lists each group of connected clients whose members
+# include cp (empty when cp is in no group).
+def owed_by(members):
+    return sum(
+        exp.exposure_for_retail_threshold
+        for exp in all_exposures
+        if exp.counterparty_reference in members
+    )
+
+groups = groups_containing(exposure.counterparty_reference)
+adjusted_group_exposure = (
+    max(owed_by(group.members) for group in groups)
+    if groups
+    else owed_by({exposure.counterparty_reference})
 )
 
 # Must be ≤ threshold for retail treatment
@@ -326,6 +340,14 @@ else:
 | **Individual (mortgage)** | Yes | Stays as RETAIL_MORTGAGE (SA Art. 112(i)) |
 | **Individual (other)** | Yes | Reclassified to CORPORATE |
 | **SME (any product)** | Yes | Reclassified to CORPORATE_SME |
+
+!!! note "Leaving retail does not always raise the weight"
+    An SME reclassified to CORPORATE_SME takes the corporate SA weight for its
+    rating. Unrated, that is above the 75% retail weight. A **rated** SME at a
+    good credit quality step weighs less: two SMEs at CQS 1 mapped to each other
+    with GBP 1.2m owed go from 75% to 20%, and under Basel 3.1 the output floor's
+    S-TREA falls with them (`tests/unit/engine/test_lending_group_closure.py`).
+    So a larger connected-client group can lower RWA as well as raise it.
 
 **Regulatory References:**
 - CRR Art. 123(c) - Retail exclusion for residential property

@@ -245,6 +245,20 @@ Run it nightly rather than in the dev loop; it is a search, not a regression che
 >   null enters through `denomination_currency_expr` reading a null
 >   `original_currency`. Filed as **P1.342**, to sequence before P1.333.
 >
+> **Update, P1.341 (2026-11-24): no regulatory limb is dead any more.** The five
+> the census banked as `NO_FIXTURE` — `trade_exempt`, `floor_bound`,
+> `floor_not_binding`, `supervisory_subtype`, `ccr_modelled` — were each reached
+> by a standalone acceptance fixture, which the census cannot see, so the fix was
+> registration rather than new engine work: one corpus portfolio,
+> `tests/properties/corpus.py::BRANCH_LIMBS`, with one leg per limb. The floor
+> limbs were never waiting on P1.333's Kleene null: they need an unrated
+> institution with a *determinate* foreign-currency test (a populated
+> `local_currency`) and, for `floor_bound`, SCRA Grade A or B, since a null grade
+> reads as Grade C (150%) and no Art. 114(2) weight exceeds it. Each leg is built
+> so its limb moves a number (`tests/properties/test_branch_census_limbs.py`), and
+> the dead register now holds only the two desired-state `UNKNOWN_FALLBACK`
+> entries, which `tests/contracts/test_branch_census_ratchet.py` pins.
+>
 > Cost, measured at 60,000 rows: 296 -> 298 columns, **+0.13%** of frame bytes
 > (~1.06 bytes/row/column), **+9.9%** wall (1.672s -> 1.837s). The time, not the
 > space, is the real cost — each predicate is evaluated a second time for its

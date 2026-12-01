@@ -6,8 +6,8 @@ Every cited regulatory value in the rulepack packs `src/rwa_calc/rulebook/packs/
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — 223 entries, content hash `774ef42c3b8e15a7`
-- **Basel 3.1** (`b31` @ 2027-01-01) — 256 entries, content hash `282c880fc41e4227`
+- **CRR** (`crr` @ 2026-01-01) — 235 entries, content hash `9d88900a865f688f`
+- **Basel 3.1** (`b31` @ 2027-01-01) — 271 entries, content hash `ea6d4945501fdd2e`
 
 ## Regime features
 
@@ -18,10 +18,12 @@ On/off behaviour switches (`Feature`).
 | `airb_ead_floor_applies` | off | on | CRR Art. 166 / PS1/26, paragraph 166D |
 | `airb_lgd_collateral_method_applicable` | off | on | CRR Art. 181 / PS1/26, paragraph 169A |
 | `airb_lgd_floor` | off | on | CRR Art. 164 / PS1/26, paragraph 161 |
+| `airb_ucp_outside_art_201` | on | off | CRR Art. 108(2) / PS1/26, paragraph 194 |
 | `approach_restrictions_b31_applicable` | off | on | CRR Art. 147 / PS1/26, paragraph 147A |
 | `b31_art_124e_three_property_limit_applies` | off | on | CRR Art. 124 / PS1/26, paragraph 124E |
 | `b31_exposure_subclass_reporting_applies` | off | on | CRR Art. 147 / PS1/26, paragraph 147A |
 | `b31_high_risk_class_applicable` | off | on | CRR Art. 128 / PS1/26, paragraph 128 |
+| `b31_quasi_sovereign_irb_class_central_government` | off | on | CRR Art. 147 / PS1/26, paragraph 147 |
 | `ccr_synthetic_maturity` | on | on | CRR Art. 162 / PS1/26, paragraph 162 |
 | `ccr_transitional_alpha_addon_applicable` | off | on | CRR Art. 274 / PS1/26, paragraph 274 |
 | `central_bank_uses_sovereign_cqs` | off | on | CRR Art. 114 / PS1/26, paragraph 114 |
@@ -34,6 +36,9 @@ On/off behaviour switches (`Feature`).
 | `equity_revised_sa_risk_weights` | off | on | CRR Art. 133 / PS1/26, paragraph 133 |
 | `equity_transitional` | off | on | CRR Art. 133 / PS1/26, paragraph 4.1 |
 | `fcm_hfx_applies_to_non_financial` | off | on | CRR Art. 230 / PS1/26, paragraph 230 |
+| `fcsm_decline_non_beneficial` | on | on | CRR Art. 193(1) / PS1/26, paragraph 193 |
+| `fcsm_maturity_gate_caps_underlying_maturity` | on | off | CRR Art. 238 / PS1/26, paragraph 238 |
+| `fi_scalar_population_is_fse` | off | on | CRR Art. 142(1)(5) / PS1/26, paragraph 153 |
 | `firb_fixed_supervisory_maturity` | on | off | CRR Art. 162(1) / PS1/26, paragraph 162 |
 | `firb_fse_senior_lgd_split` | off | on | CRR Art. 161(1)(a) / PS1/26, paragraph 161 |
 | `firb_min_collateralisation_threshold_applies` | on | off | CRR Art. 230 / PS1/26, paragraph 230 |
@@ -48,6 +53,7 @@ On/off behaviour switches (`Feature`).
 | `non_qualifying_retail_leaves_retail_class` | on | off | CRR Art. 123 / PS1/26, paragraph 123 |
 | `on_bs_netting_perimeter_is_agreement` | on | on | CRR Art. 195 / PS1/26, paragraph 195 |
 | `on_bs_netting_same_currency_only` | on | off | CRR Art. 219 / PS1/26, paragraph 219 |
+| `on_bs_netting_sets_exposure_value_under_fcsm` | off | on | CRR Art. 219 / PS1/26, paragraph 222 |
 | `one_day_floor_trade_residual_strict` | off | on | CRR Art. 162(3) / PS1/26, paragraph 162 |
 | `one_day_maturity_floor` | on | on | CRR Art. 162(3) / PS1/26, paragraph 162 |
 | `output_floor` | off | on | CRR Art. 92 / PS1/26, paragraph 92 |
@@ -58,6 +64,7 @@ On/off behaviour switches (`Feature`).
 | `sa_ccr_alpha_nfc_carve_out_applicable` | off | on | CRR Art. 274(2) / PS1/26, paragraph 274 |
 | `sa_currency_mismatch_multiplier` | off | on | CRR Art. 123 / PS1/26, paragraph 123B |
 | `sa_due_diligence_override` | off | on | CRR Art. 110 / PS1/26, paragraph 110A |
+| `sa_implicit_support_ratings_disapplied` | off | on | CRR Art. 138 / PS1/26, paragraph 138 |
 | `sa_pf_phase_defaults_pre_operational` | off | on | CRR Art. 122 / PS1/26, paragraph 122B |
 | `sa_re_split_art_124_4_all_or_nothing` | off | on | CRR Art. 124 / PS1/26, paragraph 124 |
 | `sa_re_split_cre_rental_coverage_required` | on | off | CRR Art. 126 / PS1/26, paragraph 124H |
@@ -120,6 +127,7 @@ Decimal-valued parameters (`ScalarParam`). Risk weights and factors are decimal 
 | `ccp_dfc_floor_risk_weight` | `0.02` | `0.02` | CRR Art. 308(2) |
 | `ccp_dfc_qccp_unfunded_rw` | `0.00` | `0.00` | CRR Art. 310 |
 | `ccr_wwr_specific_lgd_override` | `1.0` | `1.0` | CRR Art. 291 |
+| `crm_underlying_maturity_cap_years` | `5` | `5` | CRR Art. 238(1) |
 | `crr_corporate_sme_rw` | `1.00` | — | CRR Art. 122 |
 | `crr_defaulted_provision_threshold` | `0.20` | — | CRR Art. 127 |
 | `crr_defaulted_rw_high_provision` | `1.00` | — | CRR Art. 127 |
@@ -134,17 +142,17 @@ Decimal-valued parameters (`ScalarParam`). Risk weights and factors are decimal 
 | `equity_netting_min_hedge_years` | `1.0` | — | CRR Art. 155(2) |
 | `equity_pd_lgd_maturity` | `5.0` | — | CRR Art. 165 |
 | `equity_pd_lgd_no_default_info_scaling` | `1.5` | — | CRR Art. 155(3) |
-| `equity_significant_investment_rw` | `2.50` | — | CRR Art. 133 |
+| `equity_significant_investment_rw` | `2.50` | `2.50` | CRR Art. 133 / PS1/26, paragraph 133 |
 | `failed_trade_dvp_mult_16_30` | `0.50` | `0.50` | CRR Art. 378 |
 | `failed_trade_dvp_mult_31_45` | `0.75` | `0.75` | CRR Art. 378 |
 | `failed_trade_dvp_mult_46_plus` | `1.00` | `1.00` | CRR Art. 378 |
 | `failed_trade_dvp_mult_5_15` | `0.08` | `0.08` | CRR Art. 378 |
 | `failed_trade_non_dvp_col4_rw_multiplier` | `12.50` | `12.50` | CRR Art. 379 |
 | `fcsm_equity_collateral_rw` | `1.00` | `2.50` | CRR Art. 222(3) / PS1/26, paragraph 222 |
-| `fcsm_rw_floor` | `0.20` | `0.20` | CRR Art. 222(1) |
+| `fcsm_rw_floor` | `0.20` | `0.20` | CRR Art. 222(3) |
 | `fcsm_sft_cmp_floor` | `0.00` | `0.00` | CRR Art. 222(4)(a) |
 | `fcsm_sft_non_cmp_floor` | `0.10` | `0.10` | CRR Art. 222(4)(b) |
-| `fcsm_sovereign_bond_discount` | `0.20` | `0.20` | CRR Art. 222(4)(b) |
+| `fcsm_sovereign_bond_discount` | `0.20` | `0.20` | CRR Art. 222(6)(b) |
 | `firb_credit_line_ccf` | `0.75` | — | CRR Art. 166 |
 | `firb_fixed_supervisory_maturity_years` | `2.5` | `2.5` | CRR Art. 162(1) |
 | `firb_sft_supervisory_maturity_years` | `0.5` | `0.5` | CRR Art. 162(1) |
@@ -188,6 +196,7 @@ Decimal-valued parameters (`ScalarParam`). Risk weights and factors are decimal 
 | `restructuring_exclusion_exposure_cap` | `0.60` | `0.60` | CRR Art. 233(2)(b) |
 | `restructuring_exclusion_haircut` | `0.40` | `0.40` | CRR Art. 233(2) |
 | `retail_commercial_re_portfolio_lgd_floor` | `0.15` | — | CRR Art. 164 |
+| `retail_payroll_loan_max_original_maturity_years` | `10` | `10` | CRR Art. 123 / PS1/26, paragraph 123 |
 | `retail_residential_re_portfolio_lgd_floor` | `0.10` | — | CRR Art. 164 |
 | `retail_risk_weight` | `0.75` | `0.75` | CRR Art. 123 |
 | `rgla_domestic_currency_rw` | `0.20` | `0.20` | CRR Art. 115 |
@@ -223,7 +232,9 @@ Decimal-valued parameters (`ScalarParam`). Risk weights and factors are decimal 
 | `sa_ccr_supervisory_factor_ir` | `0.005` | `0.005` | CRR Art. 280 |
 | `sa_ccr_supervisory_factor_other` | `0.08` | `0.08` | CRR Art. 280 |
 | `sa_sovereign_floor_trade_exemption_original_maturity_years` | — | `1` | PS1/26, paragraph 121 |
+| `sa_unrated_institution_trade_finance_max_residual_maturity_years` | `1` | — | CRR Art. 162(3) |
 | `slotting_short_maturity_threshold_years` | `2.5` | `2.5` | CRR Art. 153(5) |
+| `unplaced_collateral_haircut` | `0.40` | `0.40` | CRR Art. 224 |
 
 ## Integer parameters
 
@@ -259,6 +270,9 @@ Calendar-date parameters (`DateParam`).
 | Name | CRR | Basel 3.1 | Citation |
 |---|---|---|---|
 | `b31_effective_date` | — | 2027-01-01 | PS1/26, paragraph 123B |
+| `ucp_change_limb_grandfather_inception_cutoff` | — | 2027-01-01 | PS1/26, paragraph 4.11 |
+| `ucp_change_limb_transitional_end` | — | 2028-06-30 | PS1/26, paragraph 4.11 |
+| `ucp_change_limb_transitional_start` | — | 2027-01-01 | PS1/26, paragraph 4.11 |
 
 ## Lookup tables
 
@@ -375,8 +389,8 @@ Key column: `sl_type`
 
 ### `b31_scra_risk_weights`
 
-**Basel 3.1 only** — PS1/26, paragraph 120
- *(SCRA long-term institution RW by grade (CRE20.18-21))*
+**Basel 3.1 only** — PS1/26, paragraph 121
+ *((2) Table 5 SCRA long-term RW by grade; A_ENHANCED is (5))*
 
 Key column: `scra_grade`; default `1.50`
 
@@ -389,8 +403,8 @@ Key column: `scra_grade`; default `1.50`
 
 ### `b31_scra_short_term_risk_weights`
 
-**Basel 3.1 only** — PS1/26, paragraph 120
- *(Art. 120A SCRA short-term institution RW by grade)*
+**Basel 3.1 only** — PS1/26, paragraph 121
+ *((3)/(4) Table 5A SCRA short-term RW by grade)*
 
 Key column: `scra_grade`; default `1.50`
 
@@ -608,6 +622,30 @@ Key column: `equity_type`; default `2.50`
 | `private_equity_diversified` | `4.00` |
 | `ciu` | `12.50` |
 | `other` | `2.50` |
+
+### `fcm_non_financial_collateral_haircuts`
+
+**CRR** — CRR Art. 229
+ *(C at market value / MLV net of prior claims / amount receivable; Art. 230(2) Table 5 has no HC column)*
+
+Key column: `collateral_category`
+
+| Key | Value |
+|---|---|
+| `receivables` | `0` |
+| `real_estate` | `0` |
+| `other_physical` | `0` |
+
+**Basel 3.1** — PS1/26, paragraph 230
+ *((2) HC 40% receivables / immovable property / other physical collateral)*
+
+Key column: `collateral_category`
+
+| Key | Value |
+|---|---|
+| `receivables` | `0.40` |
+| `real_estate` | `0.40` |
+| `other_physical` | `0.40` |
 
 ### `firb_obs_fallback_ccf`
 
@@ -1154,6 +1192,7 @@ Key column: `entity_type`
 | `covered_bond` | `covered_bond` |
 | `other_cash` | `other` |
 | `other_gold` | `other` |
+| `other_gold_unbacked` | `other` |
 | `other_items_in_collection` | `other` |
 | `other_tangible` | `other` |
 | `other_residual_lease` | `other` |
@@ -1195,6 +1234,7 @@ Key column: `entity_type`
 | `covered_bond` | `covered_bond` |
 | `other_cash` | `other` |
 | `other_gold` | `other` |
+| `other_gold_unbacked` | `other` |
 | `other_items_in_collection` | `other` |
 | `other_tangible` | `other` |
 | `other_residual_lease` | `other` |
@@ -1438,9 +1478,6 @@ Keys: `collateral_type` , `cqs` , `maturity_band` , `is_main_index`
 | `securitisation`, `3`, `5y_plus`, `None` | `0.24` |
 | `equity`, `None`, `None`, `True` | `0.15` |
 | `equity`, `None`, `None`, `False` | `0.25` |
-| `real_estate`, `None`, `None`, `None` | `0.00` |
-| `receivables`, `None`, `None`, `None` | `0` |
-| `other_physical`, `None`, `None`, `None` | `0.40` |
 
 **Basel 3.1** — PS1/26, paragraph 224
  *(Basel 3.1 FCCM supervisory haircuts (5 maturity bands))*
@@ -1503,9 +1540,6 @@ Keys: `collateral_type` , `cqs` , `maturity_band` , `is_main_index`
 | `securitisation`, `3`, `10y_plus`, `None` | `0.24` |
 | `equity`, `None`, `None`, `True` | `0.20` |
 | `equity`, `None`, `None`, `False` | `0.30` |
-| `real_estate`, `None`, `None`, `None` | `0.40` |
-| `receivables`, `None`, `None`, `None` | `0.40` |
-| `other_physical`, `None`, `None`, `None` | `0.40` |
 
 ### `cva_ba_single_name_hedge_correlation`
 

@@ -44,8 +44,10 @@ Counterparties (2 rows):
         annual_revenue=100,000,000 (> GBP 44m SME threshold, not SME),
         total_assets=500,000,000; default_status=False, is_financial_sector_entity=False.
         scra_grade=None (borrower is not an institution; field not applicable).
-    CP_GUARANTOR_P1122B: entity_type="bank" → SA: INSTITUTION / IRB: INSTITUTION.
-        scra_grade="B" — CRITICAL discriminating field.
+    CP_GUARANTOR_P1122B: entity_type="bank", country_code="GB" → SA: INSTITUTION /
+        IRB: INSTITUTION. scra_grade="B" — CRITICAL discriminating field. GB, with
+        the GBP cover in its local currency, keeps the PS1/26 Art. 121(6) floor
+        out of the way (P1.335); no sovereign_cqs, so CRR Art. 121(2) gives 100%.
         No external rating (cqs=None on its rating row) → SCRA path applies.
         default_status=False, apply_fi_scalar=False.
 
@@ -448,7 +450,11 @@ def create_p1122b_counterparties() -> pl.DataFrame:
             counterparty_reference=GUARANTOR_REF,
             counterparty_name="P1122B Guarantor Bank",
             entity_type="bank",
-            country_code="DE",
+            # GB, so the GBP cover is in the guarantor's local currency and the
+            # PS1/26 Art. 121(6) sovereign floor (P1.335) cannot bind: the SCRA
+            # Grade B 75% this fixture exists to pin stays observable. A DE bank
+            # with no sovereign CQS would be floored at the Art. 114(1) 100%.
+            country_code="GB",
             annual_revenue=None,
             total_assets=None,
             default_status=False,

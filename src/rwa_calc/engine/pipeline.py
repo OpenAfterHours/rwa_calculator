@@ -23,7 +23,12 @@ Key responsibilities:
   errors, then stage data-quality errors (STAGE_ERRORS — original
   codes/severity/category preserved verbatim), then converted stage-crash
   PIPELINE_* errors; branch-calculator warnings are already on
-  ``result.errors`` from the aggregate stage.
+  ``result.errors`` from the aggregate stage. A run halted by a stage
+  crash whose policy is "immediate" (every stage before the calculators,
+  and equity) returns an empty result that still carries every finding
+  the completed stages accumulated — branch warnings, then bundle, then
+  stage findings, the clean-run order — with the crash error last
+  (P1.495).
 
 Usage:
     from rwa_calc.engine.pipeline import create_pipeline
@@ -78,6 +83,7 @@ from rwa_calc.engine.orchestrator import (
     PipelineError,
     build_components,
     convert_pipeline_error,
+    crash_message,
     create_error_result,
     run_stages,
 )
@@ -211,7 +217,7 @@ class PipelineOrchestrator:
                 raw_data = self._loader.load()
         except Exception as e:  # noqa: BLE001 — loader failure becomes the error result
             return create_error_result(
-                [PipelineError(stage="loader", error_type="load_error", message=str(e))]
+                [PipelineError(stage="loader", error_type="load_error", message=crash_message(e))]
             )
 
         return self.run_with_data(raw_data, config)
@@ -359,9 +365,14 @@ class PipelineOrchestrator:
             pipeline_errors = list(ctx.get_or(PIPELINE_ERRORS, ()))
             halted = ctx.get_or(HALTED, "")
             if halted == "immediate":
-                # Pre-calculator stage crash: bare error result, no merge
-                # (verbatim pre-fold behaviour).
-                return create_error_result(pipeline_errors)
+                # Stage crash with an "immediate" policy: the result stays
+                # empty (no ledger, no summaries), but it keeps every finding
+                # raised before the halt, in clean-run merge order, with the
+                # crash error last (P1.495). A crashed run is the one that
+                # most needs the data-quality findings that usually explain
+                # the crash.
+                halt_result = create_error_result(pipeline_errors)
+                return replace(halt_result, errors=_halted_run_errors(ctx, halt_result.errors))
             if halted == "merged":
                 # Calculator/aggregator crash: the error result still flows
                 # through the branch + channel merges below (verbatim
@@ -383,10 +394,8 @@ class PipelineOrchestrator:
             # code/severity/category/context preserved), then converted
             # stage-CRASH PipelineErrors (PIPELINE_<STAGE> — a crash has
             # no original code).
-            final_data = ctx.get(RAW_DATA)
-            loader_errors = list(final_data.errors) if final_data.errors else []
             converted_errors = [convert_pipeline_error(e) for e in pipeline_errors]
-            extra_errors = loader_errors + list(ctx.get(STAGE_ERRORS)) + converted_errors
+            extra_errors = _bundle_and_stage_findings(ctx) + converted_errors
             if extra_errors:
                 all_errors = list(result.errors) + extra_errors
                 result = replace(result, errors=all_errors)
@@ -519,6 +528,54 @@ def create_test_pipeline() -> PipelineOrchestrator:
 
 
 # =============================================================================
+# Error-channel helpers
+# =============================================================================
+
+
+def _halted_run_errors(
+    ctx: PipelineContext, crash_errors: list[CalculationError]
+) -> list[CalculationError]:
+    """The errors of a run halted by an "immediate" stage crash, in clean-run order.
+
+    A completed run's errors read: the aggregate stage's (the branch-calculator
+    warnings on BRANCH_ERRORS, which that stage merges into the result), then
+    the bundle findings, then STAGE_ERRORS, then the crash errors. An immediate
+    halt never reaches the aggregate stage, so a calculators stage that
+    completed before the crash (an equity-stage crash) would lose its warnings
+    unless they are placed here — first, where the aggregate stage would have
+    put them. Then the bundle and stage findings, then ``crash_errors`` (the
+    converted PIPELINE errors, the halting crash last).
+
+    So a halted run reports every finding a clean run would have reported from
+    the stages that completed before the crash — never fewer (P1.495).
+    """
+    branch_findings = list(ctx.get_or(BRANCH_ERRORS, ()))
+    return branch_findings + _bundle_and_stage_findings(ctx) + crash_errors
+
+
+def _bundle_and_stage_findings(ctx: PipelineContext) -> list[CalculationError]:
+    """The bundle findings, then each stage's STAGE_ERRORS, in merge order.
+
+    The loader, input-domain-gate, reporting-scope and securitisation findings
+    carried on ``RawDataBundle.errors`` (DQ*, SCP*, SEC*), then each stage's
+    STAGE_ERRORS in pipeline order (HIE*, CCR*, CLS*, CRM*, RE*, equity) —
+    every CalculationError verbatim, original code/severity/category/context
+    preserved. Stage-CRASH errors (``PIPELINE_<STAGE>``) are not findings and
+    are not included; the caller appends them after these.
+
+    Reads the bundle from the context (RAW_DATA as the last stage left it),
+    never ``run_with_data``'s local ``data``: that is the bundle BEFORE any
+    stage ran, and the scope and securitisation stages report their findings
+    by republishing RAW_DATA with them appended. Shared by the completed-run
+    merge and the immediate-halt result so the two cannot read different
+    bundles.
+    """
+    final_data = ctx.get(RAW_DATA)
+    bundle_errors = list(final_data.errors) if final_data.errors else []
+    return bundle_errors + list(ctx.get_or(STAGE_ERRORS, ()))
+
+
+# =============================================================================
 # Input-domain / output-bounds gate helpers
 # =============================================================================
 
@@ -537,7 +594,12 @@ def _new_input_domain_errors(
     loader path the only survivors are therefore errors the loader could NOT
     have produced: the configuration-dependent checks, which only this call
     can run (the loader has no ``CalculationConfig``) — today DQ020, a
-    currency with no FX rate into ``config.base_currency``. The scrub between
+    currency with no FX rate into ``config.base_currency``; CCR037, an FX
+    second leg whose missing notional the rule needs (one in
+    ``config.base_currency`` does not); and the protection links whose
+    finding turns on ``enable_collateral_link_splitting``,
+    ``apply_fx_conversion`` or the reporting scope
+    (``contracts/validation.py::_CONFIG_BOUND``). The scrub between
     the two calls (``scrub_non_finite_values``) can only remove errors.
 
     Never raises: a validator defect must not stop a run, exactly as in

@@ -5,14 +5,18 @@ Pipeline position:
     IRB formulas -> Adjustments -> Guarantee substitution
 
 Key responsibilities:
-- Defaulted exposure treatment (CRR Art. 153(1)(ii) / 154(1)(i), Basel CRE31.3)
+- Defaulted exposure treatment (CRR Art. 153(1)(ii) / 154(1)(i), Basel CRE31.3),
+  including the PD of 100% for obligors in default (Art. 160(3) / 163(2))
 - Post-model adjustments for known model deficiencies (Basel 3.1 PRA PS1/26)
-- EL shortfall/excess comparison against provisions (CRR Art. 158-159)
+- EL shortfall/excess comparison against provisions (CRR Art. 158-159), on the
+  EL after any PS1/26 Art. 158(6A) post-model increase (``art_159_expected_loss``)
 
 References:
 - CRR Art. 153(1)(ii), 154(1)(i): Defaulted exposure treatment
+- CRR / PRA PS1/26 Art. 160(3), 163(2): PD of 100% for obligors in default
 - PRA PS1/26 Art. 153(5A), 154(4A), 158(6A): Post-model adjustments
 - CRR Art. 158-159: EL shortfall treatment
+- PRA PS1/26 Art. 159(1): 'A' and 'C' include the Art. 158(6A) EL increase
 - CRR Art. 62(d): Excess provisions as T2 capital (capped)
 """
 
@@ -23,16 +27,21 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.contracts.edges import NON_UK_RESIDENTIAL_SECURITY_COL
 from rwa_calc.contracts.errors import (
     ERROR_MISSING_EXPECTED_LOSS,
     CalculationError,
     ErrorCategory,
     ErrorSeverity,
 )
+from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.domain.enums import ApproachType, ExposureClass
+from rwa_calc.engine.irb.formulas import commercial_only_property_security_expr
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
@@ -42,6 +51,10 @@ if TYPE_CHECKING:
 # =============================================================================
 
 
+@cites("CRR Art. 160(3)")
+@cites("CRR Art. 163(2)")
+@cites("PS1/26, paragraph 160")
+@cites("PS1/26, paragraph 163")
 def apply_defaulted_treatment(lf: pl.LazyFrame) -> pl.LazyFrame:
     """
     Apply regulatory treatment for defaulted exposures (PD=100%).
@@ -54,6 +67,24 @@ def apply_defaulted_treatment(lf: pl.LazyFrame) -> pl.LazyFrame:
     Expected loss for defaulted exposures:
     - F-IRB: EL = LGD × EAD (supervisory LGD)
     - A-IRB: EL = BEEL × EAD (best estimate)
+
+    PD of a defaulted obligor — CRR and PS1/26 Art. 160(3): "An institution
+    shall use a PD of 100% for obligors in default"; Art. 163(2) is the retail
+    twin, which also covers a default defined at facility level. It is the PD
+    itself, not a floor, so BOTH carriers read 1.0 on a defaulted row:
+    ``pd_floored`` (post-input-floor: C 08.01 c0010, C 08.03 c0050, C 09.02
+    c0080, CR6 / CR9 col f) and ``pd`` (pre-input-floor: the basis Basel 3.1's
+    OF 08.03 / 08.05 row axis is stated on). Every PD-band template therefore
+    puts the leg in its 100% row, as Annex II requires: "All defaulted exposures
+    shall be included in the bucket representing PD of 100%". The guarantee
+    stage runs after this and seals its post-CRM PD carriers from these two, so
+    a leg that is not parameter-substituted carries 100% there too. The firm's
+    own estimate stays on ``internal_pd``. The PD is set here, after the K,
+    correlation and maturity batches, so no Vasicek term is evaluated at PD 1,
+    and K, RWEA and EL here are overridden from the default flag, not the PD.
+    One later reader is order-only: the aggregator's facility-share tie-break
+    ranks PD descending (``engine/aggregator/_facility_share.py``), where a
+    defaulted leg now ranks as the worse credit. P1.381.
 
     Runs after calculate_expected_loss (so all standard columns exist)
     and before apply_guarantee_substitution.
@@ -94,6 +125,11 @@ def apply_defaulted_treatment(lf: pl.LazyFrame) -> pl.LazyFrame:
     # Override only defaulted rows
     return lf.with_columns(
         [
+            # Art. 160(3) / 163(2): PD 100%, on the pre- AND post-input-floor basis.
+            *(
+                pl.when(is_defaulted).then(pl.lit(1.0)).otherwise(pl.col(pd_col)).alias(pd_col)
+                for pd_col in ("pd", "pd_floored")
+            ),
             pl.when(is_defaulted).then(k_defaulted).otherwise(pl.col("k")).alias("k"),
             pl.when(is_defaulted)
             .then(pl.lit(0.0))
@@ -137,9 +173,11 @@ def apply_post_model_adjustments(
     adjustments for known model deficiencies. Three RWEA components:
 
     1. Mortgage RW floor: min risk weight for **non-defaulted** retail
-       exposures secured by residential immovable property (Art. 154(4A)(b),
-       via the ``retail_mortgage`` class as an over-inclusive proxy for the
-       Art. 147(5B)(d)(ii) subclass — see the scope comment below)
+       exposures secured by **UK** residential immovable property (Art.
+       154(4A)(b): the ``retail_mortgage`` class LESS the rows secured only on
+       commercial property, which Art. 147(5C) puts in other retail, and LESS
+       any exposure the hierarchy positively locates outside the UK — see the
+       scope comment below)
     2. General PMA: an additive amount, base x pma_rwa_scalar (Art. 146(3)(b))
     3. Unrecognised exposure: base x unrecognised_exposure_scalar, on Advanced
        IRB legs only (Art. 166D(6))
@@ -227,6 +265,15 @@ def apply_post_model_adjustments(
 
     schema = lf.collect_schema()
     cols = schema.names()
+    # The Art. 154(4A)(b) property-location carrier is written by the hierarchy
+    # stage and declared on every sealed edge to this branch, so production
+    # frames always carry it. A direct-call frame that never ran the hierarchy
+    # takes its False default — location not evidenced, the floor applies.
+    lf = ensure_columns(
+        lf,
+        {NON_UK_RESIDENTIAL_SECURITY_COL: ColumnSpec(pl.Boolean, default=False, required=False)},
+        present=cols,
+    )
 
     pma_rwa_scalar = float(pma_config.pma_rwa_scalar)
     pma_el_scalar = float(pma_config.pma_el_scalar)
@@ -235,22 +282,38 @@ def apply_post_model_adjustments(
     mortgage_rw_floor = float(resolved_pack.scalar("mortgage_rw_floor"))
     unrecognised_scalar = float(pma_config.unrecognised_exposure_scalar)
 
-    # Mortgage RW floor scope — Art. 154(4A)(b), two separable limbs:
+    # Mortgage RW floor scope — Art. 154(4A)(b), three separable limbs:
     #   1. "non-defaulted exposures" — is_defaulted is the carrier (a null reads as
     #      not-defaulted, the conservative side, matching apply_defaulted_treatment
     #      above). Modelled risk_weight/rwa are NOT proxies for it: an A-IRB
     #      defaulted mortgage with LGD > BEEL has RW > 0.
     #   2. "retail exposures secured by ... residential immovable property" — the
-    #      Art. 147(5B)(d)(ii) subclass. RETAIL_MORTGAGE is the engine's closest
-    #      available proxy for that subclass, over-inclusive of retail exposures
-    #      secured by commercial property (property_collateral_value spans both).
-    #      The over-inclusion is conservative; correcting it is a separate item.
-    # The third limb of (4A)(b) — UK-situated property — is not implementable: no
-    # property-country carrier exists on the sealed edge.
+    #      Art. 147(5B)(d)(ii) subclass. RETAIL_MORTGAGE also holds retail
+    #      exposures secured only on COMMERCIAL property (it must, for R = 0.15
+    #      under Art. 154(3) and the COREP CRE sheets), so the class is narrowed
+    #      by commercial_only_property_security_expr (P1.324). That predicate
+    #      fires only on positive commercial evidence with no residential
+    #      evidence on any of its three carriers, so an undrawn, drawn=0,
+    #      label-only or mixed-security residential mortgage, and one whose house
+    #      arrives through collateral_links, an ancestor facility or a type
+    #      synonym, keeps the floor. The earlier comment here called the
+    #      over-inclusion "conservative"; it over-stated RWEA only, and removing
+    #      it releases capital (sign-off P1.324).
+    #   3. "UK residential immovable property" — the PROPERTY's location, never the
+    #      obligor's (P1.337). ``re_collateral_residential_non_uk_only`` is True
+    #      only where the hierarchy stage (engine/hierarchy/property_location.py)
+    #      found a possibly-residential property securing the exposure positively
+    #      located outside the UK and NO possibly-residential property in the UK or
+    #      unlocated on any route the CRM attaches real estate by; no property row
+    #      at all reads False too, and keeps the floor. A null is read the same way
+    #      (eq_missing), the conservative side.
     # Adjustment = max(0, floor_rw - modelled_rw) × EAD
     is_mortgage = (
-        pl.col("exposure_class").cast(pl.String) == ExposureClass.RETAIL_MORTGAGE.value
-    ) & (pl.col("is_defaulted").eq_missing(True).not_())
+        (pl.col("exposure_class").cast(pl.String) == ExposureClass.RETAIL_MORTGAGE.value)
+        & (pl.col("is_defaulted").eq_missing(True).not_())
+        & commercial_only_property_security_expr().not_()
+        & (pl.col(NON_UK_RESIDENTIAL_SECURITY_COL).eq_missing(True).not_())
+    )
 
     # Art. 154(4A) makes (a), (b) and (c) three ADDITIVE increases to one common
     # base — "the total risk-weighted exposure amounts calculated under
@@ -354,6 +417,8 @@ def apply_post_model_adjustments(
 # =============================================================================
 
 
+@cites("CRR Art. 159")
+@cites("PS1/26, paragraph 159")
 def compute_el_shortfall_excess(
     lf: pl.LazyFrame,
     errors: list[CalculationError] | None = None,
@@ -361,10 +426,18 @@ def compute_el_shortfall_excess(
     """
     Compute EL shortfall and excess for IRB exposures.
 
-    Compares expected loss against Art. 159(1) Pool B to determine
-    whether the bank has a shortfall (EL > Pool B) or excess
+    Compares the Art. 159 expected loss against Art. 159(1) Pool B to
+    determine whether the bank has a shortfall (EL > Pool B) or excess
     (Pool B > EL). Shortfall reduces CET1/T2; excess may be
     added to T2 capital (subject to 0.6% IRB RWA cap).
+
+    The EL compared is ``art_159_expected_loss``: under Basel 3.1 the amount
+    AFTER the PS1/26 Art. 158(6A) post-model increase, because Art. 159(1)
+    defines 'A' and 'C' as the EL "calculated in accordance with Article
+    158(5), (6), (6A) and (10)". ``expected_loss`` itself stays pre-6A (OF 08.01
+    col 0280 reports it). These per-row columns are audit carriers; the capital
+    figures come from the portfolio netting in
+    ``engine/aggregator/_el_summary.py``, which reads the same EL (P1.209).
 
     Pool B per Art. 159(1) includes:
         (a) General credit risk adjustments (GCRA)
@@ -381,14 +454,15 @@ def compute_el_shortfall_excess(
     as zero, so shortfall equals the full EL and excess is zero.
 
     Produces:
-        el_shortfall: max(0, expected_loss - pool_b)
-        el_excess:    max(0, pool_b - expected_loss)
+        el_shortfall: max(0, art_159_el - pool_b)
+        el_excess:    max(0, pool_b - art_159_el)
 
     References:
         CRR Art. 158-159: EL shortfall treatment
         CRR Art. 159(1): Pool B composition (provisions + AVA + other)
         CRR Art. 34, Art. 105: Additional value adjustments
         CRR Art. 62(d): Excess provisions as T2 capital (capped)
+        PS1/26 Art. 158(6A), 159(1): 'A' and 'C' include the post-model EL increase
         CRE35.1-3: Basel 3.1 expected loss calculation
     """
     schema = lf.collect_schema()
@@ -416,7 +490,7 @@ def compute_el_shortfall_excess(
             ]
         )
 
-    el = pl.col("expected_loss").fill_null(0.0)
+    el = art_159_expected_loss(cols).fill_null(0.0)
 
     prov = pl.col("provision_allocated").fill_null(0.0)
     # Art. 159(1)(c): Additional value adjustments (AVAs per Art. 34)
@@ -433,3 +507,48 @@ def compute_el_shortfall_excess(
             pl.max_horizontal(pl.lit(0.0), pool_b - el).alias("el_excess"),
         ]
     )
+
+
+@cites("PS1/26, paragraph 158")
+@cites("PS1/26, paragraph 159")
+def art_159_expected_loss(cols: Collection[str]) -> pl.Expr:
+    """
+    The expected loss amount that enters the Art. 159 comparison with Pool B.
+
+    PS1/26 Art. 159(1) defines 'A' (non-defaulted) and 'C' (defaulted) as the
+    sum of EL "calculated in accordance with Article 158(5), (6), (6A) and
+    (10)", and Art. 158(6A) requires the institution to "increase the total
+    expected loss amounts calculated under paragraphs 5 and 6 to reflect any
+    post model adjustments in respect of expected loss amounts calculated under
+    point (c) of Article 146(3)". The post-6A amount is ``el_after_adjustment``
+    (``apply_post_model_adjustments``, rebased post-CRM by
+    ``guarantee.apply_guarantee_substitution``).
+
+    Carrier ladder, per leg:
+    - ``el_after_adjustment`` where the column is present and non-null
+      (formula-IRB legs);
+    - else ``expected_loss`` — a slotting leg carries no PMA EL carrier, so the
+      column is NULL on its rows after a diagonal concat with IRB results and
+      ABSENT on a slotting-only frame.
+
+    Regime: no regime branch here. Both producers of ``el_after_adjustment``
+    are gated on the ``post_model_adjustments`` pack Feature, so wherever it is
+    off (CRR, whose Art. 159 nets Art. 158(5), (6) and (10) EL only) the
+    carrier equals ``expected_loss`` and this reads the unadjusted EL.
+
+    ``expected_loss`` itself is deliberately left pre-6A: OF 08.01 col 0280 is
+    the EL "pre post-model adjustments" (PS1/26 Annex II), col 0282 the EL after.
+
+    Args:
+        cols: Column names of the frame the expression will be evaluated on.
+
+    Returns:
+        Expression for the per-leg Art. 159 expected loss (nulls preserved).
+
+    References:
+        PS1/26 Art. 146(3)(c), 158(6A), 159(1)
+        CRR Art. 159
+    """
+    if "el_after_adjustment" in cols:
+        return pl.coalesce("el_after_adjustment", "expected_loss")
+    return pl.col("expected_loss")

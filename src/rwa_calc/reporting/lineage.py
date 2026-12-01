@@ -269,7 +269,10 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "Standardised-approach legs, plus BOTH counterparty-credit-risk "
             "populations — FCCM SFT rows and SA-CCR derivative netting sets. The CCR "
             "rows are admitted by risk type (not by the approach label, which the "
-            "output floor relabels), and Annex II breaks them out in rows 0090-0130",
+            "output floor relabels), and Annex II breaks them out in rows 0090-0130. "
+            "A CCR row whose ORIGIN approach is IRB is an IRB exposure and is not "
+            "admitted that way; only its part substituted onto an SA guarantor enters, "
+            "on the post-substitution basis",
             "Sheets key the ARTICLE 112(1) exposure class (Annex II §47), not the "
             "internal enum. SME corporates and Specialised lending merge into (g) "
             "corporate (corporate + corporate_sme + specialised_lending), QRRE into "
@@ -796,10 +799,14 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "under CRR IPRE absorbs HVCRE, under Basel 3.1 HVCRE is its own sheet), "
             "NOT the exposure class; an SL type with no legs emits no sheet",
             "Rows are the supervisory slotting category (strong/good/satisfactory/"
-            "weak/default) x maturity band (short/long via the derived "
-            "is_short_maturity, with the asymmetric fallback: absent the maturity "
-            "column the short band is empty and the long band absorbs the "
-            "category), plus the two maturity-split Total rows",
+            "weak/default) x maturity band (short/long via the sealed "
+            "slotting_short_maturity_rw_applied - the remaining maturity, except "
+            "that a Basel 3.1 short-dated strong/good leg without the Art. "
+            "153(5)(d) election is weighted on column B/D and sits on the long "
+            "band; a legacy ledger derives it from its maturity band - with the "
+            "asymmetric fallback: absent the column the short band is empty and "
+            "the long band absorbs the category), plus the two maturity-split "
+            "Total rows",
             "An EMPTY non-Total row is hard zero-filled post-execute with the row "
             "definition's FIXED display risk weight in col 0070 — a template "
             "artefact, not a measured weighted average — so that one cell is left "
@@ -826,7 +833,10 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "The SHARED C 07.00 population — the standardised book plus BOTH "
             "counterparty-credit-risk populations (FCCM SFT synthetic rows and "
             "SA-CCR derivative netting sets), admitted by risk_type (not by the "
-            "approach label, which the output floor relabels)",
+            "approach label, which the output floor relabels). A CCR row whose "
+            "ORIGIN approach is IRB is an IRB exposure and is not admitted that way; "
+            "only its part substituted onto an SA guarantor enters, on the "
+            "post-substitution basis",
             "Two-basis row model (Annex II C 09.1): the PRIMARY columns key the "
             "APPLIED Art. 112 class (reporting_class_origin — a defaulted SA "
             "exposure moves to row 0100, as C 07.00 assigns it), while the 0020 "

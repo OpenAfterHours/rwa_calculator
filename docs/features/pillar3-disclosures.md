@@ -119,6 +119,14 @@ across all risk categories. It is the top-level disclosure from which credit ris
     | 24 | Amounts below the thresholds for deduction (250% RW) — Art. 48(4) memo |
     | 29 | **Total** |
 
+    Rows 2, 3, 4, UK 4a and 5 partition row 1. Equity is split on the sealed
+    `equity_method`: Art. 155(2) simple risk-weighted equity in UK 4a, the other
+    IRB-method equity (Art. 155(3) PD/LGD, and an IRB firm's Art. 48(4) 250% leg) in
+    row 3, and SA equity in row 2. Row 2 is Chapter 2 (the SA) only; row 3 rather
+    than row 5 because the equity LGD and maturity are prescribed (Art. 165(2)/(3)),
+    not own estimates. See
+    [Equity — where IRB equity is disclosed](../specifications/crr/equity-approach.md#where-irb-equity-is-disclosed-pillar-3-ov1).
+
 === "Basel 3.1 (UKB OV1)"
 
     | Row | Description |
@@ -265,7 +273,8 @@ exposure class. It reveals the distribution of risk across the portfolio.
 
     | Col | Column | Description |
     |-----|--------|-------------|
-    | a-ac | Risk weights 0%-1250% | Exposure value allocated to each risk weight (**29 buckets**) |
+    | a-y, aa-ab | Risk weights 0%-1250% | Exposure value allocated to each of the **27** named risk weights. The template has no column z: 250% is y, 400% is aa |
+    | ac | Others | Exposure value at a weight no column names (the residual of Total) |
     | ad | Total | Total exposure value post CRM and post CF |
     | ae | Of which: unrated | Exposures without ECAI credit assessment |
     | **ba** | **On-BS exposure amount** | On-BS after provisions (pre-CF/CRM) |
@@ -275,8 +284,10 @@ exposure class. It reveals the distribution of risk across the portfolio.
 
     Key changes:
 
-    - Risk weight buckets expand from **15 to 29** — adds 15%, 25%, 30%, 40%, 45%,
-      60%, 65%, 80%, 85%, 105%, 110%, 130%, 135%, 400% (removes 370%)
+    - Named risk weights expand from **14 to 27** (each template also has an
+      Others column) — adds 15%, 25%, 30%, 40%, 45%, 60%, 65%, 80%, 85%, 105%,
+      110%, 130%, 135%, 400% (removes 370%). There is no 300% column; the
+      layout is PS1/26 Annex XIX, sheet 'UKB CR5'
     - New columns **ba-bd** provide an on-BS/off-BS breakdown with average CCF
     - Split reporting for regulatory real estate (portion up to 55% LTV vs above)
     - Currency mismatch exposures reported against the weight that would apply
@@ -1071,7 +1082,8 @@ OF-ADJ applied; both feed the un-multiplied S-TREA leg of
 `TREA = max{U-TREA; x · S-TREA + OF-ADJ}` (Art. 92(2A), `docs/assets/ps126app1.pdf`
 p. 13).
 
-The 1.25% S-TREA cap on the GCRA component of OF-ADJ (Art. 92(2A)) is therefore
+The 1.25% cap on the GCRA component of OF-ADJ (Art. 92(2A): 1.25% of the paragraph-3A
+risk-weighted exposure amounts, i.e. the credit-risk portion of S-TREA) is therefore
 also gated by **the sum of CMS2 col d across all asset classes** for the
 credit-risk portion of S-TREA. See the
 [CMS1 col d cross-reference admonition](#col-d--pre-of-adj-s-trea-input-reconciles-to-of-0201-col-0040)

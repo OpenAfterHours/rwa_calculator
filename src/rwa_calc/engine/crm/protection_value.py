@@ -150,12 +150,16 @@ def attach_shared_cap(guarantees: pl.LazyFrame) -> pl.LazyFrame:
 
 def crm_basis_expr(names: list[str]) -> pl.Expr:
     """
-    E, the exposure value at the CCF=100% basis, aliased ``_crm_basis``.
+    E, the gross exposure value at the CCF=100% basis, aliased ``_crm_basis``.
 
     CRR / PS1/26 Art. 235(1)(a): the covered part is sized against the exposure
     value with off-balance-sheet items at 100% of their value — ``ead_for_crm``.
-    Falls back to ``ead_after_collateral`` where the CRM basis is absent or null
-    (pure on-balance-sheet rows carry the same value on both).
+    This GROSS basis values G (``percentage_covered x E``, the Art. 233(2) cap)
+    and sizes the covered part of every row except an SA row the FCCM has
+    reduced, where the guarantee split sizes Eg on the post-collateral E*_100
+    instead (``guarantees._post_collateral_split_exprs``, P1.459). Falls back to
+    ``ead_after_collateral`` where the CRM basis is absent or null; the two carry
+    the same value only on an uncollateralised on-balance-sheet row.
     """
     if "ead_for_crm" in names:
         return pl.coalesce(pl.col("ead_for_crm"), pl.col("ead_after_collateral")).alias(

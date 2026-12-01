@@ -36,6 +36,15 @@ from regulatory tables by exposure class and CQS, then RWA = EAD × risk weight.
 | `sa_rw_regulatory_ref` | `String` | CRR article or CRE reference |
 | `sa_rwa` | `Float64` | `final_ead × sa_final_risk_weight` |
 
+The live aggregator exit also carries **`sa_rw_table_key`** (`Enum`, optional): the
+keyed SA table site whose cell the row's weight depends on and the exact key it read
+there, as `<site>::<key>` — `<site>::DEFAULT` for the site's residual,
+`not_table_keyed` for a ladder branch that reads no keyed table or a row whose weight
+a later step replaced without reading it (Art. 127 defaulted, Art. 140(2)(a),
+Art. 113(6)), null where the SA ladder did not run (a CRR IRB row, an equity
+holding). Categories come from `src/rwa_calc/domain/table_keys.py`; it changes no
+weight and is read by `scripts/check_table_key_census.py`.
+
 ## IRB Result Schema
 
 Results from IRB approach calculation (F-IRB and A-IRB). Includes the full IRB formula
@@ -121,8 +130,8 @@ from the output data alone.
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `lending_group_reference` | `String` | Lending group parent if applicable |
-| `lending_group_total_exposure` | `Float64` | Aggregated exposure across group |
+| `lending_group_reference` | `String` | The representative group of connected clients: the largest group containing the counterparty (ties to the lowest reference), keyed by its lead; null when the counterparty is in no group. A counterparty in two groups counts in both, so this column is not an aggregation key |
+| `lending_group_total_exposure` | `Float64` | Aggregated exposure across that group (the counterparty's own exposures when it is in no group) |
 | `retail_threshold_applied` | `Float64` | £1m (CRR) or £880k (Basel 3.1) |
 | `retail_eligible_via_group` | `Boolean` | Whether retail classification based on group |
 
@@ -340,7 +349,7 @@ financial hedge in place. Under CRR there is no equivalent retail FX uplift.
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `property_type` | `String` | `"residential"` / `"commercial"` |
+| `property_type` | `String` | `"residential"` / `"commercial"` — always lowercase, whatever the input case |
 | `property_ltv` | `Float64` | Loan-to-value ratio |
 | `ltv_band` | `String` | LTV band for RW lookup |
 | `is_income_producing` | `Boolean` | CRE income flag |
@@ -378,7 +387,7 @@ floor), Art. 158(6A) (EL monotonicity — PMA can only **increase** EL, never de
 | Column | Type | Description |
 |--------|------|-------------|
 | `rwa_pre_adjustments` | `Float64` | RWEA before post-model adjustments (the modelled, post-formula base) |
-| `mortgage_rw_floor_adjustment` | `Float64` | RWEA increase from the 10% residential mortgage RW floor (Art. 154(4A)(b)) |
+| `mortgage_rw_floor_adjustment` | `Float64` | RWEA increase from the 10% residential mortgage RW floor (Art. 154(4A)(b)): non-defaulted IRB `retail_mortgage` legs only, and not a leg the hierarchy positively shows to be secured by non-UK residential property and by no UK or unlocated property on any CRM route (collateral `property_country_code`; an unknown location keeps the floor) |
 | `post_model_adjustment_rwa` | `Float64` | General PMA add-on to RWEA (Art. 146(3) / Art. 153(5A) / Art. 154(4A)(a)) |
 | `unrecognised_exposure_adjustment` | `Float64` | Art. 166D(6) RWEA increase for facilities not captured in exposure values — `unrecognised_exposure_scalar` × modelled RWEA on **Advanced IRB legs only**, 0.0 on F-IRB legs (P1.399) |
 | `el_pre_adjustment` | `Float64` | Expected loss before post-model adjustments |
@@ -566,11 +575,11 @@ Portfolio-level expected loss summary with T2 credit cap (CRR Art. 62(d)).
 ```python
 @dataclass(frozen=True)
 class ELPortfolioSummary:
-    total_expected_loss: float        # Sum of EL across IRB exposures
+    total_expected_loss: float        # Art. 159 'A' + 'C': IRB + slotting EL after any PS1/26 Art. 158(6A) PMA
     total_provisions_allocated: float # Sum of provisions allocated to IRB
     total_el_shortfall: float         # Sum of max(0, EL − provisions) per exposure
     total_el_excess: float            # Sum of max(0, provisions − EL) per exposure
-    total_irb_rwa: float              # Total IRB RWA (denominator for T2 cap)
+    total_irb_rwa: float              # IRB + slotting pre-floor rwa_final (T2 cap base)
     t2_credit_cap: float              # 0.6% of total IRB RWA
     t2_credit: float                  # min(total_el_excess, t2_credit_cap)
     cet1_deduction: float             # 100% of total_el_shortfall (Art. 36(1)(d))

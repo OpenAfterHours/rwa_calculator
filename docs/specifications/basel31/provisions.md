@@ -46,15 +46,30 @@ consequently affecting the EL shortfall/excess comparison.
 For SA exposures, provisions are deducted from the exposure value before risk weighting:
 
 ```
-EAD_net = EAD_gross - specific_provisions - other_provisions_allocated
+EAD_net = EAD_gross - specific_provisions_allocated
 ```
 
 This is the drawn-first deduction approach per Art. 111(1)(a)–(b):
 
-1. Specific credit risk adjustments reduce the exposure value
-2. General credit risk adjustments may be included in Tier 2 capital
+1. Specific credit risk adjustments reduce the exposure value (Art. 111(1)(a) "after specific
+   credit risk adjustments"; (b)(i) "nominal value after reduction of specific credit risk
+   adjustments")
+2. General credit risk adjustments do **not** reduce it — Art. 110(1) treats them under
+   Art. 62(c) (Tier 2)
 
-No changes from CRR for the SA provision mechanism.
+The engine deducts `provision_specific_allocated` (rows typed `scra`, any case, or untyped) and
+keeps the specific + general total in `provision_allocated`. The Art. 159 comparison reads both:
+the specific part on a defaulted exposure is 'D', the rest is 'B' (P1.210). The
+Art. 127(1) default test ("the amount of specific credit risk adjustments ... is less than 20% of
+the outstanding amount") reads the specific amount as well (P1.208). That test runs on every row,
+IRB included, so it also sets the SA-equivalent risk weight a defaulted IRB exposure contributes to
+the output floor: a general CRA cannot move that weight from 150% to 100% either. A row with any
+other `provision_type` label is not deducted either: the input validator reports it as a DQ006
+warning and keeps the row, so it still counts in `provision_allocated` (the IRB EL comparison) but
+not in the SA exposure value or the Art. 127(1) numerator.
+
+No changes from CRR for the SA provision mechanism. See the
+[CRR Provisions Spec](../crr/provisions.md) for the formulae.
 
 ---
 
@@ -105,6 +120,45 @@ This ensures that conservative overlays do not inadvertently reduce expected los
     EL monotonicity is enforced in the A-IRB calculator after PMA application.
     Source: `src/rwa_calc/engine/irb/`
 
+!!! note "The Art. 159 comparison uses the EL after the 6A increase"
+    Art. 159(1) defines 'A' and 'C' as the EL "calculated in accordance with
+    Article 158(5), (6), (6A) and (10)", so the expected loss netted against Pool B
+    is the **post-6A** amount, in both the non-defaulted and the defaulted pool.
+    The engine keeps the two figures apart:
+
+    - `expected_loss` stays **pre-6A**. OF 08.01 col 0280 reports it ("EXPECTED
+      LOSS AMOUNT PRE POST-MODEL ADJUSTMENTS", Annex II).
+    - `el_after_adjustment` is the **post-6A** EL (col 0282), rebased onto the
+      post-CRM EL for guaranteed legs.
+    - `engine/irb/adjustments.py::art_159_expected_loss` is the Art. 159 EL. It
+      reads `el_after_adjustment` where a leg carries one. Otherwise it falls
+      back to `expected_loss`: a slotting leg carries no PMA EL carrier, so the
+      column is NULL on its rows after the IRB/slotting concat and ABSENT on a
+      slotting-only run.
+
+    Both Art. 159 sites read that EL:
+
+    - the per-row `el_shortfall` / `el_excess` audit carriers
+      (`compute_el_shortfall_excess`);
+    - the portfolio netting in `engine/aggregator/_el_summary.py`. This produces
+      the CET1 deduction, the T2 credit and, through them, OF-ADJ.
+
+    `ELPortfolioSummary.total_expected_loss` reports that same 'A' + 'C'. For
+    securitised legs the post-6A EL is scaled to the retained share together with
+    `expected_loss` and Pool B (`EL_SUMMARY_MONEY_COLS`), because Art. 159(2)(b)
+    excludes securitised EL.
+
+    Under CRR there is no 6A. Both writers of `el_after_adjustment` (the PMA stage
+    and the guarantee rebase) are gated on the `post_model_adjustments` pack
+    Feature, so where it is off the carrier equals `expected_loss`, even for a
+    directly-built config carrying a non-zero `pma_el_scalar`. (P1.209)
+
+    **Capital effect.** A non-zero `pma_el_scalar` raises the CET1 deduction
+    and/or lowers the T2 credit. OF-ADJ = 12.5 × (IRB T2 − IRB CET1 − GCRA +
+    SA T2) therefore falls, which lowers floored TREA wherever the output floor
+    binds. Slotting EL receives no 6A PMA at all. Whether it should is a
+    separate, open question.
+
 ---
 
 ## EL Shortfall / Excess Comparison (Art. 159)
@@ -152,10 +206,21 @@ The Art. 159 comparison uses four labelled amounts (A, B, C, D):
 
 | Label | Definition | Source |
 |-------|-----------|--------|
-| **A** | EL amounts for **non-defaulted** exposures | PD x LGD x EAD (Art. 158) |
-| **B** | Provisions for **non-defaulted** exposures | General CRAs + specific CRAs + AVA (Art. 34) + other own funds reductions |
-| **C** | EL amounts for **defaulted** exposures | BEEL for A-IRB (Art. 158(5)); PD x LGD for F-IRB |
+| **A** | EL amounts for **non-defaulted** exposures | PD x LGD x EAD (Art. 158), increased by any Art. 158(6A) PMA |
+| **B** | Every other Pool B amount | **All** general CRAs (on defaulted exposures too) + specific CRAs for non-defaulted exposures + **all** AVA (Art. 34) + **all** other own funds reductions |
+| **C** | EL amounts for **defaulted** exposures | BEEL for A-IRB (Art. 158(5)); PD x LGD for F-IRB; increased by any Art. 158(6A) PMA |
 | **D** | Specific CRAs for **defaulted** exposures | Specific credit risk adjustments |
+
+!!! success "Engine composition (P1.210)"
+    `engine/aggregator/_el_summary.py` builds the pools from the IRB and slotting branch
+    frames: `D = Σ provision_specific_allocated` over defaulted rows, and
+    `B = Σ (provision_allocated + ava_amount + other_own_funds_reductions) − D` over all rows.
+    A general CRA allocated to a defaulted obligor (e.g. a counterparty-level `GCRA` row
+    spread pro-rata across its exposures), and the AVA and other own funds reductions on a
+    defaulted exposure, are therefore 'B'. A frame without the specific carrier, or a null on a
+    row, counts the whole provision as specific (an untyped provision on a defaulted exposure
+    stays in 'D'); a label other than `scra` / `gcra` (DQ006) is not specific and lands in 'B'.
+    Outside the split branch the engine reports the single net `(B + D) − (A + C)`.
 
 !!! info "GCRA vs SCRA classification"
     The general/specific CRA split that determines which amounts go into Pool B (general +
@@ -228,9 +293,9 @@ T2_credit_cap = 0.006 × IRB_credit_risk_RWA      # 0.6% of IRB credit-risk RWA
 T2_credit     = min(EL_excess, T2_credit_cap)
 ```
 
-!!! info "B31 cap base — still 0.6% of IRB RWA, not 1.25% of S-TREA"
+!!! info "B31 cap base — still 0.6% of IRB RWA, not the 1.25% GCRA cap"
     PS1/26 leaves the Art. 62(d) cap unchanged at **0.6% of IRB credit-risk
-    RWA**. The 1.25% S-TREA figure that appears elsewhere in the floor
+    RWA**. The 1.25% figure that appears elsewhere in the floor
     machinery is the **GCRA** cap (general credit risk adjustments admitted to
     Tier 2 under Art. 92(2A)) — a different input, with a different base, that
     does **not** apply to the EL-excess T2 credit. PS1/26 App 1 page 13
@@ -240,6 +305,17 @@ T2_credit     = min(EL_excess, T2_credit_cap)
     IRB RWA cap. See the
     [Output Floor spec — T2 Component Caps](output-floor.md#t2-component-caps-art-62c-and-art-62d)
     for the full IRB T2 / SA T2 / GCRA cap table.
+
+!!! warning "The cap base is each IRB and slotting leg's pre-floor `rwa_final`"
+    `IRB_credit_risk_RWA` is the sum of `rwa_final` over the IRB and slotting
+    branch rows, read before the output floor (Art. 62(d): "risk-weighted
+    exposure amounts calculated under Chapter 3 of Title II of Part Three
+    CRR"). It is **not** `rwa_post_factor`: under Basel 3.1 the IRB and
+    slotting branches never compute that column (the supporting factors are
+    withdrawn) and their seal pads it with typed nulls, so a base read from it
+    summed to 0 and zeroed the T2 credit — and the OF-ADJ `IRB T2` term — on
+    every Basel 3.1 run until P1.385. Under CRR the two columns are equal row
+    by row.
 
 #### Worked example — both branches
 
@@ -314,7 +390,8 @@ net £10m excess; the split branch instead recognises both legs separately.
     text is unchanged. **The Basel 3.1 addition is the OF-ADJ linkage**: the
     capped `IRB T2` value flows into the output floor adjustment formula
     `OF-ADJ = 12.5 × (IRB_T2 − IRB_CET1 − GCRA + SA_T2)` (Art. 92(2A)), where
-    a separate GCRA cap of 1.25% of S-TREA is applied **inside** the engine
+    a separate GCRA cap of 1.25% of the Art. 92(3A) risk-weighted exposure
+    amounts is applied **inside** the engine
     on the GCRA term. The IRB T2 input itself is post-Art. 62(d) cap and is
     supplied by the firm. Under CRR there is no output floor and therefore no
     OF-ADJ — the Art. 62(d) cap stands alone. See

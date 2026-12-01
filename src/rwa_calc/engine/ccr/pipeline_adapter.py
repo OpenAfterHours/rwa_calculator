@@ -167,6 +167,8 @@ def ccr_rows_to_exposures(
         value_date            = config.reporting_date
         maturity_date         = max(trade maturity in the NS)
         seniority             = "senior"   (conservative default)
+        intragroup_zero_rw_eligible = the netting set's Art. 113(6) carrier
+                                (scope resolver; False unless tagged)
         source_netting_set_id = <netting_set_id>
         ccr_method            = "sa_ccr"
         addon_aggregate       = per-NS asset-class add-on aggregate
@@ -194,17 +196,21 @@ def ccr_rows_to_exposures(
         config_ccr: CCR configuration. Not read for alpha: every netting set
             carries its own ``alpha_applied`` (Art. 274(2)).
         reporting_date: As-of date for the calculation; used to compute
-            ``years_to_maturity`` and ``adjusted_notional`` per Art. 279b
+            ``years_to_maturity`` and ``adjusted_notional`` per Art. 279b and
+            the option supervisory delta's time to expiry T per Art. 279a(1)(a),
             and is written to the synthetic exposure row's ``value_date``.
         base_currency: Reporting currency for FX adjusted notional per
             Art. 279b(1)(b); typically ``CalculationConfig.base_currency``.
-            Used only when ``fx_rates`` is supplied and the trade book contains
-            ``asset_class == "fx"`` rows. Defaults to ``"GBP"``.
+            Defaults to ``"GBP"``.
         fx_rates: Optional FX-rates LazyFrame conforming to ``FX_RATES_SCHEMA``
-            (``currency_from``, ``currency_to``, ``rate``). When None the FX
-            adjusted-notional branch is skipped — FX trades will have null
-            ``adjusted_notional`` and therefore no PFE contribution, matching
-            the pre-P8.9 behaviour for firms with no derivatives FX book.
+            (``currency_from``, ``currency_to``, ``rate``). When None only the
+            reporting currency converts: an FX leg in any other currency enters
+            the Art. 279b(1)(b) adjusted notional unconverted, which then takes
+            the larger leg, and the trade is its own hedging set
+            (``compute_adjusted_notional_fx``, ``assign_hedging_set``; reported
+            CCR026).
+            Before P1.406 a None table skipped the FX branch and every FX trade
+            contributed no PFE.
         counterparties: Optional counterparty LazyFrame carrying
             ``counterparty_reference`` and ``counterparty_type`` (COUNTERPARTY_SCHEMA).
             Joined onto the netting-set frame to select the per-row supervisory
@@ -296,9 +302,14 @@ def ccr_rows_to_exposures(
     )
     trades_enriched = compute_adjusted_notional_ir(trades_enriched, reporting_date)
     # FX adjusted notional per Art. 279b(1)(b) — overlays the FX branch on top
-    # of the IR output via coalesce so non-FX rows pass through unchanged.
-    if fx_rates is not None:
-        trades_enriched = compute_adjusted_notional_fx(trades_enriched, base_currency, fx_rates)
+    # of the IR output via coalesce so non-FX rows pass through unchanged. Runs
+    # with or without an fx_rates table: with none only the reporting currency
+    # converts, and a leg with no rate is priced by the branch's fallback rather
+    # than skipped; the branch flags such a trade, and one missing a second-leg
+    # notional the rule needs (or with no second leg), ``fx_own_hedging_set`` so
+    # ``assign_hedging_set`` keeps it out of the pair's netting (P1.406;
+    # reported CCR026 / CCR036 / CCR037).
+    trades_enriched = compute_adjusted_notional_fx(trades_enriched, base_currency, fx_rates)
     # Credit adjusted notional per Art. 279b(1)(a) — shares the IR supervisory-
     # duration kernel and overlays via coalesce; no gate needed (no-op for
     # non-credit rows).
@@ -313,11 +324,12 @@ def ccr_rows_to_exposures(
     # five named categories.
     trades_enriched = compute_adjusted_notional_other(trades_enriched, reporting_date)
     # Supervisory delta per CRR Art. 279a: the option branch applies the
-    # Black-Scholes Phi(d1) formula (Art. 279a(2)) when a trade carries both
+    # Black-Scholes Phi(d1) formula (Art. 279a(1)(a)) when a trade carries both
     # ``option_strike`` and ``option_underlying_price`` and falls back to the
-    # linear +/- 1 delta (Art. 279a(1)) for non-option rows. This single call
-    # therefore covers both directional and option trades in the book.
-    trades_enriched = compute_supervisory_delta_option(trades_enriched)
+    # linear +/- 1 delta (Art. 279a(1)(c)) for non-option rows. This single call
+    # therefore covers both directional and option trades in the book. Its T is
+    # the time from ``reporting_date`` (the calculation date) to expiry.
+    trades_enriched = compute_supervisory_delta_option(trades_enriched, reporting_date)
 
     # Denormalise the Art. 285 MPOR-cascade inputs onto each trade so the
     # margined maturity factor (Art. 279c(2)) can be computed at trade grain.
@@ -437,8 +449,15 @@ def ccr_rows_to_exposures(
     # null; when the gate did not run (no specific-WWR trades) ``ensure_columns``
     # backfills the schema default (null) so the column rides the lazy plan
     # unchanged. No-op when already present.
+    # Same pattern for the Art. 113(6) intragroup 0% carrier: the scope resolver
+    # sets it on an individual-basis run; a netting-set frame that never passed
+    # the loader (direct callers) gets its schema default False.
     ns_frame = ensure_columns(
-        ns_frame, {"wwr_lgd_override": NETTING_SET_SCHEMA["wwr_lgd_override"]}
+        ns_frame,
+        {
+            "wwr_lgd_override": NETTING_SET_SCHEMA["wwr_lgd_override"],
+            "intragroup_zero_rw_eligible": NETTING_SET_SCHEMA["intragroup_zero_rw_eligible"],
+        },
     )
 
     # Per-NS supervisory alpha: 1.4 under CRR (CCR (CRR) Part Art. 274(2));
@@ -515,6 +534,12 @@ def ccr_rows_to_exposures(
             # downstream IRB consumer (deferred P8.31) reads this to apply
             # LGD = 100%; SA-routed CCR rows carry it as an audit tag only.
             pl.col("wwr_lgd_override"),
+            # CRR / PS1/26 Art. 113(6): the netting set's own intragroup 0%
+            # eligibility, set by the scope resolver (individual run only). An
+            # Art. 272(4) / Art. 291(5) split set inherits it with every other NS
+            # column; an orphan trade's stand-in set has none (null -> False at
+            # the ccr_exit seal). The SA override reads it after CRM.
+            pl.col("intragroup_zero_rw_eligible"),
             # Preserve the SA-CCR component columns so downstream tests /
             # COREP exports can reconcile the EAD back to RC + PFE without
             # re-running the chain.

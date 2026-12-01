@@ -101,7 +101,9 @@ class HierarchyResolverProtocol(Protocol):
     def resolve(
         self,
         raw_data: RawDataBundle,
-        config: CalculationConfig
+        config: CalculationConfig,
+        *,
+        pack: ResolvedRulepack | None = None,  # the run's pack (Art. 140(1) gate)
     ) -> ResolvedHierarchyBundle:
         """Resolve hierarchies and inherit attributes."""
         ...
@@ -194,7 +196,7 @@ class ClassifierProtocol(Protocol):
 
 ### Entity Type Mappings
 
-The classifier uses `entity_type` as the **single source of truth** for exposure class determination. Two separate mappings exist for SA and IRB approaches:
+The classifier uses `entity_type` as the **single source of truth** for exposure class determination. Two separate mappings exist for SA and IRB approaches. Both are rulepack `CategoryMap` entries (`entity_type_to_sa_class` / `entity_type_to_irb_class`), and every engine reader of the two maps reads them from the run's resolved pack through the accessors in `engine/entity_class_maps.py` — the classifier, the Art. 140(1) short-term-ECAI gate in the hierarchy resolver, the CRM guarantor-class derivation and the SA / IRB guarantee-branch fallbacks. Hand-written entity-type lists elsewhere (the ADC corporate gate in `classify/attributes.py`, the RGLA/PSE and sovereign-like lists in `data/schemas.py`) do not read these maps and do not follow the pack. The module-level constants named below are bindings against the default pack, kept for tests:
 
 **ENTITY_TYPE_TO_SA_CLASS** - Maps to SA exposure class for risk weight lookup:
 
@@ -410,15 +412,16 @@ class SACalculator:
 
     def calculate_branch(self, exposures, config, *, errors=None):
         if errors is not None:
-            self._collect_entry_warnings(exposures, config, errors, pack=pack)  # SA005 + SA010
+            self._collect_entry_warnings(exposures, config, errors, pack=pack)  # SA004 + SA005 + SA010
 
         return (
             exposures.pipe(apply_risk_weights, config, pack=pack)
-            .pipe(apply_fcsm_rw_substitution, config)
-            .pipe(apply_life_insurance_rw_mapping)
+            # Art. 193(5) order of funded protection vs guarantees (P1.493), then the
+            # Art. 222 FCSM and Art. 232 life-insurance / third-party-deposit blends
+            .pipe(apply_funded_protection, config, pack=pack)
             .pipe(apply_guarantee_substitution, config, pack=pack)
             .pipe(apply_currency_mismatch_multiplier, config, pack=pack)
-            .pipe(apply_due_diligence_override, config, errors=errors, pack=pack)  # SA004
+            .pipe(apply_due_diligence_override, config, pack=pack)  # Art. 122(4) uplift
             .pipe(calculate_rwa)
             .pipe(apply_supporting_factors, config, errors=errors, pack=pack)      # SF001
         )  # + approach_applied / rwa_final standardisation for the aggregator
@@ -592,7 +595,7 @@ class EquityCalculatorProtocol(Protocol):
 
 The approach is determined by the firm's IRB permissions:
 
-- **SA (Article 133)**: Default approach. Risk weights based on equity type (central bank 0%, listed 100%, unlisted 250%, speculative 400%).
+- **SA (Article 133)**: Default approach. CRR: central bank 0%, significant investment 250% (Art. 48(4)), all other equity 100%. Basel 3.1: central bank 0%, subordinated debt 150%, CIU under Arts. 132-132C, significant investment 250% (Art. 133(6)(c)), higher-risk equity 400% (Glossary: unlisted AND business under five years), all other equity 250%.
 - **IRB Simple (Article 155)**: When IRB is permitted. Risk weights differ (private equity diversified 190%, exchange-traded 290%, other 370%).
 
 ```python

@@ -26,13 +26,15 @@ Key responsibilities:
         the ineligible-guarantor case Art. 201(1)(g) targets.
     CP_P227_G2: corporate, external CQS 2 -> 50% RW (both regimes) --
         eligible-SA-guarantor control.
-    CP_P227_G34: corporate, INTERNAL rating only (pd) -- no external CQS,
-        no model_id needed (internal_pd promotion to the rating_inheritance
-        frame does not depend on model_id/permission matching --
-        hierarchy/ratings.py:88-101). Shared guarantor for G3 (IRB
-        beneficiary, Art. 201(2) internal-rating limb) and G4 (SA
-        beneficiary, where an internal-only rating is NOT an eligible
-        external assessment).
+    CP_P227_G34: corporate, INTERNAL rating only (pd, model_id=
+        "MOD_CORP_P227") -- no external CQS. Rated by the same F-IRB
+        corporate model as CP_P227_B_IRB: since P1.397 the guarantor leg
+        takes parameter substitution only where the run's model permissions
+        would treat a direct exposure to the guarantor under IRB (PS1/26
+        Appendix 1 Part 3), so G3's Art. 201(2) internal-rating limb needs
+        the model id. Shared guarantor for G3 (IRB beneficiary, Art. 201(2)
+        internal-rating limb) and G4 (SA beneficiary, where an internal-only
+        rating is NOT an eligible external assessment).
     CP_P227_G5: individual (a natural person), no ratings of any kind --
         the review-addendum probe. Art. 201(1)/(2) list no natural person.
         P1.227's own change did not gate it (it fell through the SA
@@ -48,10 +50,12 @@ Key responsibilities:
 - Produce five guarantee rows, one per loan, 100% coverage each.
 - Produce one model_permission row: MOD_CORP_P227, exposure_class=
   "corporate", approach="foundation_irb" (F-IRB chosen over A-IRB -- Art.
-  201(2)'s IRB limb is satisfied by ANY IRB-approach beneficiary; F-IRB is
+  201(2)'s IRB limb is satisfied by an F-IRB or A-IRB beneficiary whose
+  guarantee takes parameter substitution (P1.397); F-IRB is
   the well-trodden path elsewhere in this fixture estate and avoids dragging
   modelled-LGD inputs into an item that is not about them). Grants IRB for
-  CP_P227_B_IRB's exposure only.
+  CP_P227_B_IRB's exposure, and covers CP_P227_G34 as a guarantor (a direct
+  exposure to it would be F-IRB -- P1.397).
 - No collateral, no provisions -- clean five-guarantee, six-obligor SA/IRB
   mixed test.
 - Framework: both ``CalculationConfig.crr()`` and ``CalculationConfig.
@@ -467,9 +471,10 @@ def create_p227_ratings() -> pl.DataFrame:
     RTG_P227_B_IRB: CP_P227_B_IRB's own internal rating, pd=1.50%,
     model_id=MOD_CORP_P227 -- links to the model_permission granting F-IRB.
     RTG_P227_G2: CP_P227_G2's own external rating, CQS 2 -> 50% eligible RW.
-    RTG_P227_G34: CP_P227_G34's own internal rating, pd=1.00% -- no
-    model_id needed (internal_pd promotion does not depend on a matching
-    model_permission).
+    RTG_P227_G34: CP_P227_G34's own internal rating, pd=1.00%,
+    model_id=MOD_CORP_P227 -- the F-IRB corporate model, so a direct exposure
+    to the guarantor would be F-IRB and G3's guarantee takes parameter
+    substitution (P1.397).
     CP_P227_G1 and CP_P227_G5 carry NO rating row (genuinely unrated).
     """
     rows = [
@@ -519,7 +524,7 @@ def create_p227_ratings() -> pl.DataFrame:
             pd=GUARANTOR_G34_PD,
             rating_date=RATING_DATE,
             is_solicited=False,
-            model_id=None,
+            model_id=MODEL_ID,
         ),
     ]
     return pl.DataFrame([r.to_dict() for r in rows], schema=dtypes_of(RATINGS_SCHEMA))

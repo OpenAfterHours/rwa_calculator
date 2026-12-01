@@ -396,8 +396,9 @@ def test_output_floor_pass_does_not_reallocate_irb_legs(regime: str) -> None:
     Pre-fix, the SA pass zeroed X's cover on the IRB legs, so the IRB pass priced X's
     666,667 at r and inflated A to 500,000: 1,177,004 against 900,000.
 
-    The SA-equivalent stays on that allocation too: X's legs at the obligor's SA 50%
-    (declined on that basis), A's at 30%.
+    The SA-equivalent does not: ``sa_rwa`` is sized on the SA benefit test (X
+    declined, A covering min(GA_A, E)), moving the S-TREA input only — see
+    test_output_floor_sa_equivalent_is_the_as_if_sa_rwea.
 
     CRR has no SA pass over IRB legs, so its twin cannot be reddened; it is kept as
     the control that both regimes allocate the same way.
@@ -423,15 +424,28 @@ def test_output_floor_pass_does_not_reallocate_irb_legs(regime: str) -> None:
     assert {ref: rows[ref]["rwa_final"] for ref in expected} == expected
 
 
-def test_output_floor_sa_equivalent_keeps_the_crm_allocation() -> None:
-    """Basel 3.1 S-TREA input on the scope case: SA-basis weights on the CRM allocation."""
+def test_output_floor_sa_equivalent_is_the_as_if_sa_rwea() -> None:
+    """Basel 3.1 S-TREA input on the scope case: the RWEA of an SA-only run.
+
+    PS1/26 Art. 92(3A)(b)(ii) sizes S-TREA as if every exposure were under SA, so the
+    guarantee benefit test is the SA one (Art. 193(2A)): X (75%) does not beat the
+    obligor's SA 50% and is disregarded, and A covers min(GA_A, E) = 500,000 of each
+    child at 30%. The IRB legs keep their own allocation (A 1/3, X 2/3) — only
+    ``sa_rwa`` moves — and the figures equal those of an SA-only run.
+    """
     # Arrange
     basis = BASES["b31"]
-    a_loan, x_loan = DRAWN_AMOUNT / 3, DRAWN_AMOUNT * 2 / 3
     obligor_sa_rw = 0.50  # corporate CQS 2, PS1/26 Art. 122 Table 6
+    pct_a = SCENARIOS["irb-scope"].pct_a
+    a_loan, a_undrawn = pct_a * DRAWN_AMOUNT, pct_a * UNDRAWN_AMOUNT  # min(GA_A, E)
+    x_loan, x_undrawn = DRAWN_AMOUNT - a_loan, UNDRAWN_AMOUNT - a_undrawn
     expected = {
         _ref(LOAN, _GA): pytest.approx(a_loan * basis.rw_institution_cqs2, abs=_TOL),
         _ref(LOAN, _GX): pytest.approx(x_loan * obligor_sa_rw, abs=_TOL),
+        _ref(UNDRAWN, _GA): pytest.approx(
+            a_undrawn * basis.sa_ccf * basis.rw_institution_cqs2, abs=_TOL
+        ),
+        _ref(UNDRAWN, _GX): pytest.approx(x_undrawn * basis.sa_ccf * obligor_sa_rw, abs=_TOL),
     }
 
     # Act

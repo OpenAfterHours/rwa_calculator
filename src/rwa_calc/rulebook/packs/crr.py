@@ -167,6 +167,21 @@ ENTRIES: dict[str, RuleEntry] = {
         enabled=True,
         citation=Citation("CRR", "153(3)", "double-default treatment (Art. 153(3), 202-203)"),
     ),
+    # Own-LGD (A-IRB) beneficiaries are outside the Art. 201 eligible-provider list:
+    # CRR Art. 108(2) routes CRM on an exposure with own LGD and conversion factor
+    # estimates to Chapter 3 (Art. 161(3) / 164(2) recognise unfunded protection by
+    # adjusting PD or LGD, subject to Art. 183's firm-specified guarantor types), and
+    # the Art. 201 list (via Art. 194(5)) governs Chapter 4 only. So a natural-person
+    # guarantor of an A-IRB exposure keeps parameter substitution. Basel 3.1
+    # (packs/b31.py) has no Art. 108(2) route and sets it False. Gates the natural-
+    # person limb in engine/crm/guarantor_eligibility.py::assign_guarantor_approach.
+    "airb_ucp_outside_art_201": Feature(
+        name="airb_ucp_outside_art_201",
+        enabled=True,
+        citation=Citation(
+            "CRR", "108(2)", "own-LGD exposures take CRM under Chapter 3, outside Art. 201"
+        ),
+    ),
     # Art. 213(1)(c)(i) unfunded-credit-protection eligibility: CRR gates only the
     # unilateral-CANCELLATION arm (a guarantee the provider can unilaterally
     # cancel is ineligible). The "or change" limb is a PS1/26 addition, so this
@@ -303,6 +318,14 @@ ENTRIES: dict[str, RuleEntry] = {
         enabled=False,
         citation=Citation("CRR", "139", "inferred/issuer-level ECAI assessments apply to SL"),
     ),
+    # UK CRR Art. 138(1) has limbs (a)-(f) only: no implicit-government-support
+    # prohibition (PRA PS1/26 adds (g) — see packs/b31.py). Gates
+    # engine/hierarchy/ratings.py::disregard_implicit_support_ratings.
+    "sa_implicit_support_ratings_disapplied": Feature(
+        name="sa_implicit_support_ratings_disapplied",
+        enabled=False,
+        citation=Citation("CRR", "138", "(1)(a)-(f) only: no implicit-support limb"),
+    ),
     # CRR has no SA project-finance phase weights (Art. 122B is Basel 3.1 only):
     # an unrated SL exposure is an Art. 122 corporate, so the supplied
     # project_phase is carried as-is and never defaulted. Gates
@@ -314,15 +337,18 @@ ENTRIES: dict[str, RuleEntry] = {
     ),
     # SA defaulted-exposure treatment (Art. 127): Basel 3.1 revises the unsecured
     # denominator basis (gross outstanding vs the CRR pre-provision ead_final) and
-    # adds the Art. 127(3) residential-RE non-income flat-100% carve-out — see
-    # packs/b31.py. The Feature gates the whole regime block in
-    # engine/sa/risk_weights.py::_apply_defaulted_risk_weight; the thresholds /
-    # RW values stay in data/tables/{crr,b31}_risk_weights.py.
+    # replaces CRR Art. 127(3)/(4) (100% on the Art. 125 / 126-secured share,
+    # engine/sa/crr_real_estate.py::crr_defaulted_re_secured_share_expr) with a
+    # residential-only non-income flat 100% — see packs/b31.py. The Feature gates
+    # the whole regime block in
+    # engine/sa/defaulted_rw.py::apply_defaulted_risk_weight.
     "sa_revised_defaulted_treatment": Feature(
         name="sa_revised_defaulted_treatment",
         enabled=False,
         citation=Citation(
-            "CRR", "127", "CRR defaulted RW: pre-provision denominator, no RE carve-out"
+            "CRR",
+            "127",
+            "CRR defaulted RW: pre-provision denominator; 100% on the Art. 125/126-secured share",
         ),
     ),
     # Basel-3.1-only SA post-RW adjustments — absent under CRR. The currency-
@@ -362,8 +388,10 @@ ENTRIES: dict[str, RuleEntry] = {
     # the scope resolver computes the per-row eligibility carrier
     # (intragroup_zero_rw_eligible) and the SA final-RW override in
     # engine/sa/rw_adjustments.py::apply_intragroup_zero_rw reads the 0% value
-    # below. SA lending rows only — IRB rows reach SA via the Art. 150(1)(e) PPU
-    # route, so they are out of scope here.
+    # below. SA-routed rows only — lending, SA-CCR netting sets and SFTs (no
+    # regime excludes counterparty credit risk), never a subordinated row (the
+    # article's CET1 / AT1 / T2 carve-out) nor the equity frame. IRB rows reach
+    # SA via the Art. 150(1)(e) PPU route, so they are out of scope here.
     "intragroup_zero_rw": Feature(
         name="intragroup_zero_rw",
         enabled=True,
@@ -723,8 +751,8 @@ ENTRIES: dict[str, RuleEntry] = {
     # (CRR) Part). Art. 155(1) excludes such amounts from the IRB equity
     # approaches, so the weight applies on the SA, IRB-simple and PD/LGD paths
     # alike; consumed by engine/equity/calculator.py for legs flagged
-    # ``is_significant_investment``. CRR-only entry: the Basel 3.1 chain is not
-    # changed here (PS1/26 Art. 133(6)(c) interplay is P1.393).
+    # ``is_significant_investment``. The Basel 3.1 pack carries its own entry of
+    # the same name, cited to PS1/26 Art. 133(6)(c) (P1.393(b)).
     "equity_significant_investment_rw": ScalarParam(
         name="equity_significant_investment_rw",
         value=Decimal("2.50"),
@@ -849,6 +877,20 @@ ENTRIES: dict[str, RuleEntry] = {
             "CRR", "147", "Art. 147(4)(c) non-0% MDBs assigned to the institutions IRB class"
         ),
     ),
+    # CRR Art. 147(4)(a)-(b) assign regional governments, local authorities and
+    # PSEs "not treated as exposures to central governments" to the INSTITUTIONS
+    # IRB class — the base map's value for rgla_institution / pse_institution — so
+    # the Basel 3.1 reroute to the central-government class is off under CRR.
+    # Gates the RGLA / PSE IRB-class step in engine/classify/attributes.py (P1.303).
+    "b31_quasi_sovereign_irb_class_central_government": Feature(
+        name="b31_quasi_sovereign_irb_class_central_government",
+        enabled=False,
+        citation=Citation(
+            "CRR",
+            "147",
+            "Art. 147(4)(a)-(b) institution-treated RGLAs and PSEs are institutions",
+        ),
+    ),
     # Basel 3.1 Art. 124E(1)(b)/(2): natural-person RRE re-routed to income-
     # producing whole-loan above the three-property limit; no CRR equivalent.
     "b31_art_124e_three_property_limit_applies": Feature(
@@ -932,6 +974,17 @@ ENTRIES: dict[str, RuleEntry] = {
         name="lfse_assets_at_highest_consolidation",
         enabled=False,
         citation=Citation("CRR", "142(1)(4)", "(a) assets on an individual or consolidated basis"),
+    ),
+    # Basel 3.1 derives FSE status from the Art. 153(2) multiplier flag (IRB Part
+    # rule 1.3). CRR keeps the raw input: Art. 142(1)(5) defines the unregulated
+    # FSE as "an entity that is not a regulated financial sector entity", not as a
+    # subset of the Art. 4(1) FSE, and no CRR IRB treatment reads FSE status.
+    "fi_scalar_population_is_fse": Feature(
+        name="fi_scalar_population_is_fse",
+        enabled=False,
+        citation=Citation(
+            "CRR", "142(1)(5)", "unregulated FSE not defined as a subset of the Art. 4(1) FSE"
+        ),
     ),
     # IRB SME-correlation turnover basis (Art. 153(4)): CRR converts GBP turnover
     # to EUR via eur_gbp_rate then clips EUR 5-50m; Basel 3.1 uses GBP-native
@@ -1027,6 +1080,24 @@ ENTRIES: dict[str, RuleEntry] = {
             "CRR", "222(3)", "Chapter 2 weight for a direct equity holding (Art. 133(2), 100%)"
         ),
     ),
+    # The Simple Method may not RAISE an exposure's RWEA (P1.346). Art. 222(3)
+    # floors the collateralised portion at 20% and sets no ceiling, so collateral
+    # weighted above the obligor (cross-currency cash against a 0% sovereign, a
+    # 100% bond against a 20% institution) would lift the blend. CRR Art. 193(1),
+    # read verbatim from legislation.gov.uk (current text), is MANDATORY and per
+    # exposure: "No exposure in respect of which an institution obtains credit risk
+    # mitigation shall produce a higher risk-weighted exposure amount ... than an
+    # otherwise identical exposure in respect of which an institution has no credit
+    # risk mitigation." Gates the whole-leg decline in
+    # engine/sa/rw_adjustments.py::apply_fcsm_rw_substitution. Not an election
+    # under CRR: switching it off would breach 193(1).
+    "fcsm_decline_non_beneficial": Feature(
+        name="fcsm_decline_non_beneficial",
+        enabled=True,
+        citation=Citation(
+            "CRR", "193(1)", "mandatory: CRM may not raise an exposure's risk-weighted amount"
+        ),
+    ),
     # The unrated-institution sovereign RW floor does NOT exist under CRR.
     # Verified verbatim (crr.pdf PAGE_INDEX 119): UK CRR Art. 121 runs
     # (1) Table 5, (2) unrated-sovereign 100%, (3) <=3-month 20%, (4) trade
@@ -1041,6 +1112,23 @@ ENTRIES: dict[str, RuleEntry] = {
         name="sa_unrated_institution_sovereign_floor_applies",
         enabled=False,
         citation=Citation("CRR", "121", "four paragraphs; no sovereign floor limb"),
+    ),
+    # CRR Art. 121(4) reaches only "trade finance exposures referred to in point
+    # (b) of the second subparagraph of Article 162(3)", and point (b) is
+    # "self-liquidating short-term trade finance transactions ... with a residual
+    # maturity of up to one year" — INCLUSIVE, and RESIDUAL (not original). A
+    # trade LC to an unrated institution with longer to run is an ordinary
+    # Art. 121(1) Table 5 exposure. Read by
+    # engine/sa/sovereign_derived.py::crr_art_121_4_trade_finance_expr on the
+    # CRR override path only (PS1/26 replaced Art. 121 with SCRA).
+    "sa_unrated_institution_trade_finance_max_residual_maturity_years": ScalarParam(
+        name="sa_unrated_institution_trade_finance_max_residual_maturity_years",
+        value=Decimal(1),
+        citation=Citation(
+            "CRR",
+            "162(3)",
+            "second subparagraph (b) trade finance residual maturity up to one year",
+        ),
     ),
     # F-IRB collateral step-functions apply under CRR (Art. 230 Table 5): the
     # overcollateralisation divisor and the 30% C*/C** minimum threshold. Basel
@@ -1168,6 +1256,50 @@ ENTRIES: dict[str, RuleEntry] = {
             "denominated in the same currency",
         ),
     ),
+    # Whether on-balance-sheet netting sets the EXPOSURE VALUE of an SA exposure when
+    # the firm elects the Financial Collateral Simple Method (P1.462). UK CRR Art. 219
+    # (legislation.gov.uk onshored text, read verbatim from the watchfire snapshot of
+    # that page; docs/assets/crr.pdf was empty in the checkout): netted loans and deposits
+    # "are to be treated by that institution as cash collateral for the purpose of
+    # calculating the effect of funded credit protection". Under the Simple Method a
+    # netted deposit is therefore Simple-Method cash collateral (Art. 222: 0% on the
+    # covered part under the Art. 222(6) same-currency carve-out, subject to the
+    # Art. 239(1) maturity gate), not a reduction in the exposure value. Disabled
+    # here; enabled in packs/b31.py. Read by
+    # engine/crm/simple_method.py::compute_fcsm_columns / undo_sa_ead_reduction.
+    "on_bs_netting_sets_exposure_value_under_fcsm": Feature(
+        name="on_bs_netting_sets_exposure_value_under_fcsm",
+        enabled=False,
+        citation=Citation(
+            "CRR",
+            "219",
+            "netted loans and deposits are treated as cash collateral, so under the "
+            "Financial Collateral Simple Method a netted deposit is Simple-Method cash",
+        ),
+    ),
+    # Whether the Simple-Method Art. 239(1) gate compares a pledge with the
+    # exposure's maturity CAPPED at five years (common scalar
+    # ``crm_underlying_maturity_cap_years``) (P1.462). UK CRR Art. 238(1), read
+    # verbatim from legislation.gov.uk: "Subject to a maximum of five years, the
+    # effective maturity of the underlying shall be the longest possible remaining
+    # time before the obligor is scheduled to fulfil its obligations". CRR Art. 238
+    # is not scoped to any method, and Art. 239(1) - "under the Financial Collateral
+    # Simple Method, where there is a mismatch between the maturity of the exposure
+    # and the maturity of the protection, the collateral does not qualify" - reads
+    # the exposure maturity it defines. So a 6y pledge qualifies against an 8y loan,
+    # and a loan with no maturity date (no scheduled end: an unbounded longest
+    # remaining time) is taken at the five-year cap. Enabled here; disabled in
+    # packs/b31.py. Read by engine/crm/simple_method.py::compute_fcsm_columns.
+    "fcsm_maturity_gate_caps_underlying_maturity": Feature(
+        name="fcsm_maturity_gate_caps_underlying_maturity",
+        enabled=True,
+        citation=Citation(
+            "CRR",
+            "238",
+            "(1) the effective maturity of the underlying is subject to a maximum of five "
+            "years; Art. 238 is unscoped, so the Art. 239(1) Simple-Method gate reads it",
+        ),
+    ),
     # Liquidation period (business days) carried by every synthetic NETTING_ cash
     # row built in engine/crm/netting.py::generate_netting_collateral, feeding the
     # Art. 226(2) sqrt(T_m/10) scaling of its Table 4 currency-mismatch H_fx. CRR
@@ -1203,7 +1335,9 @@ ENTRIES: dict[str, RuleEntry] = {
     # frame by compile.decision_table_df and consumed in engine/crm/haircuts.py;
     # ``None`` key entries are the non-bond / non-equity rows (cqs / band /
     # is_main_index do not apply). cqs 2 and 3 carry identical values (Art. 224
-    # Table 1 groups CQS 2-3).
+    # Table 1 groups CQS 2-3). Non-financial collateral (receivables, immovable
+    # property, other physical) has no Art. 224 row: its Art. 229/230 HC is
+    # ``fcm_non_financial_collateral_haircuts`` below (D4.75).
     "collateral_haircuts": DecisionTable(
         name="collateral_haircuts",
         key_names=("collateral_type", "cqs", "maturity_band", "is_main_index"),
@@ -1247,11 +1381,35 @@ ENTRIES: dict[str, RuleEntry] = {
             (("securitisation", 3, "5y_plus", None), Decimal("0.24")),
             (("equity", None, None, True), Decimal("0.15")),
             (("equity", None, None, False), Decimal("0.25")),
-            (("real_estate", None, None, None), Decimal("0.00")),
-            (("receivables", None, None, None), Decimal("0")),
-            (("other_physical", None, None, None), Decimal("0.40")),
         ),
         citation=Citation("CRR", "224", "FCCM supervisory haircuts Table 1 (3 maturity bands)"),
+    ),
+    # The volatility adjustment (HC) on non-financial collateral recognised under
+    # the F-IRB Foundation Collateral Method, keyed by FCM collateral category and
+    # read for a row whose raw collateral_type is in
+    # data/schemas.py::NON_FINANCIAL_COLLATERAL_TYPES. CRR has none: Art. 229 values
+    # the collateral C itself ("the market value or mortgage lending value ...
+    # reduced ... to take account of any prior claims" (1); "the amount receivable"
+    # (2); "Institutions shall value physical collateral other than immovable
+    # property at its market value" (3)), and Art. 230(2) Table 5 carries only the
+    # LGD*, C* and C** columns. The only reductions are the C* gate and the C**
+    # divisor (``min_collateralisation_thresholds`` / ``overcollateralisation_ratios``).
+    # Until D4.75 other physical collateral took the PS1/26 Art. 230(2) 40% here
+    # as well, before the 1.40 C** divisor, counting the haircut twice.
+    "fcm_non_financial_collateral_haircuts": LookupTable(
+        name="fcm_non_financial_collateral_haircuts",
+        entries={
+            "receivables": Decimal("0"),
+            "real_estate": Decimal("0"),
+            "other_physical": Decimal("0"),
+        },
+        key="collateral_category",
+        citation=Citation(
+            "CRR",
+            "229",
+            "C at market value / MLV net of prior claims / amount receivable; "
+            "Art. 230(2) Table 5 has no HC column",
+        ),
     ),
     # =========================================================================
     # SA EXPOSURE-CLASS CQS RISK-WEIGHT TABLES (CRR Art. 114-117)
@@ -1496,6 +1654,18 @@ ENTRIES: dict[str, RuleEntry] = {
         name="crr_non_regulatory_retail_rw",
         value=Decimal("1.00"),
         citation=Citation("CRR", "123", "non-regulatory retail 100%"),
+    ),
+    # CRR Art. 123 final subparagraph (inserted by Reg. (EU) 2019/876), point (d):
+    # the payroll / pension loan 35% needs "the maximum original maturity of the
+    # loan is equal to or less than ten years". INCLUSIVE bound, compared on the
+    # calendar (engine/sa/payroll_loan.py), never on a days/365 year fraction.
+    # Overridden in packs/b31.py by the same value cited to PS1/26 Art. 123(4)(d).
+    "retail_payroll_loan_max_original_maturity_years": ScalarParam(
+        name="retail_payroll_loan_max_original_maturity_years",
+        value=Decimal(10),
+        citation=Citation(
+            "CRR", "123", "final subparagraph (d) payroll/pension loan original maturity <= 10y"
+        ),
     ),
     "crr_defaulted_rw_high_provision": ScalarParam(
         name="crr_defaulted_rw_high_provision",

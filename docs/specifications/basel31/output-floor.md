@@ -16,7 +16,7 @@ Basel 3.1 output floor mechanism limiting the benefit of internal models relativ
 | FR-6.3 | OF-ADJ own funds adjustment | P1 | Done |
 | FR-6.4 | Entity-type carve-outs (Art. 92(2A)(b)–(d)) | P2 | Done |
 | FR-6.5 | GCRA qualifying criteria (Art. 110, Reg (EU) 183/2014) documented | P1 | Done (documentation — institution-supplied input) |
-| FR-6.6 | Unrated corporate S-TREA election — flat 100% vs IG/non-IG split with PRA notification (Art. 122(7)–(8)) | P2 | Done (documentation — firm governance upstream; no dedicated engine switch — S-TREA inherits the firm's Art. 122(5)/(6) branch) |
+| FR-6.6 | Unrated corporate S-TREA election — flat 100% vs IG/non-IG split with PRA notification (Art. 122(8)) | P2 | Done — its own engine switch, `output_floor_investment_grade_election` (Art. 122(8)(b); default = branch (a)), independent of the Art. 122(6) SA permission (P1.475); the PRA notification is firm governance upstream of the calculator |
 
 ---
 
@@ -54,7 +54,69 @@ floor_impact = max(0, floor_percentage × RWA_SA - RWA_IRB)
 
 The floor applies at the **portfolio level** (per entity/basis combination — see
 [Entity-Type Applicability](#entity-type-applicability)), not to individual exposures.
-The floor impact is allocated pro-rata to IRB exposures by their share of S-TREA.
+
+### Both legs are whole-book
+
+Art. 92(3) builds U-TREA from points (a)–(f) "in respect of all the business
+activities of an institution", and Art. 92(3A) builds S-TREA as "the sum of points (a)
+to (f) of paragraph 3 … calculated without using … the IRB Approach". So the SA book,
+the equity book and the CVA requirement sit **inside both legs** of the max. They
+cancel out of the comparison only at `x = 1`; at `x < 1` they reduce the floor's bite
+by `(1 − x)` of themselves.
+
+The engine (`engine/aggregator/_floor.py::apply_floor_with_impact`) therefore takes:
+
+| Leg | Modelled rows (IRB, slotting, CCR-via-SA) | Standardised and equity rows | BA-CVA |
+|-----|------------------------------------------|------------------------------|--------|
+| U-TREA | own RWEA (`rwa_pre_floor`) | own RWEA | `cva_rwa` |
+| S-TREA | SA-equivalent (`sa_rwa`) | own RWEA (their SA RWEA *is* their own) | `cva_rwa` |
+
+A row whose approach label is not in the modelled set is standardised by construction
+(the same complement rule OF 02.01 column 0020 uses). The BA-CVA RWEA (Art. 92(3)(d),
+× 12.5 by Art. 92(4)(b); no CVA approach is on the 3A exclusion list) is computed by the
+aggregation stage *before* the floor and passed in; it stays a separate scalar
+(`AggregatedResultBundle.cva_rwa`) and is in neither `rwa_final` nor
+`total_rwa_post_floor`. With it, `total_rwa_post_floor + cva_rwa = max(u_trea,
+floor_threshold)`.
+
+!!! warning "Known deviation — a modelled row's `sa_rwa` is gross of its specific provisions (open item P1.474)"
+    Art. 92(3A)(b)(ii) computes S-TREA "as if permission to use … the IRB Approach …
+    has not been granted". That puts each modelled row at its Art. 111(1)(a)
+    exposure value, "its accounting value remaining after specific credit risk
+    adjustments", and point (b)(i) does the same for an off-balance-sheet nominal.
+    The engine's `sa_rwa` is `ead_final × SA risk weight`
+    (`engine/sa/calculator.py`). On an IRB or slotting row, `ead_final` is never
+    reduced by the SCRA (`engine/crm/provisions.py`: `provision_on_drawn = 0`),
+    because the SCRA goes to the Art. 159 pools instead. S-TREA is therefore
+    overstated by SCRA × SA risk weight on every modelled row that carries a
+    specific provision. Wherever the floor binds, the threshold and TREA are
+    overstated by `x` times that, so the error is conservative. Example: a
+    1,000,000 F-IRB corporate loan with a 10,000 SCRA has an S-TREA of 1,000,000.
+    The same loan without IRB permission has an S-TREA of 990,000.
+    `tests/integration/test_p1_385_b31_irb_t2_credit_pipeline.py::test_b31_s_trea_is_gross_of_the_specific_provision_known_deviation`
+    pins the gap.
+
+**Scope.** The engine prices the credit-risk book and BA-CVA only. Market, operational
+and settlement risk outside the ledger are not priced, so the max is Art. 92's max over
+those components — the scope of OF 02.00's credit-risk rows plus CVA — not the
+entity's whole TREA.
+
+**Allocation (firm choice).** When the floor binds, the shortfall is allocated pro-rata
+to the floor-eligible (modelled) rows by their `sa_rwa`; standardised and equity rows
+keep their own RWEA. Art. 92 is silent on allocation; this is the recorded choice
+(P1.367 owner sign-off). Before P1.367 the engine summed both legs over the modelled
+rows alone and re-added the SA and equity books outside the max, which overstated TREA
+by up to `(1 − x) × (SA + equity)` wherever its floor bound, and bound on books where
+the article's floor does not.
+
+| `OutputFloorSummary` field | Meaning |
+|---|---|
+| `u_trea`, `s_trea` | The two whole-book legs above, each including `cva_rwa` |
+| `floor_threshold`, `shortfall` | `x × s_trea + of_adj`; `max(0, floor_threshold − u_trea)` |
+| `floored_modelled_rwa` | The modelled rows' own RWEA plus the shortfall they carry |
+| `sa_rwa_total`, `equity_rwa_total` | Own RWEA of the standardised (every non-modelled, non-equity row) and equity rows |
+| `total_rwa_post_floor` | Post-floor credit-risk RWEA, `Σ rwa_final` |
+| `cva_rwa` | The BA-CVA RWEA that entered both legs |
 
 ## PRA Transitional Schedule
 
@@ -118,13 +180,20 @@ OF-ADJ = 12.5 x (IRB_T2 - IRB_CET1 - GCRA + SA_T2)
 |-----------|-------------|----------------|
 | IRB_T2 | IRB excess provisions T2 **credit** (provisions > EL): Art. 62(d) excess, i.e., where provisions exceed EL amounts | Art. 62(d) |
 | IRB_CET1 | IRB EL shortfall CET1 deduction (EL > provisions) per Art. 36(1)(d). Art. 40 is the technical clarifier — see [Art. 40 — no DTA grossing-up](#art-40-no-deferred-tax-grossing-up-of-the-el-shortfall-deduction). | Art. 36(1)(d), Art. 40 |
-| GCRA | General credit risk adjustments included in T2, gross of tax effects. **Capped at 1.25% of S-TREA** (the standardised total risk exposure amount). | Art. 62(c), Art. 92(2A) |
+| GCRA | General credit risk adjustments included in T2, gross of tax effects. **Capped at 1.25% of the risk-weighted exposure amounts calculated under Art. 92(3A)** — the whole book's credit and CCR RWEA at its standardised value, not S-TREA. | Art. 62(c), Art. 92(2A) |
 | SA_T2 | SA general credit risk adjustments recognised as T2 capital under Art. 62(c) | Art. 62(c) |
 
 !!! note "GCRA Cap"
-    The GCRA component is capped at **1.25% of S-TREA** (not 1.25% of IRB RWA). This cap
-    prevents the OF-ADJ from being inflated by large general provisions relative to the
-    standardised risk exposure base.
+    Art. 92(2A) caps GCRA at "1.25% of risk-weighted exposure amounts calculated in
+    accordance with paragraph 3A" (not 1.25% of IRB RWA). The base
+    (`_floor.py::gcra_cap_base`) is every row's standardised RWEA — modelled rows at
+    `sa_rwa`, standardised and equity rows at their own RWEA, CCR and default-fund rows,
+    Art. 379 Table 2 Column 4 free deliveries — **except** the Art. 378 DvP settlement
+    lines, which are own-funds requirements under Art. 92(3)(ca), not risk-weighted
+    exposure amounts. It is not S-TREA, which also holds those lines and the CVA
+    requirement. A non-finite figure counts as zero, so one poisoned row cannot leave
+    GCRA uncapped. Until P1.212 the base was the modelled rows' `sa_rwa` alone, which
+    over-tightened the cap for any mixed book.
 
 The 12.5 multiplier converts own-funds amounts to risk-weighted equivalents (the inverse of the 8%
 minimum capital ratio). Under IRB, EL shortfall adds to capital requirements (via CET1 deduction)
@@ -206,9 +275,9 @@ is evaluated:
 
 | Input | Cap | Reference | Applied where |
 |-------|-----|-----------|---------------|
-| `IRB T2` (excess provisions) | **0.6% of IRB credit-risk RWA** | Own Funds (CRR) Part Art. 62(d) | Upstream of the engine — the firm passes the post-cap amount via `OutputFloorConfig.irb_t2_credit`. |
+| `IRB T2` (excess provisions) | **0.6% of IRB credit-risk RWA** | Own Funds (CRR) Part Art. 62(d) | Inside the engine — `compute_el_portfolio_summary()` (`src/rwa_calc/engine/aggregator/_el_summary.py`) caps the Art. 159(3) excess at 0.6% of the IRB and slotting legs' pre-floor `rwa_final`, and `el_summary.t2_credit` enters `compute_of_adj()` as `IRB T2`. |
 | `SA T2` (general credit risk adjustments admitted as Tier 2) | **1.25% of SA credit-risk RWA** | Own Funds (CRR) Part Art. 62(c) | Upstream of the engine — the firm passes the post-cap amount via `OutputFloorConfig.sa_t2_credit`. |
-| `GCRA` (general credit risk adjustments) | **1.25% of S-TREA** | PRA PS1/26 Art. 92(2A) | Inside `compute_of_adj()` (`src/rwa_calc/engine/aggregator/_floor.py`) — callers pass the **uncapped** amount. |
+| `GCRA` (general credit risk adjustments) | **1.25% of paragraph-3A RWEA** | PRA PS1/26 Art. 92(2A) | Inside `compute_of_adj()` against `gcra_cap_base()` (`src/rwa_calc/engine/aggregator/_floor.py`) — callers pass the **uncapped** amount. |
 
 !!! quote "PRA PS1/26 Art. 92(2A) — verbatim definitions of the OF-ADJ T2 inputs (PS1/26 App 1, p. 13)"
     "**IRB T2** = amounts calculated in accordance with point (d) of Own Funds
@@ -227,24 +296,25 @@ OF-ADJ at different points and under different caps:
   with a positive sign (adding to the Tier 2 base on the SA side of the
   reconciliation).
 - **`GCRA`** is the same population of general credit risk adjustments
-  measured **gross of tax effects** and capped at 1.25% of S-TREA — the
-  output-floor reference base. It enters OF-ADJ with a negative sign
+  measured **gross of tax effects** and capped at 1.25% of the paragraph-3A
+  risk-weighted exposure amounts — the output-floor reference base. It enters OF-ADJ with a negative sign
   (subtracting the GCRA element that would otherwise be double-counted on
   the SA side).
 
-The two caps reference different RWA bases (SA credit-risk RWA vs S-TREA),
+The two caps reference different RWA bases (SA credit-risk RWA vs the whole book's
+paragraph-3A RWEA),
 so the input figures `sa_t2_credit` and `gcra_amount` will not in general be
 equal even when they describe the same provisions.
 
 #### Worked illustration
 
 ```
-Inputs (post Art. 62 caps applied upstream):
-  irb_t2_credit       = £20m   (already capped at 0.6% of IRB RWA per Art. 62(d))
+Inputs:
+  irb_t2_credit       = £20m   (engine: min(EL excess, 0.6% of IRB + slotting RWEA), Art. 62(d))
   irb_cet1_deduction  = £15m
-  gcra_amount         = £40m   (uncapped — engine applies 1.25% of S-TREA)
+  gcra_amount         = £40m   (uncapped — engine applies 1.25% of the 3A RWEA)
   sa_t2_credit        = £30m   (already capped at 1.25% of SA RWA per Art. 62(c))
-  s_trea              = £2,400m
+  gcra_cap_base       = £2,400m (paragraph-3A RWEA)
 
 Engine GCRA cap (Art. 92(2A)):
   gcra_cap     = 1.25% × £2,400m = £30m
@@ -257,9 +327,15 @@ OF-ADJ:
   = £62.5m
 ```
 
-If the firm passed an `irb_t2_credit` or `sa_t2_credit` that exceeded the
-Art. 62(d) / Art. 62(c) caps, the engine would not detect or correct it —
-the post-cap discipline is institution-side. Reconciliation between the OF-ADJ
+`IRB T2` is computed, not passed in: the engine takes it from the portfolio
+EL summary. Its Art. 62(d) cap base is each IRB and slotting leg's pre-floor
+`rwa_final` — not `rwa_post_factor`, which the Basel 3.1 IRB and slotting
+branches never compute (no supporting factors) and their seal pads with typed
+nulls. Read from that column the base summed to 0, so `IRB T2` — and with it
+OF-ADJ and the floor threshold — was understated on every Basel 3.1 book with
+net excess provisions until P1.385. If the firm passed an `sa_t2_credit` that
+exceeded the Art. 62(c) cap, the engine would not detect or correct it — that
+post-cap discipline is institution-side. Reconciliation between the OF-ADJ
 inputs and the Tier 2 line items in the firm's COREP own funds template is the
 audit gate; see the
 [output reporting spec](../output-reporting.md#output-floor-adjustment-of-adj)
@@ -283,7 +359,7 @@ for the OF 02.00 / OF 02.01 mapping that consumes these post-cap values.
 
 **Art. 110(1)–(3A), Art. 62(c), Commission Delegated Regulation (EU) No 183/2014**
 
-The OF-ADJ `GCRA` term (capped at 1.25% of S-TREA) and the `SA_T2` term both aggregate
+The OF-ADJ `GCRA` term (capped at 1.25% of paragraph-3A RWEA) and the `SA_T2` term both aggregate
 **general credit risk adjustments only** — specific credit risk adjustments (SCRAs) follow a
 different capital path via exposure-value reduction (SA) or Pool D of Art. 159 (IRB defaulted).
 Incorrectly classifying an SCRA as GCRA (or vice versa) produces a mis-stated OF-ADJ, so the
@@ -324,7 +400,7 @@ underlying exposure is measured under SA or IRB:
 
 | Category | SA exposures | IRB exposures |
 |----------|-------------|---------------|
-| **GCRA** | T2 credit per Art. 62(c) — populates `SA_T2` in OF-ADJ. (The separate `GCRA` term in OF-ADJ is the portion of GCRA that is carried as T2 gross of the 1.25% S-TREA cap.) | Enters Pool B of Art. 159 per Art. 110(2); if `A + C > B + D` → CET1 deduction (Art. 36(1)(d)); if `B + D > A + C` → T2 credit capped at 0.6% of IRB credit-risk RWA (Art. 62(d)). |
+| **GCRA** | T2 credit per Art. 62(c) — populates `SA_T2` in OF-ADJ. (The separate `GCRA` term in OF-ADJ is the portion of GCRA that is carried as T2 gross of the 1.25% paragraph-3A RWEA cap.) | Enters Pool B of Art. 159 per Art. 110(2); if `A + C > B + D` → CET1 deduction (Art. 36(1)(d)); if `B + D > A + C` → T2 credit capped at 0.6% of IRB credit-risk RWA (Art. 62(d)). |
 | **SCRA — non-defaulted** | Reduces exposure value: `EAD_net = EAD_gross − SCRA` (Art. 111(1)(a)). Does **not** flow to `SA_T2`. | Enters Pool B of Art. 159 together with GCRA; does not reduce EAD. |
 | **SCRA — defaulted** | Reduces exposure value (Art. 111(1)(a)); may also drive the 20% provision-coverage split under Art. 127(1)(a). | Enters Pool D of Art. 159 — drives the defaulted-EL vs provisions comparison for defaulted exposures. |
 
@@ -370,7 +446,7 @@ The key invariants are:
     `OutputFloorConfig`:
 
     - `OutputFloorConfig.gcra_amount` — the institution's total qualifying GCRA (gross of
-      tax effects). The engine applies the 1.25% S-TREA cap inside `compute_of_adj()`
+      tax effects). The engine applies the 1.25% paragraph-3A RWEA cap inside `compute_of_adj()`
       (`src/rwa_calc/engine/aggregator/_floor.py`); callers should pass the **uncapped**
       qualifying amount and let the engine cap it.
     - `OutputFloorConfig.sa_t2_credit` — the SA-side GCRA recognised under Art. 62(c).
@@ -457,7 +533,13 @@ for `U-TREA` (IRB) or for SA firms' regular SA capital.
 | Branch | S-TREA weight for unrated non-SME corporates | Requires Art. 122(6) permission? | PRA notification |
 |--------|----------------------------------------------|----------------------------------|------------------|
 | Art. 122(8)(a) | Flat **100%** (mirrors Art. 122(5) default) | No | Not required |
-| Art. 122(8)(b) | **65%** IG / **135%** non-IG (Art. 122(6)(a)/(b) split) | Yes | **Required on adoption *and* on cessation** |
+| Art. 122(8)(b) | **65%** IG / **135%** non-IG (Art. 122(6)(a)/(b) split) | **No** — it borrows the weights, not the permission | **Required on adoption *and* on cessation** |
+
+The branch is independent of the firm's Art. 122(6) SA permission in both directions: a
+permission holder that has given no (b) notice is on branch (a) for S-TREA, and a firm
+without the permission may give the (b) notice. Art. 122(9)–(10) apply the same
+investment-grade criteria "for the purposes of paragraph 6 and point (b) of paragraph
+8".
 
 Art. 122(11) SME corporates (turnover ≤ GBP 44m) retain the 85% weight under both
 branches — the (a)/(b) election only governs the unrated non-SME population.
@@ -465,9 +547,10 @@ branches — the (a)/(b) election only governs the unrated non-SME population.
 ### Notification Obligation
 
 Art. 122(8)(b)'s final sentence requires a notification to the PRA whenever the firm
-**starts or stops** applying the IG/non-IG split in S-TREA. This is in addition to the
-Art. 122(6) prior-permission requirement and the Art. 122(7) sound-processes
-obligation. Because the notification is symmetric, the firm must keep a record of
+**starts or stops** applying the IG/non-IG split in S-TREA. It is the only formality
+branch (b) carries — the Art. 122(6) prior permission and the Art. 122(7)
+sound-processes obligation attach to the SA permission, not to this election. Because
+the notification is symmetric, the firm must keep a record of
 every branch switch — for example, a firm that elects branch (b) for 2027 and
 reverts to branch (a) for 2028 owes the PRA two notifications (one at adoption, one
 at cessation). This is a firm-governance step upstream of the calculator; the
@@ -477,10 +560,9 @@ engine does not emit or record the notification.
 
 Both Art. 122(8)(a) and (b) apply to "**all** exposures for which a credit assessment
 by a nominated ECAI is not available". The election is portfolio-wide within the
-output-floor corporate population. A firm that has Art. 122(6) permission but
-assesses no obligor as IG still applies 135% to every unrated non-SME corporate
-under branch (b) — it cannot cherry-pick branch (a) for non-IG obligors while using
-branch (b) for IG obligors.
+output-floor corporate population. A firm on branch (b) that assesses no obligor as IG
+still applies 135% to every unrated non-SME corporate in S-TREA — it cannot
+cherry-pick branch (a) for non-IG obligors while using branch (b) for IG obligors.
 
 ### Why This Matters for Floor-Binding IRB Firms
 
@@ -492,17 +574,32 @@ IG-heavy portfolio. Branch (b) lets the firm recognise its internal IG assessmen
 should compare the portfolio-weighted 100% against the portfolio-weighted
 `w_IG × 65% + w_nonIG × 135%` before electing.
 
-!!! note "Implementation — no dedicated engine switch"
-    The engine derives S-TREA by running the SA calculator over the IRB population
-    and honouring the firm's Art. 122(5)/(6) branch choice. Firms that already apply
-    the IG/non-IG split to their regular SA exposures (i.e., hold Art. 122(6)
-    permission and assess internal IG status) automatically get branch (b) in
-    S-TREA; firms on Art. 122(5) flat 100% get branch (a). The Art. 122(8) drafting
-    permits a firm to elect branch (b) **only** for S-TREA while retaining flat 100%
-    for its regular SA unrated corporates, but this split is not supported by a
-    single pipeline run — it would require two runs combined externally. See the
+!!! note "Implementation — `output_floor_investment_grade_election`"
+    Branch (b) is the `CalculationConfig.output_floor_investment_grade_election` field
+    (not stated = branch (a)), separate from the Art. 122(6)
+    `sa_investment_grade_permission` (P1.475; the deprecated
+    `use_investment_grade_assessment` stands in for whichever of the two is left
+    unstated, and the engine reads the `resolved_*` properties). The engine derives
+    S-TREA by running
+    the SA risk-weight chain over every row, and `engine/sa/investment_grade.py` applies
+    the election only to rows the firm weights under F-IRB / A-IRB, so it moves their
+    `sa_rwa` and never an SA-branch row's weight — SA-CCR legs, whose `approach` stays
+    `standardised` although the floor counts them, follow the permission. The
+    guaranteed leg of an F-IRB / A-IRB exposure substituted onto an SA guarantor keeps
+    its IRB `approach` at that stage, so it follows the election, although it is
+    reported under the SA. The S-TREA sum never reads the election: it adds up the
+    `sa_rwa` the election has already set. The election can still move U-TREA,
+    through the floor-aware facility-share resolver, which picks a shared facility's
+    member on whole-book totals that include `x · S-TREA` (see
+    [`configuration.md`](../../api/configuration.md#sa_investment_grade_permission-and-output_floor_investment_grade_election)).
+    OF 08.01 row 0200 ("of which: investment grade") follows the election, as Annex II
+    requires, and holds only the legs whose output-floor weight the assessment sets —
+    not an SME (Art. 122(11)), subordinated (Art. 133(5)) or defaulted (Art. 127) leg
+    assessed investment grade (see the
+    [COREP OF 08.01 notes](../../features/corep-reporting.md)). See the
     [B31 SA spec](sa-risk-weights.md#output-floor-election-for-unrated-corporates-art-12278)
-    for the full treatment including Art. 122(7) sound-processes obligation.
+    for the full treatment, including the Art. 122(7) sound-processes obligation of an
+    Art. 122(6) permission holder.
 
 ## SA Specialised Lending in S-TREA (Art. 122A–122B, Art. 139(2B))
 
@@ -616,6 +713,40 @@ The output floor has two structural invariants verified by acceptance tests:
    `floor_impact >= 0`
 
 These invariants hold regardless of portfolio composition or floor percentage.
+
+### Floor state in the supervisory register
+
+Art. 92(2A) puts every Basel 3.1 return in one of two states, floor binding or
+floor slack, and a published rule over a floored figure has a branch for each.
+`boe_b0751` and `boe_b0763` (OF 08.01 / OF 08.02 column 0260) broke the first
+time a registered portfolio bound the floor, because none had before. The
+supervisory register (`tests/acceptance/reporting/test_supervisory_validations.py`)
+therefore records the floor state of every registered Basel 3.1 run, at no
+extra pipeline run, and holds four things:
+
+| Leg | Holds |
+|-----|-------|
+| (m) | Every Basel 3.1 run carries an `OutputFloorSummary`; no CRR run does (UK CRR Art. 92(3) has no floor) |
+| (n) | The runs whose floor binds are exactly `BINDING_FLOOR_RUNS`, as a set, both ways |
+| (o) | OF 02.00 row 0034 column 0030 ("Output floor activated", Annex II p.29: column 0030 equal to or greater than column 0010 on row 0010) says Yes exactly where `portfolio_floor_binding` is true |
+| (p) | The row shapes each state reaches — F-IRB, A-IRB retail, slotting, defaulted, large financial sector entity and CCR rows — are exactly `FLOOR_STATE_SHAPES`, both ways |
+
+The engine state and the reported state are recorded separately because they
+are computed apart: the engine compares over the floor-eligible subset with a
+strict `>`, OF 02.00 over the whole book with `>=`. Leg (o) fails on any
+registered book that the subset formula floors and the whole-book formula does
+not.
+
+`b31/facility-share-binding` is the only binding run today, and it holds F-IRB
+corporate legs only, so the binding state still owes the other five shapes:
+every rule over a slotting, A-IRB retail, defaulted, LFSE or CCR row has been
+evaluated only with the floor slack. Leg (p) keeps that gap from widening
+silently. Closing it means registering a Basel 3.1 book whose floor binds and
+which holds those rows, after the change to take the floor over entity totals
+rather than the modelled subset, since that change moves which runs bind.
+`tests/acceptance/reporting/test_of08_binding_floor.py` forces the floor on
+three registered books for a handful of named rules; that is not a
+registration, and the register's other legs do not see those runs.
 
 ## Per-exposure vs portfolio-level reporting
 

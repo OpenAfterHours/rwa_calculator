@@ -202,6 +202,40 @@ def overcollateralisation_ratio_expr(pack: ResolvedRulepack) -> pl.Expr:
     )
 
 
+@cites("CRR Art. 229")
+@cites("PS1/26 Art. 230(2)")
+def fcm_non_financial_haircut_expr(pack: ResolvedRulepack) -> pl.Expr:
+    """Build expression mapping a non-financial collateral_type to its HC.
+
+    The volatility adjustment on collateral recognised under the F-IRB Foundation
+    Collateral Method, from the pack's ``fcm_non_financial_collateral_haircuts``:
+    0 under CRR, which values the collateral C itself (Art. 229(1)-(3): property
+    at market or mortgage-lending value net of prior claims, receivables at the
+    amount receivable, other physical collateral at market value) and reduces it
+    only through the Art. 230 Table 5 C* gate and C** divisor; 40% for every type
+    under PS1/26 Art. 230(2).
+
+    Keyed on the raw ``collateral_type`` (lower-cased) in the three type sets that
+    make up ``NON_FINANCIAL_COLLATERAL_TYPES``, never on the normalised haircut
+    lookup token or the CRM category. The lookup token sends every type the
+    Art. 224 lookup cannot place (``financial_collateral``, ``covered_bonds``, an
+    issuer-less ``bond``, ``ciu``, any unrecognised type) to ``other_physical``;
+    the CRM category sends only the issuer-less ``bond`` there. Those rows keep
+    the conservative ``unplaced_collateral_haircut``. Null for every other row.
+    """
+    hc = lookup_float_map(pack.lookup("fcm_non_financial_collateral_haircuts"))
+    ct = _coll_type_lower()
+    return (
+        pl.when(ct.is_in(RECEIVABLE_COLLATERAL_TYPES))
+        .then(pl.lit(hc["receivables"]))
+        .when(ct.is_in(REAL_ESTATE_COLLATERAL_TYPES))
+        .then(pl.lit(hc["real_estate"]))
+        .when(ct.is_in(OTHER_PHYSICAL_COLLATERAL_TYPES))
+        .then(pl.lit(hc["other_physical"]))
+        .otherwise(pl.lit(None, dtype=pl.Float64))
+    )
+
+
 def min_collateralisation_threshold_expr(pack: ResolvedRulepack) -> pl.Expr:
     """Build expression mapping collateral_type to minimum collateralisation threshold.
 
@@ -328,6 +362,49 @@ def sa_fccm_type_eligible_expr() -> pl.Expr:
     return collateral_category_expr().is_in(["cash", "financial", "covered_bond"])
 
 
+@cites("CRR Art. 207")
+@cites("PS1/26 Art. 207")
+def art207_attested_expr(names: Collection[str]) -> pl.Expr:
+    """True where the firm attests a collateral row meets Art. 207(2)-(4).
+
+    CRR Art. 207(1): "Under all approaches and methods, financial collateral and
+    gold shall qualify as eligible collateral where all the requirements laid
+    down in paragraphs 2 to 4 are met" (correlation, legal certainty, the
+    operational requirements). PS1/26 Art. 207(1) names the four methods it
+    binds: the Financial Collateral Simple Method, the Comprehensive Method, the
+    Foundation Collateral Method and the SFT VaR Method. Paragraph 5 (residual
+    maturity) is the Simple Method's alone. ``is_eligible_financial_collateral``
+    is that attestation, and this one predicate is what the Comprehensive
+    Method's E* (``collateral._apply_collateral_unified``), the Simple Method
+    (``simple_method._prepare_eligible_collateral``) and the Foundation
+    Collateral Method gate (``art207_unattested_expr``) read.
+
+    A null is unattested. The loader seals an absent or null column to False, so
+    on the production path "unset" and "marked as failing" are one population.
+    A frame with no flag column at all (a direct caller's) is eligible by type
+    alone.
+    """
+    if "is_eligible_financial_collateral" not in names:
+        return pl.lit(True)
+    return pl.col("is_eligible_financial_collateral").fill_null(False)
+
+
+@cites("CRR Art. 207")
+@cites("PS1/26 Art. 207")
+def art207_unattested_expr(names: Collection[str]) -> pl.Expr:
+    """True on a cash / financial row the firm has NOT attested under Art. 207.
+
+    The Foundation Collateral Method's Art. 207 gate (review CL-06, P1.445). The
+    cash and financial categories of ``collateral_category_expr`` (the Art. 231
+    waterfall's 0% LGDS bucket, ``WATERFALL_ORDER`` suffix ``fin``) are
+    recognised only where ``art207_attested_expr`` holds. Covered bonds, life
+    insurance and the non-financial categories are outside this gate: they have
+    their own routes (Art. 199 via ``is_eligible_irb_collateral``, Art. 232).
+    Reads ``collateral_type`` and ``issuer_type``.
+    """
+    return collateral_category_expr().is_in(["cash", "financial"]) & ~art207_attested_expr(names)
+
+
 @cites("CRR Art. 223")
 @cites("PS1/26, paragraph 191A")
 def ccr_engine_row_expr() -> pl.Expr:
@@ -437,6 +514,32 @@ COLLATERAL_VALUE_CARRIERS: tuple[str, ...] = (
     "collateral_receivables_market_value",
     "collateral_other_physical_market_value",
     "collateral_life_insurance_market_value",
+)
+
+
+# Funded protection that SUBSTITUTES a risk weight for the portion it covers
+# rather than reducing the exposure value: the Art. 222 Financial Collateral
+# Simple Method value and the Art. 232 life-insurance and third-party-deposit
+# values (P1.493). Each is a currency stock the SA calculator blends against a
+# leg's own exposure value (``secured_pct = value / ead_final``), so on a
+# guaranteed exposure it is the OTHER form of credit risk mitigation of CRR /
+# PS1/26 Art. 193(5): none of it on a guarantor leg, all of it on ``__REM``
+# (``engine/crm/guarantees.py``). Copied whole onto every leg, each leg read the
+# whole value against its own exposure value and the collateral was counted once
+# per leg.
+FUNDED_SUBSTITUTION_CARRIERS: tuple[str, ...] = (
+    "fcsm_collateral_value",
+    "life_ins_collateral_value",
+    "third_party_deposit_value",
+)
+
+# The Art. 200(1) routing of the two Art. 232 values above onto the C 08.01
+# columns (``engine/crm/ofcp_routing.py``): amounts derived from them, so they
+# follow them onto ``__REM`` and off every guarantor leg.
+OTHER_FUNDED_PROTECTION_CARRIERS: tuple[str, ...] = (
+    "ofcp_lgd_cash_deposit",
+    "ofcp_lgd_life_insurance",
+    "ofcp_substitution_amount",
 )
 
 

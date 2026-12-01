@@ -22,6 +22,7 @@ Usage:
         apply_firb_lgd,
         classify_approach,
         prepare_columns,
+        restore_own_irb_exposure_value,
     )
 
     config = CalculationConfig.crr(reporting_date=date(2024, 12, 31))
@@ -29,6 +30,7 @@ Usage:
         lf.pipe(classify_approach, config)
         .pipe(apply_firb_lgd, config)
         .pipe(prepare_columns, config)
+        .pipe(restore_own_irb_exposure_value)  # P1.398: before the formulas
         .pipe(apply_all_formulas, config)
     )
 
@@ -72,6 +74,9 @@ from rwa_calc.engine.irb.formulas import (
 )
 from rwa_calc.engine.irb.guarantee import (
     apply_guarantee_substitution as _apply_guarantee_substitution,  # noqa: E501
+)
+from rwa_calc.engine.irb.guarantee import (
+    restore_own_irb_exposure_value as _restore_own_irb_exposure_value,
 )
 from rwa_calc.engine.thresholds import regulatory_threshold
 from rwa_calc.engine.utils import (
@@ -137,6 +142,11 @@ def apply_firb_lgd(
 
     CRR Art. 161(1)(a): Senior unsecured 45%, subordinated 75%
     Basel 3.1 Art. 161(1)(a)/(aa): FSE senior 45%, non-FSE senior 40%, sub 75%
+
+    FSE status is ``cp_is_financial_sector_entity`` as the classifier left it —
+    the effective status, which under Basel 3.1 includes an obligor flagged for
+    the Art. 153(2) multiplier (``classify.subtypes.derive_effective_fse_status``;
+    PS1/26 IRB Part rule 1.3).
 
     For F-IRB exposures with collateral, the CRM processor calculates
     the effective LGD (lgd_post_crm) based on collateral type and coverage.
@@ -360,10 +370,11 @@ def apply_pd_floor(
     Apply PD floor based on configuration.
 
     CRR (Art. 163): 0.03% for all classes
-    Basel 3.1 (CRE30.55): Differentiated by class
+    Basel 3.1 (CRE30.55): Differentiated by class (values from the ``pd_floors`` pack entry)
         - Corporate/SME: 0.05%
-        - Retail mortgage: 0.05%
-        - QRRE revolvers: 0.10%, transactors: 0.03%
+        - Retail mortgage: 0.10% (Art. 163(1)(b)) — except a retail_mortgage secured
+          only on commercial property, which takes the (c) other-retail floor (P1.324)
+        - QRRE revolvers: 0.10%, transactors: 0.05%
         - Retail other: 0.05%
 
     Args:
@@ -399,9 +410,11 @@ def apply_lgd_floor(
         - Retail QRRE unsecured: 50% (Art. 164(4)(b)(i))
         - Financial: 0%, Receivables: 10%
         - RRE: 10%, CRE: 10%, Other physical: 15%
-        - Secured / PARTIALLY secured (all classes bar retail_mortgage): the
-          Art. 230/231 LGD* blend of those LGDS values with the class LGDU
-          (Art. 161(5)(b) corporates & institutions, Art. 164(4)(c) retail)
+        - Secured / PARTIALLY secured (all classes bar a residential-secured
+          retail_mortgage): the Art. 230/231 LGD* blend of those LGDS values with
+          the class LGDU (Art. 161(5)(b) corporates & institutions, Art. 164(4)(c)
+          retail). A retail_mortgage secured only on commercial property is "not
+          within the scope of point (a)" and blends at the 30% retail LGDU (P1.324)
 
     LGD floors only apply to A-IRB own-estimate LGDs. F-IRB supervisory
     LGDs are regulatory values and don't need flooring.
@@ -664,6 +677,19 @@ def apply_guarantee_substitution(
     Delegates to ``guarantee.apply_guarantee_substitution``.
     """
     return _apply_guarantee_substitution(lf, config, pack=pack)
+
+
+def restore_own_irb_exposure_value(lf: pl.LazyFrame) -> pl.LazyFrame:
+    """Run a cross-approach CCF leg's IRB formulas on its own exposure value (P1.398).
+
+    Runs before :func:`apply_all_formulas`. :func:`apply_guarantee_substitution`
+    settles every swapped leg on its final value (the own one, or the SA-factor
+    one where the guarantee ends SA risk-weight substituted) by rescaling from
+    whichever value the formulas ran on; this step keeps that value non-zero
+    wherever the own one is. Delegates to
+    ``guarantee.restore_own_irb_exposure_value``.
+    """
+    return _restore_own_irb_exposure_value(lf)
 
 
 # =============================================================================

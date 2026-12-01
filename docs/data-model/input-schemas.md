@@ -54,18 +54,21 @@ This page documents the authoritative schemas for all input data files required 
 | `total_assets` | `Float64` | No | Total assets in GBP. LFSE threshold: EUR 70bn on the entity's own figure under CRR Art. 142(1)(4); GBP 79bn under PS1/26 Glossary p. 78, taken at the highest level of consolidation (max over the entity and its `org_mapping` ancestors). CRR only: the SME balance-sheet fallback (EUR 43m, group figure) when no turnover is known |
 | `default_status` | `Boolean` | No | Whether counterparty is in default |
 | `sector_code` | `String` | No | Industry sector code (SIC-based) |
-| `apply_fi_scalar` | `Boolean` | No | User flag: True = apply 1.25x FI correlation scalar (CRR Art. 153(2)) |
+| `apply_fi_scalar` | `Boolean` | No | User flag: True = apply 1.25x FI correlation scalar (CRR Art. 153(2)). The multiplier applies only to large and unregulated financial sector entities, and PS1/26 IRB Part rule 1.3 defines both as financial sector entities, so under **Basel 3.1** True on a non-retail exposure to an obligor that is not a natural person also makes the obligor an FSE (financial-and-large-corporates subclass, F-IRB only, 45% senior F-IRB LGD) — with warning CLS018 when `is_financial_sector_entity` is not True, and CLS019 (flag not read as FSE status) on a natural person or retail exposure. CRR reads it as the multiplier only |
 | `is_managed_as_retail` | `Boolean` | No | Retail pool-management attestation. **Basel 3.1**: a non-SME natural person is *regulatory* retail only when True (PS1/26 Art. 123A(1)(b)(iii)); otherwise it stays in the retail class (Art. 123(1)(a)) as non-regulatory retail at 100% (Art. 123(3)(c)). An omitted flag loads as False. An explicit False also keeps a natural person out of the IRB retail class (Art. 147(5)(c)). **CRR**: SME managed on pooled retail basis (75% RW per CRR Art. 123); not read for natural persons |
-| `is_natural_person` | `Boolean` | No | True for individuals (natural persons). Required to qualify a counterparty for the SA retail exposure class (CRR Art. 123 / PS1/26 Art. 123 — the class is restricted to "natural persons or to a small or medium-sized enterprise"). Also drives the Basel 3.1 retail RE classification gates (PS1/26 Art. 124E(1) primary-residence exception, Art. 124H natural-person CRE branch) |
+| `is_natural_person` | `Boolean` | No | True for individuals (natural persons). Required to qualify a counterparty for the SA retail exposure class (CRR Art. 123 / PS1/26 Art. 123 — the class is restricted to "natural persons or to a small or medium-sized enterprise"). Also drives the Basel 3.1 retail RE classification gates (PS1/26 Art. 124E(1) primary-residence exception, Art. 124H natural-person CRE branch). On a **guarantor** it makes the guarantee ineligible under Art. 201 (CRR and PS1/26), whatever the `entity_type`: a sole trader booked `corporate` with this flag True is a natural person, not one of the "other corporate entities" of Art. 201(1)(g)/(2), so its CQS or internal rating does not admit it (CRM013; under CRR an A-IRB beneficiary keeps the Art. 108(2) carve-out, which Basel 3.1 does not have) |
 | `is_social_housing` | `Boolean` | No | True for social-housing providers. Under CRR Art. 123(d), exposures to a "social housing provider, or [a] non-profit association regulated by law" are eligible for retail-class treatment without the natural-person test. Under Basel 3.1 the same population qualifies for the Art. 124E(1) materially-dependent exception so the loan-splitter treats it as non-income-producing residential RE (PRA PS1/26) |
-| `is_financial_sector_entity` | `Boolean` | No | True for financial sector entities (FSEs) as defined in CRR Art. 119(5) — credit institutions, investment firms, financial institutions, insurance and reinsurance undertakings, and similar regulated/unregulated entities. Used in conjunction with `apply_fi_scalar` and `total_assets` for the LFSE 1.25x correlation gate (Art. 142(1)(4) — "large financial sector entity") |
+| `qualifying_property_count` | `Int32` | No | **Basel 3.1 only.** The natural person's PS1/26 Art. 124E(2) *qualifying properties*: residential properties, **other than the person's primary residence**, that secure a residential real estate exposure to the person (or to a property SPV the person guarantees and takes the economic benefit from), **with any lender**, each separate housing unit counted as a property (Art. 124E(4)). Above three (Art. 124E(1)(b), pack `b31_rre_three_property_limit`) the person's residential exposures are re-routed to the materially-dependent track (Art. 124G whole-loan; Art. 124J(1) 150% for a non-qualifying "other" residential exposure), except one secured by their single residential primary residence (collateral `is_primary_residence`, Art. 124E(1)(a)). Null = unknown: no re-route. **Changed by P1.473**: the primary residence used to be counted ("including the financed one"); a count populated that way over-states the limit test and should be re-supplied without the home. Not read under CRR |
+| `is_financial_sector_entity` | `Boolean` | No | True for financial sector entities (FSEs) as defined in CRR Art. 119(5) — credit institutions, investment firms, financial institutions, insurance and reinsurance undertakings, and similar regulated/unregulated entities. Used in conjunction with `apply_fi_scalar` and `total_assets` for the LFSE 1.25x correlation gate (Art. 142(1)(4) — "large financial sector entity"). Under **Basel 3.1** it also drives the Art. 147(4C)(b)(i) subclass, the Art. 147A(1)(e) F-IRB-only restriction and the Art. 161(1)(a) 45% LGD — and `apply_fi_scalar = True` implies it there (see `apply_fi_scalar`) |
 | `is_ccp_client_cleared` | `Boolean` | No | True when the counterparty is a CCP whose exposures arise from client-cleared trades — drives the QCCP 4% RW (vs 2% proprietary) under CRR Art. 306 / PS1/26 Art. 306 |
 | `borrower_income_currency` | `String` | No | ISO 4217 currency in which the borrower earns income (or, for RRE indexation, the currency in which the borrower's repayment cashflows are denominated). Drives **PRA PS1/26 Art. 123B** (Basel 3.1): when the *lending* currency (the loan's denomination — `original_currency` once FX conversion has run, never the reporting currency) differs from it on an unhedged retail / residential RE exposure, the RW is multiplied by 1.5 (capped at 150%). **Null** takes the Art. 123B(3) fallback: the 1.5x applies unless the lending currency equals the obligor's domestic currency (`local_currency`, else the domestic currency of `country_code`), and warning **SA010** counts the rows. Also read by the **PS1/26 Art. 124(2)(c)** RRE primary-residence carve-out — only available where the exposure currency matches the currency of the borrower's repayment cashflows |
 | `local_currency` | `String` | No | Counterparty's domestic currency (ISO 4217). Two use sites: (1) **CRR Art. 114(4) sovereign domestic-currency carve-out** — exposures to a central government or central bank denominated **and** funded in that sovereign's own domestic currency may receive a 0% RW regardless of CQS (compared to `currency` on the loan/facility row); (2) the PS1/26 Art. 123B(3) fallback when `borrower_income_currency` is null — the 1.5x currency-mismatch multiplier is waived where the lending currency equals `local_currency` (when absent, the domestic currency of `country_code` is used: GB → GBP, EU member states from the pack; any other or null country cannot establish the exception, so the multiplier applies). Distinct from `borrower_income_currency`, which is the obligor's actual income currency |
 | `sovereign_cqs` | `Int32` | No | External CQS for the counterparty's **sovereign** (i.e. the central government of the country in `country_code`). Counterparty-level — distinct from the row-level `external_cqs` derived on each exposure (which captures the obligor's own rating, not its sovereign). Primary use site is the SA sovereign risk weight table (CRR Art. 114(2) / PS1/26 Art. 114(2) — exposures to central governments and central banks rated by a nominated ECAI). Drives the **domestic-currency preferential treatment** (CRR Art. 114(4): exposures to the sovereign and central bank denominated and funded in the domestic currency may receive 0% RW), the **third-country preferential treatment** (CRR Art. 114(5)–(6): same treatment for non-EU/UK sovereigns where the third country applies an equivalent supervisory regime). Also feeds the **sovereign-derived institution floor** (CRR Art. 119(2) — institution RW must not be more favourable than its home sovereign's RW; PS1/26 Art. 121(1) Table 5 derives unrated-institution SCRA grades from the home sovereign's CQS), and SCRA derivations |
-| `institution_cqs` | `Int8` | No | External CQS for the counterparty when treated as an **institution** — counterparty-level field, distinct from the row-level `external_cqs` derived on each exposure. Used by ECRA institution risk weights (CRR Art. 120 Table 3 / PS1/26 Art. 120 Table 3). Under ECRA, rated institutions take a CQS-driven RW; unrated institutions fall through to SCRA (PS1/26 Art. 121, where unrated grades may themselves be derived from the home sovereign via Art. 121(1) Table 5). When both `sovereign_cqs` and `institution_cqs` are populated, the sovereign floor at Art. 119(2) caps the institution treatment |
+| `institution_cqs` | `Int8` | No | External CQS for the counterparty when treated as an **institution** — counterparty-level field, distinct from the row-level `external_cqs` derived on each exposure. Used by ECRA institution risk weights (CRR Art. 120 Table 3 / PS1/26 Art. 120 Table 3). Under ECRA, rated institutions take a CQS-driven RW; unrated institutions fall through to SCRA (PS1/26 Art. 121, where unrated grades may themselves be derived from the home sovereign via Art. 121(1) Table 5). When both `sovereign_cqs` and `institution_cqs` are populated, the sovereign floor at Art. 119(2) caps the institution treatment. A firm-resolved single CQS: the engine does not apply Art. 138 to it, so under Basel 3.1 it must already exclude assessments barred by Art. 138(1)(g) |
 | `scra_grade` | `String` | No | SCRA grade for unrated institutions: `"A"`, `"A_ENHANCED"`, `"B"`, `"C"` (Basel 3.1 CRE20.16-21 / PRA PS1/26 Art. 121). Use `"A_ENHANCED"` when the counterparty satisfies the Art. 121(5) quantitative thresholds (CET1 ratio &ge; 14% **and** leverage ratio &ge; 5%) — yields a 30% RW (>3m) vs the standard Grade A 40% (>3m) / 20% (&le;3m) weights. |
+| `is_equivalent_jurisdiction` | `Boolean` | No | CRR Art. 116(5) (kept under Basel 3.1 by PS1/26 Art. 116(3A)): `True` where the Treasury has determined the counterparty's jurisdiction to apply supervisory and regulatory arrangements at least equivalent to the UK's. Read for **public sector entities** only, and only when `country_code` is not `GB`: a third-country PSE whose flag is not `True` is weighted at a flat **100%**, whatever its rating, both as a direct obligor and as a **guarantor** (Art. 235(1) prices the covered part at the guarantor's direct weight). **No default — null means not equivalent**; a non-GB or no-country PSE with a null flag raises one **SA011** warning per run. A UK book can leave it empty |
 | `is_investment_grade` | `Boolean` | No | Publicly traded + investment grade → 65% SA RW (Basel 3.1 CRE20.47) |
+| `is_government_owned_or_sponsored` | `Boolean` | No | **Basel 3.1 only.** `True` where the counterparty is an institution owned by, or set up and sponsored by, a central government, regional government or local authority — the PS1/26 Art. 138(1)(g) tail clause: its ECAI assessments may be used even where they incorporate implicit government support (see `rating_incorporates_government_support` on the [Rating Schema](#rating-schema)). An actual ownership or sponsorship relationship, not a market expectation of support. Defaults to `False`. Ignored under CRR |
 
 ### Entity Type: The Single Source of Truth
 
@@ -112,7 +115,8 @@ The `entity_type` field is the **authoritative source** for determining both SA 
 | `high_risk_speculative_re` | HIGH_RISK | HIGH_RISK | PS1/26 Art. 128 — speculative immovable property financing (e.g. land acquisition with uncertain end use). 150% RW. Distinct from ADC (Art. 124K) which has its own loan-splitter treatment |
 | **Other Items Class (CRR Art. 134 / PS1/26 Art. 134)** |
 | `other_cash` | OTHER | OTHER | CRR Art. 134(3) / PS1/26 Art. 134(3) — cash in hand and equivalent items; **0% RW** |
-| `other_gold` | OTHER | OTHER | CRR Art. 134(4) / PS1/26 Art. 134(4) — gold bullion held in own vaults or on an allocated basis (backed by bullion liabilities); **0% RW** |
+| `other_gold` | OTHER | OTHER | CRR Art. 134(4) / PS1/26 Art. 134(4) — gold bullion held in own vaults or on an allocated basis, **only the share backed by bullion liabilities** (the condition binds both limbs); **0% RW**. Book the rest of the holding as a separate `other_gold_unbacked` row |
+| `other_gold_unbacked` | OTHER | OTHER | The unbacked share of a gold-bullion holding: Art. 134(4) gives 0% only "to the extent backed by bullion liabilities", and Arts. 114-134 price nothing else, so CRR Art. 113(5) / PS1/26 Art. 113(5) **100% RW** (IRB twin: Art. 156(1) 100%). A GBP 5m holding with 3m backed is two rows — 3m `other_gold` + 2m `other_gold_unbacked` — each against its own pseudo-counterparty |
 | `other_items_in_collection` | OTHER | OTHER | CRR Art. 134(3) / PS1/26 Art. 134(3) — cash items in the process of collection; **20% RW** |
 | `other_tangible` | OTHER | OTHER | CRR Art. 134(1)/(2) / PS1/26 Art. 134(1)/(2) — other tangible assets, prepayments, and accrued income (where the counterparty cannot be identified); **100% RW** |
 | `other_residual_lease` | OTHER | OTHER | CRR Art. 134(7) / PS1/26 Art. 134(7) — residual value of leasing exposures (i.e. the portion not captured as a lease receivable on the obligor); **100% RW**. For the receivable leg see [Lease exposures](#lease-exposures-the-drawn_amount-convention) |
@@ -132,7 +136,7 @@ For certain entity types, the regulatory treatment differs between SA and IRB ap
 
 | Column | Purpose | When Used |
 |--------|---------|-----------|
-| `apply_fi_scalar` | Directly controls whether FI scalar (1.25x correlation) applies | Financial sector entities with this flag set to True get FI scalar under IRB (CRR Art. 153(2)) |
+| `apply_fi_scalar` | Directly controls whether FI scalar (1.25x correlation) applies | Financial sector entities with this flag set to True get FI scalar under IRB (CRR Art. 153(2)). Under Basel 3.1 the flag also makes a non-retail, non-natural-person obligor a financial sector entity (IRB Part rule 1.3; see below) |
 | `is_managed_as_retail` | SME managed on pooled retail basis | Can use 75% RW under SA (CRR Art. 123) |
 
 ### Financial Sector Entity (FSE) and FI Scalar
@@ -145,6 +149,8 @@ The **1.25x correlation multiplier** (Art. 153(2)) applies to **large financial 
 | Basel 3.1 | Total assets ≥ **GBP 79 billion** | PS1/26 Glossary p. 78 (Note: "corresponds to Article 142(1)(4) of CRR") |
 
 **How it works in the calculator:** the classifier derives `requires_fi_scalar` for a counterparty flagged `is_financial_sector_entity = True` whose total assets meet the framework threshold — the entity's own `total_assets` under CRR (Art. 142(1)(4)(a): "calculated on an individual or consolidated basis"), the **group** figure (max over the entity and its `org_mapping` ancestors) under Basel 3.1 (glossary: "taken at the highest level of consolidation at which audited financial statements are available"). `apply_fi_scalar = True` remains an authoritative override (an unregulated FSE, or an LFSE whose size data is incomplete); it can never suppress a derived True. A flagged FSE whose asset figure is null and that carries no election raises CLS009.
+
+The implication also runs the other way under **Basel 3.1**. PS1/26 Art. 153(2) applies the multiplier "for all exposures to large financial sector entities and unregulated financial sector entities", and IRB Part rule 1.3 defines both of those as financial sector entities. So `apply_fi_scalar = True` on a non-retail exposure to an obligor that is not a natural person makes the obligor an FSE for every Basel 3.1 FSE treatment — the financial-and-large-corporates subclass (Art. 147(4C)(b)(i)), the F-IRB-only restriction (Art. 147A(1)(e)) and the 45% senior F-IRB LGD and Foundation Collateral Method LGDU (Art. 161(1)(a), not (aa)'s 40%). Where `is_financial_sector_entity` is not True the run raises CLS018; on a natural person or a retail exposure the flag is not read as FSE status and the run raises CLS019. The converse does not hold: a plain FSE below the size test is an FSE without the multiplier. CRR is unchanged (no CRR IRB treatment reads FSE status).
 
 !!! warning "Two distinct thresholds — do not conflate"
     - **LFSE total-assets threshold** (EUR 70bn CRR / GBP 79bn B31) → 1.25x correlation multiplier (Art. 153(2), both CRR and Basel 3.1). Applies to the asset correlation coefficient R, not to the capital requirement directly.
@@ -220,7 +226,7 @@ See [Classification](../features/classification.md) for the complete classificat
 | `is_obs_commitment` | `Boolean` | No | `True` (facility default) for a commitment / credit line, `False` for an issued item. Selects CRR F-IRB Art. 166(8)(d) 75% vs the Art. 166(10) issued-item scale, the Basel 3.1 Table A1 Row 5 vs Row 3 residual, and Basel 3.1 A-IRB own-estimate eligibility (Art. 166D(1)(a): revolving loan **commitments** only) |
 | `is_uk_residential_mortgage_commitment` | `Boolean` | No | Basel 3.1 Table A1 Row 4(b) 50% UK residential mortgage commitment. **Tri-state, no default**: `True` / `False` are honoured; null is derived (see [UK residential mortgage commitments](#uk-residential-mortgage-commitments)). No effect under CRR |
 | `is_purchased_receivable_commitment` | `Boolean` | No | Undrawn purchase commitment for revolving purchased receivables (with `is_revolving`). Basel 3.1 **IRB rows only**: PS1/26 Art. 166A(5) fixes 40% (10% for an `LR` unconditionally cancellable one), no own estimate. SA rows keep their Table A1 bucket (factoring with recourse is `FRC` 100%). No effect under CRR. Default `False` |
-| `is_payroll_loan` | `Boolean` | No | Payroll-deduction / pension lending — qualifies for the Basel 3.1 35% retail RW (PS1/26 Art. 123(2)) |
+| `is_payroll_loan` | `Boolean` | No | Payroll-deduction / pension lending — the firm's attestation of conditions (a)–(d) for the 35% retail RW (PS1/26 Art. 123(4); CRR Art. 123 final subparagraph). Withheld where the row's own dates contradict (d) — `maturity_date` after `value_date` plus ten calendar years; kept where either date is missing. The facility's `original_maturity_years` is **not** read for this check (it does not reach the SA stage), so supply the dates |
 | `is_buy_to_let` | `Boolean` | No | Buy-to-let property lending — excluded from SME supporting factor (CRR Art. 501) |
 | `has_one_day_maturity_floor` | `Boolean` | No | Set True for exposures eligible for the Art. 162(3) one-day `M` floor (daily-margined SFTs / derivatives / margin lending, and the qualifying short-term exposures). The one day **replaces the one-year minimum**: `M = max(residual maturity, 1/365)` where the residual is under one year; otherwise the standard chain applies. Self-liquidating trade flagged `is_short_term_trade_lc` derives it automatically (CRR residual up to one year; Basel 3.1 less than one year) |
 | `is_sft` | `Boolean` | No | Securities Financing Transaction — selects the F-IRB **0.5-year** repo-style supervisory maturity (`M`) under CRR **Art. 162(1)** (a fixed value, not a floor; deleted under Basel 3.1) |
@@ -243,10 +249,15 @@ See [Classification](../features/classification.md) for the complete classificat
 
 **Valid `seniority` values:**
 
-| Value | F-IRB LGD | Description |
-|-------|-----------|-------------|
-| `senior` | 45% | Senior unsecured claims |
-| `subordinated` | 75% | Subordinated claims |
+| Value | F-IRB LGD | CRR Art. 501a infrastructure factor | Description |
+|-------|-----------|-------------------------------------|-------------|
+| `senior` | 45% | Not withheld on seniority | Senior unsecured claims |
+| `subordinated` | 75% | Withheld (Art. 501a(1)(h)) | Subordinated claims |
+
+The infrastructure factor reads `seniority` case-insensitively. A null (missing) value counts as
+`senior`. Any value other than `senior`, including an empty string and out-of-domain values such as
+`junior` (which raise a DQ006 warning but are passed through), withholds the factor. See
+[Supporting Factors](../specifications/crr/supporting-factors.md).
 
 **Valid `risk_type` values (CRR Art. 111 Annex I / PRA PS1/26 Art. 111 Table A1):**
 
@@ -335,8 +346,9 @@ not subject to a conversion factor of 10% or 100%" (Row 5 "any other commitment"
   residential property (allocated residential collateral, or a linked property of
   `property_type = residential`), to a `GB` obligor in a `GBP` denomination.
 
-The data model has no property location, so "UK" is evidenced by the obligor's
-country and the denomination; nothing else is derived. Set the flag `True` for a UK
+"UK" is evidenced by the obligor's country and the denomination; nothing else is
+derived. (The collateral `property_country_code` is read only by the Art.
+154(4A)(b) IRB mortgage floor so far, not by this derivation.) Set the flag `True` for a UK
 mortgage to a non-GB obligor and `False` for a GB obligor's mortgage on non-UK
 property. A contingent is an issued item by default and is never derived.
 
@@ -396,14 +408,14 @@ facilities = pl.DataFrame({
 | `seniority` | `String` | No | `senior` (default) or `subordinated` (affects F-IRB LGD) |
 | `ltv` | `Float64` | No | Loan-level LTV for a loan whose property data lives on the loan row. Used when no linked collateral supplies `property_ltv` (a linked collateral LTV wins), including when a collateral file exists that does not link to the loan |
 | `is_qualifying_re` | `Boolean` | No | Loan-level twin of the collateral `is_qualifying_re`, for a loan whose property data lives on the loan row; a linked collateral value wins. Under CRR the Art. 126 50% on commercial property needs an explicit `True` (the Art. 126(2) conditions and the PRA Credit Risk Part rule 4.1 / 4.1A loss condition attested); null takes Art. 124(1) 100% |
-| `is_payroll_loan` | `Boolean` | No | Payroll-deduction / pension lending — qualifies for the Basel 3.1 35% retail RW (PS1/26 Art. 123(2)) |
+| `is_payroll_loan` | `Boolean` | No | Payroll-deduction / pension lending — the firm's attestation of conditions (a)–(d) for the 35% retail RW (PS1/26 Art. 123(4); CRR Art. 123 final subparagraph). Withheld where the row's own dates contradict (d) — `maturity_date` after `value_date` plus ten calendar years; kept where either date is missing |
 | `is_buy_to_let` | `Boolean` | No | Buy-to-let property lending — excluded from SME supporting factor (CRR Art. 501) |
 | `has_one_day_maturity_floor` | `Boolean` | No | Eligible for the Art. 162(3) one-day `M` minimum in lieu of the standard one-year minimum (`M = max(residual, 1/365)` for a residual under one year) |
 | `is_sft` | `Boolean` | No | Securities Financing Transaction — see Facility schema |
 | `effective_maturity` | `Float64` | No | Explicit numeric `M` override (years) per CRR Art. 162(3) / PS1/26. Bypasses the 1-year floor when populated |
 | `netting_agreement_reference` | `String` | No | CRR Art. 195/219 on-balance-sheet netting set. A non-null reference is the sole signal that the loan participates in a netting agreement, and the reference alone defines the **netting perimeter**: exposures net against each other **iff they share the same reference**, across facilities *and* across counterparties. The cross-counterparty limb is gated by the rulepack Feature `on_bs_netting_perimeter_is_agreement` (enabled under both regimes); disabled, the pool and the beneficiary match are additionally keyed on `counterparty_reference`. Sharing one reference across counterparties is the firm's Art. 205(a) attestation that set-off is enforceable against every party under it, and raises the **CRM016** audit warning naming the agreement and the number of counterparties it netted across. A row with a null `counterparty_reference` still nets under the agreement and adds a null clause to that warning, while the loader raises **DQ001** for the null reference separately. Enabling the perimeter reduces own-funds RWA without reducing the Basel 3.1 output-floor basis. See [Credit Risk Mitigation — On-Balance Sheet Netting](../user-guide/methodology/crm.md#on-balance-sheet-netting-crr-art-195-art-219) |
-| `due_diligence_performed` | `Boolean` | No | Basel 3.1 Art. 110A: True if the firm has performed the prescribed due-diligence assessment of the obligor. Required for the SA RW override below to apply. Absence raises diagnostic warning **SA004** under B3.1 |
-| `due_diligence_override_rw` | `Float64` | No | Basel 3.1 Art. 110A SA RW override (decimal, e.g. `1.50` for 150%). Applied as `max(calculated_rw, override_rw)` — the override can only **increase** the regulatory RW, never decrease it. CRR-only runs ignore this column |
+| `due_diligence_performed` | `Boolean` | No | Basel 3.1 Art. 110A: True if the firm has performed the prescribed due-diligence assessment for this exposure. Default `False` (an omitted column reads as `False` on every row). Under B3.1 the calculator raises one diagnostic warning **SA004**, carrying the count, for the SA exposure rows (one per split leg) outside the Art. 110A(5) exemptions (central governments and central banks, RGLAs, PSEs, `mdb_named` MDBs, international organisations) that are not attested. It does not gate the override below. Facilities, SA-CCR and SFT inputs and the `equity_exposures` table have no such field, so their rows are neither counted nor overridable. See [SA risk weights — Due Diligence](../specifications/basel31/sa-risk-weights.md#due-diligence-obligation-art-110a) |
+| `due_diligence_override_rw` | `Float64` | No | Basel 3.1 due-diligence SA RW override (decimal, e.g. `1.50` for 150%) — the "at least one credit quality step higher" weight of PS1/26 Art. 120(4) / 122(4) / 129(4A), or any other firm-determined uplift. Applied as `max(calculated_rw, override_rw)` whatever `due_diligence_performed` says — the override can only **increase** the regulatory RW, never decrease it — and flagged in the output column `due_diligence_override_applied`. Guarantee-substituted and real-estate-split legs inherit it. CRR-only runs ignore this column |
 | `intragroup_entity_reference` | `String` | No | Intragroup tag — see Facility schema and [Multi-Entity Reporting](../features/multi-entity-reporting.md) |
 | `is_under_irb_rollout` | `Boolean` | No | CRR Art. 148 IRB roll-out-plan flag — see Facility schema. Reporting-only (COREP C 08.07 / OF 08.07 col 0040); default False |
 
@@ -448,7 +460,7 @@ rows identically under both frameworks.
     `INFRASTRUCTURE`, or equal to `DEVELOPMENT_FINANCE` / `CONSTRUCTION_LOAN`: the
     classifier does read `product_type` for those unrelated signals.
 
-Two adjacent lease mechanics are separate from this convention:
+Three adjacent lease mechanics are separate from this convention:
 
 - **Residual value** of a leased asset is its own exposure, carried by
   `entity_type = "other_residual_lease"` on the counterparty and risk-weighted at
@@ -456,10 +468,42 @@ Two adjacent lease mechanics are separate from this convention:
 - **The leased asset as collateral** (CRR Art. 199(7)/211) is supplied as an ordinary
   non-financial collateral row with `is_lease_collateral_attested = True`. See
   [Collateral Schema](#collateral-schema).
+- **A third party's obligation to pay the residual value** — a manufacturer, dealer or
+  insurer standing behind it — is supplied as an ordinary [guarantee](#guarantee-schema)
+  row whose `beneficiary_reference` is the **residual-value** loan (the one under the
+  `other_residual_lease` counterparty), with the third party as `guarantor`.
 
-A third-party obligation to cover the residual value, recognisable as unfunded credit
-protection where it meets Art. 201 and Art. 213, is **not implemented** — the last
-sentence of each provision above is out of scope and tracked separately.
+!!! note "Residual-value guarantees take the ordinary guarantee path"
+    The closing sentence of each provision in the table above — CRR Art. 134(7) and
+    Art. 166(4), PS1/26 Art. 134(7) and Art. 166A(4) — lets that obligation count as
+    unfunded credit protection where the third party is an eligible protection provider
+    (Art. 201) and the obligation meets the requirements for guarantees (Art. 213-215;
+    the IRB provisions name Art. 213). Art. 213(1)(c)(iii) in both frameworks sets the
+    payout test for this case at lease expiry: the contract may hold no clause that could
+    prevent the provider from paying out in a timely manner "when the leasing contract
+    has expired for the purposes of recognising guaranteed residual value".
+
+    There is no separate product or flag. The row goes through the same guarantor
+    eligibility checks as any other guarantee, and the conditions the engine has no
+    input for are the firm's to attest by supplying the row. If it is eligible, the
+    Standardised Approach substitutes the guarantor's risk weight for the residual
+    value's (Art. 235(1)), subject to the Art. 193(1) benefit test: a guarantor whose
+    risk weight is not below the residual value's own is declined, with
+    `guarantee_status = "GUARANTEE_NOT_APPLIED_NON_BENEFICIAL"`. For example, a
+    1,000,000 residual value at 100%, fully guaranteed by a CQS 2 institution, falls to
+    500,000 RWA under CRR (50%) and to 300,000 under Basel 3.1 (ECRA 30%); a CQS 5
+    corporate guarantor (150%) is declined and the RWA stays at 1,000,000.
+
+    Attach the guarantee to the residual-value exposure, not to the lessee's lease
+    receivable: attached to the receivable, the engine substitutes the guarantor for the
+    lessee on that receivable instead.
+
+    For an IRB firm the residual value is an other non-credit-obligation asset (CRR
+    Art. 156(b); PS1/26 Art. 147(8), Art. 156). An `other_residual_lease` counterparty
+    with no internal rating is risk-weighted on the Standardised Approach, so the
+    substitution uses the guarantor's SA risk weight. Whether Art. 166(4) / 166A(4)
+    instead calls for IRB parameter substitution (Art. 236) on that leg is an open
+    question the engine does not settle.
 
 **Example:**
 
@@ -561,7 +605,7 @@ contingents = pl.DataFrame({
 
 | Column | Type | Required | Description |
 |--------|------|----------|-------------|
-| `collateral_reference` | `String` | Yes | Unique identifier |
+| `collateral_reference` | `String` | Yes | Unique identifier of the **item** of collateral: its row states the item's finite value once. To pledge one item to several exposures, state it once here and list the beneficiaries in `collateral_links`, never on repeated rows. A non-null reference on more than one row raises a **DQ004** error naming the collateral (one per repeated reference). Only the CRM link split repairs a repeat: when collateral-link splitting is enabled (`enable_collateral_link_splitting`, the default) and `collateral_links` names the item, its CRM collateral value is split once, at the **smallest** value its rows state, with that row's attributes (PS1/26 Art. 193(7)(b): no double-counting). Real-estate property attributes (`property_ltv`, `property_type`, property coverage and the loan split they drive) are read row by row in the hierarchy stage, and third-party deposits never reach the split, so both are still applied once per row even when `collateral_links` names the item. With no links table, the item absent from it, or splitting disabled, every row is applied to its own beneficiary as stated. In each of these cases an item supplied at its full value on two rows is recognised twice until the feed is repaired |
 | `collateral_type` | `String` | Yes | Type of collateral (see valid values) |
 | `currency` | `String` | No | ISO 4217 currency code. Compared with the exposure's currency for the Art. 224 Table 4 currency-mismatch adjustment `H_fx`. A **null** currency cannot show a match, so the row is treated as currency-mismatched (H_fx applied wherever it applies to the type), its value is left unconverted, and a rolled-up **CRM023** warning names it (life-insurance policies are covered by CRM020 instead) |
 | `maturity_date` | `Date` | No | Collateral maturity — the earliest date the protection may terminate (CRR/PS1-26 Art. 238(1)). Where `residual_maturity_years` is null, the residual maturity is derived from it (days to the reporting date / 365.25) and feeds both the Art. 224 Table 1 haircut band and the Art. 237-239 maturity mismatch |
@@ -574,7 +618,7 @@ contingents = pl.DataFrame({
 | `issuer_type` | `String` | No | Issuer type (for haircut lookup) |
 | `residual_maturity_years` | `Float64` | No | Residual maturity in years. Takes precedence over `maturity_date`; when null it is derived from `maturity_date`, and when both are null the haircut takes the longest maturity band and the maturity mismatch treats the protection as long-dated |
 | `original_maturity_years` | `Float64` | No | Original maturity in years — used for collateral maturity-band differentiation where the haircut depends on issuance maturity rather than residual maturity |
-| `is_eligible_financial_collateral` | `Boolean` | No | Meets SA eligibility (CRR Art 197). Honoured only on an Art. 197 type — cash / deposit, debt securities (`bond` with a recognised `issuer_type`, government / corporate bonds, securitisation positions), covered bonds, equity, gold, credit-linked notes. On immovable property, receivables, other physical collateral, life insurance or an unrecognised type the flag is ignored for the SA (the Comprehensive Method's exposure-value reduction and the Simple Method's risk-weight substitution) and a rolled-up **CRM026** warning is raised (those types are recognised under Art. 199 via `is_eligible_irb_collateral`, or Art. 232) |
+| `is_eligible_financial_collateral` | `Boolean` | No | The firm's attestation that the item meets Art. 197 and the Art. 207(1)-(4) requirements (correlation, legal certainty, operational requirements), which apply **under all approaches and methods** (CRR Art. 207(1); PS1/26 Art. 207(1) names the Simple, Comprehensive and Foundation Collateral Methods). Default `False`: an absent or null flag is unattested, and unattested cash / financial collateral is recognised under no method — no SA exposure-value reduction or Simple Method substitution, and no F-IRB LGD\* relief, Basel 3.1 A-IRB Art. 161(5) LGD-floor credit or C 08.01 col 0180 amount — with a rolled-up **CRM031** warning naming it. Honoured only on an Art. 197 type — cash / deposit, debt securities (`bond` with a recognised `issuer_type`, government / corporate bonds, securitisation positions), covered bonds, equity, gold, credit-linked notes. On immovable property, receivables, other physical collateral, life insurance or an unrecognised type the flag is ignored for the SA (the Comprehensive Method's exposure-value reduction and the Simple Method's risk-weight substitution) and a rolled-up **CRM026** warning is raised (those types are recognised under Art. 199 via `is_eligible_irb_collateral`, or Art. 232) |
 | `is_eligible_irb_collateral` | `Boolean` | No | Meets IRB eligibility (CRR Art 199) |
 | `is_lease_collateral_attested` | `Boolean` | No | CRR Art. 199(7)/211: the leased asset of a finance-lease exposure attested to meet the Art. 211 lease-specific conditions (robust lessor risk management, legal ownership, unamortised-vs-market-value gap). Supply the leased asset as a `real_estate` / `other_physical` collateral row pledged to the lease exposure with this flag `True`; it is an independent F-IRB Foundation Collateral Method eligibility route (subsumes the Art. 208/210 conditions `is_eligible_irb_collateral` carries). No default: null → not attested → not recognised (conservative). Consulted only for non-financial collateral |
 | `is_airb_model_collateral` | `Boolean` | No | Default `False`. When `True`, the firm asserts the collateral has been used to construct the internal LGD model (CRR Art. 181 / Basel 3.1 Art. 169A). The CRM allocator excludes flagged rows from non-AIRB exposures (no double-counting of the modelled-LGD effect) and routes them only to AIRB-pool exposures whose modelled LGD is preserved. Direct allocation of a flagged row onto a non-AIRB exposure raises CRM006 |
@@ -583,12 +627,14 @@ contingents = pl.DataFrame({
 | `is_own_issued_cln` | `Boolean` | No | CRR/PS1-26 Art. 218: attests that a `credit_linked_note` collateral row is issued by the **lending institution itself** — the only case Art. 218 grants cash-collateral treatment (0% haircut, full EAD/LGD\* offset). No default: null → own-issuance unattested → the CLN is treated as ineligible funded protection (a third-party CLN is materially correlated with its reference entity, Art. 194(4)); its value is zeroed and a `CRM019` warning is raised. Consulted only for `credit_linked_note` collateral |
 | `valuation_date` | `Date` | No | Date of last valuation |
 | `valuation_type` | `String` | No | `market`, `indexed`, `independent` |
-| `property_type` | `String` | No | `residential` or `commercial` (RE only) |
+| `property_type` | `String` | No | `residential` or `commercial` (RE only). Matched case-insensitively: `Commercial` is accepted (no **DQ006**) and routes exactly as `commercial` — the hierarchy carries the value forward in lowercase, so the output `property_type` is always the lowercase form |
+| `property_country_code` | `String` | No | Where the property is — an officially assigned ISO 3166-1 alpha-2 code (`GB`; `UK` is read as `GB`). Read by the Basel 3.1 IRB mortgage RWEA floor (PS1/26 Art. 154(4A)(b), "retail exposures secured by **UK** residential immovable property"). The floor is switched off only where a non-UK `real_estate` row that may be residential (any `property_type` but `commercial`, null included) is pledged to the exposure, its immediate parent facility or its counterparty, **and** no property that may be residential and is in the UK or unlocated reaches the exposure by any route — `collateral_links`, any ancestor facility, any real-estate `collateral_type` alias, or loan-row property data (a `property_type` other than `commercial`, or an `ltv` with no type) — see the [A-IRB spec](../specifications/basel31/airb-calculation.md). Null — location unknown — keeps the floor, as do a malformed value such as `GBR` and a code that names no place: the ISO user-assigned codes `AA`, `QM`–`QZ`, `XA`–`XZ`, `ZZ` (placeholders such as `XX` / `ZZ`, and Kosovo's `XK`). The obligor's `country_code` is not a proxy for it. No effect under CRR |
 | `property_ltv` | `Float64` | No | Regulatory LTV per Art. 124C — must include prior/pari passu charges (Art. 124C(3)) in numerator. When null on a `real_estate` row with a `market_value`, the LTV is **derived** as (drawn + accrued interest + undrawn committed amount) / property value + `prior_charge_ltv` — over every exposure the pledge secures for a facility / counterparty-level row — and a `RE006` warning is raised. A null-LTV row still supplies its `property_type` / `is_qualifying_re` / `is_income_producing` / `prior_charge_ltv` (a row carrying an LTV is preferred at the same level). A linked property with neither a `market_value` nor an LTV stays real estate but takes no LTV-band weight (Basel 3.1 Art. 124J; CRR no 35% / 50% part). No linked property and no LTV anywhere (collateral or loan `ltv`) → no real-estate weight (`RE005`). The Basel 3.1 Art. 124H(3) whole-loan path (commercial property, obligor neither natural person nor SME) bands on this LTV — it is no longer replaced by exposure / property value, which dropped the prior charges (review CL-10) |
-| `prior_charge_ltv` | `Float64` | No | LTV portion from prior/pari passu charges only (Art. 124C(3)); 0.0 = first charge. Used by Art. 124F(2)/124G(2) junior charge treatment |
+| `prior_charge_ltv` | `Float64` | No | LTV portion from prior/pari passu charges only (Art. 124C(3)); 0.0 = first charge. Used by Art. 124F(2)/124G(2) junior charge treatment, and by the Foundation Collateral Method (F-IRB LGD\*, the CRR C\* test, the Basel 3.1 A-IRB LGD input floors): the property is valued net of `P = prior_charge_ltv × market_value` (CRR Art. 229(1) `MV − P`; PS1/26 Art. 229(1)(b) `MV × (1 − HC − Hfx) − P`, floored at zero). Pari-passu claims in the figure are deducted in full (conservative) until the input is split (P1.449). Null deducts nothing |
 | `is_income_producing` | `Boolean` | No | Material dependency on property cash flows per Art. 124E. `True` = materially dependent (residential: Art. 124G whole-loan; commercial: Art. 124I). `False`/null = not materially dependent (residential: Art. 124F loan-splitting; commercial: Art. 124H). **Under CRR** the same flag is the Art. 126(2)(b) test: commercial property takes the Art. 126 50% (on the part up to 50% of value) only where it is `False` — repayment does not materially depend on the property's cash flows; `True` takes Art. 124(1) 100%. (Before review RE-17 the CRR gate was inverted: `True` took 50%.) For residential RE, this requires upstream assessment of Art. 124E(1) exceptions (primary residence, three-property limit, social housing, cooperative). For commercial RE, the own-business-use test (Art. 124E(6)). See [Art. 124E spec](../specifications/basel31/sa-risk-weights.md#real-estate-material-dependency-classification-art-124e) |
 | `is_adc` | `Boolean` | No | Acquisition/Development/Construction (PS1/26 Art. 124K). Any-True across every `real_estate` row linked to the exposure (loan, facility or counterparty level); applies only to a corporate / SPE borrower (Glossary, *ADC exposure*). Basel 3.1: 150% on the whole exposure; CRR: the exposure is not loan-split and keeps its corporate weight |
 | `is_presold` | `Boolean` | No | Attests PS1/26 Art. 124K(2)(a) prudent underwriting and (b)(i) pre-sale / pre-lease contracts — a residential ADC exposure takes 100% (Basel 3.1 only). Any-True like `is_adc`, but holds only when every property linked to the exposure is residential: a mixed residential / commercial security takes 150%. Limb (b)(ii), substantial equity at risk, has no input |
+| `is_primary_residence` | `Boolean` | No | **Basel 3.1 only.** Attests that this real-estate collateral is **one housing unit** (PS1/26 Art. 124E(4)) that is the **primary residence** of the natural-person obligor of the exposures it secures — the security half of the Art. 124E(1)(a) exception. An exposure whose real-estate security is exactly one linked property (one row, at one of the loan / facility / counterparty levels) with `property_type` residential and this flag `True` is not re-routed by the three-property count (`qualifying_property_count` above three): it keeps the Art. 124F loan split instead of Art. 124G, or, for a non-qualifying ("other") residential exposure, the Art. 124J(2) counterparty weight instead of Art. 124J(1) 150%. Two linked properties are never "a single property", whichever is flagged. A **commercial** property is never limb (a), flag or no flag: Art. 124E(1)(a) is a residential test, and a commercial exposure is decided by Art. 124E(6) (materially dependent unless the property is used for the borrower's own business purpose, which a home is not). **No default — null means not attested** and grants nothing. An explicit `is_income_producing = True` still wins. The move lowers RWA on a first charge (Art. 124G → 124F), on other RRE (Art. 124J(1) 150% → 124J(2)) and on a defaulted exposure (Art. 127(1) 150% → Art. 127(3) 100%). On a natural person whose exposure is not already in a real-estate class (a sole trader booked `corporate`, for example), the exposure becomes a loan-split candidate: one input row comes back as two legs, `_sec` and `_res`. It raises RWA on a junior charge whose prior charges use up the Art. 124F(2)(a) 20% band, where Art. 124F is above Art. 124G(2)'s Table 6B × 1.25 (P1.473). Not read under CRR |
 | `rental_to_interest_ratio` | `Float64` | No | CRR Art. 126(2)(d): rental income / interest payments ratio. The ≥ 1.5 test gates the 50% preferential CRE risk weight; if absent, CRE collateral is conservatively treated as failing the test under CRR and the loan-splitter leaves the exposure in its original corporate / retail class. **Not used under Basel 3.1.** |
 | `liquidation_period_days` | `Int32` | No | Liquidation period in business days — used to scale supervisory haircuts under the Comprehensive method when the firm's holding period differs from the supervisory minimum (CRR Art. 224) |
 | `qualifies_for_zero_haircut` | `Boolean` | No | Repo-style transaction qualifying for the zero-haircut carve-out under CRR Art. 224(1) / Art. 227 (core market participants, eligible securities, daily margining) |
@@ -615,8 +661,39 @@ contingents = pl.DataFrame({
 | `facility` | Allocated at facility level (expands to facility + child loans) |
 | `loan` | Allocated directly to specific loan |
 | `contingent` | Allocated directly to contingent |
+| `exposure` | Allocated directly to the loan or contingent the reference names |
+| `guarantee` | Pledged by a guarantor against its guarantee; re-anchored onto the guaranteed exposure only when that guarantee elects the Art. 191A(2)(e)(i) `funded_only` look-through |
 
-**Counterparty-credit-risk rows take no loan-table collateral.** The synthetic rows the CCR engines add — SA-CCR derivative and FCCM SFT netting sets, failed trades and CCP default-fund contributions (`risk_type` `CCR_DERIVATIVE`, `CCR_SFT`, `SETTLEMENT_FAILED_TRADE`, `CCR_DEFAULT_FUND`) — are left out of every collateral pool, pro-rata share and direct link from this table (Comprehensive and Simple Method, life-insurance policies and third-party deposits alike): their exposure value already reflects collateral under the Counterparty Credit Risk Part (CRR Art. 223(5A); PS1/26 Art. 191A(4)). A counterparty-level pledge is shared over the counterparty's other exposures only; a pledge whose only beneficiaries are CCR rows mitigates nothing and raises a rolled-up **CRM025** warning. Supply derivative and SFT collateral in `ccr_collateral` / `sft_collateral`. Guarantees still apply to CCR rows.
+A null or unrecognised `beneficiary_type` is read as a direct pointer. The direct
+types are interchangeable: each resolves against loan **and** contingent
+references. A reference that names no row of its level raises **`DQ005`** (a
+null reference `DQ001`) — the item gives no relief to anything; see
+[data validation](data-validation.md#protection-links-dq005-dq001). A
+`counterparty` or `facility` reference is checked against its table only, so one
+naming a counterparty or facility that holds no exposure gives no relief either
+but is not reported. An item listed
+in `collateral_links` is allocated by its links instead, and while link splitting
+is on the CRM allocation does not read its own pair, nor does the hierarchy
+stage's property enrichment for a linked `real_estate` item, which it reads
+through its links (below). Three other steps still do — the hierarchy stage's
+LTV join (an item that is not `real_estate` but carries a `property_ltv`), the
+own-issue gate (an item with an `issuer_counterparty_reference`) and the
+third-party-deposit split (a cash or deposit item with a
+`held_by_counterparty_reference`). They read **only** the item's own pair, never
+its links. So for those items the pair must name a level that holds **every**
+exposure the links name: the `counterparty` or `facility` they all sit under. A
+pair naming one of them leaves the others unread by those steps, and the input
+gate, which checks that the pair resolves, not that it covers every link, does
+not report it. A third-party deposit is the exception: its links are not used
+at all (the CRM stage drops them and raises one **CRM032** warning per deposit),
+and it protects only the exposure its own pair names — a `counterparty` or
+`facility` pair currently gives a deposit no relief. A link naming an item with
+no collateral row, or with a null `collateral_reference`, gives no relief either
+(**CRM009**).
+
+**Counterparty-credit-risk rows take no loan-table collateral.** The synthetic rows the CCR engines add — SA-CCR derivative and FCCM SFT netting sets, failed trades and CCP default-fund contributions (`risk_type` `CCR_DERIVATIVE`, `CCR_SFT`, `SETTLEMENT_FAILED_TRADE`, `CCR_DEFAULT_FUND`) — are left out of every collateral pool, pro-rata share and direct link from this table (Comprehensive and Simple Method, life-insurance policies and third-party deposits alike): their exposure value already reflects collateral under the Counterparty Credit Risk Part (CRR Art. 223(5A); PS1/26 Art. 191A(4)). A counterparty-level pledge is shared over the counterparty's other exposures only; a pledge whose only beneficiaries are CCR rows mitigates nothing and raises a rolled-up **CRM025** warning. Supply derivative and SFT collateral in `ccr_collateral` / `sft_collateral`. Guarantees and provisions still apply to derivative and SFT netting-set rows. Failed-trade and default-fund rows are own-funds requirements and take no collateral, guarantee or provision at all; a direct pointer at one raises **`DQ005`** at the input gate.
+
+**One property securing several loans (`collateral/collateral_links.parquet`).** A `real_estate` item named in the optional links table (`collateral_reference`, `beneficiary_type`, `beneficiary_reference`, optional `max_pledge_amount`) secures the beneficiaries its links name, **instead of** the item row's own `beneficiary_reference`. With `enable_collateral_link_splitting` on (the default), every linked beneficiary takes the property's `property_type`, `is_qualifying_re`, `is_adc` / `is_presold`, `is_income_producing`, `prior_charge_ltv` and any supplied `property_ltv`, and a share of its `market_value` pro rata to each loan's PS1/26 Art. 124C(2) amount (drawn + accrued interest + undrawn committed), capped by the link's `max_pledge_amount`; the shares never sum above the value. A derived LTV is then the same on every linked loan: (all the loans the item secures + `prior_charge_ltv` × value) / value (Art. 124C(3)). The firm's own linked loans are measured from the loans themselves, so do **not** also report them in `prior_charge_ltv`, which is for the other charges on the property. A loan of the same obligor that no link names takes no value, attributes or LTV from the item, and nor does the item row's own beneficiary unless a link names it. It can still change class: each linked loan's share of a residential value counts as residential security, so the linked loans leave the obligor's retail-threshold aggregate (CRR Art. 123(c); PS1/26 Art. 123A(1)(b)(ii)) and the obligor's other loans may now fall within the threshold and become regulatory retail. A loan linked to two or more items takes one item's single-valued attributes (`property_type`, `is_qualifying_re`, `is_income_producing`, `prior_charge_ltv`, a supplied `property_ltv`): among the links at the most specific level (the loan itself, then its facility, then its counterparty), the first item in the collateral table's row order that carries a `property_ltv`, else the first item listed — the rule already applied to two collateral rows naming one loan — while its value share, its derived LTV and the `is_qualifying_re` = false / `is_adc` / `is_presold` flags read every item. List the item whose attributes should govern first. Name a contingent with `beneficiary_type` `contingent` (the CRM stage rejects any other label for it, `CRM010`); it is secured as a loan is, its share measured on its undrawn committed `nominal_amount`. The linked value also decides the IRB retail-mortgage class: a linked retail loan whose `product_type` names no mortgage is classed `retail_mortgage`, as the item row's own beneficiary already was. The CRM stage allocates the same links separately for credit risk mitigation; it ranks a link's beneficiaries by their SA risk weight, which now reflects the property, so financial collateral co-linked with a property can be allocated differently.
 
 **Example:**
 
@@ -661,16 +738,17 @@ collateral = pl.DataFrame({
 |--------|------|----------|-------------|
 | `guarantee_reference` | `String` | Yes | Identifies one protection **contract**. Rows that share a reference are one contract with **one** cap (Art. 233(1): G is the amount the provider undertook to pay): the total recognised across them is capped at the contract's `amount_covered` and shared pro-rata to each row's covered demand, min(G, E). Sharing a reference across beneficiaries is how to state a pool / aggregate-cap guarantee over obligors in different counterparty or facility trees. Rows that state different `amount_covered` values (the largest is used), or repeat one beneficiary, raise **CRM028**; a repeat for the same beneficiary from the same guarantor is one undertaking, so only its largest row is used |
 | `guarantee_type` | `String` | No | Free-text descriptor. Read for two families only — see [`guarantee_type` values](#guarantee-type-values) below |
-| `guarantor` | `String` | Yes | Guarantor counterparty reference |
+| `guarantor` | `String` | Yes | Guarantor counterparty reference. One that names no counterparty gives no substitution (the guarantor has no exposure class) and raises **`DQ005`**; a null one **`DQ001`** |
 | `currency` | `String` | No | ISO 4217 currency code |
 | `maturity_date` | `Date` | No | Guarantee expiry date |
 | `amount_covered` | `Float64` | Conditional | Amount the provider undertook to pay (required unless `percentage_covered` provided). With `percentage_covered` also given, it is the cap on the percentage |
 | `percentage_covered` | `Float64` | Conditional | Fraction of exposure covered (`1.0` = 100%), measured on the exposure value with off-balance-sheet items at 100% (Art. 235(1)(a)). Where `amount_covered` is also given, G = **min(percentage × exposure, amount)** — "x% of the exposure, up to the amount" (Art. 233(1)). An `amount_covered` of 0 or null means the percentage alone is used |
-| `beneficiary_type` | `String` | Yes | Level of allocation |
-| `beneficiary_reference` | `String` | Yes | Reference to counterparty/facility/loan |
+| `beneficiary_type` | `String` | Yes | Level of allocation: `loan`, `contingent` or `exposure` (direct — each resolves against loan **and** contingent references), `facility` or `counterparty`. A null type, or any other value (including `guarantee`), is **dropped** by the engine and raises **`DQ001`** / **`DQ005`** respectively — see [data validation](data-validation.md#protection-links-dq005-dq001) |
+| `beneficiary_reference` | `String` | Yes | Reference to counterparty/facility/loan/contingent. One that names no row of its level gives no substitution and raises **`DQ005`**; one naming a counterparty or facility that holds no exposure gives none either and is not reported |
 | `protection_type` | `String` | No | `"guarantee"` (default) or `"credit_derivative"` — drives CRM treatment under CRR Art. 213 vs Art. 215 (credit-derivative-specific eligibility tests). A `guarantee_type` naming a credit derivative overrides it (**CRM030**) |
 | `includes_restructuring` | `Boolean` | No | Default `False` (the loader fills an absent column or a null value with it). For a credit derivative: True when restructuring of the underlying obligation is a credit event. When False, Art. 233(2) applies (both regimes): the cover is reduced by 40% where the amount undertaken is not higher than the exposure value, and valued at no more than 60% of the exposure value where it is higher — whether the cover is stated as an amount or a percentage. Applied before the Art. 233(3) currency haircut |
 | `is_unilaterally_cancellable` / `is_unilaterally_changeable` | `Boolean` | No | Art. 213(1)(c)(i): True drops the protection with **CRM012** — cancellable in both regimes, changeable under Basel 3.1 only. Null is permissive |
+| `protection_inception_date` | `Date` | No | The date the protection was entered into. PS1/26 rule 4.11: on a Basel 3.1 reporting date from 1 Jan 2027 to 30 Jun 2028 (both included), protection entered into **before** 1 Jan 2027 is not dropped for `is_unilaterally_changeable` (the cancellable limb still applies). Null is **not** grandfathered — the change limb stays in force. Not read under CRR |
 | `attachment_amount` / `detachment_amount` | `Float64` | No | Art. 234 **tranched** protection: an `attachment_amount` above zero, or any `detachment_amount`, says the protection covers a band of the loss rather than a pro-rata share. Art. 234 sends a tranched transfer of risk to the securitisation framework and Art. 235(2) allows the substitution only where the protected and unprotected parts are of equal seniority, so such a row is **not recognised** (**CRM027**) and the exposure keeps the obligor's own risk weight. Leave both null for a guarantee of a share of the exposure, or of all of it |
 | `guarantor_entity_reference` | `String` | No | Non-null tags the guarantor as the named group reporting entity (an `entity_reference` in the [Reporting Entity registry](#multi-entity-reporting-schemas)). Internal protection is not CRM at the consolidated / sub-consolidated level, so such rows are dropped there; kept on an individual run. Null (default) = external guarantor — see [Multi-Entity Reporting](../features/multi-entity-reporting.md) |
 
@@ -714,7 +792,7 @@ guarantees = pl.DataFrame({
 | Column | Type | Required | Description |
 |--------|------|----------|-------------|
 | `provision_reference` | `String` | Yes | Unique identifier |
-| `provision_type` | `String` | Yes | `scra` (specific) or `gcra` (general) |
+| `provision_type` | `String` | No | `scra` (specific) or `gcra` (general); blank is read as specific |
 | `ifrs9_stage` | `Int8` | No | IFRS 9 stage (1, 2, or 3) |
 | `currency` | `String` | Yes | ISO 4217 currency code |
 | `amount` | `Float64` | Yes | Provision amount |
@@ -726,17 +804,25 @@ guarantees = pl.DataFrame({
 
 | Value | Description | Usage |
 |-------|-------------|-------|
-| `scra` | Specific Credit Risk Adjustment | Reduces exposure value; affects defaulted RW |
-| `gcra` | General Credit Risk Adjustment | Reduces exposure value |
+| `scra` | Specific Credit Risk Adjustment | Reduces the SA exposure value (Art. 111(1)) and counts towards the Art. 127(1) defaulted-coverage test; enters the IRB/slotting EL comparison (Art. 159) |
+| `gcra` | General Credit Risk Adjustment | Does **not** reduce the SA exposure value or count towards the Art. 127(1) test (Art. 110(1): general adjustments are Tier 2 under Art. 62(c)); enters the IRB/slotting EL comparison (Art. 159) |
+| *(blank)* | Untyped | Treated as specific, as before this column was read |
+| any other value | Unrecognised | Reported as a DQ006 warning; kept in `provision_allocated` (the EL comparison) but not deducted from the SA exposure value |
 
 **Valid `beneficiary_type` values:**
 
 | Value | Description | Resolution |
 |-------|-------------|------------|
-| `loan` | Allocated directly to a specific loan | Matched by `beneficiary_reference` = `loan_reference` |
-| `contingent` | Allocated directly to a contingent | Matched by `beneficiary_reference` = `contingent_reference` |
+| `loan` | Allocated directly to a specific loan | Matched by `beneficiary_reference` = `loan_reference` (or a `contingent_reference` — the direct types are interchangeable) |
+| `contingent` | Allocated directly to a contingent | Matched by `beneficiary_reference` = `contingent_reference` (or a `loan_reference`) |
+| `exposure` | Allocated directly to the loan or contingent named | Matched like `loan` / `contingent` |
 | `facility` | Allocated at facility level | Distributed pro-rata across facility's exposures by `ead_gross` |
 | `counterparty` | Allocated at counterparty level | Distributed pro-rata across all counterparty exposures by `ead_gross` |
+
+A null `beneficiary_type`, or any other value (including `guarantee`), is **dropped** by the
+engine — the provision is deducted from nothing and offsets no expected loss — and raises
+**`DQ001`** / **`DQ005`**. A reference that names no row of its level raises **`DQ005`**.
+See [data validation](data-validation.md#protection-links-dq005-dq001).
 
 **Valid `ifrs9_stage` values:**
 
@@ -787,6 +873,7 @@ provisions = pl.DataFrame({
 | `is_short_term` | `Boolean` | No | `True` flags this row as a dedicated **short-term ECAI assessment** (PRA PS1/26 Art. 120(2B) Table 4A / Art. 122(3) Table 6A). Defaults to `False` (long-term, counterparty-wide). |
 | `scope_type` | `String` | No | Which exposure the short-term rating attaches to: `facility`, `loan`, or `contingent`. Must be populated when `is_short_term=True`; must be null otherwise. |
 | `scope_id` | `String` | No | Matching `facility_reference` / `loan_reference` / `contingent_reference`. Must be populated when `is_short_term=True`; must be null otherwise. |
+| `rating_incorporates_government_support` | `Boolean` | No | **Basel 3.1 only. External (ECAI) assessments only** (`rating_type = "external"`): a flag on an `internal` rating row is ignored, and its `pd` / `model_id` stay in use. `True` where the assessment incorporates assumptions of implicit government support (e.g. a support-uplifted long-term rating rather than the agency's stand-alone one). Under PS1/26 Art. 138(1)(g) such an assessment is not used for an exposure to an institution (a bank / institution, a `financial_institution`, or a qualifying CCP) unless the counterparty is `is_government_owned_or_sponsored`: it is removed before the Art. 138 multi-rating selection and before the short-term override, so the remaining assessments are selected as usual, or the institution is unrated (SCRA) when none remain. The removal also precedes the per-agency "most recent" reduction, so each agency's latest *unflagged* assessment is used (the intended result for an agency's concurrent support-uplifted and stand-alone ratings) — do not carry superseded assessments, or a stale unflagged one is revived. Applies to guarantor substitution too. **No default**: null means no ECAI methodology review is recorded and the assessment stays usable. Ignored under CRR. |
 
 **Short-term ECAI assessments (Art. 120(2B) / Art. 122(3)):**
 Short-term assessments are issue-specific — they attach to a particular exposure
@@ -1113,7 +1200,20 @@ test now uses `max(number_of_trades, trades in the input)`.
 
 **`ccr.trades`**: `notional`, `market_price` and `mtm_value` are in the trade
 `currency` and rebased to the reporting currency (Art. 279b(3)); a currency with
-no `fx_rates` row is left unconverted and reported `CCR026`.
+no `fx_rates` row is left unconverted and reported `CCR026`. An FX trade's legs
+(`notional` / `currency`, `notional_leg2` / `currency_leg2`) are converted by
+the Art. 279b(1)(b) adjusted notional itself. Give both legs: a null
+`notional_leg2` prices the trade on its first leg's notional at spot — read as
+one payment leg in its own hedging set when `currency_leg2` is null too
+(`CCR036` warning); rule (ii)'s complete value, netted in its pair, when
+`currency_leg2` is the reporting currency; otherwise an estimate in its own
+hedging set (`CCR037` error). A leg
+with no rate enters unconverted with the larger leg taken and the trade kept in
+its own hedging set (`CCR026` names `currency_leg2` for the second leg). An `equity` or `commodity`
+trade's adjusted notional is `market_price × number_of_units`; leave either null
+and the trade is priced on `|notional|` as a notional-expressed contract
+(Art. 279b(1)(c); `CCR035` warning) — or, with a 0 / null `notional` too, at
+zero (`CCR038` error).
 
 ### `transaction_type` discriminator
 
@@ -1171,10 +1271,11 @@ for a standalone future codemod. See the
 | `currency` | `String` | No | ISO 4217 currency code |
 | `carrying_value` | `Float64` | No | Balance sheet value |
 | `fair_value` | `Float64` | No | Mark-to-market value |
-| `is_speculative` | `Boolean` | No | Higher-risk equity (unlisted + business < 5yr) |
-| `is_exchange_traded` | `Boolean` | No | Listed on recognised exchange |
-| `is_government_supported` | `Boolean` | No | Government-supported programme |
-| `is_significant_investment` | `Boolean` | No | The firm's assertion that the row is the **non-deducted** amount of a significant investment (>10%) in a financial sector entity, risk weighted 250% under Own Funds Art. 48(4) (the engine performs no deduction). **CRR:** 250% on every equity path — Art. 133(2) defers to Art. 48(4) on SA, and Art. 155(1) excludes the leg from the IRB simple-RW and PD/LGD approaches, so on those paths it takes 250% (not 190% / 290% / 370% or the K formula), carries no Art. 158(7) EL and is sealed `equity_method = "irb_fixed_rw"` (COREP C 10.01 row 0110 / C 02.00 row 0420 Equity IRB; not CR10.5 simple-RW equity). A `ciu` or `central_bank` row keeps its own treatment whatever the flag says. **Basel 3.1:** removes the leg from the rules 4.2 / 4.3 transitional (Art. 133(6)(c)); its weight stays the Art. 133(3) / (4) chain (P1.393). Default `False`; null is not an assertion |
+| `is_speculative` | `Boolean` | No | The firm's assertion that the row is a Basel 3.1 Glossary "higher risk equity exposure" (not listed on a recognised exchange AND a business under five years old). It supplies the business age the row does not state, so it gives 400% (rule 4.3 weights in 2027-29) while `business_age_years` is null or under 5. It cannot contradict the row's own evidence: a listed row (`is_exchange_traded`, or `equity_type` `listed` / `exchange_traded`) or one with `business_age_years` >= 5 is 250% whatever the flag. Not read under CRR (flat 100%) |
+| `is_exchange_traded` | `Boolean` | No | Listed on recognised exchange. Under Basel 3.1 a row that is exchange-traded, or of `equity_type` `listed` / `exchange_traded`, is listed for the Glossary higher-risk test and is never higher risk |
+| `is_government_supported` | `Boolean` | No | Government-supported programme (informational; the weight follows `equity_type` and the Glossary test) |
+| `business_age_years` | `Float64` | No | Years the issuer's business has existed (Glossary "higher risk equity exposure", limb (2)). **Basel 3.1:** an unlisted row with an evidenced age under 5 is higher risk (400%), including `government_supported`; an evidenced age of 5 or more defeats `is_speculative` / the `speculative` type. Null: unlisted `private_equity` / `private_equity_diversified` are assumed young (400%), every other type is standard (250%) unless flagged speculative |
+| `is_significant_investment` | `Boolean` | No | The firm's assertion that the row is the **non-deducted** amount of a significant investment (>10%) in a financial sector entity, risk weighted 250% under Own Funds Art. 48(4) (the engine performs no deduction). **CRR:** 250% on every equity path — Art. 133(2) defers to Art. 48(4) on SA, and Art. 155(1) excludes the leg from the IRB simple-RW and PD/LGD approaches, so on those paths it takes 250% (not 190% / 290% / 370% or the K formula), carries no Art. 158(7) EL and is sealed `equity_method = "irb_fixed_rw"` (COREP C 10.01 row 0110 / C 02.00 row 0420 Equity IRB; not CR10.5 simple-RW equity). A `ciu` or `central_bank` row keeps its own treatment whatever the flag says. **Basel 3.1:** 250% on every reporting date (Art. 133(6)(c): Art. 133(3) and (4) give way to paragraph 6), so a significant investment that is also higher risk is not 400%, and rules 4.2 / 4.3 do not reach it. A `subordinated_debt` row keeps its Art. 133(5) 150%. Default `False`; null is not an assertion |
 | `ciu_approach` | `String` | No | CIU treatment selector — `"look_through"` (Art. 132(3)), `"mandate_based"` (Art. 132(4)), or `"fallback"` (1,250% per Art. 132(2)). When null the calculator selects based on data availability and falls back conservatively |
 | `ciu_mandate_rw` | `Float64` | No | Mandate-based RW (decimal) when `ciu_approach = "mandate_based"`. Calculated upstream from the fund's investment mandate |
 | `ciu_third_party_calc` | `Boolean` | No | True when the look-through RW has been calculated by an eligible third party (custodian / depositary / management company) per Art. 132(3) — relaxes the holding-level evidence requirement |
@@ -1188,13 +1289,13 @@ for a standalone future codemod. See the
 | Value | Risk Weight | Description |
 |-------|-------------|-------------|
 | `central_bank` | 0% | Central bank equity holdings (Art. 133(6)) |
-| `listed` | 100% | Exchange-traded equities |
-| `exchange_traded` | 100% | Listed on recognised exchange |
-| `government_supported` | 100% CRR / 250% B31 | Government-supported programme |
+| `listed` | 100% CRR / 250% B31 | Exchange-traded equities; never higher risk under Basel 3.1 (listed for the Glossary test) |
+| `exchange_traded` | 100% CRR / 250% B31 | Listed on recognised exchange; never higher risk under Basel 3.1 |
+| `government_supported` | 100% CRR / 250% B31 | Government-supported programme. Basel 3.1 has no carve-out from the Glossary test: unlisted with `business_age_years` < 5 is 400% |
 | `unlisted` | 250% | Unlisted equities |
 | `private_equity` | 250% | Private equity investments |
-| `private_equity_diversified` | 190% | Diversified private equity portfolio |
-| `speculative` | 400% | Higher-risk (unlisted + business < 5yr) |
+| `private_equity_diversified` | 190% | Private equity in a sufficiently diversified portfolio (firm attestation). The only encoding of the CRR Art. 155(2) 190% simple RW and the Art. 165(2) 65% PD/LGD LGD; there is no separate diversification flag |
+| `speculative` | 100% CRR / 400% B31 | Asserted higher-risk (unlisted + business < 5yr). Under Basel 3.1, as for `is_speculative`: 250% if the row is exchange-traded or `business_age_years` >= 5 |
 | `ciu` | Look-through | Collective investment undertakings |
 | `other` | 250% | Other equity exposures |
 
@@ -1310,9 +1411,14 @@ The run keeps them apart: each colliding loan / contingent is published as
 `<reference>#loan` / `<reference>#contingent`, and every pointer to it is resolved by the type it
 declares — `facility_mappings.child_type`, a short-term rating's `scope_type`, the
 `beneficiary_type` of collateral, collateral links, guarantees and provisions, and a
-securitisation allocation's `exposure_type`. A pointer whose type does not say which row it means
-(`beneficiary_type` `exposure`, or null) matches **neither**. A facility reference equal to a loan
-reference is not a collision — a facility is not an exposure row.
+securitisation allocation's `exposure_type`. The type is read stripped and lower-cased, and a
+pointer typed `loan` / `contingent` is re-keyed with it, so it reaches the row of its own type and
+nothing else — not a row of the other table, and not a row the engine mints under the bare
+reference (a facility's `<facility>_UNDRAWN`). A pointer whose type does not say which row it means
+(`beneficiary_type` `exposure`, or null) keeps the bare reference: it matches **neither** input
+row, only a minted row of that name if there is one, and the input gate reports it as `DQ005` when
+there is none. A facility reference equal to a loan reference is not a collision — a facility is not an
+exposure row.
 
 ---
 
@@ -1351,6 +1457,15 @@ org_mapping = pl.DataFrame({
 | `parent_counterparty_reference` | `String` | Yes | Lending group lead reference |
 | `child_counterparty_reference` | `String` | Yes | Member counterparty reference |
 
+Each row is a directed edge: the parent controls (or is connected to) the child.
+A group of connected clients (CRR Art. 4(1)(39)) is a lead and **every
+counterparty reachable from it** — so `G -> X` plus `X -> Y` is one group
+{G, X, Y}, and `A -> B` plus `B -> A` is one group {A, B}. A counterparty mapped
+under two leads that do not reach each other (`P1 -> Y`, `P2 -> Y`) is in both
+groups: it counts toward each lead's total and is itself tested against the
+larger. Cycles and shared members raise the `HIE007` warning; row order does
+not matter.
+
 Exposures are aggregated to the group level for retail eligibility (threshold: EUR 1m CRR Art. 123(c) / GBP 880k Basel 3.1 Art. 123(1)(b)(ii)) and for the CRR Art. 501 SME supporting factor's E*. On a solo or sub-consolidated run both aggregates also count what the group owes to the reporting group's **other** registry entities (see [Multi-Entity Reporting](../features/multi-entity-reporting.md)).
 
 ---
@@ -1381,7 +1496,7 @@ into a single-rooted tree by `parent_entity_reference`. This is the table that
 | `lei` | `String` | No | Legal Entity Identifier (ISO 17442) |
 | `parent_entity_reference` | `String` | No | Parent link forming the consolidation tree. Null = group apex (there must be exactly one root) |
 | `institution_type` | `String` | No | Mirrors the `InstitutionType` enum values; feeds output-floor applicability per scope (Art. 92 para 2A) |
-| `core_uk_group` | `Boolean` | No | CRR Art. 113(6) core-UK-group permission perimeter. Default `False`. On an **individual**-basis run, an intragroup exposure is assigned a **0% risk weight** when both the reporting entity and the tagged intragroup entity carry `core_uk_group=True` — see [Multi-Entity Reporting](../features/multi-entity-reporting.md#art-1136-core-uk-group-0-risk-weight). No effect on `consolidated` / `sub_consolidated` runs (intragroup rows are eliminated) or on unscoped runs |
+| `core_uk_group` | `Boolean` | No | CRR Art. 113(6) core-UK-group permission perimeter. Default `False`. On an **individual**-basis run, an intragroup exposure (lending, an SA-CCR netting set or an SFT) is assigned a **0% risk weight** when both the reporting entity and the tagged intragroup entity carry `core_uk_group=True` — except a `subordinated` exposure, which gives rise to an own-funds item and keeps its normal weight — see [Multi-Entity Reporting](../features/multi-entity-reporting.md#art-1136-core-uk-group-0-risk-weight). No effect on `consolidated` / `sub_consolidated` runs (intragroup rows are eliminated) or on unscoped runs |
 
 **Example:**
 

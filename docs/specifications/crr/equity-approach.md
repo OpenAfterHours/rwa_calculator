@@ -127,6 +127,22 @@ consistently and not for regulatory arbitrage:
 2. **PD/LGD Approach** (Art. 155(3))
 3. **Internal Models Approach** (Art. 155(4))
 
+**How the engine selects the approach.** Under CRR, a firm with F-IRB or A-IRB
+permission for any exposure class weights the rows on its `equity_exposures`
+input table under Art. 155. Slotting permission alone does not count. By default
+it uses the simple risk weight approach. The `equity_pd_lgd` election on
+`CalculationConfig.crr()` selects the PD/LGD approach instead:
+
+```python
+CalculationConfig.crr(reporting_date=..., permission_mode=PermissionMode.IRB, equity_pd_lgd=True)
+```
+
+The election is one firm-wide switch, a simplification of Art. 155(1)'s
+per-portfolio choice. The Internal Models Approach is not implemented. A firm
+without F-IRB or A-IRB permission stays on Art. 133 whatever the election says.
+Equity-class rows in the main exposure tables take the SA weights and never read
+the election. See [`equity_pd_lgd`](../../api/configuration.md#equity_pd_lgd).
+
 Equity exposures deducted under Part Two or assigned 250% under Art. 48 are excluded from
 Art. 155 altogether. The engine applies this exclusion to legs flagged
 `is_significant_investment` (IV-06): on the simple-RW and PD/LGD paths they take the
@@ -145,6 +161,32 @@ assertion that the row is the **non-deducted** threshold amount — the engine p
 own-funds deduction. Short-position netting (Art. 155(2)) still runs before the weight is
 assigned; a hedged significant investment is not separated from that step.
 
+### Where IRB equity is disclosed (Pillar 3 OV1)
+
+UK OV1 splits the sealed `equity_method` three ways, so that its of-which rows partition
+row 1 and agree with COREP C 02.00:
+
+| Sealed `equity_method` | Rule | OV1 row | C 02.00 row |
+|---|---|---|---|
+| `irb_simple` | Art. 155(2) simple risk weight | UK 4a | 0420 (Equity IRB) |
+| `pd_lgd` | Art. 155(3) PD/LGD | 3 (F-IRB) | 0420 (Equity IRB) |
+| `irb_fixed_rw` | Art. 48(4) 250%, IRB firm | 3 (F-IRB) | 0420 (Equity IRB) |
+| `sa`, null, or no column | Art. 133 | 2 (standardised) | 0210 (SA equity) |
+
+Row 2 is "the CR standardised approach (Chapter 2 of Title II of Part Three CRR ...)"
+only, and UK 4a is Art. 155(2) only, so PD/LGD and fixed-RW equity — Chapter 3 IRB
+equity — belong in row 3 or row 5. Row 3 is the reading taken: Art. 165(2)/(3)
+prescribe the equity LGD and M, so no own estimate of LGD or conversion factor is used,
+which is the published F-IRB/A-IRB line (C 02.00 rows 0250 / 0310). The OV1
+instructions name neither article, so this is an inference, confirmed by the owner
+(P1.343). Basel 3.1 has no such split: PS1/26 deletes Art. 155 and Art. 147A(1)(h)
+sends all equity to the SA, so every leg is `sa` and UKB OV1 has no UK 4a row.
+
+C 08.01 never holds equity: IRB equity is reported in C 10.01 and C 02.00 row 0420.
+The cross-template tie `irb_rwea_c08_01_vs_ov1` (`reporting/tieouts.py`) therefore
+compares Σ C 08.01 col 0260 plus C 02.00 row 0420 with OV1 rows 3 + 4 + UK 4a + 5.
+Under Basel 3.1 both equity terms are nil, so it compares C 08.01 with rows 3 + 4 + 5.
+
 ### Simple Risk Weight Approach — Art. 155(2)
 
 | Equity Category | Risk Weight | Reference |
@@ -152,6 +194,14 @@ assigned; a hedged significant investment is not separated from that step.
 | Private equity in sufficiently diversified portfolios | **190%** | Art. 155(2), RW bullet 1 |
 | Exchange-traded equity | **290%** | Art. 155(2), RW bullet 2 |
 | All other equity exposures | **370%** | Art. 155(2), RW bullet 3 |
+
+"Private equity exposures in sufficiently diversified portfolios" is one test, used by
+Art. 155(2) (190%), Art. 155(3) and Art. 165(2) (65% LGD). The engine holds one predicate for
+it (`_crr_diversified_private_equity_expr`), read by both the simple-RW and the PD/LGD paths,
+and its only input encoding is `equity_type = "private_equity_diversified"` — the firm's
+attestation; the engine does not assess diversification. There is no separate flag: an
+`is_diversified_portfolio` column is not in `EQUITY_EXPOSURE_SCHEMA` and is dropped at load
+(P1.206 removed the dead IRB-Simple check that read it on hand-built frames only).
 
 Short cash positions and derivatives held in the non-trading book may offset long positions
 in the same individual stock provided the hedge is explicit and covers at least one year.
@@ -405,7 +455,7 @@ for detailed requirements and acceptance test scenarios.
 | Scenario ID | Description | Equity Type | Key Flags | EAD | Expected RW | Expected RWA |
 |-------------|-------------|-------------|-----------|-----|-------------|--------------|
 | CRR-J10 | Exchange-traded equity IRB Simple | `exchange_traded` | `is_exchange_traded=True` | £200,000 | 290% | £580,000 |
-| CRR-J11 | Diversified PE equity IRB Simple | `private_equity` | `is_diversified=True` | £100,000 | 190% | £190,000 |
+| CRR-J11 | Diversified PE equity IRB Simple | `private_equity_diversified` | — | £100,000 | 190% | £190,000 |
 | CRR-J12 | Other (unlisted) equity IRB Simple | `unlisted` | — | £100,000 | 370% | £370,000 |
 | CRR-J13 | Central bank equity IRB Simple (sovereign treatment) | `central_bank` | — | £500,000 | 0% | £0 |
 | CRR-J14 | Government-supported equity IRB Simple | `government_supported` | `is_government_supported=True` | £300,000 | 190% | £570,000 |

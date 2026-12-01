@@ -379,10 +379,12 @@ B31_SA_ROW_SECTIONS: list[RowSection] = [
             COREPRow("0331", "  of which: not materially dependent on property cash flows"),
             COREPRow("0332", "  of which: materially dependent on property cash flows"),
             COREPRow("0340", "of which: Regulatory commercial RE"),
-            COREPRow("0341", "  of which: not materially dependent (non-SME)"),
+            # 0343 / 0344 nest INSIDE 0341 / 0342 (PS1/26 Annex II p.91; the
+            # PRA001 taxonomy row order 0341, 0343, 0342, 0344).
+            COREPRow("0341", "  of which: not materially dependent"),
+            COREPRow("0343", "    of which: to SMEs"),
             COREPRow("0342", "  of which: materially dependent"),
-            COREPRow("0343", "  of which: SME (non-materially dependent)"),
-            COREPRow("0344", "  of which: SME (materially dependent)"),
+            COREPRow("0344", "    of which: to SMEs"),
             COREPRow("0350", "of which: Other real estate"),
             COREPRow("0351", "  of which: Residential (not mat. dependent)"),
             COREPRow("0352", "  of which: Residential (mat. dependent)"),
@@ -573,7 +575,9 @@ _C07_DEFAULTED_ROW_CLASSES: dict[str, tuple[str, ...]] = {
 # ``{C 02.00, r0210, c0010} == {C 07.00.a, r0010, c0220, s0016}``. C 02.00 splits
 # rows 0210 (SA class) / 0420 (Equity IRB) on this tuple and C 07.00 admits its
 # equity population on it, so one copy each would let the two drift either side of
-# that identity.
+# that identity. Pillar 3 OV1 reads it too (``pillar3/ov1.py``): its row 2 is the
+# SA and its rows 3 / UK 4a the IRB equity, so it must agree with C 02.00 r0050 /
+# r0420 on which methods are IRB (P1.343).
 EQUITY_IRB_METHODS: tuple[str, ...] = ("irb_simple", "pd_lgd", "irb_fixed_rw")
 
 
@@ -1761,9 +1765,14 @@ CRR_C09_02_ROWS: list[COREPRow] = [
 ]
 
 # OF 09.02 (Basel 3.1) rows — adds corporate sub-rows, restructures retail RE,
-# removes equity
+# removes equity, and has NO row 0010 "Central banks and central governments":
+# PS1/26 Annex II §3.4.2 starts the row instructions at 0020 and defines row 0150
+# as "the sum of rows 0020, 0030 and 0060" (boe_b0786), because Art. 147A(1)(a)
+# makes every Art. 147(2)(a) exposure Standardised. The row set is the PRA001
+# taxonomy's OF09.02.01.01 rows (tests/contracts/test_of09_02_published_rows.py).
+# Row 0150 still counts EVERY leg of the IRB book, not just those three rows, so
+# a leg of no published class stays visible to boe_b0786 rather than vanishing.
 B31_C09_02_ROWS: list[COREPRow] = [
-    COREPRow("0010", _LBL_SA_CENTRAL_GOVT, "central_govt_central_bank"),
     COREPRow("0020", "Institutions", "institution"),
     COREPRow("0030", "Corporates", "corporate"),
     COREPRow(
@@ -1935,9 +1944,10 @@ def get_c09_02_columns(framework: str = "CRR") -> list[COREPColumn]:
 def get_c09_02_rows(framework: str = "CRR") -> list[COREPRow]:
     """Return the C 09.02 / OF 09.02 row definitions for the given framework.
 
-    CRR: 16 rows (incl. equity row 0140).
-    Basel 3.1: 19 rows (adds corporate sub-rows 0048/0049/0055, restructures
-    retail RE rows, removes equity).
+    CRR: 16 rows (incl. central-government row 0010 and equity row 0140).
+    Basel 3.1: 18 rows (adds corporate sub-rows 0048/0049/0055, restructures
+    retail RE rows, removes equity, and has no central-government row 0010 —
+    PS1/26 Annex II §3.4.2 starts at row 0020, as the PRA001 taxonomy does).
     """
     return B31_C09_02_ROWS if framework == "BASEL_3_1" else CRR_C09_02_ROWS
 

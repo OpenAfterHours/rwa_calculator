@@ -27,10 +27,14 @@ Key assertion:
     below are the regression guard for that.
 
 Scope (what this change does and does not touch):
-    - ``exposure_class_irb`` is the ONLY class column that moves. The SA columns
-      (``exposure_class_sa`` / ``exposure_class``) keep MDB, so SA risk weights,
-      ``exposure_class_applied`` and every COREP / Pillar 3 class row are
-      untouched (they read the SA-side class, never ``exposure_class_irb``).
+    - ``exposure_class_irb`` is the ONLY class column the classifier moves. The
+      SA columns (``exposure_class_sa`` / ``exposure_class``) keep MDB, so SA risk
+      weights and ``exposure_class_applied`` are untouched. The REPORTING class
+      is not: the IRB templates are laid out on the Art. 147(2) classes, so the
+      aggregator's projection reads ``exposure_class_irb`` to relabel the
+      ``reporting_class`` / ``reporting_class_origin`` twin of an F-IRB / A-IRB
+      leg to ``institution`` (P1.366 — before it, such a leg opened an ``mdb``
+      C 08 sheet and missed C 09.02 row 0020). SA rows keep ``mdb`` there too.
     - The behavioural consequence is IRB model-permission matching, which keys on
       ``exposure_class_irb`` (``engine/classify/permissions.py``): under CRR a
       non-named MDB now needs an INSTITUTION-class IRB permission, not a
@@ -198,24 +202,19 @@ class TestCRRNonNamedMDBIRBClass:
         """CRR ``mdb_named`` is NOT caught by the Art. 147(4)(c) reroute.
 
         Art. 147(4)(c) is limited to MDBs "not assigned a 0 % risk weight under
-        Article 117", so the Art. 117(2) named MDBs must keep whatever class they
-        had. Today that is the SA-derived ``mdb``: ``sync_irb_exposure_class``
-        overwrites ``exposure_class_irb`` with the SA class for every entity type
-        outside its exclusion list, so the map's CGCB entry for ``mdb_named``
-        never survives the classifier.
-
-        The value pinned here is therefore CURRENT BEHAVIOUR, not a regulatory
-        endorsement — Art. 147(3)(b) would put a named MDB in the
-        central-government IRB class, a separate pre-existing gap outside P1.276
-        (which is the Art. 147(4)(c) limb only). The load-bearing assertion is
-        the first one: the reroute did not capture the named MDB.
+        Article 117", so the reroute must not capture an Art. 117(2) named MDB,
+        which Art. 147(3)(b) assigns to the CENTRAL-GOVERNMENT IRB class. Since
+        P1.303 that derived class survives ``sync_irb_exposure_class``; before it,
+        the sync overwrote it with the SA label ``mdb`` (pinned here as current
+        behaviour until then). The first assertion is the P1.276 guard, the second
+        the Art. 147(3)(b) class.
         """
         # Arrange / Act
         row = _row(classifier, crr_config, _bundle(), MDB_NAMED_REF)
 
         # Assert
         assert row["exposure_class_irb"] != _INSTITUTION
-        assert row["exposure_class_irb"] == _MDB
+        assert row["exposure_class_irb"] == _CGCB
 
     def test_crr_generic_mdb_sa_class_untouched(
         self, classifier: ExposureClassifier, crr_config: CalculationConfig
@@ -223,8 +222,10 @@ class TestCRRNonNamedMDBIRBClass:
         """CRR ``mdb`` keeps the MDB class on the SA-side columns.
 
         ``exposure_class_sa`` / ``exposure_class`` drive SA risk weights,
-        ``exposure_class_applied`` and every COREP / Pillar 3 class row. The
-        reroute must not touch them — Art. 112 keeps a dedicated SA MDB class.
+        ``exposure_class_applied`` and the SA templates' class rows. The reroute
+        must not touch them — Art. 112 keeps a dedicated SA MDB class. (The IRB
+        templates' Art. 147 class is applied later, in the aggregator's reporting
+        projection — P1.366.)
         """
         # Arrange / Act
         row = _row(classifier, crr_config, _bundle(), MDB_REF)
@@ -258,17 +259,16 @@ class TestBasel31MDBsAreNotRerouted:
         Art. 147(4)(c) split must therefore NOT leak into Basel 3.1: this is the
         guard against a framework-invariant edit of ``entity_type_to_irb_class``.
 
-        The second assertion records current B31 behaviour (the SA-derived
-        ``mdb``, via the ``sync_irb_exposure_class`` overwrite) and is NOT a
-        regulatory endorsement — PS1/26 Art. 147(3)(f) would say CGCB. That
-        pre-existing gap is outside P1.276.
+        The second assertion is the Art. 147(3)(f) class itself, which survives
+        ``sync_irb_exposure_class`` since P1.303 (before it, the sync overwrote it
+        with the SA label ``mdb``).
         """
         # Arrange / Act
         row = _row(classifier, b31_config, _bundle(), reference)
 
         # Assert
         assert row["exposure_class_irb"] != _INSTITUTION
-        assert row["exposure_class_irb"] == _MDB
+        assert row["exposure_class_irb"] == _CGCB
 
 
 # ---------------------------------------------------------------------------
@@ -315,17 +315,20 @@ class TestCRRMDBPermissionMatching:
         # Assert
         assert row["approach"] == ApproachType.SA.value
 
-    def test_crr_named_mdb_permission_key_is_unchanged(
+    def test_crr_named_mdb_keys_on_the_central_government_class(
         self, classifier: ExposureClassifier, crr_config: CalculationConfig
     ) -> None:
-        """Control: CRR ``mdb_named`` still keys on its own (unchanged) class.
+        """Control: CRR ``mdb_named`` keys on the Art. 147(3)(b) class, not institutions.
 
-        A named MDB keeps ``exposure_class_irb == "mdb"``, so an ``mdb``-class
-        permission still grants F-IRB. The reroute moved the non-named MDB's
-        permission key only.
+        The P1.276 reroute moved the non-named MDB's permission key only; a named
+        MDB is a central-government exposure, so a central-government permission
+        grants it F-IRB. (Until P1.303 its key was the SA label ``mdb`` and this
+        test pinned an ``mdb``-class permission instead — a key Art. 147(2) has no
+        class for; ``test_p1_303_art_147_3_irb_class`` pins that it no longer
+        matches.)
         """
         # Arrange
-        bundle = _bundle(model_id="MP-MDB", permission_class=_MDB)
+        bundle = _bundle(model_id="MP-CGCB", permission_class=_CGCB)
 
         # Act
         row = _row(classifier, crr_config, bundle, MDB_NAMED_REF)

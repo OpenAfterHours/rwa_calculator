@@ -39,6 +39,11 @@ Hand calculations:
     Note: Art. 239(2) maturity-mismatch partial adjustment does NOT apply to FCSM
     (it is specific to FCCM/IRB). FCSM eligibility is strictly binary (Art. 239(1)).
 
+    Note (P1.462): "5.0y" above is the loans' ORIGINAL term (2026-01-01 to
+    2031-01-01). The gate compares the RESIDUAL at the 2026-06-01 reporting
+    date, 1,675 days / 365.25 = 4.59y (``_EXPOSURE_RESIDUAL_YEARS``); both
+    outcomes are the same on either figure (6.0 >= 4.59, 3.0 < 4.59).
+
 References:
     CRR Art. 239(1): collateral ineligible when residual maturity < exposure maturity
     CRR Art. 222(3): FCSM 20% floor (FCSM_RW_FLOOR = 0.20)
@@ -65,14 +70,16 @@ from tests.fixtures.p1_104_art_239_1_fcsm_maturity.p1_104 import (
     EXPECTED_RISK_WEIGHT_B,
     EXPECTED_RWA_A,
     EXPECTED_RWA_B,
-    EXPOSURE_RESIDUAL_MATURITY_YEARS,
     LOAN_REF_COMPLIANT,
     LOAN_REF_MISMATCH,
+    MATURITY_DATE,
 )
+from tests.fixtures.raw_bundle import make_raw_bundle
 
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.domain.enums import CRMCollateralMethod
 from rwa_calc.engine.crm.simple_method import compute_fcsm_columns
+from rwa_calc.engine.pipeline import PipelineOrchestrator
 from rwa_calc.engine.sa.rw_adjustments import apply_fcsm_rw_substitution
 
 # =============================================================================
@@ -83,6 +90,9 @@ _FIXTURES_DIR = Path(__file__).parent.parent.parent / "fixtures" / "p1_104_art_2
 
 _EAD = DRAWN_AMOUNT  # 1,000,000.0
 _REPORTING_DATE = date(2026, 6, 1)
+#: The loans' residual maturity the Art. 239(1) gate reads (days / 365.25 at
+#: the reporting date, as ``simple_method._exposure_residual_years_expr``): 4.59y.
+_EXPOSURE_RESIDUAL_YEARS = (MATURITY_DATE - _REPORTING_DATE).days / 365.25
 
 
 # =============================================================================
@@ -93,8 +103,13 @@ _REPORTING_DATE = date(2026, 6, 1)
 def _make_corporate_exposures() -> pl.LazyFrame:
     """Two GBP corporate exposures, EAD = £1M each, unsecured RW = 100% (CQS 4).
 
-    Both share counterparty CP_P1104. residual_maturity_years ≈ 5.0y
-    (value_date 2026-01-01 to maturity_date 2031-01-01).
+    Both share counterparty CP_P1104 and mature 2031-01-01: a residual of
+    1,675 days / 365.25 = 4.59y at the 2026-06-01 reporting date. The frame
+    carries ``maturity_date``, the column every exposure reaching the CRM stage
+    has. It used to carry a hand-built exposure ``residual_maturity_years``,
+    which no production frame has before CRM - so these tests stayed green over
+    a gate that never fired in a real run (P1.462; LESSONS B3 / C11(c)). The
+    gate now derives the exposure's residual from ``maturity_date``.
     """
     return pl.LazyFrame(
         {
@@ -110,10 +125,7 @@ def _make_corporate_exposures() -> pl.LazyFrame:
             "risk_weight": [CORPORATE_CQS4_RW, CORPORATE_CQS4_RW],
             "counterparty_reference": ["CP_P1104", "CP_P1104"],
             "parent_facility_reference": [None, None],
-            "residual_maturity_years": [
-                EXPOSURE_RESIDUAL_MATURITY_YEARS,
-                EXPOSURE_RESIDUAL_MATURITY_YEARS,
-            ],
+            "maturity_date": [MATURITY_DATE, MATURITY_DATE],
         }
     ).with_columns(pl.col("parent_facility_reference").cast(pl.String))
 
@@ -313,7 +325,7 @@ class TestP1104FCSMMaturityMismatch:
         ), (
             f"P1.104-B: fcsm_collateral_value should be {EXPECTED_FCSM_COLLATERAL_VALUE_B:.0f} "
             f"(Art. 239(1): collateral {COLL_SHORT_RESIDUAL_MATURITY_YEARS}y < "
-            f"exposure {EXPOSURE_RESIDUAL_MATURITY_YEARS:.2f}y → collateral INELIGIBLE), "
+            f"exposure {_EXPOSURE_RESIDUAL_YEARS:.2f}y → collateral INELIGIBLE), "
             f"got {mismatch_row['fcsm_collateral_value'][0]:,.2f}. "
             f"Pre-fix: engine ignores maturity check, returns 1,000,000."
         )
@@ -344,7 +356,7 @@ class TestP1104FCSMMaturityMismatch:
         assert mismatch_row["risk_weight"][0] == pytest.approx(EXPECTED_RISK_WEIGHT_B, abs=1e-6), (
             f"P1.104-B: risk_weight should be {EXPECTED_RISK_WEIGHT_B:.2f} "
             f"(Art. 239(1): collateral {COLL_SHORT_RESIDUAL_MATURITY_YEARS}y maturity "
-            f"< exposure {EXPOSURE_RESIDUAL_MATURITY_YEARS:.2f}y → no CRM benefit), "
+            f"< exposure {_EXPOSURE_RESIDUAL_YEARS:.2f}y → no CRM benefit), "
             f"got {mismatch_row['risk_weight'][0]:.4f}. "
             f"Pre-fix: engine applies FCSM substitution → returns 0.50."
         )
@@ -445,3 +457,47 @@ class TestP1104MismatchVsCompliantDivergence:
             f"delta={rwa_mismatch - rwa_compliant:,.0f}. "
             f"Pre-fix: both return 500,000, delta=0."
         )
+
+
+# =============================================================================
+# The same two loans through the whole pipeline (P1.462)
+# =============================================================================
+
+
+class TestP1104ThroughThePipeline:
+    """
+    P1.104 end to end: the fixture parquets through ``PipelineOrchestrator``.
+
+    The classes above call ``compute_fcsm_columns`` on a hand-built frame. Until
+    P1.462 that frame carried an exposure ``residual_maturity_years`` no real
+    run has before CRM, and the gate read nothing else - so in production the
+    3.0y bond was recognised against the 4.59y loan (RWA 500,000 for both
+    loans). This class runs the fixture's own loan, counterparty and collateral
+    tables, so the gate is measured on the input shape a firm supplies.
+    """
+
+    def test_p1_104_art_239_1_gate_fires_on_the_pipeline(
+        self, crr_simple_config: CalculationConfig
+    ) -> None:
+        """
+        Art. 239(1) on the production path: 6.0y bond recognised, 3.0y bond not.
+
+        Arrange: the P1.104 loan / counterparty / collateral parquets.
+        Act:     PipelineOrchestrator, CRR, Simple Method elected.
+        Assert:  compliant loan RWA 500,000; mismatched loan RWA 1,000,000
+                 (pre-P1.462: 500,000 for both).
+        """
+        # Arrange
+        bundle = make_raw_bundle(
+            loans=pl.read_parquet(_FIXTURES_DIR / "loan.parquet"),
+            counterparties=pl.read_parquet(_FIXTURES_DIR / "counterparty.parquet"),
+            collateral=pl.read_parquet(_FIXTURES_DIR / "collateral.parquet"),
+        )
+
+        # Act
+        results = PipelineOrchestrator().run_with_data(bundle, crr_simple_config).results.collect()
+        rwa = dict(zip(results["exposure_reference"], results["rwa_final"], strict=True))
+
+        # Assert
+        assert rwa[LOAN_REF_COMPLIANT] == pytest.approx(EXPECTED_RWA_A, rel=1e-9)
+        assert rwa[LOAN_REF_MISMATCH] == pytest.approx(EXPECTED_RWA_B, rel=1e-9)

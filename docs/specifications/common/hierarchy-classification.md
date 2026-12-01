@@ -40,7 +40,27 @@ in Art. 138 resolution.
     has only (a)–(f); CRR Art. 139 has only paragraphs (1)–(4)). The new provisions
     apply **only where the obligor is an institution** and only on the ECRA (rated)
     path — they do not change the per-agency dedup or second-best selection mechanics
-    above for corporate, sovereign, or retail obligors. See
+    above for corporate, sovereign, or retail obligors.
+
+    **Art. 138(1)(g) is implemented** (pack Feature
+    `sa_implicit_support_ratings_disapplied`, Basel 3.1 only): before step 1 above,
+    and before the per-exposure short-term override reads the same table, the
+    resolver removes every external (ECAI) assessment flagged
+    `rating_incorporates_government_support = True` whose counterparty is an
+    institution obligor not flagged `is_government_owned_or_sponsored`. Internal
+    ratings are never removed — Art. 138 governs ECAI credit assessments — so the
+    internal PD / model id selection and its parent inheritance are unaffected. Because the
+    assessments leave the *selection set*, the remaining ones go through the 1 / 2 /
+    ≥ 3 rule above (a flagged CQS 2 among CQS 1 / 2 / 3 turns a second-best 2 into a
+    worse-of-two 3); with none left the institution is unrated (SCRA). Because the
+    removal comes before the per-agency dedup in step 1, an agency whose newest
+    assessment is flagged is represented by its latest *unflagged* assessment — the
+    intended result for one agency's concurrent support-uplifted and stand-alone
+    ratings (e.g. Moody's long-term rating and BCA, S&P ICR and SACP), which the
+    engine would otherwise treat as history and reduce to the flagged one. The
+    consequence: the ratings input must not carry superseded assessments, or an
+    agency's stale unflagged rating is used in place of its flagged current one.
+    Art. 139(6) is not yet implemented (P1.259b). See
     [B31 SA Risk Weights — Art. 138(1)(g), Art. 139(6)](../basel31/sa-risk-weights.md#ecai-assessment-implicit-government-support-art-1381g-art-1396)
     for the full treatment, including the government-owned / government-sponsored
     exemption and the distinction from Art. 121(6).
@@ -53,10 +73,40 @@ threshold (CRR Art. 123(c); PS1/26 Art. 123(1)(b)(ii) / 123A(1)(b)(ii) /
 *turnover* is not a lending-group measure — it is sized on the org hierarchy's
 consolidated accounts (see [SME Detection](#sme-detection)).
 
-- Members are defined via `lending_mappings`
-- The parent counterparty is automatically included as a member
-- Duplicate membership is resolved (a counterparty appearing in multiple groups keeps only the first assignment)
+- Members are defined via `lending_mappings`. Each row is a directed edge: the
+  parent (lead) controls, or is connected to, the child.
+- A group is a lead **and every counterparty reachable from it**, directly or
+  through intermediate members — CRR Art. 4(1)(39)(a): "one of them, directly or
+  indirectly, has control over the other or others". A chain `G -> X -> Y` is one
+  group {G, X, Y}; X's own reach is part of it, not a separate group.
+- Mappings that form a **cycle** (`A -> B`, `B -> A`) name no lead: the members
+  form one group, keyed by the lowest reference, and `HIE007` names the cycle.
+- A counterparty reachable from two leads that do not reach each other
+  (`P1 -> Y`, `P2 -> Y`) belongs to **both** groups. The leads are *not* merged
+  through the shared member — sharing a dependant does not make one lead's
+  difficulties the other's (Art. 4(1)(39)(b)) — so each group keeps its own
+  total and Y counts in each. Y's own figure is the **largest** group containing
+  it. `HIE007` names every such counterparty. The result does not depend on the
+  order of the mapping rows.
+- Every consumer reads the same groups (`engine/hierarchy/lending_groups.py`):
+  the retail threshold (`lending_group_adjusted_exposure`), CRR Art. 501 E*
+  (`compute_e_star_group_drawn`, given the run's `lending_mappings`), the
+  scoped-run increments below, and `lending_group_totals` (one row per group; a
+  shared member counts in each). The row's `lending_group_reference` names the
+  group whose totals it carries — the largest by the threshold amount, ties to
+  the lowest reference; null for a counterparty in no group, which aggregates
+  its own exposures.
 - Residential property exposures are excluded from retail aggregation per CRR Art. 123(c)
+- `org_mappings` control edges are **not** unioned into these groups: the
+  Art. 4(1)(39)(a) presumption ("unless it is shown otherwise") is a firm
+  election, tracked as its own plan item.
+- A larger group moves RWA **either way**. An obligor pushed over the threshold
+  leaves the 75% retail weight: an unrated one weighs more, but a rated SME takes
+  its corporate rating weight, which can be lower (20% at CQS 1, 50% at CQS 2),
+  and the Basel 3.1 output floor's S-TREA falls with it. Under IRB an SME that
+  leaves retail is re-routed by the corporate permission, so an own-estimate
+  retail LGD can give way to the F-IRB supervisory LGD (lower RWA when the own
+  LGD was high, higher when it was low).
 
 #### Group-wide aggregates on solo and sub-consolidated runs
 
@@ -80,17 +130,22 @@ below the root:
    a consolidated run at the registry root sees.
 2. The hierarchy stage resolves that population with the same resolver (FX,
    facility and counterparty-level collateral allocation) and, per obligor-group
-   key (`lending_group_reference`, else `counterparty_reference`), publishes what
-   the rest of the group adds: `max(whole group − the run's own books, 0)` for
+   key (each group of connected clients above, else the counterparty), publishes
+   what the rest of the group adds: `max(whole group − the run's own books, 0)` for
    the retail-threshold amount (net of residential cover) and for E*
    (`engine/hierarchy/group_obligor.py`). Measuring both sides with one set of
    rules means a residential pledge whose exposures span the scope boundary is
-   allocated as the whole-group run allocates it.
+   allocated as the whole-group run allocates it. Both sides are keyed on the
+   groups resolved from the run's `lending_mappings` (never scope-filtered), not
+   on the rows' `lending_group_reference`: a shared member booked in another
+   entity counts toward each of its groups, not only the one its row reports.
 3. The threshold half rides on the exposures as
    `out_of_scope_group_adjusted_exposure`; the classifier tests
    `lending_group_adjusted_exposure + out_of_scope_group_adjusted_exposure`
-   against the limit. The E* half is added once per group key by
-   `compute_e_star_group_drawn`.
+   against the limit. The E* half is added to its group's total by
+   `compute_e_star_group_drawn`. For a counterparty in several groups each
+   group's increment is added **before** the largest group is taken, so the
+   carrier is that group-wide maximum less the run's own maximum.
 4. **AGG004** (WARNING) names the rows that failed the threshold only because of
    debt booked in other group entities. Only natural persons and SME-sized
    obligors are counted — the threshold governs those alone, so a large corporate
@@ -198,9 +253,21 @@ A **Multi-Option Facility** is any facility with at least one `child_type='facil
 
 1. Compute per-sub headroom: `sub_headroom = max(0, sub_limit − sub_drawn)`, where `sub_drawn` sums loans and contingents directly mapped to that sub (no roll-up), each converted into the **sub's** currency; then convert `sub_headroom` into the **parent's** currency, in which the waterfall caps and emits.
 2. Compute parent headroom: `parent_headroom = max(0, parent_limit − total_drawn − total_contingent)` rolled up across the whole descendant tree, each amount converted into the parent's currency.
-3. Sort the eligible sub-facilities (see the edge cases) by descending SA CCF, with deterministic tie-break on `risk_type` then `facility_reference`.
+3. Sort the eligible sub-facilities (see the edge cases) by descending SA CCF — the SA CCF the sub's row **will be priced at** — with deterministic tie-break on `risk_type` then `facility_reference`. The ranking CCF is built from the same `engine/ccf.py` expressions as the CCF stage, on the columns the sub row carries: the sub's own bucket with the umbrella's `is_obs_commitment` (Table A1 row 5 / row 3 residual), then under CRR the Annex I 2(b)/3(b) original-maturity split of an `OC` bucket on the umbrella's dates, and under Basel 3.1 Table A1 row (4)(b) where the row's flag is `True` (the sub's own, or the umbrella's `True` filling a silent sub — see step 5) and the PS1/26 Art. 111(1)(c) lower-of against the sub's `underlying_risk_type`. Row (4)(b) is ranked only on a stated flag: its derivation reads the exposure class and obligor country, which do not exist before classification. The ordering is a worst-case-first allocation policy, not regulation — neither regime mentions multiple-option facilities.
 4. Walk subs in order. Allocate `min(sub_headroom_i, max(0, parent_headroom − cum_{i-1}))` to each sub, where `cum_{i-1}` is the running sum of higher-CCF allocations.
-5. Emit one `facility_undrawn` row per sub with `allocation > 0`. Each row carries the **sub's** `risk_type` and `counterparty_reference`; provenance is captured in `mof_risk_type_source`.
+5. Emit one `facility_undrawn` row per sub with `allocation > 0`. Each row is priced as the **sub-limit's own item** (PS1/26 Art. 111(1)(b) "the percentage specified in the corresponding row of Column B"; CRR Art. 111(1) / Art. 166(8) / (10)), so it carries, from the **sub**, outright — never coalesced to the umbrella, because a null there carries meaning (P1.452):
+    - `risk_type` (resolved from the sub's own `obs_product` through the regime's `obs_product_to_risk_type` map when it states none) and `counterparty_reference`;
+    - `underlying_risk_type` — null means "not a commitment to issue", so a cash sub under an umbrella tagged as an LC commitment takes Table A1 row 5 40%, not the umbrella's 20% cap;
+    - `is_uk_residential_mortgage_commitment` — tri-state, null means "derive Row (4)(b) on the row's own evidence", so an umbrella's explicit `False` does not suppress it. A sub that **states** the flag keeps it (`True` or `False`); the one fall-back is that a sub stating **nothing** takes an umbrella's `True` — an affirmative statement about the whole commitment covers a silent sub-line, so it is not moved off Row (4)(b)'s 50%;
+    - `is_purchased_receivable_commitment` (PS1/26 Art. 166A(5)), `is_short_term_trade_lc` (CRR Art. 166(8)(b) 20%) and `obs_product`.
+
+    Each moved column moves the row's CCF in **both** directions, depending on whether the sub or the umbrella carries the attribute. **`is_short_term_trade_lc` reaches more than the CCF**, and every consumer reads it together with the row's dates, which are the umbrella's (held, below):
+
+    - the Art. 162(3) one-day M floor (both regimes) reads **residual** maturity, so it fires on a trade-LC sub in the **final year of any umbrella**, whatever the umbrella's original term — M falls from the one-year floor to the residual maturity;
+    - the Basel 3.1 SA six-month trade windows (the ECRA short-term weight; Art. 121(4) Table 5A for an unrated institution) and the Art. 121(6)(b) sovereign-floor exemption (original maturity under one year) read **original** maturity, so they fire only under an umbrella whose own original term qualifies; they lower the SA risk weight and with it the output floor's S-TREA;
+    - under CRR, Art. 121(4) holds an unrated institution's trade finance out of the Table 5 sovereign-derived ladder (the interim 100% residual, P1.326 / P7.8) — an increase. The Art. 140(2) short-term floor reads the same window (an increase where it binds).
+
+    Every other column is the umbrella's. **Held on the umbrella pending an owner decision:** `value_date` / `maturity_date` (the CRR Annex I original-maturity split, and IRB M), `is_obs_commitment`, and `ccf_modelled`. Under a committed, limited umbrella the headroom a sub takes is still the umbrella's commitment (the uncommitted-sub rule below), so a shorter-dated or issued-item sub-line does not lower the CCF on its own terms until that is decided. `ead_modelled` also stays the umbrella's, and is therefore copied onto every waterfall and residual row — which multiplies the single facility exposure value of PS1/26 Art. 166D(3); that is a separate open defect, not settled here. `is_revolving` and the other QRRE-coupled columns stay the root's (P1.355). Provenance is captured in `mof_risk_type_source`.
 6. If `parent_headroom > sum(allocations)`, emit one **residual** row at the parent's own `risk_type` and `counterparty_reference` for the leftover headroom.
 
 **Worked example** — sub-limits exceed parent limit (waterfall caps):
@@ -249,6 +316,7 @@ parent headroom = 100m − 20m = 80m
 - **Uncommitted sub** (`committed=False`): a UCC commitment, weighted and emitted in the `LR` bucket. It takes a slice of the parent's headroom only where the parent has not already committed that headroom — an uncommitted parent (whose residual is UCC too) or one with no limit. Under a **committed parent with a limit** it takes nothing: the whole headroom is the parent's commitment and stays at the parent's own `risk_type` in the residual (so moving it into the sub-line's 0% CRR / 10% Basel 3.1 bucket can never reduce capital).
 - **Sub-limit in a currency the run cannot convert into the parent's** (no FX rate): the sub takes no slice and `HIE005` names it; the residual carries that headroom.
 - **Sub with zero headroom** (fully drawn): drops out of the waterfall — emits no row.
+- **Sub described only by its product** (`risk_type` null, `obs_product` set): bucketed by its own product on the regime's map — a plain `DOCUMENTARY_CREDIT` is `MR_ISSUED` (Annex I 2(a), 50%) under CRR and `MLR` (Table A1 row (6)(a), 20%) under Basel 3.1 — and gets its own row. (It used to be dropped from the waterfall, its headroom left in the umbrella's residual.) A sub with neither a `risk_type` nor a mapped product still takes no slice.
 - **Sub-limits sum below parent limit**: residual at parent's own `risk_type` covers the gap.
 - **Standalone facility (no facility-typed children)**: single undrawn row with parent's own `risk_type` (non-MOF path unchanged).
 
@@ -287,6 +355,58 @@ Counterparty entity type determines the base SA exposure class:
 | `individual`, `retail` | RETAIL_OTHER (if qualifying) |
 | `specialised_lending` | SPECIALISED_LENDING |
 | `equity` | EQUITY |
+
+### IRB Exposure Class (Art. 147)
+
+The IRB exposure class (`exposure_class_irb`) is a separate column, read by IRB
+model-permission matching and by the Basel 3.1 Art. 147A restrictions. For the
+quasi-sovereign entity types it differs from the SA class, because Art. 147(2) has no
+RGLA, PSE, MDB or international-organisation class:
+
+| Entity type | CRR IRB class | Basel 3.1 IRB class |
+|-------------|---------------|---------------------|
+| `rgla_sovereign`, `pse_sovereign` | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(a)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(c)-(e)) |
+| `rgla_institution`, `pse_institution` | INSTITUTION (Art. 147(4)(a)-(b)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(c)-(e)) |
+| `mdb_named` (Art. 117(2) list) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(b)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(f)) |
+| `mdb` (other MDBs) | INSTITUTION (Art. 147(4)(c)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(f)) |
+| `international_org` (Art. 118 list, 0%) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(c)) | CENTRAL_GOVT_CENTRAL_BANK (Art. 147(3)(g)) |
+
+PS1/26 Art. 147(3) assigns regional governments, local authorities, public sector
+entities and multilateral development banks to the Art. 147(2)(a) class without
+condition, and PS1/26 Art. 147(4) admits only institutions and Art. 119(5) financial
+institutions to the institutions class. The CRR Art. 147(4)(a)-(c) "treated as
+institutions" limbs therefore have no Basel 3.1 counterpart.
+
+The class is derived from the entity type in `attributes.derive_independent_flags`. The
+two regime differences are cited pack Features: `crr_non_named_mdb_institution_irb_class`
+(CRR Art. 147(4)(c), P1.276) and `b31_quasi_sovereign_irb_class_central_government`
+(PS1/26 Art. 147(3)(c)-(e), P1.303). `subtypes.sync_irb_exposure_class` then copies the
+SA class into `exposure_class_irb` for every other entity type, so that SME, retail and
+QRRE re-classification reaches the IRB class too. It leaves the RGLA, PSE, MDB and
+international-organisation types alone. Before P1.303 it overwrote the named MDB and the
+international organisation (and, under Basel 3.1, every MDB) with the SA label, so a
+central-government IRB permission could not match them.
+
+On an IRB-routed row, `approach._align_irb_exposure_class` copies the IRB class into the
+routing `exposure_class`, which the IRB calculator reads for the PD floor and the
+reporting projection reads for the IRB templates' class. It does this for the RGLA / PSE
+types, the named MDB and the international organisation. A CRR named MDB or international
+organisation on F-IRB / A-IRB is therefore a central-government exposure throughout:
+
+- it takes the central-government PD floor (CRR Art. 160(1) floors only corporates and
+  institutions);
+- it is reported on the C 08.01 central-government sheet and in C 09.02 row 0010.
+
+A permission row keyed on the SA label (`mdb`, `international_organisation`) no longer
+matches either type: Art. 147(2) has no such class. An internally rated row whose firm
+holds only such SA-label permissions is routed Standardised, and the classifier raises
+the CLS006 warning that its permission rows were all filtered out by exposure class.
+
+The CRR non-named `mdb` is not aligned (its IRB parameters equal the institution ones).
+The IRB templates relabel it to the institutions class on the reporting side
+(`aggregator._art147_reporting_class`, P1.366). Under Basel 3.1 none of these types reaches
+IRB (Art. 147A(1)(a)), so the alignment never fires and the SA class the output floor
+reads is unchanged.
 
 ### Basel 3.1 Exposure Class Priority (Art. 112)
 
@@ -371,6 +491,123 @@ Individual counterparties qualify for retail treatment when:
 - **CRR:** Aggregate exposure < EUR 1m (GBP ~873k at default EUR/GBP rate of 0.8732)
 - **Basel 3.1:** Aggregate exposure < GBP 880k
 - **QRRE limit (IRB Art. 147(5A)(c)):** Largest aggregate nominal exposure to any single individual in the QRRE sub-portfolio ≤ EUR 100k (CRR) / **GBP 90,000** (Basel 3.1). This is a **portfolio-level** constraint, not a per-facility check.
+    - The nominal basis is each QRRE-candidate facility's committed limit, counted
+      **once per (individual, parent facility)** however many hierarchy legs share that
+      parent (a drawn loan plus its `_UNDRAWN` headroom row; a multi-option root's
+      waterfall rows, which all key on the root) —
+      `engine/classify/subtypes.py::qrre_obligor_aggregate_limit_expr`. The one leg
+      that carries the limit is the first *candidate* leg of the group, not its first
+      row. Distinct facilities of one individual are summed, so two that each clear the
+      limit can together breach it.
+    - **Residual (P1.355), still live:** the dedupe key is the leg's *immediate*
+      parent, so a multi-option facility is counted once at each grain it has legs on.
+      A loan under a sub-line keys on the sub-line, while the root's waterfall and
+      `_RESIDUAL` rows key on the root: a 70,000 root with a 25,000 sub-line that
+      carries a loan counts 95,000 (`tests/fixtures/p1_320` leg (v)). This
+      over-counts, which denies QRRE (the conservative direction), and it is not
+      fixed by the once-per-parent rule above.
+    - **Reporting-tier guard:** `tests/fixtures/reporting_qrre_headroom_portfolio.py`,
+      registered in the supervisory register as `qrre-headroom` under both regimes. It
+      holds an individual whose one facility qualifies counted once and fails counted
+      per leg, one well inside the limit, one with two facilities past it together, and
+      two facilities whose legs differ in candidacy — one whose candidate leg comes
+      first, and a loan-free multi-option root whose non-candidate leg comes first.
+      `tests/acceptance/reporting/test_qrre_headroom_reporting.py` asserts the C 08.01 /
+      OF 08.01 sheet (qualifying revolving or retail other) each leg reports on, reading
+      the limit from the pack rather than restating it. It does not reach the P1.355
+      residual: that root has no loans. The multi-option root's expected class
+      (retail other) is a reading, not the text: the engine counts the root's limit,
+      and the owner's P1.355 sign-off keeps that "conservative treatment ... when some
+      sibling sub-lines are not QRRE-eligible". Read on the eligible sub-line's own
+      limit, its cancellable leg would be QRRE, so adopting that reading reddens the
+      test by design.
+
+#### How the per-individual aggregate nominal is built (CRR Art. 154(4)(c) / PS1/26 Art. 147(5A)(c))
+
+The nominal basis is the committed `facility_limit`, summed only over rows that pass
+the QRRE gates below (`qrre_obligor_aggregate_limit_expr`). The hierarchy emits one
+row per *leg* of a facility, and a leg carries the limit of the facility it is keyed
+on: a drawn loan or contingent under a multi-option facility (MOF) is keyed on its
+immediate sub-facility and carries the sub-limit, while every MOF waterfall and
+`_RESIDUAL` row is keyed on the root and carries the root's limit. The aggregate is
+built in three steps, each read back as a plain column so that no window sits inside
+another (`arch_check` check 21):
+
+1. **One limit per facility** (P1.320): per (individual, `parent_facility_reference`)
+   the facility's limit is counted once, however many legs it has.
+2. **Never more than the umbrella** (P1.355): per (individual,
+   `root_facility_reference`) the step-1 limits are summed and capped at the root's
+   own limit, `root_facility_limit` (joined onto every leg by the hierarchy stage):
+   `min(root limit, sum of the limits counted under it)`. An individual cannot draw
+   more under an umbrella than the umbrella allows, so a sub-limit is no longer
+   charged on top of the umbrella that contains it, and the sub-limits of a fully
+   drawn umbrella (which emits no root-keyed row at all) are no longer summed past it.
+   The cap is never the largest single sub-limit, which would drop every other
+   sub-limit and under-count — nothing validates that the sub-limits sum to no more
+   than the root.
+3. **Per individual**: the step-2 values are summed per counterparty.
+
+Today's conservative result is kept, deliberately, where the umbrella cannot be
+relied on (owner decision, P1.355):
+
+| Case | Treatment | Why |
+|---|---|---|
+| The root facility has no `limit` | no cap; the root's own headroom rows carry the null limit as unbounded | a "sum of the sub-limits" rule would admit the individual on missing data |
+| A limit counted under the root is null | the group stays unbounded | capping missing data at the umbrella would admit it |
+| The individual has drawn more under the root than its limit (a zero limit included) | no cap; the step-1 sum is kept | the limit bounds nothing, and capping would count the individual below their own drawn balance |
+| A drawing under the root cannot be put in the root's currency (the run holds no FX rate for it) | no cap; the step-1 sum is kept | the drawings cannot be shown to be within the limit |
+| A sibling sub-line fails a QRRE gate | the root's waterfall rows still charge the root's full limit to the QRRE sub-portfolio | a waterfall row is one sub's slice of the root's headroom but carries the whole root limit |
+
+Only the root is applied as a cap: an intermediate umbrella in a hierarchy deeper
+than two levels is not, which can only over-count.
+
+The cap is keyed on the **individual and** the root, never on the root alone.
+Where sub-lines under one umbrella belong to different individuals, each
+individual's figure under it is capped at the root's limit separately: the rule
+caps the exposure to "a single individual". This is where the cap differs from
+headroom netting, which nets per root across every obligor under it — copying
+that grain would pool the owners' sub-limits into one capped figure, credit it to
+one owner and nothing to the others, and wrongly admit them to QRRE.
+`TestTwoIndividualsUnderOneUmbrella`
+(`tests/unit/classifier/test_p1_355_qrre_umbrella_cap.py`) and the registered
+`qrre-mof` reporting portfolio both go red on that pooling.
+
+**What counts as drawn, and in which currency.** The hierarchy stage puts two
+columns on every leg, both read from the root facility (one row per facility
+reference, so a facilities table that repeats a reference — DQ004 — copies no
+leg; where the copies disagree the joined limit is the one that caps least: null
+if any copy's limit is null or the copies disagree on currency, else the
+largest):
+
+- `root_facility_limit` — the root's `limit`, as supplied, in its own currency;
+- `root_facility_utilisation` — what the leg draws against it: a loan's drawn
+  balance and a contingent's amount, which the unified frame holds in
+  `drawn_amount` for an on-balance-sheet contingent and in `nominal_amount` for an
+  off-balance-sheet one. Each is floored at zero — a credit balance under a
+  `netting_agreement_reference` included, which headroom netting does count
+  (Art. 195 / 219): a deposit netted elsewhere must not make the umbrella look
+  less drawn than its debit balances — a headroom row draws nothing,
+  and the amount is put in the **root facility's currency** at the run's FX rates
+  — the amounts and the conversion headroom netting uses
+  (`facility_undrawn.facility_utilisation_rows`; amounts as stated when the run's
+  FX conversion is off) — and is null where the run holds no rate.
+
+The overdrawn test therefore compares like with like, whatever the currency of
+each drawing and of the run. The cap itself compares limits as supplied — the
+root's limit with the step-1 limits, each in its own facility's currency — which
+is exact when the facilities under one umbrella share a currency.
+`facility_limit` is never FX-converted, so step 1 and the comparison with the
+ceiling read every limit as stated; that is pre-existing and outside this cap.
+
+Capping can only lower an individual's figure, so rows only
+ever move from **RETAIL_OTHER** to **RETAIL_QRRE**; the capital effect of that move
+goes either way (see the crossover below) and is measured in
+`tests/acceptance/test_p1_355_qrre_umbrella_cap_pipeline.py`. The reporting
+consequence — the movers leave the other-retail sheet of C 08.01 / OF 08.01 for the
+QRRE sheet, while a QRRE and an other-retail obligor survive on theirs — is held by
+the `qrre-mof` portfolio (`tests/fixtures/reporting_qrre_mof_portfolio.py`),
+registered in the supervisory validation register under both regimes and asserted
+in `tests/acceptance/reporting/test_qrre_mof_portfolio.py`.
 
 #### QRRE assignment gates (CRR Art. 154(4)(a)-(b) / PS1/26 Art. 147(5A)(a)-(b))
 
@@ -389,7 +626,12 @@ limit *value* differs, from the pack), so the gates are **not** regime-Featured.
 that fails any gate is left in **RETAIL_OTHER** (never mortgage, never expelled from
 retail); this is the conservative direction because QRRE's fixed 0.04 correlation is
 below the retail-other correlation at the low PDs typical of performing revolving
-retail (the two cross at PD ≈ 7.3%), so QRRE would understate RWA. A gate-driven
+retail (the two cross at PD ≈ 7.3%), so QRRE would understate RWA. Above the
+crossover the direction reverses, and under Basel 3.1 it reverses sooner: demotion
+also lowers the Art. 164(4)(b) LGD input floor, so with a modelled LGD below the QRRE
+floor the crossover falls (≈ 2.9% at or below the other-unsecured floor) — measured in
+[Facility Share Allocation](../facility-share-allocation.md#candidates-in-obligor-aggregates).
+A gate-driven
 demotion raises a single **CLS010** classification warning per run. The Art. 147(5A)
 **wage-account derogation** (a wage-account-linked collateralised facility is treated as
 unsecured) is applied via input semantics — set `is_secured=False` for such a facility.
@@ -453,7 +695,7 @@ Under Basel 3.1, Art. 123A has a two-path structure:
 !!! note "Implementation Status"
     - **Condition 1 (product type)**: Not enforced — the calculator relies on input data for product type classification. A dedicated `product_type` field would be needed to validate this condition programmatically.
     - **Condition 2 (aggregate amount owed)**: Implemented — the GBP 880,000 threshold is enforced via lending group aggregation.
-    - **Optional 0.2% test**: a firm may evidence condition 3 quantitatively with the BCBS CRE20.66 test (no obligor above 0.2% of the candidate-retail portfolio) by setting `CalculationConfig.enforce_retail_granularity=True`. It is **off by default** (it was on by default until RE-04, applying a limb PS1/26 does not contain). An obligor failing it is non-regulatory retail at 100%.
+    - **Optional 0.2% test**: a firm may evidence condition 3 quantitatively with the BCBS CRE20.66 test (no obligor above 0.2% of the candidate-retail portfolio) by setting `CalculationConfig.enforce_retail_granularity=True`. It is **off by default** (it was on by default until RE-04, applying a limb PS1/26 does not contain). An obligor failing it is non-regulatory retail at 100%. Known limitation: the denominator adds each counterparty's `lending_group_adjusted_exposure` (its group's total), so a group of N members is counted N times. Larger groups therefore inflate the denominator and can let an unrelated small obligor pass. So resolving chains, cycles and shared members into larger groups (P1.465) can LOWER RWA for a firm that elects this test. Counting each obligor's own amount once in the denominator is left to a separate plan item.
     - **Condition 3 (pool management)**: Implemented under Basel 3.1 — non-SME entities must have `is_managed_as_retail=True` to qualify. The loader seals an omitted flag to `False`, so a feed that omits it makes every natural person non-regulatory retail (100%); the classifier's own null default (`True`) is reached only on hand-built frames. SME entities auto-qualify per Art. 123A(1)(a) and are not subject to this condition.
     - **Failure is not an exit from retail**: a natural person failing any condition stays RETAIL_OTHER at the Art. 123(3)(c) 100% weight (RE-03).
     - **SME auto-qualification (Art. 123A(1)(a))**: Explicitly implemented — SME counterparties bypass the three conditions under (b) and qualify for retail treatment directly.
@@ -473,6 +715,13 @@ The SME size test reads the same group figures (see [SME Detection](#sme-detecti
 
 **Warning.** When the roll-up itself drives the restriction — the counterparty's own turnover is at/below GBP 440m but its group turnover exceeds it — a **CLS011** classification warning records that F-IRB was forced by the group rather than the entity, for audit transparency (mirroring the CLS010 pattern). CLS008 and CLS011 are mutually exclusive.
 
+**Who the test reads (P1.321).** Art. 147(4C) assigns an exposure to the (c)(ii) subclass only if "(a) they do not fall within the specialised lending exposure subclass ... and (b) the exposures are to: (i) financial sector entities; or (ii) 'large' corporates". The classifier draws that population in two parts:
+
+- **Entity types.** The revenue test (b)(ii) — and its CLS008 / CLS011 / CLS015 warnings — reads `LARGE_CORPORATE_TEST_ENTITY_TYPES` (`data/schemas.py`): `corporate` and its documented alias `company`, through one shared predicate (`engine/classify/attributes.py::large_corporate_test_entity_expr`). Until P1.321 it keyed on the literal `corporate`, so a GBP 600m `company` kept A-IRB with its own LGD while the identical `corporate` got F-IRB.
+- **Specialised-lending exclusion, both limbs.** A row in the specialised-lending subclass (a specialised-lending record with an `sl_type`, so `exposure_class == specialised_lending`) is never in (c)(ii), whatever its obligor's revenue or FSE flag. It is routed by Art. 147A(1)(c)/(d) instead, so an object / project / commodities-finance row on A-IRB keeps its own LGD. Before P1.321 the FSE and revenue limbs both fired on such rows: the approach stayed A-IRB, but the F-IRB LGD-clearing step nulled the own LGD, which then fell to the 40% senior-unsecured fallback with a BR001 warning. CLS008 and CLS011 likewise no longer count a counterparty that has a specialised-lending record; CLS015 (SME turnover unknown) still does, because SME status is not a subclass test.
+
+`specialised_lending` is deliberately **not** in the entity-type list. A `specialised_lending`-typed obligor that has a specialised-lending record is excluded by limb (a) anyway. One with **no** record is classed as a plain corporate yet sits outside the revenue test. Whether the entity-type label alone puts it in the Art. 147(4B) subclass is an open owner decision, recorded as conformance register entry D2 (`tests/conformance/classification_table.toml`).
+
 **Deferral (3-year averaging).** Art. 147(4C)(b)(ii) prescribes "the average annual amount over the last three years". The counterparty schema carries a single point-in-time `annual_revenue`, so the most-recent-figure convention is used; multi-year revenue inputs are a documented future enhancement.
 
 **CRR.** CRR has no financial-/large-corporates subclass — the whole restriction (and the roll-up) is gated on the `approach_restrictions_b31_applicable` feature and is a no-op under CRR, where A-IRB remains available regardless of revenue.
@@ -485,7 +734,9 @@ The SME size test reads the same group figures (see [SME Detection](#sme-detecti
 - Applying the FI scalar (1.25x correlation multiplier)
 - Determining approach restrictions under Art. 147A(1)(e) (**all** FSEs → F-IRB only, not just large FSEs)
 
-The `cp_is_financial_sector_entity` flag is sourced from the counterparty schema and propagated through the classifier. It is used for the Art. 147A(1)(e) F-IRB-only block and for applying the 45% FSE LGD floor.
+The `cp_is_financial_sector_entity` flag is sourced from the counterparty schema and propagated through the classifier. It is used for the Art. 147(4C)(b)(i) subclass, the Art. 147A(1)(e) F-IRB-only block and the Art. 161(1)(a) 45% FSE LGD (supervisory LGD and Foundation Collateral Method LGDU).
+
+**The multiplier population is an FSE population (Basel 3.1).** Art. 153(2) applies the 1.25 multiplier "for all exposures to large financial sector entities and unregulated financial sector entities", and IRB Part rule 1.3 defines both as financial sector entities ("large financial sector entity means any financial sector entity whose total assets ..."; "unregulated financial sector entity means a financial sector entity that is not prudentially regulated ..."). `subtypes.derive_effective_fse_status` therefore overwrites `cp_is_financial_sector_entity` with the effective status — the raw flag OR `apply_fi_scalar` — for every row that is a non-retail exposure to an obligor that is not a natural person, before the approach is assigned, so every consumer above reads one status. Gated on the `fi_scalar_population_is_fse` pack Feature (off under CRR, where no IRB treatment reads FSE status). The scope matters: the A-IRB block and the F-IRB LGD are not class-gated, so reading the flag on a retail leg would move it off A-IRB. Scope is read on the **final** class — the derivation runs after the corporate-to-retail reclassification (Art. 147(5)) and `sync_irb_exposure_class`, so a flagged SME corporate that is managed as retail and reclassified to `retail_other` keeps A-IRB (it is counted under CLS019); a derivation placed beside `requires_fi_scalar` would still see the corporate class and push that leg to the Standardised Approach. Two warnings name the resolution: **CLS018** (rows whose FSE status came from `apply_fi_scalar` alone) and **CLS019** (`apply_fi_scalar` on a natural-person or retail row, not read as FSE status). The converse is not implied — `requires_fi_scalar` is not FSE status: a plain FSE below the large-FSE size test stays an FSE without the multiplier.
 
 ### Defaulted Exposures
 
@@ -513,6 +764,8 @@ Under Basel 3.1, PRA PS1/26 Art. 147A mandates specific approaches by exposure s
 
 !!! note "Implementation Status — Implemented (P1.4 Complete)"
     Art. 147A restrictions are enforced via `IRBPermissions.full_irb_b31()`, which encodes the mandatory approach assignments for sovereign/institution/IPRE/HVCRE/FSE/large corporate/equity sub-classes. The classifier enforces IPRE and HVCRE slotting routing, and blocks FSE and large-corporate exposures from A-IRB (F-IRB only). Equity is restricted to SA. Sovereign sub-classes (RGLA, PSE, MDB, international org with 0% RW) are forced to SA.
+
+    The sovereign-class SA restriction is keyed on the counterparty's entity type alone (`B31_SOVEREIGN_LIKE_ENTITY_TYPES`, applied in `approach._apply_b31_approach_restrictions`): Art. 147A(1)(a) has no currency, country or funding limb, so a central government exposure is SA-only in its domestic currency and in any other. The domestic-currency 0% of CRR Art. 114(4)/(7) is an SA risk weight, not an approach gate — under CRR a firm with a central government IRB permission routes such an exposure to IRB (Art. 150(1) permanent partial use is an election). The restriction stays complete only while every entity type mapped to the central government, RGLA, PSE or MDB SA class is in that set; `tests/contracts/test_sovereign_approach_gate.py` enforces it.
 
     The IPRE / HVCRE slotting is forced only where an IRB permission covers the exposure — an org-wide map granting slotting / F-IRB / A-IRB for `specialised_lending`, or a matching `model_permissions` row with no matching `standardised` (Art. 148 / 150) row. Art. 147A is an IRB-Part rule and Art. 107(1) makes every IRB approach, slotting included, subject to permission, so an SA-only firm (the default `PermissionMode.STANDARDISED` factory) and an Art. 150 SA permission keep IPRE / HVCRE on the Standardised Approach — limb (i) of Art. 147A(1)(c). See [Model Permissions](../basel31/model-permissions.md#iprehvcre-routing).
 
@@ -543,11 +796,11 @@ Based on IRB permissions in the configuration, exposures are routed to:
 ## Real estate classification derivation
 
 The Basel 3.1 SA real-estate framework (Art. 124 to Art. 124L) relies on a number
-of classification flags — `is_adc`, `is_materially_dependent`, `is_mixed_use`,
-`exposure_subclass` for corporate granularity — that the current pipeline
-consumes as **pre-tagged** inputs from the caller. None of the derivations below
-are performed by the classifier today; each subsection records the regulatory
-expectation for full compliance.
+of classification flags — `is_adc`, material dependence (`has_income_cover`),
+`is_mixed_use`, `exposure_subclass` for corporate granularity — that the
+pipeline largely consumes as **pre-tagged** inputs from the caller. Each
+subsection records the regulatory expectation for full compliance and what the
+hierarchy and classifier derive today.
 
 ### ADC classification trigger (PS1/26 App 1, Art. 124K)
 
@@ -603,6 +856,42 @@ the Art. 124K(2) 100% weight was unreachable.
     "the borrower has substantial equity at risk", so a residential ADC
     exposure that qualifies only through it stays at the conservative 150%.
 
+### Residential-presence flag for the Basel 3.1 IRB retail floors (P1.324)
+
+The classifier puts every property-secured retail exposure in `retail_mortgage`,
+commercial security included — right for R = 0.15 (Art. 154(3), "secured by
+immovable property collateral"), the CRR Art. 164(4) 15% commercial LGD bucket and
+the OF 08.01 retail CRE sheets. Art. 147(5B), though, assigns only "retail exposures
+secured by residential immovable property" to the (d)(ii) subclass, and three
+Basel 3.1 IRB treatments read that subclass (see the
+[A-IRB specification](../basel31/airb-calculation.md#retail-secured-only-on-commercial-property-p1324)).
+
+To tell the two apart, `engine/hierarchy/enrich.py::enrich_with_residential_security`
+adds `re_collateral_may_be_residential`: True wherever a collateral row that is, or may
+be, residential property reaches the exposure. A row is residential when its
+`property_type` is `residential` or its `collateral_type` is a residential synonym
+(`data/schemas.py::RESIDENTIAL_REAL_ESTATE_COLLATERAL_TYPES`); a real-estate row of any
+recognised spelling (`REAL_ESTATE_COLLATERAL_TYPES`) not reported as `commercial`
+(ADC, or no type) may be residential. It follows every route the CRM allocates
+collateral on:
+
+| Route | How the flag reaches the exposure |
+|-------|-----------------------------------|
+| Direct pledge | `beneficiary_reference` = `exposure_reference` (an unrecognised beneficiary type reads as direct, as in the CRM) |
+| Facility pledge | the parent facility **or any ancestor** (`ancestor_facilities`, the CRM's cascade) |
+| Obligor pledge | `counterparty_reference` |
+| `collateral_links` | each link's beneficiary, at its own level, as well as the collateral row's own beneficiary |
+
+It is any-True per beneficiary and OR-ed across the levels, never weighted and
+independent of input row order. That is the difference from the two older carriers:
+`residential_collateral_value` is drawn-basis and immediate-parent only (0 on a
+facility's undrawn row, blind to a grandparent pledge, a link or a synonym-typed
+house), and `property_type` is keep-first (a house-and-shop security reads
+`commercial` when the shop comes first). It records presence, not recognition — an
+ineligible house still counts — and reads only the `collateral` and
+`collateral_links` tables; it is a definite False when no usable collateral table is
+supplied. It is required on every edge from `hierarchy_resolved` to `re_split_exit`.
+
 ### Art. 124(4) mixed-use splitting
 
 **Verbatim PDF quote (PS1/26 App 1, p.50, Art. 124(4)):**
@@ -650,25 +939,93 @@ splitting is not performed.
 > is created specifically to finance and/or operate immovable property,
 > where the natural person acts as a guarantor …"
 
-**Expected derivation.** Natural-person obligors with four or more
-simultaneous buy-to-let / investment RRE exposures (i.e. breaching the three
-qualifying-property limit in paragraph 2) should automatically flip from
-Art. 124F (non-materially-dependent RRE — lower risk weights via Art. 124L
-counterparty RWs) to Art. 124G (materially-dependent RRE — higher
-property-LTV-based weights). The three-property count must be computed across
-**all** lenders' RRE exposures to the obligor (per the "regardless of which
-lender has the residential real estate exposure" qualifier), but in practice
-a single-firm calculator can only count exposures it sees.
+Art. 124E(4): "each separate housing unit shall count as an individual
+property, including for real estate exposures secured by a single charge."
 
-**Current implementation.** The classifier consumes `is_materially_dependent`
-as a caller-supplied flag on the exposure schema. No automatic counting of
-qualifying properties is performed.
+**Expected derivation.** A natural-person obligor with more than three
+qualifying properties fails limb (b), and their residential exposures flip
+from Art. 124F (not materially dependent — the 20% loan split plus the
+Art. 124L counterparty weight) to Art. 124G (materially dependent — whole-loan
+Table 6B), or, for a non-qualifying ("other") residential exposure, from
+Art. 124J(2) (the Art. 124L counterparty weight) to Art. 124J(1) (150%). Two things follow from the text. First, the primary residence is
+**never** a qualifying property, so the count excludes it. Second, limbs (a)
+and (b) are **independent**: the exposure secured by the borrower's single
+primary residence is not materially dependent whatever their buy-to-let count.
+The count runs across **all** lenders' exposures ("regardless of which lender
+has the residential real estate exposure"), which a single-firm calculator
+cannot see, so it is an input.
 
-!!! warning "Not yet implemented — Art. 124E three-property auto-derivation"
-    See **IMPLEMENTATION_PLAN.md P1.142** (Art. 124E three-property limit
-    auto-classification). The cross-lender property count requires an
-    external data source and is tracked as a v2.0 / Tier-7 item (see
-    `IMPLEMENTATION_PLAN.md` §"Tier 7 — Future / v2.0").
+**Current implementation (Basel 3.1 only; Feature
+`b31_art_124e_three_property_limit_applies`, disabled in the CRR pack).**
+
+| Input | Where | Meaning |
+|-------|-------|---------|
+| `qualifying_property_count` | counterparty | The Art. 124E(2) count: residential properties other than the person's primary residence, all lenders, each housing unit counted. Null = unknown (no re-route) |
+| `is_primary_residence` | real-estate collateral | The property is one housing unit and is the obligor's primary residence. Read only on a `property_type` residential row. Null = not attested |
+
+1. The hierarchy (`engine/hierarchy/enrich.py::_single_primary_residence_expr`)
+   sets `re_collateral_is_primary_residence` where the exposure's real-estate
+   security is exactly **one** linked collateral row — one row, at one of the
+   direct / facility / counterparty levels — and that row is a residential
+   property flagged `True`. A home pledged beside a buy-to-let, two flagged
+   properties, or a loan-level property plus a counterparty-level one is not "a
+   single property". A **commercial** row never carries limb (a), flag or no
+   flag: Art. 124E(1)(a) is a limb of the residential test, and a commercial
+   exposure is decided by Art. 124E(6) — materially dependent "except where each
+   property ... is predominantly used by the borrower for its own business
+   purpose", which a home is not (the same residential gate the sibling
+   `re_collateral_is_presold` applies for Art. 124K(2)).
+2. The classifier (`engine/classify/attributes.py::_build_has_income_cover_expr`)
+   sets `has_income_cover = explicit OR (natural person AND count > 3 AND NOT
+   re_collateral_is_primary_residence)`. An explicit `is_income_producing =
+   True` is the institution's own assessment and stands; only the derived
+   re-route is spared. The flag is never null.
+
+Measured (P1.473 acceptance test, 500,000 property, LTV 0.60, count 4). Every
+consumer of `has_income_cover` moves with the flag, so the exception reaches
+more than the Art. 124F / 124G choice. It **lowers** RWA:
+
+- A 300,000 first charge on the flagged home moves from Art. 124G 35% (105,000)
+  to the Art. 124F split, 275,000 × 20% + 25,000 × 75% = 73,750 (RW 0.245833).
+  The same holds when the home loan sits beside the landlord's own buy-to-let
+  loans at **one** counterparty: limb (a) tests the exposure's security, not the
+  obligor's, so the home is 73,750 and each buy-to-let stays 105,000.
+- The same 300,000 on a flagged home that is not regulatory real estate
+  (`is_qualifying_re` False, an "other" residential exposure) moves from
+  Art. 124J(1) 150% (450,000) to Art. 124J(2), the Art. 124L(1)(a) 75%
+  natural-person weight (225,000) — the largest cut measured here.
+- A **defaulted** flagged home (no provisions) moves from Art. 127(1)(a) 150%
+  (450,000) to Art. 127(3), "a residential real estate exposure which is a
+  defaulted exposure and is not materially dependent ... 100%" (300,000).
+- A natural person booked `entity_type` corporate with `is_natural_person` True
+  (a sole trader), product `term_loan`, changes **row shape**. Before, the
+  re-route kept the row off the real-estate splitter, leaving one corporate row
+  at 100% (300,000; that weight is the separate P1.262 routing gap). After, the
+  row is a split candidate and comes back as **two legs**: `_sec` 275,000 × 20%
+  on the real-estate class (OF 07.00 real_estate sheet) and `_res` 25,000 at the
+  corporate 100% (corporate sheet) = 80,000. The rule's residual weight is
+  Art. 124L(1)(a) 75% (73,750 in all). The engine's 100% is a separate defect,
+  and the test pins it so that a fix shows. A `retail_mortgage` row, by contrast,
+  is priced within the row and keeps one row.
+- On A-IRB retail mortgages the same loans' SA-equivalent RWA (the output
+  floor's S-TREA) moves identically: 105,000 → 73,750, 450,000 → 225,000 and,
+  for the defaulted home, 450,000 → 300,000.
+
+A commercial-typed property flagged as the home does not move: Art. 124I(1)
+100% (300,000) before and after.
+
+The exception can also **raise** RWA: a 50,000 junior charge behind a 250,000
+third-party prior charge moves from Art. 124G(2) 35% × 1.25 = 0.4375 to
+Art. 124F(2)(a), where the prior charge uses up the 20% band (rule value 0.475;
+the engine gives 0.704167 until P1.449 fixes the stacked-LTV denominator).
+CRR has no such test and is unchanged (35% on every first charge; CRR
+Art. 127(3) 100% on the defaulted home).
+
+!!! warning "Residual — inputs the exception cannot yet use"
+    Limb (a) is read from collateral rows only: a loan whose property data is
+    carried on the loan row (`ltv` / `property_type`, no collateral row) cannot
+    attest a primary residence and stays on the count re-route. Multi-property
+    mortgage rows are P1.471.
 
 !!! info "Reassessment obligations (Art. 124E(5) and (7))"
     Art. 124E(5) requires institutions to **reassess** material dependency of a
@@ -707,7 +1064,7 @@ Art. 147(2)(c)(ii)/(iii) split:
 | Sub-class | Trigger | Approach gate (Art. 147A) |
 |-----------|---------|---------------------------|
 | Large corporate | consolidated annual revenue > GBP 440m (EUR 500m) | Art. 147A(1)(e) — F-IRB only |
-| Financial sector entity (FSE) | `cp_is_financial_sector_entity == True` | Art. 147A(1)(e) — F-IRB only |
+| Financial sector entity (FSE) | `cp_is_financial_sector_entity == True` — the effective status, which includes an obligor flagged `apply_fi_scalar` (IRB Part rule 1.3) | Art. 147A(1)(e) — F-IRB only |
 | Other general corporate | Corporate not meeting the above | Art. 147A(1)(f) — F-IRB default; A-IRB with Art. 143(2A)/(2B) permission |
 
 Even though large corporate and FSE share the same approach restriction
@@ -745,7 +1102,7 @@ All monetary values are converted to the base currency (GBP) using provided FX r
 | HIER-2 | Multi-level hierarchy — rating traversed upward through two or more parent levels |
 | HIER-3 | Lending group aggregation — turnover/exposure summed across group members |
 | HIER-4 | Facility hierarchy — sub-facility undrawn amount aggregated to root facility |
-| HIER-5 | Duplicate membership — counterparty in multiple lending groups keeps first assignment |
+| HIER-5 | Shared membership, chains and cycles — a counterparty in two lending groups counts in each and is tested against the largest; a chain or cycle is one group; `HIE007` names overlaps and cycles (`tests/unit/engine/test_lending_group_closure.py`) |
 | HIER-6 | Negative drawn amount clamping — negative balances do not increase undrawn headroom |
 | HIER-7 | Multi-rating resolution — CRR Art. 138 applied when ≥ 2 external ratings present |
 

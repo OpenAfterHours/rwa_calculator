@@ -1,5 +1,5 @@
 """
-P1.239/P1.240 Basel 3.1 — Art. 200(a)/232(2): third-party deposit as a guarantee.
+P1.239/P1.240 Basel 3.1 — Art. 200(a)/232(1): third-party deposit as a guarantee.
 
 A £1m unrated SA corporate loan (100% RW) secured by a £400k cash deposit:
 
@@ -78,7 +78,7 @@ class TestP1239B31ThirdPartyDeposit:
         assert abs(rwa - 760_000.0) > 1.0
 
     def test_non_institution_holder_no_benefit_and_warning(self) -> None:
-        """A populated NON-institution holder is out of Art. 232(2) scope → no benefit
+        """A populated NON-institution holder is out of Art. 232(1) scope → no benefit
         (RWA £1,000k, not 0% cash) + one CRM017 warning."""
         result = _run("b31_non_institution")
         rwa = _loan_rwa(result, SCENARIOS["b31_non_institution"].loan_ref)

@@ -37,9 +37,15 @@ Directions deliberately NOT asserted, because the regulation does not imply them
   risk weight peaks at PD 0.28 for every combination of class and maturity tried,
   under both regimes. Ladders therefore stay at or below
   ``strategies.MAX_PD_RUNG``; the turnover is pinned separately.
-- RWEA is NOT unconditionally non-increasing in guarantee amount. CRR Art. 235
-  substitution is mandatory, not elective, so a WORSE guarantor raises RWEA. Only
-  the lower-risk-weight limb is asserted.
+- RWEA in guarantee amount is asserted on the lower-risk-weight limb only. The
+  worse-guarantor limb is not a rise: the engine DECLINES a guarantee whose weight
+  is no lower than the obligor's, which CRR Art. 193(1) compels ("No exposure ...
+  shall produce a higher risk-weighted exposure amount ... than an otherwise
+  identical exposure" without CRM). Under Basel 3.1 193(1) is left blank and the
+  decline is the PS1/26 Art. 193(2A) election ("may choose to disregard any item
+  of credit protection"), so "never higher" is an engine property there, not a
+  rule. The multi-guarantor form is pinned in
+  ``tests/acceptance/test_p1_458_multi_guarantor_declined_leg_pipeline.py``.
 
 References:
 - CRR Art. 153(1) / CRE31.1-6: the IRB risk-weight function and its inputs
@@ -248,8 +254,9 @@ def test_rwa_is_non_increasing_in_guarantee_amount_from_a_better_guarantor(
     Art. 235 substitutes the protection provider's risk weight on the covered
     portion. The guarantor here is a CQS 1 central government (Art. 114(2), 0%),
     so every additional pound of cover moves exposure from the obligor's weight to
-    zero. The conditional matters: substitution is mandatory, so a WORSE guarantor
-    raises RWEA and the unconditional form of this property is false.
+    zero. The conditional matters: a WORSE guarantor is declined (CRR Art. 193(1);
+    the PS1/26 Art. 193(2A) election), so the unconditional form is flat rather
+    than falling, and is not what this ladder measures.
     """
     # Arrange
     _assume_the_baseline_can_move(spec, regime)

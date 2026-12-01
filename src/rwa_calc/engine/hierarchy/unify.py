@@ -44,6 +44,7 @@ from rwa_calc.engine.hierarchy.enrich import (
     attach_counterparty_rating,
     propagate_facility_qrre_columns,
 )
+from rwa_calc.engine.hierarchy.facility_fx import build_facility_fx
 from rwa_calc.engine.hierarchy.facility_undrawn import calculate_facility_undrawn
 from rwa_calc.engine.hierarchy.facility_warnings import collect_facility_undrawn_warnings
 from rwa_calc.engine.hierarchy.graph import (
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import CounterpartyLookup
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
+    from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +71,8 @@ def unify_exposures(
     counterparty_lookup: CounterpartyLookup,
     config: CalculationConfig | None = None,
     fx_rates: pl.LazyFrame | None = None,
+    *,
+    pack: ResolvedRulepack | None = None,
 ) -> tuple[pl.LazyFrame, list[CalculationError]]:
     """
     Unify loans, contingents, and facility undrawn into a single exposures LazyFrame.
@@ -82,6 +86,11 @@ def unify_exposures(
     ``fx_rates`` is the run's raw rate table: headroom is netted here, BEFORE
     ``engine/fx`` rebases the unified frame, so it is needed to compare a
     drawing with a limit in another currency (review findings CM-02 / SF-01).
+
+    ``pack`` is the run's resolved rulepack, handed to
+    :func:`facility_undrawn.calculate_facility_undrawn` for the MOF waterfall
+    (the regime's ``obs_product`` map and SA CCF basis); None falls back to
+    ``config``'s.
 
     Returns:
         Tuple of (unified exposures LazyFrame, list of errors) — the errors
@@ -137,6 +146,7 @@ def unify_exposures(
         counterparty_lookup=counterparty_lookup,
         config=config,
         fx_rates=fx_rates,
+        pack=pack,
     )
     exposure_frames.append(facility_undrawn)
     if facilities is not None:
@@ -162,7 +172,11 @@ def unify_exposures(
     exposures = _join_facility_metadata(
         exposures, facility_mappings, facility_root_lookup, facility_edges
     )
-    exposures = propagate_facility_qrre_columns(exposures, facilities)
+    # The QRRE umbrella cap's drawings are put in each root facility's currency
+    # at the same rates headroom netting reads (P1.355).
+    exposures = propagate_facility_qrre_columns(
+        exposures, facilities, fx=build_facility_fx(fx_rates, config)
+    )
     exposures = attach_counterparty_rating(exposures, counterparty_lookup)
 
     return exposures, errors
@@ -194,6 +208,13 @@ def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
         # without this the unified select would drop it (dropping it silently
         # collapses genuine roll-out exposures into permanent-partial-use).
         pl.col("is_under_irb_rollout"),
+        # PS1/26 Art. 110A due-diligence attestation and the Art. 120(4) / 122(4) /
+        # 129(4A) one-step-higher override weight — declared on LOAN_SCHEMA and read
+        # by the SA calculator (SA004 census, ``apply_due_diligence_override``).
+        # Without this pass-through the unified select dropped both, so the override
+        # was unreachable from input and SA004 could not read the attestation.
+        pl.col("due_diligence_performed"),
+        pl.col("due_diligence_override_rw"),
         pl.col("counterparty_reference"),
         pl.col("value_date"),
         pl.col("maturity_date"),
@@ -317,6 +338,11 @@ def _coerce_contingents_to_unified(
             # CRR Art. 148/150 IRB roll-out-plan flag (see _coerce_loans_to_unified).
             # Declared on CONTINGENTS_SCHEMA; carried for COREP C 08.07 col 0040.
             pl.col("is_under_irb_rollout"),
+            # PS1/26 Art. 110A due-diligence carriers (see _coerce_loans_to_unified).
+            # Declared on CONTINGENTS_SCHEMA; kept on drawn (ONB) and undrawn (OFB)
+            # rows alike — the obligation covers the exposure, not its CCF.
+            pl.col("due_diligence_performed"),
+            pl.col("due_diligence_override_rw"),
             pl.col("counterparty_reference"),
             pl.col("value_date"),
             pl.col("maturity_date"),

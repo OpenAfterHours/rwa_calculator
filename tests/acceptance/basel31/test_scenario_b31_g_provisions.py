@@ -405,11 +405,19 @@ class TestB31GroupG_PortfolioELSummary:
 
             Non-defaulted pool (58 F-IRB rows + 9 slotting rows = 67):
                 IRB      A_irb  = 383,364.9133618003   B_irb  = 1,668,571.4285714286
-                Slotting A_slot = 660,000.0            B_slot = 0.0
-                A = ΣEL     = 1,043,364.9133618003
+                Slotting A_slot = 740,000.0            B_slot = 0.0
+                A = ΣEL     = 1,123,364.9133618003
                 B = Σpool_b = 1,668,571.4285714286
                 nd_shortfall = max(0, A - B) = 0.0
-                nd_excess    = max(0, B - A) = 625,206.5152096283
+                nd_excess    = max(0, B - A) = 545,206.5152096283
+
+            (A_slot rose by 80,000 with P1.204: PS1/26 Art. 153(5)(d) column A / C is
+            a firm election and this config makes none, so the two short-dated
+            non-HVCRE legs take column B / D and, by Art. 158(6), the matching
+            Table B cell — LOAN_SL_PF_003 Strong 10,000,000 x 0.4% (was column A,
+            0%) = +40,000 and LOAN_SL_PF_004 Good 10,000,000 x 0.8% (was column C,
+            0.4%) = +40,000. The short HVCRE legs' EL is flat at 0.4% and does not
+            move.)
 
             (A_slot fell by 20,000 with review IV-02 / RG-01: LOAN_SL_HVCRE_TABLE1_FIX
             — HVCRE strong, 5,000,000, slotting EL 0.4% = 20,000 — has no internal
@@ -459,12 +467,16 @@ class TestB31GroupG_PortfolioELSummary:
         Same aggregate ingredients as ``test_el_shortfall_pool_aggregate_nets_to_zero``:
 
             Non-defaulted: nd_excess = max(0, B - A)
-                         = 1,668,571.4285714286 - 1,043,364.9133618003
-                         = 625,206.5152096283
+                         = 1,668,571.4285714286 - 1,123,364.9133618003
+                         = 545,206.5152096283
             Defaulted:     d_excess = 0
 
             art_159_3_applies = False -> combined branch:
-            total_el_excess = nd_excess + d_excess = 625,206.5152096283
+            total_el_excess = nd_excess + d_excess = 545,206.5152096283
+
+        A moved by +80,000.00 with P1.204 (the Art. 153(5)(d) election is not made,
+        so the short-dated Strong / Good slotting legs carry column B / D EL — see
+        the shortfall test above); before it the excess was 625,206.52.
 
         A moved by +800.00 with review finding CM-01: the uncommitted facility
         ``FAC_CORP_UNCOMMIT_001`` (limit 2,000,000, committed=False) now emits
@@ -483,26 +495,71 @@ class TestB31GroupG_PortfolioELSummary:
         el = firb_pipeline_results.el_summary
         if el is None:
             pytest.skip("el_summary not available")
-        assert float(el.total_el_excess) == pytest.approx(625_206.5152096283, rel=1e-6), (
+        assert float(el.total_el_excess) == pytest.approx(545_206.5152096283, rel=1e-6), (
             "Portfolio el_excess should be the pool-aggregate netted value "
-            f"625,206.52 (non-defaulted pool: B - A), got {el.total_el_excess:,.2f}"
+            f"545,206.52 (non-defaulted pool: B - A), got {el.total_el_excess:,.2f}"
         )
 
     def test_t2_credit_cap_is_point_six_pct(self, firb_pipeline_results) -> None:
-        """T2 credit cap should be 0.6% of total IRB RWA per CRR Art. 62(d)."""
-        el = firb_pipeline_results.el_summary
-        if el is None:
-            pytest.skip("el_summary not available")
-        expected_cap = float(el.total_irb_rwa) * 0.006
-        assert float(el.t2_credit_cap) == pytest.approx(expected_cap, rel=1e-6)
+        """The T2 credit cap is 0.6% of the IRB + slotting own RWEA (Art. 62(d)), P1.385.
 
-    def test_t2_credit_does_not_exceed_cap(self, firb_pipeline_results) -> None:
-        """T2 credit must never exceed the cap."""
+        Own Funds (CRR) Part Art. 62(d): "up to 0,6% of risk-weighted exposure
+        amounts calculated under Chapter 3 of Title II of Part Three CRR" - the
+        58 F-IRB legs' pre-floor ``rwa_final`` (86,980,862.00) plus the 9 slotting
+        legs' (67,000,000.00) = 153,980,862.00, cap 923,885.17.
+
+        This test used to assert ``cap == total_irb_rwa x 0.006``, which held at
+        0 == 0: the base summed ``rwa_post_factor``, a typed null on every sealed
+        Basel 3.1 IRB and slotting row, so the cap - and IRB T2 - was 0 on every
+        Basel 3.1 run (pre-fix: total_irb_rwa 0.0, t2_credit_cap 0.0).
+        """
         el = firb_pipeline_results.el_summary
-        if el is None:
-            pytest.skip("el_summary not available")
-        assert float(el.t2_credit) <= float(el.t2_credit_cap) + 0.01, (
-            f"T2 credit ({el.t2_credit:.2f}) exceeds cap ({el.t2_credit_cap:.2f})"
+        assert el is not None
+        branch_rwea = sum(
+            float(frame.collect()["rwa_final"].sum())
+            for frame in (firb_pipeline_results.irb_results, firb_pipeline_results.slotting_results)
+        )
+        assert (float(el.total_irb_rwa), float(el.t2_credit_cap)) == (
+            pytest.approx(branch_rwea, rel=1e-9),
+            pytest.approx(0.006 * branch_rwea, rel=1e-9),
+        )
+        assert float(el.t2_credit_cap) == pytest.approx(923_885.1720299119, rel=1e-6)
+
+    def test_t2_credit_is_the_uncapped_excess(self, firb_pipeline_results) -> None:
+        """T2 credit = min(excess 545,206.52, cap 923,885.17) = 545,206.52 (P1.385).
+
+        The cap does not bind here, so the whole Art. 159(3)(d) net excess is
+        IRB T2. Pre-fix 0.0 (the zero cap clamped it), which the old relative
+        assertion ``t2_credit <= t2_credit_cap`` passed as 0 <= 0.
+        """
+        el = firb_pipeline_results.el_summary
+        assert el is not None
+        assert float(el.t2_credit) == pytest.approx(545_206.5152096283, rel=1e-6)
+
+    def test_of_adj_carries_the_irb_t2_credit(self, firb_pipeline_results) -> None:
+        """OF-ADJ = 12.5 x (IRB T2 - IRB CET1 - GCRA + SA T2) = 12.5 x 545,206.52 (P1.385).
+
+        PS1/26 Art. 92(2A). There is no shortfall (IRB CET1 0) and no GCRA or SA T2 in
+        the config, so OF-ADJ = 6,815,081.44 (pre-fix 0.0). The floor threshold is
+        ``x x S-TREA + OF-ADJ``, with S-TREA READ FROM THE SUMMARY, not pinned.
+
+        The engine's S-TREA on this book (452,084,223.42 today) is NOT a derived
+        figure. It is the SA-equivalent ``sa_rwa = ead_final x SA RW``, and on the
+        F-IRB legs ``ead_final`` is gross of the 1,643,571.43 of specific
+        provisions those legs carry. Art. 92(3A)(b)(ii), read with Art.
+        111(1)(a), nets them. This is a known conservative deviation that predates
+        P1.385 and is owned by P1.474. When that item lands, S-TREA and the
+        threshold move, and this test must stay green. Today the threshold reads
+        278,065,615.49 (pre-fix 271,250,534.05). The floor does not bind on this book
+        (U-TREA 335,530,296.41), so TREA does not move.
+        """
+        summary = firb_pipeline_results.output_floor_summary
+        assert summary is not None
+        assert summary.floor_pct == pytest.approx(0.60)
+        assert (summary.irb_t2_credit, summary.of_adj, summary.floor_threshold) == (
+            pytest.approx(545_206.5152096283, rel=1e-6),
+            pytest.approx(6_815_081.440120353, rel=1e-6),
+            pytest.approx(0.60 * summary.s_trea + 6_815_081.440120353, rel=1e-9),
         )
 
     def test_deduction_full_cet1(self, firb_pipeline_results) -> None:

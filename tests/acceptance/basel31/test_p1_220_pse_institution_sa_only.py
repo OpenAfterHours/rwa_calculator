@@ -7,8 +7,10 @@ Pipeline position:
         -> SA/IRB Calculator -> OutputAggregator
 
 Key assertion:
-    ``entity_type="pse_institution"`` maps to SA exposure class PSE and IRB
-    exposure class INSTITUTION (``packs/common.py`` entity-type map). Under
+    ``entity_type="pse_institution"`` maps to SA exposure class PSE and, in
+    the ``packs/common.py`` entity-type map, IRB exposure class INSTITUTION
+    (the CRR Art. 147(4)(b) class; under Basel 3.1 the classifier reroutes it
+    to the central-government class, P1.303). Under
     CRR, an institution F-IRB model permission legitimately routes this
     counterparty to F-IRB (Art. 150(1) PPU election). Under Basel 3.1,
     PS1/26 Art. 147(3)(c)-(e) assigns regional governments, local
@@ -29,7 +31,9 @@ Key assertion:
     Post-fix expected (B31):
         approach            = "standardised" (ApproachType.SA.value)
         exposure_class       = "pse" (ExposureClass.PSE.value)
-        exposure_class_irb   = "institution" (unchanged)
+        exposure_class_irb   = "central_govt_central_bank" (PS1/26
+                                      Art. 147(3)(e); "institution" before
+                                      P1.303)
         risk_weight          = 0.50 (Art. 116(1) Table 2, CQS 2, PSE
                                       sovereign-derived, unrated own-CQS)
         ead_final            = 10,000,000.0
@@ -236,7 +240,10 @@ class TestP1220PseInstitutionSaOnly:
         not rewrite it to the IRB class because the approach is not IRB.
 
         Assert: exposure_class == "pse" (ExposureClass.PSE.value).
-                exposure_class_irb == "institution" (unchanged).
+                exposure_class_irb == "central_govt_central_bank" — PS1/26
+                Art. 147(3)(e) puts every public sector entity in the
+                Art. 147(2)(a) class (P1.303; it read "institution", the CRR
+                Art. 147(4)(b) class, before that fix).
         """
         assert ExposureClass.PSE.value == EXPECTED_EXPOSURE_CLASS
         assert b31_result_row["exposure_class"] == EXPECTED_EXPOSURE_CLASS, (
@@ -245,8 +252,8 @@ class TestP1220PseInstitutionSaOnly:
             f"Got {b31_result_row['exposure_class']!r}."
         )
         assert b31_result_row["exposure_class_irb"] == EXPECTED_EXPOSURE_CLASS_IRB, (
-            f"P1.220: exposure_class_irb should remain "
-            f"{EXPECTED_EXPOSURE_CLASS_IRB!r} (unchanged dual-class mapping). "
+            f"P1.220 / P1.303: exposure_class_irb should be "
+            f"{EXPECTED_EXPOSURE_CLASS_IRB!r} (PS1/26 Art. 147(3)(e)). "
             f"Got {b31_result_row['exposure_class_irb']!r}."
         )
 

@@ -354,22 +354,66 @@ gate that shipped.
   only appears on a runner nobody had tried.
 - **Gate change**: in this change-set, from the injection-harness runner
   override — `DEFECT_INJECTION_PYTHON` (`INTERPRETER_ENV_VAR`,
-  `scripts/defect_injection.py:127`) retargets the ladder through a named
-  interpreter via a single `resolve_command` chokepoint (`:150`) that every gate
+  `scripts/defect_injection.py:129`) retargets the ladder through a named
+  interpreter via a single `resolve_command` chokepoint (`:152`) that every gate
   command and the baseline command pass through. A partially retargeted ladder is
   worse than an unretargeted one, so a command it cannot rewrite is a hard error
-  rather than a silent pass-through. `preflight()` (`:187`) then imports
+  rather than a silent pass-through. `preflight()` (`:189`) then imports
   `rwa_calc.engine.pipeline` — not bare `rwa_calc`, whose lazy `__init__` imports
   in ~150µs without touching polars — and raises `InterpreterUnusable`, exiting 2
   from `main()`, so a broken interpreter aborts the campaign instead of reddening
   every gate.
 
-  **Owed, not done**: no test guards any of this. Nothing under `tests/` imports
-  `defect_injection` at all. The graduation target is a contract test asserting
-  that an unset env var leaves every `LADDER` command and `baseline_cmd` byte
-  identical, and that `preflight()` raises on a nonexistent interpreter. Until
-  that exists the guard is correct-by-inspection-and-one-manual-run, which is what
-  this file exists to stop people calling a gate.
+  **Owed when this entry was written, built 2026-11-23 (P5.47)**: at the time no
+  test guarded any of this, so the guard was correct-by-inspection-and-one-manual-run,
+  which is what this file exists to stop people calling a gate.
+  `tests/contracts/test_defect_injection_spawn.py` is that gate now. It drives
+  every spawn site (`preflight`, `run_gate`, `_prepare_gate_baselines`) over the
+  whole `LADDER` through a recorder on `subprocess.run`. Unset, each argv must be
+  byte-identical to its declaration. Set, each must be the override's rewrite,
+  and a command that cannot be rewritten must be refused. `preflight()` must
+  raise `InterpreterUnusable` on each of its four failure branches, on an
+  interpreter killed by a signal (exit `-9`), and on an interpreter that imports
+  `rwa_calc` but cannot import the engine's dependency stack. That last case is
+  the `/usr/bin/python3` red below. It is built with `-S` and an explicit
+  `PYTHONPATH` naming `src`, so a probe weakened to bare `import rwa_calc`
+  passes it and the test goes red. The non-zero-exit branch is
+  driven by the failure measured here: `error: Could not acquire lock: Read-only
+  file system` on stderr, then exit 2. The abort must quote that error. `main()`
+  must return exactly 2 before the baseline digest, any gate baseline, any mutant
+  or the scorecard write. That is checked three ways: with the override naming a
+  missing interpreter; with the override unset and `uv` unfindable; and with the
+  override unset and a `uv` stub on `PATH` that fails as `uv` did here. The last
+  is the measured failure on the default path: the harness started from the
+  venv's Python with no override, and the inner `uv` failing on its lock. Each
+  runs under every ladder, with `--mutants` naming one mutant, and with
+  `--resume`. Of the three `main()` cases, only that one goes red under two
+  changes: a refusal of non-zero exits made conditional on the override being
+  set, and one that tolerates "lock" in stderr. The first turns nothing else in
+  the file red. A pre-flight, or a `return 2`, made conditional on the override
+  fails both unset cases. Twenty-nine isolating mutations of
+  `scripts/defect_injection.py` each turned it red. Each was applied to a scratch
+  copy whose `__file__` was checked. Three of them were partial retargets,
+  leaving only the gates, only the `baseline_cmd` or only the pytest gates on
+  `uv`. Among those that weakened the pre-flight were probing bare
+  `import rwa_calc`, probing `pass`, accepting exit 2, accepting a negative
+  (signal) exit, refusing a non-zero exit only when the override is set,
+  tolerating a non-zero exit whose stderr mentions "lock", and skipping the
+  pre-flight when `--mutants` or `--resume` is given.
+
+  **Still open, for a new plan item**: the tests cover the two spawn failures, not
+  a gate that is red on the clean tree for a reason of its own while the
+  interpreter starts and imports the engine. A second instance, measured in
+  review: an override interpreter that imports the engine but has no `pytest`
+  passes the pre-flight and turns every pytest gate red. With `DEFECT_INJECTION_PYTHON` set on a runner with no
+  `uv`, the pre-flight passes, but the `contracts` rung is red on the clean tree
+  because `tests/contracts/test_wheel_install_gate.py` requires `uv` on `PATH`.
+  `main()` never runs a gate on the unmutated tree and the controls are judged on
+  the in-process probe, so every mutant that gets past the rungs below it
+  (`arch_check` and `unit` on the legacy ladder) is scored `DETECTED` at tier
+  4. That is the same fabricated score by a path the pre-flight cannot see. The
+  graduation target is a clean-tree run of every ladder gate before any mutant,
+  aborting non-zero with nothing scored unless each is green.
 - **Verified red**: the pre-flight aborting a real campaign invocation
   (`--ladder fast --mutants control-reachable-output-floor-schedule`) with
   `DEFECT_INJECTION_PYTHON=/nonexistent/python`, exit code 2, before the baseline
@@ -4035,13 +4079,24 @@ requires every register reason on such a rule to cite the issue or rebut it.
   behavioural red was taken with a probe written against the old API; the
   reviewer reproduced it on the real 4.1.1 return at both commits.
 
-  Two limbs of the gate change are **OPEN** under the closing rule, because no
-  red line is quoted for them:
+  Two limbs of the gate change were **OPEN** under the closing rule, because no
+  red line was quoted for them:
   - **OPEN**: `967fe39`'s `compare` and template-level downgrade tests. Its
     message says they were "observed red with the deny list not applied" and
     quotes no line.
-  - **OPEN**: the `scripts/build_filer_release.py 4.1.1 --deny-list --check`
-    gate. It was run green and has not been seen red.
+  - **CLOSED (P5.77)**: the `scripts/build_filer_release.py 4.1.1 --deny-list
+    --check` gate. Observed red on the unchanged script, with a later-dated
+    workbook (the November list plus one `Deactivate` row) beside the November
+    one in `docs/assets/`: `[DIFF] packages/rwa-filer/src/rwa_filer/boe/data/deny/4.1.1.json
+    is out of date: it does not match
+    boe-banking-validations-deny-list-december-2026.xlsx`, exit 1. The same
+    probe found it failing open: renamed `...-december-2026-v2.xlsx`, the
+    workbook was skipped (its name gives no month and year) and the November
+    list checked `[OK]`, exit 0. An undated file now fails the check
+    (`UndatedBankFileError`). `tests/contracts/test_bank_publications.py` holds
+    both directions and the undated case. The `[DIFF]` line has since been
+    reworded to name the file that moved: it named the deny-list workbook even
+    when only the known-issues log had moved.
 - **What the fix moved**: no figure. Filing-mapping ratchet
   `error_rule_breaks` 64 → 50 (`boe_b0710` 13 → gone, `boe_b0710_1` 1 → gone).
   Register: b31 `boe_b0710` and `_1` leave `known_broken_rules`, `_2` and `_3`
@@ -4053,6 +4108,35 @@ requires every register reason on such a rule to cite the issue or rebut it.
     after someone downloads the newer workbook. A list published next month
     reaches no gate. Filed as P5.77. Until it lands, this escape is closed for the
     16 November 2026 list only.
+
+    **Closed by P5.77.** `.github/workflows/bank-publications.yml` (weekly, on
+    demand, and on a pull request touching the deny list or the register) runs
+    `scripts/check_bank_publications.py`. That script finds the Bank's current
+    files by the links on its banking reporting page, downloads them, and runs
+    `--deny-list --check` for every shipped release. The workflow then runs
+    `tests/contracts/test_known_issues_dispositions.py` with
+    `RWA_BANK_FILES_REQUIRED` set. That test requires every entry of the newest
+    log to be deny-listed, logged on a publisher issue, or dispositioned with a
+    kind it checks against the log.
+    - **Red before the fix**: the accounting, run against the November log with
+      no dispositions, listed exactly the 20 entries nothing covered (#1-#14,
+      #16-#20, #25). The fetch's tests failed to import the absent script.
+    - **Still owed**: four open entries name a rule 4.1.1 ships and are covered
+      by nothing: #10, #11 (LVR002 `boe_b0057`, which the Bank says misfires and
+      "will be deactivated"), #12 and #19. They are parked `owed` on
+      `OWNER: P5.92`, the bullet that deny-lists them or logs them on a
+      publisher issue. Until it lands, P5.77's "packaged or cited" is not met
+      for these four. An owner must be a bullet the plan holds open, as in the
+      other parked registers (P5.83). The first cut parked them on P5.91, which
+      the plan had closed for an unrelated fix, and every check was green.
+      `test_every_disposition_has_a_known_kind_a_reason_and_an_open_owner_where_owed`
+      now reads the plan on every dev-loop run, with or without the Bank's log.
+      Red on P5.91, all four named: `4.1.1 #10: OWNER: P5.91 is not a bullet
+      IMPLEMENTATION_PLAN.md holds open (closed, pruned or never filed), so it
+      owns nothing`.
+    - **Limit**: the scheduled run's first red can only come from
+      `workflow_dispatch`, because a `schedule` fires on the default branch
+      only.
   - `rwa_calc.reporting.filing.bindings.derive_variant_columns` still reads
     `.enforced`, which now moves with the date. Repoint it at
     `published_in_force` once rwa-calc's `rwa-filer` floor reaches the release
@@ -4122,10 +4206,79 @@ requires every register reason on such a rule to cite the issue or rebut it.
   - With the next entry's fix (`ee96beb`), the registered
     `b31/equity-transitional` portfolio (`RUNS`, Basel 3.1 only), which closes
     the `path-never-exercised` limb.
-  - Owed, for the contributing class's prescription (strengthen Wave 0): a
-    premise-auditor criterion that a refutation agreeing with the code must
-    quote the rule's scope sentence and operative verb before it relies on the
-    code's mechanism. Filed as P5.78.
+  - For the contributing class's prescription (strengthen Wave 0), P5.78:
+    `.claude/agents/premise-auditor.md` now requires an audit whose reading
+    agrees with the code to quote the rule's scope sentence, any modifying
+    provision and the operative verb, with page index, before it relies on the
+    code's mechanism. It must also say in one line whether the mechanism matches
+    the verb. Its mandatory `## Scope sentence and operative verb` output section
+    holds this. The criterion fires on **any** verdict, not only `refuted`,
+    because P1.296 rejected one claim inside a confirmed diagnosis. It fires when
+    the audit narrows a bullet claim to what the code already does, or cites a
+    `file:line` as evidence of a rule. Wave 0 reviewer criterion C0.9
+    (`.claude/commands/next-items.md` Step 4d) checks the section. All three
+    lists of what fails a triggered audit (the auditor's, C0.9's `revise`
+    sentence, `/implement-scenario` Step 0's) name the modifying-provisions
+    line: an audit that treats the article as controlling can quote its scope
+    and verb, match them to the code, and never reach the rule in another Part
+    that changes it, which is how ORC-080 read Art. 133(3) without rule 4.2.
+    Step 3a used to drop a `refuted` audit without a reviewer, so C0.9 could not
+    fire on the verdict that closes a bullet for good. It now sends every
+    verdict to the Wave 0 reviewer first and stops a refuted item only on a
+    pass. The state table's `pass` row defers a refuted Wave 0 item to Step 3a
+    rather than advancing it to Wave 1. Step 7 closes a refuted bullet only on
+    drop reason `premise-refuted:`, and leaves open the bullet of a refutation
+    dropped as `revision-failed-premise_audit` or `reviewer-drop-premise_audit`.
+    `/implement-scenario` Step 0 makes its orchestrator apply C0.9 itself on
+    every verdict, a refutation expressly included, before its refuted branch
+    stops. Pinned by `tests/contracts/test_wave0_scope_verb_criterion.py` (27
+    tests). It reads the section title from the auditor's output format, the
+    verdict tokens from its `PREMISE:` line, Wave 0's name from the waves table
+    and the drop reasons from Step 3a and the state table. It asserts the quote
+    requirements of the auditor's body and of C0.9 on their text with that
+    title (and C0.9's own title sentence) stripped. The verdict-gating detector
+    runs on C0.9, the auditor's criterion, its output placeholder and Step 0's
+    paragraph. It sees five gate shapes and is self-tested on the repo's own
+    gated text (C0.5 and the Corrected-premise placeholder) and on paraphrases
+    built from each verdict token. Red on the three harness files at `7dadcaf`
+    (the batch base): `26 failed, 1 passed`. The pass is that self-test on the
+    repo's gated text, green in both states by design. 43 mutations of scratch
+    copies each turned at least one test red, and the unmutated copy gives `27
+    passed`; each mutation asserted that it applied. They covered:
+    - the scope-sentence quote removed from the auditor's list, its placeholder,
+      C0.9's requirement and C0.9's `revise` list; the verb quote removed from
+      the first three of those;
+    - the modifying provision removed from the auditor's list, from C0.9's
+      requirement, from each of the three fail lists, and its "none found" form
+      from the placeholder;
+    - the verb-versus-mechanism line removed from the auditor's body, from
+      C0.9's requirement, from C0.9's `revise` list and from Step 0's;
+    - the "shall be assigned" finding sentence removed from either file;
+    - trigger (a) dropped from the auditor, trigger (b) from C0.9, and the (b)
+      exception widened past question 2 three ways;
+    - C0.9 deleted, or gated by an opening "When the verdict is", "It is
+      checked when the verdict is" or "If the verdict is"; the auditor's
+      trigger made refuted-only or "triggered on a `refuted` or `rescoped`
+      verdict"; its placeholder opened "`refuted` and `rescoped` only";
+    - the "not triggered" form dropped;
+    - Step 3a's refuted branch reverted, or stopping "on pass or on a second
+      revise"; the table's `pass` row reverted, or advancing the refutation;
+    - Step 7 closing "or any other", or on `revision-failed-premise_audit`, or
+      not leaving `reviewer-drop-premise_audit` open;
+    - Step 0's paragraph removed, its refutation excluded, or its refuted branch
+      stopping without naming C0.9;
+    - the stale "no PRA CRM Part" caveat restored.
+
+    The verdict-gating guard failed twice in review before this. Its first
+    version read only the opening clause and missed a gate behind C0.9's title
+    sentence. Its second ran only on C0.9 and knew two gate shapes, so "If the
+    verdict is `refuted`", the placeholder copied from its Corrected-premise
+    sibling, and a gated auditor trigger were all green. These are text
+    detectors. They see the shapes listed, not every way the criterion could be
+    weakened in prose. This checks conformance only. A reviewer can see that the
+    quote is there and cited, but not that it is true: it has no `uv run
+    python`, and `regulation_text.py` cannot resolve a PRA Part rule such as
+    General Provisions 4.1.
 - **Verified red** (`e9a84a7`, observed in the lane and reproduced by both
   reviewers against `ba53bd0`):
   - `tests/oracle`: ORC-080 `risk_weight oracle 1.6000000000 engine
@@ -5494,6 +5647,59 @@ and each gate was observed red against the code as it shipped before the fix.
 - **Not covered**: `read_evidence` raises `UnicodeDecodeError`, not its own
   "incomplete or altered" error, on a damaged file (plan item P6.64).
 
+## 2026-11-30 — CAPITAL: an SA guarantee on a collateralised loan was sized on the gross exposure, so most of it was wasted
+
+- **Defect**: on an SA exposure carrying both FCCM collateral (or Art. 219
+  netting) and a guarantee, the guarantee split took the cover fraction
+  `GA / E` on the GROSS `E` (`ead_for_crm`) and applied it to the
+  post-collateral `E*`. Loan 1,000,000, cash 600,000, CQS 2 institution
+  guarantee 400,000, unrated corporate obligor: guarantor leg 160,000 and
+  obligor leg 240,000, where the rule gives 400,000 and 0. RWEA CRR 320,000
+  against 200,000; Basel 3.1 288,000 against 120,000 (and S-TREA with it). The
+  collateral was also pro-rated onto the guarantor leg.
+- **Rule**: CRR / PS1/26 Art. 193(5) — an SA exposure covered by more than one
+  form of CRM is subdivided into the parts each covers, each risk-weighted
+  separately; Art. 235(1) `Eg = min(GA, E)` with `E` the Art. 111 exposure value,
+  which Art. 111(3) and Art. 228(1) make the FCCM `E*`. Read from `ps126app1.pdf`
+  pp.169-170, 208, 213-215, and from legislation.gov.uk for CRR (the checkout's
+  `crr.pdf` is empty).
+- **Origin**: `src/rwa_calc/engine/crm/guarantees.py::_join_multi_guarantees`.
+  A regression from P1.218 (changelog 0.3.14), which moved the split basis from
+  `ead_after_collateral` to `ead_for_crm` to stop over-recognising cover on
+  undrawn commitments, and stated in three places (the split's comment,
+  `protection_value.crm_basis_expr`, the changelog) that on-balance-sheet rows
+  were unaffected — true only of UNCOLLATERALISED rows (LESSONS C10).
+- **Escape class**: `path-never-exercised`. P1.218's acceptance case was one
+  undrawn commitment with no collateral. The main fixture does hold SA loans with
+  both (`LOAN_CRM_FULL`), but its scenario test CRR-H4 had been removed "due to
+  fixture/expected output mismatches", and every other reader of those rows is a
+  golden banked from engine output, which cannot disagree with the engine. And
+  no portfolio in the supervisory register's `RUNS` holds such a row: measured,
+  the fix moves no leg, collateral carrier or RWEA on any of its 59 runs. No
+  assertion derived from the rule reached an SA loan with both forms of CRM.
+- **Gate change**: `tests/unit/crm/test_guarantee_post_collateral_split.py` (the
+  split on hand-built rows: a row at, past and short of the clamp, off-balance
+  sheet, two guarantors, HE > 0, and IRB / slotting / uncollateralised controls)
+  and `tests/acceptance/test_p1_459_sa_collateral_and_guarantee_pipeline.py`
+  (PipelineOrchestrator, both regimes, weights read from the pack, absolute RWEA,
+  Basel 3.1 U-TREA / S-TREA, and C 07.00 / OF 07.00 col 0150 = col 0200 on every
+  sheet). Fix: `_post_collateral_split_exprs` (P1.459).
+- **Verified red**: `PYTHONPATH=. pytest tests/acceptance/test_p1_459_sa_collateral_and_guarantee_pipeline.py tests/unit/crm/test_guarantee_post_collateral_split.py -n 0`
+  on the unfixed tree — `17 failed, 10 passed` (the passes are the controls and
+  the C 07.00 tie, which held pre-fix too); each regime red on its own
+  (`[crr-L_AT]` … `[b31-L_SHORT]`, `[crr]` / `[b31]` book totals). With the fix,
+  `27 passed`. The C 07.00 tie is a guard on where the collateral goes: with the
+  new leg sizes and the collateral still pro-rated, the corporate sheet reports
+  col 0150 1,420,000 against col 0200 900,000.
+- **Not covered**: a `RUNS` portfolio holding an SA loan with collateral and a
+  beneficial guarantee is still owed (LESSONS B5), so the published rules and the
+  coverage / filing-mapping ratchets never see the corrected legs; registering
+  one needs a golden banked, so it is left to the orchestrator. SA rows under
+  the Simple Method (`fcsm_collateral_value` is in neither the stock split nor
+  the collateral carriers, so each guarantee leg may carry the whole Art. 222
+  value) and the Art. 232 life-insurance and third-party-deposit paths keep the
+  gross split; their interaction with a guarantee is unmeasured (audit hazard 6,
+  to be filed by the orchestrator).
 
 ## 2026-11-25 · PRA001 filing boundaries and monetary accuracy
 

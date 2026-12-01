@@ -69,6 +69,7 @@ from rwa_calc.engine.classify.permissions import (
 from rwa_calc.engine.classify.re_evidence import withhold_unevidenced_re_class
 from rwa_calc.engine.classify.subtypes import (
     classify_exposure_subtypes,
+    derive_effective_fse_status,
     derive_exposure_subclass,
     derive_purchased_receivables_pd,
     reclassify_corporate_to_retail,
@@ -139,8 +140,8 @@ class ExposureClassifier:
         exposures = resolve_sl_project_phase(exposures, pack=resolved_pack)
 
         # Single schema snapshot — used by the remaining schema-conditional
-        # helpers (non-contract scratch columns and the EU-sovereign currency
-        # probe) without re-scanning the LazyFrame. Contract columns
+        # helpers (non-contract scratch columns) without re-scanning the
+        # LazyFrame. Contract columns
         # (hierarchy_exit / cp_lookup_* / raw_model_permissions) need no
         # presence gate — sealed inputs always carry them.
         schema_names = set(exposures.collect_schema().names())
@@ -155,7 +156,12 @@ class ExposureClassifier:
         classified = flag_property_reclassification_candidates(
             classified, config, schema_names, pack=resolved_pack
         )
-        classified = sync_irb_exposure_class(classified, pack=resolved_pack)
+        classified = sync_irb_exposure_class(classified)
+        # PS1/26 IRB Part rule 1.3: an obligor flagged for the Art. 153(2)
+        # multiplier is an FSE. Needs the final classes; must precede every FSE
+        # consumer (the Art. 147A A-IRB block in assign_approach, the subclass,
+        # and the CRM / IRB supervisory LGDs downstream).
+        classified = derive_effective_fse_status(classified, pack=resolved_pack)
         # CRR Art. 160(2)/(6): the top-down PD for purchased corporate receivables
         # must land BEFORE assign_approach — the IRB gate is internal_pd non-null,
         # so without it a pool with no obligor PD falls to SA.
@@ -168,7 +174,6 @@ class ExposureClassifier:
         classified = assign_approach(
             classified,
             config,
-            schema_names,
             has_model_permissions=has_model_permissions,
             pack=resolved_pack,
         )
@@ -223,6 +228,7 @@ class ExposureClassifier:
             guarantees=data.guarantees,
             provisions=data.provisions,
             counterparty_lookup=data.counterparty_lookup,
+            model_permissions=data.model_permissions,
             classification_audit=classification_audit,
             securitisation_audit=data.securitisation_audit,
             classification_errors=classification_errors,

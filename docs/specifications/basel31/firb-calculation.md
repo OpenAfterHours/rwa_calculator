@@ -249,6 +249,14 @@ EUR 70bn) and all unregulated FSEs (Art. 153(2)). See
 [Model Permissions](model-permissions.md) for the distinction between the FI scalar
 (correlation multiplier) and Art. 147A approach restrictions (all FSEs → F-IRB only).
 
+Both multiplier populations are financial sector entities by definition (IRB Part rule 1.3),
+so an obligor flagged `apply_fi_scalar = True` is also treated as an FSE: the
+Art. 161(1)(a) FSE senior LGD (not the Art. 161(1)(aa) non-FSE value), the F-IRB-only
+restriction of Art. 147A(1)(e), and the financial-and-large-corporates subclass of
+Art. 147(4C)(b)(i). The converse does not hold — an FSE below the large-FSE size test takes
+the FSE LGD without the multiplier. Scoped to non-retail exposures to obligors that are not
+natural persons; see [Hierarchy & Classification](../common/hierarchy-classification.md).
+
 ### Effective Maturity (Art. 162)
 
 PRA PS1/26 substantially rewrites Art. 162, requiring **all** IRB firms (F-IRB and A-IRB)
@@ -435,6 +443,29 @@ default-risk exposure on the same pool. The two components have independent para
     SME / FSE adjustment). The `maturity` used is the ordinary date-derived M — the Art. 157(4)
     dilution M is not yet modelled (review TR-08). Review TR-03 (retail dilution had taken the
     retail curve: −39.5% RWA at PD 2%).
+
+!!! warning "Retail rows on a corporate supervisory LGD are named, not revalued — IRB009 (P1.351)"
+    PS1/26 Art. 161 is headed "LOSS GIVEN DEFAULT (LGD): CORPORATES AND INSTITUTIONS" and
+    para 1 opens "An institution using the Foundation IRB Approach". Art. 147A(1)(g) allows
+    retail only the Standardised Approach or A-IRB, Art. 164(1)(a) requires own retail LGD
+    estimates, and Art. 164(1)(b) sets the one supervisory retail LGD — 100% for dilution
+    risk of purchased receivables.
+
+    The engine does not yet enforce Art. 147A(1)(g): a retail-class `foundation_irb` model
+    permission is accepted, a firm-supplied LGD is cleared, and the row is priced on the
+    Art. 161(1) rates. The pipeline exit raises an **IRB009** WARNING
+    (`contracts/validation.py::validate_branch_reasons`) naming every row whose
+    `exposure_class_irb` is a retail class and whose `irb_lgd_branch_reason` is
+    `supervisory_firb` (the (a)/(aa)/(b) fallback), or `supervisory_subtype` with any subtype
+    other than exactly `dilution_risk` — (e)/(f) for `senior` / `subordinated`, the seniority
+    fallback for any other spelling. Retail `dilution_risk` rows and corporate rows stay
+    silent. The input gate's `DQ006` ignores case, so a respelled subtype (`Subordinated`,
+    `Dilution_Risk`) passes it, but the engine dispatch is case-sensitive and prices that row
+    on the seniority fallback by its `seniority` column — a respelled `Dilution_Risk` row on a
+    senior loan takes 40%, not the 100% dilution rate; IRB009 is the only finding that names
+    it. **No LGD or RWA changes** — the remedy for the permission itself
+    is a separate item. Regression: `tests/acceptance/crr/test_p1_351_retail_supervisory_subtype.py`
+    (parametrised over both regimes).
 
 !!! info "EAD Interaction — Art. 166A(5)"
     For the default-risk exposure, the EAD is the drawn pool value **minus** the own-funds

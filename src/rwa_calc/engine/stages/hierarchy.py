@@ -9,7 +9,9 @@ Key responsibilities:
   namespace also claims (the input gate's DQ019, review finding RC-10): the
   bundle handed to the resolver and the securitisation lookup are re-keyed by
   ``engine/hierarchy/namespace.py`` first. A no-op on a clean book.
-- Run ``HierarchyResolver.resolve`` over the raw data bundle.
+- Run ``HierarchyResolver.resolve`` over the raw data bundle with the run's
+  pack, so the Art. 140(1) short-term-ECAI gate reads the entity-type ->
+  SA-class map the classifier reads (P1.370).
 - Join the resolved securitisation lookup onto the unified exposures frame
   so residual_pct + pool_allocations ride through CRM and the calculators
   (canonical defaults are injected when no allocations were supplied).
@@ -18,8 +20,9 @@ Key responsibilities:
   securitisation lookup columns attached here).
 - On a solo / sub-consolidated run (``GROUP_POPULATION`` present), resolve the
   whole reporting group's population too and publish what the rest of the
-  group adds to each obligor's retail-threshold aggregate and Art. 501 E*
-  (``GROUP_OBLIGOR_INCREMENTS``); the threshold half rides on the exposures as
+  group adds to each group of connected clients' retail-threshold aggregate and
+  Art. 501 E* (``GROUP_OBLIGOR_INCREMENTS``, per ``lending_groups`` group, else
+  per obligor); the threshold half rides on the exposures as
   ``out_of_scope_group_adjusted_exposure``. The group pass's own diagnostics
   are not forwarded — they describe rows outside the run.
 - Forward hierarchy errors (HIE*, DQ004/DQ005) to the STAGE_ERRORS channel
@@ -44,6 +47,7 @@ from rwa_calc.engine.hierarchy.group_obligor import (
     attach_out_of_scope_threshold,
     whole_group_increments,
 )
+from rwa_calc.engine.hierarchy.lending_groups import resolve_lending_groups
 from rwa_calc.engine.hierarchy.namespace import (
     colliding_references,
     qualify_colliding_references,
@@ -74,7 +78,7 @@ logger = logging.getLogger(__name__)
 
 def run(
     ctx: PipelineContext,
-    rulepack: RulepackV0,  # noqa: ARG001 — uniform stage signature (Phase 4)
+    rulepack: RulepackV0,
     run_config: CalculationConfig,
 ) -> PipelineContext:
     """Run hierarchy resolution and attach the securitisation lookup."""
@@ -90,7 +94,9 @@ def run(
         ctx.get(SECURITISATION_RESOLVED), collided
     )
 
-    result = components.hierarchy_resolver.resolve(data, run_config)
+    # The run's pack, not one re-resolved from config: an injected overlay must
+    # reach the Art. 140(1) gate exactly as it reaches the classifier (P1.370).
+    result = components.hierarchy_resolver.resolve(data, run_config, pack=rulepack.pack)
 
     # Join the resolved securitisation lookup onto the unified exposures
     # frame. When no allocations were supplied, the helper still adds the
@@ -106,9 +112,19 @@ def run(
     group_population = ctx.get_or(GROUP_POPULATION, None)
     increments: pl.LazyFrame | None = None
     if group_population is not None:
-        whole_group = components.hierarchy_resolver.resolve(group_population, run_config)
-        increments = whole_group_increments(result.exposures, whole_group.exposures)
-        new_exposures = attach_out_of_scope_threshold(new_exposures, increments)
+        whole_group = components.hierarchy_resolver.resolve(
+            group_population, run_config, pack=rulepack.pack
+        )
+        # One set of groups of connected clients for both sides: the mapping
+        # table is never scope-filtered, and a counterparty in two groups takes
+        # its increment per group, the largest group taken after adding it.
+        memberships = resolve_lending_groups(data.lending_mappings).memberships
+        increments = whole_group_increments(
+            result.exposures, whole_group.exposures, memberships=memberships
+        )
+        new_exposures = attach_out_of_scope_threshold(
+            new_exposures, increments, memberships=memberships
+        )
     result = replace(
         result,
         # Stage-exit edge: hierarchy output crosses to the CCR stage /

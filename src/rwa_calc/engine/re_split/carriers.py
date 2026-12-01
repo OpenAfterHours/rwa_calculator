@@ -60,7 +60,8 @@ The three classes of carrier:
     ``collateral_coverage_pct``, ``securitisation_residual_pct``,
     ``fx_rate_applied``, ``supporting_factor``, the substitution risk weights
     (``fcsm_collateral_rw`` / ``life_ins_secured_rw`` /
-    ``third_party_deposit_secured_rw``), the maturities
+    ``third_party_deposit_secured_rw``) and the PS1/26 Art. 122(4)
+    due-diligence override weight (``due_diligence_override_rw``), the maturities
     (``effective_maturity``, ``original_maturity_years``,
     ``exposure_security_residual_maturity_years``) and, on a CCR row,
     ``pfe_multiplier`` / ``alpha_applied`` / ``ccr_effective_maturity`` /
@@ -101,13 +102,26 @@ The three classes of carrier:
     group sums at :516-520) and no post-split reader exists. If a post-split
     consumer is ever added, MOVE THEM TO ``_PRORATA_CARRIERS`` rather than
     reasoning about them as aggregates.
+  * *IRB-only carriers* — ``ead_pre_cross_approach_ccf``, the pre-swap IRB
+    exposure value of a cross-approach CCF leg (P1.398). The CRM stage sets it
+    only on an F-IRB / A-IRB covered leg. This splitter passes those legs
+    through unsplit, carrying the value unchanged, and splits only SA / equity
+    rows, on which it is null — so no split leg ever carries a value to
+    pro-rate. The IRB stage consumes it, and no calculator output edge declares
+    it, so the branch seal strips it before the collapse.
   * *Splitter decision provenance* — ``re_split_mode``,
     ``re_split_target_class``, ``re_split_property_type``,
     ``re_split_property_value``, ``re_split_residential_value``,
     ``re_split_commercial_value``, ``re_split_force_other_re``,
     ``prior_charge_ltv``. The classifier's finding ABOUT THE PARENT, retained
     as the audit trail for why the split happened. Nothing downstream sums
-    them.
+    them. On a guarantee leg they are still the PARENT's (the CRM guarantee
+    split runs before this stage and copies them to every leg), so the three
+    value columns are the whole property's, not the leg's: the splitter sizes
+    a leg against its share of them (``splitter._leg_property_share_expr``,
+    P1.492) and writes that share to ``property_collateral_value`` on the
+    leg's secured part, which therefore sums to the property value over the
+    legs.
 
 Nulls are propagated, never filled: ``null * share`` stays null, so an unknown
 amount does not silently become a conservative-looking zero on every leg.
@@ -176,10 +190,11 @@ logger = logging.getLogger(__name__)
 #:   formulas.py`` relies on ``sum(crm_alloc_*) == total_collateral_for_lgd
 #:   <= ead_for_crm`` for the LGD* convexity invariant, so ``ead_for_crm``
 #:   belongs to the same group.
-#: - ``ead_gross`` + ``provision_deducted`` (with ``provision_allocated``,
-#:   allocated by ``scale_provision_expr``): the defaulted-exposure provision
-#:   coverage test compares the allocated provision against
-#:   ``ead_gross + provision_deducted``. All three share one basis.
+#: - ``ead_gross`` + ``provision_deducted`` + ``provision_specific_allocated``
+#:   (with ``provision_allocated``, allocated by ``scale_provision_expr``): the
+#:   defaulted-exposure provision coverage test compares the allocated SPECIFIC
+#:   provision against ``ead_gross + provision_deducted``. All four share one
+#:   basis; an inherited specific amount would buy each leg the 100% weight.
 #: - ``fcsm_collateral_value`` / ``life_ins_collateral_value`` /
 #:   ``third_party_deposit_value``: each drives a substitution blend in
 #:   ``engine/sa/rw_adjustments.py`` through
@@ -234,6 +249,7 @@ _PRORATA_CARRIERS: tuple[str, ...] = (
     "ead_after_collateral",
     "ead_after_guarantee",
     # Provisions (``provision_allocated`` is written by scale_provision_expr).
+    "provision_specific_allocated",
     "provision_deducted",
     "provision_on_drawn",
     "provision_on_nominal",

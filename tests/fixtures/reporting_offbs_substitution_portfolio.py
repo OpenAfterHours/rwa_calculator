@@ -38,8 +38,9 @@ basis.
 CTRL is the leg that must NOT move (B5's two-leg pattern): a drawn loan, guaranteed
 and part-collateralised by cash. Its covered part has no conversion factor to undo,
 so its flows equal its covered exposure value before and after any change to the
-basis; a "share of the gross" implementation would instead also deduct the
-collateralised part, which this leg's col 0130 already reports.
+basis. Under P1.459 the cash stays whole on the ``__REM`` leg, so the covered leg's
+exposure value equals its covered gross (180,000) and its flow is 180,000 on either
+basis, while the cash is reported once, at the ``__REM`` leg's col 0130.
 
 The facility guarantees are PERCENTAGE covers so each child leg (the drawn loan and
 the synthetic ``<facility>_UNDRAWN`` leg) is covered at the same fraction and the

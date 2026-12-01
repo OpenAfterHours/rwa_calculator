@@ -8,11 +8,14 @@ The project includes several scripts for setup, deployment, test data generation
 |--------|---------|-------------|
 | `scripts/download_docs.py` | Download regulatory PDFs, templates and validation-rule workbooks | After cloning the repo |
 | `scripts/extract_validation_rules.py` | Re-extract the committed validation-rule JSON from those workbooks | After refreshing the workbooks |
+| `scripts/check_bank_publications.py` | Fetch the Bank's current deny list and known-issues log, and check every shipped rwa-filer release's deny list against them | Weekly in CI (Bank Publications); by hand when the Bank publishes |
 | `scripts/deploy.py` | Version bump + PyPI publish | Cutting a release |
 | `scripts/generate_dependency_graph.py` | Regenerate the module dependency graph docs page | After structural refactors |
+| `scripts/generate_regulatory_tables.py` | Regenerate the regulatory-tables page and the skill value fragments from the rulepacks | After any rulepack change |
 | `scripts/arch_check.py` | The numbered architectural invariants — the project's main structural gate | Every commit (pre-commit hook) and in CI |
 | `scripts/validator_reachability.py` | Census of which contracts-layer guards production can actually reach | When draining an `arch_check` check 20 failure |
-| `scripts/check_parked_registers.py` | Shrink-only ratchet over the declared registers of parked findings | Runs in-suite on every pytest run; by hand when adding or draining a known disagreement |
+| `scripts/check_table_key_census.py` | Two-way ratchet on which key of which keyed SA risk-weight table the registered portfolios reach, at the site that read it | In CI (Table-Key Census); by hand when registering a portfolio or adding a table site |
+| `scripts/check_parked_registers.py` | Shrink-only ratchet over the declared registers of parked findings, including the literal-reason strict xfails and unconditional skips in the test trees (limits listed below) | Runs in-suite on every pytest run; by hand when adding or draining a known disagreement |
 | `tests/fixtures/generate_all.py` | Regenerate test fixture parquet files | After modifying fixture definitions |
 | `workbooks/crr_expected_outputs/generate_outputs.py` | Generate CRR acceptance test golden files | After adding/changing CRR scenarios |
 | `loop.sh` | Iterative Claude agent development loop | Hands-off agent-driven development |
@@ -53,6 +56,41 @@ Two manifest entries carry the published supervisory validation rules — the ch
 | `boe-banking-known-issues-august-2026.xlsx` | Basel 3.1 | The BoE known-issues log — rules downgraded or deactivated between taxonomy releases. Not yet applied by the extractor (plan item P2.59). |
 
 These are the raw inputs to [`scripts/extract_validation_rules.py`](#scriptsextract_validation_rulespy-extract-the-committed-validation-rule-json) below.
+
+#### Published template workbooks
+
+The row and column codes of a reporting template, and the band labels and column letters of a fixed-format disclosure template, are only in the published workbook. The instruction PDFs give column *ranges*. The manifest therefore carries the workbooks too:
+
+| File | Templates |
+|------|-----------|
+| `CRR - corep-own-funds.xlsx` | CRR COREP, one sheet per template (`2` = C 02.00, `7` = C 07.00, `8.1`–`8.7`, `9.1`/`9.2`) |
+| `0F07 - annex-i-of-07-00-credit-risk-sa-reporting-template.xlsx` | Basel 3.1 OF 07.00 |
+| `OF0801-annex-i-of-08-01-credit-risk-irb-reporting-template.xlsx` | Basel 3.1 OF 08.01 |
+| `OF0802-annex-i-of-08-02-credit-risk-irb-reporting-template.xlsx` | Basel 3.1 OF 08.02 |
+| `ps1-26-annex-i-output-floor-and-capital-summaries-disclosure-templates.xlsx` | UKB OV1, KM1, CMS1, CMS2; UK INS1, INS2, OVC |
+| `ps1-26-annex-xix-credit-risk-sa-disclosure-templates.xlsx` | UKB CRD, CR4, CR5 |
+| `ps1-26-annex-xxi-credit-risk-irb-disclosure-templates.xlsx` | UKB CRE, CR6, CR6-A, CR7, CR7-A; UK CR8, CR9, CR9.1 |
+| `ps1-26-annex-xxiii-credit-risk-irb-disclosure-templates.xlsx` | UKB CR10 |
+| `ps1-26-annex-xxv-ccr-disclosure-templates.xlsx` | Table UK CCRA; UKB CCR1, CCR3; UK CCR4, CCR5, CCR6, CCR7, CCR8 |
+
+The first four keep the filenames the specifications cite them by. In the Disclosure (CRR) Part the templates are the odd-numbered annexes (XIX, XXI, XXIII, XXV) and the instructions are the even-numbered ones (XX, XXII, XXIV, XXVI).
+
+#### XBRL Filing Manual
+
+`boe-xbrl-filing-manual.pdf` is the Bank's XBRL Filing Manual v1.0.1 (30 May 2024), published as `xbrl-filing-manual-april-2024.pdf`. The rwa-filer publisher-issue register quotes it page by page, and `tests/contracts/test_publisher_issue_quotes.py` checks those quotes against it once it is downloaded.
+
+#### Keeping the manifest complete
+
+`tests/contracts/test_asset_manifest_coverage.py` fails when the repository names a `docs/assets/` file that the manifest does not fetch, either as an entry or as an archive member it extracts. It reads names in four forms:
+
+1. `docs/assets/<name>` written out in a tracked Markdown, Python, TOML, YAML, text, shell or config file. The extension may be any case of `pdf`, `xls`, `xlsx`, `xlsm`, `doc`, `docx`, `zip` or `csv`, and the name may contain spaces and brackets.
+2. A literal name joined onto an assets-directory constant in Python, such as `ASSETS_DIR / "eba-validation-rules.xlsx"`.
+3. The `file` of each document in every packaged rwa-filer publisher-issue register.
+4. `scripts/regulation_text.py`'s `REGIME_DOCUMENTS`.
+
+It does not read a bare filename held in a variable and joined elsewhere, a glob pattern, or JSON other than the registers. `IMPLEMENTATION_PLAN.md` is exempt, because a plan bullet may name an artefact that is still to be acquired. A name in a form the test does not read needs its own check, or a citation in one of the four forms.
+
+The test also fails when it no longer finds a known citation of each form, so a scan that has gone blind cannot pass on an empty population. It fails as well when one of the template workbooks above loses its download URL. To cite a new document, add its `DocEntry` in the same change.
 
 #### Archive entries and extraction
 
@@ -153,6 +191,33 @@ uv run curfew show --mermaid                       # full module graph to stdout
 uv run curfew report rwa_calc.engine.classify  # one module's deps + dependents
 ```
 
+### `scripts/generate_regulatory_tables.py` — Regenerate the pack-derived tables
+
+Resolves both rulepacks and renders `docs/data-model/regulatory-tables.md` plus the `<!-- BEGIN/END GENERATED -->` regions inside the `basel31` and `crr` skill reference files under `.claude/skills/`. `tests/contracts/test_docs_freshness.py` runs it with `--check` and fails on any target that differs from a fresh render. It also runs on every release, because the page carries the package version.
+
+```bash
+uv run python scripts/generate_regulatory_tables.py           # rewrite stale targets
+uv run python scripts/generate_regulatory_tables.py --check   # exit 1 if any is stale
+uv run python scripts/sync_agent_skills.py                    # then refresh the .agents/skills mirror
+```
+
+Most skill regions list their entries explicitly in the script's `FRAGMENTS` spec, so they move only when a named entry or the spec itself changes. One does not: `regime-divergence` in `basel31/references/what-changed.md` holds every simple-shape entry (`Feature`, `ScalarParam`, `IntParam`, `DateParam`) that both packs carry with different values. A new on/off `Feature` therefore joins it with no author action, and so does any existing entry whose two values start to differ. When a skill region is stale, both `--check` and a write list what moved in it, entry by entry. A write prints that list before it writes anything, so it still appears when `.claude/` cannot be written and the write fails. The `--check` output is what the freshness test shows when it fails:
+
+```text
+What moved inside each stale skill region (committed -> fresh render):
+  .claude/skills/basel31/references/what-changed.md, region `regime-divergence`
+    computed membership: holds every simple-shape entry carried by both
+    packs whose CRR and Basel 3.1 values differ, so entries join and leave
+    it with no author action
+    + `new_feature_applies` entered
+  .claude/skills/crr/references/sa-risk-weights.md, region `crr-sa-public-sector`
+    ~ `mdb_risk_weights_table_2b` changed
+The .agents/skills mirror must follow; this generator does not refresh it:
+  uv run python scripts/sync_agent_skills.py
+```
+
+`-` marks an entry that left a region. A region whose entries only changed places, or whose layout moved, is still listed, with `(no entry entered, left or changed - only order or layout moved)` under it. A structured entry (`LookupTable`, `BandedTable`, `FormulaParams` and the like) renders its citation note on its own line, so a note-only edit moves its region. A simple-shape entry renders no note, so the same edit moves nothing.
+
 ---
 
 ## Architecture & Correctness Gates
@@ -192,10 +257,15 @@ The analysis has one implementation, in `arch_check.py`; this script reads it fr
 
 A *parked finding* is one a gate made and the estate then agreed to tolerate: a strict xfail against the oracle, a recorded classification disagreement, a published supervisory rule we knowingly break. `docs/development/escape-log.md`'s `caught-and-parked` escape class exists for what they share — a gate fires, the finding is recorded, and the wrong number ships anyway.
 
-This script gates the two registers whose membership is **declared**:
+This script gates the five registers whose membership is **declared**:
 
-- `tests/oracle/test_oracle.py::KNOWN_DISAGREEMENTS`
+- `tests/oracle/test_oracle.py::KNOWN_DISAGREEMENTS` — keyed by oracle id for the direct-branch cases, and by `"<id>@pipeline"` for a disagreement seen only when that record runs end to end through `PipelineOrchestrator` in `tests/oracle/test_oracle_pipeline.py`
 - `tests/conformance/classification_table.toml`'s `[[known_disagreement]]`
+- `tests/conformance/cell_rederivation.toml`'s `known_difference` cells
+- `packages/rwa-filer/tests/boe/test_publisher_issues_oracle.py::KNOWN_DISAGREEMENTS`, read by static parse (a `rwa-calc` script never imports a member's test modules)
+- the **marker census** (`test_tree_parked_markers`): every `pytest.mark.xfail(strict=True)` and every unconditional `pytest.mark.skip` with a literal reason, in `tests/` and `packages/*/tests/`
+
+A strict xfail written straight onto a test is the same decision as a register entry — ship a number we have evidence is wrong — so the census counts it the same way. Its id is `<relpath>::<qualname>`, plus `[<label>]` for a mark carried on one `pytest.param` (the param's `id=`, else its first literal value). Renaming a parked test therefore reads as one removal and one addition: move the id in the baseline by hand in the same change. An unconditional skip is counted with the xfails because it is the weaker form: it never runs, so it can never XPASS, and leaving it out would make it the way round the gate.
 
 ```bash
 # Census — every entry and the plan bullet that owns it
@@ -208,11 +278,59 @@ uv run python scripts/check_parked_registers.py --check
 uv run python scripts/check_parked_registers.py --update-baseline
 ```
 
-Two conditions fail it. **An entry outside `scripts/parked_registers_baseline.json`** — the id set may only shrink, and `--update-baseline` deliberately refuses to bank an addition, so parking a new known-wrong number means hand-editing the baseline where a reviewer sees it. **An entry naming no owning plan bullet** — every reason string must carry an `OWNER: P<tier>.<n>` token pointing at the `IMPLEMENTATION_PLAN.md` item responsible for the fix (`.claude/LESSONS.md` B7). Removing an entry is free: that is the outcome the register exists to provoke, and `xfail(strict=True)` already fails the suite when a parked disagreement starts agreeing.
+Four conditions fail it. **A marker the census cannot count** — an xfail mark without `strict=True` or with `run=False` (it never runs, so it could never XPASS), a reason that is not a string literal (outside the helper sites listed in `DYNAMIC_MARKER_SITES`, where a register builds the reason and is ratcheted itself), a bare `@pytest.mark.xfail` or `@pytest.mark.skip`, an imperative `pytest.xfail()`, a `pytest.skip()` not under an `if`, loop, handler or comprehension and not after an `if` in the same block that returns or raises (`if path is not None: return path` then `pytest.skip(...)` is the same guard as `if path is None: pytest.skip(...)`), a `skipif` with no condition or one written as a fixed literal (a literal, a literal string, or a module-level name assigned a constant once), two markers sharing one id, or a declared site that no longer builds a marker. So is **a literal-reason mark that would park more than one test**: the census counts marker call sites, so a literal reason is admitted only as a plain decorator of one unparametrized test function at module or class level, or in the `marks=` of one `pytest.param` written straight into that test's only `parametrize` decorator, outside any loop or comprehension. A mark on a class, at module level, bound to a name (`pytestmark` included), on a parametrized test, on a test defined inside a function or in a parametrized or in-module-inherited class, or built inside a function body is refused. Each is refused rather than skipped, because each is a way to park findings the count would not see. A refusal cannot be banked — no baseline entry admits a marker the census cannot count — so the remedy is always a source edit: for a parametrized test, move the mark onto each failing case's own `pytest.param` with its reason written out as a literal, flattening stacked `parametrize` decorators into one (`tests/acceptance/reporting/test_irb_coverage_legs.py` is the worked example). Names are resolved through the module's own bindings — `import pytest as X`, `from pytest import mark | skip | xfail | param [as Y]` (or `*`), and a plain re-binding `Y = pytest.mark` — so an aliased import is the same marker, not a different one; a `getattr` or `importlib` load of pytest is not resolved. The census reads guards and conditions **syntactically**, and these are its limits — each a shape it admits, or does not see, that could still park a finding: any `if` counts as a guard (`if True:` included), so a feature-absence skip under an `if` (`if <feature missing>: pytest.skip("... not yet ...")`, the shape `tests/unit/test_corep_ccr.py` and `tests/unit/reporting/pillar3/test_p2_29_ov1_equity_subapproach.py` use, dormant while the feature exists) reads as an environment skip and is neither counted nor owner-checked; a `skipif` condition is fixed only when it is a literal or such a name, so `skipif(1 == 1, ...)`, `skipif(True or False, ...)` and `skipif("1 == 1", ...)` read as real conditions; and `raise pytest.skip.Exception(...)` is not read at all. **An entry outside `scripts/parked_registers_baseline.json`** — the id set may only shrink, and `--update-baseline` deliberately refuses to bank an addition, so parking a new known-wrong number means hand-editing the baseline where a reviewer sees it. **An entry naming no owning plan bullet** — every reason string must carry an `OWNER: P<tier>.<n>` token pointing at the `IMPLEMENTATION_PLAN.md` item responsible for the fix (`.claude/LESSONS.md` B7). **An entry naming a plan bullet that is not open** — the script reads `IMPLEMENTATION_PLAN.md`, and an owner counts only while its bullet carries a status box other than `[x]`; closed bullets are pruned, so a bullet the plan no longer holds is a closed one. Every `OWNER:` token in a reason is held to that, not only the first (the entry's owner, which the baseline banks), so a closed bullet cited as history is written as prose, `plan item P<n>.<n>`. A token that parses owns nothing once its bullet has closed, so the change that closes or prunes an owning bullet fails this gate until it removes the entries it fixed, re-owns the ones it did not, or reopens the bullet. Removing an entry is free: that is the outcome the register exists to provoke, and `xfail(strict=True)` already fails the suite when a parked disagreement starts agreeing. A new register needs its block added to the baseline by hand before `--update-baseline` is run: run first, the verb writes an empty block for it and refuses its entries.
 
-The set arithmetic and the owner grammar live in `scripts/tolerated_findings.py`, shared with the **measured** register in `tests/acceptance/reporting/test_supervisory_validations.py` — that one keeps its own runner, because its membership is a union over sixteen pipeline runs, but both use the same `diff`. `tests/contracts/test_parked_register_ratchet.py` runs this gate on every pytest run, so it cannot rot unwired.
+The set arithmetic, the owner grammar and the plan reader (`open_bullets`, `stale_owners`, `closed_owners`) live in `scripts/tolerated_findings.py`, shared with the **measured** register in `tests/acceptance/reporting/test_supervisory_validations.py` — that one keeps its own runner, because its membership is a union over sixteen pipeline runs, but both use the same `diff`. `tests/contracts/test_parked_register_ratchet.py` runs this gate on every pytest run, so it cannot rot unwired. The measured register is held to owners by `tests/contracts/test_register_owners.py`: every break reason there that is not wholly a publisher issue's carries an `OWNER:`, and every `OWNER:` in it names an open bullet; `tests/contracts/test_branch_census_ratchet.py` holds the branch census's dead limbs to the same open-owner rule, and `tests/contracts/test_known_issues_dispositions.py` holds every `OWNER:` in `tests/contracts/data/known_issues_dispositions.json` (the known-issues entries parked `owed`) to it as well. `test_parked_register_ratchet.py` also re-reads the test trees with a separately written AST scan — a flat walk with its own alias resolution and none of the census's scope, guard or param logic — and requires every literal-reason xfail or skip mark, and every literal-reason `pytest.xfail()`, it finds to sit in some register; a marker the census's walk mis-reads or never visits fails there. That scan matches by reason text, so it cannot tell how many tests one marker parks. For that, the contract test collects the files that hold census entries with pytest itself and requires each entry's reason to be carried by exactly as many collected tests as census ids carry it. That catches what the census does not try to read — a parametrized fixture the test requests, a `pytest_generate_tests` hook, parametrization a class inherits from its base — and a census entry that collects to no test at all.
 
 ---
+
+### `scripts/check_table_key_census.py` — The SA table-key census
+
+A table can carry a key whose activating input value no registered portfolio
+holds: every cell is populated, every rule passes, every branch-census limb is
+reached, and a wrong value at that key ships. CRR Art. 121(1) Table 5 did exactly
+that — every registered unrated institution had a null `cp_sovereign_cqs` (P1.316).
+This census works one level beneath `scripts/check_branch_census.py`: it counts which
+**key** of which keyed SA table each row was priced on, at the **site** that read
+it, from the engine's own `sa_rw_table_key` column.
+
+```bash
+uv run python scripts/check_table_key_census.py                    # the census, per site
+uv run python scripts/check_table_key_census.py --check            # the gate
+uv run python scripts/check_table_key_census.py --update-baseline  # bank newly reached keys
+```
+
+It runs the same matrix as the template cell-coverage census (`RUNS` plus the
+property corpus under both regimes) and ratchets `scripts/table_key_census_baseline.json`
+two ways, through `scripts/tolerated_findings.py`: a **reached** id that goes quiet
+is a hard failure, and so is a new **unrealised** id. `--update-baseline` banks
+newly reached ids and refuses both a loss and a new unrealised id — banking one is
+a hand edit carrying a reason and an `OWNER: P<n>.<n>` naming an open plan bullet,
+held by `tests/contracts/test_table_key_census_ratchet.py`. Each site's `DEFAULT`
+(its residual) is counted apart from its keys, and the id names the column the
+branch reads, not the key the pack declares. The ratchet test is `slow`; the
+`Table-Key Census` CI job is the only place it runs.
+
+"Reached" means the row's output depends on the key. A post-ladder step that
+replaces the whole weight without reading it — the Art. 140(2)(a) 150%, the Art. 127
+defaulted weight, the Art. 113(6) intragroup 0% — supersedes the key, so a defaulted
+row never credits the table its pre-default weight came from.
+
+Keyed tables not yet instrumented — the census cannot see their keys: the
+Art. 137 ECA/MEIP score table, the Art. 129(5) covered-bond unrated derivations and
+the Basel 3.1 SA specialised-lending table (ladder limbs: a row they price reads
+`not_table_keyed`); the guarantor-side tables in `engine/sa/guarantor_rw.py` (a
+guaranteed leg keeps its own ladder key; the guarantor's is recorded nowhere); and
+the PS1/26 Art. 121(6) sovereign floor's read of `cgcb_risk_weights` on
+`cp_sovereign_cqs` (a floor rather than a pricing site; its outcomes are in the
+branch census); the real-estate limbs — the CRR Art. 124(1)/125/126 residual
+(`crr_real_estate.py`, `re_residual_rw.py`), the Basel 3.1 Art. 124F/124H/124J
+weights (the CQS-join weight in `risk_weights.py`) and the Basel 3.1 Art.
+124H(3)(b)(i) corporate table — which read CQS-keyed tables while their rows read
+`not_table_keyed`, and which no census-matrix row reaches with a rated `cqs`; and the
+pre-ladder Art. 139(2) issue/issuer seniority comparison
+(`issuer_rating_seniority.py`), which reads the rated tables only to choose the
+assessment.
 
 ### `scripts/filing_mapping_report.py` — The filing-mapping ratchet
 
@@ -228,11 +346,75 @@ uv run python scripts/filing_mapping_report.py --check      # gate against the b
 uv run python scripts/filing_mapping_report.py --update-baseline
 ```
 
-`--check` fails if `placed_cells` fell, if `unplaced_figures` rose, or if any
-(template, reason) cell of the breakdown rose. The baseline is
+`--check` fails if `placed_cells` fell, if `unplaced_figures`,
+`structure_findings` or `error_rule_breaks` rose, or if any cell of their
+breakdowns rose. A move the good way is printed as an `[IMPROVED]` line, one per
+total and per breakdown cell (a cell fixed to zero shows as `N -> 0`), followed
+by the `--update-baseline` command; it does not fail the check. Confirm each
+line is a real gain before banking it: a newly placed cell can be a zero where
+none belongs. `[OK] no metric moved` means nothing moved in either direction.
+The baseline is
 `scripts/filing_mapping_baseline.json`. See
 [Workspace & Packages](workspace.md#the-filing-mapping-ratchet) for the counts
 and what each reason means.
+
+### `scripts/coverage_report.py` — The reporting coverage ratchet
+
+Measures how much of the generated estate the supervisory gates can see. It runs
+the supervisory register's whole portfolio × regime matrix (`RUNS`), evaluates
+every published rule, and folds every generated template cell into union sets
+keyed by (regime, template, sheet, row, column).
+
+```bash
+uv run python scripts/coverage_report.py                    # measure and print
+uv run python scripts/coverage_report.py --check            # gate against the baseline
+uv run python scripts/coverage_report.py --update-baseline  # bank a deliberate move
+```
+
+`--check` fails if a floor falls or a ceiling rises, against
+`scripts/coverage_baseline.json`:
+
+| Metric | Counts | Direction |
+|---|---|---|
+| `union_binding_rules_crr` / `_b31` | rules reaching PASS or FAIL in at least one run | may not fall |
+| `cells_live` | cells holding any value, 0.00 included, in at least one run | may not fall |
+| `cells_nonzero` | cells holding a value above 1e-6 in magnitude in at least one run | may not fall |
+| `template_cell_liveness_bp` | `cells_live` as a share of declared cells | may not fall |
+| `dead_cells` | declared cells never holding a value | may not rise |
+| `never_evaluated_rules` | rules never evaluated in any run | may not rise |
+
+The two cell floors catch different losses. A figure that falls to 0.00 is still
+live, so only `cells_nonzero` falls. A filed 0.00 that becomes a blank (the
+"uninteresting zeros" clean-ups) moves only `cells_live`. `cells_nonzero` counts
+cell addresses, keyed by (regime, template, sheet, row, column), so it also falls
+when a figure goes to 0.00 on one sheet while the same column stays lit on another.
+`scripts/check_template_cell_coverage.py` counts (template, column) pairs and cannot
+see that. Both cell floors are **net counts**,
+not per-cell guards: a figure that moves from one cell to another moves neither,
+and cells lit since the last bank absorb an equal number of later losses. The
+liveness ratio and the dead-cell count can improve while coverage is destroyed,
+because their denominator moves with their numerator; read the two floors first.
+
+`cells_nonzero` counts a cell only when its magnitude is above
+`NONZERO_TOLERANCE` (1e-6), not on the template census's exact non-zero test. A
+figure worked out as a running sum, such as a closing balance built from an opening
+balance plus flows, can end up with a rounding residue whose size depends on how
+many threads Polars uses. One C 08.04 closing balance was exactly 0.0 at 1 and 4
+threads and 7.45e-09 at 2, so an exact count gave different results on CI runners
+with different core counts. Every value in the matrix is either below 7.45e-09 or
+at least 2e-04, so the 1e-6 cut-off does not drop any real figure. Re-measured on the
+39-run matrix (2026-11-24): no dust at 1, 2 or 4 threads, and 5440 non-zero cells at
+each.
+
+A cell that is 0.00 in every run cannot be caught by any ratchet. The metrics JSON
+lists those addresses as `always_zero_cell_list`, so you can check whether the
+cell you are changing is non-zero anywhere before you trust a green run.
+
+The metrics are a union over `RUNS`, so the baseline records the matrix it was
+measured over and `--check` refuses to compare across a change to it. The gate runs
+in its own CI job (`Reporting Coverage Ratchet`); its local mirror,
+`tests/contracts/test_coverage_ratchet.py`, is `slow`-marked apart from its fast
+structural and zero-ness tests.
 
 
 ### `scripts/build_filer_release.py` — Packaging an rwa-filer taxonomy release
@@ -246,6 +428,8 @@ read from `.taxonomy/boe-banking-<version>/` (git-ignored).
 uv run python scripts/build_filer_release.py 4.2.0                  # build (and retire unlisted releases)
 uv run python scripts/build_filer_release.py 4.1.1 --check          # rebuild in scratch, fail on any difference
 uv run python scripts/build_filer_release.py 4.1.1 --measure-only   # re-measure without the Bank's files
+uv run python scripts/build_filer_release.py 4.1.1 --deny-list      # import the Bank's newest deny list
+uv run python scripts/build_filer_release.py 4.1.1 --deny-list --check   # fail if the packaged one is not it
 ```
 
 The downloads folder is a fixed place, not an argument: a path built from the
@@ -254,6 +438,35 @@ that needs another folder imports `rwa_filer.release_build`. Every build and che
 writes `packages/rwa-filer/tests/releases/<version>/measurements.json`, the numbers
 the release's tests are held to (`tests/test_release_measurements.py`). See
 [rwa-filer → Packaging a taxonomy release](../rwa-filer/index.md#packaging-a-taxonomy-release).
+
+### `scripts/check_bank_publications.py` — The Bank's between-release files
+
+The Bank of England publishes its validations deny list and its banking
+known-issues log between taxonomy releases, monthly, and both override the
+taxonomy. This command finds the current file of each by the link on the Bank's
+banking reporting page, downloads both into `docs/assets/` under the Bank's own
+names, and runs `build_filer_release.py <release> --deny-list --check` for every
+release `rwa-filer` ships.
+
+```bash
+uv run python scripts/check_bank_publications.py
+```
+
+It takes no arguments and fails closed: when the page links no file of a kind,
+links two, links one outside the Bank's banking reporting folder, or names one
+whose month and year cannot be read (the check reads the newest file by that
+date). It also fails when `docs/assets/` already holds a later-dated file than
+the one the Bank lists, since the check would read that file instead. A new
+known-issues log alone fails the check too: the packaged list records the log it
+was joined to, byte for byte. To bring a release up to date, run
+`build_filer_release.py <release> --deny-list` and read the diff.
+
+The scheduled `Bank Publications` workflow (`.github/workflows/bank-publications.yml`,
+weekly, on demand, and on a pull request touching the deny list, the register or
+these files) runs it, then runs `tests/contracts/test_known_issues_dispositions.py`
+and the log half of `tests/contracts/test_publisher_issue_quotes.py` with
+`RWA_BANK_FILES_REQUIRED` set, so a missing log fails rather than skips. Its
+contract tests are in `tests/contracts/test_bank_publications.py`.
 
 ### `scripts/referee_differential.py` — The referee differential
 

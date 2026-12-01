@@ -30,7 +30,9 @@ What these tests pin, at the level where it is cheapest to state exactly:
 - a genuine pledge on the same loan is not counted, and neither is a supplied
   collateral row whose reference merely looks like a netting one;
 - it is a number on every row (0.0, never null) and follows the Simple Method
-  election, under which the comprehensive deduction is undone for SA.
+  election: under CRR the comprehensive deduction is undone for SA (the deposit
+  is Simple-Method cash); under Basel 3.1 the netting part stays deducted
+  (PS1/26 Art. 222(3A)(a)(i), P1.462).
 
 References:
 - CRR Art. 219 / PS1/26 Art. 219(1)-(3): on-balance-sheet netting
@@ -459,15 +461,15 @@ def test_a_foundation_irb_loan_carries_it_too() -> None:
     assert loan["lgd_post_crm"] < loan["lgd_pre_crm"]
 
 
-@pytest.mark.parametrize("regime", _REGIMES)
-def test_simple_method_undoes_the_carrier_with_the_deduction_it_describes(regime: str) -> None:
-    """Art. 222: no comprehensive deduction for SA, so no netting part of one.
+def test_crr_simple_method_undoes_the_carrier_with_the_deduction_it_describes() -> None:
+    """CRR Art. 219 / 222: no comprehensive deduction for SA, so no netting part of one.
 
-    Under the Simple Method the engine recognises the deposit as Simple-Method
-    cash collateral (a risk-weight substitution) and restores the SA exposure
-    value. ``collateral_adjusted_value`` is zeroed with it; the carrier is the
-    netting part of that column and must go to zero in the same step, or a
-    reader subtracting one from the other reports a negative collateral value.
+    Under CRR the Simple Method recognises the deposit as Simple-Method cash
+    collateral (Art. 219 makes it "cash collateral"; a risk-weight substitution)
+    and restores the SA exposure value. ``collateral_adjusted_value`` is zeroed
+    with it; the carrier is the netting part of that column and must go to zero
+    in the same step, or a reader subtracting one from the other reports a
+    negative collateral value.
 
     Arrange: the control pair under the Simple Method election.
     Act:     run the CRM stage.
@@ -475,7 +477,7 @@ def test_simple_method_undoes_the_carrier_with_the_deduction_it_describes(regime
              as Simple-Method collateral instead.
     """
     df = _run(
-        _config(regime, crm_collateral_method=CRMCollateralMethod.SIMPLE),
+        _config("crr", crm_collateral_method=CRMCollateralMethod.SIMPLE),
         [_exposure(DEPOSIT, DEPOSIT_BALANCE), _exposure(LOAN, LOAN_DRAWN)],
     )
     loan = _row(df, LOAN)
@@ -483,6 +485,33 @@ def test_simple_method_undoes_the_carrier_with_the_deduction_it_describes(regime
     assert loan[CARRIER] == pytest.approx(0.0)
     assert loan["ead_final"] == pytest.approx(LOAN_DRAWN)
     assert loan["fcsm_collateral_value"] == pytest.approx(POOL)
+
+
+def test_b31_simple_method_keeps_the_carrier_as_the_exposure_value_reduction() -> None:
+    """PS1/26 Art. 222(3A)(a)(i): under the Simple Method the netted value IS the EAD.
+
+    This case used to pin the CRR treatment for Basel 3.1 too (carrier 0, EAD
+    1,000, the deposit as Simple-Method cash) - the premise P1.462 corrected.
+    "where Article 219 applies, use the exposure value calculated in accordance
+    with that Article", and Appendix 1 Part Two settles on-balance-sheet netting
+    by Art. 219 before it asks about the Simple Method: the deposit comes off
+    the exposure value and is not also Simple-Method collateral. The carrier
+    stays the netting part of ``collateral_adjusted_value`` (here all of it).
+
+    Arrange: the control pair under the Simple Method election.
+    Act:     run the CRM stage under Basel 3.1.
+    Assert:  carrier and collateral 300, EAD 700, no Simple-Method collateral.
+    """
+    df = _run(
+        _config("b31", crm_collateral_method=CRMCollateralMethod.SIMPLE),
+        [_exposure(DEPOSIT, DEPOSIT_BALANCE), _exposure(LOAN, LOAN_DRAWN)],
+    )
+    loan = _row(df, LOAN)
+    _assert_is_the_netting_part_of_the_collateral(loan)
+    assert loan[CARRIER] == pytest.approx(POOL)
+    assert loan["collateral_adjusted_value"] == pytest.approx(POOL)
+    assert loan["ead_final"] == pytest.approx(LOAN_DRAWN - POOL)
+    assert loan["fcsm_collateral_value"] == pytest.approx(0.0)
 
 
 # =============================================================================
@@ -504,6 +533,11 @@ def test_a_guarantee_split_conserves_both_netting_valuations(column: str) -> Non
     Act:     split it.
     Assert:  two legs; each valuation sums to its pre-split value, in the same
              proportion as the drawn balance.
+
+    Scope (P1.459, kept deliberately): this frame carries no ``approach`` or
+    ``ead_for_crm``, so it takes the pro-rata path IRB rows keep. On an SA row
+    the netting reduced, both netting carriers sit whole on ``__REM`` — still one
+    figure across the legs (``test_guarantee_post_collateral_split.py``).
     """
     # Arrange
     pre_split = {ALLOCATION: 300.0, CARRIER: 266.0}

@@ -24,6 +24,302 @@ filer guides each use their own published version. [Documentation releases](../d
 
 ### Added
 - (Next release changes will go here)
+- **New error and warning codes from the plan validation (2026-11-23)** (errors
+  are marked; the rest are warnings): `IRB009` retail IRB exposure priced on an
+  Art. 161(1) corporate supervisory LGD (P1.351); `SA011` PSE outside the UK
+  with a null `is_equivalent_jurisdiction` (P1.298); `CLS018` financial sector
+  entity status derived from `apply_fi_scalar`; `CLS019` `apply_fi_scalar` on a
+  natural person or retail exposure, not read as FSE status (P1.400); `HIE007`
+  lending mappings put a counterparty in several groups or form a cycle
+  (P1.465); `CRM031` financial collateral not attested under Art. 207 (P1.445);
+  `CRM032` links to a third-party deposit not used (P1.494); `CRM033` guarantee
+  lost parameter substitution because no model permission covers the
+  guarantor's rating model (P1.397); `CCR035` equity or commodity trade priced
+  on its notional; `CCR036` FX trade with no second leg stated; `CCR037` (error)
+  FX trade whose second-leg notional is an estimate; `CCR038` (error) equity or
+  commodity trade with no adjusted notional (P1.406). Each is described with its
+  fix under Fixed, except `IRB009`, below.
+- **New warning `IRB009` names retail IRB exposures priced on a corporate
+  supervisory LGD.** Both regimes. A retail IRB exposure priced on an Art. 161(1)
+  corporate supervisory LGD is now named at the pipeline exit. This covers the
+  seniority fallback and the purchased-receivables `senior` / `subordinated`
+  subtypes, and any spelling of the subtype other than exactly `dilution_risk`
+  (for example `Subordinated` or `Dilution_Risk`), which the input gate accepts
+  but the engine prices on the seniority fallback. Retail dilution-risk rows and
+  corporate rows are not flagged. No LGD or RWA value changes (P1.351).
+- **`CalculationConfig.crr()` takes `equity_pd_lgd`.** CRR only. The Art. 155(3)
+  PD/LGD equity election joins `enable_double_default` and `firb_fixed_maturity`
+  as a factory keyword. Before, it could be set only through
+  `dataclasses.replace`, and `replace(config, permission_mode=IRB, ...)` on a
+  Standardised-built config keeps the SA-only permission map, so equity silently
+  stayed on Art. 133. The default is `False` (the Art. 155(2) simple risk
+  weights), so nothing changes unless you set it; it applies only with F-IRB or
+  A-IRB permission, and only to rows on the `equity_exposures` input table.
+  `basel_3_1()` is unchanged: PS1/26 deletes Art. 155, and the legacy method's
+  role as the input to General Provisions rule 4.6 is tracked under P1.389. Once
+  the election is set, Pillar 3 OV1 reports PD/LGD equity in row 3 rather than
+  row 2 (P1.343, under Fixed). (P5.61; CRR Art. 155(1), 155(3).)
+- **`scripts/download_docs.py` fetches every regulatory document the repository
+  relies on.** New entries: the CRR Annex I COREP workbook
+  (`CRR - corep-own-funds.xlsx`); the PS1/26 Annex I OF 07.00 / OF 08.01 /
+  OF 08.02 templates; the PS1/26 disclosure template workbooks (Annex I, XIX,
+  XXI, XXIII, XXV); the CRR Pillar 3 IRB instructions; the PS1/26 Annex II
+  disclosure instructions; and the Bank of England XBRL Filing Manual v1.0.1,
+  quoted by the `rwa-filer` publisher-issue register. Before, those files existed
+  only on one operator's disk, because `docs/assets/` is git-ignored. A new
+  contract test, `tests/contracts/test_asset_manifest_coverage.py`, fails when
+  the repository names a `docs/assets/` file the manifest cannot fetch. It looks
+  for four kinds of reference (a `docs/assets/<name>` path in a tracked file, a
+  name joined onto an assets-directory constant, a publisher-issue register
+  document, and a `regulation_text.py` source PDF), and also fails if its scan
+  stops finding a known reference of any of the four kinds (P1.349).
+- **New gate: oracle records run end to end**
+  (`tests/oracle/test_oracle_pipeline.py`). It runs 15 curated, hash-locked
+  oracle records through `PipelineOrchestrator`, translated into the raw tables a
+  firm would load, and holds them to the same hand-derived figures and
+  tolerance. Each run must also reach the record's own fact pattern: class,
+  approach, stated inputs at the exit, and no branch the engine flags as
+  unjustified (`UNKNOWN_FALLBACK` / `BR001`). A capital fix that passes the
+  direct-branch oracles but never reaches production, as P1.316 did, now fails
+  (P5.43).
+- **New gate: the SA table-key census** (`scripts/check_table_key_census.py`, CI
+  job "Table-Key Census"). Every SA risk-weight row now carries
+  `sa_rw_table_key`, naming the CQS- or grade-keyed table site and the exact key
+  its weight depends on, in both regimes. A key is cleared where a later step
+  replaces the whole weight without reading it (Art. 127 defaulted, Art.
+  140(2)(a), Art. 113(6)). A two-way ratchet records which keys the registered
+  portfolios reach, so a table key that no portfolio exercises (which is how the
+  CRR Art. 121(1) Table 5 errors of P1.316 shipped) is now a visible, owned
+  finding. Risk weights are unchanged (P5.42).
+- **C / OF 08.01 row 0010 is checked against both of its breakdowns.** Both
+  regimes. An in-house check requires row 0010 to equal the sum of the
+  balance-sheet-side breakdown (rows 0020–0060) and the sum of the IRB-treatment
+  breakdown (rows 0070 + 0080 + 0170 + 0180, plus 0160 under CRR). It runs on
+  every sheet of every registered IRB portfolio and on a book with an
+  off-balance-sheet substitution inflow. The Bank of England withdrew its rules
+  for these identities (`boe_b0744` / `boe_b0745`) in taxonomy v4.1.1, and the
+  EBA rules never covered the substitution-inflow column 0080. Basel 3.1 columns
+  are scoped per sheet from the PRA001 taxonomy (P2.60).
+- **New contract test: every class-to-row map points at rows of the template
+  that reads it** (`tests/contracts/test_class_row_ref_binding.py`). For each
+  reporting map between exposure classes and row refs, it checks per regime that
+  every ref is a row of the one template that reads it: C 02.00 / OF 02.00, the
+  C 08.07 unions, UKB CMS2 and the UK / UKB CR7 row predicates. It also checks
+  the converse (every C 02.00 class row is reached by some class, and every CR7
+  row has a predicate), and that class maps on the sheet axis carry no row ref at
+  all. Two scans fail on any class-keyed or row-keyed map in `rwa_calc.reporting`
+  that the test has not classified (P5.70).
+- **New contract test: every Basel 3.1 template layout is held to the PRA001
+  taxonomy pack** (`tests/contracts/test_b31_layouts_held_to_the_pack.py`). Each
+  template bound in `reporting/filing/bindings.py` is compared with the v4.1.1
+  pack: column and row codes in both directions, the sheet axis, generated
+  figures on cells the published sheet does not have (zeros included) and, where
+  a code could carry another template's meaning, the label. Today's divergences
+  are listed in a shrink-only register, each naming the plan item that owns its
+  fix: OF 08.02's columns and their meaning, OF 08.06's CRR row grid, OF 02.00's
+  settlement / CVA rows, C 08.04's sheet axis, OF 09.01 / 09.02 off-cell
+  figures, and the four C 34 templates, which carry published codes with other
+  templates' meanings (P5.84).
+- **Every registered reporting run has a frozen COREP and Pillar 3 golden.** The
+  new `tests/acceptance/reporting/test_reporting_registered_goldens.py` freezes
+  the 19 runs that had none: `crm-substitution`, `re-split`, `art199`,
+  `irb-shapes`, `netting-mismatch`, `over-collateralised`,
+  `facility-share-binding`, `facility-share-nonbinding` and `row-scope` in both
+  regimes, plus `equity-transitional` under Basel 3.1. Each is generated from its
+  own registered builder and configs, with the prior-period frame and
+  output-floor summary passed as the REST API passes them. A completeness test
+  fails while any registered run lacks a golden. Two parity limbs list the legacy
+  goldens still frozen without a side input: C 08.04 / CR8 on `rich` and
+  `irb-classes`, and Basel 3.1 OV1 row 27 on the six legacy portfolios. Test
+  only; no calculated figure changes (P5.48).
+- **The supervisory register fails when a published rule loses its last
+  verdict.** The register banks `rules_with_a_verdict`: every rule the
+  template-level engine brings to PASS, FAIL or VACUOUS on at least one
+  registered run. Two new two-way legs use it. Leg (m) fails, naming the rule and
+  why each run did not evaluate it, when a banked rule is evaluated nowhere. That
+  is the PASS → NOT_EVALUATED move no other template-level leg saw (the gateway
+  legs saw it only where the gateway engine itself failed the rule): for
+  example, dropping C 02.00 r0160 from the CRR `rich` book, which darkened
+  `v3335_i`. Leg (n) requires a newly evaluated rule to be banked (P5.40).
+- **The supervisory register records the Basel 3.1 output-floor state of every
+  run.** It checks the engine's binding flag against OF 02.00 row 0034 ("Output
+  floor activated"), and that no CRR run carries a floor. It holds two-way, as
+  sets, which runs bind and which F-IRB, A-IRB retail, slotting, defaulted,
+  large-financial-sector-entity and CCR row shapes reach each floor state. A
+  registered portfolio that starts or stops binding the floor, or that takes a
+  row shape out of either state, now fails the Tier 2 gate instead of silently
+  leaving every published rule's binding branch unevaluated (the `boe_b0751` /
+  `boe_b0763` escape) (P5.64).
+- **Every register `OWNER:` token must name an open plan bullet.** In the
+  supervisory validation register, a break reason whose cause is not wholly a
+  Bank of England publisher issue must name its owning plan bullet with an
+  `OWNER: P<n>.<n>` token; `plan item` in prose no longer counts. That covers a
+  reason that says "our defect", cites an issue only "in part", or cites none in
+  full (an unattributed break, a rebuttal citing no other issue, every CRR
+  entry). Every `OWNER:` token in a reason or note, not just the first, in the
+  supervisory register, the parked oracle and classification registers and the
+  branch census, must name a bullet `IMPLEMENTATION_PLAN.md` still holds open,
+  so closing or pruning a bullet fails the gates until its entries are removed or
+  re-owned. Enforced by `tests/contracts/test_register_owners.py` and
+  `scripts/check_parked_registers.py` (P5.83).
+- **The parked-register ratchet counts three more populations.**
+  `scripts/check_parked_registers.py` also ratchets every strict xfail and every
+  unconditional skip with a literal reason in `tests/` and `packages/*/tests/`
+  (the marker census), the `known_difference` cells of
+  `tests/conformance/cell_rederivation.toml`, and the `rwa-filer` Arelle
+  oracle's `KNOWN_DISAGREEMENTS`. Every parked finding must name an open plan
+  bullet with `OWNER: P<n>.<n>`, and their number may only shrink. A marker the
+  census cannot count (a non-strict xfail, a computed reason, a mark on a
+  parametrised test, an unguarded skip) fails the gate, and no baseline edit can
+  admit it. No calculation or report output changes (P5.56).
+- **The reporting coverage ratchet fails when a reported figure falls to 0.00.**
+  The new `cells_nonzero` floor in `scripts/coverage_report.py --check` counts
+  cell addresses (regime, template, sheet, row, column) that hold a figure in at
+  least one run. A value counts as a figure only above 1e-6 in magnitude, so
+  rounding residue that depends on the Polars thread count cannot change the
+  gate's result. The metrics JSON lists the cells that are 0.00 in every run as
+  `always_zero_cell_list` (P5.71).
+- **A scheduled Bank Publications workflow holds the packaged deny list and
+  known-issues dispositions to the Bank's publications.** It finds the Bank of
+  England's current validations deny list and banking known-issues log from its
+  reporting page, and fails if any shipped `rwa-filer` release's packaged deny
+  list is not what they yield. It also checks that every entry of the newest log
+  is deny-listed, logged on a publisher issue, or given a disposition checked
+  against the log; an open entry naming a shipped rule can be parked only under
+  an open plan bullet. Rule codes are read in every spelling the Bank uses, and
+  the check is held to name every rule the shipped rule books carry (P5.77).
+- **Nightly defect injection gates on a banked baseline.** The baseline is the
+  2026-11-23 run: on each ladder 20 mutants were detected, none escaped and 2
+  were unreachable, both as expected, so a red nightly now means a real finding
+  rather than a standing red. The catalogue self-test also runs on every PR
+  (`tests/contracts/test_defect_catalogue_applies.py`), so a refactor that moves
+  a mutant's target code goes red on that change. The self-test is skipped inside
+  the campaign's own gates, where `DEFECT_INJECTION_MUTANT` names the mutant
+  applied to the tree (P5.18).
+- **The defect-injection harness's spawn safety is pinned**
+  (`tests/contracts/test_defect_injection_spawn.py`). With
+  `DEFECT_INJECTION_PYTHON` unset, every spawned command (pre-flight, every
+  ladder gate, every `baseline_cmd`) must be byte-identical to its declaration;
+  with it set, every command must be retargeted, and one that cannot be
+  retargeted must be refused. The spawn pre-flight must refuse a missing,
+  non-executable or hanging interpreter, one killed by a signal, one that exits 2
+  on uv's "Could not acquire lock … Read-only file system", and one that starts
+  but cannot import the engine. `main()` must exit 2 before the baseline digest,
+  before any mutant and before writing a scorecard, under every ladder and with
+  `--mutants` or `--resume`, so a broken interpreter can no longer publish a
+  fabricated ~100% detection rate unnoticed (P5.47).
+- **Batch API tests run under a deadlock watchdog.** A worker in
+  `tests/unit/api/test_batch.py` that deadlocks, rather than dying, now fails the
+  test by name inside a 180 s bound instead of stalling the suite at ~99%. The
+  watchdog ends the stuck worker processes and keeps sweeping the recovery pools;
+  only ending the workers escapes `ProcessPoolExecutor.shutdown(wait=True)`. A
+  new never-returning probe (`TestDeadlockedWorkerBound`) proves the bound works
+  on every platform (P5.73).
+- **Four filing and equity checks are now pinned as strongly as their names
+  suggest.** (1) The nothing-reported skip on the packaged rules `boe_b0778` and
+  `v09796_m` pins its reason at the empty row and at rule level, not just the
+  count. (2) A permission map that grants only the Standardised Approach is
+  pinned as no IRB permission under PS1/26 rule 4.1: listed equity takes 160% in
+  2027, carries the transitional label and raises no `CFG003`. (3) A
+  slotting-only firm's rule 4.9 election (`opt_out`) is pinned as honoured with
+  no warning. (4) A never-runs publisher issue is pinned as not labelling a rule
+  that the Bank deactivated, that reads a table missing from the taxonomy, or
+  that the engine cannot run. A catalogue test that asserts the rule extracts'
+  structure, not run behaviour, is renamed to say so (P5.86).
+- **Measured: a shared facility's owner can be pushed out of the QRRE class by
+  its own facility-share candidate** (CRR Art. 154(4); PS1/26 Art. 147(5A),
+  154(4), 164(4)(b)). Whether that raises or lowers RWA depends on the regime and
+  on the obligor's PD and LGD. The QRRE aggregate counts each facility's limit
+  once per member, and every member except the owner already carries it through
+  the leg that made it a member, so the one obligor a facility-share candidate
+  can push over the EUR 100,000 / GBP 90,000 limit is the owner with no leg of
+  its own under the facility. When that happens, all of the owner's QRRE rows
+  move to other retail, including its own cards, even when the candidate loses
+  the share and is dropped. This is the rule's outcome, not a fan-out artefact:
+  on the same facility unshared, the owner's ordinary undrawn row demotes it to
+  the penny. Demotion lowers RWA above PD ln(13)/35 ≈ 7.33% under CRR; under
+  Basel 3.1 it also lowers the LGD input floor, so the crossover falls to ≈ 4.74%
+  at a 40% modelled LGD and ≈ 2.86% at 30% or below. Measured by
+  `tests/acceptance/test_p5_62_facility_share_qrre_demotion.py` on the new
+  `tests/fixtures/facility_share_qrre_portfolio.py`, with the isolating mutation
+  `tests/mutations/mutate_qrre_aggregate_counts_no_share_candidate.py`. No engine
+  change; no reported figure moves (P5.62).
+- **New registered reporting portfolios bring more of the estate under the
+  supervisory register and the reporting goldens.** None of them changes a
+  calculated figure.
+  - **SA risk-weight ladder** (both regimes, with the Art. 122(6) election under
+    Basel 3.1): fills the C 07.00 / OF 07.00 risk-weight rows no registered book
+    reached (Basel 3.1 15%, 25%, 40%, 45%, 65%, 80%, 105%, 130% and 135%; CRR
+    250% and 1250%), so 22 published rung and project-finance rules that held
+    only at 0 = 0 now check reported figures (P5.50).
+  - **`sa-classes`** now holds two GBP loans to a UK local authority that differ
+    only in funding currency. This pins Art. 115(5)'s "denominated and funded in
+    sterling" condition in C 07.00 / OF 07.00 in both regimes: funded in GBP the
+    loan takes 20% (rgla row 0180); funded in USD it falls back to its own CQS 6
+    at 150% (row 0240) (P5.53).
+  - **`qrre-headroom`** (both regimes) covers the per-individual QRRE limit
+    (PS1/26 Art. 147(5A)(c) / CRR Art. 154(4)(c)) on the C 08.01 / OF 08.01
+    qualifying-revolving and retail-other sheets. It holds an individual whose
+    facility qualifies only when its limit is counted once rather than once per
+    leg, two facilities that are past the limit together, and two facilities
+    whose legs differ in cancellability. Before, no register or golden could see
+    a regression in that aggregate (P5.54).
+  - **`unrated-covered-bond`** (both regimes, standardised permission only) runs
+    unrated covered bonds through the full pipeline and C 07.00 / OF 07.00. It is
+    the first registered book whose covered-bond issuers carry an SCRA grade, so
+    it covers the Basel 3.1 Art. 129(5) SCRA limbs (issuer grade A_ENHANCED / A
+    / B / C → 15 / 20 / 35 / 100%) through the classifier, the issuer-ECAI limbs
+    in both regimes, and the precedence of a bond's own rating and of the
+    issuer's ECAI step. It adds figures to OF 07.00 covered-bond rows 0190 / 0200
+    / 0230 and C 07.00 rows 0200 / 0230, which no other registered book reaches.
+    The Basel 3.1 SA spec now records PS1/26 limb (b) (25%) as a rise from CRR's
+    20%, where it had said a fall, and the CRR spec documents the unrated-issuer
+    covered-bond limb, which does not consult the issuer's home-sovereign step
+    (P5.12).
+  - **Three IRB portfolios** (both regimes) bring under the register every
+    published Basel 3.1 OF 08.01 class sheet, the 10% / 20% conversion-factor
+    rows 0031 / 0032, OF 09.02 rows 0048 and 0120, and a guaranteed
+    off-balance-sheet item whose covered part lands on a sheet with no other
+    exposure. The Bank's faulty rules that fail a correct return with sheets 0011
+    and 0012 together, or with two non-retail A-IRB sheets, are banked with
+    reasons (publisher issues PI-02 and PI-31). It found two reporting defects in
+    the C 08.01 / C 08.02 substitution columns for guaranteed off-balance-sheet
+    items: the flows are now booked before conversion factors (P1.490; see Fixed),
+    and the off-balance-sheet memo column's omission of the inflow is pinned by
+    strict expected-failure tests until P1.491 fixes it (P5.81).
+  - **`c02-irb-rows`** (CRR only) carries an A-IRB institution, an F-IRB
+    project-finance leg (under a model permissioned for F-IRB specialised lending
+    only) and a slotting leg. The F-IRB part of C 02.00 row 0290 carries a figure
+    in a registered run for the first time, and row 0330 has a second witness,
+    from an obligor whose own exposure class is `institution`, beside
+    `irb-mdb`'s relabelled MDB, so the published footing rules `v0210_m` and
+    `v0211_m` now catch a defect in either row on real pipeline output (P5.75).
+  - **Defaulted standardised exposures** (both regimes): provisioned defaults
+    either side of the Article 127 20% threshold on the central government,
+    regional, public-sector, institution and retail sheets; a defaulted corporate
+    partly guaranteed by a CQS 2 institution; a residential real-estate default
+    weighted at 100% under Article 127(3); and, under Basel 3.1 only, a defaulted
+    high-risk exposure beside a performing one and a guaranteed loan-split
+    mortgage. C 07.00 / OF 07.00 rows 0015, 0300 and 0320, the memorandum-row
+    value adjustments, the guarantor-sheet RWEA of a covered default and the
+    Basel 3.1 high-risk sheet are now checked by published rules on a registered
+    return (P5.80).
+  - **Sovereign-derived risk weights** (both regimes): unrated institutions,
+    corporates, regional governments, public sector entities and central banks
+    weighted off their central government's credit quality step, and every
+    outcome of the PS1/26 Art. 121(6) sovereign floor (binds, applies without
+    binding, does not apply). A change to any of these weights now moves
+    registered output, and a new contract test fails if no registered run reaches
+    each such branch where it actually decides the weight (P5.22).
+  - **`crr/interbank-netting`** (CRR): F-IRB interbank netting, so C 08.01 /
+    C 08.02 column 0180 (on-balance-sheet netting reported as cash collateral at
+    its Art. 239(2) maturity-adjusted value) is checked by the validation gates.
+    The output-reporting spec now states the Art. 239(2) cap on C_VA (the
+    exposure amount) and records that the engine does not yet apply it, which
+    is P1.482 (P1.478).
+  - Registered with the fixes that needed them, under Fixed: `qrre-mof`
+    (P1.355), a declined-guarantee portfolio (P1.398) and the `branch_limbs`
+    corpus portfolio (P1.341).
 - **`regulation-text` skill: an article's text on demand, and the code that
   implements it.** `uv run python scripts/regulation_text.py show "PS1/26 124F"`
   (or `"CRR 501a"`) prints a committed index entry (heading, the CRR article it
@@ -216,6 +512,91 @@ filer guides each use their own published version. [Documentation releases](../d
   runs the EBA and BoE v4.0.0 extracts on the generated frames.
 
 ### Changed
+- **Input schema and configuration changes from the plan validation
+  (2026-11-23).** Each is described with its fix under Fixed. New optional
+  columns: `protection_inception_date` on guarantees (P6.15);
+  `is_primary_residence` and `property_country_code` on real-estate collateral
+  (P1.473, P1.337); `rating_incorporates_government_support` on ratings (no
+  default; null means not reviewed) and `is_government_owned_or_sponsored` on
+  counterparties (default False) (P1.259). A new counterparty `entity_type`
+  value, `other_gold_unbacked`, carries the unbacked share of a gold holding
+  (P1.288). New configuration: `slotting_short_maturity_election` on
+  `CalculationConfig.basel_3_1()` (P1.204); `sa_investment_grade_permission` and
+  `output_floor_investment_grade_election`, with `use_investment_grade_assessment`
+  deprecated (P1.475); and `equity_pd_lgd` on `CalculationConfig.crr()` (P5.61,
+  under Added). New result columns: `provision_specific_allocated` (P1.208),
+  `due_diligence_override_applied` (P1.368), `fcsm_substitution_applied`
+  (P1.346), `root_facility_limit` and `root_facility_utilisation` (P1.355),
+  `re_collateral_may_be_residential` (P1.324),
+  `slotting_short_maturity_rw_applied` (P1.204),
+  `guarantor_is_equivalent_jurisdiction` (P1.298) and `sa_rw_table_key` (P5.42).
+  `OutputFloorSummary` gains `cva_rwa`, and its `u_trea` / `s_trea` are now
+  whole-book aggregates (P1.367).
+- **Behaviour changes from the plan validation that need attention to input
+  data.** F-IRB financial collateral counts only with
+  `is_eligible_financial_collateral = True`: a firm that never populated the flag
+  on F-IRB collateral should set it on every cash or financial pledge that meets
+  Art. 207(2)–(4), or capital rises (P1.445). The payroll and pension 35% needs
+  `value_date` and `maturity_date` for its 10-year test: a payroll facility that
+  gives only an explicit original maturity over ten years, with no dates, still
+  takes 35% (P1.365). `qualifying_property_count` now excludes the primary
+  residence: re-supply it if you counted the home (P1.473). Under Basel 3.1 a
+  disregarded institution rating gives way to the latest unflagged assessment
+  from each agency, so do not carry superseded ratings (P1.259). The CRR
+  diversified private-equity treatment is claimed only with
+  `equity_type = "private_equity_diversified"`; `is_diversified_portfolio` is not
+  read (P1.206). A collateral item stated on more than one row raises a `DQ004`
+  error: repair the feed so that each item is stated once (P1.444). A custom
+  hierarchy resolver must accept the new `pack` keyword (P1.370, below).
+- **BREAKING for custom hierarchy resolvers: entity-class maps follow the run's
+  rulepack.** The Art. 140(1) short-term-ECAI obligor-class gate in the hierarchy
+  resolver, the CRM guarantor exposure class (`guarantor_exposure_class`) and the
+  SA / IRB guarantee-branch fallbacks now read the entity-type → SA-class map
+  from the run's resolved rulepack instead of a CRR binding frozen at import. A
+  rulepack overlay passed to `PipelineOrchestrator.run_with_data(rulepack=...)`,
+  or a future regime-divergent override, now reaches them the same way it reaches
+  the classifier. Shipped-pack results are unchanged.
+  `HierarchyResolverProtocol.resolve` gains a keyword-only `pack` argument, which
+  the hierarchy stage always passes: a custom resolver injected through
+  `PipelineOrchestrator(hierarchy_resolver=...)` must accept `*, pack=None`, and
+  one with the old two-argument `resolve(data, config)` fails the whole run with
+  `PIPELINE_HIERARCHY_RESOLVER` ("unexpected keyword argument 'pack'") (P1.370).
+- **The filing-mapping ratchet reports improvements as well as regressions.**
+  `scripts/filing_mapping_report.py --check` prints an `[IMPROVED]` line for
+  every ratcheted total and breakdown cell that moved the good way (a breakdown
+  cell fixed to zero shows as `N -> 0`), followed by a hint to confirm each one
+  is a real gain before banking it with `--update-baseline`, because a newly
+  placed cell can be a zero where none belongs. It used to print "[OK] no metric
+  moved" whenever nothing regressed. Improvements still pass the check, and
+  nothing is reported across a changed run matrix (P5.85).
+- **`scripts/generate_regulatory_tables.py` says which entry made a skill region
+  stale, not only which file.** Both `--check` and a write list, for each stale
+  `.claude/skills` region, every entry that entered (`+`), left (`-`) or changed
+  (`~`). They flag the `regime-divergence` region as computed membership, which a
+  routine new on/off `Feature` joins with no author action, and remind you to run
+  `scripts/sync_agent_skills.py`. A write prints this report before it writes
+  anything, so it still appears when `.claude/` is read-only; before, that case
+  showed up only as an unexplained `test_docs_freshness` failure (P5.57).
+- **The Wave 0 premise audit must quote the rule it agrees with.** An audit
+  whose reading agrees with the code must quote, verbatim and page-cited, the
+  rule's scope sentence, every provision that modifies it and its operative verb,
+  and say whether the code's mechanism (floor, max, cap, gate) matches that verb.
+  Reviewer criterion C0.9 checks this on every verdict. A refutation is now
+  reviewed before it can close a plan bullet, and a refutation that fails or is
+  dropped in review leaves its bullet open (P5.78).
+- **The defect-injection ratchet has one function per check group and per
+  summary section.** `scripts/injection_ratchet.py` no longer carries SonarCloud's
+  two `python:S3776` cognitive-complexity findings. A new contract test,
+  `tests/contracts/test_injection_ratchet_gate.py`, shows that every kind of
+  finding the gate can raise exits 1 on its own, that a clean banked pair exits
+  0, and that the published summary's sections, alarms and quiet branches are
+  each pinned (P5.51).
+- **The known CRR Art. 155(3) PD/LGD equity class defect is owned by an open
+  plan bullet.** The defect (`CORPORATE` left on six class columns at the
+  aggregator exit) carries `OWNER: P1.480` and is held to the parked-register
+  owner rule. Its anchor states the class a fixed writer must leave (equity on
+  listed holdings; equity or ciu on CIU legs), so a change that only drops the
+  upper-casing fails as a wrong fix instead of reading as fixed (P5.69).
 - **`rwa-filer` runs its checks in about half the time** (performance review,
   `docs/plans/rwa-filer-performance-review-2026-11-22.md`): a typical PRA001
   `validate` 1.7 s -> 0.8 s, an XBRL instance 2.4 s -> 0.9 s, a 26,000-fact return
@@ -321,12 +702,12 @@ filer guides each use their own published version. [Documentation releases](../d
 - **REPORTING — behaviour to expect where the Basel 3.1 output floor binds.**
   OF 02.00 column 0010 is now un-floored, as its data points require, while
   OF 08.01 still sums the post-floor RWEA (which carries the engine's pro-rata
-  floor add-on), and the engine still floors the modelled exposures alone.
-  Two cross-template findings therefore appear on a run whose floor binds:
-  `irb_rwea_c08_01_vs_c02`, by the size of the add-on, and
-  `total_rwea_c02_vs_ov1`, by `(1 − x)` times the standardised book. Both are
-  true statements about open items (plan P1.369 and P1.367), not regressions
-  in the figures: no RWA moved.
+  floor add-on). Two cross-template findings can therefore appear on a run
+  whose floor binds: `irb_rwea_c08_01_vs_c02`, by the size of the add-on, and
+  `total_rwea_c02_vs_ov1`. They were true statements about open items (plan
+  P1.369 and P1.367), not regressions in the figures. P1.367 has since been
+  fixed in this release: the engine now takes the floor over the whole book
+  (see "Basel 3.1 output floor is now taken over the whole book" under Fixed).
 - **REPORTING: `boe_b0793` is reported as broken where OF-ADJ is not zero.**
   The rule computes `x · (S-TREA + OF-ADJ)`; PS1/26 Art. 92(2A) and Annex II
   §1.3.1 give `x · S-TREA + OF-ADJ`, and that is what OF 02.00 reports.
@@ -505,6 +886,16 @@ filer guides each use their own published version. [Documentation releases](../d
   reference dump. Banked in `tests/contracts/test_pipeline_collect_budget.py`.
 
 ### Removed
+- **The dead `is_eu_domestic_sovereign` approach override.** The approach
+  classifier's redundant currency-keyed sovereign override is gone. Under Basel
+  3.1 every central government, central bank and quasi-sovereign exposure is
+  routed to the Standardised Approach by counterparty entity type alone (PS1/26
+  Art. 147A(1)(a)), in any currency; under CRR the 0% for domestic-currency
+  exposures under Art. 114(4) / (7) remains a risk weight, not an approach
+  override. No calculated figure changes (P1.357).
+- **The `guarantor_is_ccp_client_cleared` result column.** A guarantee is not a
+  trade exposure, so the guarantor's `is_ccp_client_cleared` flag is no longer
+  read (P1.396, under Fixed).
 - **The `dev` and `all` extras, and `zensical` and `marimo` as runtime
   dependencies (packaging).** `rwa-calc[dev]` and `rwa-calc[all]` published the
   project's own pytest, ruff and ty as a feature of the calculator; an install
@@ -606,6 +997,1037 @@ filer guides each use their own published version. [Documentation releases](../d
   reports no metric moved.
 
 ### Fixed
+- **Plan validation (2026-11-23): regulatory fixes across credit risk mitigation
+  and guarantees, real estate, SA risk weights, IRB and classification, the
+  output floor, counterparty credit risk, COREP and Pillar 3 reporting, data
+  quality and the test harness.** Each Tier 1 and Tier 2 item of the
+  implementation plan was first validated against the PRA PS1/26 and UK CRR
+  text, and rescoped or refuted where its premise was wrong. The items that
+  survived were then fixed test-first and reviewed adversarially. RWA moves in
+  both directions. Every change that lowers RWA is required by the rule text the
+  bullet cites, and was signed off. The reporting goldens and the supervisory
+  register were re-banked with a recorded decision for every moved cell. Plan
+  item codes are in parentheses. The new error and warning codes, gates and
+  registered portfolios are listed under Added, and the new inputs and settings
+  under Changed.
+- **F-IRB property collateral is valued net of prior claims** (CRR Art. 229(1);
+  PS1/26 Art. 229(1)(b)). Both regimes; RWA up where a prior charge is reported.
+  `engine/crm/haircuts.py::apply_haircuts` deducts
+  `P = prior_charge_ltv × market_value` from a real-estate collateral row's
+  haircut value, `max(0, MV × (1 − HC − Hfx) − P)`,
+  before the Art. 237–239 maturity factor; a real-estate row is any
+  `REAL_ESTATE_COLLATERAL_TYPES` spelling, in any letter case. Before, the
+  Foundation Collateral Method ignored `prior_charge_ltv`, so a property behind
+  a senior charge counted at full value. The one expression gives CRR's `MV − P`
+  (the CRR pack's property HC is 0%, and CRR takes no Hfx on non-financial
+  collateral) and PS1/26's `P / (1 − HC − Hfx)` reduction carried into ES,
+  including the negative-value-to-zero rule. The deduction reaches the F-IRB
+  LGD*, the CRR C* 30% test, the Basel 3.1 A-IRB LGD input floors (Art.
+  161(5)(b)) and the Foundation-limb carrier `collateral_re_value` (C 08.01 /
+  OF 08.01 column 0190, CR7-A column d). SA risk weights and EAD do not move.
+  Pari-passu claims in the input are deducted in full, which is conservative,
+  until the input is split under P1.449 (P1.415).
+- **Natural-person guarantors are declined however they are booked, and, under
+  Basel 3.1, on A-IRB exposures too** (Art. 201).
+  - Both regimes; RWA up (P1.395). A guarantor whose counterparty row has
+    `is_natural_person = True` is treated as a natural person whatever its
+    `entity_type`. Before, a sole trader booked `corporate`, `company` or
+    `specialised_lending` was accepted through its ECAI rating or internal PD.
+    Such a guarantee is now declined on SA, slotting and F-IRB beneficiaries with
+    a natural-person `CRM013`. A flagged row booked under any other type (for
+    example `sovereign`, `institution` or `ccp`) is contradictory input and is
+    declined the same way. A declined guarantee is declined in the result too:
+    the guarantor risk-weight chain no longer prices a CCP-booked guarantor whose
+    class the eligibility gate has cleared (before, it kept the QCCP 2% / 4%
+    weight). The covered part keeps the borrower's own risk weight, PD and LGD,
+    expected loss and output-floor SA-equivalent. A-IRB beneficiaries keep the
+    CRR Art. 108(2) carve-out.
+  - Basel 3.1, A-IRB beneficiaries (P1.394). PS1/26 has no counterpart of CRR
+    Art. 108(2), so an own-LGD exposure's unfunded protection goes through the
+    Risk-Weight or the Parameter Substitution Method, and both need an Art. 201
+    provider (Art. 194 para A1 and (6)(c)); a natural person is not one. The
+    guarantee is now declined with `CRM013`, whether or not the guarantor has an
+    internal PD; before, it was substituted at the person's retail PD. IRB RWEA
+    can rise and expected loss can fall; where the guarantor has no internal PD,
+    IRB RWEA is unchanged. The `CRM013` mentions the LGD Adjustment Method (Art.
+    183, through the firm's own `lgd`) only where the firm holds A-IRB
+    permission for the guarantor's class, where it would apply A-IRB to a
+    comparable direct exposure to the guarantor (Appendix 1 Part 3), and also
+    names the adjusted-grade route (Art. 172(1)(e)(ii), subject to Art.
+    160(4)(b)). The covered undrawn leg's output-floor SA-equivalent now uses the
+    firm's own conversion factor instead of the Art. 111 factor. That is the
+    known S-TREA defect P1.474, which now also covers these legs: S-TREA should
+    be on the Art. 111 basis (Art. 92(3A)(b)(ii)). CRR is unchanged (pack Feature
+    `airb_ucp_outside_art_201`). No registered portfolio moves.
+- **CCP guarantors no longer take the 2% / 4% trade-exposure weight** (CRR /
+  PS1/26 Art. 107(2), 201(1)(f)–(h) and (2), 235(1)). Both regimes; RWA up. The
+  CCR (CRR) Part Art. 306 trade-exposure weight of 2% (4% if the CCP's row said
+  client-cleared) applied to every guarantee from an `entity_type = "ccp"`
+  guarantor. A guarantee is not a trade exposure, so Art. 107(2) treats it as an
+  exposure to an institution if the CCP is qualifying and to a corporate if not,
+  and Art. 235(1) weights the covered part as a direct exposure to the
+  guarantor.
+  - A qualifying CCP (`is_qccp` True) is priced at the institution weight: CRR
+    Art. 120 / 121, or Basel 3.1 ECRA / SCRA.
+  - Any other CCP (`is_qccp` False, null or not supplied) is booked as a
+    corporate. Its guarantee is recognised only with an ECAI rating (corporate
+    weight) or, on an IRB exposure, an internal rating; otherwise it is declined
+    with a new `CRM013` cause naming the non-qualifying CCP (reference CRR Art.
+    201(1)(h)). The guaranteed part reports under the corporate class.
+  - The fix applies on SA, slotting and SA-routed IRB legs, and to the Basel 3.1
+    output-floor SA-equivalent. The guarantor's `is_ccp_client_cleared` flag is
+    no longer read, and the `guarantor_is_ccp_client_cleared` output column is
+    removed.
+  - A £1m loan guaranteed by a CQS 2 QCCP goes from £20k to £500k RWEA (CRR) or
+    £300k (Basel 3.1) (P1.396).
+- **CRR double default is limited to institution guarantors** (CRR Art. 202).
+  CRR only; RWA up. With `enable_double_default=True`, the calculator also gave
+  the Art. 153(3) double-default treatment to sovereign, central bank, MDB, CCP,
+  generic financial-institution and CQS 1–2 corporate guarantors. Art. 202
+  allows only institutions, investment firms, insurance and reinsurance
+  undertakings and export credit agencies, and the input data cannot tell
+  insurers, non-designated investment firms or export credit agencies apart from
+  other types, so only institution and bank guarantors now qualify; the others
+  get ordinary substitution. For example, a CQS 3 sovereign-guaranteed leg moves
+  from the 23% double-default weight to its 50% substitution weight, and C 08.01
+  column 0220 no longer reports these legs. The Art. 202(b)–(d) rating and PD
+  conditions are still not checked. Basel 3.1 has no double default and is
+  unaffected (P1.203).
+- **A guarantee from the European Central Bank is weighted at 0% under
+  substitution.** Both regimes; RWA down. CRR / PS1/26 Art. 114(3) gives the ECB
+  (`entity_type = "central_bank_ecb"`) 0% with no rating or currency condition,
+  and Art. 235(3) restricts only the Art. 114(4) / (7) domestic-currency
+  treatments. Before, the ECB guarantor was priced on the sovereign CQS ladder
+  (100% unrated, 20 / 50 / 150% at CQS 2 / 3 / 6), so an unrated ECB guarantee
+  on a 100%-weighted borrower was declined as non-beneficial. The fix lowers RWA
+  on SA, slotting and IRB risk-weight-substitution legs, and lowers the Basel 3.1
+  output-floor S-TREA (P1.358).
+- **CRR Art. 116(5) also gates public sector entity guarantors.** Both regimes;
+  RWA moves either way. A PSE guarantor outside the UK, or with no
+  `country_code`, whose own `is_equivalent_jurisdiction` is not `True`, now
+  substitutes at Art. 116(5)'s flat 100%, as a direct exposure to such a PSE is
+  already weighted (P1.252): CRR Art. 235(1) and PS1/26 Art. 235(1)(a) price the
+  covered part at the risk weight of a comparable direct exposure to the
+  protection provider. Before, it took its Table 2A weight, 20 / 50 / 50 / 150%
+  at CQS 1 / 2 / 3 / 6. This applies to SA substitution, the IRB RWSM leg and the
+  Basel 3.1 output-floor SA-equivalent. RWA rises for CQS 1–3 guarantors, and
+  over an obligor weighted 100% or less the guarantee is now declined. It falls
+  for CQS 6 guarantors (150% → 100%), whose guarantee becomes beneficial over
+  obligors weighted above 100%. RGLA guarantors are unchanged. No new input: the
+  flag is read from the guarantor's own counterparty row and carried as
+  `guarantor_is_equivalent_jurisdiction`. A new `SA011` warning counts PSE
+  counterparties outside the UK whose `is_equivalent_jurisdiction` is null; these
+  are weighted at 100% both as obligors and as guarantors. Oracle ORC-265 is
+  re-pinned to a UK guarantor; its value is unchanged (P1.298).
+- **Unrated guarantors are weighted off their own home central government's
+  credit quality step.** Both regimes, SA and IRB substitution. CRR institution
+  and non-named MDB guarantors take Art. 121(1) Table 5. PSEs take Art. 116(1)
+  Table 2 and RGLAs Art. 115(1)(a) Table 1A, with Art. 115(5)'s 20% for a UK
+  RGLA only when the guarantee is in sterling. A missing sovereign CQS means an
+  unrated government and gives 100%. Under Basel 3.1, an unrated institution
+  guarantor is floored at its central government's Art. 114 weight when the
+  guarantee is not in its local currency (PS1/26 Art. 121(6)), including over
+  the short-term Table 5A weight. The currency tests read the guarantee's own
+  currency, not the converted reporting currency. The old "GB guarantor → 20%"
+  shortcut for PSE and RGLA guarantors is retired (P1.335).
+- **A guarantee on an IRB exposure takes the method a direct exposure to the
+  guarantor gets in the same run** (PRA PS1/26 Appendix 1 Part 3; CRR Art.
+  201(1)(g)(ii), read per exposure). Both regimes; RWA can move either way.
+  Parameter substitution applies only where that direct exposure would be F-IRB
+  or A-IRB; otherwise the guarantee uses risk-weight substitution.
+  - The method is decided by the guarantor's own model permission where the run
+    has model permissions, in either permission mode, and otherwise by the class
+    permission map. The guarantor's IRB class is used, including
+    `corporate_sme` for an SME-sized corporate and the Art. 147 classes for
+    RGLAs, PSEs and MDBs. The classifier's own restrictions apply: a CCP is
+    Standardised, and under Basel 3.1 sovereign-like entities are Standardised
+    and institutions, financial sector entities and large corporates cannot be
+    A-IRB.
+  - A corporate rated only internally is declined with `CRM013` on the
+    risk-weight substitution route; the covered part keeps the borrower's own
+    treatment.
+  - New warning `CRM033` names guarantees that lost parameter substitution
+    because no model permission covers the guarantor's rating model.
+  - Under Basel 3.1 the post-floor total can fall where the output floor binds.
+    No registered portfolio moves (P1.397).
+- **A guarantee the IRB stage declines no longer puts the covered undrawn amount
+  on the SA conversion factor.** Both regimes; RWA moves either way. A declined
+  guarantee is not recognised, so an F-IRB or A-IRB leg keeps its own IRB
+  exposure value: CRR Art. 166(8)–(10), or the A-IRB own CCF / EAD under PS1/26
+  Art. 166A–166D. The same applies to a double-default leg (CRR Art. 153(3)). Its
+  RWEA, expected loss, C 08.01 / OF 08.01 column 0110 and reported CCF follow
+  from that value. Only a guarantee that ends as SA risk-weight substitution
+  keeps the SA factor on its covered part. Capital rises on CRR F-IRB
+  commitments (75% against SA 50 / 20 / 0%), falls on CRR short-term trade
+  letters of credit booked medium-risk issued (20% against 50%), moves either
+  way on A-IRB own estimates and does not move on Basel 3.1 F-IRB legs (Art.
+  166C(1)). A new declined-guarantee reporting portfolio is registered in the
+  supervisory validation matrix in both regimes (P1.398).
+- **A declined guarantor's share is charged once, and a real-estate-split loan
+  takes one guarantee benefit test.** Both regimes; RWA moves either way.
+  - When one exposure's guarantees mix declined and recognised guarantors, the
+    best recognised guarantor absorbs the declined share up to its unused cover,
+    measured on the CCF = 100% basis, and every leg is re-sized on every carrier:
+    `ead_final`, the covered / uncovered split, and the IRB RWEA, EL and PMA
+    carriers. Before, the absorbed share also stayed on the declined leg, and on
+    an SA exposure RWEA could exceed the unprotected amount (CRR Art. 193(1);
+    Basel 3.1 Art. 193(2A), 235(1)). An undrawn 1,000,000 commitment at a 50%
+    CCF, with a 50% guarantor for 500,000 and a rejected one for 1,000,000,
+    falls from 583,333 to 375,000 (unprotected 500,000). On the same shape as a
+    loan (institution CQS 2 covering 50%, a declined corporate covering 100%) the
+    loan was 916,667 under CRR / 816,667 under Basel 3.1 and is now 750,000 /
+    650,000 (review GT-09; `tests/integration/test_multi_guarantor_decline_pipeline.py`).
+  - A real-estate-split SA exposure takes one guarantee benefit test against the
+    whole loan's unprotected weight (PS1/26 Art. 235(1)(b) rn, weighted by
+    exposure over the secured and residual parts) instead of one test per part.
+    This lowers RWEA where the guarantee covers more than the loan: under CRR, a
+    1,000,000 loan to a 150% obligor, property 625,000, with a 100% guarantor
+    covering 3,000,000, goes 1,175,000 → 925,000. It raises RWEA where the
+    guarantee covers no more than the loan: the same loan with a 1,000,000
+    guarantee goes 675,000 → 925,000 under CRR, and with a 75% guarantor
+    560,937.5 → 750,000 under Basel 3.1. On a real-estate-secured exposure with
+    a partial guarantee or two guarantees, the result can still fall below the
+    Art. 235 figure because of a known real-estate-splitter gap, filed
+    separately.
+  - Under Basel 3.1 the SA-equivalent pass no longer moves IRB or slotting legs
+    by the SA benefit test: it had zeroed an SA-declined guarantor's cover on an
+    IRB leg, so the IRB calculator lost a guarantee it found beneficial (one IRB
+    case: 1,177,004 RWEA against 900,000). The S-TREA input `sa_rwa` alone is
+    sized on the SA benefit test, as an SA-only run would size it (P1.458).
+- **An SA guarantee covers what the financial collateral leaves.** Both regimes;
+  RWA down. When an SA exposure carries both FCCM collateral (or Art. 219
+  on-balance-sheet netting) and a guarantee, the guarantee's covered part is
+  sized on the post-collateral exposure: Eg = min(GA, E*) at a 100% CCF (CRR and
+  PS1/26 Art. 193(5), 235(1), 111(3) and 228(1)). Before, it was a fraction of
+  the gross exposure, so on a 1,000,000 loan with 600,000 of cash and a 400,000
+  guarantee only 160,000 counted as guaranteed; now all 400,000 does.
+  - The collateral stays on the uncovered (obligor) leg, so C 07.00 / OF 07.00
+    column 0150 still equals column 0200 on both the obligor's and the
+    guarantor's sheets.
+  - On an SA row whose collateral covers the whole exposure and which also
+    carries a guarantee, the drawn amount and collateral are kept on the
+    uncovered leg instead of being dropped from both legs (reporting stock
+    conserved).
+  - IRB and slotting exposures, Simple-Method SA exposures and the valuation of
+    the guarantee amount are unchanged.
+  - This corrects 0.3.14 (P1.218), whose note that "pure on-balance-sheet rows
+    are unaffected" held only for uncollateralised rows (P1.459).
+- **Funded protection beside a guarantee is counted once and ordered most
+  beneficially.** Both regimes; RWA moves either way. Simple-Method financial
+  collateral, Art. 232 life-insurance policies and deposits held by a
+  third-party institution are no longer counted once per guarantee leg; the
+  value sits on the uncovered part only.
+  - On SA exposures the real-estate splitter did not divide, where this
+    protection and the guarantees together exceed the exposure, each guarantee
+    covers before or after it, whichever gives the lower weight. This is the
+    owner-decided most beneficial subdivision (Art. 193(5), 193(2A)). A declined
+    guarantee or declined collateral counts at the obligor's weight. On a Basel
+    3.1 IRB or slotting row's SA-equivalent (S-TREA) and on an RE-split exposure,
+    every guarantee still covers before the funded protection, so a declined
+    guarantee can still strand it there (conservative; filed as a plan item).
+  - RWEA rises where the double count understated it: a 1m loan with 800k cash
+    and a 400k guarantee from a CQS 2 bank goes from 0 to CRR 100,000 / Basel
+    3.1 60,000.
+  - RWEA falls where a guarantee alone covered the loan beside cheaper funded
+    protection: 600k cash with a 1m bank guarantee goes from CRR 400,000 to
+    200,000, and Basel 3.1 from 300,000 to 120,000. It also falls where a life
+    policy weighted above the obligor sat on the guarantor leg: CRR 620,000 to
+    500,000.
+  - Basel 3.1 S-TREA follows IRB rows' SA-equivalent in both directions
+    (P1.493).
+- **Pre-2027 guarantees whose only defect is a unilateral "change" clause are
+  recognised from 1 January 2027 to 30 June 2028** (PS1/26 Credit Risk: General
+  Provisions (CRR) Part rule 4.11; PS1/26 Art. 213(1)(c)(i), 183(1A)(b)). Basel
+  3.1 only; RWA down in the window. Art. 213(1)(c)(i), and its IRB twin Art.
+  183(1A)(b), make protection ineligible if the provider can unilaterally
+  "cancel or change" it; rule 4.11 omits "or change" for unfunded credit
+  protection entered into before 1 January 2027, for reporting dates in that
+  window. The engine had no inception date, so it dropped such protection
+  (`CRM012`) on every Basel 3.1 date and overstated RWA in the window.
+  - New optional guarantee input `protection_inception_date` (Date). Inside the
+    window (both days included), a row dated strictly before 1 January 2027 is no
+    longer dropped for `is_unilaterally_changeable`. The cancellable limb is
+    unaffected. A null date is not grandfathered: the change limb stays in force.
+  - The window and cut-off are cited Basel 3.1 pack entries
+    (`ucp_change_limb_transitional_start` / `_end`,
+    `ucp_change_limb_grandfather_inception_cutoff`). CRR is unchanged.
+  - `CRM012` names the clause the row has, in Art. 213(1)(c)(i)'s own words, and
+    inside the window also says why rule 4.11 did not apply.
+  - A GBP 1m loan with a pre-2027 sovereign guarantee goes from 1,000,000 to
+    200,000 RWA at 30 June 2027 (P6.15, P1.143).
+- **F-IRB recognises only financial collateral attested under Art. 207.** Both
+  regimes; RWA up where the attestation is missing. CRR Art. 207(1) applies
+  "under all approaches and methods", and PS1/26 Art. 207(1) names the
+  Foundation Collateral Method, so `is_eligible_financial_collateral` is now the
+  Art. 197 / 207(1)–(4) attestation for every method, not only the Standardised
+  Approach. Cash and other financial collateral with the flag `False` or unset
+  (an absent column reads as `False`) gets no F-IRB LGD* relief, no credit in
+  the Basel 3.1 A-IRB Art. 161(5) LGD input floor, and no amount in C 08.01 /
+  08.02 column 0180 or Pillar 3 CR7-A column b. A new rolled-up `CRM031` warning
+  names these items. A 10m F-IRB loan with 6m of unattested cash moves from LGD
+  0.18 to 0.45 (CRR) and from 0.16 to 0.40 (Basel 3.1). **Action:** firms that
+  never populated the flag on F-IRB collateral should set
+  `is_eligible_financial_collateral = True` on every cash or financial pledge
+  that meets Art. 207(2)–(4); otherwise capital rises. Standardised results are
+  unchanged, because the SA already required the flag, and covered bonds, life
+  insurance and non-financial collateral are not affected. Where the Basel 3.1
+  output floor binds, the larger EL shortfall lowers OF-ADJ, so post-floor RWA
+  can fall by 12.5 × the shortfall increase while the CET1 deduction rises by
+  the same amount (P1.445, review CL-06).
+- **CRR F-IRB values other physical collateral at market value before the Art.
+  230 gate.** CRR only; RWA down. Genuine other physical collateral (equipment,
+  inventory, `other_physical`) is valued at market value with no haircut (CRR
+  Art. 229(3)) before the Art. 230 Table 5 C* gate and C** divisor. Before, the
+  PS1/26 Art. 230(2) 40% haircut was also applied, so the haircut was counted
+  twice: a pledge covering 30–50% of the exposure was wrongly sent to LGDU with
+  `CRM022`, and C 08.01 column 0200 was understated. F-IRB LGD*, RWA and EL fall
+  on these legs. Basel 3.1 is unchanged. Collateral the Art. 224 lookup cannot
+  place (`financial_collateral`, `covered_bonds`, issuer-less bonds, `ciu`,
+  unrecognised types) keeps the conservative 40% fall-through, now a named pack
+  entry (`unplaced_collateral_haircut`) (D4.75).
+- **The Financial Collateral Simple Method no longer raises a risk weight**
+  (Art. 193, 222). Both regimes; RWA down. Collateral weighted above the
+  exposure's own risk weight no longer raises it: for example cross-currency
+  cash (20% floor) against a 0% sovereign, a 100% bond against a 20% obligor, or
+  Basel 3.1 250% equity against a 100% corporate. The whole Simple-Method leg of
+  such an exposure is declined and keeps its unsecured weight, as CRR Art.
+  193(1) requires. Under Basel 3.1, where PS1/26 Art. 193(1) is left blank, this
+  is applied as the firm's Art. 193(2A) election to disregard the protection,
+  behind the new cited pack Feature `fcsm_decline_non_beneficial`. A new
+  `fcsm_substitution_applied` column records the decision, and C 07.00 /
+  OF 07.00 column 0070 reports only Simple-Method collateral that was actually
+  substituted. Under Basel 3.1 this also lowers the SA-equivalent S-TREA of IRB
+  rows carrying Simple-Method collateral (P1.346).
+- **The Simple Method disregards collateral that matures before the exposure**
+  (CRR / PS1/26 Art. 239(1)). Both regimes; RWA rises in most cases. The
+  maturity test was never applied; both maturities are now read from their
+  dates. CRR caps the exposure's maturity at five years (Art. 238(1)); Basel 3.1
+  does not. Under Basel 3.1, a netted deposit on an SA exposure reduces the
+  exposure value through Art. 219 (PS1/26 Art. 222(3A)), net of the currency and
+  maturity adjustments, instead of counting as 0%-weighted Simple-Method cash,
+  and is reported in OF 07.00 column 0035. RWA falls for cross-currency
+  deposits, for deposits beside higher-weighted collateral, and where a rejected
+  pledge was weighted above the borrower. An IRB exposure's output-floor
+  treatment of its netted deposit is unchanged (P1.462).
+- **Basel 3.1 Simple Method equity collateral takes the transitional equity
+  weight in 2027–2029.** Basel 3.1 only; RWA down. Under the Simple Method, the
+  part of an exposure covered by main-index equity takes the weight of a direct
+  equity exposure (PS1/26 Art. 222(3)). For a firm with no IRB permission on
+  31 December 2026, Credit Risk: General Provisions rule 4.2 changes that weight
+  from Art. 133(3)'s 250% to 160% (2027), 190% (2028) and 220% (2029). The
+  engine used 250% in every year and for every firm, which overstated RWEA on
+  the covered portion by up to 900,000 per 1,000,000 covered in 2027; where the
+  firm also has IRB rows, the overstatement reached the output floor's S-TREA
+  too. 250% still applies before 2027, from 2030, and for a firm that had F-IRB,
+  A-IRB or slotting permission (stated in
+  `EquityTransitionalConfig.irb_permission_at_2026_year_end`, or taken from the
+  run's permissions). CRR stays at 100%. The firm-fact and period helpers now
+  live in `rwa_calc.engine.equity_transitional`, shared by the equity calculator
+  and the Simple Method (P1.392).
+- **A collateral item named on several rows is reported, and a linked item is
+  valued once at its smallest stated value.** Both regimes; RWA moves either way
+  against the duplicated feed. A `collateral_reference` on more than one
+  collateral row raises a `DQ004` error that names the collateral, not an
+  exposure. When collateral-link splitting is enabled (the default) and
+  `collateral_links` names the item, the CRM link allocator values it once, at
+  the smallest value its rows state; before, it credited each duplicate row in
+  full (PS1/26 Art. 193(7)(b)). Real-estate property attributes (LTV, property
+  type, property coverage, loan split) and third-party deposits are still
+  applied once per row even when links name the item. With no links table, or
+  for an item the links table does not name, every row is applied as stated.
+  Repair the feed so that each item is stated once (P1.444).
+- **Third-party residual-value guarantees are documented as recognised.** A
+  third party's obligation to pay a leased asset's residual value (CRR / PS1/26
+  Art. 134(7), CRR Art. 166(4), PS1/26 Art. 166A(4)) can be recognised as
+  unfunded credit protection by supplying an ordinary guarantee row whose
+  `beneficiary_reference` is the `other_residual_lease` residual-value exposure.
+  The input schemas and CRM specification wrongly said this limb was not
+  implemented. No calculation changes: the existing SA guarantee substitution
+  already applied, with its Art. 193(1) benefit test. Acceptance tests now pin
+  it under both CRR and Basel 3.1 (P1.300).
+- **Real-estate `property_type` is matched in any letter case.** Both regimes;
+  RWA up for retail mortgages on commercial property, down for other loans
+  secured on it. The input validation already accepted any case (`"Commercial"`,
+  with no `DQ006`), but the real-estate routing matched it case-sensitively. A
+  retail mortgage secured on commercial property was therefore priced on the
+  residential weights with no error: CRR Art. 125 35% instead of Art. 126, and
+  Basel 3.1 Art. 124F 20% instead of Art. 124H 60%. This also understated the
+  output-floor SA-equivalent of IRB rows and missed the CRR Art. 164(4)
+  commercial LGD-floor bucket. A retail-other, SME or corporate loan secured on
+  commercial property spelt that way was treated as unsecured. The hierarchy now
+  carries `property_type` in lowercase, so every spelling gets the risk weight
+  the lowercase spelling gets. Capital rises for retail-mortgage rows and falls
+  for retail-other, SME and corporate rows secured on qualifying commercial
+  property (P1.362).
+- **Real-estate collateral linked to several loans secures each of them pro
+  rata.** Both regimes. Real-estate collateral spread over several loans by
+  `collateral_links` now secures every linked loan. Each takes the property's
+  type, Art. 124A qualifying flag, ADC / pre-sold and income flags, prior
+  charges and any supplied LTV; a share of the property value, pro rata to its
+  PS1/26 Art. 124C(2) loan amount and capped by the link's `max_pledge_amount`;
+  and an LTV pooled over every loan the property secures (Art. 124C(3)). Before,
+  only the collateral row's own beneficiary was secured: a linked mortgage lost
+  its class (`RE005`), while a linked loan on an ADC or non-qualifying property
+  escaped the higher weight. The same applies to linked contingents, the IRB
+  retail-mortgage class and the Basel 3.1 output-floor SA-equivalent. Linked
+  mortgages also leave the obligor's retail-threshold aggregate (CRR Art.
+  123(c); PS1/26 Art. 123A(1)(b)(ii)), so an obligor's other loans can become
+  regulatory retail. A loan linked to several properties takes its
+  single-valued attributes from the first one listed in the collateral table,
+  the same on every run (P1.450).
+- **Basel 3.1: a landlord's own home no longer forces the materially-dependent
+  track** (PS1/26 Art. 124E(1)(a)). Basel 3.1 only; CRR is unchanged. RWA moves
+  either way, on SA and in the output floor's S-TREA. Real-estate collateral has
+  a new optional flag, `is_primary_residence` (blank means not attested). A
+  natural person's
+  exposure secured by exactly one linked residential property flagged as their
+  primary residence is no longer re-routed by the Art. 124E(2) three-property
+  count; an explicit `is_income_producing = True` still wins.
+  `qualifying_property_count` now excludes the primary residence (all lenders,
+  each housing unit counted): re-supply it if you counted the home.
+  - RWA falls on a first charge, Art. 124G 35% → Art. 124F loan split (105,000 →
+    73,750 in the test case); on other residential real estate, Art. 124J(1)
+    150% → Art. 124J(2) 75%; and on a defaulted exposure, Art. 127(1) 150% →
+    Art. 127(3) 100%.
+  - It also falls on a natural person booked outside a real-estate class, such
+    as a sole trader booked `corporate`, which now reaches the real-estate
+    splitter: one input row becomes `_sec` / `_res` legs, and the secured leg
+    moves to the real-estate sheet of OF 07.00 (300,000 → 80,000 in the test
+    case).
+  - It rises on a junior charge whose prior charges use up the Art. 124F(2)(a)
+    20% band (P1.473).
+- **Each guarantee leg of a split SA real-estate loan is sized on its share of
+  the property.** Both regimes; RWA up in most cases. The real-estate
+  loan-splitter sizes each guarantee leg of a guaranteed SA loan against that
+  leg's share of the property value, in proportion to its exposure value.
+  Before, every leg was sized against the whole value, so the property was
+  claimed once per leg. In most cases that understated the RWEA of a partially
+  guaranteed, property-secured loan: under CRR, a declined 400,000 guarantee on a
+  1,000,000 loan to a 150% obligor gave 465,000 instead of the unprotected
+  925,000. The legs' secured parts now sum to the whole loan's, and a loan whose
+  guarantees are all declined gives exactly its unguaranteed RWEA. The figure
+  falls, to the unprotected figure, where the obligor's weight is below the
+  secured part's; there the old figure was above the RWEA with no credit
+  protection:
+  - CRR, a qualifying property (35%): a CQS 1 corporate or institution 335,000 →
+    275,000; a 0% central government 315,000 → 175,000.
+  - CRR, a property not meeting Art. 125, weighted 100% under Art. 124(1), so
+    every obligor below 100% is affected: a CQS 2 corporate 1,000,000 → 812,500;
+    a CQS 1 corporate 1,000,000 → 700,000.
+  - Basel 3.1 (20%): an obligor below 20%, such as a 0% central government,
+    137,500 → 68,750.
+  - `RE002` ("zero effective secured cap") is no longer raised for an empty
+    guarantee-remainder leg that has no exposure value (P1.492).
+- **A re-classed non-qualifying real-estate loan takes the obligor's own
+  unsecured weight.** Basel 3.1 SA; RWA moves either way. A non-qualifying
+  real-estate loan that the real-estate splitter re-classes to
+  `commercial_mortgage` or `residential_mortgage` takes the Art. 124J(2) / (3)
+  weight from the obligor's own unsecured weight (PS1/26 Art. 124L(1)(e), and
+  (d)(ii) for social housing); before, it took a flat 100% whatever the
+  obligor's rating. A CQS 5 corporate rises from 100% to 150%; a CQS 1 corporate
+  falls to 60% on commercial property and 20% on residential; an SCRA grade A
+  institution falls to 40%. CRR and IRB SA-equivalent weights are unchanged
+  (P5.13).
+- **CRR: a defaulted exposure on qualifying commercial property takes the Art.
+  127(4) 100% on its secured share.** CRR only; RWA down. Where the property is
+  attested `is_qualifying_re = True` (PRA Credit Risk Part rule 4.1 / 4.1A),
+  repayment does not depend on the property's cash flows, the loan is not ADC
+  and an LTV is available, the part up to 50% of the property value takes 100%
+  and the rest keeps the Art. 127(1) provision weight; before, the provision
+  weight applied to the whole exposure. With no provisions, a loan at 80% LTV
+  moves from 150% to 118.75%, and one at 40% LTV to 100%. PS1/26 Art. 127 has no
+  commercial limb, so Basel 3.1 is unchanged (P1.315).
+- **Payroll and pension loans: the 35% retail weight needs the 10-year maturity
+  limb, and under Basel 3.1 it overrides the transactor 45%.**
+  - Both regimes; RWA up (P1.365; CRR Art. 123 final subparagraph point (d),
+    inserted by Reg. (EU) 2019/876; PRA PS1/26 Art. 123(4)(d)). Until now any row
+    flagged `is_payroll_loan` took 35%, whatever its term. The check reads the
+    row's `value_date` and `maturity_date`: where both are present and
+    `maturity_date` falls after `value_date` plus ten calendar years, the 35% is
+    withheld, and the row takes the regulatory retail 75% or, under Basel 3.1,
+    45% for a qualifying transactor. A loan of exactly ten calendar years keeps
+    35%. The flag still attests conditions (a)–(c), and the 35% stands when
+    either date is missing. A supplied `original_maturity_years` is honoured only
+    where that column reaches the SA stage, and loan and facility input does not
+    carry it there today (loans have no such column, and the facility's is
+    dropped before SA). So a payroll facility that gives only an explicit
+    original maturity over ten years, with no dates, still takes 35%: supply the
+    dates. New rulepack entry `retail_payroll_loan_max_original_maturity_years`
+    (10, cited in the CRR and Basel 3.1 packs).
+  - Basel 3.1 only; RWA down (P1.350). PS1/26 Art. 123(3) opens "Subject to
+    paragraph 4", so the Art. 123(4) 35% overrides the whole paragraph-3 ladder,
+    including the (a) 45% transactor weight, which the SA retail chain tested
+    first. Two kinds of input reach the case: a payroll drawing mapped under a
+    transactor card or overdraft facility, because the hierarchy copies the
+    facility's `is_qrre_transactor` flag onto each child loan; and the undrawn
+    row of a facility that carries both `is_payroll_loan` and
+    `is_qrre_transactor`. The 35% still requires condition (d) and does not
+    depend on Art. 123A regulatory-retail qualification. Such legs now report on
+    OF 07.00 row 0190 (35%) instead of row 0192 (45%), and the reduction reaches
+    the SA-equivalent amount that feeds the output floor for IRB rows carrying
+    both flags. CRR has no transactor weight and already gave these rows 35%.
+- **Only specific credit risk adjustments reduce the SA exposure value and meet
+  the Art. 127(1) test.** Both regimes; SA RWA up wherever a book attaches
+  general credit risk adjustments to SA exposures. The SA exposure value (CRR
+  Art. 111(1) / PS1/26 Art. 111(1)(a)–(b)) and the Art. 127(1)
+  defaulted-coverage test count only specific credit risk adjustments
+  (`provision_type` `scra`, any case, or untyped). General credit risk
+  adjustments (`gcra`) no longer reduce SA drawn or nominal amounts at the loan,
+  facility or counterparty level, and no longer buy the 100% defaulted weight;
+  they still enter the IRB / slotting expected-loss comparison (Art. 159(1)
+  "B"). The new `provision_specific_allocated` column carries the specific
+  amount (P1.208).
+- **Basel 3.1 due-diligence inputs reach the calculator, and the override is
+  live.** Basel 3.1 only; RWA up where an override is supplied. The PS1/26
+  inputs `due_diligence_performed` and `due_diligence_override_rw` were dropped
+  before classification. A firm-supplied override now raises the SA risk weight
+  (max only), as Art. 120(4), 122(4) and 129(4A) require ("at least one credit
+  quality step higher"). On IRB and slotting rows it raises the output-floor
+  SA-equivalent (S-TREA, Art. 92(3A)(b)(ii)) but never the reported IRB weight.
+  `due_diligence_override_applied` is emitted on SA rows. `SA004` no longer
+  fires on every Basel 3.1 run: it counts the SA-branch rows with
+  `due_diligence_performed = False` outside the Art. 110A(5) exemptions (CGCB,
+  RGLA, PSE, Art. 117(2) MDBs, international organisations). CRR output is
+  unchanged (P1.368).
+- **Basel 3.1 institution ratings that include implicit government support are
+  not used** (PRA PS1/26 Art. 138(1)(g)). Basel 3.1 only; the weight can move
+  either way.
+  - New inputs: `ratings.rating_incorporates_government_support`, a
+    per-assessment flag with no default (null means not reviewed), and
+    `counterparties.is_government_owned_or_sponsored`, the exemption flag
+    (default False).
+  - Flagged external assessments of banks, financial institutions and qualifying
+    CCPs that are not government-owned or sponsored are removed before the
+    multi-rating selection, the per-agency "most recent" reduction and the
+    short-term ECAI override. The latest unflagged assessment from each agency
+    is used instead, so do not carry superseded ratings.
+  - Examples: CQS 1 to a clean CQS 3, a sole CQS 4 to SCRA Grade A, and a
+    flagged short-term CQS 3 back to the long-term weight. It also applies to an
+    institution guarantor and to the output floor's SA-equivalent.
+  - An institution whose only ratings are disregarded is unrated, so it moves to
+    the Pillar 3 CR5 "of which unrated" column. A disregarded unsolicited rating
+    no longer counts towards the `DQ015` warning.
+  - Internal ratings, `institution_cqs` and collateral `issuer_cqs` are not
+    affected, and CRR is unchanged. The Art. 139(6) higher-of is not implemented
+    yet; that is P1.259b (P1.259).
+- **CRR trade finance to unrated institutions over one year takes the
+  sovereign-derived weight.** CRR only; RWA moves either way. SA trade-finance
+  exposures to unrated institutions (`is_short_term_trade_lc`) with more than
+  one year of residual maturity take the CRR Art. 121(1) Table 5 weight of the
+  home sovereign's credit quality step (20% / 50% / 100% / 100% / 100% / 150%,
+  and 100% where the sovereign is unrated); before, they were held at a flat
+  100%. CRR Art. 121(4) reaches only Art. 162(3) second subparagraph point (b)
+  trade finance "with a residual maturity of up to one year"; exposures inside
+  that scope keep the 100% interim until the Art. 121(4) 50% / 20% rates land.
+  Residual maturity is derived from `maturity_date` and the reporting date when
+  `residual_maturity_years` is not supplied. Basel 3.1 and the output floor are
+  unaffected (P1.316).
+- **CRR subordinated exposures use the issuer rating only where it gives the
+  higher weight** (CRR Art. 139(2)). CRR SA only; RWA up. A subordinated
+  institution, corporate or specialised-lending exposure uses its issuer's
+  (counterparty-wide) rating only where that rating gives the higher risk
+  weight; otherwise it is weighted as unrated. The unrated weight includes the
+  Art. 140(2) obligor treatment: 150% where the obligor has a 150%-weighted
+  short-term rated facility, and at least 100% on short-term exposures where it
+  has a 50%-weighted one. A subordinated CQS 2 corporate moves from 50% to 100%,
+  or to 150% if its obligor has a 150%-weighted short-term facility. Basel 3.1
+  is unchanged, because PS1/26 Art. 133(5) already assigns 150% (P1.260).
+- **CRR: the Art. 501a infrastructure factor is withheld from non-senior
+  exposures** (Art. 501a(1)(h)). CRR only; RWA up. The 0.75 factor is withheld
+  where the exposure's `seniority` is anything other than `senior`
+  (case-insensitive): for example `subordinated`, an out-of-domain value such as
+  `junior`, or an empty string. A null `seniority` still counts as senior. SME
+  exposures denied the infrastructure factor keep the Art. 501 SME factor. Limbs
+  (b)–(g) and (i)–(o) remain firm attestations that the calculator does not
+  check. Basel 3.1 is unaffected (P1.375).
+- **The Art. 113(6) intragroup 0% reaches CCR and SFT legs and excludes
+  own-funds instruments** (CRR / PS1/26 Art. 113(6)). Both regimes; RWA moves
+  either way. A subordinated intragroup exposure no longer takes the 0%, because
+  it stands for an exposure that gives rise to an own-funds item: it keeps its
+  class weight under CRR and takes the Art. 133(5) 150% under Basel 3.1.
+  Intragroup derivative (SA-CCR) netting sets and SFTs to core-UK-group members
+  take the 0% on individual-basis runs, like lending. Equity is never
+  zero-weighted, and IRB rows keep their SA-equivalent for the output floor. In
+  COREP these legs report on row 0140 of the counterparty's class sheet, with
+  derivative and SFT legs also in column 0210. Under Basel 3.1, a return holding
+  them fails the Bank of England's WARNING rules `boe_b0440/_1` and
+  `boe_b0441/_1`, a known publisher issue (PI-05; P1.364).
+- **Multiple Option Facility sub-limits are priced as their own items.** Both
+  regimes; RWA moves either way, and the Basel 3.1 output floor with it. Each
+  sub-limit's undrawn row carries the sub's own commitment-to-issue underlying,
+  UK residential mortgage flag, purchased-receivables flag, short-term trade-LC
+  flag and OBS product. Before, it took the umbrella's; a sub stating no
+  residential flag still takes an umbrella's True. A sub described only by its
+  OBS product gets its own row instead of falling into the umbrella's residual.
+  The waterfall ranks sub-limits on the SA CCF each row is actually priced at.
+  The trade-LC flag also reaches the SA short-term trade windows, the Art.
+  121(6) exemption and the Art. 162(3) one-day maturity floor (read against the
+  umbrella's dates). Dates, the commitment flag and modelled CCF stay on the
+  umbrella pending a decision (P1.452).
+- **Gold bullion's 0% applies only to holdings backed by bullion liabilities**
+  (CRR / PS1/26 Art. 134(4); IRB twin Art. 156(1)(a)). The 0% risk weight now
+  applies explicitly only to the share of a holding held in own vaults or on an
+  allocated basis that is backed by bullion liabilities. A new counterparty
+  `entity_type` value, `other_gold_unbacked`, carries the unbacked share:
+  other-items class, 100% under Art. 113(5). The `other_gold` documentation and
+  pack citation no longer describe the 0% as unconditional, and the gold
+  risk-weight branch reads its own cited pack entry (`other_items_gold_rw`).
+  Results on existing inputs are unchanged (P1.288).
+- **Basel 3.1 equity weights follow the Glossary "higher risk equity exposure"
+  test.** Basel 3.1 only; CRR weights are unchanged.
+  - The `is_speculative` flag and the `speculative` type no longer put on the
+    400% Art. 133(4) rung, or the rule 4.3 transitional weight, an equity
+    exposure that is listed or whose business is evidenced as at least five years
+    old. Such an exposure takes 250%, or the rule 4.2 weight in 2027–2029.
+  - A CIU flagged speculative takes its Art. 132–132C weight.
+  - An Art. 133(6)(c) significant investment takes 250% on every date, never
+    400% and never a rule 4.2 / 4.3 weight.
+  - Unlisted government-supported equity whose business is under five years old
+    is now higher risk: 400%, or 220% in 2027 (P1.207, P1.393).
+- **Basel 3.1 Art. 159 compares expected loss after the Art. 158(6A)
+  adjustment.** Basel 3.1; figures move only where a `pma_el_scalar` is set. The
+  shortfall / excess comparison uses expected loss after the PS1/26 Art. 158(6A)
+  post-model adjustment (`el_after_adjustment`), as Art. 159(1) "A" and "C"
+  require, both in the per-exposure `el_shortfall` / `el_excess` and in the
+  portfolio netting behind the CET1 deduction, the T2 credit and OF-ADJ. Before,
+  a configured `pma_el_scalar` raised reported EL but not the CET1 deduction, so
+  the CET1 deduction was understated, the T2 credit overstated, and OF-ADJ and
+  floored TREA overstated wherever the output floor binds. Slotting legs keep
+  their own expected loss, and securitised legs net only their retained share.
+  `ELPortfolioSummary.total_expected_loss` reports the same post-adjustment
+  figure. A CRR config built with a non-zero `pma_el_scalar` no longer picks up a
+  post-model EL add-on on guaranteed legs. Nothing changes at default settings
+  (`pma_el_scalar` = 0) (P1.209).
+- **Defaulted IRB general credit risk adjustments enter Art. 159 pool B, not
+  pool D** (CRR Art. 159; PS1/26 Art. 159(1), (3)). Both regimes, IRB and
+  slotting expected loss. "D" now holds only the specific credit risk
+  adjustments on defaulted exposures; general credit risk adjustments allocated
+  to a defaulted obligor
+  are counted in "B", as are the AVAs and other own funds reductions on
+  defaulted exposures. Where A ≤ B or D ≤ C, a single net shortfall or excess
+  (B + D) − (A + C) is reported. The split holds through the IRB and slotting
+  branches and through the securitisation residual scaling (P1.210).
+- **Defaulted IRB exposures carry a 100% PD, and reporting places them on the
+  default rows** (CRR and PS1/26 Art. 160(3), 163(2)). Both regimes; K, RWEA,
+  expected loss and the output floor are unchanged. The pre-input-floor (`pd`)
+  and post-input-floor (`pd_floored`) PD columns both carry 100%; the firm's own
+  estimate stays on `internal_pd`.
+  - COREP C / OF 08.03 and 08.05 report a defaulted exposure in row 0170 "100
+    (Default)".
+  - C / OF 08.02 reports it on a "Default (100%)" row after every performing
+    grade, including when the obligor's rating grade is still a performing one.
+  - The exposure-weighted PD cells include it at 100%: C / OF 08.01 column 0010,
+    C / OF 09.02 column 0080, and Pillar 3 CR6 column f and CR9 columns f / g.
+  - C / OF 08.05 counts an obligor in default at the reporting date in row 0170
+    as a recorded decision (P1.381).
+- **Basel 3.1 slotting: short-maturity columns A / C apply only on the Art.
+  153(5)(d) election.** Basel 3.1 only; without the election U-TREA and EL rise.
+  The short-maturity columns of PS1/26 Art. 153(5) Table A (Strong 50%, Good
+  70%; HVCRE 70% / 95%) apply only when the firm elects them through
+  `CalculationConfig.basel_3_1(..., slotting_short_maturity_election=True)`. The
+  default, `False`, applies the Art. 153(5)(c) columns B / D to Strong and Good
+  exposures whatever their maturity, and the Art. 158(6) expected-loss rate
+  follows the column applied. The band is sealed as
+  `slotting_short_maturity_rw_applied`, and C 08.06 / OF 08.06 and Pillar 3 CR10
+  cut their maturity rows on it: a short-dated Strong or Good exposure without
+  the election is reported on the ≥ 2.5-year row. Satisfactory, Weak and Default
+  exposures have one Table A column each, so they stay on their < 2.5-year rows.
+  CRR's mandatory Table 1 maturity split is unchanged. Where the output floor
+  binds, the floored TREA can fall, because the higher EL lowers OF-ADJ
+  (P1.204).
+- **Basel 3.1 A-IRB: the retail mortgage LGD floors and RWEA floor apply only to
+  residential security.** Basel 3.1 only. A retail exposure secured only on
+  commercial immovable property stays in `retail_mortgage`, keeping R = 0.15 and
+  the OF 08.01 retail CRE sheets 0018 / 0019, and now gets the other-retail
+  treatments its security calls for: the Art. 163(1)(c) 0.05% PD floor, not
+  0.10%; no Art. 154(4A)(b) 10% RWEA floor; and the Art. 164(4)(c) LGD* floor in
+  place of the flat 5% (LGDU 30%, with LGDS of 0% for financial collateral, 10%
+  for receivables and immovable property, and 15% for other physical
+  collateral). The first two only lower capital. The LGD floor moves it either
+  way: with thin or property-only cover it rises (40% property cover: 5% to
+  22%), and where cover is mostly financial collateral it falls below the old 5%
+  (95% cash cover: 1.5%). An exposure that residential property may secure keeps
+  the residential floors: a house pledged directly, at any ancestor facility, at
+  the obligor or through `collateral_links`; a residential `collateral_type`
+  synonym; real estate of unreported or ADC type; and a row attested as a UK
+  residential mortgage commitment. The new hierarchy column
+  `re_collateral_may_be_residential` carries this. CRR is unchanged (P1.324).
+- **Basel 3.1: the 10% IRB mortgage RWEA floor reaches only exposures secured by
+  UK residential property** (PS1/26 Art. 154(4A)(b), OF 08.01 column 0253).
+  Basel 3.1 only; RWEA falls only where a firm supplies a non-UK property
+  location. Collateral rows take a new optional `property_country_code`, which
+  must be an officially assigned ISO 3166-1 alpha-2 code (`UK` is read as
+  `GB`). The floor comes off an exposure only when a possibly-residential
+  `real_estate` row positively located outside the UK secures it and no
+  possibly-residential property in the UK or unlocated reaches it by any CRM
+  route: `collateral_links`, any ancestor facility, any real-estate alias, and
+  loan-row `property_type` / `ltv`. A null, malformed or placeholder code (`GBR`,
+  `ZZ`, `XX`, any ISO user-assigned code) keeps the floor, and so does supplying
+  no code at all, so existing books are unchanged. The obligor's country is not
+  used. No effect under CRR (P1.337).
+- **The QRRE per-person limit counts a multi-option facility's umbrella once per
+  individual** (CRR Art. 154(4)(c); PS1/26 Art. 147(5A)(c)). Both regimes.
+  - Under a multi-option facility, each individual's exposure is capped at the
+    umbrella (root) facility's limit: the umbrella limit or the sum of the
+    separate limits under it, whichever is lower, never just the largest single
+    sub-limit. The cap is applied separately to each individual, even where
+    sub-lines under one umbrella belong to different people.
+  - The earlier count is kept where the umbrella has no limit, a limit under it
+    is missing, the person's drawings under it exceed its limit, a drawing cannot
+    be converted into the umbrella's currency, or a sibling sub-line does not
+    qualify as QRRE.
+  - A drawing is a loan or contingent, on or off balance sheet, floored at zero
+    (a netted credit balance included), in the umbrella's currency.
+  - Exposures only ever move from retail-other to QRRE. The IRB effect can go
+    either way: lower below a PD of about 7.3%, higher above it or where the
+    Basel 3.1 QRRE PD / LGD floors bind. S-TREA is unchanged.
+  - The hierarchy stage adds `root_facility_limit` and
+    `root_facility_utilisation`. A QRRE multi-option-facility portfolio
+    (`qrre-mof`) is registered in the supervisory validation register in both
+    regimes, so the reporting gates can see the per-person limit move rows
+    between the C 08.01 / OF 08.01 retail QRRE and other-retail sheets (P1.355).
+- **Connected-client groups follow chains, mutual mappings and shared members.**
+  Both regimes; RWA moves either way. `lending_mappings` rows are read as
+  directed edges: a group is a lead plus everything reachable from it (CRR Art.
+  4(1)(39)(a), "directly or indirectly"), a cycle is one group, and a
+  counterparty mapped under two leads counts toward each group and is tested
+  against the largest one that contains it. Before, the first mapping row won,
+  so chains, A ↔ B pairs and shared members understated the amount owed. One
+  grouping now drives the retail threshold (CRR EUR 1m / PS1/26 GBP 880,000),
+  the CRR Art. 501 E*, the solo and sub-consolidated group-wide increments and
+  `lending_group_totals`. A new `HIE007` warning names shared members and
+  cycles.
+  - Unrated obligors pushed over the threshold rise from 75% (natural persons to
+    100%; SMEs to 100% under CRR, 85% under Basel 3.1).
+  - Rated SMEs take their corporate rating weight and can fall: 20% at CQS 1,
+    50% at CQS 2. Basel 3.1 S-TREA falls with them.
+  - Under IRB, an SME leaving retail is routed by the corporate permission. Its
+    RWA can fall (a high own-estimate retail LGD replaced by the F-IRB
+    supervisory LGD) or rise.
+  - CRR E* only rises.
+  - With the optional Basel 3.1 0.2% granularity test elected, larger groups can
+    let an unrelated small obligor pass.
+  - No registered portfolio moves (P1.465).
+- **Basel 3.1: the F-IRB-only rule for financial and large corporates covers
+  `company`-typed obligors and excludes specialised lending** (PS1/26 Art.
+  147(4C) with Art. 147A(1)(e)(ii)). Basel 3.1 only; CRR is unchanged.
+  - Obligors typed `company` (an alias of `corporate`) are tested against the
+    GBP 440m group-revenue threshold, including the conservative default for
+    unknown revenue, which raises `CLS008`, and the group roll-up warning
+    `CLS011`. Before, a large `company` kept A-IRB on its own LGD and was
+    reported on OF 08.01 sheet 0011; it now gets F-IRB and is reported on sheet
+    0022 and OF 09.02 row 0048.
+  - Specialised-lending exposures (those with a specialised-lending record) are
+    no longer caught by the revenue or FSE test, as Art. 147(4C)(a) requires. An
+    A-IRB object, project or commodities-finance exposure keeps its own LGD;
+    before, it was nulled and fell to the 40% fallback with a `BR001` warning.
+    `CLS008` and `CLS011` no longer fire for counterparties that have a
+    specialised-lending record.
+  - The `CLS008` reference cites Art. 147(4C)(b)(ii) and Art. 147A(1)(e)(ii)
+    instead of Art. 147A(1)(d) (P1.321).
+- **Basel 3.1: counterparties flagged `apply_fi_scalar` are financial sector
+  entities.** Basel 3.1 only; CRR is unchanged. The flag requests the Art.
+  153(2) 1.25× correlation multiplier, which applies only to large and
+  unregulated financial sector entities, and PS1/26 IRB Part rule 1.3 defines
+  both of those as financial sector entities. Their non-retail exposures (where
+  the obligor is not a natural person) now fall in the financial-and-large-
+  corporates subclass (Art. 147(4C)(b)(i)). They are restricted to Foundation
+  IRB (Art. 147A(1)(e)), take the 45% senior supervisory LGD and Foundation
+  Collateral Method LGDU (Art. 161(1)(a)) instead of 40%, and report on OF 08.01
+  sheet 0022 and OF 09.02 row 0048. Two new warnings: `CLS018` flags rows whose
+  FSE status was derived from the flag, and `CLS019` flags the flag on a natural
+  person or a retail exposure, where it is not read as FSE status (P1.400).
+- **Named MDBs and international organisations take the central-government IRB
+  class** (CRR Art. 147(3)(b)–(c); PS1/26 Art. 147(3)(f)–(g)). Both regimes.
+  Internally rated exposures to Art. 117(2) named multilateral development banks
+  and Art. 118 international organisations now keep that class; before, the
+  classifier overwrote it with the Standardised label. Under CRR they now match
+  a central-government F-IRB / A-IRB permission instead of falling to SA at 0%,
+  take the central-government PD floor on the IRB leg (Art. 160(1) floors only
+  corporates and institutions), and report on the C 08.01 central-government
+  sheet and in C 09.02 row 0010. A `model_permissions` row keyed on `mdb` or
+  `international_organisation` no longer matches these exposures, because Art.
+  147(2) has no such class; the classifier raises `CLS006` when an internally
+  rated exposure falls to SA for that reason. Under Basel 3.1,
+  `rgla_institution` / `pse_institution` and every MDB now carry the
+  central-government IRB class (PS1/26 Art. 147(3)(c)–(f)) but stay Standardised
+  (Art. 147A(1)(a)), so Basel 3.1 RWA and the output floor do not change
+  (P1.303).
+- **CRR: non-named MDBs on F-IRB / A-IRB are reported in the IRB institutions
+  class** (Art. 147(4)(c)). CRR only; no capital figure changes. CRR Art.
+  147(4)(c) assigns an MDB that does not get a 0% risk weight under Art. 117 to
+  the institutions class. These exposures now appear on the C 08.01–08.05
+  institutions sheet, in C 09.02 row 0020, in C 02.00 rows 0270 / 0330 and in
+  the Pillar 3 CR6 / CR7 / CR7-A institutions rows. Before, they kept the
+  standardised-approach label `mdb`: they produced a C 08 `mdb` sheet that no
+  published sheet code addresses, failed EBA rules `v6052_m`, `v0210_m` and
+  `v0211_m`, and were dropped from CR6. `summary_by_class` and the
+  reconciliation's class component show them under `institution`. Standardised
+  exposures, slices substituted to a guarantor (which keep the guarantor's
+  class), named Art. 117(2) MDBs and Basel 3.1 are unchanged (P1.366).
+- **CRR IRB equity: one diversified-private-equity predicate for both methods.**
+  CRR only. "Private equity exposures in sufficiently diversified portfolios"
+  (Art. 155(2) 190% simple risk weight; Art. 155(3) / 165(2) 65% PD/LGD LGD) is
+  now one predicate that both IRB equity methods read, claimed only by setting
+  `equity_type = "private_equity_diversified"`. The `is_diversified_portfolio`
+  column the methodology guide used to recommend was never part of the equity
+  input schema: the loader dropped it without an error, so flagged holdings were
+  weighted as undiversified (370%, or a 90% LGD). The guide now says to use the
+  equity type, and the engine no longer reads that column anywhere. No figure
+  produced from loaded input changes. The Art. 165(2) 65% LGD branch has its
+  first test (P1.206).
+- **The Basel 3.1 output floor is taken over the whole book** (PRA PS1/26 Art.
+  92(2A), 92(3), 92(3A), 92(4)). Basel 3.1 only; RWA down where the floor binds.
+  `apply_floor_with_impact` builds U-TREA from every row's own RWEA and S-TREA
+  from every row's standardised RWEA: `sa_rwa` on IRB, slotting and CCR-via-SA
+  rows, own RWEA on standardised and equity rows. The BA-CVA RWEA is added to
+  both legs, which is why it is now computed before aggregation. Art. 92(3) /
+  92(3A) build both legs "in respect of all the business activities of an
+  institution". Before, the engine floored the modelled subset and re-added the
+  SA and equity books outside the max, which overstated TREA by up to
+  (1 − x) × (SA + equity) wherever its floor bound.
+  - The shortfall still lands pro rata (by `sa_rwa`) on floor-eligible rows
+    only, so SA and equity rows keep their own RWEA.
+  - The floor-aware facility-share resolver scores every member as x × its
+    standardised RWEA, so a standardised member is no longer treated as outside
+    the max.
+  - The OF-ADJ GCRA cap is 1.25% of the whole book's paragraph-3A risk-weighted
+    exposure amounts. Art. 379 Column 4 free deliveries stay in the base; Art.
+    378 DvP settlement lines are excluded; a non-finite figure counts as zero.
+    Before, the base was the modelled subset's SA-equivalent, and a NaN left
+    GCRA uncapped.
+  - `OutputFloorSummary.u_trea` / `s_trea` are the whole-book aggregates, and
+    the new `cva_rwa` field records the CVA RWEA that entered the max, so
+    `total_rwa_post_floor + cva_rwa = max(u_trea, floor_threshold)`.
+  - Measured: `facility-share-binding` 1,699,200 → 1,643,200; the IRB fixture
+    estate at 72.5%, −49.66m (−13%); the same estate at 60% no longer binds.
+    CRR is unchanged (P1.367, P1.212).
+- **The Basel 3.1 output floor counts the IRB Tier 2 credit for excess
+  provisions** (PS1/26 Art. 92(2A); Own Funds (CRR) Part Art. 62(d)). Basel 3.1
+  only; RWA up where the floor binds. The 0.6% cap had been computed on a column
+  the Basel 3.1 IRB and slotting branches leave empty, so IRB T2 was always 0.
+  On a book whose provisions exceed expected loss, OF-ADJ and the floor
+  threshold now rise by 12.5 × the capped excess, and so does TREA where the
+  floor binds. `el_summary.total_irb_rwa` and `t2_credit_cap` report the IRB +
+  slotting RWEA and 0.6% of it. CRR results are unchanged (P1.385).
+- **Basel 3.1 investment-grade elections are separate settings.** Basel 3.1
+  only. `CalculationConfig` takes the PS1/26 Art. 122(6) Standardised Approach
+  permission (`sa_investment_grade_permission`) and the Art. 122(8)(b)
+  output-floor election (`output_floor_investment_grade_election`) as two
+  settings. The permission sets the 65% / 135% weight of unrated non-SME
+  corporates on the SA branch. The election sets the S-TREA weight of unrated
+  non-SME corporates weighted under the IRB Approach, and needs notice to the
+  PRA, not permission. `use_investment_grade_assessment` is deprecated: it still
+  stands in for each election left unstated and raises a `DeprecationWarning`,
+  so existing configurations calculate the same capital. OF 08.01 row 0200 "of
+  which: investment grade" changes:
+  - Before, it reported every unrated IRB corporate leg whose counterparty input
+    carried `is_investment_grade`, whatever the election, including SME,
+    subordinated and defaulted legs, and fell back to a PD ≤ 0.5% proxy when
+    that column was absent.
+  - It now reports only legs whose output-floor weight is the Art. 122(6)(a) 65%
+    under the Art. 122(8)(b) election; legs weighted by Art. 122(11) (SME), Art.
+    133 (subordinated) or Art. 127 (default) are left out. Under Art. 122(8)(a)
+    the row is left unreported (P1.475).
+- **SA-CCR option delta measures T from the reporting date to expiry.** Both
+  regimes. Art. 279a(1)(a) of the PRA Counterparty Credit Risk (CRR) Part,
+  unchanged by PS1/26, defines T as "the period between the expiry date of the
+  option (Texp) and the calculation date"; the engine measured it from the
+  trade's `start_date`, the option's original tenor. Any option struck before
+  the reporting date (seasoned) or after it (forward-start) therefore carried the
+  wrong Black-Scholes delta, PFE add-on and EAD. For example, at-the-money
+  commodity options with a year left carried add-ons 23% too high for a call
+  struck four years earlier, 6% too low for a forward-start call, and 40% too
+  low for a seasoned put. `compute_supervisory_delta_option` takes
+  `reporting_date`. An option at or past expiry takes the formula's limit as T
+  falls to 0 (|δ| 1 in the money, 0 out of it, 0.5 at the money) instead of a
+  NaN delta. The day-count basis stays calendar days / 365, and options whose
+  start date equals the reporting date are unchanged (P1.213).
+- **SA-CCR no longer gives a zero add-on when FX, equity or commodity inputs are
+  incomplete.** Both regimes.
+  - FX: a leg with no spot rate, or a run with no `fx_rates` table, enters
+    unconverted and the larger leg is taken; the trade is kept in its own
+    hedging set and reported `CCR026` (now also on `currency_leg2`). A trade with
+    no second-leg notional takes its first leg's notional: `CCR036` (warning)
+    when no second leg is stated, `CCR037` (error) when the notional is an
+    estimate. With the second leg stated in the reporting currency, the trade is
+    priced on rule (ii)'s complete value and nets normally, with no finding.
+  - Equity and commodity: a trade with no market price × units takes its
+    notional, at face value at any maturity (Art. 279b(1)(c)), reported
+    `CCR035`. When that notional is 0 or null, the trade is reported `CCR038`
+    (error) (P1.406).
+- **Basel 3.1 OF 07.00 and OF 09.01 report each real-estate exposure in exactly
+  one Art. 124 limb.** OF 07.00 rows 0330–0360 and OF 09.01 rows 0091–0094
+  report each real-estate exposure in the limb the SA risk-weight route priced
+  it under: regulatory (Art. 124F–124I), other (Art. 124J) or ADC (Art. 124K).
+  Before, an ADC loan on commercial property was also reported in 0340, and also
+  in 0350 if its property was attested non-qualifying; a non-qualifying or
+  unvalued property was reported as regulatory; and a mortgage with its own LTV
+  but no property type fell out of every limb row. The four limb rows now sum to
+  the real-estate class total, and each OF 09.01 sub-row matches its OF 07.00
+  twin (`boe_b0978`–`b0989`) (P1.353).
+- **COREP "of which: SME" rows read the obligor's SME flag.** C 07.00 / OF 07.00
+  "of which: SME" rows read `is_sme` instead of the exposure-class name, so an
+  SME's split real-estate leg and its specialised-lending exposures appear in
+  row 0020 in both regimes, and under Basel 3.1 in rows 0343 / 0344. The
+  C 09.01 "of which: SME" rows use the same flag. Basel 3.1 OF 07.00 row 0341
+  now includes SME legs, with row 0343 as its "of which: to SMEs", so row 0340
+  equals 0341 + 0342 (`boe_b0732` / `boe_b0960`). Rows 0341 / 0343 / 0344 are
+  relabelled and listed in the taxonomy's order (0341, 0343, 0342, 0344)
+  (P1.378).
+- **C 07.00 / OF 07.00 and C 09.01 / OF 09.01 no longer admit IRB-origin
+  counterparty-credit-risk rows.** Capital-neutral. A CCR row whose origin
+  approach is IRB (F-IRB, A-IRB or slotting) had its exposure value and RWEA
+  published on C 07.00 and on a C 09.01 country sheet as well as on C 08.01; it
+  is now on C 08.01 only. A part of such a row that CRM substitutes onto an SA
+  guarantor still reports on the guarantor's C 07.00 sheet. Known gaps, not yet
+  fixed: that row's original exposure is missing from C 08.01 column 0020 and
+  C 09.02 column 0010, and a substituted part's flows are missing from C 08.01
+  column 0040 and C 07.00 column 0100. No registered reporting portfolio
+  carries such a row. The fix was surfaced by a new registered corpus
+  portfolio, `branch_limbs`, which exercises five regulatory limbs the branch
+  census had recorded as dead, so the ratchet now guards them: the PS1/26 Art.
+  121(6) `trade_exempt`, `floor_bound` and `floor_not_binding` outcomes, the
+  Art. 161(1) purchased-receivables `supervisory_subtype` LGD, and the A-IRB
+  CCR `ccr_modelled` LGD. Only the two desired-state `UNKNOWN_FALLBACK` limbs
+  remain dead (P1.341).
+- **CRR Pillar 3 OV1 discloses PD/LGD and Art. 48(4) IRB equity in row 3.** CRR
+  only. Equity under the Art. 155(3) PD/LGD approach, and an IRB firm's Art.
+  48(4) 250% significant-investment equity, are disclosed in row 3 (foundation
+  IRB) instead of row 2 (standardised approach). Row 2 now agrees with COREP
+  C 02.00's SA total, and rows 1 and 29 are unchanged. The cross-template tie
+  `irb_rwea_c08_01_vs_ov1` adds C 02.00 "Equity IRB" (row 0420) to the C 08.01
+  total and OV1 row UK 4a to rows 3 / 4 / 5, so a CRR IRB book holding such
+  equity no longer reports a false `TIE001` break. Basel 3.1 is unaffected
+  (P1.343).
+- **Basel 3.1 UKB CR5 follows the published PS1/26 Annex XIX column layout.**
+  The 27 named risk weights sit in columns a–y and aa–ab, with Others at ac. The
+  always-zero column z (300%), which the template does not have, is no longer
+  emitted, and an exposure at a weight the template does not name is reported in
+  Others (ac). No capital figure changes; UK CR5 (CRR) and CCR3 are unchanged
+  (D4.80).
+- **Basel 3.1 OF 09.02 starts at row 0020, as the taxonomy does.** Row 0010
+  "Central governments or central banks" is no longer generated: PS1/26 Annex II
+  §3.4.2 and the PRA001 taxonomy's OF09.02.01.01 start at row 0020, because Art.
+  147A(1)(a) puts every central-government, central-bank and quasi-sovereign
+  exposure on the Standardised Approach. The layout is held row for row and
+  column for column to the taxonomy. Row 0150 still totals every IRB leg, and a
+  new guard requires it to equal rows 0020 + 0030 + 0060 (`boe_b0786`), so a leg
+  of no published class can no longer drop out unseen. CRR C 09.02 keeps its
+  row 0010 (P5.60).
+- **A run halted by a stage crash keeps the findings raised before it.** Both
+  regimes; no RWA effect. The loader and input-validation findings, the
+  reporting-scope and securitisation findings, every completed stage's findings,
+  and calculator warnings on an equity-stage crash are reported in the same
+  order as on a completed run, with the `PIPELINE_<STAGE>` crash error last.
+  Before, such a run reported only the crash error. Every crash error's message
+  also names the exception type, for example "KeyError: 'exposure_reference'",
+  including crashes caught by the securitisation allocator, the equity
+  calculator and the loader (P1.495).
+- **A collateral link to a third-party deposit or an absent item no longer
+  empties the run.** Both regimes. A `collateral_links` row that names a deposit
+  held by a third-party institution, names no collateral item, or has a null
+  `collateral_reference` failed the CRM stage and emptied the results.
+  - A third-party deposit is read through its own beneficiary pair only. Its
+    links are not used, and one `CRM032` warning per deposit says so (CRR /
+    PS1/26 Art. 232(1); PS1/26 Art. 193(2A)).
+  - A link naming no item that the CRM link allocator holds gets no collateral.
+    It raises one rolled-up `CRM009` warning, beside the input gate's `CRM009`
+    error.
+  - A reference stated on an own-bank row as well as a deposit row keeps its
+    links for the own-bank row.
+  - Deposit citations are corrected from Art. 232(2) to Art. 232(1) (P1.494).
+- **Beneficiary and guarantor pointers are checked against what each stage
+  resolves.** Input validation checks the beneficiary pointers on collateral,
+  guarantees and provisions, and the guarantor on guarantees, against what each
+  engine stage actually resolves. A pointer that reaches nothing raises `DQ005`,
+  and a missing pointer raises `DQ001`. The finding is a warning where the input
+  cannot settle the outcome (for example, a facility undrawn row that may not be
+  minted). A real-estate collateral item listed in `collateral_links` is read
+  through its links, so a stale or missing own beneficiary on it is no longer
+  reported while link splitting is on (P5.52).
+- **A defect-injection gate timeout can no longer be published as an escape.**
+  In `scripts/defect_injection.py`, a mutant that no gate caught while a gate
+  timed out is scored `UNPROVEN`, and `injection_ratchet.py --check` refuses it.
+  `--resume` merges into the scorecard at `--out` instead of truncating it,
+  keeping only settled verdicts and re-measuring any verdict that rested on a
+  timeout. It refuses (exit 5, nothing written) a file measured on another
+  ladder, gate list, interpreter, mode, commit or baseline digest, or one that
+  does not record those fields, which includes every scorecard written before
+  this change. The scorecard is checked for writability up front and
+  checkpointed atomically after every mutant, so an interrupted multi-hour
+  campaign keeps what it measured, and the nightly workflow uploads it even when
+  the campaign step fails (P5.46).
+- **Four defect-injection mutants that no portfolio could reach now probe live
+  code.** The reachability probe also hashes every Pillar 3 disclosure
+  template, not only the COREP tables. The four catalogue mutants now edit live
+  code the regression portfolios run, so they probe reachable instead of
+  showing as expectation mismatches. Their old sites were a dead IRB wrapper, a
+  CR4 / CR5 equity row that can never fill, an RGLA limb that needs a sovereign
+  CQS no portfolio carries, and the third-party-deposit cap. A new contract test
+  refuses any mutant whose edit sits in a function nothing calls, and gives the
+  same answer inside a campaign as on a clean tree (P5.76).
+- **The pipeline collect-budget contract test no longer fails depending on test
+  order** (`tests/contracts/test_pipeline_collect_budget.py`). If a test before
+  it had left a UI reconciliation job running, it read 2–3.5× its banked counts.
+  Its Polars counters now count only the thread running the measured pipeline;
+  calls from other threads are reported separately and must be zero, and the
+  measurement fails with a named cause if a UI background job is still running.
+  A new autouse guard (`tests/conftest.py::_no_leaked_ui_job`) fails any test
+  that returns while a UI job it started is still running. The reconciliation
+  scope test waits for its jobs, so it no longer writes the real `~/.rwa_calc`
+  (P5.74).
+- **The oracle's `derive.py` regenerates `expected_values.json` identically on
+  every supported Python.** Python 3.13 and earlier compute the normal CDF
+  differently from 3.14, and the difference changed untouched IRB records in
+  their last digit. `tests/oracle/derive.py` keeps the committed value when the
+  only difference is float noise (at most 1e-12 relative) and prints how many
+  values it kept. A new test, `tests/oracle/test_derive.py`, checks that the file
+  regenerates without change under both CDF forms (P5.63).
+- **The Basel 3.1 SME oracle cases assert no supporting factor.** ORC-060 (SA,
+  £850,000) and ORC-097 (F-IRB, £7,209,125.55) assert the RWEA without a
+  supporting factor, and a supporting factor of 1. The authority is S.I. 2026/45
+  (FSMA 2023 Commencement No. 12), reg. 3(b) and Schedule Part 1, which revokes
+  CRR Art. 501 and 501a from 1 January 2027. A new pin test stops any SME
+  oracle, in either regime, from leaving its RWEA or its supporting factor
+  unasserted. Calculated RWA does not change (P1.323).
+- **The own-issue collateral acceptance tests pin the relief exactly.** The
+  P1.270 tests (CRR and Basel 3.1) pin the recognised third-party bond's relief
+  to a hand calculation from Art. 224(1) Table 1, with the Art. 224(2)(a) 20-day
+  secured-lending liquidation period, giving RWA 1,131,400 (CRR) and 848,500
+  (PS1/26) under Art. 223(5). They no longer accept any value below gross. The
+  fixture's 10-day liquidation-period override is gone, and the unit twin's four
+  recognised-collateral controls are pinned the same way (P5.55).
+- **The C 07.00 / OF 07.00 CRM-substitution unit frame carries producible
+  RWEA.** `_sa_results_with_substitution` gave its two corporate rows a 5% RWEA
+  haircut that no supporting factor explains. It is gone, so RWEA equals
+  exposure value × risk weight on every row. On row 0230 the phantom broke three
+  live published Error rules and no test noticed: EBA `v0325_m` under CRR
+  (corporate and Total sheets), BoE `boe_b0771` under Basel 3.1 (corporate
+  sheet) and BoE `boe_b1014` under Basel 3.1 (Total sheet). New tests pin the
+  100%-band identity behind all three (P5.68).
+- **The C 07.00 supporting-factor unit fixtures carry factors the engine can
+  produce.** CRR infrastructure × 0.75 flat (Art. 501a) and SME × 0.7619 for an
+  E* at or under the threshold (Art. 501), with
+  `rwa_pre_factor = ead_final × risk_weight`; they were × 0.95, × 0.85 and
+  × 0.70. A new guard, `test_c07_sf_fixture_reachability.py`, checks every
+  fixture row against the CRR pack. It reads null factor flags as "not applied",
+  as the engine does, so no row can escape it (P5.67).
+- **Payroll and pension citations in the tests read Art. 123(4).** The stale
+  "PS1/26 Art. 123(3)(a-b)" citations in the SA risk-weight unit tests now read
+  Art. 123(4), and the docstring that said payroll treatment is "not present in
+  CRR" now notes that CRR Art. 123 carries the same 35%. The `123(3)(a-b)` ban in
+  `tests/contracts/test_crr_art123_payroll_citation.py` covers the whole
+  `rwa_calc` source tree and all of `tests/`, not three named source files, and a
+  failure lists every offending path:line (P5.59).
+- **`PpuReason.ART_150_1_F` no longer cites the omitted Art. 113(7).** It no
+  longer describes Art. 150(1)(f) as a live UK "Art. 113(7) (IPS)"
+  permanent-partial-use condition. Under UK CRR the point still cross-refers to
+  Art. 113(7), but that paragraph was omitted on 31.12.2020 (S.I. 2018/1401
+  reg. 111(3)), so no exposure can meet it. Under Basel 3.1 (PS1/26) the point is
+  left blank, and the number 113(7) is reused for an unrelated rule. The
+  `PpuReason` class docstring and the CRR model-permissions spec state each
+  regime's status for the Art. 150(1) points. No calculation impact (P5.58).
 - **COREP books a guarantee's substitution flows before conversion factors when
   the covered part includes an undrawn or issued amount.** C 07.00 / OF 07.00
   cols 0050, 0060, 0090 and 0100 and C 08.01 / C 08.02 / OF 08.01 / OF 08.02
@@ -622,34 +2044,6 @@ filer guides each use their own published version. [Documentation releases](../d
   value, RWEA or capital figure moves. `boe_b0735` still breaks on such a return
   (OF 08.01 col 0100 is post-substitution, OF 08.03 col 0020 is not), now by the
   pre-conversion amount.
-- **Several guarantors on one exposure, one of them declined: the declined share now
-  moves to the other guarantors without being priced twice (P1.458, review GT-09).**
-  When a guarantee would not lower the risk weight the calculators decline it (CRR
-  Art. 193(1); PS1/26 Art. 193(2A) "may choose to disregard any item of credit
-  protection"), and a beneficial guarantor whose cover the CRM split had pro-rated
-  down may take over part of the declined share, up to its own protection
-  (Art. 235(1): the covered part is `min(GA, E)`). That reallocation was half
-  applied. It added the moved amount to the beneficial leg's covered amount without
-  moving any exposure value, so the declined leg still carried RWEA on its whole
-  exposure at the obligor's weight and the moved amount was charged again at the
-  guarantor's weight; and it measured a guarantor's unused protection against the
-  post-CCF covered amount instead of the CCF=100% basis, inventing cover on undrawn
-  commitments. RWEA was overstated, sometimes above the unprotected figure, which
-  CRR Art. 193(1) forbids: on GT-09's SA case (loan 1,000,000, guarantor A an
-  institution at CQS 2 covering 50%, a declined guarantor B covering 100%) the loan
-  was 916,667 under CRR / 816,667 under Basel 3.1 and is now 750,000 / 650,000, and
-  the undrawn 1,000,000 at 50% CCF was 583,333 under CRR against an unprotected
-  500,000 and is now 375,000. Guarantee legs now exchange their share of the
-  exposure on the CCF=100% basis and every per-leg amount moves with it (exposure
-  value, covered amount, the split balance-sheet amounts, and on IRB legs the RWEA
-  and expected loss); a declined leg keeps the rest at the obligor's weight rather
-  than being zeroed. Under Basel 3.1 the output floor's SA-equivalent pass, which
-  runs over IRB and slotting legs first, no longer reallocates them: it had zeroed
-  an SA-declined guarantor's cover on an IRB leg, so the IRB calculator then lost a
-  guarantee it found beneficial (one IRB case: 1,177,004 RWEA against 900,000).
-  No registered reporting portfolio holds a multi-guarantor exposure, so no golden
-  or baseline moves; the shape is in `tests/fixtures/multi_guarantor_decline_portfolio.py`
-  and `tests/integration/test_multi_guarantor_decline_pipeline.py`.
 - **Validating a Basel 3.1 filing package no longer slows down with the square
   of the countries it reports.** The Bank of England rule checks that
   `export_filing_package` runs through `rwa-filer` took 12 s on a return with
@@ -842,8 +2236,9 @@ filer guides each use their own published version. [Documentation releases](../d
   receivable EAD 0 → 100,000 (CRR), 40,000 → 100,000 (Basel 3.1). A bond is
   classed by its issuer, which lowers RWA (CL-11): F-IRB LGD 0.45 → 0.2295
   (CRR), 0.40 → 0.204 (Basel 3.1). The Simple Method gives a EUR deposit
-  securing a GBP loan the Art. 222(3) 20% floor. Remaining, on the backlog:
-  Simple Method netting and its Art. 239(1) maturity gate (NT-06).
+  securing a GBP loan the Art. 222(3) 20% floor. Simple Method netting and its
+  Art. 239(1) maturity gate (NT-06) were left on the backlog here; the maturity
+  gate is now fixed in this release (P1.462, under Fixed).
 - **Solo and sub-consolidated runs size retail and SME thresholds on the whole
   group.** Both regimes unless stated. The retail threshold (PS1/26 Art.
   123(1)(b)(ii), 123A(1)(b)(ii); CRR Art. 123(c)) and the Art. 501 E* count debt
@@ -907,10 +2302,10 @@ filer guides each use their own published version. [Documentation releases](../d
   with a `CCR022` error (0 → 3,682,132.64 and 0 → 5,600,000); a trade with no
   netting set is priced alone with a `CCR023` error instead of being dropped;
   and commodity and other-risks options carry the Art. 279a supervisory
-  volatility instead of a zero add-on. Remaining, on the backlog: an FX trade
-  with no rate for a leg still gets a zero add-on with no error, a null
-  `mtm_value` reads as 0, and an option with no underlying price uses a linear
-  delta.
+  volatility instead of a zero add-on. Left on the backlog here: an FX trade
+  with no rate for a leg got a zero add-on with no error (now fixed in this
+  release, P1.406, under Fixed), a null `mtm_value` reads as 0, and an option
+  with no underlying price uses a linear delta.
 - **SA-CCR reads netting-set collateral and margin terms, and converts trades
   into the reporting currency.** Both regimes. `ccr_collateral` is now valued
   with the Art. 224 haircuts (CC-02; Art. 276): received items reduce

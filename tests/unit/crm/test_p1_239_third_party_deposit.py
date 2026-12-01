@@ -1,5 +1,5 @@
 """
-P1.239/P1.240 — Art. 200(a)/232(2): third-party deposit, F-IRB deferral.
+P1.239/P1.240 — Art. 200(a)/232(1): third-party deposit, F-IRB deferral.
 
 Under the SA the covered part takes the holder institution's risk weight (pinned
 in the acceptance twins). Under F-IRB the substitution analogue is a deferred
@@ -11,7 +11,7 @@ Pipeline position:
     tests/unit — direct CRMProcessor.get_crm_unified_bundle drive.
 
 References:
-    - CRR Art. 200(a)/232(2): third-party deposit as other funded protection.
+    - CRR Art. 200(a)/232(1): third-party deposit as other funded protection.
     - IMPLEMENTATION_PLAN.md: P1.239/P1.240.
 """
 
@@ -158,4 +158,4 @@ class TestThirdPartyDepositFirbDeferral:
         warnings = _crm017(result)
         assert len(warnings) == 1
         assert warnings[0].exposure_reference == "EXP1"
-        assert warnings[0].regulatory_reference == "CRR Art. 200(a)/232(2)"
+        assert warnings[0].regulatory_reference == "CRR Art. 200(a)/232(1)"

@@ -107,6 +107,72 @@ LGD_floor = (E_unsecured / EAD) x LGDU_floor + sum_i((E_i / EAD) x LGDS_floor_i)
 | Other retail | Other physical | **15%** |
 | Other retail | Financial | **0%** |
 
+### Retail Secured Only on Commercial Property (P1.324)
+
+The engine's `retail_mortgage` class holds every retail exposure secured by immovable
+property, commercial as well as residential. That is right for the treatments that read
+*any* immovable property — R = 0.15 under Art. 154(3) ("retail exposures secured by
+immovable property collateral"), the CRR Art. 164(4) 15% commercial LGD bucket, and the
+OF 08.01 "Retail – Secured by commercial immovable property" sheets 0018 / 0019. But
+Art. 147(5B) puts only "retail exposures secured by residential immovable property" in the
+(d)(ii) subclass, and Art. 147(5C) sends every other retail exposure to (d)(iii) other
+retail. Three Basel 3.1 treatments name residential security, so a `retail_mortgage` leg
+secured **only on commercial property** takes the other-retail value of each:
+
+| Treatment | Residential-secured `retail_mortgage` | Commercial-only `retail_mortgage` |
+|-----------|---------------------------------------|-----------------------------------|
+| PD floor, Art. 163(1) | (b) `retail_mortgage` floor | (c) `retail_other` floor |
+| LGD floor, Art. 164(4) | (a) flat `retail_rre` floor | (c) LGD\* blend over every recognised collateral type (LGDU `retail_lgdu`; LGDS `financial_collateral`, `receivables`, `commercial_real_estate` for immovable property, `other_physical`); (b)(ii) `retail_other_unsecured` with no recognised collateral |
+| RWEA floor, Art. 154(4A)(b) | `mortgage_rw_floor` add-on | none |
+
+"Commercial-only" is `engine/irb/formulas.py::commercial_only_property_security_expr`:
+positive commercial evidence (`property_type == "commercial"`) and **no residential
+evidence on any of three carriers**:
+
+- `re_collateral_may_be_residential` is False. The hierarchy stage
+  (`engine/hierarchy/enrich.py::enrich_with_residential_security`) sets it wherever real
+  estate that is, or may be, residential reaches the exposure on a route the CRM allocates
+  collateral on: pledged directly, at the parent or **any ancestor** facility (the CRM's
+  facility cascade), at the obligor, or through the M:N `collateral_links` table. A row is
+  residential when `property_type` is `residential` or its `collateral_type` is a
+  residential synonym (`RESIDENTIAL_REAL_ESTATE_COLLATERAL_TYPES`, e.g.
+  `residential_property`); real estate of any recognised spelling not reported as
+  `commercial` (an ADC or unreported type) counts as possibly residential. The flag records
+  presence, not recognition, is never weighted and does not depend on row order;
+- `residential_collateral_value_uncapped` is not positive;
+- `is_uk_residential_mortgage_commitment` is not True (the firm's own attestation, which the
+  CCF stage reads for Table A1 row 4(b)).
+
+So a house behind a facility's undrawn row (drawn-basis residential value 0), behind a mixed
+house-and-shop security whose keep-first `property_type` reads "commercial", behind a link,
+behind a root-facility pledge, or typed with a synonym keeps the residential treatment. Any
+null also leaves a row on it, so the predicate moves only a row it can show to be
+commercial-only. CRR is unchanged: one flat Art. 163(1) PD floor, no A-IRB LGD input
+floor and no post-model adjustments.
+
+The first two limbs only release capital. The LGD limb moves it **either way**, because
+the (c) blend is not bounded below by the (a) flat floor it replaces: Art. 164(4)(c)(iv)
+gives financial collateral a 0% LGDS. Measured with `apply_lgd_floor`, EAD 100,000, own
+LGD 3%: commercial cover of 40,000 alone gives 0.22 (was 0.05); 60,000 cash plus 40,000
+property gives 0.04, and 80,000 cash plus 20,000 property or 95,000 cash gives the own
+estimate 0.03 (each was 0.05). With own LGD 1% and 95,000 cash the floor is the blend
+itself, 0.015.
+
+The UK-location limb of Art. 154(4A)(b) and 163(1)(b) is still not implementable — no
+property-country carrier reaches the IRB branch (P1.337).
+
+!!! warning "Known residual — capital understatement, not fixed by P1.324"
+    The positive commercial evidence is `property_type` alone, and the hierarchy leaves it
+    null when the shop reaches the exposure only through `collateral_links`, through a
+    non-parent ancestor facility, through a `contingent` beneficiary
+    (`add_collateral_ltv` reads direct pledges to `exposure` / `loan` only), or under a
+    commercial `collateral_type` synonym. Such a commercial-only `retail_mortgage` leg stays
+    on the residential limbs. That is **not** conservative. With own LGD 3%, 40%
+    commercial cover and R = 0.15, the risk weight the residential limbs give against the
+    correct other-retail one is 10.00% vs 11.90% at PD 0.30%, 10.00% vs 27.57% at PD 1%,
+    and 12.44% vs 54.75% at PD 3%. Only below a PD of about 0.24% do the residential limbs
+    give the higher figure. Recorded for a follow-up item.
+
 !!! note "Scope of Corporate vs Retail Floors"
     Corporate LGD floors (Art. 161(5)) and retail LGD floors (Art. 164(4)) are separate
     regulatory provisions. Institution exposures are restricted to **F-IRB only** under
@@ -163,7 +229,74 @@ risk-weighted exposure amounts for non-defaulted exposures which are retail expo
 secured by UK residential immovable property are greater than or equal to 10% of the
 exposure value ... (following application of any post model adjustments calculated under
 point (b) of Article 146(3))". The parenthetical puts limb (a) inside the comparison and
-nothing else. The floor is the pack scalar `mortgage_rw_floor`.
+nothing else. The floor is the pack scalar `mortgage_rw_floor`. It reaches non-defaulted
+`retail_mortgage` legs except those secured only on commercial property (see
+[Retail Secured Only on Commercial Property](#retail-secured-only-on-commercial-property-p1324)).
+
+The floor's scope has three cumulative limbs, and the gate
+(`engine/irb/adjustments.py::apply_post_model_adjustments`) reads one carrier per limb:
+
+| Limb | Carrier | A leg leaves the floor when |
+|------|---------|-----------------------------|
+| non-defaulted | `is_defaulted` | it is `True` (a null reads as not defaulted) |
+| retail secured by residential property | `exposure_class == retail_mortgage` | the leg is any other class (the class is over-inclusive of retail legs secured only on commercial property — conservative) |
+| **UK** residential property | `re_collateral_residential_non_uk_only` | it is `True` |
+
+The location is the **property's**, never the obligor's: a UK resident's mortgage on a
+house in Spain is out of scope, and a non-resident's mortgage on a house in London is
+in it. The hierarchy stage derives the carrier from the collateral
+`property_country_code` (P1.337, `engine/hierarchy/property_location.py`). A property
+"may be residential" unless its `property_type` is `commercial` — a null type counts.
+A location is evidence only when it is an **officially assigned** ISO 3166-1 alpha-2
+code other than `GB` (`data/schemas.py::ISO_3166_1_ALPHA2_ASSIGNED`; `UK` is read as
+`GB`; `JE` / `GG` / `IM` are not the UK). Null, `GB`, a malformed code such as `GBR`,
+and a correctly shaped code that names no place are not: the user-assigned codes `AA`,
+`QM`–`QZ`, `XA`–`XZ` and `ZZ` (CLDR's "Unknown Region"), which hold placeholders such
+as `XX` and `ZZ`, and Kosovo's user-assigned `XK`, all read as an unknown location. The
+carrier is `True` only when **both** hold:
+
+- **Release evidence** (read narrowly): a `real_estate` row that may be residential
+  and is located outside the UK is pledged, through its own `beneficiary_type` /
+  `beneficiary_reference`, to the exposure, its **immediate** parent facility or its
+  counterparty.
+- **Nothing keeps the floor on** (read on every route by which the CRM stage attaches
+  real estate to an exposure): no property that may be residential and is in the UK or
+  unlocated reaches the exposure through its own beneficiary **or any
+  `collateral_links` edge**, pledged to the exposure, to **any ancestor facility** or
+  to the counterparty, under **any real-estate `collateral_type` alias**
+  (`REAL_ESTATE_COLLATERAL_TYPES`: `rre`, `property`, `residential_property`, ...).
+  Property data on the **loan row** — a `property_type` other than `commercial`, or an
+  `ltv` with no `property_type` (the classifier reads either as evidence of property
+  security) — describes a property with no location and also keeps the floor on,
+  unless a real-estate row that may be residential is pledged to that loan itself (the
+  two are then read as one property).
+
+Each asymmetry errs toward keeping the floor: a non-UK property that reaches the
+exposure only through a link, a grandparent facility or an alias does not release it
+on its own. No property row at all reads `False`, so an unknown location never releases
+capital. The flags are not weighted by value, so an undrawn facility headroom row
+(allocated no collateral value) carries its facility's flag. Under CRR there is no
+paragraph 4A and the carrier has no effect.
+
+| Security of a non-defaulted A-IRB retail mortgage | Floor |
+|---------------------------------------------------|-------|
+| one residential property, `property_country_code = "US"` | off |
+| one residential property, `GB` / `UK` / null | on |
+| one residential property, `ZZ` / `XX` / `AA` / `QZ` (placeholder, no place) | on |
+| residential `ZZ` + residential `US` | on |
+| residential `US` + residential `GB` | on |
+| residential `US` + untyped `GB` | on |
+| one untyped property, `US` | off |
+| commercial `GB` + residential `US` | off |
+| residential `US` + a `GB` property linked through `collateral_links` | on |
+| residential `US` + a `GB` property pledged to a grandparent facility | on |
+| residential `US` + a `GB` property typed `rre` | on |
+| `US` property at counterparty level + loan-row `property_type = residential` | on |
+| `US` property at counterparty level + loan-row `ltv`, no `property_type` | on |
+| `US` property pledged to the loan + loan-row `property_type` or `ltv` | off |
+| `US` property reached only through a link, a grandparent facility or an alias | on |
+| commercial only (any location) | on (the class proxy above) |
+| no property row (classed by `product_type`) | on |
 
 !!! note "Sequencing corrected (P1.325)"
     An earlier revision of this page said the floor is applied first and both scalars

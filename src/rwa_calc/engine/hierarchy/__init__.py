@@ -13,11 +13,19 @@ Layout:
 - ``facility_fx``      — drawings put in their facility's currency before
   headroom netting
 - ``facility_warnings`` — HIE004 / HIE005 / HIE006 facility-undrawn warnings
+- ``group_obligor``    — scoped-run whole-group increments per group
 - ``unify``            — loans/contingents/undrawn -> unified exposure frame
-- ``enrich``           — unified-frame decoration (QRRE, ratings, RE, LTV,
-  lending group)
+- ``enrich``           — unified-frame decoration (QRRE, ratings, RE, LTV)
+- ``lending_groups``   — groups of connected clients from ``lending_mappings``
+  (chains, cycles, shared members; HIE007) and the one max-over-groups
+  aggregation the retail threshold, Art. 501 E* and the scoped-run increments
+  share
 - ``re_ltv``           — PS1/26 Art. 124C LTV derivation for a property
   supplied without ``property_ltv``
+- ``re_links``         — the property-enrichment view of a real-estate item
+  spread over several beneficiaries by ``collateral_links``
+- ``property_location`` — PS1/26 Art. 154(4A)(b) property-location carrier
+  (``re_collateral_residential_non_uk_only``), read on every CRM security route
 
 The ``run(ctx, rulepack, run_config)`` adapter that wires this domain into the
 fold lives at ``engine/stages/hierarchy.py``, not here: ``engine/stages/`` is

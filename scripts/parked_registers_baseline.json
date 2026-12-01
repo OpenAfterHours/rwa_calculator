@@ -1,27 +1,39 @@
 {
   "_comment": "Parked-findings ratchet (scripts/check_parked_registers.py --check). Each entry is a finding a gate MADE and the estate agreed to tolerate, so the id set may only SHRINK: --update-baseline prunes and refreshes owners but refuses to add, and banking a new parked finding means hand-editing this file so the decision appears in review. See IMPLEMENTATION_PLAN.md P5.41 and docs/development/escape-log.md 2026-08-09 entry 4.",
   "registers": {
+    "cell_rederivation_known_differences": {
+      "c0200-0250-0010": "P2.83"
+    },
     "classification_known_disagreements": {
-      "D2-large-corporate-test-keys-on-one-entity-type-string": "P1.321",
-      "D3-irb-class-overwritten-by-the-sa-class": "P1.303",
-      "D4-b31-quasi-sovereign-irb-class-still-institution": "P1.303",
+      "D2-large-corporate-test-keys-on-one-entity-type-string": "P1.481",
       "D5-instrument-classes-in-the-irb-codomain": "P1.322",
-      "D6-named-mdb-and-international-organisation-cannot-reach-irb-under-crr": "P1.303",
       "D7-covered-bond-cannot-reach-irb": "P1.322"
     },
-    "oracle_known_disagreements": {
-      "ORC-142": "P1.337",
-      "ORC-257": "P1.330",
-      "ORC-258": "P1.330",
-      "ORC-275": "P1.330",
-      "ORC-278": "P1.330",
-      "ORC-279": "P1.330",
-      "ORC-280": "P1.330",
-      "ORC-281": "P1.330"
+    "oracle_known_disagreements": {},
+    "rwa_filer_arelle_known_disagreements": {},
+    "test_tree_parked_markers": {
+      "tests/acceptance/reporting/test_c08_interbank_netting.py::test_runs_registers_an_firb_loan_netted_against_a_sub_three_month_deposit[b31]": "P2.75",
+      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_grade_breakdown_memo_counts_the_inflow[BASEL_3_1-institution_firb]": "P1.491",
+      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_grade_breakdown_memo_counts_the_inflow[BASEL_3_1-total_firb_slotting]": "P1.491",
+      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_grade_breakdown_memo_counts_the_inflow[CRR-institution]": "P1.491",
+      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_off_balance_sheet_memo_counts_the_inflow[BASEL_3_1-institution_firb]": "P1.491",
+      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_off_balance_sheet_memo_counts_the_inflow[BASEL_3_1-total_firb_slotting]": "P1.491",
+      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_off_balance_sheet_memo_counts_the_inflow[CRR-institution]": "P1.491",
+      "tests/acceptance/reporting/test_irb_shapes_template_coverage.py::TestLargeCompanyIsFoundationIrbOnly::test_the_large_company_reports_on_the_cr9_financial_and_large_leaf": "P2.92",
+      "tests/acceptance/reporting/test_re_split_template_coverage.py::TestKnownEngineGaps::test_cr5_secured_row_includes_mixed_collateral_secured_legs": "P3.7",
+      "tests/acceptance/reporting/test_re_split_template_coverage.py::TestKnownEngineGaps::test_crr_commercial_collateral_splits_when_rental_coverage_is_attested": "P1.528",
+      "tests/conformance/test_classification_conformance.py::test_irb_class_stays_inside_the_article_147_codomain": "P1.322",
+      "tests/properties/test_template_row_axis.py::test_high_risk_leg_reaches_a_pillar3_class_row": "P3.7",
+      "tests/properties/test_template_row_axis.py::test_sa_specialised_lending_leg_reaches_a_pillar3_class_row": "P3.7",
+      "tests/unit/crr/test_p1_375_art_501a_seniority.py::TestP1375C0700::test_p1_375_a_subordinated_sme_leg_is_reported_as_sme_relief": "P2.56",
+      "tests/unit/test_hierarchy.py::TestInheritanceTruthTable::test_inheritance_truth_table[7_desync_blocked]": "P1.464"
     }
   },
   "sources": {
+    "cell_rederivation_known_differences": "tests/conformance/cell_rederivation.toml [[cell]] known_difference",
     "classification_known_disagreements": "tests/conformance/classification_table.toml [[known_disagreement]]",
-    "oracle_known_disagreements": "tests/oracle/test_oracle.py::KNOWN_DISAGREEMENTS"
+    "oracle_known_disagreements": "tests/oracle/test_oracle.py::KNOWN_DISAGREEMENTS",
+    "rwa_filer_arelle_known_disagreements": "packages/rwa-filer/tests/boe/test_publisher_issues_oracle.py::KNOWN_DISAGREEMENTS",
+    "test_tree_parked_markers": "tests/ + packages/*/tests/ - literal-reason strict xfail / unconditional skip"
   }
 }

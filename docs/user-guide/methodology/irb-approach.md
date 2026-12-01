@@ -236,6 +236,8 @@ Large financial sector entities (**LFSEs**) and unregulated financial sector ent
 
 Set `apply_fi_scalar = True` on the counterparty record for entities meeting these criteria. The calculator derives `requires_fi_scalar` directly from this flag.
 
+Under **Basel 3.1** the flag also says the obligor is a financial sector entity: PS1/26 IRB Part rule 1.3 defines both the large FSE and the unregulated FSE as financial sector entities. So a non-retail exposure to a flagged obligor that is not a natural person goes to the financial-and-large-corporates subclass (Art. 147(4C)(b)(i)), is restricted to F-IRB (Art. 147A(1)(e)) and takes the 45% senior F-IRB LGD (Art. 161(1)(a)), even if `is_financial_sector_entity` is not set. The run raises warning CLS018 when it applies this, and CLS019 when the flag is set on a natural person or a retail exposure (where it is not read as FSE status). CRR reads the flag as the multiplier only.
+
 !!! warning "Not the same as the Art. 147A large corporate threshold"
     The 1.25x correlation multiplier applies to **financial sector entities** based on the LFSE **total-assets** threshold (EUR 70bn CRR / GBP 79bn B31). The Art. 147A(1)(e) large corporate threshold (**GBP 440m revenue**) is an approach restriction (F-IRB only under Basel 3.1) — it does not trigger the correlation uplift. See the [Key Differences](../../framework-comparison/key-differences.md#financial-sector-correlation-multiplier) for comparison.
 

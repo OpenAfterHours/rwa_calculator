@@ -4,10 +4,14 @@ EU member-state sovereign domestic-currency expression helpers.
 Pipeline position:
     Consumed by the SA risk-weight + guarantee-substitution paths
     (``sa/risk_weights.py``, ``sa/rw_adjustments.py``), the IRB guarantee path
-    (``irb/guarantee.py``), the CRM guarantee path (``crm/guarantees.py``) and
-    the approach classifier (``engine/classify/approach.py``) to identify EU
-    domestic-currency central-government / central-bank exposures eligible for
-    the Art. 114(4)/(7) 0% risk weight.
+    (``irb/guarantee.py``) and the CRM guarantor-eligibility path
+    (``crm/guarantor_eligibility.py``) to identify EU domestic-currency
+    central-government / central-bank exposures eligible for the Art. 114(4)/(7)
+    0% risk weight; ``ccf.py`` and ``crm/life_insurance.py`` use only the pre-FX
+    denomination-currency selector. These are SA risk-weight and CRM rules, never
+    approach routing: the approach classifier (``engine/classify/approach.py``)
+    does not import this module (pinned by
+    ``tests/contracts/test_sovereign_approach_gate.py``).
 
 Key responsibilities:
 - Rebind the cited ``eu_country_domestic_currency`` rulepack ``CategoryMap``
@@ -15,7 +19,8 @@ Key responsibilities:
   ``Expr.replace_strict`` — the rulepack is the value home; this module is the
   consumer-side binding so the engine never imports ``data/tables``.
 - Build the domestic-currency-match / domestic-CGCB-guarantor boolean
-  expressions and the pre-FX denomination-currency selector.
+  expressions and the pre-FX denomination-, guarantee- and funding-currency
+  selectors.
 
 References:
 - CRR Art. 114(4)/(7): 0% RW for EU CGCB in a member state's domestic currency
@@ -236,6 +241,40 @@ def denomination_currency_expr(schema_names: list[str] | set[str]) -> pl.Expr:
     if "original_currency" in names:
         return pl.col("original_currency")
     return pl.col("currency")
+
+
+@cites("CRR Art. 235")
+@cites("PS1/26, paragraph 235")
+def guarantee_currency_expr(schema_names: list[str] | set[str]) -> pl.Expr | None:
+    """
+    Return the currency of the exposure to a guarantor — the guarantee's own.
+
+    Art. 235(1) prices the covered part as an exposure to the protection
+    provider, and that exposure is the claim under the guarantee, so its
+    currency is ``guarantee_currency``. A null guarantee currency (a legacy or
+    no-guarantee row) falls back to the exposure's pre-FX denomination; the
+    Art. 233(3) 8% FX haircut separately handles any mismatch between the two.
+    Read by the guarantor's Art. 114(4)/(7) domestic-currency test, its
+    Art. 115(5) sterling test and its PS1/26 Art. 121(6) local-currency test, on
+    the SA and IRB substitution paths alike.
+
+    Args:
+        schema_names: Column names from ``lf.collect_schema().names()``.
+
+    Returns:
+        Polars expression yielding the guarantee currency per row, or None when
+        the frame carries neither a guarantee nor an exposure currency.
+    """
+    names = set(schema_names)
+    has_exposure_ccy = "original_currency" in names or "currency" in names
+    has_guarantee_ccy = "guarantee_currency" in names
+    if has_guarantee_ccy and has_exposure_ccy:
+        return pl.col("guarantee_currency").fill_null(denomination_currency_expr(names))
+    if has_guarantee_ccy:
+        return pl.col("guarantee_currency")
+    if has_exposure_ccy:
+        return denomination_currency_expr(names)
+    return None
 
 
 @cites("CRR Art. 114")

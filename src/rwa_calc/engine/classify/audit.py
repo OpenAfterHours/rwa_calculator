@@ -11,25 +11,29 @@ Key responsibilities:
 - ``collect_input_warnings``: CLS009 (LFSE assets unknown), CLS016 (SME
   status decided by the consolidated group), CLS015 (Basel 3.1 SME turnover
   unknown), CLS008 (null corporate group annual_revenue under Basel 3.1,
-  Art. 147A(1)(d) conservatism), CLS011 (a group-revenue roll-up that forces
-  F-IRB, Art. 147(4C)(b)(ii)) and CLS013 (a null counterparty ``entity_type``,
-  Art. 112 class undeterminable — RC-12) — one collect over the counterparty
-  lookup.
+  Art. 147(4C)(b)(ii) / 147A(1)(e)(ii) conservatism), CLS011 (a group-revenue
+  roll-up that forces F-IRB, Art. 147(4C)(b)(ii)), CLS013 (a null counterparty
+  ``entity_type``, Art. 112 class undeterminable — RC-12) and SA011 (a non-UK
+  PSE with no ``is_equivalent_jurisdiction``, weighted at the Art. 116(5) 100%
+  as obligor and as guarantor) — one collect over the counterparty lookup.
 - ``collect_classified_frame_warnings``: the row-count roll-ups over the
   materialised classified frame, from ONE collect — DQ008 for
   ``is_defaulted=False ∧ beel>0`` rows, CLS010 for revolving retail rows a
   QRRE gate kept out of QRRE, SA006 for project-finance rows whose phase
   was defaulted to pre-operational, CLS012 for slotted rows with no
-  recognised grade, RE005 for a mortgage label without evidence of security
-  and RE006 for an LTV derived from the property value (eager — must run
-  post-materialise).
+  recognised grade, RE005 for a mortgage label without evidence of security,
+  RE006 for an LTV derived from the property value, and CLS018 / CLS019 for
+  an ``apply_fi_scalar`` flag read as (or withheld from) FSE status under
+  Basel 3.1 (eager — must run post-materialise).
 - ``collect_group_threshold_warnings``: AGG004 aggregate warning for rows that
   failed the retail threshold only because of debt owed to other entities of
   the reporting group (solo / sub-consolidated runs; post-materialise).
 - ``build_audit_trail``: per-exposure classification reason frame.
 
 References:
-- PRA PS1/26 Art. 147A(1)(d): large-corporate F-IRB restriction (CLS008)
+- PRA PS1/26 Art. 147(4C)(b)(ii) with Art. 147A(1)(e)(ii): large-corporate
+  F-IRB restriction (CLS008); Art. 147(4C)(a): the specialised-lending
+  subclass is outside it (CLS008 / CLS011)
 - PRA PS1/26 Art. 147(4C)(b)(ii): highest-consolidation group revenue test —
   the roll-up flip warning (CLS011)
 - PS1/26 Art. 181(1)(h)(ii) / CRR Art. 158(5): BEEL defined for defaulted
@@ -48,6 +52,9 @@ References:
 - PRA PS1/26 Art. 122B(2)(c)/(3): project-finance phase not demonstrated (SA006)
 - CRR / PS1/26 Art. 153(5): slotting weight by the assigned grade (CLS012)
 - CRR Art. 112 / PS1/26 Art. 112(2) Table A2: exposure-class assignment (CLS013)
+- CRR Art. 116(5) / PS1/26 Art. 116(3A): third-country PSE equivalence (SA011)
+- PS1/26 Art. 153(2) with IRB Part rule 1.3: the multiplier population is an
+  FSE population (CLS018 / CLS019)
 """
 
 from __future__ import annotations
@@ -59,6 +66,8 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.contracts.errors import (
+    ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE,
+    ERROR_FI_SCALAR_WITHOUT_FSE_FLAG,
     ERROR_GROUP_THRESHOLD_FROM_OTHER_ENTITIES,
     ERROR_LARGE_CORP_GROUP_ROLLUP,
     ERROR_LARGE_CORP_REVENUE_NULL,
@@ -75,20 +84,26 @@ from rwa_calc.contracts.errors import (
     ltv_derived_warning,
     no_property_evidence_warning,
     pf_phase_unevidenced_warning,
+    pse_equivalence_unasserted_warning,
     slotting_category_missing_warning,
 )
 from rwa_calc.domain.enums import ApproachType, ExposureClass, SlottingCategory
 from rwa_calc.engine.classify.attributes import (
     group_size_exprs,
     is_sme_by_size_expr,
+    large_corporate_test_entity_expr,
     natural_person_expr,
     sme_size_exprs,
 )
 from rwa_calc.engine.classify.re_evidence import re_evidence_count_exprs
 from rwa_calc.engine.classify.subtypes import (
+    FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN,
+    FSE_FROM_FI_SCALAR_COLUMN,
     qrre_undrawn_cancellable_expr,
     qrre_unsecured_expr,
 )
+from rwa_calc.engine.entity_class_maps import entity_types_by_sa_class
+from rwa_calc.engine.sa.jurisdiction import pse_equivalence_unasserted_expr
 from rwa_calc.engine.thresholds import regulatory_threshold
 from rwa_calc.rulebook import RulepackV0
 
@@ -132,10 +147,11 @@ def collect_input_warnings(
       revenue (own or group) whose total assets are under the balance-sheet
       threshold — an SME under CRR's Rec 2003/361/EC balance-sheet limb, not
       under the turnover-only PS1/26 glossary SME, so no SME treatment applies.
-    - **Large-corp F-IRB restriction conservatism** (CLS008, Art. 147A(1)(d),
-      Basel 3.1 only): a corporate with null group revenue and no SME-sized
-      group total assets is treated as large-corp by default (see
-      ``_apply_b31_approach_restrictions``).
+    - **Large-corp F-IRB restriction conservatism** (CLS008, Art. 147(4C)(b)(ii)
+      with Art. 147A(1)(e)(ii), Basel 3.1 only): a ``corporate`` / ``company``
+      with null group revenue, no SME-sized group total assets and no
+      specialised-lending record (Art. 147(4C)(a)) is treated as large-corp by
+      default (see ``_apply_b31_approach_restrictions``).
     - **Group revenue roll-up flip** (CLS011, Art. 147(4C)(b)(ii), Basel 3.1
       only): own turnover at/below GBP 440m but the highest-consolidation group
       turnover above it, so the large-corporate subclass forces F-IRB.
@@ -144,6 +160,16 @@ def collect_input_warnings(
       exposure class; its exposures fall to OTHER (100% SA) and its rating is
       not read. The warning names the first few counterparties; the fallback
       class is unchanged.
+    - **Third-country PSE equivalence unasserted** (SA011, CRR Art. 116(5),
+      BOTH regimes): a PSE counterparty that is not definitely UK and whose
+      ``is_equivalent_jurisdiction`` is null. The engine weights it at the
+      Art. 116(5) 100% wherever it appears — as an obligor
+      (``sa/risk_weights.py``) and as a guarantor (``sa/guarantor_rw.py``) —
+      which is right on the data supplied but turns a 20% Table 2 / 2A weight
+      into 100% for an equivalent jurisdiction whose flag was never populated.
+      Counted on the counterparty lookup because the guarantor IS a
+      counterparty row, so one census covers both uses; an explicit False is a
+      determination and does not count.
 
     Column-absence warnings (the historical CLS005 / CLS007) are gone: the
     counterparty lookup is sealed against ``CP_LOOKUP_COUNTERPARTIES_EDGE``, so
@@ -152,16 +178,26 @@ def collect_input_warnings(
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     group_revenue, group_assets = group_size_exprs()
-    counterparties = data.counterparty_lookup.counterparties.with_columns(
-        group_revenue.alias("group_annual_revenue"), group_assets.alias("group_total_assets")
+    counterparties = _with_sl_record_marker(
+        data.counterparty_lookup.counterparties.with_columns(
+            group_revenue.alias("group_annual_revenue"), group_assets.alias("group_total_assets")
+        ),
+        data.specialised_lending,
     )
     filters = _input_warning_filters(config, resolved_pack)
     # CLS013 rides the same select: its count plus the first few references,
     # so the message can name rows without a second collect.
     is_null_entity_type = pl.col("entity_type").is_null()
+    # SA011 rides it too: PSE rows (the run pack's SA class map) whose
+    # Art. 116(5) gate binds only because no equivalence flag was supplied.
+    pse_types = list(entity_types_by_sa_class(resolved_pack).get(ExposureClass.PSE.value, ()))
+    pse_unasserted = pl.col("entity_type").str.to_lowercase().is_in(
+        pse_types
+    ) & pse_equivalence_unasserted_expr("country_code", "is_equivalent_jurisdiction")
     counts = (
         counterparties.select(
             *[flag.sum().alias(code) for code, flag in filters.items()],
+            pse_unasserted.sum().alias("_pse_equivalence_unasserted"),
             is_null_entity_type.sum().alias("_null_entity_type"),
             pl.col("counterparty_reference")
             .filter(is_null_entity_type)
@@ -175,6 +211,9 @@ def collect_input_warnings(
     errors = _null_entity_type_warnings(
         counts.pop("_null_entity_type"), list(counts.pop("_null_entity_type_refs"))
     )
+    pse_unasserted_count = counts.pop("_pse_equivalence_unasserted")
+    if pse_unasserted_count:
+        errors.append(pse_equivalence_unasserted_warning(n=pse_unasserted_count))
     errors.extend(
         _input_warning(code, count, config, resolved_pack)
         for code, count in counts.items()
@@ -218,8 +257,14 @@ def collect_classified_frame_warnings(
     - **RE006** — an LTV the hierarchy derived from the linked property value
       (review RE-10). ``beel`` and ``ltv_derived`` are hierarchy_exit contract
       columns — always present.
+    - **CLS018** — Basel 3.1: a row whose FSE status was derived from
+      ``apply_fi_scalar`` because ``is_financial_sector_entity`` was not True
+      (``subtypes.derive_effective_fse_status``; IRB Part rule 1.3).
+    - **CLS019** — Basel 3.1: ``apply_fi_scalar`` on a natural-person or
+      retail-class row, where it is NOT read as FSE status. Both read the
+      scratch flags ``derive_effective_fse_status`` wrote (False under CRR).
 
-    One collect for all six: ``engine_eager_collect_sites`` is a
+    One collect for all eight: ``engine_eager_collect_sites`` is a
     non-increasing ratchet, so a new roll-up joins this select rather than
     adding a materialisation.
     """
@@ -243,6 +288,8 @@ def collect_classified_frame_warnings(
         pl.col("_sl_project_phase_defaulted").sum().alias("pf_phase_defaulted"),
         slotted_without_grade.sum().alias("slotting_grade_missing"),
         *[expr.alias(name) for name, expr in re_evidence_count_exprs().items()],
+        pl.col(FSE_FROM_FI_SCALAR_COLUMN).sum().alias("fse_from_fi_scalar"),
+        pl.col(FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN).sum().alias("fi_scalar_outside_fse_scope"),
     ).collect()
 
     errors: list[CalculationError] = []
@@ -267,6 +314,12 @@ def collect_classified_frame_warnings(
     re006_count = counts["re006"].item()
     if re006_count:
         errors.append(ltv_derived_warning(n=re006_count))
+    errors.extend(
+        _fi_scalar_fse_warnings(
+            derived=counts["fse_from_fi_scalar"].item(),
+            outside_scope=counts["fi_scalar_outside_fse_scope"].item(),
+        )
+    )
     return errors
 
 
@@ -339,11 +392,48 @@ def collect_group_threshold_warnings(
 # =========================================================================
 
 
+def _with_sl_record_marker(
+    counterparties: pl.LazyFrame, specialised_lending: pl.LazyFrame | None
+) -> pl.LazyFrame:
+    """Add ``_sl_record_reference``: non-null where the counterparty has an SL record.
+
+    The classifier joins the specialised-lending table by
+    ``counterparty_reference`` and puts every exposure of a counterparty whose
+    record carries an ``sl_type`` in the specialised-lending class
+    (``attributes.join_specialised_lending`` / ``derive_independent_flags``), so
+    the counterparty-level marker selects exactly the obligors whose rows the
+    Art. 147(4C)(a) exclusion takes out of the large-corporate test. A lazy left
+    join — it adds no ``collect`` to the single one in ``collect_input_warnings``.
+    """
+    if specialised_lending is None:
+        return counterparties.with_columns(
+            pl.lit(None, dtype=pl.String).alias("_sl_record_reference")
+        )
+    sl_records = (
+        specialised_lending.filter(pl.col("sl_type").is_not_null())
+        .select(pl.col("counterparty_reference"))
+        .unique()
+        .with_columns(pl.col("counterparty_reference").alias("_sl_record_reference"))
+    )
+    return counterparties.join(sl_records, on="counterparty_reference", how="left")
+
+
 def _input_warning_filters(config: CalculationConfig, pack: ResolvedRulepack) -> dict[str, pl.Expr]:
     """Per warning code, the counterparty predicate it counts (False when off).
 
-    Reads the lookup with ``group_size_exprs`` applied. Regime-gated codes are
-    a ``False`` literal when their Feature is off, so one select counts all.
+    Reads the lookup with ``group_size_exprs`` applied and the
+    ``_sl_record_reference`` marker from ``_with_sl_record_marker``.
+    Regime-gated codes are a ``False`` literal when their Feature is off, so one
+    select counts all.
+
+    The corporate population is ``large_corporate_test_entity_expr`` — the same
+    predicate the approach restriction reads (``corporate`` and its alias
+    ``company``, P1.321). CLS008 and CLS011 announce the Art. 147(4C)(b)(ii)
+    F-IRB restriction, which Art. 147(4C)(a) never applies to the
+    specialised-lending subclass, so a counterparty with a specialised-lending
+    record is not counted for them. CLS015 keeps it: SME status is not a
+    subclass test and still reaches a specialised-lending obligor (the IRB
+    firm-size adjustment reads ``is_sme``).
     """
     balance_sheet_threshold = float(
         regulatory_threshold(pack, "sme_balance_sheet_threshold", config.eur_gbp_rate)
@@ -351,7 +441,9 @@ def _input_warning_filters(config: CalculationConfig, pack: ResolvedRulepack) ->
     large_corp_threshold = float(
         regulatory_threshold(pack, "large_corporate_revenue_threshold", config.eur_gbp_rate)
     )
-    is_corporate = pl.col("entity_type").fill_null("") == "corporate"
+    is_corporate = large_corporate_test_entity_expr("entity_type")
+    # Art. 147(4C)(a): outside the specialised-lending subclass.
+    in_large_corporate_test = is_corporate & pl.col("_sl_record_reference").is_null()
     lfse_assets = pl.col(
         "group_total_assets"
         if pack.feature("lfse_assets_at_highest_consolidation")
@@ -387,7 +479,8 @@ def _input_warning_filters(config: CalculationConfig, pack: ResolvedRulepack) ->
         ),
         # CLS008: null group revenue and no SME-sized group assets.
         ERROR_LARGE_CORP_REVENUE_NULL: (
-            group_revenue_null
+            in_large_corporate_test
+            & pl.col("group_annual_revenue").is_null()
             & (
                 pl.col("group_total_assets").is_null()
                 | (pl.col("group_total_assets") >= balance_sheet_threshold)
@@ -397,7 +490,7 @@ def _input_warning_filters(config: CalculationConfig, pack: ResolvedRulepack) ->
         ),
         # CLS011: own revenue small, the group's large.
         ERROR_LARGE_CORP_GROUP_ROLLUP: (
-            is_corporate
+            in_large_corporate_test
             & (
                 pl.col("annual_revenue").is_null()
                 | (pl.col("annual_revenue") <= large_corp_threshold)
@@ -442,11 +535,11 @@ def _input_warning(
             "annual_revenue",
         ),
         ERROR_LARGE_CORP_REVENUE_NULL: (
-            f"Art. 147A(1)(d) large-corporate F-IRB restriction applied conservatively for "
+            f"Art. 147(4C)(b)(ii) large-corporate F-IRB restriction applied conservatively for "
             f"{count} corporate counterparty row(s) with null annual_revenue (own and "
             f"rolled-up group) and no SME-confirming total_assets — could not confirm size "
             f"is below the GBP 440m threshold.",
-            "PRA PS1/26 Art. 147A(1)(d)",
+            "PRA PS1/26 Art. 147(4C)(b)(ii), Art. 147A(1)(e)(ii)",
             "annual_revenue",
         ),
         ERROR_LARGE_CORP_GROUP_ROLLUP: (
@@ -532,6 +625,60 @@ def build_audit_trail(
 # =========================================================================
 # Private helpers
 # =========================================================================
+
+
+@cites("PS1/26, paragraph 153")
+@cites("PS1/26, paragraph 147A")
+def _fi_scalar_fse_warnings(*, derived: int, outside_scope: int) -> list[CalculationError]:
+    """Name the two ways Basel 3.1 resolves an ``apply_fi_scalar`` flag (CLS018 / CLS019).
+
+    PS1/26 IRB Part rule 1.3 defines the large and the unregulated FSE — the
+    whole Art. 153(2) multiplier population — as financial sector entities, so
+    ``subtypes.derive_effective_fse_status`` reads the flag as FSE status. Where
+    ``is_financial_sector_entity`` was not True the input contradicts itself and
+    the resolution moves capital, in either direction (CLS018); on a natural-person or
+    retail-class row the flag cannot describe an Art. 153 FSE and is withheld
+    (CLS019). Each is one aggregate with its row count, omitted when zero.
+    """
+    errors: list[CalculationError] = []
+    if derived:
+        errors.append(
+            classification_warning(
+                code=ERROR_FI_SCALAR_WITHOUT_FSE_FLAG,
+                message=(
+                    f"{derived} exposure row(s) are to obligors flagged apply_fi_scalar=True "
+                    "(the Art. 153(2) 1.25x multiplier, which applies only to large and "
+                    "unregulated financial sector entities) whose is_financial_sector_entity "
+                    "is not True. Both populations are financial sector entities (PS1/26 IRB "
+                    "Part rule 1.3), so the exposures were treated as exposures to FSEs. For "
+                    "a corporate exposure under the IRB approach that means the "
+                    "financial-and-large-corporates subclass, Foundation IRB only, and the "
+                    "45% senior supervisory LGD. Set is_financial_sector_entity=True to "
+                    "confirm, or clear apply_fi_scalar if the obligor is not an FSE."
+                ),
+                regulatory_reference=(
+                    "PS1/26 Art. 153(2), IRB Part rule 1.3, Art. 147(4C)(b)(i), "
+                    "147A(1)(e), 161(1)(a)"
+                ),
+            )
+        )
+    if outside_scope:
+        errors.append(
+            classification_warning(
+                code=ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE,
+                message=(
+                    f"{outside_scope} exposure row(s) carry apply_fi_scalar=True on a "
+                    "natural-person obligor or a retail exposure. A natural person is not a "
+                    "financial sector entity and a retail exposure is not an Art. 153 one, so "
+                    "the flag was NOT read as financial-sector-entity status (the approach "
+                    "and supervisory LGD are unchanged), but the 1.25x correlation "
+                    "multiplier it requests is still applied to the IRB correlation. Check "
+                    "the apply_fi_scalar input."
+                ),
+                regulatory_reference="PS1/26 Art. 153(2), IRB Part rule 1.3, Art. 147(5)",
+            )
+        )
+    return errors
 
 
 def _qrre_gate_demotion_warning(demoted_count: int) -> CalculationError:

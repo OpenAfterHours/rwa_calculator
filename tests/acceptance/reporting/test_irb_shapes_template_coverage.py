@@ -52,18 +52,22 @@ from tests.fixtures.reporting_irb_shapes_portfolio import (
     BEEL_RET_DEF,
     DRAWN_CORP_ONB,
     DRAWN_FINCOLL,
+    DRAWN_LARGE_CO,
     DRAWN_LFSE,
     DRAWN_RET_DEF,
     IRB_SHAPES_EXPECTED_APPROACH,
+    LGD_LARGE_CO,
     LGD_RETAIL,
     LIFE_SURRENDER_VALUE,
     LIMIT_CORP_OC,
+    LN_LARGE_CO,
     LN_LFSE,
     LN_LIFE,
     LN_RET_CTRL,
     LN_RET_DEF,
     NOMINAL_CORP_GTEE,
     NOMINAL_SL,
+    PD_LFSE,
     build_reporting_irb_shapes_bundle,
 )
 
@@ -92,13 +96,37 @@ _TOTAL_ROW: str = "0010"
 #: The IRB sheet each class this portfolio populates reports on, per regime. CRR
 #: C 08 is keyed by exposure class. RE-ANCHORED 2026-11-13 for Basel 3.1, which
 #: was read off the same class keys: OF 08 is published per class AND approach
-#: (BoE Banking Taxonomy v4.1.1, ``OF08.01.01.01``). This portfolio's corporates
-#: are F-IRB and non-SME, the LFSE obligor among them (published sheet 0012),
-#: and its retail legs are A-IRB other retail, non-SME (sheet 0017).
+#: (BoE Banking Taxonomy v4.1.1, ``OF08.01.01.01``). This portfolio's other
+#: general corporates are F-IRB and non-SME (published sheet 0012), and its
+#: retail legs are A-IRB other retail, non-SME (sheet 0017). RE-ANCHORED
+#: 2026-11-23 (P1.400) for the LFSE obligor: flagged for the Art. 153(2)
+#: multiplier it is a financial sector entity (PS1/26 IRB Part rule 1.3), so
+#: under Basel 3.1 it is a financial-and-large corporate (Art. 147(4C)(b)(i)) on
+#: sheet 0022, beside the large company ``LN_LARGE_CO`` (P1.321). CRR has one
+#: corporate sheet, so the LFSE sub-split stays on it.
 _IRB_SHEET: dict[str, dict[str, str]] = {
-    "crr": {"corporate": "corporate", "retail_other": "retail_other"},
-    "b31": {"corporate": "corporate_non_sme_firb", "retail_other": "retail_other_non_sme_airb"},
+    "crr": {"corporate": "corporate", "lfse": "corporate", "retail_other": "retail_other"},
+    "b31": {
+        "corporate": "corporate_non_sme_firb",
+        "lfse": "corporate_financial_large_firb",
+        "retail_other": "retail_other_non_sme_airb",
+    },
 }
+
+#: Basel 3.1 OF 08.01 sheet 0022, "Corporates - Financial corporates and large
+#: corporates (FIRB approach)" — the large company's sheet (P1.321), and since
+#: P1.400 the LFSE obligor's too.
+_FINANCIAL_LARGE_FIRB_SHEET: str = "corporate_financial_large_firb"
+
+#: The large company's LGD per regime: its own estimate under CRR (A-IRB), the
+#: PS1/26 Art. 161(1)(aa) 40% senior-unsecured supervisory value under Basel 3.1,
+#: where Art. 147A(1)(e)(ii) allows the financial-and-large subclass F-IRB only.
+_EXPECTED_LARGE_CO_LGD: dict[str, float] = {"crr": LGD_LARGE_CO, "b31": 0.40}
+
+#: ``IRS-LN-LFSE``'s ``rwa_final``: Basel 3.1 at the 45% Art. 161(1)(a) FSE LGD
+#: (it was 5,056,289.59 at the 40% non-FSE LGD before P1.400 — exactly x 1.125),
+#: CRR at the flat 45% with the 1.06 scaling factor, unchanged by P1.400.
+_EXPECTED_LFSE_RWEA: dict[str, float] = {"crr": 6_261_989.750807596, "b31": 5_688_325.789351266}
 
 
 def _config(regime_key: str) -> CalculationConfig:
@@ -384,9 +412,12 @@ class TestOfWhichSubSplitsAreTwoSided:
 
     @pytest.mark.parametrize("regime_key", list(_REGIMES))
     def test_the_lfse_sub_split_excludes_the_non_lfse_corporate(self, regime_key: str) -> None:
+        """On the sheet the LFSE obligor reports on: CRR's one corporate sheet, and
+        under Basel 3.1 the financial-and-large F-IRB sheet 0022 (P1.400), which the
+        large company ``LN_LARGE_CO`` — no multiplier — shares with it."""
         _results, corep, _p3 = _run(regime_key)
 
-        sheet = corep.c08_01[_IRB_SHEET[regime_key]["corporate"]]
+        sheet = corep.c08_01[_IRB_SHEET[regime_key]["lfse"]]
 
         # The original-exposure sub-split is exact: one obligor, one drawn leg.
         assert _cell(sheet, "0030") == pytest.approx(DRAWN_LFSE), (
@@ -440,9 +471,13 @@ class TestOf0902SubClassRowsAreTheOf08Sheets:
     financial-and-large sheet 0022; ``boe_b1053`` / ``b1054`` / ``b1055``: row 0055
     against the other-general non-SME sheets 0011 and 0012). Row 0048 used to key
     the correlation-multiplier input ``cp_apply_fi_scalar`` instead of the sub-class
-    OF 08 reads, so this book's LFSE obligor — flagged for the multiplier, an other
-    general corporate by sub-class — sat in row 0048 while sheet 0012 counted it,
-    and both ties broke by its whole leg (plan P2.67).
+    OF 08 reads, so this book's LFSE obligor sat in row 0048 while sheet 0012
+    counted it, and both ties broke by its whole leg (plan P2.67).
+
+    P1.400 then moved the LFSE obligor itself: flagged for the Art. 153(2)
+    multiplier it is a financial sector entity (PS1/26 IRB Part rule 1.3), so it
+    is a financial-and-large corporate (Art. 147(4C)(b)(i)) and both templates now
+    count it there — row 0048 and sheet 0022, alongside the large company.
 
     Basel 3.1 only: the CRR C 09.02 layout has no financial-and-large row.
     """
@@ -451,15 +486,11 @@ class TestOf0902SubClassRowsAreTheOf08Sheets:
         _results, corep, _p3 = _run("b31")
         row = corep.c09_02["TOTAL"]
         sheet = corep.c08_01[_IRB_SHEET["b31"]["corporate"]]
-        # Every F-IRB corporate here is non-SME, the LFSE obligor among them:
-        # the drawn anchor, the issued guarantee, the commitment's undrawn
-        # headroom, the LFSE loan and the collateralised loan.
+        # The other general non-SME F-IRB corporates: the drawn anchor, the issued
+        # guarantee, the commitment's undrawn headroom and the collateralised loan.
+        # NOT the LFSE loan, which is an FSE's (P1.400), nor the large company's.
         original_exposure = (
-            DRAWN_CORP_ONB
-            + NOMINAL_CORP_GTEE
-            + (LIMIT_CORP_OC - DRAWN_CORP_ONB)
-            + DRAWN_LFSE
-            + DRAWN_FINCOLL
+            DRAWN_CORP_ONB + NOMINAL_CORP_GTEE + (LIMIT_CORP_OC - DRAWN_CORP_ONB) + DRAWN_FINCOLL
         )
 
         assert _cell(sheet, "0020") == pytest.approx(original_exposure)
@@ -469,19 +500,123 @@ class TestOf0902SubClassRowsAreTheOf08Sheets:
                 f"c{column_08}: the two templates classify a corporate leg differently"
             )
 
-    def test_the_financial_and_large_row_is_empty_with_no_financial_or_large_sheet(
-        self,
-    ) -> None:
-        _results, corep, _p3 = _run("b31")
-        row = _row(corep.c09_02["TOTAL"], "0048")
+    def test_the_financial_and_large_row_is_the_financial_and_large_firb_sheet(self) -> None:
+        """Row 0048 ties to sheet 0022, which holds exactly the two financial-or-large legs.
 
-        assert "corporate_financial_large_firb" not in corep.c08_01, (
-            "the book now holds a financial or large corporate: this test's premise moved"
+        The large company (P1.321, large by revenue) and, since P1.400, the LFSE
+        obligor (a financial sector entity by IRB Part rule 1.3) are the book's only
+        financial-or-large obligors, so sheet 0022's original exposure is their two
+        drawn amounts, and OF 09.02 row 0048 must carry the same figures
+        (``boe_b1034`` / ``b1051`` / ``b1052``).
+        """
+        _results, corep, _p3 = _run("b31")
+        row = corep.c09_02["TOTAL"]
+        sheet = corep.c08_01[_FINANCIAL_LARGE_FIRB_SHEET]
+
+        assert _cell(sheet, "0020") == pytest.approx(DRAWN_LARGE_CO + DRAWN_LFSE)
+        for column_09, column_08 in (("0010", "0020"), ("0105", "0110"), ("0110", "0260")):
+            assert _cell(row, column_09, "0048") == pytest.approx(_cell(sheet, column_08)), (
+                f"OF 09.02 r0048 c{column_09} is not OF 08.01 sheet 0022 r0010 "
+                f"c{column_08}: the two templates classify a corporate leg differently"
+            )
+
+
+class TestLargeCompanyIsFoundationIrbOnly:
+    """PS1/26 Art. 147(4C)(b)(ii) / 147A(1)(e)(ii) on the ``company`` alias (P1.321).
+
+    A GBP 600m-revenue obligor typed ``company`` is a large corporate exactly as one
+    typed ``corporate`` is. Under Basel 3.1 it is F-IRB only, so its own LGD gives
+    way to the Art. 161(1)(aa) 40% supervisory value and it reports on the
+    financial-and-large F-IRB sheet 0022 — never folded into sheet 0011, the
+    other-general non-SME A-IRB sheet, where the engine put it while the revenue
+    test read only the literal ``corporate``. CRR has no such subclass: A-IRB on
+    the own LGD.
+    """
+
+    @pytest.mark.parametrize("regime_key", list(_REGIMES))
+    def test_the_large_company_takes_its_regime_lgd(self, regime_key: str) -> None:
+        results, _corep, _p3 = _run(regime_key)
+
+        leg = _leg(results, LN_LARGE_CO)
+
+        assert float(leg["lgd_floored"]) == pytest.approx(_EXPECTED_LARGE_CO_LGD[regime_key])
+
+    def test_the_large_company_reports_on_the_financial_and_large_firb_sheet(self) -> None:
+        _results, corep, _p3 = _run("b31")
+
+        assert _FINANCIAL_LARGE_FIRB_SHEET in corep.c08_01, (
+            "no OF 08.01 sheet 0022: the large company did not reach the "
+            "financial-and-large F-IRB sheet"
         )
-        reported = {column: value for column, value in row.items() if value is not None}
-        assert set(reported) == {"row_ref", "row_name"}, (
-            f"OF 09.02 r0048 reports {reported} with no sheet 0022 to tie it to"
+        assert "corporate_non_sme_airb" not in corep.c08_01, (
+            "an A-IRB other-general corporate sheet exists: the large company was "
+            "folded into sheet 0011 on its own LGD"
         )
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "OWNER: P2.92 - Pillar 3 CR9 `_leaf_expr` keys the financial-and-large leaf "
+            "on `cp_is_financial_sector_entity` alone, so a corporate that is large by "
+            "revenue lands in 'Other general corporates (non-SME)' row 5 (PD band 0.25 to "
+            "<0.50) while COREP files the same leg on OF 08.01 sheet 0022"
+        ),
+    )
+    def test_the_large_company_reports_on_the_cr9_financial_and_large_leaf(self) -> None:
+        """Pillar 3 CR9 must agree with COREP: the large company is a (c)(ii) obligor.
+
+        Strict xfail, not a verdict: the misplacement is P2.92's open CR9 limb. When
+        that lands, this XPASSes and the marker must go.
+
+        Reads the large company's own PD band (row 5, 0.25 to <0.50) inside the
+        leaf, not the leaf's existence: since P1.400 the LFSE obligor is an FSE and
+        opens the leaf by itself (row 7), so a key check would XPASS with the large
+        company still misplaced.
+        """
+        _results, _corep, p3 = _run("b31")
+
+        leaf = p3.cr9.get("foundation_irb - corporate_financial_large")
+
+        assert leaf is not None
+        assert "5" in leaf["row_ref"].to_list()
+
+
+class TestTheLfseObligorIsAFinancialSectorEntity:
+    """P1.400 — the multiplier flag is FSE status under Basel 3.1, not under CRR.
+
+    PS1/26 Art. 153(2) applies 1.25 "for all exposures to large financial sector
+    entities and unregulated financial sector entities"; IRB Part rule 1.3 defines
+    both as financial sector entities, so the 45% Art. 161(1)(a) LGD applies, not
+    the 40% (aa) gives "corporates which are not financial sector entities".
+    """
+
+    @pytest.mark.parametrize("regime_key", list(_REGIMES))
+    def test_the_lfse_leg_carries_its_regime_rwea(self, regime_key: str) -> None:
+        results, _corep, _p3 = _run(regime_key)
+
+        leg = _leg(results, LN_LFSE)
+
+        assert float(leg["lgd_post_crm"]) == pytest.approx(0.45)
+        assert float(leg["rwa_final"]) == pytest.approx(_EXPECTED_LFSE_RWEA[regime_key], rel=1e-9)
+
+    def test_the_lfse_leg_is_a_financial_and_large_corporate(self) -> None:
+        results, _corep, _p3 = _run("b31")
+
+        assert _leg(results, LN_LFSE)["reporting_subclass"] == "corporate_financial_large"
+
+    def test_the_lfse_leg_reports_on_the_cr9_financial_and_large_leaf(self) -> None:
+        """Pillar 3 CR9 reads the same effective FSE status COREP does.
+
+        The LFSE obligor (PD 1.80%) is the leaf's 0.75 to <2.50 band (row 7) on its
+        own: its exposure-weighted PD (col f) is exactly the obligor's.
+        """
+        _results, _corep, p3 = _run("b31")
+
+        leaf = p3.cr9["foundation_irb - corporate_financial_large"]
+        band = leaf.filter(pl.col("row_ref") == "7")
+
+        assert band.height == 1
+        assert float(band["f"].item()) == pytest.approx(PD_LFSE * 100.0)
 
 
 class TestOtherFundedProtectionColumns:

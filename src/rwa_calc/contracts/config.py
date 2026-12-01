@@ -15,11 +15,14 @@ configuration that automatically sets correct values for each framework.
 
 from __future__ import annotations
 
+import dataclasses
+import inspect
+import warnings
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from watchfire import cites
 
@@ -34,8 +37,24 @@ from rwa_calc.domain.enums import (
     ReportingBasis,
 )
 
+if TYPE_CHECKING:
+    from types import CodeType
+
 # Type alias for Polars collection engine
 PolarsEngine = Literal["cpu", "gpu", "streaming"]
+
+# The two PS1/26 Art. 122 investment-grade elections the deprecated
+# ``use_investment_grade_assessment`` alias stands in for when left unstated
+# (P1.475): the Art. 122(6) SA permission and the Art. 122(8)(b) floor election.
+_INVESTMENT_GRADE_ELECTIONS: tuple[str, str] = (
+    "sa_investment_grade_permission",
+    "output_floor_investment_grade_election",
+)
+
+# Source files of the frames that build a config — this module (factories,
+# ``__post_init__``, ``with_fx_rate``) and ``dataclasses`` (``replace``) — which a
+# construction-time warning skips to land on the caller's own line.
+_CONSTRUCTION_FILES: frozenset[str] = frozenset({__file__, dataclasses.__file__})
 
 # Regime identifier ("crr" | "b31") → the legacy RegulatoryFramework enum. The
 # regime is carried on RunConfig as the ``regime_id`` string (Phase 5 S11e); the
@@ -77,11 +96,13 @@ class OutputFloorConfig:
         may voluntarily apply the full 72.5% from day one.
 
     Art. 122(8) corporate SA treatment for S-TREA:
-        IRB institutions must choose between 100% flat (Art. 122(2)) or
-        65%/135% IG assessment (Art. 122(6)) for unrated corporate exposures
-        in the output floor S-TREA computation. This choice is configured via
-        ``CalculationConfig.use_investment_grade_assessment`` and flows to the
-        SA calculator's unified path, which produces ``sa_rwa`` for the floor.
+        For the unrated corporates an IRB institution weights under the IRB
+        Approach, S-TREA uses either Art. 122(8)(a) 100% or Art. 122(8)(b) the
+        Art. 122(6) 65% / 135% split from the firm's own investment-grade
+        assessment ((b) needs notice to the PRA, not permission). The choice is
+        ``CalculationConfig.output_floor_investment_grade_election`` — separate
+        from the Art. 122(6) SA permission — and flows to the SA calculator's
+        unified path, which produces ``sa_rwa`` for the floor.
     """
 
     enabled: bool = False
@@ -98,7 +119,9 @@ class OutputFloorConfig:
     # and the floor formula simplifies to max(U-TREA, x * S-TREA).
     gcra_amount: float = 0.0
     """General credit risk adjustments, gross of tax effects.
-    Capped internally at 1.25% of S-TREA per Art. 92 para 2A."""
+    Capped internally at 1.25% of the paragraph-3A risk-weighted exposure amounts
+    (the whole book's credit and CCR RWEA at its standardised value, Art. 378 DvP
+    settlement lines excluded) per Art. 92 para 2A."""
     sa_t2_credit: float = 0.0
     """Art. 62(c) SA T2 credit for general credit risk adjustments."""
     art_40_deductions: float = 0.0
@@ -490,13 +513,13 @@ class IRBPermissions:
         """Full IRB permissions with Basel 3.1 Art. 147A approach restrictions.
 
         Art. 147A mandates:
-        - Sovereign / quasi-sovereign with 0% SA risk weight (Art. 147(3):
-          CGCB, sovereign-treated RGLAs/PSEs, MDBs, international orgs):
-          SA only. Enforced at classifier level by entity-type check so that
-          RGLAs/PSEs treated as institutions (Art. 147(4)(b)) are NOT
-          captured here; they route to the INSTITUTION IRB class below.
-        - Institution (including RGLAs/PSEs treated as institutions):
-          F-IRB only (no A-IRB).
+        - Central governments, central banks and quasi-sovereigns (PS1/26
+          Art. 147(3)(a)-(g): every RGLA, local authority, PSE and MDB, and the
+          0%-weighted international organisations): SA only. Enforced at
+          classifier level by an entity-type check (``b31_sa_only``), which also
+          catches the institution-typed RGLAs / PSEs — under Basel 3.1 their IRB
+          class is central government too (P1.303), not institutions.
+        - Institution: F-IRB only (no A-IRB).
         - IPRE/HVCRE: Slotting only (enforced at classifier level)
         - FSE corporate: F-IRB only (enforced at classifier level)
         - Large corporate (>GBP 440m): F-IRB only (enforced at classifier level)
@@ -509,9 +532,10 @@ class IRBPermissions:
         classifier level using counterparty attributes, not here, because
         they depend on per-exposure data (revenue, entity flags).
 
-        The RGLA / PSE / MDB entries below are defensive defaults. Since
-        permission lookup keys on exposure_class_irb, institution-typed
-        RGLAs/PSEs will not hit these entries — they key on INSTITUTION.
+        The RGLA / PSE / MDB entries below are defensive defaults. Permission
+        lookup keys on exposure_class_irb, which is central government for every
+        one of those entity types under Basel 3.1, so none of them hits these
+        entries.
         """
         return cls(
             permissions={
@@ -633,7 +657,17 @@ class CalculationConfig:
         output_floor: Output floor configuration
         post_model_adjustments: Post-model adjustments (Basel 3.1 only)
         permission_mode: STANDARDISED (all SA) or IRB (model permissions drive routing)
-        use_investment_grade_assessment: Art. 122(6) election — IG=65% / non-IG=135%
+        slotting_short_maturity_election: PS1/26 Art. 153(5)(d) election — slotting
+            column A/C (instead of the default B/D) where < 2.5 years remain
+        sa_investment_grade_permission: Art. 122(6) PRA permission — SA-branch
+            unrated non-SME corporates take IG=65% / non-IG=135% (else 100%).
+            ``None`` = not stated; read ``resolved_sa_investment_grade_permission``.
+        output_floor_investment_grade_election: Art. 122(8)(b) notice — the
+            S-TREA weight of unrated non-SME corporates on the IRB Approach is
+            IG=65% / non-IG=135% (else Art. 122(8)(a) 100%). ``None`` = not
+            stated; read ``resolved_output_floor_investment_grade_election``.
+        use_investment_grade_assessment: DEPRECATED alias standing in for each
+            election left unstated
         collect_engine: Polars engine for .collect() - 'cpu' (default) for
             in-memory processing, 'streaming' for batched lower-memory execution.
         spill_dir: Directory for temp parquet files during streaming materialization.
@@ -685,10 +719,17 @@ class CalculationConfig:
     # Inert under Basel 3.1 — PS1/26 Art. 162(1) is "[Note: Provision left blank]", so
     # the pack Feature ``firb_fixed_supervisory_maturity`` is off there.
     firb_fixed_maturity: bool = False
-    # CRR Art. 155(3): when True and the firm has IRB permissions under CRR,
-    # equity exposures use the PD/LGD approach (Art. 165 supervisory parameters)
-    # instead of the Art. 155(2) IRB Simple risk weights. Ignored under Basel 3.1
-    # (Art. 147A removes IRB equity — all equity uses SA).
+    # CRR Art. 155(3): firm election (a ``crr()`` keyword) between the Art. 155(3)
+    # PD/LGD approach (Art. 165 supervisory parameters) and the Art. 155(2) simple
+    # risk weights. It takes effect only for a firm with F-IRB or A-IRB permission
+    # (slotting alone does not count; an SA-only firm stays on Art. 133), and only
+    # for rows on the ``equity_exposures`` input table — main-table equity-class
+    # rows route to ApproachType.EQUITY and are weighted by engine/sa regardless.
+    # It is one firm-wide switch, a simplification of Art. 155(1)'s per-portfolio
+    # choice. Inert under Basel 3.1 at present (PS1/26 Art. 155 is "[Note:
+    # Provision left blank]", so the ``equity_irb_approaches_available`` pack
+    # Feature is off) — but the legacy Art. 155 method is still the PS1/26 General
+    # Provisions rule 4.6(1) input for an IRB firm in 2027-2029 (P1.389, open).
     equity_pd_lgd: bool = False
     # OPTIONAL firm method (RE-04): the BCBS CRE20.66 0.2%-of-portfolio test as a
     # quantitative way of evidencing PS1/26 Art. 123A(1)(b)(iii) ("one of a
@@ -714,11 +755,48 @@ class CalculationConfig:
     # existing ``output_floor`` pack Feature (arch_check check 17). Accepted and
     # inert under CRR, where that Feature is off and P0 applies either way.
     facility_share_metric: Literal["floor_aware", "own_approach"] = "floor_aware"
-    use_investment_grade_assessment: bool = False  # Art. 122(6)/(8): IG=65% / non-IG=135%
-    # Art. 122(8): IRB institutions must choose between para 2 (100% flat)
-    # or para 6 (65%/135% IG assessment) for unrated corporates. This choice
-    # applies to both regular SA calculations and the output floor S-TREA
-    # computation (Art. 92 para 2A). The choice must be declared to the PRA.
+    # PS1/26 Art. 153(5)(d): firm election to weight a slotting exposure with
+    # less than 2.5 years to maturity on Table A column A ('Strong') / column C
+    # ('Good') instead of the Art. 153(5)(c) default, column B / column D. The
+    # default is False because (c) is a "shall" and (d) only a "may" — the
+    # rule's own default, not a direction-of-RWA choice. When True it covers
+    # every specialised-lending category, HVCRE included, and the Art. 158(6)
+    # EL rate follows the column applied; 'Satisfactory' / 'Weak' / 'Default'
+    # have one Table A column each and are unaffected. A firm choice, so it
+    # lives here and not in the rulepack; the REGIME gate is the existing
+    # ``slotting_revised_tables`` pack Feature (arch_check check 17). Inert
+    # under CRR, whose Art. 153(5) Table 1 maturity rows are mandatory either
+    # way. Electing lowers U-TREA and EL, but NOT necessarily TREA: the lower EL
+    # raises OF-ADJ by 12.5 x the EL saved, so where the output floor binds the
+    # election can RAISE the floored TREA (a binding pre-operational PF case
+    # pinned in the P1.204 acceptance test goes 7,300,000 -> 7,800,000).
+    slotting_short_maturity_election: bool = False
+    # PS1/26 Art. 122 holds TWO investment-grade elections for unrated non-SME
+    # corporates, and neither implies the other (P1.475):
+    #   - Art. 122(6) is a PRA PERMISSION for the Standardised Approach: with it
+    #     an unrated corporate the firm assesses as investment grade takes 65%,
+    #     one assessed as not investment grade 135%; without it Art. 122(5)
+    #     gives 100%. It governs SA-branch rows only.
+    #   - Art. 122(8) is an output-floor choice for the corporates the firm
+    #     weights under the IRB Approach: (a) 100%, or (b) the paragraph 6
+    #     weights. (b) needs NOTICE to the PRA, not permission. Art. 92(3A)(b)(ii)
+    #     routes S-TREA to it, so it governs ``sa_rwa`` on IRB rows only.
+    # Para 11 (non-retail SME, 85%) overrides both. Firm facts, so they live on
+    # the config; the regime gate is the ``sa_revised_risk_weight_overrides``
+    # pack Feature (CRR Art. 122 has no investment-grade approach), never a
+    # ``config.is_crr`` branch (arch_check check 17).
+    #
+    # The fields hold what the caller STATED; ``None`` means "not stated" and is
+    # kept as ``None`` — never resolved in place — so that ``dataclasses.replace``
+    # of the deprecated alias still reaches an unstated election, in both
+    # directions. The engine reads ``resolved_sa_investment_grade_permission`` /
+    # ``resolved_output_floor_investment_grade_election``: a stated election
+    # wins, an unstated one follows the alias (default False, i.e. not held).
+    sa_investment_grade_permission: bool | None = None
+    output_floor_investment_grade_election: bool | None = None
+    # DEPRECATED (P1.475): one flag that drove both elections above. True stands
+    # in for each election left unstated (and warns); False for neither.
+    use_investment_grade_assessment: bool = False
     crm_collateral_method: CRMCollateralMethod = CRMCollateralMethod.COMPREHENSIVE
     # Art. 191A: Firm-wide election for financial collateral recognition.
     # COMPREHENSIVE (default): EAD reduction via supervisory haircuts (Art. 223-224).
@@ -775,6 +853,7 @@ class CalculationConfig:
         if self.reporting_entity is not None and self.reporting_basis is None:
             msg = "reporting_entity requires reporting_basis to be set"
             raise ValueError(msg)
+        self._warn_deprecated_investment_grade_alias()
         if self.irb_permissions is not None:
             return
         if self.permission_mode == PermissionMode.IRB:
@@ -784,6 +863,55 @@ class CalculationConfig:
                 object.__setattr__(self, "irb_permissions", IRBPermissions.full_irb())
         else:
             object.__setattr__(self, "irb_permissions", IRBPermissions.sa_only())
+
+    def _warn_deprecated_investment_grade_alias(self) -> None:
+        """Warn that ``use_investment_grade_assessment`` is deprecated, saying what it set.
+
+        The alias sets each Art. 122 election the caller left unstated, so the
+        message names exactly those — or says it had no effect when both are
+        stated. Fires on every construction that carries the alias, including
+        ``dataclasses.replace``, and is attributed to the caller's own line
+        (``_caller_stacklevel``) so Python's default filter shows it in a script.
+        """
+        if not self.use_investment_grade_assessment:
+            return
+        unstated = [name for name in _INVESTMENT_GRADE_ELECTIONS if getattr(self, name) is None]
+        if unstated:
+            effect = "here it sets " + " and ".join(f"{name} to True" for name in unstated)
+        else:
+            effect = "it has no effect here, because both elections are stated explicitly"
+        warnings.warn(
+            f"CalculationConfig.use_investment_grade_assessment is deprecated; {effect}. "
+            "State the election the firm holds instead: sa_investment_grade_permission "
+            "(the PS1/26 Art. 122(6) permission) and/or "
+            "output_floor_investment_grade_election (the Art. 122(8)(b) notice).",
+            DeprecationWarning,
+            stacklevel=_caller_stacklevel(type(self).__init__.__code__),
+        )
+
+    @property
+    def resolved_sa_investment_grade_permission(self) -> bool:
+        """Whether the firm holds the PS1/26 Art. 122(6) SA investment-grade permission.
+
+        The stated ``sa_investment_grade_permission``, or — when it was not stated —
+        the deprecated ``use_investment_grade_assessment`` alias. The engine reads
+        this, never the raw field (``engine/sa/investment_grade.py``).
+        """
+        if self.sa_investment_grade_permission is None:
+            return self.use_investment_grade_assessment
+        return self.sa_investment_grade_permission
+
+    @property
+    def resolved_output_floor_investment_grade_election(self) -> bool:
+        """Whether the firm has made the PS1/26 Art. 122(8)(b) output-floor election.
+
+        The stated ``output_floor_investment_grade_election``, or — when it was not
+        stated — the deprecated ``use_investment_grade_assessment`` alias. ``False``
+        is Art. 122(8)(a). The engine reads this, never the raw field.
+        """
+        if self.output_floor_investment_grade_election is None:
+            return self.use_investment_grade_assessment
+        return self.output_floor_investment_grade_election
 
     @property
     def framework(self) -> RegulatoryFramework:
@@ -832,6 +960,7 @@ class CalculationConfig:
         eur_gbp_rate: Decimal = Decimal("0.8732"),
         enable_double_default: bool = False,
         firb_fixed_maturity: bool = False,
+        equity_pd_lgd: bool = False,
         crm_collateral_method: CRMCollateralMethod = CRMCollateralMethod.COMPREHENSIVE,
         airb_collateral_method: AIRBCollateralMethod = AIRBCollateralMethod.LGD_MODELLING,
         enable_collateral_link_splitting: bool = True,
@@ -862,6 +991,7 @@ class CalculationConfig:
         - No post-model adjustments
         - 1.06 scaling factor for IRB K
         - Optional double default treatment (Art. 153(3), 202-203)
+        - Optional Art. 155(3) PD/LGD approach for IRB equity (``equity_pd_lgd``)
 
         Args:
             reporting_date: As-of date for calculation
@@ -872,6 +1002,14 @@ class CalculationConfig:
                 exposures take the fixed supervisory M of 2.5y (repo-style stays 0.5y)
                 instead of the per-exposure Art. 162(2) derivation. Set it only for a
                 firm whose Art. 143 permission does not require the Art. 162(2) M.
+            equity_pd_lgd: Art. 155(3) election — when True, equity on the
+                ``equity_exposures`` input table takes the PD/LGD approach (Art. 153(1)
+                formula with the Art. 165 PD floors / LGDs and M = 5y) instead of the
+                Art. 155(2) simple risk weights. One firm-wide switch (Art. 155(1)
+                allows a per-portfolio choice). It needs F-IRB or A-IRB permission
+                (``permission_mode=PermissionMode.IRB`` here, or an explicit
+                ``irb_permissions``); an SA-only firm stays on Art. 133. Main-table
+                equity-class rows are weighted by the SA branch whatever it says.
             facility_share_metric: firm election for the facility-share allocation
                 metric. Inert under CRR (the output-floor Feature is off, so the
                 un-floored rule applies either way) and accepted here so a firm can
@@ -908,6 +1046,7 @@ class CalculationConfig:
             eur_gbp_rate=eur_gbp_rate,
             enable_double_default=enable_double_default,
             firb_fixed_maturity=firb_fixed_maturity,
+            equity_pd_lgd=equity_pd_lgd,
             crm_collateral_method=crm_collateral_method,
             airb_collateral_method=airb_collateral_method,
             enable_collateral_link_splitting=enable_collateral_link_splitting,
@@ -927,6 +1066,8 @@ class CalculationConfig:
         permission_mode: PermissionMode = PermissionMode.STANDARDISED,
         base_currency: str = "GBP",
         post_model_adjustments: PostModelAdjustmentConfig | None = None,
+        sa_investment_grade_permission: bool | None = None,
+        output_floor_investment_grade_election: bool | None = None,
         use_investment_grade_assessment: bool = False,
         institution_type: InstitutionType | None = None,
         reporting_basis: ReportingBasis | None = None,
@@ -939,6 +1080,7 @@ class CalculationConfig:
         enforce_retail_granularity: bool = False,
         enable_collateral_link_splitting: bool = True,
         facility_share_metric: Literal["floor_aware", "own_approach"] = "floor_aware",
+        slotting_short_maturity_election: bool = False,
         collect_engine: PolarsEngine = "cpu",
         spill_dir: Path | None = None,
         log_level: str = "INFO",
@@ -967,12 +1109,19 @@ class CalculationConfig:
             reporting_date: As-of date for calculation
             permission_mode: STANDARDISED (all SA) or IRB (model permissions drive routing)
             post_model_adjustments: PMA configuration (optional, defaults to B3.1)
-            use_investment_grade_assessment: Art. 122(6)/(8) election — when True,
-                unrated IG corporates get 65% and non-IG get 135%. When False
-                (default), all unrated corporates get 100%. Under Art. 122(8),
-                this choice also determines the SA-equivalent risk weight used
-                for the output floor S-TREA computation (Art. 92 para 2A).
-                Must be declared to the PRA.
+            sa_investment_grade_permission: Art. 122(6) PRA permission — when
+                True, unrated non-SME corporates on the SA branch take 65% if the
+                firm assesses them investment grade and 135% if not; otherwise
+                (default) Art. 122(5) 100%. Needs prior PRA permission.
+            output_floor_investment_grade_election: Art. 122(8)(b) — when True,
+                the S-TREA (output floor) weight of unrated non-SME corporates the
+                firm weights under F-IRB / A-IRB is 65% / 135% from its own
+                investment-grade assessment; otherwise (default) Art. 122(8)(a)
+                100%. Needs notice to the PRA, not permission, and is independent
+                of ``sa_investment_grade_permission``.
+            use_investment_grade_assessment: DEPRECATED — True stands in for each
+                election above left unstated (``None``), also through
+                ``dataclasses.replace``; a stated election wins. DeprecationWarning.
             institution_type: Entity type per Art. 92 para 2A for output floor
                 applicability. When None, floor is assumed applicable. Also
                 propagated into the OutputFloorConfig (see below).
@@ -983,7 +1132,7 @@ class CalculationConfig:
                 Required whenever reporting_entity is set (a ValueError otherwise).
             reporting_entity: Optional reporting-scope entity_reference.
             gcra_amount: General credit risk adjustments for OF-ADJ (Art. 92 para 2A).
-                Capped at 1.25% of S-TREA.
+                Capped at 1.25% of the paragraph-3A risk-weighted exposure amounts.
             sa_t2_credit: Art. 62(c) SA T2 credit for general CRAs (OF-ADJ input).
             art_40_deductions: Art. 40 additional CET1 deductions (OF-ADJ input).
             skip_transitional_floor: When True, bypass the PRA 4-year transitional
@@ -1000,6 +1149,17 @@ class CalculationConfig:
                 assignments end to end and keeps the larger; "own_approach" pins
                 the un-floored rule. The election LOWERS RWA wherever the floor
                 binds and is opt-in for that reason.
+            slotting_short_maturity_election: PS1/26 Art. 153(5)(d) election —
+                when True, a slotting exposure with less than 2.5 years to
+                maturity takes Table A column A ('Strong') / column C ('Good'),
+                and its Art. 158(6) EL rate the matching Table B cell. When
+                False (default) it takes the Art. 153(5)(c) column B / column D,
+                whatever its maturity. Applies to every specialised-lending
+                category, HVCRE included; 'Satisfactory' / 'Weak' / 'Default'
+                have one column each and do not move. Off by default because
+                (c) is a "shall" and (d) a "may". It lowers U-TREA and EL but
+                can RAISE the floored TREA where the output floor binds (the
+                lower EL raises OF-ADJ).
             collect_engine: Polars engine for .collect() - 'cpu' (default) for
                 in-memory processing, 'streaming' for batched lower-memory execution.
             sft_method: SFT EAD method (CRR Art. 271(2)). "fccm" (default,
@@ -1042,12 +1202,15 @@ class CalculationConfig:
             permission_mode=permission_mode,
             equity_transitional=EquityTransitionalConfig.basel_3_1(),
             eur_gbp_rate=Decimal("0.8732"),  # Used only to derive sme_balance_sheet_threshold
+            sa_investment_grade_permission=sa_investment_grade_permission,
+            output_floor_investment_grade_election=output_floor_investment_grade_election,
             use_investment_grade_assessment=use_investment_grade_assessment,
             crm_collateral_method=crm_collateral_method,
             airb_collateral_method=airb_collateral_method,
             enable_collateral_link_splitting=enable_collateral_link_splitting,
             enforce_retail_granularity=enforce_retail_granularity,
             facility_share_metric=facility_share_metric,
+            slotting_short_maturity_election=slotting_short_maturity_election,
             collect_engine=collect_engine,
             spill_dir=spill_dir,
             log_level=log_level,
@@ -1068,3 +1231,25 @@ RunConfig = CalculationConfig
 
 # Parallel-run reconciliation configuration (ComponentMapping / LegacyColumnMapping)
 # moved to rwa_calc.analysis.recon_registry (migration Phase 6 - analysis layer).
+
+
+def _caller_stacklevel(init_code: CodeType) -> int:
+    """The ``warnings.warn`` stacklevel of the first frame outside config construction.
+
+    Counted from the function that calls this helper (level 1). It skips this
+    module's frames (``__post_init__``, the factories, ``with_fx_rate``), the
+    dataclass-generated ``__init__`` (``init_code``) and ``dataclasses.replace``.
+    Their depth differs by path — direct construction, a factory, ``replace`` — so
+    no fixed stacklevel lands on the caller from all three, and a warning that
+    lands inside this module is hidden by Python's default filter, which shows a
+    ``DeprecationWarning`` only when attributed to ``__main__``.
+    """
+    frame = inspect.currentframe()
+    frame = frame.f_back if frame is not None else None
+    level = 1
+    while frame is not None and (
+        frame.f_code is init_code or frame.f_code.co_filename in _CONSTRUCTION_FILES
+    ):
+        frame = frame.f_back
+        level += 1
+    return level

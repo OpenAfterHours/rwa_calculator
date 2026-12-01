@@ -229,7 +229,7 @@ from __future__ import annotations
 
 import logging
 from functools import cache
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import polars as pl
 from watchfire import cites
@@ -263,6 +263,8 @@ from rwa_calc.reporting.corep.c07_sheet_scope import (
 from rwa_calc.reporting.corep.ccf_buckets import CCF_CARRIERS, sa_ccf_bucket_expr
 from rwa_calc.reporting.corep.crm_substitution import covered_pre_ccf, irb_origin_inflows
 from rwa_calc.reporting.corep.postpass import negate_deduction_cols
+from rwa_calc.reporting.corep.re_limbs import RE_LIMB_SOURCES, ReRow, re_limb_exprs, re_limb_terms
+from rwa_calc.reporting.corep.sme_flag import sme_exposure_expr
 from rwa_calc.reporting.corep.supporting_factors import (
     sf_adjustment_terms,
     sf_infra_flag_exprs,
@@ -285,7 +287,7 @@ from rwa_calc.reporting.kernel import (
     rw_parts,
     sheet_axis,
 )
-from rwa_calc.reporting.kernel.bases import ORIGIN_APPROACH_SOURCE
+from rwa_calc.reporting.kernel.bases import ORIGIN_APPROACH_SOURCE, in_origin_approaches
 from rwa_calc.reporting.metadata import SUBSTITUTION_INFLOW_RW_PREFIX, ReportingContext
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -425,14 +427,14 @@ _SUBSTITUTION_BLOCK_COLS: tuple[str, ...] = (
 # The capped unfunded limb (cols 0050 + 0060 per row) that col 0100's inflow is
 # measured on — see ``_protection_exprs``.
 _UNFUNDED_COL: str = "c07_prot_unfunded"
-# The CRM decline flag — CONDITIONAL on the edge, so every read is presence-tolerant.
-# A DECLINED guarantee (it would have raised capital, which CRR Art. 193(1)
-# forbids) produces no substitution effect, so it must not appear in the Annex II
-# block headed "CRM TECHNIQUES WITH SUBSTITUTION EFFECTS ON THE EXPOSURE". Gating
-# the unfunded magnitude gates the col 0100 INFLOW too, since that binds the same
-# carrier. Basis and the recorded elections (decline vs apply-and-cap; the strict
-# ``<``): ``engine/sa/rw_adjustments.py::apply_guarantee_substitution``.
+# The CRM decline flags — CONDITIONAL on the edge, so every read is presence-tolerant.
+# A DECLINED guarantee or Simple-Method leg (it would have raised capital) has no
+# substitution effect, so it must not appear in the Annex II block headed "CRM
+# TECHNIQUES WITH SUBSTITUTION EFFECTS ON THE EXPOSURE" (``_protection_exprs``).
+# Bases and recorded elections: ``engine/sa/rw_adjustments.py`` —
+# ``apply_guarantee_substitution`` and ``apply_fcsm_rw_substitution``.
 _BENEFICIAL_COL: str = "is_guarantee_beneficial"
+_FCSM_APPLIED_COL: str = "fcsm_substitution_applied"
 
 # The guarantor's exposure class (the col 0100 destination key) and the origin
 # approaches whose inflow half ``crm_substitution.irb_origin_inflows`` owns.
@@ -447,11 +449,10 @@ _GROSS_CARRIERS: tuple[str, ...] = (
     "c07_ccr_gross",
 )
 
-# What counts as counterparty credit risk in C 07.00: the population limb
-# (``c07_population``) and the "of which: arising from CCR" discriminator (cols
-# 0210/0211) read the SAME set. All three members are SA-risk-weighted but carry
-# ``standardised_ccr`` under the output floor, so they are admitted by risk_type,
-# never by the approach label.
+# What counts as counterparty credit risk in C 07.00: the population limb (``c07_population``)
+# and the "of which: arising from CCR" discriminator (cols 0210/0211) read the SAME set. SA
+# CCR rows carry ``standardised_ccr`` under the output floor, so they are admitted by risk_type,
+# never by the approach label; an IRB-treated CCR row is excluded by its IRB origin (P1.341).
 #
 # The CCR set is THREE risk types, not two: FCCM SFT synthetic rows, SA-CCR
 # derivative netting sets, and ``CCR_DEFAULT_FUND`` — CCP default-fund
@@ -521,21 +522,25 @@ _CIU_ROW_APPROACH: dict[str, str] = {
 # Memo defaulted-at-RW rows: ref -> the RW band label (Art. 127 100%/150%).
 _MEMO_DEFAULTED_RW: dict[str, str] = {"0300": "100%", "0320": "150%"}
 _MEMO_RE_SECURED: dict[str, str] = {"0290": "commercial", "0310": "residential"}
-_RE_ROW_FILTERS: dict[str, dict[str, Any]] = {
-    "0330": {"property_type": "residential"},
-    "0331": {"property_type": "residential", "materially_dependent": False},
-    "0332": {"property_type": "residential", "materially_dependent": True},
-    "0340": {"property_type": "commercial"},
-    "0341": {"property_type": "commercial", "materially_dependent": False, "is_sme": False},
-    "0342": {"property_type": "commercial", "materially_dependent": True},
-    "0343": {"property_type": "commercial", "materially_dependent": False, "is_sme": True},
-    "0344": {"property_type": "commercial", "materially_dependent": True, "is_sme": True},
-    "0350": {"is_qualifying": False},
-    "0351": {"is_qualifying": False, "property_type": "residential", "materially_dependent": False},
-    "0352": {"is_qualifying": False, "property_type": "residential", "materially_dependent": True},
-    "0353": {"is_qualifying": False, "property_type": "commercial", "materially_dependent": False},
-    "0354": {"is_qualifying": False, "property_type": "commercial", "materially_dependent": True},
-    "0360": {"is_adc": True},
+# OF 07.00 real-estate rows (B31): the Art. 124 limb the SA dispatcher's route places
+# the leg in (``corep/re_limbs.py``: 0330-0344 regulatory, 0350-0354 other, 0360 ADC).
+# 0343 / 0344 are "of which: to SMEs" INSIDE 0341 / 0342 (Annex II p.91, boe_b0960), so
+# 0341 / 0342 carry no SME term and r0340 = r0341 + r0342 (boe_b0732) holds.
+_RE_ROW_FILTERS: dict[str, ReRow] = {
+    "0330": ReRow("regulatory", "residential"),
+    "0331": ReRow("regulatory", "residential", md=False),
+    "0332": ReRow("regulatory", "residential", md=True),
+    "0340": ReRow("regulatory", "commercial"),
+    "0341": ReRow("regulatory", "commercial", md=False),
+    "0342": ReRow("regulatory", "commercial", md=True),
+    "0343": ReRow("regulatory", "commercial", md=False, sme=True),
+    "0344": ReRow("regulatory", "commercial", md=True, sme=True),
+    "0350": ReRow("other"),
+    "0351": ReRow("other", "residential", md=False),
+    "0352": ReRow("other", "residential", md=True),
+    "0353": ReRow("other", "commercial", md=False),
+    "0354": ReRow("other", "commercial", md=True),
+    "0360": ReRow("adc"),
 }
 _EQUITY_TRANSITIONAL_FILTERS: dict[str, tuple[str, bool]] = {
     "0371": ("sa_transitional", True),
@@ -773,26 +778,27 @@ def c07_population(
 ) -> pl.LazyFrame:
     """The C 07.00 population: the standardised book, the CCR rows, SA-method equity.
 
-    ``both_bases`` selects WHICH standardised book. The default is the
-    ORIGIN-approach one — the obligor's own book, and the only thing C 09.01
-    (which shares this population for its geographical breakdown) asks for.
-    C 07.00 itself takes the UNION of the origin-approach book and the
-    POST-substitution one, tagged with ``c07_pop_origin`` / ``c07_pop_post`` so
-    each cell reads its own basis (module docstring). A leg with no substitution
-    is in both, which is why the split is number-neutral on a book that never
-    substitutes. The post limb is what carries an IRB-origin leg guaranteed by an
-    SA protection provider onto this template: its exposure value and RWEA belong
-    on the guarantor's SA sheet under Art. 235, which is where col 0100 already
-    routes its inflow. Widening C 09.01 the same way is a separate question with
-    its own goldens, so the default deliberately does not.
+    ``both_bases`` selects WHICH standardised book. The default is the ORIGIN-approach one, the
+    obligor's own book, which no production caller reads alone: C 07.00 and C 09.01 (``c09.py``)
+    both pass ``both_bases=True`` and take the UNION of it and the POST-substitution book, tagged
+    ``c07_pop_origin`` / ``c07_pop_post`` so each cell reads its own basis (module docstring). A
+    leg with no substitution is in both, so the split is number-neutral on a book that never
+    substitutes. The post limb carries an IRB-origin leg guaranteed by an SA protection provider
+    onto this template: its exposure value and RWEA belong on the guarantor's SA sheet under
+    Art. 235, which is where col 0100 already routes its inflow.
 
-    The CCR limb admits ALL THREE counterparty-credit-risk risk types by
-    ``risk_type`` — Annex II puts them in rows 0090-0130, and C 07.00
-    risk-weights under SA the very exposures C 34 analyses by approach.
-    Admission cannot key the approach label: under the output floor
-    ``engine/stages/calc.py`` relabels CCR rows to ``standardised_ccr`` so they
-    route into the floor-eligible approaches, which is load-bearing and must NOT
-    be undone here. CCR legs join BOTH bases: substitution does not move them.
+    The CCR limb admits ALL THREE counterparty-credit-risk risk types by ``risk_type`` (Annex II
+    rows 0090-0130), never by the SA approach label: the output floor relabels SA CCR rows to
+    ``standardised_ccr`` (``engine/stages/calc.py``; load-bearing, must NOT be undone here). It
+    joins BOTH bases, EXCEPT an IRB-TREATED CCR row (ORIGIN approach IRB), an IRB exposure (PS1/26
+    Annex II para 72; this template holds "each SA exposure", para 46; P1.341, D7). That keys the
+    origin only: CRM CAN move a CCR row (``engine/crm/guarantees.py`` spreads a counterparty-level
+    guarantee over the synthetic ``ccr__`` row too), and the part an SA provider covers enters the
+    post basis by approach, like any IRB leg's covered part, onto the guarantor's sheet; the
+    remainder reports on C 08.01. Known capital-neutral gaps (P1.341 residuals, filed as a
+    plan item and NOT pinned by any test): the row's original exposure is missing from C 08.01
+    col 0020 and from C 09.02 col 0010, and the substitution flows are missing on both sides
+    (C 08.01 col 0040 outflow on the obligor, col 0100 inflow on the covered part).
 
     The Art. 112(1)(p) limb is ``_equity_admission`` — equity is an SA exposure
     class, not a third approach, and omitting it kept an entire published class off
@@ -805,8 +811,9 @@ def c07_population(
     exposures identical in every column would collapse into one. Harmless where
     it can fire; do not promote this fallback to the ledger path.
     """
+    irb_treated = in_origin_approaches(cols, _IRB_ORIGINS)
     ccr = (
-        pl.col("risk_type").is_in(_CCR_RISK_TYPES).fill_null(value=False)
+        pl.col("risk_type").is_in(_CCR_RISK_TYPES).fill_null(value=False) & ~irb_treated
         if "risk_type" in cols
         else None
     )
@@ -943,15 +950,10 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
     elif "pd_floored" in cols:
         exprs.append((pl.col("pd_floored") >= 1.0).alias("c07_defaulted"))
 
-    # SME ladder (retired _filter_sme).
-    if "sme_supporting_factor_eligible" in cols:
-        exprs.append(
-            (pl.col("sme_supporting_factor_eligible") == True).alias("c07_sme")  # noqa: E712
-        )
-    elif "exposure_class" in cols:
-        exprs.append(
-            pl.col("exposure_class").str.contains("sme").fill_null(value=False).alias("c07_sme")
-        )
+    # SME flag off the sealed is_sme carrier, not the class name (``sme_flag``).
+    sme = sme_exposure_expr(cols)
+    if sme is not None:
+        exprs.append(sme.alias("c07_sme"))
 
     # On/off-balance-sheet (kernel rule: bs_type preferred, else exposure_type).
     # Derivability is asked ONCE, via _has_bs_side: the CCF-bucket cells narrow on
@@ -983,8 +985,8 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
 
     # Original-exposure gross for the non-credit-risk legs C 07.00 KEEPS but the
     # credit-risk side carriers (reporting_gross_on_bs / _off_bs) null out. Unlike
-    # C 08.x / CR4-CR6 (which disclose CCR separately and so drop it from their
-    # gross columns), C 07.00 includes counterparty credit risk (Annex II rows
+    # CR4-CR6 (which disclose CCR separately and so drop it from their gross
+    # columns), C 07.00 includes counterparty credit risk (Annex II rows
     # 0090-0130), so col 0010 must carry the CCR / settlement legs' original
     # exposure too. Their EAD sits in drawn_amount (no CCF applies), so this is
     # the pre-fix SafeSum(reporting_gross_drawn, reporting_gross_undrawn) restored
@@ -1029,10 +1031,7 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
     elif "is_income_producing" in cols:
         exprs.append(pl.col("is_income_producing").fill_null(value=False).alias("c07_md"))
 
-    if "property_type" in cols:
-        exprs.append(pl.col("property_type").is_not_null().alias("c07_has_property"))
-    if "is_qualifying_re" in cols:
-        exprs.append(pl.col("is_qualifying_re").fill_null(value=True).alias("c07_qualifying_re"))
+    exprs.extend(re_limb_exprs(cols, prefix="c07"))  # the Art. 124 limb (rows 0330-0360)
     if "ppu_reason" in cols:
         exprs.append(
             pl.col("ppu_reason")
@@ -1363,17 +1362,18 @@ def _protection_exprs(cols: set[str]) -> list[pl.Expr]:
     ``0110 = 0040 - 0090 + 0100`` non-negative by construction — the property
     rules ``v10293_s`` / ``boe_b0667`` ({template} >= 0) assert.
 
-    A DECLINED GUARANTEE CONTRIBUTES NOTHING TO COLS 0050/0060. The block heading
-    is "CRM TECHNIQUES **WITH SUBSTITUTION EFFECTS ON THE EXPOSURE**", and a
-    guarantee the calculator declined has none: Art. 193(1) bars a guarantee from
-    raising the RWEA and Art. 193(3) leaves amending the calculation an election,
-    so where the guarantor's weight does not beat the obligor's the engine leaves
-    the RWA on the borrower basis and ``is_guarantee_beneficial`` is
-    false. Reporting it here booked a col 0090 outflow that no exposure ever left
-    and — because the col 0100 inflow binds the same ``_UNFUNDED_COL`` — a
-    matching phantom inflow onto the guarantor's sheet, banded at the BORROWER's
-    own risk weight. Gating the CARRIER, not the two cells, is what keeps outflow
-    and inflow on a single decision, so neither can move without the other.
+    DECLINED PROTECTION CONTRIBUTES NOTHING. The block heading is "CRM TECHNIQUES
+    **WITH SUBSTITUTION EFFECTS ON THE EXPOSURE**", and protection the calculator
+    declined has none: a guarantee whose guarantor does not beat the obligor
+    (``is_guarantee_beneficial`` false; Art. 193(1)/(3)), and a Simple-Method leg
+    whose collateral outweighs the exposure (``fcsm_substitution_applied`` false;
+    CRR Art. 193(1), PS1/26 Art. 193(2A) — OF 07.00 col 0070 is "the portion ...
+    identified as collateralised under article 222(3)", and none was). Reporting
+    either booked a col 0090 outflow no exposure ever left and, for a guarantee, a
+    phantom col 0100 inflow (it binds ``_UNFUNDED_COL``) banded at the BORROWER's
+    weight. Gating the CARRIER, not the cells, keeps outflow and inflow on one
+    decision. ``== True`` is the null-safe reading of both flags: an unknown
+    benefit is not a substitution, and it must not be filled the other way.
     """
     # Pre-conversion, like col 0040 the flow is subtracted from (``covered_pre_ccf``).
     guaranteed = covered_pre_ccf(cols) if "guaranteed_portion" in cols else pl.lit(0.0)
@@ -1392,16 +1392,14 @@ def _protection_exprs(cols: set[str]) -> list[pl.Expr]:
         guarantee = guaranteed
         credit_derivative = pl.lit(0.0)
 
-    if _BENEFICIAL_COL in cols:
-        # A DECLINED guarantee has no substitution effect at all, so it belongs in
-        # neither the outflow nor the inflow — see the docstring's closing note.
-        # ``== True`` is the null-safe reading: an unknown benefit is not a
-        # substitution, and it must not be filled the other way.
-        applied = pl.col(_BENEFICIAL_COL) == True  # noqa: E712 - null-safe, see above
+    if _BENEFICIAL_COL in cols:  # a DECLINED guarantee: no outflow, no inflow (docstring)
+        applied = pl.col(_BENEFICIAL_COL) == True  # noqa: E712 - null-safe, see docstring
         guarantee = pl.when(applied).then(guarantee).otherwise(pl.lit(0.0))
         credit_derivative = pl.when(applied).then(credit_derivative).otherwise(pl.lit(0.0))
 
     fcsm = pl.col(_FCSM_CARRIER).fill_null(0.0) if _FCSM_CARRIER in cols else pl.lit(0.0)
+    if _FCSM_APPLIED_COL in cols:  # a DECLINED Simple-Method leg (docstring; P1.346)
+        fcsm = pl.when(pl.col(_FCSM_APPLIED_COL) == True).then(fcsm).otherwise(0.0)  # noqa: E712
     ofcp_parts = [pl.col(col).fill_null(0.0) for col in _OFCP_CARRIERS if col in cols]
     other_funded = pl.sum_horizontal(ofcp_parts) if ofcp_parts else pl.lit(0.0)
 
@@ -1553,9 +1551,11 @@ def _add_sa_origin_inflows(inflows: _Inflows, sa_df: pl.DataFrame) -> _Inflows:
 
     IRB-origin rows are excluded here because ``irb_origin_inflows`` already
     counted them on the IRB cap. The exclusion is not redundant: ``c07_population``
-    admits the counterparty-credit-risk rows by ``risk_type`` with NO approach
-    filter, so an IRB-origin CCR row can legitimately sit in this frame and would
-    otherwise be counted twice.
+    takes the POST-substitution book too, so an IRB-origin leg guaranteed by an SA
+    provider sits in this frame and would otherwise be counted twice. So does an
+    IRB-treated CCR row's SA-guaranteed part: ``c07_population`` admits it on the
+    post basis only, and the origin-population and IRB-origin filters below keep it
+    out of this half.
 
     DECLINED GUARANTEES ARE EXCLUDED TOO, and without a filter of their own:
     ``_protection_exprs`` has already zeroed ``_UNFUNDED_COL`` on a leg whose
@@ -1710,7 +1710,7 @@ def _terms_for_row(  # noqa: PLR0911, PLR0912, C901 - a direct table of the reti
         if ref in _PF_PHASE_MAP:
             return _terms(("sl_type", "project_finance"), ("sl_project_phase", _PF_PHASE_MAP[ref]))
         if ref in _RE_ROW_FILTERS:
-            return _re_terms(cols, **_RE_ROW_FILTERS[ref])  # type: ignore[arg-type]
+            return _re_terms(cols, _RE_ROW_FILTERS[ref])
         if ref == "0030":
             return _supporting_factor_terms(cols, "sme")
         if ref == "0035":
@@ -1731,11 +1731,10 @@ def _terms_for_row(  # noqa: PLR0911, PLR0912, C901 - a direct table of the reti
             # EXCEPT one whose property is attested ``is_qualifying_re=False``,
             # which since review CL-07 takes Art. 124(1)'s 100%
             # (engine/sa/crr_real_estate.py). That leg is still class (i) and
-            # still residential-property-secured; whether the row's "Article 125
-            # CRR" reference excludes it is a reporting-scope decision of the
-            # P1.353 family (operator-gated), NOT taken here — adding
-            # ``c07_qualifying_re`` would also narrow on null-as-True, the P1.292
-            # default. Revisit with P1.353 / P1.292.
+            # still residential-property-secured; whether "Article 125 CRR"
+            # excludes it is an open CRR scoping question, NOT the Basel 3.1
+            # limb partition of rows 0330-0360 (``corep/re_limbs.py``). A term
+            # on ``is_qualifying_re`` would also read null as qualifying.
             return _terms((_SHEET_KEY_COL, _RE_SHEET_KEY), ("property_type", "residential"))
         if ref == "0050":
             return _terms(("c07_ppu", True))
@@ -1789,16 +1788,14 @@ def _terms_for_row(  # noqa: PLR0911, PLR0912, C901 - a direct table of the reti
     return None
 
 
-def _re_terms(
-    cols: set[str],
-    *,
-    property_type: str | None = None,
-    materially_dependent: bool | None = None,
-    is_sme: bool | None = None,
-    is_adc: bool | None = None,
-    is_qualifying: bool | None = None,
-) -> _Terms | None:
-    """RE "of which" membership terms (retired _filter_re semantics).
+def _re_terms(cols: set[str], row: ReRow) -> _Terms | None:
+    """RE "of which" membership terms: the sheet scope, the row's Art. 124 limb,
+    then its property-side / dependency / SME narrowing.
+
+    THE LIMB is the one the SA dispatcher's real-estate route places the leg in:
+    0330-0344 regulatory, 0350-0354 other, 0360 ADC, no leg in two (``re_limbs``
+    holds the Annex II and PS1/26 basis; OF 09.01 reads the same terms). Inert
+    (None) on a frame missing any column the route reads (``RE_LIMB_SOURCES``).
 
     SHEET-SCOPED, and this is the ONE place all fourteen of them are built.
     PS1/26 Annex II closes every OF 07.00 row this builder serves — 0330, 0331,
@@ -1821,23 +1818,14 @@ def _re_terms(
     NOT applied to the memorandum rows 0290/0300/0310/0320, which ¶52/¶54-55
     scope to the class BEFORE default instead (``c07_sheet_scope.py``).
     """
+    if not RE_LIMB_SOURCES.issubset(cols):
+        return None
     terms: list[tuple[str, str | bool]] = [(_SHEET_KEY_COL, _RE_SHEET_KEY)]
-    if property_type is not None:
-        terms.append(("property_type", property_type))
-    else:
-        terms.append(("c07_has_property", True))
-    if is_qualifying is not None:
-        if "is_qualifying_re" not in cols and is_qualifying is False:
-            return None  # no non-qualifying RE to report
-        terms.append(("c07_qualifying_re", is_qualifying))
-    if materially_dependent is not None:
-        terms.append(("c07_md", materially_dependent))
-    if is_sme is not None:
-        terms.append(("c07_sme", is_sme))
-    if is_adc is not None:
-        if "is_adc" not in cols and is_adc is True:
-            return None
-        terms.append(("is_adc", is_adc))
+    terms.extend(re_limb_terms(row.limb, row.property_kind, prefix="c07"))
+    if row.md is not None:
+        terms.append(("c07_md", row.md))
+    if row.sme is not None:
+        terms.append(("c07_sme", row.sme))
     return tuple(terms)
 
 

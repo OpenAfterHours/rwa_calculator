@@ -6,6 +6,10 @@ Pipeline position:
 
 Key responsibilities:
 - Apply supervisory haircuts by collateral type, CQS, and maturity
+- Non-financial collateral (receivables, immovable property, other physical)
+  takes its Foundation Collateral Method HC, not an Art. 224 haircut: 0 under
+  CRR (Art. 229 values C itself; Art. 230 Table 5 has no HC), 40% under PS1/26
+  Art. 230(2) (pack ``fcm_non_financial_collateral_haircuts``, D4.75)
 - Framework-conditional logic: CRR (Art. 224) vs Basel 3.1 (CRE22.52-53)
 - FX mismatch haircuts (8%, same under both frameworks); a null collateral
   currency is a mismatch; non-financial collateral takes H_fx under Basel 3.1
@@ -13,12 +17,18 @@ Key responsibilities:
 - Collateral residual maturity derived from ``maturity_date`` when not supplied
   (Art. 238(1))
 - Art. 227 zero-haircut conditions for repo-style transactions
+- Art. 229(1) claims ranking ahead on a property (``prior_charge_ltv``) deducted
+  from its haircut value, floored at zero: MV (1 - HC - Hfx) - P, which is CRR's
+  MV - P (property HC 0%, no Hfx) and PS1/26 Art. 229(1)(b)'s P / (1 - HC - Hfx)
+  reduction carried into the ES
 - Maturity mismatch adjustments (CRR Art. 237-238)
 - Art. 237(2) ineligibility: original maturity <1yr, 1-day M floor exposures
 
 References:
     CRR Art. 224: Supervisory haircuts (3 maturity bands)
     CRR Art. 227: Zero volatility adjustments for qualifying repos/SFTs
+    CRR Art. 229(1) / PS1/26 Art. 229(1)(b): property value net of prior claims
+    CRR Art. 229 / PS1/26 Art. 230(2): HC on non-financial collateral (0% / 40%)
     CRR Art. 237: Maturity mismatch — eligibility conditions
     CRR Art. 238: Maturity mismatch — adjustment formula (CVAM)
     CRE22.52-53: Basel 3.1 supervisory haircuts (5 maturity bands, higher equity/long-dated)
@@ -36,7 +46,7 @@ from watchfire import cites
 
 from rwa_calc.contracts.errors import ERROR_MATURITY_MISMATCH, crm_warning
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
-from rwa_calc.data.schemas import NON_FINANCIAL_COLLATERAL_TYPES
+from rwa_calc.data.schemas import NON_FINANCIAL_COLLATERAL_TYPES, REAL_ESTATE_COLLATERAL_TYPES
 from rwa_calc.domain.enums import CRMCollateralMethod
 from rwa_calc.engine.crm.eligibility import (
     credit_linked_note_ineligible_expr,
@@ -44,10 +54,12 @@ from rwa_calc.engine.crm.eligibility import (
     equity_ineligible_expr,
     normalise_collateral_type_expr,
 )
+from rwa_calc.engine.crm.expressions import fcm_non_financial_haircut_expr
 from rwa_calc.engine.crm.haircut_tables import (
     calculate_adjusted_collateral_value,
     calculate_maturity_mismatch_adjustment,
     lookup_collateral_haircut,
+    lookup_fcm_non_financial_haircut,
     lookup_fx_haircut,
 )
 from rwa_calc.rulebook import RulepackV0
@@ -80,6 +92,10 @@ _HAIRCUT_OPTIONAL_COLUMNS: dict[str, ColumnSpec] = {
     "original_currency": ColumnSpec(pl.String, required=False),
     "maturity_date": ColumnSpec(pl.Date, required=False),
     "residual_maturity_years": ColumnSpec(pl.Float64, required=False),
+    # Art. 229(1) claims ranking ahead on a property, as a share of its market
+    # value. Absent on the CCR engine's frame (engine/ccr/collateral.py); a null
+    # deducts nothing (``prior_claim_amount_expr``).
+    "prior_charge_ltv": ColumnSpec(pl.Float64, required=False),
 }
 
 
@@ -114,6 +130,9 @@ class HaircutCalculator:
     - Corporate bonds: 1% - 15% (significantly higher for long-dated)
     - Equity (main index): 20%, (other): 30%
     - Gold: 20%
+
+    Non-financial collateral (Art. 230): CRR 0% (Art. 229); Basel 3.1 40%
+    (PS1/26 Art. 230(2)). Not scaled by the liquidation period.
 
     FX mismatch: 8% (10-day base, same under both frameworks).
 
@@ -154,6 +173,10 @@ class HaircutCalculator:
         Expects exposure_currency and exposure_maturity columns to already be
         present on collateral (joined via _join_collateral_to_lookups before calling).
 
+        ``value_after_haircut`` is ``max(0, MV x (1 - HC - Hfx) - P)``, where P is a
+        property row's prior claims (``prior_claim_amount_expr``, CRR / PS1/26
+        Art. 229(1)) and 0 on every other row.
+
         Args:
             collateral: Collateral data with market values, exposure_currency, exposure_maturity
             config: Calculation configuration
@@ -191,8 +214,9 @@ class HaircutCalculator:
         )
 
         # Calculate collateral-specific haircut based on type. The framework is
-        # selected by the per-call ``haircut_table`` derived from config above.
-        collateral = self._apply_collateral_haircuts(collateral, haircut_table)
+        # selected by the per-call ``haircut_table`` and pack derived from config
+        # above (the non-financial Art. 229/230 HC and the unplaced fall-through).
+        collateral = self._apply_collateral_haircuts(collateral, haircut_table, resolved_pack)
 
         # Scale collateral haircut and FX haircut by liquidation period (Art. 226(2))
         # H_m = H_10 × sqrt(T_m / 10)
@@ -273,12 +297,19 @@ class HaircutCalculator:
         )
         collateral = collateral.with_columns([fx_expr.alias("fx_haircut")])
 
-        # Calculate adjusted value after haircuts
+        # Calculate adjusted value after haircuts, net of the Art. 229(1) claims that
+        # rank ahead on a property (``prior_claim_amount_expr``; 0 on every other row).
+        # PS1/26 Art. 229(1)(b) reduces the property value by P / (1 - HC - Hfx), so
+        # ES = MV (1 - HC - Hfx) - P, and a negative value is assigned zero. Under CRR
+        # the pack's property HC is 0% and Hfx is off for non-financial collateral, so
+        # the same expression is Art. 229(1)'s MV - P. Applied before the Art. 237-239
+        # maturity adjustment, which scales this value.
         collateral = collateral.with_columns(
             [
                 (
                     pl.col("market_value")
                     * (1.0 - pl.col("collateral_haircut") - pl.col("fx_haircut"))
+                    - prior_claim_amount_expr()
                 )
                 .clip(lower_bound=0.0)
                 .alias("value_after_haircut"),
@@ -331,7 +362,9 @@ class HaircutCalculator:
                         (pl.col("collateral_haircut") * 100).round(1).cast(pl.String),
                         pl.lit("%; Hfx="),
                         (pl.col("fx_haircut") * 100).round(1).cast(pl.String),
-                        pl.lit("%; Adj="),
+                        pl.lit("%; P="),
+                        prior_claim_amount_expr().round(0).cast(pl.String),
+                        pl.lit("; Adj="),
                         pl.col("value_after_haircut").round(0).cast(pl.String),
                     ]
                 ).alias("haircut_calculation"),
@@ -520,6 +553,7 @@ class HaircutCalculator:
         self,
         collateral: pl.LazyFrame,
         haircut_table: pl.DataFrame,
+        resolved_pack: ResolvedRulepack,
     ) -> pl.LazyFrame:
         """Apply collateral-type-specific haircuts via lookup table join.
 
@@ -528,9 +562,16 @@ class HaircutCalculator:
         H_c and H_fx are set to 0%.  The ``_is_zero_haircut`` flag is propagated so
         ``apply_haircuts`` can also zero the FX haircut.
 
+        Non-financial collateral (a raw type in ``NON_FINANCIAL_COLLATERAL_TYPES``)
+        takes the Art. 229/230 HC (``fcm_non_financial_haircut_expr``): 0 under CRR,
+        40% under PS1/26 Art. 230(2). It has no Art. 224 row. Any other row the
+        Art. 224 join cannot place takes ``unplaced_collateral_haircut``.
+
         Args:
             collateral: Collateral data with normalised lookup keys
-            haircut_table: Framework-specific haircut table (CRR or Basel 3.1)
+            haircut_table: Framework-specific Art. 224 haircut table (CRR or Basel 3.1)
+            resolved_pack: The regime pack the non-financial HC and the unplaced
+                fall-through are read from
         """
         # Ensure issuer_type + Art. 197(1)(h) securitisation-eligibility columns
         # exist for bond-type normalization / the securitisation gate below.
@@ -655,7 +696,17 @@ class HaircutCalculator:
         # would otherwise take is irrelevant once the value is zeroed.
         _cln_ineligible = credit_linked_note_ineligible_expr(schema.names())
 
-        # Assign haircut: life insurance 0% → Art. 227 zero → ineligible bond 100% → lookup → 40%
+        # D4.75 — CRR Art. 229 / PS1/26 Art. 230(2): genuine non-financial
+        # collateral takes its Foundation Collateral Method HC, keyed on the RAW
+        # type (never on ``_lookup_type``, which also sends unplaced financial
+        # types to ``other_physical``).
+        _is_non_financial = (
+            pl.col("collateral_type").str.to_lowercase().is_in(NON_FINANCIAL_COLLATERAL_TYPES)
+        )
+        _unplaced = scalar_value(resolved_pack.scalar_param("unplaced_collateral_haircut"))
+
+        # Assign haircut: life insurance 0% → Art. 227 zero → ineligible bond 100%
+        # → non-financial Art. 229/230 HC → Art. 224 lookup → unplaced fall-through
         collateral = collateral.with_columns(
             [
                 _ineligible_bond.alias("_bond_ineligible"),
@@ -668,7 +719,9 @@ class HaircutCalculator:
                 .then(pl.lit(0.0))
                 .when(_ineligible_bond)
                 .then(pl.lit(1.0))
-                .otherwise(pl.col("haircut").fill_null(0.40))
+                .when(_is_non_financial)
+                .then(fcm_non_financial_haircut_expr(resolved_pack))
+                .otherwise(pl.col("haircut").fill_null(_unplaced))
                 .alias("collateral_haircut"),
             ]
         ).drop(
@@ -880,15 +933,19 @@ class HaircutCalculator:
         if collateral_type.lower() == "credit_linked_note":
             collateral_type = "cash"
 
-        # Get collateral haircut scaled for liquidation period (None = ineligible per Art. 197)
-        coll_haircut = lookup_collateral_haircut(
-            collateral_type=collateral_type,
-            cqs=cqs,
-            residual_maturity_years=residual_maturity_years,
-            is_main_index=is_main_index,
-            is_basel_3_1=is_basel_3_1,
-            liquidation_period_days=liquidation_period_days,
-        )
+        # Non-financial collateral takes its Art. 229/230 HC, as apply_haircuts does
+        # (D4.75); any other type its Art. 224 haircut scaled for the liquidation
+        # period (None = ineligible per Art. 197).
+        coll_haircut = lookup_fcm_non_financial_haircut(collateral_type, is_basel_3_1=is_basel_3_1)
+        if coll_haircut is None:
+            coll_haircut = lookup_collateral_haircut(
+                collateral_type=collateral_type,
+                cqs=cqs,
+                residual_maturity_years=residual_maturity_years,
+                is_main_index=is_main_index,
+                is_basel_3_1=is_basel_3_1,
+                liquidation_period_days=liquidation_period_days,
+            )
 
         # Ineligible bonds: zero adjusted value
         if coll_haircut is None:
@@ -1073,6 +1130,53 @@ def collateral_denomination_expr() -> pl.Expr:
     """The collateral's own currency: ``original_currency`` (pre-FX-conversion),
     else ``currency`` per row. Null when the row states neither."""
     return pl.coalesce("original_currency", "currency")
+
+
+@cites("CRR Art. 229")
+@cites("PS1/26 Art. 229")
+def prior_claim_amount_expr() -> pl.Expr:
+    """P — the claims ranking ahead of the institution's on a property, in money.
+
+    ``prior_charge_ltv`` x ``market_value`` (the input is a share of the property
+    value, as the SA Art. 124C(3) LTV reads it) on a real-estate row; 0 on every
+    other row, on a null ``prior_charge_ltv`` (no prior claim reported) and when a
+    caller's frame carries no such column (``_HAIRCUT_OPTIONAL_COLUMNS`` injects a
+    typed null). A negative input — outside the column's domain, which the input
+    gate reports — deducts nothing rather than adding value.
+
+    A real-estate row is any case-insensitive ``REAL_ESTATE_COLLATERAL_TYPES``
+    spelling: the set ``collateral_category_expr`` files under the real-estate
+    category, which carries the row into ``collateral_re_value``,
+    ``crm_alloc_real_estate`` and the C* test. It is deliberately not the literal
+    ``"real_estate"`` that the SA LTV derivation (``engine/hierarchy/re_ltv.py``)
+    reads, which would leave a ``"CRE"`` pledge in that pool at its full value. On a
+    row valued by ``pledge_percentage`` alone, ``market_value`` is the pledged amount
+    the CRM processor resolves (``pledge_percentage`` x the beneficiary's EAD), so P
+    is read against that; the SA LTV derivation has no counterpart, as it ignores a
+    property without a ``market_value``.
+
+    ``apply_haircuts`` subtracts it from the haircut value: CRR Art. 229(1) values
+    the property net of "any prior claims", and PS1/26 Art. 229(1)(b) reduces it by
+    P / (1 - HC - Hfx), "P = total value of all claims ranking higher than the
+    institution's claim", which nets to MV (1 - HC - Hfx) - P on the ES.
+
+    The whole of ``prior_charge_ltv`` is taken as P. The input covers prior AND
+    pari-passu claims (Art. 124C(3)) in one figure, so the PS1/26 Art. 229(1)(c)
+    pari-passu limb — keep the institution's proportion of what remains — is not
+    applied. Deducting a pari-passu claim Q in full never recognises more than that
+    limb (for a loan; an exposure-side haircut HE is not considered): with R the
+    haircut value and E the institution's claim, R - Q is at most R x E / (E + Q)
+    whenever R <= E + Q, and above that both exceed E, the most ES can be. CRR
+    Art. 229(1) names prior claims only, so there the deduction of a pari-passu claim
+    is conservative outright. Both hold until the input is split into prior,
+    pari-passu and own-share amounts (P1.449).
+    """
+    is_property = pl.col("collateral_type").str.to_lowercase().is_in(REAL_ESTATE_COLLATERAL_TYPES)
+    return (
+        pl.when(is_property & pl.col("prior_charge_ltv").is_not_null())
+        .then(pl.col("prior_charge_ltv").clip(lower_bound=0.0) * pl.col("market_value"))
+        .otherwise(pl.lit(0.0))
+    )
 
 
 def _resolve_pack_for_haircut(

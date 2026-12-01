@@ -50,6 +50,8 @@ Hand calculations (EUR/GBP 0.8732; no collateral, no undrawn, SA):
    fails both thresholds, so the loan is a corporate SME: B31 85% -> 425,000;
    CRR 100% x 0.7619 (E* 1m < 2,183,000) -> 380,950. Before the fix the SUB
    individual run priced retail 75%: B31 375,000; CRR 285,712.50.
+4. A group of connected clients whose shared member is booked in another
+   entity (P1.465, review RC-08): section 4 below.
 """
 
 from __future__ import annotations
@@ -333,3 +335,156 @@ def test_retail_sme_solo_run_matches_the_group(
     assert row["exposure_class"] == "corporate_sme"
     assert row["risk_weight"] == pytest.approx(risk_weight)
     assert row["rwa_final"] == pytest.approx(rwa)
+
+
+# =============================================================================
+# 4. A shared member booked in another entity (P1.465, review RC-08)
+# =============================================================================
+#
+# ``lending_mappings`` P1 -> Y and P2 -> Y: two groups of connected clients,
+# {P1, Y} and {P2, Y} (CRR Art. 4(1)(39)(a) "directly or indirectly, has
+# control"; two leads sharing a member are not thereby one group). P1 and Y are
+# booked on PARENT's book, P2 on SUB's, and the run is SUB's individual run.
+# {P1, Y} owes more than {P2, Y}, so Y's representative group (the one its row
+# reports in ``lending_group_reference``) is P1's. The hierarchy stage must hand
+# the run's group memberships to the scoped-run increments: keyed on that one
+# representative group per row, Y's debt would count toward P1's group only and
+# P2's group would look like P2's own loan. The last test books the other way
+# round (P1 and Y on SUB, P2 on PARENT): there the group that is largest on the
+# run's own books is not the largest owed to the banking group, so the largest
+# must be taken after each group's increment is added.
+
+_SHARED_MEMBER_EDGES = {
+    "p1_row_first": [("P1", "Y"), ("P2", "Y")],
+    "p2_row_first": [("P2", "Y"), ("P1", "Y")],
+}
+
+
+def _shared_member_bundle(
+    edges: list[tuple[str, str]],
+    amounts: dict[str, float],
+    counterparty: dict[str, Any],
+    books: dict[str, str] | None = None,
+):
+    """One loan ``L_<ref>`` each; by default P1 and Y on PARENT's book, P2 on SUB's."""
+    books = books or {"P1": "BOOK_P", "Y": "BOOK_P", "P2": "BOOK_S"}
+    refs = list(amounts)
+    return make_raw_bundle(
+        loans=pl.DataFrame(
+            {
+                "loan_reference": [f"L_{ref}" for ref in refs],
+                "counterparty_reference": refs,
+                "currency": ["GBP"] * len(refs),
+                "book_code": [books[ref] for ref in refs],
+                "product_type": ["personal_loan"] * len(refs),
+                "drawn_amount": [amounts[ref] for ref in refs],
+                "value_date": [date(2025, 1, 1)] * len(refs),
+                "maturity_date": [date(2030, 1, 1)] * len(refs),
+            }
+        ),
+        counterparties=pl.DataFrame(
+            {
+                "counterparty_reference": refs,
+                **{column: [value] * len(refs) for column, value in counterparty.items()},
+            }
+        ),
+        lending_mappings=pl.DataFrame(
+            {
+                "parent_counterparty_reference": [parent for parent, _ in edges],
+                "child_counterparty_reference": [child for _, child in edges],
+            }
+        ),
+        reporting_entities=_REGISTRY,
+        book_entity_mappings=_BOOK_MAP,
+    )
+
+
+@pytest.mark.parametrize("regime", ["CRR", "B31"])
+@pytest.mark.parametrize("edges", _SHARED_MEMBER_EDGES.values(), ids=_SHARED_MEMBER_EDGES.keys())
+def test_solo_run_counts_a_shared_member_booked_elsewhere_toward_its_group(
+    regime: str, edges: list[tuple[str, str]]
+) -> None:
+    """Natural persons P1 700,000 and Y 300,000 (PARENT), P2 600,000 (SUB).
+
+    P2's group {P2, Y} owes 600,000 + 300,000 = 900,000 to the banking group:
+    over CRR EUR 1m x 0.8732 = GBP 873,200 and over PS1/26 GBP 880,000, so L_P2
+    is not regulatory retail on SUB's individual run: 100%, RWA 600,000. {P1, Y}
+    owes 1,000,000, so Y's representative group is P1's; keyed on it, P2's group
+    would show 600,000 and L_P2 would price 75% retail (RWA 450,000).
+    """
+    bundle = _shared_member_bundle(
+        edges,
+        {"P1": 700_000.0, "Y": 300_000.0, "P2": 600_000.0},
+        {"entity_type": "individual", "country_code": "GB", "is_managed_as_retail": True},
+    )
+
+    df, _codes = _run(bundle, _config(regime, **_SUB_INDIVIDUAL))
+
+    row = _row(df, "L_P2")
+    assert row["qualifies_as_retail"] is False
+    assert row["risk_weight"] == pytest.approx(1.0)
+    assert row["rwa_final"] == pytest.approx(600_000.0)
+
+
+@pytest.mark.parametrize("edges", _SHARED_MEMBER_EDGES.values(), ids=_SHARED_MEMBER_EDGES.keys())
+def test_solo_run_e_star_counts_a_shared_member_booked_elsewhere(
+    edges: list[tuple[str, str]],
+) -> None:
+    """CRR SME corporates P1 2,000,000 and Y 1,000,000 (PARENT), P2 1,500,000 (SUB).
+
+    P2's E* is its group {P2, Y}: 1,500,000 + 1,000,000 = 2,500,000 (Art. 501(1)).
+    Over the EUR 2.5m x 0.8732 = GBP 2,183,000 tier:
+    factor = (2,183,000 x 0.7619 + 317,000 x 0.85) / 2,500,000 = 0.77307108;
+    RWA = 1,500,000 x 100% x 0.77307108 = 1,159,606.62. Keyed on Y's
+    representative group (P1's, {P1, Y} = 3,000,000), P2's E* would be its own
+    1,500,000: factor 0.7619, RWA 1,142,850.
+    """
+    bundle = _shared_member_bundle(
+        edges,
+        {"P1": 2_000_000.0, "Y": 1_000_000.0, "P2": 1_500_000.0},
+        {"entity_type": "corporate", "country_code": "GB", "annual_revenue": 10_000_000.0},
+    )
+
+    df, _codes = _run(bundle, _config("CRR", **_SUB_INDIVIDUAL))
+
+    row = _row(df, "L_P2")
+    assert row["e_star_group_drawn"] == pytest.approx(2_500_000.0)
+    assert row["supporting_factor"] == pytest.approx(
+        (2_183_000.0 * 0.7619 + 317_000.0 * 0.85) / 2_500_000.0
+    )
+    assert row["rwa_final"] == pytest.approx(1_159_606.62)
+
+
+@pytest.mark.parametrize("regime", ["CRR", "B31"])
+@pytest.mark.parametrize("edges", _SHARED_MEMBER_EDGES.values(), ids=_SHARED_MEMBER_EDGES.keys())
+def test_solo_run_takes_the_shared_members_largest_group_after_adding_the_increments(
+    regime: str, edges: list[tuple[str, str]]
+) -> None:
+    """Natural persons P1 500,000 and Y 100,000 (SUB), P2 900,000 (PARENT); SUB's solo run.
+
+    On SUB's own books Y's groups are {P1, Y} = 600,000 (the larger) and
+    {P2, Y} = 100,000. Owed to the whole banking group they are {P1, Y} =
+    600,000 and {P2, Y} = 100,000 + 900,000 = 1,000,000: the largest group
+    changes once each group's increment is added. Y owes 1,000,000 through P2's
+    group - over CRR EUR 1m x 0.8732 = GBP 873,200 and over PS1/26 GBP 880,000 -
+    so L_Y is not regulatory retail: 100%, RWA 100,000. Adding only the
+    increment of the own-books largest group ({P1, Y}: nothing owed elsewhere)
+    tests Y at 600,000: 75% retail, RWA 75,000.
+    """
+    bundle = _shared_member_bundle(
+        edges,
+        {"P1": 500_000.0, "Y": 100_000.0, "P2": 900_000.0},
+        {"entity_type": "individual", "country_code": "GB", "is_managed_as_retail": True},
+        books={"P1": "BOOK_S", "Y": "BOOK_S", "P2": "BOOK_P"},
+    )
+
+    df, _codes = _run(bundle, _config(regime, **_SUB_INDIVIDUAL))
+
+    assert set(df["exposure_reference"].to_list()) == {"L_P1", "L_Y"}, (
+        "SUB's solo run must hold P1 and Y only, or the increment is not exercised"
+    )
+    row = _row(df, "L_Y")
+    assert row["lending_group_adjusted_exposure"] == pytest.approx(600_000.0)
+    assert row["qualifies_as_retail"] is False
+    assert row["risk_weight"] == pytest.approx(1.0)
+    assert row["rwa_final"] == pytest.approx(100_000.0)

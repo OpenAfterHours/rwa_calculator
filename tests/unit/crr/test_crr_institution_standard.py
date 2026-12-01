@@ -152,7 +152,7 @@ class TestSACalculatorInstitutionFramework:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=None,
             config=crr_config_eur,
         )
@@ -168,7 +168,7 @@ class TestSACalculatorInstitutionFramework:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=None,
             config=crr_config_gbp,
         )
@@ -184,7 +184,7 @@ class TestSACalculatorInstitutionFramework:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=2,
             config=crr_config_eur,
         )
@@ -200,7 +200,7 @@ class TestSACalculatorInstitutionFramework:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=2,
             config=b31_config,
         )
@@ -217,14 +217,14 @@ class TestSACalculatorInstitutionFramework:
         crr = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=1,
             config=crr_config_eur,
         )
         b31 = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=1,
             config=b31_config,
         )
@@ -271,7 +271,6 @@ class TestGuarantorInstitutionFramework:
             "guarantor_cqs": [None],
             "guarantor_entity_type": ["institution"],
             "guarantor_country_code": [guarantor_country],
-            "guarantor_is_ccp_client_cleared": [False],
             # P1.95: B31 SCRA-grade dispatch for unrated institution guarantor.
             # Grade A pins the 40% expected outcome (without this, the conservative
             # Grade C fallback returns 150%).
@@ -285,7 +284,12 @@ class TestGuarantorInstitutionFramework:
         sa_calculator: SACalculator,
         crr_config_eur: CalculationConfig,
     ) -> None:
-        """Unrated institution guarantor under CRR → 100% guarantor RW."""
+        """Unrated institution guarantor under CRR → 100% guarantor RW.
+
+        The frame states no guarantor ``sovereign_cqs``: an unrated central
+        government, so Art. 121(2) gives 100% (Art. 121(1) Table 5 on a stated
+        sovereign CQS is pinned in test_p1_335_guarantor_home_sovereign_rw.py).
+        """
         import polars as pl
 
         data = self._make_guaranteed_exposure("EUR", "DE", "DE")
@@ -360,7 +364,7 @@ class TestCRRShortTermInstitutionSACalculator:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=cqs,
             residual_maturity_years=0.25,
             original_maturity_years=0.25,
@@ -377,7 +381,7 @@ class TestCRRShortTermInstitutionSACalculator:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=2,
             residual_maturity_years=0.26,
             original_maturity_years=0.26,
@@ -394,7 +398,7 @@ class TestCRRShortTermInstitutionSACalculator:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=None,
             residual_maturity_years=0.25,
             original_maturity_years=0.25,
@@ -412,7 +416,7 @@ class TestCRRShortTermInstitutionSACalculator:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=None,
             residual_maturity_years=0.20,
             original_maturity_years=5.0,
@@ -430,7 +434,7 @@ class TestCRRShortTermInstitutionSACalculator:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=2,
             residual_maturity_years=0.20,
             original_maturity_years=5.0,
@@ -460,7 +464,7 @@ class TestCRRShortTermInstitutionSACalculator:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=None,
             residual_maturity_years=0.25,
             original_maturity_years=0.25,
@@ -481,7 +485,7 @@ class TestCRRShortTermInstitutionSACalculator:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=4,
             residual_maturity_years=0.25,
             original_maturity_years=0.25,

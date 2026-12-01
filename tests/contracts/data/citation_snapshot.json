@@ -1,5 +1,17 @@
 {
+  "rwa_calc.contracts.validation::_retail_corporate_supervisory_lgd_finding": [
+    "CRR Art. 151(7)",
+    "CRR Art. 164(1)",
+    "PS1/26, paragraph 164"
+  ],
+  "rwa_calc.engine.aggregator._el_summary::compute_el_portfolio_summary": [
+    "CRR Art. 159",
+    "PS1/26, paragraph 159"
+  ],
   "rwa_calc.engine.aggregator._floor::apply_floor_with_impact": [
+    "PS1/26, paragraph 92"
+  ],
+  "rwa_calc.engine.aggregator._floor::gcra_cap_base": [
     "PS1/26, paragraph 92"
   ],
   "rwa_calc.engine.aggregator._lgd_floor_check::check_retail_re_portfolio_lgd_floors": [
@@ -22,6 +34,9 @@
   "rwa_calc.engine.aggregator.aggregator::_add_reporting_projection": [
     "CRR Art. 235",
     "CRR Art. 112"
+  ],
+  "rwa_calc.engine.aggregator.aggregator::_art147_reporting_class": [
+    "CRR Art. 147(4)"
   ],
   "rwa_calc.engine.ccf::CCFCalculator._apply_oc_original_maturity_ccf": [
     "CRR Art. 111(1)"
@@ -51,8 +66,17 @@
     "CRR Art. 111",
     "PS1/26, paragraph 111"
   ],
+  "rwa_calc.engine.ccf::commitment_to_issue_ccf_expression": [
+    "PS1/26, paragraph 111"
+  ],
+  "rwa_calc.engine.ccf::oc_original_maturity_ccf_expression": [
+    "CRR Art. 111(1)"
+  ],
   "rwa_calc.engine.ccf::sa_ccf_expression": [
     "CRR Art. 111"
+  ],
+  "rwa_calc.engine.ccf::uk_residential_mortgage_ccf_expression": [
+    "PS1/26, paragraph 111"
   ],
   "rwa_calc.engine.ccr.adjusted_notional::compute_adjusted_notional_commodity": [
     "CRR Art. 279"
@@ -127,6 +151,7 @@
   ],
   "rwa_calc.engine.classify.approach::_align_irb_exposure_class": [
     "CRR Art. 147",
+    "CRR Art. 147(3)",
     "CRR Art. 147(5)",
     "PS1/26, paragraph 147"
   ],
@@ -145,9 +170,15 @@
     "CRR Art. 147",
     "PS1/26, paragraph 147"
   ],
+  "rwa_calc.engine.classify.attributes::is_large_corporate_expr": [
+    "PS1/26, paragraph 147"
+  ],
   "rwa_calc.engine.classify.attributes::is_sme_by_size_expr": [
     "CRR Art. 153(4)",
     "PS1/26, paragraph 122"
+  ],
+  "rwa_calc.engine.classify.attributes::large_corporate_test_entity_expr": [
+    "PS1/26, paragraph 147"
   ],
   "rwa_calc.engine.classify.attributes::natural_person_expr": [
     "CRR Art. 147(5)",
@@ -155,6 +186,10 @@
   ],
   "rwa_calc.engine.classify.attributes::resolve_sl_project_phase": [
     "PS1/26, paragraph 122B"
+  ],
+  "rwa_calc.engine.classify.audit::_fi_scalar_fse_warnings": [
+    "PS1/26, paragraph 153",
+    "PS1/26, paragraph 147A"
   ],
   "rwa_calc.engine.classify.audit::_null_entity_type_warnings": [
     "CRR Art. 112",
@@ -193,6 +228,12 @@
     "PS1/26, paragraph 147",
     "PS1/26, paragraph 123"
   ],
+  "rwa_calc.engine.classify.subtypes::derive_effective_fse_status": [
+    "PS1/26, paragraph 153",
+    "PS1/26, paragraph 147",
+    "PS1/26, paragraph 147A",
+    "PS1/26, paragraph 161"
+  ],
   "rwa_calc.engine.classify.subtypes::derive_exposure_subclass": [
     "PS1/26, paragraph 147A.1"
   ],
@@ -216,12 +257,15 @@
   "rwa_calc.engine.classify.subtypes::sync_irb_exposure_class": [
     "CRR Art. 147(5)",
     "CRR Art. 147(4)",
+    "CRR Art. 147(3)",
     "PS1/26, paragraph 147"
   ],
   "rwa_calc.engine.crm.collateral::_apply_collateral_unified": [
     "CRR Art. 199",
+    "CRR Art. 207",
     "CRR Art. 211",
     "PS1/26 Art. 199",
+    "PS1/26 Art. 207",
     "PS1/26 Art. 211"
   ],
   "rwa_calc.engine.crm.collateral::apply_collateral": [
@@ -247,9 +291,21 @@
   "rwa_calc.engine.crm.eligibility::financial_collateral_ineligible_expr": [
     "CRR Art. 197"
   ],
+  "rwa_calc.engine.crm.expressions::art207_attested_expr": [
+    "CRR Art. 207",
+    "PS1/26 Art. 207"
+  ],
+  "rwa_calc.engine.crm.expressions::art207_unattested_expr": [
+    "CRR Art. 207",
+    "PS1/26 Art. 207"
+  ],
   "rwa_calc.engine.crm.expressions::ccr_engine_row_expr": [
     "CRR Art. 223",
     "PS1/26, paragraph 191A"
+  ],
+  "rwa_calc.engine.crm.expressions::fcm_non_financial_haircut_expr": [
+    "CRR Art. 229",
+    "PS1/26 Art. 230(2)"
   ],
   "rwa_calc.engine.crm.expressions::flag_netting_rows": [
     "CRR Art. 219",
@@ -270,6 +326,16 @@
     "CRR Art. 197",
     "PS1/26 Art. 197"
   ],
+  "rwa_calc.engine.crm.funded_first::attach_funded_first_transfer": [
+    "CRR Art. 193",
+    "PS1/26, paragraph 193"
+  ],
+  "rwa_calc.engine.crm.funded_first::resize_to_funded_first": [
+    "CRR Art. 193",
+    "PS1/26, paragraph 193",
+    "CRR Art. 235",
+    "PS1/26, paragraph 235"
+  ],
   "rwa_calc.engine.crm.guarantees::_apply_maturity_mismatch_to_guarantees": [
     "CRR Art. 217",
     "CRR Art. 237",
@@ -281,29 +347,59 @@
   "rwa_calc.engine.crm.guarantees::_build_remainder_sub_rows": [
     "CRR Art. 235"
   ],
+  "rwa_calc.engine.crm.guarantees::_funded_first_amount_expr": [
+    "CRR Art. 193",
+    "PS1/26, paragraph 193"
+  ],
+  "rwa_calc.engine.crm.guarantees::_post_collateral_split_exprs": [
+    "CRR Art. 193",
+    "PS1/26, paragraph 193",
+    "CRR Art. 235",
+    "PS1/26, paragraph 235"
+  ],
   "rwa_calc.engine.crm.guarantees::apply_guarantees": [
     "CRR Art. 213",
     "CRR Art. 217"
   ],
   "rwa_calc.engine.crm.guarantees::redistribute_non_beneficial": [
-    "CRR Art. 193(1)",
-    "CRR Art. 235",
-    "CRR Art. 236",
+    "CRR Art. 193",
     "PS1/26, paragraph 193",
+    "CRR Art. 235",
     "PS1/26, paragraph 235"
+  ],
+  "rwa_calc.engine.crm.guarantor_eligibility::_guarantor_airb_blocked_expr": [
+    "PS1/26, paragraph 147A"
   ],
   "rwa_calc.engine.crm.guarantor_eligibility::assign_guarantor_approach": [
     "CRR Art. 201",
     "CRR Art. 194",
     "CRR Art. 108",
     "PS1/26, paragraph 201",
-    "PS1/26, paragraph 194"
+    "PS1/26, paragraph 194",
+    "PS1/26, paragraph 191A"
+  ],
+  "rwa_calc.engine.crm.guarantor_eligibility::demote_non_qualifying_ccp_guarantors": [
+    "CRR Art. 107",
+    "PS1/26, paragraph 107"
+  ],
+  "rwa_calc.engine.crm.guarantor_eligibility::derive_guarantor_irb_class": [
+    "CRR Art. 147(3)",
+    "CRR Art. 147(4)",
+    "PS1/26, paragraph 147"
+  ],
+  "rwa_calc.engine.crm.guarantor_eligibility::record_guarantor_model_permission_misses": [
+    "CRR Art. 143",
+    "PS1/26, paragraph 191A"
   ],
   "rwa_calc.engine.crm.haircut_tables::get_haircut_table": [
     "CRR Art. 224"
   ],
   "rwa_calc.engine.crm.haircut_tables::get_maturity_band": [
     "CRR Art. 224"
+  ],
+  "rwa_calc.engine.crm.haircut_tables::lookup_fcm_non_financial_haircut": [
+    "CRR Art. 229",
+    "PS1/26 Art. 230(2)"
   ],
   "rwa_calc.engine.crm.haircut_tables::scale_haircut_for_non_daily_revaluation": [
     "CRR Art. 226"
@@ -319,6 +415,10 @@
     "CRR Art. 224",
     "PS1/26 Art. 230"
   ],
+  "rwa_calc.engine.crm.haircuts::prior_claim_amount_expr": [
+    "CRR Art. 229",
+    "PS1/26 Art. 229"
+  ],
   "rwa_calc.engine.crm.haircuts::with_derived_residual_maturity": [
     "CRR Art. 238",
     "PS1/26 Art. 238"
@@ -330,6 +430,9 @@
   "rwa_calc.engine.crm.link_allocation::CollateralLinkAllocator.allocate_links": [
     "CRR Art. 230",
     "CRR Art. 231"
+  ],
+  "rwa_calc.engine.crm.link_allocation::_one_row_per_item": [
+    "PS1/26, paragraph 193"
   ],
   "rwa_calc.engine.crm.min_collateralisation::record_below_min_collateralisation": [
     "CRR Art. 230",
@@ -355,6 +458,7 @@
   "rwa_calc.engine.crm.protection_screen::screen_unfunded_protection": [
     "CRR Art. 213",
     "PS1/26, paragraph 213",
+    "PS1/26, paragraph 4.11",
     "CRR Art. 215",
     "PS1/26, paragraph 215",
     "CRR Art. 234",
@@ -376,16 +480,48 @@
     "PS1/26, paragraph 233"
   ],
   "rwa_calc.engine.crm.provisions::resolve_provisions": [
-    "CRR Art. 111"
+    "CRR Art. 111(1)",
+    "PS1/26, paragraph 111"
+  ],
+  "rwa_calc.engine.crm.simple_method::_apply_maturity_eligibility_gate": [
+    "CRR Art. 239",
+    "PS1/26 Art. 219",
+    "PS1/26 Art. 239"
+  ],
+  "rwa_calc.engine.crm.simple_method::_exposure_residual_years_expr": [
+    "CRR Art. 238",
+    "CRR Art. 239",
+    "PS1/26 Art. 238",
+    "PS1/26 Art. 239"
+  ],
+  "rwa_calc.engine.crm.simple_method::_fcsm_equity_collateral_rw": [
+    "CRR Art. 222(3)",
+    "PS1/26, paragraph 222",
+    "PS1/26, paragraph 4.1",
+    "PS1/26, paragraph 4.2"
   ],
   "rwa_calc.engine.crm.simple_method::_prepare_eligible_collateral": [
-    "CRR Art. 197"
+    "CRR Art. 197",
+    "CRR Art. 207"
+  ],
+  "rwa_calc.engine.crm.simple_method::_without_sa_netting_rows": [
+    "PS1/26 Art. 219",
+    "PS1/26 Art. 222"
   ],
   "rwa_calc.engine.crm.simple_method::compute_fcsm_columns": [
     "CRR Art. 222"
   ],
+  "rwa_calc.engine.crm.simple_method::undo_sa_ead_reduction": [
+    "CRR Art. 219",
+    "PS1/26 Art. 219",
+    "PS1/26 Art. 222"
+  ],
   "rwa_calc.engine.crm.third_party_deposit::compute_third_party_deposit_columns": [
     "CRR Art. 232"
+  ],
+  "rwa_calc.engine.crm.third_party_deposit::drop_third_party_deposit_links": [
+    "CRR Art. 232",
+    "PS1/26, paragraph 193"
   ],
   "rwa_calc.engine.equity.calculator::EquityCalculator._apply_b31_equity_weights_sa": [
     "PS1/26, paragraph 133"
@@ -429,23 +565,28 @@
   "rwa_calc.engine.equity.calculator::_ciu_computed_rw_expr": [
     "PS1/26, paragraph 132"
   ],
-  "rwa_calc.engine.equity.calculator::_crr_significant_investment_expr": [
-    "CRR Art. 133(2)",
-    "CRR Art. 155(1)"
-  ],
-  "rwa_calc.engine.equity.calculator::_had_irb_permission_at_2026_year_end": [
-    "CRR Art. 143",
-    "CRR Art. 153(5)",
-    "PS1/26, paragraph 4.1"
+  "rwa_calc.engine.equity.calculator::_crr_diversified_private_equity_expr": [
+    "CRR Art. 155(2)",
+    "CRR Art. 165(2)"
   ],
   "rwa_calc.engine.equity.calculator::_holding_rw_expr": [
     "PS1/26, paragraph 132",
     "PS1/26, paragraph 132A",
     "PS1/26, paragraph 128"
   ],
+  "rwa_calc.engine.equity.calculator::_significant_investment_expr": [
+    "CRR Art. 133(2)",
+    "CRR Art. 155(1)",
+    "PS1/26, paragraph 133"
+  ],
   "rwa_calc.engine.equity.calculator::_standardised_transitional_scope_expr": [
     "PS1/26, paragraph 4.2",
     "PS1/26, paragraph 4.3"
+  ],
+  "rwa_calc.engine.equity_transitional::had_irb_permission_at_2026_year_end": [
+    "CRR Art. 143",
+    "CRR Art. 153(5)",
+    "PS1/26, paragraph 4.1"
   ],
   "rwa_calc.engine.eu_sovereign::build_domestic_cgcb_guarantor_expr": [
     "CRR Art. 114",
@@ -463,6 +604,10 @@
     "CRR Art. 114",
     "CRR Art. 235"
   ],
+  "rwa_calc.engine.eu_sovereign::guarantee_currency_expr": [
+    "CRR Art. 235",
+    "PS1/26, paragraph 235"
+  ],
   "rwa_calc.engine.eu_sovereign::with_funding_limb": [
     "CRR Art. 114",
     "CRR Art. 115"
@@ -474,6 +619,13 @@
     "CRR Art. 140",
     "PS1/26, paragraph 140"
   ],
+  "rwa_calc.engine.hierarchy.enrich::_join_root_facility_limit": [
+    "CRR Art. 154(4)",
+    "PS1/26, paragraph 147"
+  ],
+  "rwa_calc.engine.hierarchy.enrich::_single_primary_residence_expr": [
+    "PS1/26, paragraph 124E"
+  ],
   "rwa_calc.engine.hierarchy.enrich::apply_short_term_rating_override": [
     "CRR Art. 131",
     "CRR Art. 140"
@@ -484,8 +636,18 @@
     "CRR Art. 138",
     "CRR Art. 139"
   ],
+  "rwa_calc.engine.hierarchy.enrich::enrich_with_residential_security": [
+    "PS1/26, paragraph 147"
+  ],
   "rwa_calc.engine.hierarchy.facility_fx::with_facility_currency_factor": [
     "CRR Art. 4(1)"
+  ],
+  "rwa_calc.engine.hierarchy.facility_undrawn::_sub_ranking_sa_ccf": [
+    "CRR Art. 111(1)",
+    "PS1/26, paragraph 111"
+  ],
+  "rwa_calc.engine.hierarchy.facility_undrawn::_sub_residential_flag": [
+    "PS1/26, paragraph 111"
   ],
   "rwa_calc.engine.hierarchy.facility_undrawn::_undrawn_select_expressions": [
     "CRR Art. 111",
@@ -501,14 +663,49 @@
     "CRR Art. 501",
     "PS1/26, paragraph 123A"
   ],
+  "rwa_calc.engine.hierarchy.lending_groups::enrich_with_lending_group": [
+    "CRR Art. 4",
+    "CRR Art. 123",
+    "PS1/26, paragraph 123A"
+  ],
+  "rwa_calc.engine.hierarchy.lending_groups::resolve_lending_groups": [
+    "CRR Art. 4"
+  ],
+  "rwa_calc.engine.hierarchy.property_location::_located_outside_uk_expr": [
+    "PS1/26, paragraph 154"
+  ],
+  "rwa_calc.engine.hierarchy.property_location::derive_property_location_security": [
+    "PS1/26, paragraph 154"
+  ],
+  "rwa_calc.engine.hierarchy.ratings::disregard_implicit_support_ratings": [
+    "PS1/26, paragraph 138"
+  ],
+  "rwa_calc.engine.hierarchy.re_links::expand_real_estate_links": [
+    "CRR Art. 124",
+    "PS1/26, paragraph 124C"
+  ],
   "rwa_calc.engine.hierarchy.re_ltv::derive_missing_ltv": [
     "CRR Art. 125",
     "PS1/26, paragraph 124C"
+  ],
+  "rwa_calc.engine.irb.adjustments::apply_defaulted_treatment": [
+    "CRR Art. 160(3)",
+    "CRR Art. 163(2)",
+    "PS1/26, paragraph 160",
+    "PS1/26, paragraph 163"
   ],
   "rwa_calc.engine.irb.adjustments::apply_post_model_adjustments": [
     "PS1/26, paragraph 153",
     "PS1/26, paragraph 154",
     "PS1/26, paragraph 166D"
+  ],
+  "rwa_calc.engine.irb.adjustments::art_159_expected_loss": [
+    "PS1/26, paragraph 158",
+    "PS1/26, paragraph 159"
+  ],
+  "rwa_calc.engine.irb.adjustments::compute_el_shortfall_excess": [
+    "CRR Art. 159",
+    "PS1/26, paragraph 159"
   ],
   "rwa_calc.engine.irb.formulas::_capital_k_expr_from_params": [
     "CRR Art. 153(1)"
@@ -559,6 +756,9 @@
   "rwa_calc.engine.irb.formulas::calculate_maturity_adjustment": [
     "CRR Art. 162"
   ],
+  "rwa_calc.engine.irb.formulas::commercial_only_property_security_expr": [
+    "PS1/26, paragraph 147"
+  ],
   "rwa_calc.engine.irb.formulas::risk_weight_function_correlation_expr": [
     "CRR Art. 157",
     "PS1/26, paragraph 157"
@@ -571,8 +771,23 @@
     "CRR Art. 122",
     "CRR Art. 235"
   ],
+  "rwa_calc.engine.irb.guarantee::_double_default_provider_expr": [
+    "CRR Art. 202"
+  ],
+  "rwa_calc.engine.irb.guarantee::_settle_cross_approach_ccf": [
+    "CRR Art. 153(3)",
+    "CRR Art. 166",
+    "CRR Art. 236"
+  ],
   "rwa_calc.engine.irb.guarantee::apply_guarantee_substitution": [
     "CRR Art. 161(3)"
+  ],
+  "rwa_calc.engine.irb.guarantee::restore_own_irb_exposure_value": [
+    "CRR Art. 166",
+    "CRR Art. 193",
+    "PS1/26, paragraph 166C",
+    "PS1/26, paragraph 166D",
+    "PS1/26, paragraph 193"
   ],
   "rwa_calc.engine.irb.transforms::_effective_one_day_floor_flag": [
     "CRR Art. 162(3)",
@@ -608,6 +823,10 @@
   "rwa_calc.engine.re_split.splitter::RealEstateSplitter.split": [
     "CRR Art. 125",
     "CRR Art. 126",
+    "PS1/26, paragraph 124F"
+  ],
+  "rwa_calc.engine.re_split.splitter::_leg_property_share_expr": [
+    "CRR Art. 124",
     "PS1/26, paragraph 124F"
   ],
   "rwa_calc.engine.sa.b31_risk_weight_tables::_create_b31_covered_bond_df": [
@@ -653,8 +872,14 @@
   "rwa_calc.engine.sa.crr_real_estate::crr_art_124_1_rw_expr": [
     "CRR Art. 124"
   ],
+  "rwa_calc.engine.sa.crr_real_estate::crr_art_126_conditions_met_expr": [
+    "CRR Art. 126"
+  ],
   "rwa_calc.engine.sa.crr_real_estate::crr_commercial_re_rw_expr": [
     "CRR Art. 126"
+  ],
+  "rwa_calc.engine.sa.crr_real_estate::crr_defaulted_re_secured_share_expr": [
+    "CRR Art. 127"
   ],
   "rwa_calc.engine.sa.crr_real_estate::crr_residential_re_rw_expr": [
     "CRR Art. 125"
@@ -674,6 +899,10 @@
   "rwa_calc.engine.sa.crr_risk_weight_tables::_create_rgla_df": [
     "CRR Art. 115"
   ],
+  "rwa_calc.engine.sa.defaulted_rw::apply_defaulted_risk_weight": [
+    "CRR Art. 127",
+    "PS1/26, paragraph 127"
+  ],
   "rwa_calc.engine.sa.factors_output::apply_supporting_factors": [
     "CRR Art. 501"
   ],
@@ -685,17 +914,68 @@
   ],
   "rwa_calc.engine.sa.guarantor_rw::build_guarantor_rw_expr": [
     "CRR Art. 114",
+    "CRR Art. 114(3)",
+    "PS1/26, paragraph 114",
     "CRR Art. 115",
     "CRR Art. 116",
+    "CRR Art. 116(5)",
     "CRR Art. 117",
     "PS1/26, paragraph 117",
     "CRR Art. 118",
-    "CRR Art. 235"
+    "CRR Art. 121",
+    "PS1/26, paragraph 121",
+    "CRR Art. 235",
+    "PS1/26, paragraph 235"
   ],
   "rwa_calc.engine.sa.guarantor_rw::build_institution_guarantor_rw_expr": [
     "CRR Art. 119",
     "CRR Art. 120",
     "CRR Art. 121"
+  ],
+  "rwa_calc.engine.sa.guarantor_sovereign::crr_unrated_institution_guarantor_rw_expr": [
+    "CRR Art. 117",
+    "CRR Art. 121"
+  ],
+  "rwa_calc.engine.sa.guarantor_sovereign::floor_unrated_institution_guarantor_rw_expr": [
+    "PS1/26, paragraph 121",
+    "PS1/26, paragraph 114"
+  ],
+  "rwa_calc.engine.sa.guarantor_sovereign::guarantor_sovereign_terms": [
+    "CRR Art. 115",
+    "CRR Art. 121",
+    "PS1/26, paragraph 121"
+  ],
+  "rwa_calc.engine.sa.guarantor_sovereign::unrated_pse_guarantor_rw_expr": [
+    "CRR Art. 116",
+    "PS1/26, paragraph 116"
+  ],
+  "rwa_calc.engine.sa.guarantor_sovereign::unrated_rgla_guarantor_rw_expr": [
+    "CRR Art. 115",
+    "PS1/26, paragraph 115"
+  ],
+  "rwa_calc.engine.sa.investment_grade::investment_grade_assessment_expr": [
+    "PS1/26, paragraph 122"
+  ],
+  "rwa_calc.engine.sa.investment_grade::investment_grade_weight_governed_expr": [
+    "PS1/26, paragraph 122",
+    "PS1/26, paragraph 127",
+    "PS1/26, paragraph 133"
+  ],
+  "rwa_calc.engine.sa.issuer_rating_seniority::apply_issuer_rating_seniority_test": [
+    "CRR Art. 139",
+    "PS1/26, paragraph 139"
+  ],
+  "rwa_calc.engine.sa.issuer_rating_seniority::crr_sme_managed_as_retail_expr": [
+    "CRR Art. 123"
+  ],
+  "rwa_calc.engine.sa.issuer_rating_seniority::crr_unrated_corporate_rw": [
+    "CRR Art. 122"
+  ],
+  "rwa_calc.engine.sa.issuer_rating_seniority::crr_unrated_institution_rw": [
+    "CRR Art. 121"
+  ],
+  "rwa_calc.engine.sa.jurisdiction::pse_equivalence_unasserted_expr": [
+    "CRR Art. 116(5)"
   ],
   "rwa_calc.engine.sa.jurisdiction::pse_jurisdiction_not_permitted_expr": [
     "CRR Art. 116(5)",
@@ -705,11 +985,33 @@
     "CRR Art. 116(3)",
     "PS1/26, paragraph 116"
   ],
+  "rwa_calc.engine.sa.obligor_st_contamination::art_140_2_a_applies_expr": [
+    "CRR Art. 140",
+    "PS1/26, paragraph 140"
+  ],
+  "rwa_calc.engine.sa.obligor_st_contamination::art_140_2_target_rw_expr": [
+    "CRR Art. 140",
+    "PS1/26, paragraph 140"
+  ],
+  "rwa_calc.engine.sa.payroll_loan::payroll_loan_35pct_expr": [
+    "CRR Art. 123",
+    "PS1/26, paragraph 123"
+  ],
+  "rwa_calc.engine.sa.payroll_loan::payroll_maturity_over_cap_expr": [
+    "CRR Art. 123",
+    "PS1/26, paragraph 123"
+  ],
+  "rwa_calc.engine.sa.re_class::is_residential_property": [
+    "PS1/26, paragraph 124J"
+  ],
+  "rwa_calc.engine.sa.re_obligor_rw::with_re_obligor_unsecured_rw": [
+    "PS1/26, paragraph 124L"
+  ],
   "rwa_calc.engine.sa.rgla::is_rgla_sovereign_expr": [
     "CRR Art. 115",
     "PS1/26, paragraph 115"
   ],
-  "rwa_calc.engine.sa.rgla::rgla_sovereign_rw_expr": [
+  "rwa_calc.engine.sa.rgla::rgla_sovereign_rw": [
     "CRR Art. 115",
     "CRR Art. 114",
     "PS1/26, paragraph 115"
@@ -744,11 +1046,6 @@
   "rwa_calc.engine.sa.risk_weights::_crr_append_retail_branches": [
     "CRR Art. 123"
   ],
-  "rwa_calc.engine.sa.risk_weights::_crr_defaulted_re_secured_share": [
-    "CRR Art. 127",
-    "PS1/26, paragraph 127",
-    "CRR Art. 127"
-  ],
   "rwa_calc.engine.sa.risk_weights::_leased_residual_rw_expr": [
     "CRR Art. 137",
     "CRR Art. 134"
@@ -761,31 +1058,57 @@
   "rwa_calc.engine.sa.risk_weights::apply_risk_weights": [
     "CRR Art. 112"
   ],
+  "rwa_calc.engine.sa.rw_adjustments::_covers_after_funded_protection": [
+    "CRR Art. 193",
+    "PS1/26, paragraph 193"
+  ],
   "rwa_calc.engine.sa.rw_adjustments::_unknown_income_mismatch_expr": [
     "PS1/26, paragraph 123B.3"
+  ],
+  "rwa_calc.engine.sa.rw_adjustments::_whole_exposure_unprotected_rw": [
+    "CRR Art. 235",
+    "PS1/26, paragraph 235"
   ],
   "rwa_calc.engine.sa.rw_adjustments::apply_currency_mismatch_multiplier": [
     "PS1/26, paragraph 123B"
   ],
   "rwa_calc.engine.sa.rw_adjustments::apply_due_diligence_override": [
-    "PS1/26, paragraph 110A"
+    "PS1/26, paragraph 110A",
+    "PS1/26, paragraph 120",
+    "PS1/26, paragraph 122",
+    "PS1/26, paragraph 129"
   ],
   "rwa_calc.engine.sa.rw_adjustments::apply_fcsm_rw_substitution": [
-    "CRR Art. 222"
+    "CRR Art. 193",
+    "CRR Art. 222",
+    "PS1/26, paragraph 193"
   ],
   "rwa_calc.engine.sa.rw_adjustments::apply_guarantee_substitution": [
     "CRR Art. 193",
+    "PS1/26, paragraph 193",
     "CRR Art. 235",
-    "PS1/26, paragraph 193"
+    "PS1/26, paragraph 235"
   ],
   "rwa_calc.engine.sa.rw_adjustments::apply_intragroup_zero_rw": [
-    "CRR Art. 113"
+    "CRR Art. 113",
+    "PS1/26, paragraph 113"
   ],
   "rwa_calc.engine.sa.rw_adjustments::apply_life_insurance_rw_mapping": [
     "CRR Art. 232"
   ],
+  "rwa_calc.engine.sa.rw_adjustments::apply_protection_order": [
+    "CRR Art. 193",
+    "PS1/26, paragraph 191A",
+    "PS1/26, paragraph 193"
+  ],
   "rwa_calc.engine.sa.rw_adjustments::apply_third_party_deposit_rw_mapping": [
     "CRR Art. 232"
+  ],
+  "rwa_calc.engine.sa.rw_adjustments::due_diligence_census_exprs": [
+    "PS1/26, paragraph 110A"
+  ],
+  "rwa_calc.engine.sa.rw_adjustments::due_diligence_not_performed_warnings": [
+    "PS1/26, paragraph 110A"
   ],
   "rwa_calc.engine.sa.rw_adjustments::income_currency_unknown_census_exprs": [
     "PS1/26, paragraph 123B"
@@ -794,7 +1117,8 @@
     "PS1/26, paragraph 123B"
   ],
   "rwa_calc.engine.sa.sovereign_derived::crr_art_121_4_trade_finance_expr": [
-    "CRR Art. 121"
+    "CRR Art. 121",
+    "CRR Art. 162(3)"
   ],
   "rwa_calc.engine.sa.sovereign_floor::apply_sovereign_floor_for_institutions": [
     "CRR Art. 121",
@@ -802,6 +1126,10 @@
   ],
   "rwa_calc.engine.sa.subordinated_debt::is_b31_subordinated_debt": [
     "PS1/26, paragraph 133"
+  ],
+  "rwa_calc.engine.scope.resolver::_set_cug_eligibility": [
+    "CRR Art. 113",
+    "PS1/26, paragraph 113"
   ],
   "rwa_calc.engine.scope.resolver::resolve_group_population": [
     "CRR Art. 123",
@@ -845,12 +1173,16 @@
   "rwa_calc.engine.slotting.calculator::SlottingCalculator.calculate_branch": [
     "CRR Art. 153(5)"
   ],
+  "rwa_calc.engine.slotting.transforms::apply_el_rates": [
+    "PS1/26, paragraph 158"
+  ],
   "rwa_calc.engine.slotting.transforms::apply_guarantee_substitution": [
     "CRR Art. 235",
     "PS1/26, paragraph 235"
   ],
   "rwa_calc.engine.slotting.transforms::apply_slotting_weights": [
-    "CRR Art. 153(5)"
+    "CRR Art. 153(5)",
+    "PS1/26, paragraph 153"
   ],
   "rwa_calc.engine.slotting.transforms::zero_covered_expected_loss": [
     "PS1/26, paragraph 235"
@@ -864,6 +1196,9 @@
   ],
   "rwa_calc.engine.supporting_factors::SupportingFactorCalculator.calculate_sme_factor": [
     "CRR Art. 501"
+  ],
+  "rwa_calc.engine.supporting_factors::_art_501a_seniority_permits": [
+    "CRR Art. 501a(1)(h)"
   ],
   "rwa_calc.engine.supporting_factors::compute_e_star_group_drawn": [
     "CRR Art. 501"
@@ -977,6 +1312,9 @@
   "rwa_calc.reporting.corep.of02::generate_of_02_01": [
     "PS1/26, paragraph 1.3"
   ],
+  "rwa_calc.reporting.corep.re_limbs::re_limb_exprs": [
+    "PS1/26, paragraph 124"
+  ],
   "rwa_calc.reporting.kernel.bases::origin_risk_weight": [
     "CRR Art. 235"
   ],
@@ -985,6 +1323,9 @@
   ],
   "rwa_calc.reporting.kernel.columns::own_rwea": [
     "PS1/26, paragraph 92"
+  ],
+  "rwa_calc.reporting.kernel.columns::slotting_maturity_band": [
+    "PS1/26, paragraph 153"
   ],
   "rwa_calc.reporting.pillar3.ccr::generate_ccr1": [
     "CRR Art. 274"
@@ -1055,6 +1396,9 @@
   ],
   "rwa_calc.reporting.pillar3.generator::Pillar3Generator._generate_cr9_1": [
     "PS1/26, paragraph 147.2"
+  ],
+  "rwa_calc.reporting.pillar3.ov1::_prepare": [
+    "CRR Art. 155(3)"
   ],
   "rwa_calc.reporting.pillar3.ov1::build_ov1_spec": [
     "PS1/26, paragraph 132"

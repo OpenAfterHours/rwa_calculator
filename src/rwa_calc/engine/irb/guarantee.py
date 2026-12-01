@@ -12,7 +12,8 @@ Key responsibilities:
 - Expected loss adjustment for guaranteed portions
 
 References:
-- CRR Art. 153(3), 202-203: Double default treatment
+- CRR Art. 153(3), 202-203: Double default treatment; Art. 202 limits the
+  protection provider to the institution entity types (P1.203)
 - CRR Art. 161(3): Guarantor PD substitution for expected loss
 - CRR Art. 193(1), (3): CRM recognition principles — the no-worse RWEA/EL cap
   and the election to amend, i.e. the basis for declining a guarantee
@@ -29,12 +30,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
+from rwa_calc.contracts.edges import CROSS_APPROACH_CCF_OWN_EAD_COL
+from rwa_calc.data.schemas import DOUBLE_DEFAULT_PROVIDER_ENTITY_TYPES
+from rwa_calc.domain.enums import ExposureClass
 from rwa_calc.engine.eu_sovereign import (
     build_domestic_cgcb_guarantor_expr,
-    denomination_currency_expr,
     funding_currency_expr,
+    guarantee_currency_expr,
 )
 from rwa_calc.engine.irb.formulas import (
     _double_default_multiplier_expr,
@@ -42,7 +47,8 @@ from rwa_calc.engine.irb.formulas import (
     _pd_floor_expression,
     firb_supervisory_lgd_values,
 )
-from rwa_calc.engine.sa.guarantor_rw import build_guarantor_rw_expr
+from rwa_calc.engine.sa.guarantor_rw import build_guarantor_rw_expr, ensure_guarantor_rw_columns
+from rwa_calc.engine.sa.guarantor_sovereign import guarantor_sovereign_terms
 from rwa_calc.engine.thresholds import regulatory_threshold
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import scalar_value
@@ -70,8 +76,9 @@ def apply_guarantee_substitution(
 
     3. **Double default** (CRR Art. 153(3), 202-203, CRR only):
        K_dd = K_obligor × (0.15 + 160 × PD_guarantor). Requires A-IRB permission,
-       corporate underlying, and eligible guarantor with internal PD. Provides
-       lower capital charge than substitution for high-quality guarantors.
+       corporate underlying, and an Art. 202 protection provider (an institution
+       or bank guarantor) with an internal PD. Provides lower capital charge than
+       substitution for high-quality guarantors.
 
     The final RWA blends:
     - Unguaranteed portion: borrower's IRB RWA (pro-rated)
@@ -170,13 +177,34 @@ def apply_guarantee_substitution(
         ]
     )
 
-    # Reallocate a declined guarantor's share of a multi-guarantor exposure to the
-    # beneficial guarantors with protection left over (lowest RW first). The IRB
-    # RWEA and expected-loss amounts were computed per leg above, so they move with
-    # the leg's exposure value — see ``_irb_leg_share_carriers``.
+    # Settle the cross-approach CCF FIRST: each swapped leg (an IRB exposure an
+    # SA-routed guarantor covers, ``engine/crm/guarantees.py::apply_guarantees``)
+    # lands on its final value — the SA-factor value where it stays
+    # SA-substituted, its own IRB value otherwise — whether or not
+    # ``restore_own_irb_exposure_value`` ran before the formulas. The decision
+    # reads only the benefit, parameter-substitution and double-default flags,
+    # which redistribution does not move.
+    if CROSS_APPROACH_CCF_OWN_EAD_COL in cols:
+        stored = [expr.meta.output_name() for expr in store_originals]
+        lf = _settle_cross_approach_ccf(lf, present={*cols, *stored})
+
+    # THEN redistribute (P1.458). Multi-guarantor exposures: beneficial guarantors
+    # absorb a declined share (lowest RW first, up to their unused cover, on the
+    # CCF = 100% basis) and every leg is re-sized with its share — its EAD AND
+    # the IRB RWEA / EL carriers already computed on that EAD, so the declined
+    # and retained legs shrink instead of being charged at their pre-
+    # redistribution size (CRR Art. 193(1) binds the EL too). Re-sizing the
+    # SETTLED legs puts an absorbed share on the absorbing leg's factor (the SA
+    # one on a kept leg) and leaves the unabsorbed rest of a declined leg on the
+    # own factor. The other order would let the settle reset a re-sized REVERTED
+    # leg (declined, or double default) to its pre-redistribution own value: a
+    # partly absorbed declined leg gets its handed-on share back, and an absorbing
+    # double-default leg loses what it absorbed. A leg redistribution empties
+    # escapes (the settle skips a zero-EAD leg), so only those two shapes show the
+    # order (``tests/integration/test_p1_398_declined_guarantee_irb_exposure_value.py``).
     from rwa_calc.engine.crm.guarantees import redistribute_non_beneficial
 
-    lf = redistribute_non_beneficial(lf, extra_carriers=_irb_leg_share_carriers())
+    lf = redistribute_non_beneficial(lf, extra_carriers=_irb_redistributed_carriers())
 
     # Calculate blended RWA using substitution approach. The predicate and the
     # retained share are named once and reused below, so the post-model-adjustment
@@ -262,14 +290,20 @@ def apply_guarantee_substitution(
         # NOTE THE ASYMMETRY WITH THE RWA REBASE ABOVE, which SCALES the carriers
         # ``apply_post_model_adjustments`` wrote and is therefore inert wherever
         # that stage wrote zeros. This one RECOMPUTES from the config election,
-        # so it does not inherit that stage's ``post_model_adjustments`` pack-
-        # feature gate. Safe today only because the gate is off exactly where the
-        # election is zero: ``CalculationConfig.crr()`` takes no PMA argument and
-        # always builds ``PostModelAdjustmentConfig.crr()``. A CRR config carrying
-        # a non-zero ``pma_el_scalar`` (reachable only by direct construction)
-        # would resurrect here a PMA the adjustments stage suppressed.
+        # so it must re-apply that stage's ``post_model_adjustments`` pack-feature
+        # gate itself. ``el_after_adjustment`` is the Art. 159 EL
+        # (``adjustments.art_159_expected_loss``), so a CRR config carrying a
+        # non-zero ``pma_el_scalar`` (reachable by direct construction —
+        # ``CalculationConfig.crr()`` takes no PMA argument) would otherwise
+        # resurrect here a PMA the adjustments stage suppressed, and move CRR
+        # CET1 and T2. With the Feature off the scalar is zero: the carriers are
+        # still rebased onto the post-CRM EL, with no PS1/26 Art. 158(6A) add-on.
         el_substituted = substituted & ~pl.col("_is_dd_applied")
-        el_pma_scalar = float(config.post_model_adjustments.pma_el_scalar)
+        el_pma_scalar = (
+            float(config.post_model_adjustments.pma_el_scalar)
+            if resolved_pack.feature("post_model_adjustments")
+            else 0.0
+        )
         post_crm_el_pma = pl.max_horizontal(pl.lit(0.0), pl.col("expected_loss") * el_pma_scalar)
         rebased_el_disclosure = {
             "el_pre_adjustment": pl.col("expected_loss"),
@@ -323,9 +357,206 @@ def apply_guarantee_substitution(
     return lf
 
 
+@cites("CRR Art. 166")
+@cites("CRR Art. 193")
+@cites("PS1/26, paragraph 166C")
+@cites("PS1/26, paragraph 166D")
+@cites("PS1/26, paragraph 193")
+def restore_own_irb_exposure_value(lf: pl.LazyFrame) -> pl.LazyFrame:
+    """Run the IRB formulas of a cross-approach CCF leg on its own exposure value.
+
+    The CRM stage re-values the covered part of an F-IRB / A-IRB leg at the SA
+    conversion factor as soon as its guarantor routes to risk-weight
+    substitution (``engine/crm/guarantees.py::_apply_cross_approach_ccf``), but
+    whether the guarantee is recognised is only decided in
+    :func:`apply_guarantee_substitution`. A guarantee that is not recognised
+    leaves the exposure value of an IRB exposure with no protection — CRR
+    Art. 166(8)-(10) (Art. 193(3) "may amend"; not amending changes nothing) /
+    PS1/26 Art. 166A-166D (Art. 193(2A): a disregarded item of protection) —
+    and the double-default RWEA is "RW · exposure value · (0.15 + 160 · PD_pp)"
+    (CRR Art. 153(3)) on that same value.
+
+    So ``ead_final`` takes ``CROSS_APPROACH_CCF_OWN_EAD_COL`` wherever the CRM
+    stage swapped, and the formulas run on it. That value is always positive on
+    a swapped leg (the CRM stage swaps only a leg with a positive covered amount,
+    which is part of it); the ``> 0`` guard is defensive, keeping the formulas
+    off a zero basis on a hand-built frame.
+
+    This step decides no result on its own: :func:`apply_guarantee_substitution`
+    puts every swapped leg on its final value — the own one, or the SA-factor
+    one where the guarantee ends SA risk-weight substituted — by rescaling the
+    IRB amounts from whatever value they were computed on (all linear in
+    ``ead_final``), so a chain that skips this step settles to the same figures.
+    Running it first means the main population, a declined guarantee, needs no
+    rescale at all. ``IRBCalculator`` runs it immediately before
+    :func:`~rwa_calc.engine.irb.transforms.apply_all_formulas`. An absent
+    carrier (a frame that never passed the CRM guarantee step) or a null one
+    (no swap on that row) leaves ``ead_final`` untouched.
+
+    References:
+        CRR Art. 166(8)-(10), 193(1)/(3), 153(3); PS1/26 Art. 166C, 166D,
+        193(2A) (P1.398)
+    """
+    # A selector, so a frame without the carrier needs no schema probe: it then
+    # selects nothing and the coalesce falls through to the typed null.
+    own_ead = pl.coalesce(
+        cs.by_name(CROSS_APPROACH_CCF_OWN_EAD_COL, require_all=False),
+        pl.lit(None, dtype=pl.Float64),
+    )
+    return lf.with_columns(
+        pl.when(own_ead > 0).then(own_ead).otherwise(pl.col("ead_final")).alias("ead_final")
+    )
+
+
 # =============================================================================
 # PRIVATE HELPERS
 # =============================================================================
+
+
+@cites("CRR Art. 153(3)")
+@cites("CRR Art. 166")
+@cites("CRR Art. 236")
+def _settle_cross_approach_ccf(lf: pl.LazyFrame, *, present: set[str]) -> pl.LazyFrame:
+    """Keep the SA conversion factor only on a leg that stays SA-substituted.
+
+    A swapped leg (``CROSS_APPROACH_CCF_OWN_EAD_COL`` not null) has two values:
+    its OWN IRB exposure value (the carrier) and its CRM-exit value on the SA
+    factor (``ead_after_collateral``, which nothing between the CRM exit and this
+    step moves). Its final value depends on the outcome:
+
+    - **Kept** — SA risk-weight substituted (beneficial, neither parameter-
+      substituted nor double default): the SA-factor value, the basis of the
+      covered part under that method. Portions and CCF carriers stay as the CRM
+      stage left them.
+    - **Reverted** — declined, or double default (Art. 153(3) prices the IRB
+      exposure value): the own value. ``ccf_guaranteed`` returns to
+      ``ccf_original`` so the reported CCF and the exposure value agree;
+      ``ead_from_ccf`` moves by exactly the exposure-value move;
+      ``ead_after_guarantee`` (an output carrier no template reads), where the
+      frame has it, takes the own value, since no substitution happened.
+
+    THE IRB AMOUNTS ARE RESCALED FROM WHATEVER VALUE THEY WERE COMPUTED ON. Every
+    amount the formulas, the defaulted treatment and the post-model adjustments
+    derive from ``ead_final`` — and the pre-substitution copies taken from them —
+    is LINEAR in it, so each is multiplied by ``final value / ead_final on
+    entry``. That makes the outcome independent of whether
+    :func:`restore_own_irb_exposure_value` ran before the formulas (the
+    ``IRBCalculator`` chain, where entry is the own value) or not (a composition
+    that skipped it, where entry is the CRM-exit value): either way a leg leaves
+    with the amounts it would have had with no swap at all, to floating-point
+    rounding. A rescale cannot repair amounts computed on a ZERO ``ead_final``
+    whose final value is not zero, so such a leg is left exactly as it reached
+    this function. No frame from the CRM stage produces one — the restore puts
+    the positive own value on every swapped leg, and the CRM-exit value of a
+    swapped leg is positive too (a 0% SA factor leaves its exposure value on the
+    own one: ``_apply_cross_approach_ccf`` re-reads the covered amount it has just
+    zeroed) — so the guard is for a hand-built frame.
+
+    THE PORTIONS OF A REVERTED LEG. ``guarantee_ratio`` is the leg's pre-swap
+    covered share (``_apply_cross_approach_ccf``), so its own covered and
+    uncovered amounts are ``own x ratio`` and ``own x (1 - ratio)`` — not the
+    CRM-exit portions times ``own / SA``, which is wrong wherever the uncovered
+    part never left the own factor. ``ead_after_collateral`` is then their sum,
+    and the double-default protection amount (C 08.01 col 0220) becomes the own
+    covered amount, so ``guaranteed_portion + unguaranteed_portion == ead_final``
+    holds on every reverted leg.
+
+    Runs BEFORE ``redistribute_non_beneficial`` (P1.458), which then re-sizes each
+    leg by its new share of the CCF = 100% cover on every carrier this step has
+    just settled — so cover a co-guarantor's declined share hands to a leg is
+    sized on that leg's own factor, and a leg's covered portion stays within the
+    protection amount GA (``original_guarantee_amount``; CRR Art. 236(1)/(3)) on
+    the CCF = 100% basis. ``present`` is the frame's column set, which names the
+    amounts to rescale.
+    """
+    own_ead = pl.col(CROSS_APPROACH_CCF_OWN_EAD_COL).clip(lower_bound=0.0)
+    sa_ead = pl.col("ead_after_collateral").clip(lower_bound=0.0)
+    entry_ead = pl.col("ead_final")
+    swapped = pl.col(CROSS_APPROACH_CCF_OWN_EAD_COL).is_not_null()
+    kept = (
+        swapped
+        & pl.col("is_guarantee_beneficial")
+        & ~pl.col("_is_pd_substitution")
+        & ~pl.col("_is_dd_applied")
+    )
+    final_ead = pl.when(kept).then(sa_ead).otherwise(own_ead)
+    stranded = (entry_ead <= 0) & (final_ead > 0)
+    settles = swapped & ~stranded
+    reverted = settles & ~kept
+    scale = pl.when(entry_ead > 0).then(final_ead / entry_ead).otherwise(pl.lit(1.0))
+
+    ratio = pl.col("guarantee_ratio")
+    own_covered = own_ead * ratio
+    own_uncovered = own_ead * (1.0 - ratio)
+
+    def _on_reverted(name: str, value: pl.Expr) -> pl.Expr:
+        return pl.when(reverted).then(value).otherwise(pl.col(name)).alias(name)
+
+    settled = [
+        _on_reverted("guaranteed_portion", own_covered),
+        _on_reverted("unguaranteed_portion", own_uncovered),
+        _on_reverted("ead_after_collateral", own_covered + own_uncovered),
+        _on_reverted("ead_from_ccf", pl.col("ead_from_ccf") + own_ead - sa_ead),
+        _on_reverted("ccf_guaranteed", pl.col("ccf_original")),
+        # C 08.01 col 0220: always present (``_apply_double_default`` writes it on
+        # both of its branches), non-zero only where double default is eligible.
+        _on_reverted(
+            "double_default_unfunded_protection",
+            pl.when(pl.col("double_default_unfunded_protection") > 0)
+            .then(own_covered)
+            .otherwise(pl.col("double_default_unfunded_protection")),
+        ),
+        pl.when(settles).then(final_ead).otherwise(pl.col("ead_final")).alias("ead_final"),
+        # Written by the CRM stage's ``_finalize_ead`` only, so absent from a frame
+        # taken straight from ``apply_guarantees``: the selector then expands to
+        # nothing. The selector sits in ``then`` so the output keeps its name.
+        pl.when(~reverted)
+        .then(cs.by_name("ead_after_guarantee", require_all=False))
+        .otherwise(own_ead),
+    ]
+    settled.extend(
+        pl.when(settles).then(pl.col(name) * scale).otherwise(pl.col(name)).alias(name)
+        for name in _ead_linear_irb_amounts()
+        if name in present
+    )
+    return lf.with_columns(settled)
+
+
+def _ead_linear_irb_amounts() -> tuple[str, ...]:
+    """IRB amounts computed on a leg's ``ead_final`` and LINEAR in it.
+
+    ``apply_all_formulas``, the defaulted treatment and
+    ``apply_post_model_adjustments`` derive these from ``ead_final`` (K, PD, LGD
+    and the maturity adjustment are rates; the mortgage-floor shortfall is
+    ``max(0, floor x EAD - RWEA)``, also proportional), and the pre-substitution
+    copies are taken from them. A step that moves a leg's ``ead_final`` after
+    they exist must scale them with it. Absent entries are skipped.
+    """
+    return (
+        "rwa",
+        "expected_loss",
+        "rwa_irb_original",
+        "pre_crm_rwa",
+        "expected_loss_irb_original",
+        "rwa_pre_adjustments",
+        "post_model_adjustment_rwa",
+        "mortgage_rw_floor_adjustment",
+        "unrecognised_exposure_adjustment",
+        "el_pre_adjustment",
+        "post_model_adjustment_el",
+        "el_after_adjustment",
+    )
+
+
+def _irb_redistributed_carriers() -> tuple[str, ...]:
+    """IRB carriers ``redistribute_non_beneficial`` re-sizes with a leg's share.
+
+    The EAD-linear amounts (:func:`_ead_linear_irb_amounts`) plus the
+    double-default protection amount, which is the leg's covered EAD. When a leg
+    is re-sized they must move with it, or the blend re-charges the leg at its
+    old size.
+    """
+    return (*_ead_linear_irb_amounts(), "double_default_unfunded_protection")
 
 
 @cites("CRR Art. 122")
@@ -343,7 +574,11 @@ def _compute_guarantor_rw_sa(
     the IRB chain's column names — the same branch chain and order as the
     SA-side twin (engine/sa/namespace.py::_build_guarantor_rw_expr). This
     closes the IRB-guarantor PSE / RGLA substitution gap (the recorded
-    Phase 4 fix) plus the IO 0%, named-MDB 0% and MDB Table 2B closures.
+    Phase 4 fix) plus the IO 0%, named-MDB 0% and MDB Table 2B closures, and
+    carries the CRR Art. 116(5) gate on a third-country PSE guarantor's own
+    jurisdiction. ``pse`` is an IRB class in neither shipped permission set (CRR
+    ``full_irb`` has no entry; Basel 3.1 ``full_irb_b31`` pins it to SA), so with
+    them a PSE guarantor always takes this RWSM path.
     """
 
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
@@ -351,26 +586,13 @@ def _compute_guarantor_rw_sa(
     # Ensure guarantor_exposure_class is available (set by CRM processor;
     # fallback for unit tests that construct LazyFrames directly)
     if "guarantor_exposure_class" not in cols:
-        from rwa_calc.engine.entity_class_maps import ENTITY_TYPE_TO_SA_CLASS
+        from rwa_calc.engine.entity_class_maps import entity_type_to_sa_class
 
         lf = lf.with_columns(
             pl.col("guarantor_entity_type")
             .fill_null("")
-            .replace_strict(ENTITY_TYPE_TO_SA_CLASS, default="")
+            .replace_strict(entity_type_to_sa_class(resolved_pack), default="")
             .alias("guarantor_exposure_class"),
-        )
-    if "guarantor_is_ccp_client_cleared" not in cols:
-        lf = lf.with_columns(
-            pl.lit(None).cast(pl.Boolean).alias("guarantor_is_ccp_client_cleared"),
-        )
-    # B31 SCRA dispatch fallback: ensure ``guarantor_scra_grade`` is referenceable
-    # by ``build_institution_guarantor_rw_expr``. The CRM processor populates this
-    # column from counterparties.scra_grade (engine/crm/guarantees.py); fall back
-    # to null for unit tests that construct LazyFrames directly without going
-    # through the CRM join.
-    if "guarantor_scra_grade" not in cols:
-        lf = lf.with_columns(
-            pl.lit(None).cast(pl.String).alias("guarantor_scra_grade"),
         )
 
     _gec = pl.col("guarantor_exposure_class").fill_null("")
@@ -386,20 +608,7 @@ def _compute_guarantor_rw_sa(
     # fallback to the denomination — see `funding_currency_expr`) is ANDed in.
     _irb_schema_names = lf.collect_schema().names()
     _has_country = "guarantor_country_code" in _irb_schema_names
-    _has_exposure_ccy_irb = (
-        "original_currency" in _irb_schema_names or "currency" in _irb_schema_names
-    )
-    _has_guarantee_ccy_irb = "guarantee_currency" in _irb_schema_names
-    if _has_guarantee_ccy_irb and _has_exposure_ccy_irb:
-        _ccy_expr_irb = pl.col("guarantee_currency").fill_null(
-            denomination_currency_expr(_irb_schema_names)
-        )
-    elif _has_guarantee_ccy_irb:
-        _ccy_expr_irb = pl.col("guarantee_currency")
-    elif _has_exposure_ccy_irb:
-        _ccy_expr_irb = denomination_currency_expr(_irb_schema_names)
-    else:
-        _ccy_expr_irb = None
+    _ccy_expr_irb = guarantee_currency_expr(_irb_schema_names)
 
     _is_domestic_guarantor = (
         build_domestic_cgcb_guarantor_expr(
@@ -409,14 +618,17 @@ def _compute_guarantor_rw_sa(
         else pl.lit(False)
     )
 
-    # The shared expression's unrated PSE/RGLA fallback reads the guarantor
-    # country column; ensure it is referenceable for direct (non-pipeline)
-    # invocation, mirroring the ccp / scra fallbacks above. The pipeline
-    # always carries it (joined by engine/crm/guarantees.py).
-    if not _has_country:
-        lf = lf.with_columns(
-            pl.lit(None).cast(pl.String).alias("guarantor_country_code"),
-        )
+    # The shared expression reads the guarantor's country (the Art. 116(5) PSE
+    # gate), equivalence flag (Art. 116(5)), SCRA grade (B31 unrated
+    # institutions), home sovereign CQS and local currency (P1.335: the unrated
+    # institution / MDB / PSE / RGLA weights and the PS1/26 Art. 121(6) floor).
+    # The CRM guarantee join (engine/crm/guarantees.py) always carries them;
+    # inject typed nulls for a direct (non-pipeline) invocation that skipped it.
+    lf = ensure_guarantor_rw_columns(lf, _irb_schema_names)
+    # The terms read only exposure-side columns the injection above never adds.
+    sovereign = guarantor_sovereign_terms(
+        _irb_schema_names, reporting_date=config.reporting_date, pack=resolved_pack
+    )
 
     return lf.with_columns(
         build_guarantor_rw_expr(
@@ -424,7 +636,7 @@ def _compute_guarantor_rw_sa(
             entity_type_col="guarantor_entity_type",
             cqs_col="guarantor_cqs",
             country_code_col="guarantor_country_code",
-            ccp_client_cleared_col="guarantor_is_ccp_client_cleared",
+            equivalence_col="guarantor_is_equivalent_jurisdiction",
             scra_grade_col="guarantor_scra_grade",
             is_basel_3_1=resolved_pack.feature("sa_revised_risk_weight_tables"),
             domestic_cgcb_expr=_is_domestic_guarantor,
@@ -433,6 +645,7 @@ def _compute_guarantor_rw_sa(
             # scratch); long-term Table 3 applies throughout.
             short_term_flag_col=None,
             no_guarantee_expr=pl.col("guaranteed_portion").fill_null(0) <= 0,
+            sovereign=sovereign,
         ).alias("guarantor_rw_sa"),
     )
 
@@ -493,6 +706,7 @@ def _apply_parameter_substitution(
         config,
         has_transactor_col=False,
         exposure_class_col="guarantor_exposure_class",
+        read_property_security=False,
         pack=pack,
     )
     guarantor_pd_floored = pl.max_horizontal(pl.col("guarantor_pd"), pd_floor_expr)
@@ -782,7 +996,13 @@ def _apply_double_default(
     *,
     pack: ResolvedRulepack,
 ) -> pl.LazyFrame:
-    """Apply double default treatment (CRR Art. 153(3), 202-203)."""
+    """Apply double default treatment (CRR Art. 153(3), 202-203).
+
+    A covered leg is DD-eligible when the underlying is corporate, the protection
+    provider is on the Art. 202 list (``_double_default_provider_expr``), the
+    provider has an internal PD and the beneficiary is A-IRB. DD is then applied
+    only where RW_dd is below the substitution RW.
+    """
     use_double_default = (
         pack.feature("double_default_treatment")
         and config.enable_double_default
@@ -798,24 +1018,18 @@ def _apply_double_default(
             ]
         )
 
-    # Eligibility conditions per Art. 202:
-    # (a) Underlying is corporate (not sovereign, institution, retail, equity, SL)
+    # Art. 217(1)(a)(i): the underlying is corporate (not sovereign, institution,
+    # retail, equity, SL).
     _exp_class_upper = pl.col("exposure_class").cast(pl.String).fill_null("").str.to_uppercase()
     _is_corporate_underlying = _exp_class_upper.str.contains("CORPORATE")
 
-    # (b) Guarantor is institution, central govt, or rated corporate (CQS <= 2)
-    _guarantor_ec = pl.col("guarantor_exposure_class").fill_null("")
-    _is_eligible_guarantor_type = _guarantor_ec.is_in(
-        ["institution", "mdb", "central_govt_central_bank"]
-    ) | (
-        _guarantor_ec.is_in(["corporate", "corporate_sme"])
-        & (pl.col("guarantor_cqs").fill_null(99) <= 2)
-    )
+    # Art. 202: the protection provider is an institution or bank guarantor.
+    _is_eligible_guarantor_type = _double_default_provider_expr()
 
-    # (c) Guarantor has internal PD
+    # Art. 153(3): RW_dd needs the protection provider's internal PD.
     _has_guarantor_pd = pl.col("guarantor_pd").is_not_null()
 
-    # (d) Firm uses A-IRB (own LGD estimates) -- check is_airb column
+    # Firm uses A-IRB (own LGD estimates) -- check is_airb column
     _is_airb = pl.col("is_airb").fill_null(False) if "is_airb" in cols else pl.lit(False)
 
     # Combined eligibility
@@ -832,6 +1046,7 @@ def _apply_double_default(
         config,
         has_transactor_col=False,
         exposure_class_col="guarantor_exposure_class",
+        read_property_security=False,
         pack=pack,
     )
     guarantor_pd_floored_dd = pl.max_horizontal(pl.col("guarantor_pd"), pd_floor_expr_dd)
@@ -871,6 +1086,39 @@ def _apply_double_default(
             .alias("_is_dd_applied"),
         ]
     )
+
+
+@cites("CRR Art. 202")
+def _double_default_provider_expr() -> pl.Expr:
+    """Whether the guarantor may provide Art. 153(3) double-default protection.
+
+    CRR Art. 202 admits only "institutions, investment firms, insurance and
+    reinsurance undertakings and export credit agencies" as providers. Of the input
+    entity types only those in ``data.schemas.DOUBLE_DEFAULT_PROVIDER_ENTITY_TYPES``
+    (``institution``, ``bank``) are certainly on that list. Sovereigns, central
+    banks, MDBs, international organisations, RGLAs, PSEs, CCPs, generic financial
+    institutions and corporates never qualify, whatever their rating: insurers are
+    on the list but cannot be told apart from other corporates, and a generic
+    financial institution may be an investment firm or a non-listed holding company.
+
+    The guarantor must also still hold the institution exposure class. The Art. 201
+    gate (``engine/crm/guarantor_eligibility.py``) clears the class of a rejected
+    guarantor but keeps its entity type, so the entity type alone is not enough.
+
+    Not tested here: Art. 202(a) expertise, (b) regulated-equivalent OR an ECAI
+    assessment of CQS 3 or better, and (c)/(d) an internal PD no worse than the
+    firm's PD for corporate CQS 2 (when the protection was provided, or at any time
+    after) and for corporate CQS 3 (now). They need inputs the schema does not
+    carry: an attestation and the firm's own grade-to-PD mapping, which is not a
+    regulatory value.
+    """
+    is_institution_class = pl.col("guarantor_exposure_class").eq_missing(
+        ExposureClass.INSTITUTION.value
+    )
+    is_listed_entity_type = pl.col("guarantor_entity_type").is_in(
+        list(DOUBLE_DEFAULT_PROVIDER_ENTITY_TYPES), nulls_equal=True
+    )
+    return is_institution_class & is_listed_entity_type
 
 
 def _adjust_expected_loss(
@@ -913,6 +1161,7 @@ def _adjust_expected_loss(
             config,
             has_transactor_col=False,
             exposure_class_col="guarantor_exposure_class",
+            read_property_security=False,
             pack=pack,
         )
         guarantor_pd_floored = pl.max_horizontal(pl.col("guarantor_pd"), pd_floor_expr)
@@ -1013,32 +1262,4 @@ def _add_guarantee_status_columns(lf: pl.LazyFrame) -> pl.LazyFrame:
             .otherwise(pl.lit(0.0))
             .alias("guarantee_benefit_rw"),
         ]
-    )
-
-
-def _irb_leg_share_carriers() -> tuple[str, ...]:
-    """The IRB amounts on a guarantee leg that scale with its exposure value.
-
-    ``apply_all_formulas`` and ``apply_post_model_adjustments`` price each leg
-    before substitution, and this function stores the pre-CRM copies, so when
-    ``redistribute_non_beneficial`` moves part of the exposure between legs these
-    amounts must move with it — each is linear in the leg's ``ead_final`` at the
-    leg's fixed PD, LGD and maturity. ``double_default_unfunded_protection`` is
-    the leg's covered amount on the double-default path. Rates (``k``,
-    ``risk_weight*``, ``guarantor_rw*``, ``beel``) are deliberately absent.
-    """
-    return (
-        "rwa",
-        "rwa_irb_original",
-        "pre_crm_rwa",
-        "rwa_pre_adjustments",
-        "post_model_adjustment_rwa",
-        "mortgage_rw_floor_adjustment",
-        "unrecognised_exposure_adjustment",
-        "expected_loss",
-        "expected_loss_irb_original",
-        "el_pre_adjustment",
-        "post_model_adjustment_el",
-        "el_after_adjustment",
-        "double_default_unfunded_protection",
     )

@@ -149,7 +149,8 @@ DRAWN_AMOUNT = 10_000_000.0
 # Expected outputs (post-fix SA path — for assertions in the acceptance test)
 EXPECTED_APPROACH = "standardised"  # ApproachType.SA.value — primary assertion
 EXPECTED_EXPOSURE_CLASS = "pse"  # ExposureClass.PSE.value
-EXPECTED_EXPOSURE_CLASS_IRB = "institution"  # unchanged
+# PS1/26 Art. 147(3)(e): every PSE is a quasi-sovereign (P1.303; was "institution").
+EXPECTED_EXPOSURE_CLASS_IRB = "central_govt_central_bank"
 EXPECTED_RISK_WEIGHT = 0.50  # Art. 116(1) Table 2, CQS 2, PSE sovereign-derived
 EXPECTED_EAD = DRAWN_AMOUNT  # 10,000,000.0 (interest=0, no CCF/CRM)
 EXPECTED_RWA = EXPECTED_EAD * EXPECTED_RISK_WEIGHT  # 5,000,000.0

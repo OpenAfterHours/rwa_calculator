@@ -11,15 +11,20 @@ Key responsibilities:
 - ``assign_approach``: the four-step recipe — permission expressions
   (via ``permissions.build_permission_exprs``), Basel 3.1 Art. 147A
   restrictions, the 10-branch ``pl.when`` decision ladder, and the
-  post-decision FIRB LGD clearing + rgla/pse exposure-class re-alignment.
+  post-decision FIRB LGD clearing + Art. 147 exposure-class re-alignment
+  (rgla/pse, named MDBs and international organisations, natural persons).
 
 References:
 - CRR Art. 147-153: IRB approach assignment
-- CRR Art. 114(4)/(7): EU domestic sovereign SA routing (B31 approach gate)
 - CRR Art. 150(1): PPU election (CRR path keeps IRB routing available)
 - PRA PS1/26 Art. 147A(1)(a)-(e): B31 approach restrictions
   (sovereign-like SA-only, institution no-AIRB, FSE / large-corp no-AIRB,
   IPRE / HVCRE slotting-only for a firm whose IRB permission covers them)
+- The sovereign-class SA gate keys on counterparty entity type alone: PS1/26
+  Art. 147A(1)(a) has no currency, country or funding limb. The domestic-
+  currency 0% of CRR Art. 114(4)/(7) is an SA risk weight
+  (``engine/sa/risk_weights.py``), never an approach gate — under CRR a firm
+  with a central-government IRB permission routes such a row to IRB.
 - PRA PS1/26 Art. 107(1): IRB approaches, slotting included, need permission
 - CRR Art. 300-311 / CRE54.14-15: CCP trade exposures → SA
 - Art. 155 / CRE60: equity SA-only under Basel 3.1
@@ -37,23 +42,22 @@ from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.data.schemas import (
     B31_SOVEREIGN_LIKE_ENTITY_TYPES,
     RGLA_PSE_ENTITY_TYPES,
+    ZERO_RW_MDB_IO_ENTITY_TYPES,
 )
 from rwa_calc.domain.enums import (
     ApproachType,
     ExposureClass,
     SpecialisedLendingType,
 )
-from rwa_calc.engine.classify.attributes import natural_person_expr
+from rwa_calc.engine.classify.attributes import (
+    is_large_corporate_expr,
+    natural_person_expr,
+)
 from rwa_calc.engine.classify.permissions import (
     build_permission_exprs,
     build_sl_irb_permission_expr,
 )
 from rwa_calc.engine.crm.own_funds_lines import own_funds_line_expr
-from rwa_calc.engine.eu_sovereign import (
-    build_eu_domestic_currency_expr,
-    denomination_currency_expr,
-)
-from rwa_calc.engine.thresholds import regulatory_threshold
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -78,7 +82,6 @@ _B31_SLOTTING_ONLY_SL_TYPES = {
 def assign_approach(
     exposures: pl.LazyFrame,
     config: CalculationConfig,
-    schema_names: set[str],
     *,
     has_model_permissions: bool = False,
     pack: ResolvedRulepack | None = None,
@@ -91,11 +94,12 @@ def assign_approach(
       2. Apply Basel 3.1 Art. 147A approach restrictions (FSE, large corp,
          institution AIRB block, sovereign-like SA-only).
       3. Compose the ``pl.when`` decision ladder for ``approach``.
-      4. Apply post-decision LGD clearing and rgla/pse exposure_class
+      4. Apply post-decision LGD clearing and the Art. 147 exposure_class
          re-alignment.
 
-    Sets: approach, lgd (cleared for FIRB), exposure_class (re-aligned
-    for IRB-routed rgla_* / pse_*).
+    Sets: approach, lgd (cleared for FIRB), exposure_class (re-aligned to the
+    IRB class for IRB-routed rgla_* / pse_*, named MDBs, international
+    organisations and diverged natural persons).
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
 
@@ -148,7 +152,6 @@ def assign_approach(
 
     # Step 3: approach decision ladder
     approach_expr = _build_approach_expr(
-        schema_names=schema_names,
         config=config,
         airb_expr=airb_expr,
         firb_expr=firb_expr,
@@ -169,7 +172,7 @@ def assign_approach(
         .alias("lgd")
     )
 
-    # Step 4: align exposure_class for IRB-routed rgla_* / pse_*
+    # Step 4: align exposure_class with the Art. 147 IRB class on IRB-routed rows
     return _align_irb_exposure_class(exposures.with_columns([approach_expr, lgd_expr]))
 
 
@@ -185,11 +188,21 @@ def _apply_b31_approach_restrictions(
 
     Returns the inputs unchanged when the
     ``approach_restrictions_b31_applicable`` Feature is off (CRR).
-    Under Basel 3.1, removes A-IRB eligibility for FSE / large-corporate /
-    institution exposures (Art. 147A(1)(b)/(d)/(e)) and removes both A-IRB
-    and F-IRB for sovereign-like entity types (Art. 147A(1)(a)). Also
-    widens ``firb_clear_expr`` to include rows whose A-IRB was blocked but
-    which still receive F-IRB.
+    Under Basel 3.1, removes A-IRB eligibility for institution exposures
+    (Art. 147A(1)(b)) and for the financial-and-large corporates subclass
+    (Art. 147(4C) with Art. 147A(1)(e)(ii)), and removes both A-IRB and F-IRB
+    for sovereign-like entity types (Art. 147A(1)(a)). Also widens
+    ``firb_clear_expr`` to include rows whose A-IRB was blocked but which
+    still receive F-IRB.
+
+    The financial-and-large subclass is Art. 147(4C): a corporate exposure
+    that (a) is NOT in the specialised-lending subclass and (b) is to (i) a
+    financial sector entity or (ii) a corporate with group revenue above
+    GBP 440m. Limb (a) qualifies both (b)(i) and (b)(ii), so a specialised-
+    lending row — routed to A-IRB under Art. 147A(1)(d)(iii) — keeps its own
+    LGD however large or financial its obligor (P1.321). The (b)(ii) revenue
+    test reads the ``LARGE_CORPORATE_TEST_ENTITY_TYPES`` population
+    (``corporate`` and its alias ``company``).
 
     These supplement the permissions-level restrictions in
     ``full_irb_b31()`` with data-dependent checks that cannot be encoded
@@ -199,18 +212,21 @@ def _apply_b31_approach_restrictions(
     if not resolved_pack.feature("approach_restrictions_b31_applicable"):
         return airb_expr, firb_expr, firb_clear_expr
 
-    # Art. 147A(1)(d)/(e): FSE → no A-IRB (null = not flagged as FSE)
+    # Art. 147(4C)(b)(i): FSE (null = not flagged as FSE). Reads the EFFECTIVE
+    # status ``subtypes.derive_effective_fse_status`` wrote, so an obligor
+    # flagged for the Art. 153(2) multiplier is blocked too (IRB Part rule
+    # 1.3); retail and natural-person rows keep the raw flag (P1.400).
     is_fse = (
         (pl.col("cp_is_financial_sector_entity") == True)  # noqa: E712
         .fill_null(False)
     )
-    # Art. 147(4C)(b)(ii) w/ Art. 147A(1)(e): the large-corporate F-IRB
-    # restriction applies ONLY to counterparties of entity_type ==
-    # "corporate". Non-corporate entity types are governed by their own
-    # Art. 147A sub-clauses and must never trip this branch. The revenue
-    # test reads ``cp_group_annual_revenue`` — the max of the counterparty's
-    # own turnover and every org ancestor's (hierarchy/graph.py
-    # ::with_group_size_figures) — because Art. 147(4C)(b)(ii) prescribes
+    # Art. 147(4C)(b)(ii) w/ Art. 147A(1)(e): the large-corporate revenue
+    # test applies ONLY to the ``LARGE_CORPORATE_TEST_ENTITY_TYPES`` population
+    # (``corporate`` and its alias ``company``). Other entity types are
+    # governed by their own Art. 147A sub-clauses and must never trip this
+    # branch. The revenue test reads ``cp_group_annual_revenue`` — the max of
+    # the counterparty's own turnover and every org ancestor's
+    # (hierarchy/graph.py::with_group_size_figures) — because Art. 147(4C)(b)(ii) prescribes
     # revenue "taken at the highest level of consolidation", so a small
     # subsidiary of a large group is F-IRB-only. Within the corporate slice:
     #   - When the group revenue is non-null, compare to the large-corp
@@ -222,32 +238,27 @@ def _apply_b31_approach_restrictions(
     #   - Otherwise (both fields null, or null revenue with assets that
     #     don't resolve the question) treat conservatively as large;
     #     CLS008 is emitted to flag the missing data.
-    balance_sheet_threshold = float(
-        regulatory_threshold(resolved_pack, "sme_balance_sheet_threshold", config.eur_gbp_rate)
-    )
-    is_corporate_cp = pl.col("cp_entity_type").fill_null("") == "corporate"
-    is_large_corp = is_corporate_cp & (
-        pl.when(pl.col("cp_group_annual_revenue").is_not_null())
-        .then(
-            pl.col("cp_group_annual_revenue")
-            > float(
-                regulatory_threshold(
-                    resolved_pack, "large_corporate_revenue_threshold", config.eur_gbp_rate
-                )
-            )
-        )
-        .when(pl.col("cp_group_total_assets").is_not_null())
-        .then(pl.col("cp_group_total_assets") >= balance_sheet_threshold)
-        .otherwise(pl.lit(True))
+    is_large_corp = is_large_corporate_expr(
+        config,
+        pack=resolved_pack,
+        entity_type_column="cp_entity_type",
+        group_revenue=pl.col("cp_group_annual_revenue"),
+        group_assets=pl.col("cp_group_total_assets"),
     )
     # Art. 147A(1)(b): genuine institution exposures → F-IRB only (no
-    # A-IRB). Keys on exposure_class_irb. NOTE: institution-typed RGLAs /
-    # PSEs (rgla_institution / pse_institution) share exposure_class_irb ==
-    # INSTITUTION, but are additionally caught by ``b31_sa_only`` below and
-    # forced to SA per Art. 147(3)(c)-(e); this branch only governs their
-    # A-IRB block, which the SA-only restriction then subsumes.
+    # A-IRB). Keys on exposure_class_irb. The institution-typed RGLAs / PSEs
+    # (rgla_institution / pse_institution) are NOT institutions under Basel 3.1:
+    # PS1/26 Art. 147(3)(c)-(e) put them in the central-government class
+    # (``exposure_class_irb`` CGCB, P1.303), and ``b31_sa_only`` below forces
+    # them to SA under Art. 147A(1)(a).
     b31_institution_no_airb = pl.col("exposure_class_irb") == ExposureClass.INSTITUTION.value
-    b31_airb_blocked = is_fse | is_large_corp | b31_institution_no_airb
+    # Art. 147(4C)(a): a row in the specialised-lending subclass is never in
+    # (c)(ii), whichever (b) limb its obligor meets. ``exposure_class`` is the
+    # carrier the decision ladder's SL branches read (``is_sl``), so the two
+    # agree on which rows are specialised lending.
+    is_sl_subclass = pl.col("exposure_class").eq_missing(ExposureClass.SPECIALISED_LENDING.value)
+    b31_financial_or_large = (is_fse | is_large_corp) & ~is_sl_subclass
+    b31_airb_blocked = b31_financial_or_large | b31_institution_no_airb
 
     # Art. 147A(1)(a) read with Art. 147(3)(c)-(e): central governments,
     # central banks and the quasi-sovereign entity types (regional govts,
@@ -257,6 +268,14 @@ def _apply_b31_approach_restrictions(
     # the institution-typed rgla_institution / pse_institution are in scope
     # (this supersedes the CRR-era Art. 147(4)(b) "treated as institutions"
     # routing). See ``B31_SOVEREIGN_LIKE_ENTITY_TYPES`` for the full list.
+    # This is the only sovereign-class SA gate in the classifier (the org-wide
+    # ``IRBPermissions.full_irb_b31()`` table separately grants these classes
+    # SA only), and it is keyed on entity type alone: Art. 147A(1)(a) has no
+    # currency, country or funding limb (P1.357 deleted a currency-keyed
+    # duplicate that this gate fully subsumed). It stays complete only while
+    # every entity type the rulepack maps to the CGCB / RGLA / PSE / MDB SA
+    # class is in the tuple — pinned by
+    # tests/contracts/test_sovereign_approach_gate.py.
     b31_sa_only = pl.col("cp_entity_type").is_in(list(B31_SOVEREIGN_LIKE_ENTITY_TYPES))
 
     # Art. 155 / CRE60 / PRA PS1/26: equity exposures are SA-only under
@@ -274,7 +293,6 @@ def _apply_b31_approach_restrictions(
 
 def _build_approach_expr(
     *,
-    schema_names: set[str],
     config: CalculationConfig,
     airb_expr: pl.Expr,
     firb_expr: pl.Expr,
@@ -290,17 +308,21 @@ def _build_approach_expr(
     Branch order (top wins):
     1. Own-funds lines (settlement risk, CCP default fund) → SA (CC-08)
     2. Managed-as-retail without LGD → SA
-    3. Art. 114(4) EU domestic sovereign → SA (forced 0% RW)
-    4. CCP trade exposures → SA (CRE54.14-15)
-    5. Basel 3.1 Art. 147A(1)(c) IPRE/HVCRE → slotting, where an IRB
+    3. CCP trade exposures → SA (CRE54.14-15)
+    4. Basel 3.1 Art. 147A(1)(c) IPRE/HVCRE → slotting, where an IRB
        permission covers the row (``sl_irb_permitted``); otherwise the row
        falls through and, holding no SL permission, lands on SA
-    6. SL A-IRB (PD + modelled LGD required, CRR Art. 153(1)-(4))
-    7. SL slotting fallback (no internal rating required)
-    8. A-IRB (model or org-wide, with B3.1 FSE/large-corp restriction applied)
-    9. F-IRB (model or org-wide)
-    10. Equity → EQUITY approach
-    11. Otherwise → SA
+    5. SL A-IRB (PD + modelled LGD required, CRR Art. 153(1)-(4))
+    6. SL slotting fallback (no internal rating required)
+    7. A-IRB (model or org-wide, with B3.1 FSE/large-corp restriction applied)
+    8. F-IRB (model or org-wide)
+    9. Equity → EQUITY approach
+    10. Otherwise → SA
+
+    There is no sovereign-class branch: under Basel 3.1 the Art. 147A(1)(a)
+    SA-only restriction has already removed A-IRB and F-IRB from every
+    sovereign-like entity type (``_apply_b31_approach_restrictions``), so
+    branches 7 and 8 cannot fire for one.
 
     Branch 1 is first because the row is not a credit exposure at all: its
     ``drawn_amount`` is an own-funds requirement (CRR Art. 378 "own funds
@@ -315,24 +337,6 @@ def _build_approach_expr(
         (pl.col("cp_is_managed_as_retail") == True)  # noqa: E712
         & (pl.col("qualifies_as_retail") == True)  # noqa: E712
         & (pl.col("lgd").is_null())
-    )
-
-    # Art. 114(4)/(7): EU domestic sovereign → SA. Use original
-    # (pre-FX) denomination — `currency` is overwritten by the FX
-    # converter with the reporting currency, which would otherwise
-    # reject legitimate Art. 114(4) treatment for any non-base-currency
-    # exposure. Gated to Basel 3.1: under CRR, Art. 114(4) sets only the
-    # SA *risk weight*, not the *approach* — Art. 150(1) PPU is an
-    # election ("may apply"), so a firm holding CGCB IRB permission must
-    # be allowed to route to IRB. Under B31 (PS1/26 Art. 147A(1)(a)),
-    # sovereign-like exposures are SA-only as a mandatory restriction,
-    # also backstopped by the `b31_sa_only` IRB-blocker.
-    is_eu_domestic_sovereign = (
-        pl.lit(resolved_pack.feature("approach_restrictions_b31_applicable"))
-        & (pl.col("exposure_class") == ExposureClass.CENTRAL_GOVT_CENTRAL_BANK.value)
-        & build_eu_domestic_currency_expr(
-            "cp_country_code", denomination_currency_expr(schema_names)
-        )
     )
 
     # Art. 147A(1)(c): IPRE/HVCRE → slotting only, overriding an F-IRB / A-IRB
@@ -355,8 +359,6 @@ def _build_approach_expr(
         pl.when(own_funds_line_expr())
         .then(pl.lit(ApproachType.SA.value))
         .when(managed_as_retail_without_lgd)
-        .then(pl.lit(ApproachType.SA.value))
-        .when(is_eu_domestic_sovereign)
         .then(pl.lit(ApproachType.SA.value))
         .when(is_ccp)
         .then(pl.lit(ApproachType.SA.value))
@@ -385,20 +387,31 @@ def _build_approach_expr(
 
 
 @cites("CRR Art. 147")
+@cites("CRR Art. 147(3)")
 @cites("CRR Art. 147(5)")
 @cites("PS1/26, paragraph 147")
 def _align_irb_exposure_class(exposures: pl.LazyFrame) -> pl.LazyFrame:
     """Align exposure_class with exposure_class_irb for IRB-routed rows.
 
     The IRB calculator reads ``exposure_class`` (not ``exposure_class_irb``)
-    for correlation / LGD / floor selection, so any IRB-routed row whose IRB
-    class legitimately differs from its SA class must have ``exposure_class``
-    rewritten to the IRB value. Three entity populations diverge after
-    ``sync_irb_exposure_class``; the first two are aligned here, the third is
-    deliberately not:
+    for correlation / LGD / floor selection, and the reporting projection reads
+    it (as ``exposure_class_applied``) for the IRB templates' Art. 147(2) class
+    key, so an IRB-routed row whose IRB class legitimately differs from its SA
+    class must have ``exposure_class`` rewritten to the IRB value. Four entity
+    populations diverge after ``sync_irb_exposure_class``; the first three are
+    aligned here, the fourth is deliberately not:
 
     - rgla_* / pse_* rows, whose SA labels RGLA / PSE differ from the IRB
       CGCB / INSTITUTION class (CRR Art. 147(3)/147(4)(b)).
+    - Art. 117(2) named MDBs and Art. 118 international organisations
+      (``ZERO_RW_MDB_IO_ENTITY_TYPES``), whose SA labels MDB / INTERNATIONAL
+      ORGANISATION are not Art. 147(2) classes at all: CRR Art. 147(3)(b)-(c)
+      assign them to the central-government class (P1.303). Aligned, the IRB leg
+      takes the central-government PD floor (CRR Art. 160(1) sets one only for
+      corporates and institutions) and reports on the C 08.01 central-government
+      sheet / C 09.02 row 0010. Under Basel 3.1 these rows never reach IRB
+      (PS1/26 Art. 147A(1)(a); ``b31_sa_only``), so the limb cannot fire there
+      and the SA-equivalent the output floor reads is untouched.
     - natural persons expelled from retail to CORPORATE by the CRR SA
       regulatory-retail monetary cap but kept in the IRB retail class (CRR
       Art. 147(5)(a)(i) / PS1/26 Art. 147(5)(a)(i) — the cap conditions the SME
@@ -411,33 +424,32 @@ def _align_irb_exposure_class(exposures: pl.LazyFrame) -> pl.LazyFrame:
       it to CORPORATE on the IRB leg.
 
     - CRR non-named ``mdb`` rows, whose IRB class is INSTITUTION (Art.
-      147(4)(c)) while their SA class stays MDB — the ``preserve_derived_irb_class``
-      limb of ``sync_irb_exposure_class``, gated on the
+      147(4)(c)) while their SA class stays MDB — the
       ``crr_non_named_mdb_institution_irb_class`` pack Feature (P1.276).
-      **This population is intentionally NOT aligned.** Under CRR every IRB
-      formula parameter is identical across MDB / INSTITUTION / CGCB — the
-      correlation tuple is the same (``CORRELATION_PARAMS``; MDB falls through
-      to CORPORATE), the FI 1.25x scalar reads ``requires_fi_scalar`` rather
-      than the class, the F-IRB supervisory LGD keys on
-      ``(collateral_type, seniority, is_fse)``, and ``_pd_floor_expression``
-      selects on ``exposure_class`` (so an MDB takes the corporate floor arm
-      either way). Alignment would therefore be a parameter no-op that
-      needlessly moved the reported exposure class. If institution-specific IRB
-      treatment is ever introduced, this omission stops being a no-op and this
-      row population must be added to ``needs_alignment``.
+      **This population is intentionally NOT aligned**, which is why the MDB limb
+      above names the 0%-weighted types only and not ``MDB_IO_ENTITY_TYPES``.
+      Under CRR every IRB formula parameter is identical across MDB /
+      INSTITUTION — the correlation tuple is the same (``CORRELATION_PARAMS``;
+      MDB falls through to CORPORATE), the FI 1.25x scalar reads
+      ``requires_fi_scalar`` rather than the class, the F-IRB supervisory LGD
+      keys on ``(collateral_type, seniority, is_fse)``, and the corporate floor
+      arm an MDB takes equals the institution floor (Art. 160(1)). The IRB
+      templates' institutions class is applied on the reporting side instead
+      (``engine/aggregator/aggregator.py::_art147_reporting_class``, P1.366). If
+      institution-specific IRB treatment is ever introduced, this omission stops
+      being a no-op and this row population must be added to ``needs_alignment``.
 
-    The first two are gated on the ``exposure_class_irb != exposure_class``
-    difference (a no-op for every other IRB-routed row, where the two are
-    already equal), so QRRE / mortgage / SME subtyping is never reverted. Note
-    the gate is the ``is_rgla_pse | natural_person_diverged`` predicate below,
-    NOT the generic inequality — which is what keeps the MDB divergence
-    unpropagated.
+    The aligned populations are gated on entity type (and, for natural persons,
+    on the ``exposure_class_irb != exposure_class`` difference), never on the
+    generic inequality, so QRRE / mortgage / SME subtyping is never reverted and
+    the non-named MDB divergence stays unpropagated.
     """
     is_rgla_pse = pl.col("cp_entity_type").is_in(list(RGLA_PSE_ENTITY_TYPES))
+    is_zero_rw_mdb_io = pl.col("cp_entity_type").is_in(list(ZERO_RW_MDB_IO_ENTITY_TYPES))
     natural_person_diverged = natural_person_expr() & (
         pl.col("exposure_class_irb") != pl.col("exposure_class")
     )
-    needs_alignment = is_rgla_pse | natural_person_diverged
+    needs_alignment = is_rgla_pse | is_zero_rw_mdb_io | natural_person_diverged
     return exposures.with_columns(
         pl.when(
             pl.col("approach").is_in([ApproachType.FIRB.value, ApproachType.AIRB.value])

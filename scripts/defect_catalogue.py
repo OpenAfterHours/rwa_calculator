@@ -23,13 +23,26 @@ descending order of evidential weight:
 Two entries are deliberate **controls**:
 
 - ``control-unreachable-output-floor-full`` mutates a rulepack scalar that is
-  only read under an election nothing exercises. It MUST come back UNREACHABLE.
-  If the scorecard reports it as an escape, the reachability probe is broken and
-  every other "not detected" verdict is suspect. This is not hypothetical: the
-  same mutation once produced 52/52 passing floor properties, which read as
-  proof the properties were vacuous. They were not; the path was dead.
+  only read under an election no RUNS portfolio makes. The reachability probe MUST
+  find it unreachable. In the trust check this control, like every
+  ``expect_unreachable`` mutant, is judged on the probe, not on the verdict:
+  ``injection_ratchet.py --check`` fails if the probe calls it reachable, and a
+  gate may still catch it. One does: a unit test makes the election itself and
+  calls the production helper that reads the scalar, so the path is dead to the
+  probe's RUNS matrix, not to the test suite. If the probe calls it reachable,
+  the probe is broken and every other "not detected" verdict is suspect. This is
+  not hypothetical: the same mutation once produced 52/52 passing floor
+  properties, which read as proof the properties were vacuous. They were not; the
+  path was dead to every portfolio they ran. The banked set ratchet is separate
+  and judges its VERDICT like any other mutant's: if that unit test went, the
+  control would fall from DETECTED to UNREACHABLE and the nightly would go red.
 - ``control-reachable-output-floor-schedule`` mutates the step that IS read, so
-  the pair distinguishes "no gate covers this" from "nothing ran".
+  the pair distinguishes "no gate covers this" from "nothing ran". Its REACHABLE
+  result is NOT enforced: the trust check fails an expected-reachable mutant
+  only when it scores UNREACHABLE (no gate caught it and the probe saw nothing),
+  so while a gate catches this control, ``--check`` passes whatever the probe
+  says. The harness still lists a contradicted probe under
+  ``expectation_mismatches``.
 
 Adding a mutant is one entry here. The runner never needs to change.
 """
@@ -111,29 +124,48 @@ CATALOGUE: tuple[Mutant, ...] = (
         id="known-p3-empty-class-tuple",
         category="known_defect",
         target="src/rwa_calc/reporting/pillar3/templates.py",
-        old='("15", "Equity", ("equity",)),',
-        new='("15", "Equity", ()),',
-        summary="A Pillar 3 SA disclosure row bound to no exposure class",
+        old='("6", "Institutions", ("institution",)),',
+        new='("6", "Institutions", ()),',
+        summary="Pillar 3 CR4/CR5 row 6 (institutions) bound to no exposure class",
         rationale=(
             "SA_DISCLOSURE_CLASSES row 11 (high_risk) is bound to an empty tuple "
-            "today, so the row can never populate. Same shape on a row that "
-            "currently works: the sheet is emitted, the row is present, and it "
-            "reports nothing."
+            "today, so the row can never populate while both Total rows still "
+            "count the leg (pinned by the strict xfail "
+            "test_high_risk_leg_reaches_a_pillar3_class_row). Same shape on a "
+            "single-class row that works and that the RUNS matrix populates, in "
+            "each regime: rich (2,000,000 on balance sheet), off-bs (2,500,000 off "
+            "balance sheet) and crm-substitution (EAD 4,300,000). ccr does not: "
+            "every money cell of its row 6 is 0.0 in both regimes. The sheet is "
+            "emitted, the row is present, and it reports nothing. This used to "
+            "empty row 15 (equity), which can never populate -- CR4/CR5 admit only "
+            "standardised-origin legs and "
+            "every equity leg is stamped 'equity' -- so its only catch was a test "
+            "pinning that known zero. Re-targeted under P5.76, together with the "
+            "probe change that made any Pillar 3 site visible at all."
         ),
     ),
     Mutant(
         id="known-sovereign-ladder-flattened",
         category="known_defect",
         target="src/rwa_calc/engine/sa/rgla.py",
-        old='has_sovereign_cqs = pl.col("cp_sovereign_cqs").is_not_null() & (pl.col("cp_sovereign_cqs") > 0)',
-        new="has_sovereign_cqs = pl.lit(False)",
-        summary="RGLA sovereign-derived ladder flattened to its fallback",
+        old='return is_sovereign_rgla & ((pl.col("cp_country_code") == "GB") | has_sovereign_cqs)',
+        new="return is_sovereign_rgla & has_sovereign_cqs",
+        summary="A GB devolved-government RGLA drops off the Art. 114 sovereign ladder",
         rationale=(
-            "The live Art. 121(1) Table 5 defect is exactly this on the "
-            "institution class: the sovereign CQS is never read, so every "
-            "unrated exposure takes the flat fallback -- conservative at CQS 1-2 "
-            "and ANTI-conservative at CQS 6. RGLA implements the same ladder "
-            "correctly, so flattening it reproduces the defect on a covered path."
+            "P1.282 found the other limb of this predicate missing: a non-GB "
+            "rgla_sovereign was not recognised at all and fell through to the "
+            "ordinary Art. 115(1) ladder instead of its central government's "
+            "Art. 114 one. This drops the "
+            "adjacent GB limb, the one the RUNS matrix exercises: sa-classes' "
+            "SAC-LN-RGLA-UK (GB, sterling-denominated and funded) leaves the "
+            "Art. 114 ladder at 0% for the Art. 115(5) 20%, in both regimes. It "
+            "used to flatten has_sovereign_cqs, the twin of the Art. 121(1) Table 5 "
+            "defect (fixed by P1.316), but that limb reads cp_sovereign_cqs and no "
+            "RUNS portfolio carried one until P5.22 registered sovereign-derived, so "
+            "it moved nothing the probe saw. "
+            "The id predates the re-target (no ladder is flattened now) and is kept "
+            "because the banked verdict sets are keyed by id: a rename would leave "
+            "detected_ids and force a re-bank."
         ),
     ),
     # =========================================================================
@@ -251,13 +283,28 @@ CATALOGUE: tuple[Mutant, ...] = (
         id="generic-benefit-cap-inverted",
         category="generic",
         target="src/rwa_calc/engine/sa/rw_adjustments.py",
-        old='beneficial_rw = pl.min_horizontal(blended_rw, pl.col("risk_weight"))',
-        new='beneficial_rw = pl.max_horizontal(blended_rw, pl.col("risk_weight"))',
-        summary="CRM benefit cap inverted from min to max",
+        old='& (pl.col("guarantor_rw") < rn)',
+        new='& (pl.col("guarantor_rw") > rn)',
+        summary="SA guarantee benefit test inverted: only a worse guarantor is substituted",
         rationale=(
-            "LESSONS D1 territory: these adjustments are benefit-only capped, and "
-            "the SA pipe runs unconditionally to feed the Basel 3.1 output floor. "
-            "Inverting the cap moves the floor wherever it binds."
+            "CRR Art. 193(1): no exposure with CRM may produce a higher RWEA than "
+            "the identical unprotected one, and the Art. 235(1) blend carries no "
+            "min of its own, so apply_guarantee_substitution declines any guarantor "
+            "whose weight is not below the obligor's. Inverting that test keeps the "
+            "guarantees that raise the weight and declines every one that helps, "
+            "and the is_guarantee_beneficial flag it sets also gates the reporting "
+            "substitution flows. LESSONS D1 territory: these adjustments are "
+            "benefit-only, and the SA pipe runs unconditionally to feed the Basel "
+            "3.1 output floor. crm-substitution carries a beneficial SA guarantee "
+            "in both regimes. This used to invert the min cap in "
+            "apply_third_party_deposit_rw_mapping (Art. 232), the same shape, but "
+            "no RUNS portfolio holds a third-party deposit, so it moved nothing "
+            "the probe sees. The id predates the re-target (it is a benefit test "
+            "now, not a cap) and is kept because the banked verdict sets are keyed "
+            "by id: a rename would leave detected_ids and force a re-bank. "
+            "P1.458 (1c72c709) moved the comparand from pre_crm_risk_weight to rn, "
+            "Art. 235(1)(b)'s whole-exposure unprotected weight, so the edit was "
+            "re-targeted to that text on 2026-12-01 (P5.94)."
         ),
     ),
     Mutant(
@@ -333,15 +380,23 @@ CATALOGUE: tuple[Mutant, ...] = (
     Mutant(
         id="generic-scaling-regime-inverted",
         category="generic",
-        target=TARGET_IRB_FORMULAS,
-        old="scaling = 1.06 if apply_scaling_factor else 1.0",
-        new="scaling = 1.0 if apply_scaling_factor else 1.06",
-        summary="IRB scaling factor applied to the wrong regime",
+        target=TARGET_B31_PACK,
+        old='"irb_scaling_factor": ScalarParam(\n        name="irb_scaling_factor",\n        value=Decimal("1.0"),',
+        new='"irb_scaling_factor": ScalarParam(\n        name="irb_scaling_factor",\n        value=Decimal("1.06"),',
+        summary="Basel 3.1 IRB keeps the CRR 1.06 scaling factor",
         rationale=(
-            "CRR keeps the 1.06 factor and PS1/26 Art. 153(1)(c) removes it. "
-            "Inverting the branch leaves both regimes internally consistent and "
-            "moves every IRB risk weight in both -- a regime mix-up of exactly "
-            "the kind a dual-framework codebase invites."
+            "CRR Art. 153(1) keeps the 1.06 factor and PS1/26 Art. 153(1)(c) "
+            "removes it. The regime split lives in the two packs' "
+            "irb_scaling_factor entries, so the Basel 3.1 pack carrying the CRR "
+            "value is the regime mix-up a copy-paste between packs produces: every "
+            "Basel 3.1 IRB-formula risk weight rises 6% while CRR is untouched. Distinct "
+            "from generic-irb-scaling-factor, which moves the CRR value. This used "
+            "to invert the branch in engine/irb/formulas.py::calculate_irb_rwa, a "
+            "scalar wrapper nothing in src/ calls (only the CRR expected-output "
+            "workbook does), so no portfolio could reach it. The id predates the "
+            "re-target (nothing is inverted now) and is kept because the banked "
+            "verdict sets are keyed by id: a rename would leave detected_ids and "
+            "force a re-bank."
         ),
     ),
     Mutant(
@@ -384,14 +439,21 @@ CATALOGUE: tuple[Mutant, ...] = (
             '    "output_floor_pct_full_MUTANT": ScalarParam(\n'
             '        name="output_floor_pct_full",'
         ),
-        summary="Rulepack scalar read only under an election nothing exercises",
+        summary="Rulepack scalar read only under an election no RUNS portfolio makes",
         rationale=(
-            "MUST come back UNREACHABLE. This entry is consumed only when a firm "
-            "elects skip_transitional on OutputFloorConfig, which no test does. "
-            "Mutating it once produced 52/52 passing floor properties, which read "
-            "as proof they were vacuous -- they were not, the path was dead. If "
-            "the scorecard calls this an escape, the probe is broken and every "
-            "other 'not detected' verdict in the report is unsafe."
+            "The reachability PROBE must find this unreachable; the trust check "
+            "judges it on the probe, not on the verdict (the banked set ratchet "
+            "still judges its verdict). This entry is consumed only when a firm "
+            "elects skip_transitional on OutputFloorConfig, which no RUNS portfolio "
+            "does. A gate may still catch it, and one does: "
+            "tests/unit/rulebook/test_output_floor_features.py makes the election "
+            "and calls engine/aggregator/aggregator.py::_output_floor_pct, which "
+            "reads this key -- so the path is dead to the probe, not to the test "
+            "suite. Mutating it once produced 52/52 passing floor properties, which "
+            "read as proof they were vacuous -- they were not, the path was dead to "
+            "every portfolio they ran. If the probe calls this reachable, the probe "
+            "is broken and every other 'not detected' verdict in the report is "
+            "unsafe."
         ),
         expect_unreachable=True,
     ),
@@ -404,9 +466,10 @@ CATALOGUE: tuple[Mutant, ...] = (
         summary="The output-floor schedule step that IS read, raised to 95%",
         rationale=(
             "The reachable twin of the control above. Same article, same pack, "
-            "same kind of edit -- but this one is on the live path, so it must be "
-            "REACHABLE. The pair is what distinguishes 'no gate covers this' from "
-            "'nothing ran'.\n\n"
+            "same kind of edit -- but this one is on the live path, so the probe "
+            "should find it REACHABLE (reported under expectation_mismatches if "
+            "not; the ratchet gates only on an UNREACHABLE verdict). The pair is "
+            "what distinguishes 'no gate covers this' from 'nothing ran'.\n\n"
             "The direction is load-bearing and was got wrong first time. The "
             "reporting date (2027-06-01) selects this step, so the entry is "
             "unambiguously live -- but the floor does not BIND on the rich "

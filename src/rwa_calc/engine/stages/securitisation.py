@@ -13,7 +13,8 @@ Key responsibilities:
   into the final ``AggregatedResultBundle`` (the PIPELINE_* channel would
   rewrite them).
 - Swallow stage exceptions: the run continues with the original data and a
-  PIPELINE_SECURITISATION_ALLOCATOR diagnostic (verbatim pre-fold policy).
+  PIPELINE_SECURITISATION_ALLOCATOR diagnostic (verbatim pre-fold policy)
+  whose message names the exception's type and text (``crash_message``).
 
 References:
 - CRR Art. 247-270: Securitisation framework (pool allocation inputs)
@@ -32,6 +33,7 @@ from rwa_calc.engine.orchestrator import (
     SECURITISATION_RESOLVED,
     PipelineError,
     append_pipeline_error,
+    crash_message,
 )
 
 if TYPE_CHECKING:
@@ -64,7 +66,7 @@ def run(
             PipelineError(
                 stage="securitisation_allocator",
                 error_type="allocation_error",
-                message=str(exc),
+                message=crash_message(exc),
             ),
         )
         return ctx.put(SECURITISATION_RESOLVED, None)

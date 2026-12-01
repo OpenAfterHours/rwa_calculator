@@ -8,7 +8,8 @@ Pipeline position:
 Key responsibilities:
 - ``whole_group_increments``: from the run's own hierarchy-resolved exposures
   and the same resolution of the WHOLE reporting group's population, publish
-  per obligor-group key what the rest of the group adds over the run's own
+  per obligor-group key (each group of connected clients, else the obligor —
+  ``lending_groups``) what the rest of the group adds over the run's own
   books — to the retail-threshold aggregate (``exposure_for_retail_threshold``,
   net of residential cover) and to the Art. 501 E* (drawn + interest, net of
   residential cover). Each increment is ``max(whole group - own books, 0)``:
@@ -19,6 +20,9 @@ Key responsibilities:
 - ``attach_out_of_scope_threshold``: carry the threshold increment onto the
   run's exposures as ``out_of_scope_group_adjusted_exposure`` — the classifier
   adds it to ``lending_group_adjusted_exposure`` for the threshold test only.
+  A counterparty in several groups takes the largest group AFTER each group's
+  increment is added, so the carrier is that maximum less the run's own
+  maximum — the own-books largest group need not be the group-wide one.
 
 Why: the retail threshold and E* count debt owed to the whole banking group,
 not only to the reporting entity (CRR Art. 123(c), 501(1); PS1/26
@@ -56,12 +60,13 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.contracts.edges import HIERARCHY_RESOLVED_EDGE
-from rwa_calc.engine.materialise import materialise_frame
-from rwa_calc.engine.supporting_factors import (
+from rwa_calc.engine.hierarchy.lending_groups import (
     OBLIGOR_GROUP_KEY,
-    e_star_contribution_expr,
-    obligor_group_key_expr,
+    attach_group_figures,
+    group_key_sums,
 )
+from rwa_calc.engine.materialise import materialise_frame
+from rwa_calc.engine.supporting_factors import e_star_contribution_expr
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +82,8 @@ logger = logging.getLogger(__name__)
 def whole_group_increments(
     own_books: pl.LazyFrame,
     whole_group: pl.LazyFrame,
+    *,
+    memberships: pl.LazyFrame | None,
 ) -> pl.LazyFrame:
     """Per obligor-group key, what the rest of the reporting group adds.
 
@@ -84,6 +91,13 @@ def whole_group_increments(
         own_books: The run's hierarchy-resolved exposures (scoped population).
         whole_group: The same resolution of the whole reporting group's
             population (``GROUP_POPULATION``).
+        memberships: The run's groups of connected clients
+            (``lending_groups.resolve_lending_groups``). Required, so no caller
+            can fall back to one key per row by leaving it out: keyed on the
+            rows' representative ``lending_group_reference``, a member of two
+            groups would count toward one of them only. None — the run has no
+            group — keys each row on ``lending_group_reference``, else
+            ``counterparty_reference``.
 
     Returns:
         A materialised frame, one row per obligor-group key the run holds AND
@@ -93,8 +107,10 @@ def whole_group_increments(
         Materialised once because two stages read it (the hierarchy's threshold
         column and the calculators' E*) and its plan is a whole hierarchy pass.
     """
-    whole = _key_totals(whole_group, "whole")
-    own = _key_totals(own_books, "own")
+    whole = group_key_sums(
+        whole_group, _measures("whole"), memberships, single_key=_representative_key()
+    )
+    own = group_key_sums(own_books, _measures("own"), memberships, single_key=_representative_key())
     increments = whole.join(own, on=OBLIGOR_GROUP_KEY, how="inner").select(
         pl.col(OBLIGOR_GROUP_KEY),
         (pl.col("_threshold_whole") - pl.col("_threshold_own"))
@@ -109,30 +125,54 @@ def whole_group_increments(
 
 
 def attach_out_of_scope_threshold(
-    exposures: pl.LazyFrame, increments: pl.LazyFrame
+    exposures: pl.LazyFrame,
+    increments: pl.LazyFrame,
+    *,
+    memberships: pl.LazyFrame | None,
 ) -> pl.LazyFrame:
     """Add ``out_of_scope_group_adjusted_exposure`` from the threshold increments.
 
     The retail-threshold amount (net of residential cover) the obligor or its
-    lending group owes to the reporting group's OTHER entities, broadcast to
-    every row of the key. Null where the group pass did not see the key (an
-    intragroup row kept on an individual run): nothing is owed elsewhere.
-    Replaces the typed-null column the hierarchy producer seal declares.
+    group of connected clients owes to the reporting group's OTHER entities,
+    broadcast to every row of the counterparty: the largest of its groups once
+    each group's increment is added, less the largest on the run's own books
+    (``lending_group_adjusted_exposure``), so the classifier's sum of the two is
+    that group-wide maximum. Null where the group pass saw none of the
+    counterparty's groups (an intragroup row kept on an individual run): nothing
+    is owed elsewhere. Replaces the typed-null column the hierarchy producer
+    seal declares.
+
+    Args:
+        exposures: The run's hierarchy-resolved exposures.
+        increments: :func:`whole_group_increments`.
+        memberships: As for :func:`whole_group_increments`.
     """
-    return (
-        exposures.drop("out_of_scope_group_adjusted_exposure", strict=False)
-        .join(
-            increments.select(
-                pl.col(OBLIGOR_GROUP_KEY).alias("_obligor_group_key"),
-                pl.col("group_threshold_increment").alias("out_of_scope_group_adjusted_exposure"),
-            ),
-            left_on=obligor_group_key_expr(),
-            right_on="_obligor_group_key",
-            how="left",
-            maintain_order="left",
-        )
-        .drop("_obligor_group_key", strict=False)
+    threshold = pl.col("exposure_for_retail_threshold")
+    figures = attach_group_figures(
+        exposures.drop("out_of_scope_group_adjusted_exposure", strict=False),
+        {"_own_max": threshold},
+        memberships,
+        single_key=_representative_key(),
     )
+    # ``_seen`` gains 1 on every group the group pass saw, so its maximum says
+    # whether ANY of the counterparty's groups is owed something elsewhere; a
+    # counterparty none of whose groups it saw keeps a null carrier.
+    figures = attach_group_figures(
+        figures,
+        {"_group_max": threshold, "_seen": pl.lit(0.0)},
+        memberships,
+        single_key=_representative_key(),
+        key_additions=increments.select(
+            pl.col(OBLIGOR_GROUP_KEY),
+            pl.col("group_threshold_increment").alias("_group_max"),
+            pl.lit(1.0).alias("_seen"),
+        ),
+    )
+    return figures.with_columns(
+        pl.when(pl.col("_seen") > 0.0)
+        .then((pl.col("_group_max") - pl.col("_own_max")).clip(lower_bound=0.0))
+        .alias("out_of_scope_group_adjusted_exposure")
+    ).drop("_own_max", "_group_max", "_seen")
 
 
 # =============================================================================
@@ -140,20 +180,14 @@ def attach_out_of_scope_threshold(
 # =============================================================================
 
 
-def _key_totals(exposures: pl.LazyFrame, side: str) -> pl.LazyFrame:
-    """Sum both group measures per obligor-group key on one side of the comparison.
+def _representative_key() -> pl.Expr:
+    """One key per row when no memberships are passed: its group, else itself."""
+    return pl.coalesce(pl.col("lending_group_reference"), pl.col("counterparty_reference"))
 
-    Rows with a null key (no counterparty) form no group and are dropped, as the
-    windowed sums elsewhere treat a null key as its own single-row obligor.
-    """
-    return (
-        exposures.with_columns(obligor_group_key_expr().alias(OBLIGOR_GROUP_KEY))
-        .filter(pl.col(OBLIGOR_GROUP_KEY).is_not_null())
-        .group_by(OBLIGOR_GROUP_KEY)
-        .agg(
-            pl.col("exposure_for_retail_threshold").sum().alias(f"_threshold_{side}"),
-            e_star_contribution_expr(HIERARCHY_RESOLVED_EDGE.columns)
-            .sum()
-            .alias(f"_e_star_{side}"),
-        )
-    )
+
+def _measures(side: str) -> dict[str, pl.Expr]:
+    """Both group measures, summed per counterparty, for one side of the comparison."""
+    return {
+        f"_threshold_{side}": pl.col("exposure_for_retail_threshold").sum(),
+        f"_e_star_{side}": e_star_contribution_expr(HIERARCHY_RESOLVED_EDGE.columns).sum(),
+    }

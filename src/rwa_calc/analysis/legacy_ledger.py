@@ -137,13 +137,16 @@ provisions splits into 1,500 on C 07.00 and 53,000 on C 08.01, nothing counted
 twice and nothing lost. No cell in scope reads both columns, and no roll-up sums
 the two templates.
 
-THE ONE MECHANISM THAT WOULD BREAK THAT PARTITION IS UNREACHABLE, deliberately.
-``c07_population`` admits the counterparty-credit-risk rows by ``risk_type`` with
-NO approach filter, so an IRB-origin CCR leg would sit in both populations. No
-component or carrier can supply ``risk_type``, so on a projected frame ``admit``
-is ``None`` and the population is purely approach-based. Adding a ``risk_type``
-carrier later would make the breach reachable and the dual write would then have
-to be split per approach — which is why
+THE ONE MECHANISM THAT COULD BREAK THAT PARTITION IS UNREACHABLE, deliberately.
+``c07_population`` admits the counterparty-credit-risk rows by ``risk_type``.
+Since P1.341 that limb excludes an IRB-origin CCR leg, so on our own ledger the
+ORIGIN populations — the ones the provisions cells read — no longer overlap even
+with ``risk_type`` present (an SA-guaranteed part of such a leg joins C 07.00's
+POST basis only, like any substituted IRB leg); and no component
+or carrier can supply ``risk_type`` here, so on a projected frame ``admit`` is
+``None`` and the population is purely approach-based. Adding a ``risk_type``
+carrier later must keep that IRB-origin exclusion intact, or the dual write
+would have to be split per approach — which is why
 ``test_risk_type_is_not_projectable_so_the_populations_cannot_overlap`` guards it
 rather than this paragraph.
 
@@ -197,7 +200,10 @@ different footing from ours):
 - **No ``is_guarantee_beneficial``.** C 07.00 ``_protection_exprs`` and
   ``crm_substitution.irb_protection_exprs`` gate the substitution block on it
   (CRR Art. 193(1)/(3): a guarantee the calculator declined has no substitution
-  effect). Absent, EVERY mapped ``guaranteed_portion`` produces an outflow.
+  effect). Absent, EVERY mapped ``guaranteed_portion`` produces an outflow. The
+  same holds for ``fcsm_substitution_applied``, C 07.00 col 0070's gate on a
+  Simple-Method leg the calculator declined (P1.346): absent, every mapped
+  ``fcsm_collateral_value`` is reported.
 - **No ``post_crm_exposure_class_guaranteed``.** The col 0090 / col 0070 outflow
   is then reported with no matching col 0100 / col 0080 inflow anywhere in the
   estate. This one IS flagged, on the inflow cell.
@@ -231,7 +237,11 @@ from rwa_calc.analysis.recon_registry import (
     LEDGER_CARRIERS_BY_NAME,
     RECONCILABLE_COMPONENTS_BY_NAME,
 )
-from rwa_calc.contracts.edges import LOAN_SPLIT_CARRIERS, REPORTING_CLASS_PRE_DEFAULT_COL
+from rwa_calc.contracts.edges import (
+    INVESTMENT_GRADE_ASSESSED_COL,
+    LOAN_SPLIT_CARRIERS,
+    REPORTING_CLASS_PRE_DEFAULT_COL,
+)
 from rwa_calc.data.schemas import (
     VALID_PROTECTION_TYPES,
     VALID_SL_TYPES,
@@ -239,6 +249,7 @@ from rwa_calc.data.schemas import (
 )
 from rwa_calc.domain.enums import ApproachType, ExposureClass
 from rwa_calc.reporting.corep.ccf_buckets import OF08_01_CCF_ROWS
+from rwa_calc.reporting.corep.re_limbs import RE_LIMB_SOURCES
 from rwa_calc.reporting.corep.templates import (
     get_c07_columns,
     get_c08_03_columns,
@@ -248,6 +259,7 @@ from rwa_calc.reporting.corep.templates import (
     get_irb_row_sections,
     get_sa_row_sections,
 )
+from rwa_calc.reporting.kernel.columns import SLOTTING_SHORT_RW_CARRIER
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -715,6 +727,11 @@ _MEMO_DEFAULT_ROWS: tuple[str, ...] = ("0300", "0320")
 #: lands when the Article 133 weight is not carried.
 _EQUITY_ARTICLE_133_ROWS: tuple[str, ...] = ("0250", "0261", "0280")
 
+#: The materially-dependent ladder C 07.00 reads (``corep/c07.py::_prepare``).
+_RE_MD: CellRequirement = _any_of(
+    "materially_dependent_on_property", "has_income_cover", "is_income_producing"
+)
+
 #: Row-axis dependencies: columns that decide WHICH ROWS a sheet emits rather
 #: than what a column reports. A mapping can populate every column of C 07.00 and
 #: still emit only its Total row, so these are reported alongside the cell
@@ -722,9 +739,13 @@ _EQUITY_ARTICLE_133_ROWS: tuple[str, ...] = ("0250", "0261", "0280")
 LEDGER_ROW_AXIS: Mapping[str, tuple[RowAxisRequirement, ...]] = {
     "c07_00": (
         RowAxisRequirement(("0015", "0300", "0320"), _DEFAULTED, "defaulted rows"),
+        # The ``corep/sme_flag.py`` ladder's sources. Row 0341 is not an SME row:
+        # 0343 is an "of which: to SMEs" INSIDE it (PS1/26 Annex II p.91).
         RowAxisRequirement(
-            ("0020", "0341", "0343", "0344"),
-            _any_of("sme_supporting_factor_eligible", "exposure_class"),
+            ("0020", "0343", "0344"),
+            _any_of(
+                "is_sme", "exposure_subclass", "sme_supporting_factor_eligible", "exposure_class"
+            ),
             "SME 'of which' rows",
         ),
         RowAxisRequirement(("0021", "0022", "0023"), _needs("sl_type"), "specialised lending"),
@@ -751,21 +772,23 @@ LEDGER_ROW_AXIS: Mapping[str, tuple[RowAxisRequirement, ...]] = {
         ),
         RowAxisRequirement(("0281", "0282", "0283"), _needs("ciu_approach"), "CIU approach rows"),
         RowAxisRequirement(
-            ("0290", "0310", "0330", "0331", "0332", "0340", "0341", "0342", "0343", "0344"),
-            _both(
-                _needs("property_type"),
-                _any_of(
-                    "materially_dependent_on_property", "has_income_cover", "is_income_producing"
-                ),
-            ),
-            "real-estate rows",
+            ("0290", "0310"),
+            _both(_needs("property_type"), _RE_MD),
+            "real-estate memorandum rows",
+        ),
+        # The Art. 124 limb rows read the SA dispatcher's real-estate route, so
+        # every column it reads (corep/re_limbs.py), and the split rows the
+        # materially-dependent ladder as well.
+        RowAxisRequirement(
+            ("0330", "0340", "0350", "0360"),
+            _needs(*sorted(RE_LIMB_SOURCES)),
+            "real-estate limb rows (B31)",
         ),
         RowAxisRequirement(
-            ("0350", "0351", "0352", "0353", "0354"),
-            _needs("is_qualifying_re"),
-            "non-qualifying real estate",
+            ("0331", "0332", "0341", "0342", "0343", "0344", "0351", "0352", "0353", "0354"),
+            _both(_needs(*sorted(RE_LIMB_SOURCES)), _RE_MD),
+            "real-estate limb rows by cash-flow dependency (B31)",
         ),
-        RowAxisRequirement(("0360",), _needs("is_adc"), "ADC row"),
         RowAxisRequirement(
             ("0371", "0372", "0373", "0374"),
             _needs("equity_transitional_approach", "equity_higher_risk"),
@@ -823,9 +846,11 @@ LEDGER_ROW_AXIS: Mapping[str, tuple[RowAxisRequirement, ...]] = {
             "graded vs slotting",
         ),
         RowAxisRequirement(("0190",), _needs("exposure_class"), "unrated-corporate memo (B31)"),
+        # Row 0200 reads the engine's Art. 122(8)(b) assessment carrier, not the
+        # raw counterparty flag (reporting/corep/c08.py, P1.475).
         RowAxisRequirement(
             ("0200",),
-            _both(_needs("exposure_class"), _any_of("cp_is_investment_grade", "pd_floored")),
+            _needs("exposure_class", INVESTMENT_GRADE_ASSESSED_COL),
             "unrated investment-grade memo (B31)",
         ),
     ),
@@ -1652,6 +1677,7 @@ def _projection_exprs(
     """The rename/cast expressions, and the ledger columns they supply."""
     exprs: list[pl.Expr] = []
     supplied: set[str] = set()
+    emitted: dict[str, pl.Expr] = {}
 
     def emit(expr: pl.Expr, target: str, source: str) -> None:
         if target in supplied:
@@ -1661,6 +1687,7 @@ def _projection_exprs(
             return
         exprs.append(expr)
         supplied.add(target)
+        emitted[target] = expr
 
     # The join keys, positionally aligned: ``our_keys`` names OUR frame's
     # columns, which ARE ledger columns, so the existing grammar already says
@@ -1719,6 +1746,24 @@ def _projection_exprs(
         maturity_carrier = LEDGER_CARRIERS_BY_NAME["remaining_maturity_years"]
         maturity = _carrier_value(maturity_source, maturity_carrier, maturity_mapping)
         emit((maturity < 2.5).alias("is_short_maturity"), "is_short_maturity", maturity_source)
+
+    # C 08.06 / CR10 cut their maturity rows on ONE key, the short-maturity band
+    # (``reporting.kernel.slotting_maturity_band``), which our pipeline seals as the
+    # PS1/26 Art. 153(5) band decision. An extract records a maturity band, not the
+    # firm's Art. 153(5)(d) column decision, so the band here IS that maturity band.
+    # That is right under CRR (Table 1's "less than 2,5 years" row is mandatory),
+    # for every Satisfactory / Weak / Default leg (one Table A column each) and for
+    # a firm that elected (d). For a Basel 3.1 firm that did not, a short-dated
+    # Strong / Good leg it weighted on column B / D lands on the short rows here and
+    # on the long rows our side reports: a row migration no weighting difference
+    # caused (P1.204 residual; a firm that records its column decision has no
+    # carrier to map it onto yet).
+    if "is_short_maturity" in supplied:
+        emit(
+            emitted["is_short_maturity"].alias(SLOTTING_SHORT_RW_CARRIER),
+            SLOTTING_SHORT_RW_CARRIER,
+            "is_short_maturity",
+        )
     return exprs, supplied
 
 

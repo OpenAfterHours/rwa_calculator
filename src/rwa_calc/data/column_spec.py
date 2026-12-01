@@ -221,6 +221,283 @@ class ForeignKey:
             )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReferenceTarget:
+    """One parent column a polymorphic reference can resolve against.
+
+    Attributes:
+        table: ``TABLE_SCHEMAS`` key of the parent table.
+        column: The parent's natural key.
+        exposure_type: The type the hierarchy stage re-keys a COLLIDING row of
+            this table to (``engine/hierarchy/namespace.py``: ``X1`` ->
+            ``X1#loan``), or None for a table it never re-keys. Off a collision
+            the target answers every type of its level. At a reference two
+            exposure namespaces share (DQ019) the stage re-keys this table's row
+            and every pointer whose declared type, stripped and lower-cased, is
+            ``loan`` or ``contingent`` (to ``<reference>#<that type>``), so the
+            row answers only a pointer re-keyed by ``exposure_type``. None is
+            NOT a wildcard there: such a target's rows (a facility's undrawn
+            row, a netting set) keep the bare reference, which a re-keyed
+            pointer never reaches — only one the re-key leaves alone (an
+            ``exposure``-typed, untyped or otherwise-typed pointer) does.
+        prefix: Prepended to each parent key — the namespace an engine-minted
+            exposure row is keyed in (``ccr__<netting_set_id>``).
+        suffix: Appended to each parent key (``<facility_reference>_UNDRAWN``).
+        requires_headroom: True for a facility's undrawn rows, which the
+            hierarchy stage mints only for some facilities and only while there
+            is headroom for them
+            (``engine/hierarchy/facility_undrawn.py::calculate_facility_undrawn``):
+            ``<facility>_UNDRAWN`` for a root or standalone facility whose limit
+            exceeds what its loans and contingents use; instead, one
+            ``<facility>_UNDRAWN@<member>`` per member of a Facility Share (more
+            than one counterparty draws on it); and ``<root>_UNDRAWN_<sub>`` /
+            ``<root>_UNDRAWN_RESIDUAL`` for a Multiple Option Facility, by the
+            waterfall that spreads its headroom over its sub-lines. A
+            sub-facility mints none. Such a target holds only the rows the input
+            shows will be minted (``contracts/validation.py::_facility_undrawn_rows``),
+            and holds as UNCONFIRMED the ones it cannot settle: a drawing in
+            another currency, netted at the run's FX rates; a drawing also
+            mapped under another root, or on a mapping pair that carries more
+            than one ``child_type`` among the rows the hierarchy stage keeps
+            after its forest repair; a waterfall whose outcome turns on the
+            sub-lines' conversion-factor order. A pointer at an unconfirmed row
+            is a warning, not an orphan.
+    """
+
+    table: str
+    column: str
+    exposure_type: str | None = None
+    prefix: str = ""
+    suffix: str = ""
+    requires_headroom: bool = False
+
+    @property
+    def minted(self) -> bool:
+        """True when the target names rows the engine mints, not input rows."""
+        return bool(self.prefix or self.suffix)
+
+    @property
+    def pattern(self) -> str:
+        """How the target's references read in an error: ``'ccr__<netting_set_id>'``."""
+        if self.requires_headroom:
+            return f"'<{self.column}>{self.suffix}[_<sub>|_RESIDUAL|@<member>]'"
+        if self.minted:
+            return f"'{self.prefix}<{self.column}>{self.suffix}'"
+        return f"'{self.table}.{self.column}'"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReferenceLevel:
+    """The discriminator values that resolve against the same parent columns.
+
+    Attributes:
+        values: Lower-cased discriminator values naming this level.
+        targets: The parent columns whose union is the level's valid universe —
+            more than one where the engine's join is blind to which table the
+            reference came from (a direct pointer joins the unified
+            ``exposure_reference``, loan or contingent alike).
+    """
+
+    values: frozenset[str]
+    targets: tuple[ReferenceTarget, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RowTest:
+    """One column test on a child row: populated, holding one of ``values``, or not.
+
+    Attributes:
+        column: The child column tested. A table that does not carry it fails
+            the test — the engine step it guards skips such a table too.
+        values: Lower-cased values the column must hold (compared lower-cased,
+            as the engine compares them), or None for "is not null".
+        excluded: True to invert a ``values`` test: the column is null or
+            holds none of ``values`` — the rows an engine step's equality
+            filter leaves out, a null among them (``null == 'x'`` keeps no
+            row). Needs ``values``.
+    """
+
+    column: str
+    values: frozenset[str] | None = None
+    excluded: bool = False
+
+    def __post_init__(self) -> None:
+        if self.excluded and self.values is None:
+            raise ValueError("RowTest.excluded inverts a values test and needs values")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnPairReader:
+    """An engine step that reads a superseded row's own pair, not the side table.
+
+    The side table supersedes the row's pointer only for the step that expands
+    it. A step that runs before the expansion, or takes the row out of the frame
+    the expansion sees, still reads the row's own pair — so for the rows it
+    reads, the pair is checked and the finding names the step.
+
+    Attributes:
+        when: Tests that must ALL hold for the step to read the row.
+        reason: Which step reads the pair and what the engine substitutes when
+            the pair names nothing — the reason a finding on such a row carries.
+        decisive: True when a broken pair always changes what the step does
+            with the row, so the finding is an ERROR. False when the outcome
+            also turns on a fact the input gate does not resolve. The own-issue
+            gate is the case: it excludes an item only when the issuer is the
+            obligor or in the obligor's group, and the hierarchy stage resolves
+            the group. A broken pair read by such a step alone is reported as a
+            WARNING that the step could not run.
+    """
+
+    when: tuple[RowTest, ...]
+    reason: str
+    decisive: bool = True
+
+    def __post_init__(self) -> None:
+        if not self.when or not self.reason.strip():
+            raise ValueError("OwnPairReader needs at least one RowTest and a reason")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SupersedingTable:
+    """A side table that, when the engine uses it, resolves some child rows in their place.
+
+    ``collateral_links`` is the one there is: an item listed there is expanded
+    onto the beneficiaries its link rows name, and the CRM ALLOCATION does not
+    read the item's own ``beneficiary_type`` / ``beneficiary_reference``
+    (``engine/crm/link_allocation.py::allocate_links`` drops it from the
+    pass-through). The side table's links are checked by its own gate (CRM010),
+    so for such a row the child's pointer is not checked — reporting it would
+    say the item gives no relief when its links give it.
+
+    That holds for the allocation only. Steps that run before the links are
+    expanded, or take the row out of the frame they are expanded on, read the
+    own pair regardless (``still_read_by``); a row any of them reads stays
+    checked, with that step's reason.
+
+    Attributes:
+        table: ``TABLE_SCHEMAS`` key of the side table.
+        key: The column the side table and the child share — the child's
+            natural key, which the side table's rows name.
+        required: Columns the side table must carry for the engine to use it.
+        switch: The boolean ``CalculationConfig`` field that turns the side
+            table on, or None when it is always on. Whether a row the side
+            table names is checked, and with which reason, then turns on the
+            configuration, so the configless loader call checks no such row
+            and leaves it to the configured pipeline call
+            (``contracts/validation.py::_CONFIG_BOUND``).
+        still_read_by: The engine steps that read a listed row's own pair
+            anyway; empty when the expansion is the pair's only reader.
+    """
+
+    table: str
+    key: str
+    required: frozenset[str]
+    switch: str | None = None
+    still_read_by: tuple[OwnPairReader, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PolymorphicForeignKey:
+    """A referential link whose parent table is chosen by a second column.
+
+    The ``beneficiary_type`` / ``beneficiary_reference`` sibling of
+    :class:`ForeignKey`: ``discriminator`` says which level ``column`` names,
+    and each :class:`ReferenceLevel` says which parent columns that level
+    resolves against. Read generically by
+    ``contracts/validation.py::validate_referential_integrity``. One
+    declaration per TABLE, not one per vocabulary, because the tables that
+    share a vocabulary do not share a resolution — the engine consumer of each
+    decides what a null or unrecognised type means, and the declaration states
+    what that consumer does, not what the vocabulary allows.
+
+    Findings, row-named under the ``sample_cap`` contract. Each is an ERROR
+    except where noted:
+
+    - ``DQ005`` on ``column`` — the reference names no row of its level.
+    - ``DQ005`` on ``column``, WARNING — the reference names a facility's undrawn
+      row whose existence the input cannot settle
+      (``ReferenceTarget.requires_headroom``).
+    - ``DQ005`` on ``discriminator`` — the type names no level THIS table
+      resolves and ``fallback`` is None, so the engine drops the row.
+    - ``DQ001`` on ``column`` — no reference was supplied.
+    - ``DQ001`` on ``discriminator`` — no type was supplied and ``fallback`` is
+      None, so the row names no level at all.
+
+    A row a side table supersedes is reported only because a step reads its
+    own pair anyway. Its finding is a WARNING when every such step is
+    non-decisive (``OwnPairReader.decisive``).
+
+    Attributes:
+        column: The referencing column (``beneficiary_reference``).
+        discriminator: The column naming the level (``beneficiary_type``),
+            read lower-cased exactly as the engine reads it.
+        levels: Every level this table's engine consumer resolves.
+        fallback: The discriminator value a null or unrecognised type is read
+            as, or None where the engine drops such a row.
+        reason: What the engine substitutes when the link breaks. Mandatory.
+        superseded_by: A side table that resolves the rows it names in place
+            of their own pointer, which are then not checked unless a step in
+            its ``still_read_by`` reads them; None when every row's own pointer
+            is what the engine reads.
+    """
+
+    column: str
+    discriminator: str
+    levels: tuple[ReferenceLevel, ...]
+    fallback: str | None
+    reason: str
+    superseded_by: SupersedingTable | None = None
+
+    def __post_init__(self) -> None:
+        if not self.reason.strip():
+            raise ValueError(
+                "PolymorphicForeignKey.reason is mandatory — state what the engine "
+                "substitutes when the link breaks"
+            )
+        if self.fallback is not None and self.level_of(self.fallback) is None:
+            raise ValueError(
+                f"PolymorphicForeignKey.fallback {self.fallback!r} names no declared level"
+            )
+
+    @property
+    def values(self) -> frozenset[str]:
+        """Every discriminator value this table resolves."""
+        return frozenset().union(*(level.values for level in self.levels))
+
+    def level_of(self, value: str) -> ReferenceLevel | None:
+        """The level ``value`` (lower-cased) names, or None."""
+        return next((level for level in self.levels if value in level.values), None)
+
+    def describe_targets(self, value: str) -> str:
+        """Every reference pattern ``value`` resolves against, for an error message.
+
+        Input columns read ``'loans.loan_reference'``; engine-minted ones read
+        as their shape, ``'ccr__<netting_set_id>'``. Listing the minted shapes
+        is what tells an operator that a pointer at one the level does NOT hold
+        (a settlement-risk ``ft__`` row, say) is not merely mistyped.
+        """
+        level = self.level_of(value)
+        if level is None:
+            return "no table"
+        return ", ".join(dict.fromkeys(target.pattern for target in level.targets))
+
+    @property
+    def input_tables(self) -> tuple[str, ...]:
+        """Every input table a level resolves against, minted namespaces excluded."""
+        return tuple(
+            dict.fromkeys(
+                target.table
+                for level in self.levels
+                for target in level.targets
+                if not target.minted
+            )
+        )
+
+
+#: A declared referential link: single-parent or discriminated.
+type Reference = ForeignKey | PolymorphicForeignKey
+
+
 def _trim(value: float | None) -> str:
     """Render a bound without a trailing ``.0`` on whole numbers."""
     if value is None:  # pragma: no cover — callers guard on None first

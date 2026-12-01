@@ -13,7 +13,8 @@ Key responsibilities:
 
 References:
 - CRR Art. 224: FCCM supervisory haircuts (the FX/currency-mismatch
-  haircut, 8% base).
+  haircut, 8% base; the conservative fall-through for collateral with no
+  Table 1 / Table 3 row).
 - CRR Art. 274(2) / BCBS CRE52.1: SA-CCR default supervisory alpha (1.4).
 - CRR Art. 222 / PRA PS1/26 Art. 222: Financial Collateral Simple Method
   floors and carve-outs (retained for SA exposures under Basel 3.1).
@@ -39,6 +40,29 @@ ENTRIES: dict[str, RuleEntry] = {
         name="fx_haircut",
         value=Decimal("0.08"),
         citation=Citation("CRR", "224"),
+    ),
+    # Conservative fall-through for collateral the Art. 224 lookup cannot place:
+    # every type ``engine/crm/eligibility.py::normalise_collateral_type_expr`` sends
+    # to its ``other_physical`` token that is NOT genuine non-financial collateral
+    # (``financial_collateral``, ``covered_bonds``, an issuer-less ``bond``, ``ciu``,
+    # an unrecognised string), a Table 1 key with no row (e.g. an unknown maturity
+    # band), and the SFT exposure-side fall-through for a type the SFT path cannot
+    # identify as a security (engine/sft/fccm.py). NOT a regulatory value: Art. 224
+    # gives these rows no haircut, and none lower than this can be identified for
+    # them. It was the CRR / Basel 3.1 ``other_physical`` row of
+    # ``collateral_haircuts`` until D4.75 separated it from the Art. 229/230 HC of
+    # genuine other physical collateral (``fcm_non_financial_collateral_haircuts``).
+    # Regime-invariant. The lending-side pipeline scales it by the Art. 226
+    # liquidation period like an Art. 224 haircut (engine/crm/haircuts.py).
+    "unplaced_collateral_haircut": ScalarParam(
+        name="unplaced_collateral_haircut",
+        value=Decimal("0.40"),
+        citation=Citation(
+            "CRR",
+            "224",
+            "conservative fall-through for collateral with no Table 1 / Table 3 row; "
+            "not a regulatory value",
+        ),
     ),
     # CDS restructuring-exclusion haircut (CRR Art. 233(2) / PRA PS1/26
     # Art. 233(2)): unfunded protection without restructuring as a credit event
@@ -87,15 +111,17 @@ ENTRIES: dict[str, RuleEntry] = {
     ),
     # Financial Collateral Simple Method (CRR Art. 222 / PRA PS1/26 Art. 222).
     # Single-regime: PS1/26 retains Art. 222 unchanged for SA exposures.
+    # The 20% floor is Art. 222(3) (222(1) is the method's scope rule) and the
+    # sovereign-bond discount is Art. 222(6)(b) (222(4) is the SFT rule) — P1.346.
     "fcsm_rw_floor": ScalarParam(
         name="fcsm_rw_floor",
         value=Decimal("0.20"),
-        citation=Citation("CRR", "222(1)", "minimum 20% RW floor for the secured portion"),
+        citation=Citation("CRR", "222(3)", "minimum 20% RW floor for the secured portion"),
     ),
     "fcsm_sovereign_bond_discount": ScalarParam(
         name="fcsm_sovereign_bond_discount",
         value=Decimal("0.20"),
-        citation=Citation("CRR", "222(4)(b)", "20% market-value discount on 0%-RW sovereign bonds"),
+        citation=Citation("CRR", "222(6)(b)", "20% market-value discount on 0%-RW sovereign bonds"),
     ),
     "fcsm_sft_cmp_floor": ScalarParam(
         name="fcsm_sft_cmp_floor",
@@ -106,6 +132,24 @@ ENTRIES: dict[str, RuleEntry] = {
         name="fcsm_sft_non_cmp_floor",
         value=Decimal("0.10"),
         citation=Citation("CRR", "222(4)(b)", "SFT zero-haircut non-CMP 10% floor"),
+    ),
+    # The five-year cap on the effective maturity of the underlying in a
+    # maturity-mismatch comparison (P1.462). UK CRR Art. 238(1), read verbatim
+    # from legislation.gov.uk (/eur/2013/575/article/238/data.xml; docs/assets/
+    # crr.pdf was empty in the checkout): "Subject to a maximum of five years, the
+    # effective maturity of the underlying shall be the longest possible remaining
+    # time before the obligor is scheduled to fulfil its obligations". PS1/26 Art.
+    # 238(1) keeps the same five years ("subject to a maximum of five years") for
+    # the methods its paragraph 1A lists. The VALUE is regime-invariant; whether the
+    # Simple-Method Art. 239(1) gate applies it is the regime Feature
+    # ``fcsm_maturity_gate_caps_underlying_maturity`` (CRR on, Basel 3.1 off). Read
+    # by engine/crm/simple_method.py::compute_fcsm_columns.
+    "crm_underlying_maturity_cap_years": ScalarParam(
+        name="crm_underlying_maturity_cap_years",
+        value=Decimal("5"),
+        citation=Citation(
+            "CRR", "238(1)", "effective maturity of the underlying, subject to a maximum of 5 years"
+        ),
     ),
     # NOTE: ``fcsm_equity_collateral_rw`` is deliberately NOT here. Art. 222(3)
     # derives the collateralised portion's weight from what Chapter 2 would give
@@ -477,7 +521,12 @@ ENTRIES: dict[str, RuleEntry] = {
     "other_items_gold_rw": ScalarParam(
         name="other_items_gold_rw",
         value=Decimal("0.00"),
-        citation=Citation("CRR", "134", "(4) gold bullion held in own vaults 0%"),
+        citation=Citation(
+            "CRR",
+            "134",
+            "(4) gold bullion held in own vaults or on an allocated basis, only to the "
+            "extent backed by bullion liabilities 0% (unbacked share: Art. 113(5) 100%)",
+        ),
     ),
     "other_items_collection_rw": ScalarParam(
         name="other_items_collection_rw",
@@ -829,6 +878,9 @@ ENTRIES: dict[str, RuleEntry] = {
             "covered_bond": ExposureClass.COVERED_BOND.value,
             "other_cash": ExposureClass.OTHER.value,
             "other_gold": ExposureClass.OTHER.value,
+            # Art. 112(1)(q): the unbacked share of a bullion holding is still an
+            # other item; it is the Art. 134(4) 0% it misses, not the class.
+            "other_gold_unbacked": ExposureClass.OTHER.value,
             "other_items_in_collection": ExposureClass.OTHER.value,
             "other_tangible": ExposureClass.OTHER.value,
             "other_residual_lease": ExposureClass.OTHER.value,
@@ -873,6 +925,8 @@ ENTRIES: dict[str, RuleEntry] = {
             "covered_bond": ExposureClass.COVERED_BOND.value,
             "other_cash": ExposureClass.OTHER.value,
             "other_gold": ExposureClass.OTHER.value,
+            # Art. 147(2)(g) other non-credit obligation assets; Art. 156(1) 100%.
+            "other_gold_unbacked": ExposureClass.OTHER.value,
             "other_items_in_collection": ExposureClass.OTHER.value,
             "other_tangible": ExposureClass.OTHER.value,
             "other_residual_lease": ExposureClass.OTHER.value,

@@ -93,7 +93,11 @@ class FilingOutcome:
     @property
     def is_complete(self) -> bool:
         """Whether every mandatory source is present and every non-zero figure has a taxonomy cell."""
-        return self.unplaced_figures.is_empty() and self.mapping.missing_sources.is_empty() and not self.missing_reporting_inputs
+        return (
+            self.unplaced_figures.is_empty()
+            and self.mapping.missing_sources.is_empty()
+            and not self.missing_reporting_inputs
+        )
 
     @property
     def is_submittable(self) -> bool:

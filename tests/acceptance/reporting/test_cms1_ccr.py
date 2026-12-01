@@ -68,7 +68,7 @@ References:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import polars as pl
 import pytest
@@ -77,6 +77,7 @@ from tests.acceptance.reporting.test_reporting_golden import _REGIMES as _RICH_R
 from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
 from tests.fixtures.reporting_portfolio import build_reporting_bundle
 
+from rwa_calc.contracts.config import IRBPermissions
 from rwa_calc.domain.enums import ExposureClass, RiskType
 from rwa_calc.engine.pipeline import PipelineOrchestrator
 from rwa_calc.reporting.corep.generator import COREPGenerator
@@ -323,7 +324,7 @@ def test_cms1_out_of_scope_rows_stay_null(portfolio: str, runs: dict[str, _Run])
         row = run.cms1_row(row_ref)
         assert all(row[col] is None for col in _COLS), (
             f"[{portfolio}] CMS1 row {row_ref} must be all-null (out of scope for a "
-            f"credit-risk calculator), got {[row[col] for col in _COLS]}."
+            f"portfolio with no source in that risk class), got {[row[col] for col in _COLS]}."
         )
 
 
@@ -675,7 +676,16 @@ def _run(portfolio: str) -> _Run:
     if portfolio == "rich":
         bundle, config = build_reporting_bundle(), _RICH_REGIMES["b31"][2]()
     else:
-        bundle, config = build_reporting_ccr_bundle(), _ccr_config("b31")
+        # A model-permitted firm with a standardised-only sample and no covered
+        # CVA transactions isolates the credit and CCR partition tested here.
+        bundle = build_reporting_ccr_bundle()
+        bundle = replace(
+            bundle,
+            cva_counterparties=bundle.cva_counterparties.with_columns(
+                pl.lit(False).alias("cva_in_scope")
+            ),
+        )
+        config = replace(_ccr_config("b31"), irb_permissions=IRBPermissions.full_irb_b31())
 
     result = PipelineOrchestrator().run_with_data(bundle, config)
     pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework="BASEL_3_1")

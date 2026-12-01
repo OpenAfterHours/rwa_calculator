@@ -755,6 +755,7 @@ ERROR_RE_CRR_RENTAL_COVERAGE_FAILED = "RE004"
 # Art. 124C(1)-(3)).
 ERROR_RE_NO_PROPERTY_EVIDENCE = "RE005"
 ERROR_RE_LTV_DERIVED = "RE006"
+ERROR_RE_DEPENDENCE_DEFAULTED = "RE007"
 
 # Securitisation allocator validation codes (phase 1: flag + exclude).
 # References: CRR Art. 109, Art. 244-246 (significant risk transfer);

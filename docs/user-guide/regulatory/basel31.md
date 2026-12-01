@@ -244,9 +244,10 @@ Table 6A instead of the long-term Table 6. CRR has no equivalent short-term corp
 | CQS 3 | 100% |
 | Others | 150% |
 
-!!! warning "Not Yet Implemented"
-    Short-term corporate ECAI (Table 6A) is not yet implemented. All corporate exposures
-    currently use the long-term CQS table (Table 6).
+Table 6A also applies to a rated non-retail corporate SME. The 85% SME treatment
+in Art. 122(11) applies where a nominated ECAI assessment is unavailable. For two
+eligible short-term assessments of the same item, use the higher risk weight.
+For three or more, use the higher of the two lowest weights (Art. 138).
 
 #### Real Estate Exposures
 

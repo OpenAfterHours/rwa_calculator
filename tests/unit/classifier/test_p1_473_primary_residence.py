@@ -289,8 +289,8 @@ class TestCountReRouteSparesThePrimaryResidence:
             (4, None, None, True, True),  # over the limit, not attested: re-routed
             (4, True, True, True, True),  # explicit income-producing flag stands
             (3, False, None, True, False),  # within the limit: (b) holds
-            (None, False, None, True, False),  # count unknown: no re-route, and never null
-            (9, False, None, False, False),  # not a natural person: no count re-route
+            (None, False, None, True, True),  # no assessed use or evidenced exception
+            (9, False, None, False, True),  # a corporate must evidence an exception
         ],
         ids=[
             "home_over_limit",

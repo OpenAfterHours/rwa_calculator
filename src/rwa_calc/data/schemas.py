@@ -773,7 +773,7 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # Unknown defaults to False — without evidence the preferential treatment
     # is withheld (conservative), matching the engine's fill_null(False)
     # handling and the CLASSIFIER_OUTPUT_SCHEMA default.
-    "has_income_cover": ColumnSpec(pl.Boolean, default=False, required=False),
+    "has_income_cover": ColumnSpec(pl.Boolean, required=False),
     # The loan-row twin of the collateral ``is_qualifying_re`` (CRR Art. 125(2) /
     # 126(2) attestation; Basel 3.1 Art. 124A), for property data carried on the
     # loan. The CRR Art. 126 50% needs an explicit True (PRA Credit Risk Part rule
@@ -858,7 +858,7 @@ CONTINGENTS_SCHEMA: dict[str, ColumnSpec] = {
     # CRR Art. 126(2): preferential 50% CRE RW requires demonstrated income
     # cover. Mirrored from LOAN_SCHEMA so contingent rows carry the same
     # unknown->False conservative default; see the LOAN_SCHEMA notes.
-    "has_income_cover": ColumnSpec(pl.Boolean, default=False, required=False),
+    "has_income_cover": ColumnSpec(pl.Boolean, required=False),
     "has_one_day_maturity_floor": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_sft": ColumnSpec(pl.Boolean, default=False, required=False),
     "effective_maturity": ColumnSpec(pl.Float64, required=False, domain=_EFFECTIVE_MATURITY_DOMAIN),
@@ -1062,7 +1062,20 @@ COUNTERPARTY_SCHEMA: dict[str, ColumnSpec] = {
     "counterparty_type": ColumnSpec(pl.String, default="financial", required=False),
 }
 
+# Property-currency amounts of other claims on the same property. The subject
+# exposure and any own loans already in the collateral link pool are excluded.
+PROPERTY_CHARGE_AMOUNTS = (
+    "external_prior_charge_amount",
+    "own_prior_charge_amount",
+    "external_pari_passu_amount",
+    "own_pari_passu_amount",
+)
+
 COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
+    **{
+        field: ColumnSpec(pl.Float64, required=False, domain=_NON_NEGATIVE_AMOUNT_DOMAIN)
+        for field in PROPERTY_CHARGE_AMOUNTS
+    },
     "collateral_reference": ColumnSpec(pl.String),
     "collateral_type": ColumnSpec(pl.String),
     "currency": ColumnSpec(pl.String, required=False),
@@ -1212,7 +1225,7 @@ COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
     # placeholders "ZZ" / "XX"), is likewise not evidence. The obligor's
     # ``country_code`` is NOT a proxy — the article locates the property.
     "property_country_code": ColumnSpec(pl.String, required=False),
-    "is_income_producing": ColumnSpec(pl.Boolean, default=False, required=False),
+    "is_income_producing": ColumnSpec(pl.Boolean, required=False),
     "is_adc": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_presold": ColumnSpec(pl.Boolean, default=False, required=False),
     # PRA PS1/26 Art. 124E(1)(a): True where this real-estate collateral is ONE

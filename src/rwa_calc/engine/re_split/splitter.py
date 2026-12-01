@@ -149,6 +149,7 @@ from rwa_calc.engine.re_split.carriers import (
     scale_provision_expr,
     secured_carrier_exprs,
 )
+from rwa_calc.engine.re_split.charge_terms import preferential_charge_cap
 from rwa_calc.engine.re_split.params import (
     SplitParameters,
     re_split_parameters,
@@ -421,6 +422,14 @@ def _annotate_with_components(
         if "prior_charge_ltv" in schema_names
         else pl.lit(0.0)
     )
+
+    def optional_ratio(name: str, fallback: pl.Expr) -> pl.Expr:
+        return pl.coalesce(pl.col(name), fallback) if name in schema_names else fallback
+
+    external_prior = optional_ratio("external_prior_charge_ltv", prior_charge)
+    own_prior = optional_ratio("own_prior_charge_ltv", pl.lit(0.0))
+    external_equal = optional_ratio("external_pari_passu_ltv", pl.lit(0.0))
+    stacked_ltv = optional_ratio("ltv", pl.lit(0.0))
     # PRA PS1/26 Art. 124(4) all-or-nothing gate: mixed-RE rows whose qualifying
     # test failed take the Art. 124J path. The pro-rata EAD split still applies
     # but WITHOUT the 0.55xV preferential cap — the full apportioned share lands
@@ -453,7 +462,10 @@ def _annotate_with_components(
         cre_v_expr=cre_v_expr,
         rre_eligible_expr=rre_eligible_expr,
         cre_eligible_expr=cre_eligible_expr,
-        prior_charge=prior_charge,
+        external_prior=external_prior,
+        own_prior=own_prior,
+        external_equal=external_equal,
+        stacked_ltv=stacked_ltv,
         force_other_re=force_other_re,
         non_qualifying=non_qualifying,
     )
@@ -651,7 +663,10 @@ def _allocation_exprs(
     cre_v_expr: pl.Expr,
     rre_eligible_expr: pl.Expr,
     cre_eligible_expr: pl.Expr,
-    prior_charge: pl.Expr,
+    external_prior: pl.Expr,
+    own_prior: pl.Expr,
+    external_equal: pl.Expr,
+    stacked_ltv: pl.Expr,
     force_other_re: pl.Expr,
     non_qualifying: pl.Expr,
 ) -> tuple[pl.Expr, pl.Expr]:
@@ -680,12 +695,16 @@ def _allocation_exprs(
     crep_cap_pct = float(crep.secured_ltv_cap)
 
     rrep_eff_cap = (
-        pl.max_horizontal(pl.lit(0.0), pl.lit(rrep_cap_pct) - prior_charge)
+        preferential_charge_cap(
+            rrep_cap_pct, stacked_ltv, external_prior, own_prior, external_equal
+        )
         if rrep.uses_prior_charge_reduction
         else pl.lit(rrep_cap_pct)
     )
     crep_eff_cap = (
-        pl.max_horizontal(pl.lit(0.0), pl.lit(crep_cap_pct) - prior_charge)
+        preferential_charge_cap(
+            crep_cap_pct, stacked_ltv, external_prior, own_prior, external_equal
+        )
         if crep.uses_prior_charge_reduction
         else pl.lit(crep_cap_pct)
     )
@@ -855,9 +874,9 @@ def _residual_columns(*, ead_col: str, schema_names: set[str]) -> list[pl.Expr]:
 def _new_ltv_for_whole_expr(ead_col: str) -> pl.Expr:
     """LTV for whole-mode rows: the row's own Art. 124C LTV, else EAD / value.
 
-    Whole mode is only emitted by the classifier for B3.1 pure-CRE non-
-    NP/SME corporates (Art. 124H(3)), so the eligible property value is
-    the CRE component value. The row is 1:1 with its parent, so the LTV the
+    Whole mode serves dependent residential security (Art. 124G) and general
+    commercial security for other counterparties (Art. 124H(3)). The
+    row is 1:1 with its parent, so the LTV the
     hierarchy supplied (the firm's ``property_ltv``, or the one derived from
     the loan and the property value) still describes it — and only that one
     carries PS1/26 Art. 124C(3): "The amount of the loan which is used for the
@@ -868,7 +887,7 @@ def _new_ltv_for_whole_expr(ead_col: str) -> pl.Expr:
     70 behind a prior charge of 20 on a property of 100 was banded at 0.7
     rather than 0.9. EAD / value is the fallback where no LTV exists.
     """
-    prop = pl.col("_re_cre_value")
+    prop = pl.col("re_split_property_value")
     ead_over_value = (
         pl.when(prop > 0.0)
         .then(pl.col(ead_col).fill_null(0.0) / prop)

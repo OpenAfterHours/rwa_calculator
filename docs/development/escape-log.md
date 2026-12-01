@@ -5823,3 +5823,12 @@ Both formats reported `AssertionError: assert ['other'] == ['selected']` before 
 | C04 | `path-never-exercised` | `pytest tests/acceptance/reporting/test_slotting_default_and_adjustments.py -k slotting_adjustments` returned `(None, None, 52500000.0)` for the base, uplift and RWEA with an assessed 10% adjustment. The regression checks OF 08.01 and the EL shortfall through the orchestrator. |
 | C06 | `path-never-exercised` | `pytest tests/integration/test_p1_337_mortgage_floor_property_location.py -k low_pd` returned 0.001 for solely overseas residential security at 0.0002 input PD. The regression checks the 0.0005 other-retail minimum, EL and RWEA against the UK case and CRR control. |
 | C17 | `test-shared-the-assumption` | `pytest tests/integration/test_securitisation_pipeline.py -k 'unknown_srt or retained_positions_reconcile'` returned zero RWA on the £1m underlying with unknown SRT under both regimes. The retained-inventory case also failed at the missing recognition fields. The gates cover external tranches, both recognition routes and own-funds totals. |
+
+## 2026-12-01 — File permissions, property qualifications, rating warnings and PSE protection
+
+| Finding | Earlier result | Regression control |
+| --- | --- | --- |
+| D04 | The generated CCR netting set referenced an absent institution. The IRB permission file was outside its registered path and the example internal ratings had no model linkage. | The file-to-OF 08 test checks the permitted model, approach, PD, LGD and class sheet. Filing tests exercise both missing required fields and unresolved references. |
+| D05 | An unknown property qualification could receive the Article 124F preference. With two pledges, reversing the same records changed RWA between £98,333.33 and £300,000. | The £400,000 mortgage tests cover true, false, missing and future assessments and both orderings. Both mixed cases take Article 124J and give £300,000. |
+| D07 | The file run counted 64 internal assessments as unsolicited external ratings. | The mixed-agency test checks the count and agency, and the internal-only control produces no DQ015. |
+| C18 | A qualifying short-term UK PSE guarantee received 100%. Using a day-count fraction also excluded a July-to-October claim of exactly three months. | The comparable direct and guaranteed claims each produce £200,000 RWA on £1m up to the calendar boundary and £1m after it. |

@@ -20,7 +20,7 @@ Usage:
     uv run python tests/fixtures/ratings/ratings.py
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -91,20 +91,28 @@ def create_ratings() -> pl.DataFrame:
     Returns:
         pl.DataFrame: Ratings matching RATINGS_SCHEMA
     """
+    from tests.fixtures.ccr.golden_ccr_a1 import _build_cp_001_rating
+
     ratings = [
         *_sovereign_external_ratings(),
         *_institution_external_ratings(),
         *_corporate_external_ratings(),
         *_corporate_internal_ratings(),
-        *_firb_scenario_internal_ratings(),
-        *_airb_scenario_internal_ratings(),
+        *(replace(r, model_id="UK_CORP_PD_01") for r in _firb_scenario_internal_ratings()),
+        *(replace(r, model_id="UK_CORP_AIRB_01") for r in _airb_scenario_internal_ratings()),
         *_slotting_scenario_internal_ratings(),
         *_provision_scenario_internal_ratings(),
         *_retail_internal_ratings(),
         *_complex_scenario_external_ratings(),
     ]
 
-    return pl.DataFrame([r.to_dict() for r in ratings], schema=dtypes_of(RATINGS_SCHEMA))
+    ccr_ratings = _build_cp_001_rating()
+    return pl.concat(
+        [
+            pl.DataFrame([r.to_dict() for r in ratings], schema=dtypes_of(RATINGS_SCHEMA)),
+            ccr_ratings.collect(),
+        ]
+    )
 
 
 def _sovereign_external_ratings() -> list[Rating]:

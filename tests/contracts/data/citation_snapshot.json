@@ -194,9 +194,6 @@
     "PS1/26, paragraph 153",
     "PS1/26, paragraph 158"
   ],
-  "rwa_calc.engine.classify.attributes::_build_has_income_cover_expr": [
-    "PS1/26, paragraph 124E"
-  ],
   "rwa_calc.engine.classify.attributes::_build_is_defaulted_expr": [
     "CRR Art. 178",
     "CRR Art. 153"
@@ -204,6 +201,9 @@
   "rwa_calc.engine.classify.attributes::_build_qualifies_as_retail_expr": [
     "CRR Art. 123",
     "PS1/26, paragraph 123A"
+  ],
+  "rwa_calc.engine.classify.attributes::_property_dependence_exprs": [
+    "PS1/26, paragraph 124E"
   ],
   "rwa_calc.engine.classify.attributes::derive_independent_flags": [
     "CRR Art. 147",
@@ -1048,6 +1048,10 @@
   ],
   "rwa_calc.engine.sa.jurisdiction::pse_jurisdiction_not_permitted_expr": [
     "CRR Art. 116(5)",
+    "PS1/26, paragraph 116"
+  ],
+  "rwa_calc.engine.sa.jurisdiction::pse_original_maturity_is_short": [
+    "CRR Art. 116(3)",
     "PS1/26, paragraph 116"
   ],
   "rwa_calc.engine.sa.jurisdiction::pse_short_term_eligible_expr": [

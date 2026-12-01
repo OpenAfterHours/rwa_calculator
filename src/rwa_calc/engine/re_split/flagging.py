@@ -276,7 +276,7 @@ def _re_split_per_component_eligibility(
     is_mixed = rre_eligible & cre_eligible
     # PS1/26 Art. 124(4) all-or-nothing mixed-RE gate — no CRR equivalent.
     force_other_re = (
-        is_mixed & primitives["re_collateral_non_qualifying"]
+        (rre_eligible | cre_eligible) & primitives["re_collateral_non_qualifying"]
         if resolved_pack.feature("sa_re_split_art_124_4_all_or_nothing")
         else pl.lit(False)
     )

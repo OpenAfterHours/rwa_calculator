@@ -79,6 +79,8 @@ class Collateral:
     # Credit Risk Part rule 4.1 / 4.1A loss condition): the CRR Art. 126 50% needs
     # an explicit True; None is "not reported".
     is_qualifying_re: bool | None = None
+    qualification_assessment_date: date | None = None
+    qualification_evidence_reference: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -108,6 +110,8 @@ class Collateral:
             "is_main_index": self.is_main_index,
             "is_listed": self.is_listed,
             "is_qualifying_re": self.is_qualifying_re,
+            "qualification_assessment_date": self.qualification_assessment_date,
+            "qualification_evidence_reference": self.qualification_evidence_reference,
         }
 
 
@@ -365,6 +369,9 @@ def _residential_real_estate() -> list[Collateral]:
             residual_maturity_years=None,
             is_eligible_financial_collateral=False,
             is_eligible_irb_collateral=True,
+            is_qualifying_re=True,
+            qualification_assessment_date=VALUE_DATE,
+            qualification_evidence_reference="COLL_RRE_001-A124A",
             valuation_date=VALUE_DATE,
             valuation_type="independent",
             property_type="residential",
@@ -388,6 +395,9 @@ def _residential_real_estate() -> list[Collateral]:
             residual_maturity_years=None,
             is_eligible_financial_collateral=False,
             is_eligible_irb_collateral=True,
+            is_qualifying_re=True,
+            qualification_assessment_date=VALUE_DATE,
+            qualification_evidence_reference="COLL_RRE_002-A124A",
             valuation_date=VALUE_DATE,
             valuation_type="independent",
             property_type="residential",
@@ -498,6 +508,9 @@ def _commercial_real_estate() -> list[Collateral]:
             valuation_type="independent",
             property_type="commercial",
             property_ltv=0.40,  # 40% LTV
+            is_qualifying_re=True,
+            qualification_assessment_date=VALUE_DATE,
+            qualification_evidence_reference="COLL_CRE_A7-A124A",
             is_income_producing=True,  # materially dependent on the property
             is_adc=False,
             is_presold=None,

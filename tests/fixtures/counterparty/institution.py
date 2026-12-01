@@ -33,6 +33,8 @@ def create_institution_counterparties() -> pl.DataFrame:
     Returns:
         pl.DataFrame: Institution counterparties matching COUNTERPARTY_SCHEMA
     """
+    from tests.fixtures.ccr.golden_ccr_a1 import _build_cp_001_counterparty
+
     institutions = [
         # CQS 1 Institutions - 20% Risk Weight
         {
@@ -250,7 +252,12 @@ def create_institution_counterparties() -> pl.DataFrame:
         },
     ]
 
-    df = pl.DataFrame(institutions, schema=dtypes_of(COUNTERPARTY_SCHEMA))
+    df = pl.concat(
+        [
+            pl.DataFrame(institutions, schema=dtypes_of(COUNTERPARTY_SCHEMA)),
+            _build_cp_001_counterparty().collect(),
+        ]
+    )
     # eca_score: null for all institution rows — ECA scores apply only to sovereigns
     # (CRR Art. 137(1)).  Column added here until engine-implementer registers it
     # in COUNTERPARTY_SCHEMA so pl.concat in generate_all.py sees consistent schemas.

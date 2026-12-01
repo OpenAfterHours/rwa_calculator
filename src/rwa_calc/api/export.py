@@ -572,6 +572,15 @@ class ResultExporter:
                 f"A filing package is written for a Basel 3.1 run ({FILING_MODULE}); this run "
                 f"is {response.framework}"
             )
+        unresolved = [
+            error
+            for error in response.errors
+            if error.code in {"DQ001", "DQ005"} and error.severity in {"error", "critical"}
+        ]
+        if unresolved:
+            raise ValueError(
+                f"Missing required input or unresolved reference prevents filing: {unresolved[0].message}"
+            )
         corep = COREPGenerator().generate(
             response,
             # The run's own floor summary: OF 02.00 takes OF-ADJ from it, and

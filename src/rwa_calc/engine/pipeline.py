@@ -221,6 +221,14 @@ class PipelineOrchestrator:
                 [PipelineError(stage="loader", error_type="load_error", message=crash_message(e))]
             )
 
+        # A registered permission file is available to every file-based run.
+        # Only an IRB run elects to use it. Explicit org-wide permissions in
+        # the calculation config retain their existing legacy behaviour.
+        if (
+            config.permission_mode == PermissionMode.STANDARDISED
+            and raw_data.model_permissions is not None
+        ):
+            raw_data = replace(raw_data, model_permissions=None)
         return self.run_with_data(raw_data, config)
 
     def run_with_data(

@@ -358,6 +358,7 @@ def test_recognised_financial_collateral_reduces_slotting_ead_rwea_and_filed_amo
         24_000,
     )
     assert good["ead_final"] == 6_000_000
+    assert strong["reporting_crm_lgd_financial"] is None
     corep = COREPGenerator().generate_from_lazyframe(result.results, framework=run.framework)
     mapped = build_canonical_return(corep, header()).canonical.facts
 
@@ -374,6 +375,8 @@ def test_recognised_financial_collateral_reduces_slotting_ead_rwea_and_filed_amo
 
     slotting = amounts("OF08.06.01.01", None, "0095")
     assert (slotting["0031"], slotting["0040"]) == (-2_000_000, 26_000_000)
+    total = amounts("OF08.01.01.01", "0010", "0010")
+    assert total.get("0180", 0) == 0
     summary = amounts("OF08.01.01.01", "0010", "0080")
     assert (summary["0102"], summary["0104"], summary["0110"]) == (
         -2_000_000,

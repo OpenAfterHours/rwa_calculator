@@ -55,6 +55,21 @@ LINE_ALLOWLIST: dict[str, frozenset[int]] = {
     # package split; that module no longer exists. Re-keyed 126/127 ->
     # 143/144 when P1.259 extended the module docstring and imports.)
     "src/rwa_calc/engine/hierarchy/ratings.py": frozenset({143, 144}),
+    # redistribute_non_beneficial (P1.458): `.over(window)`, where window is
+    # ["parent_exposure_reference", "re_split_role"], neither of them in
+    # NULLABLE_PARTITION_KEYS. Rows with a null parent do pool into one
+    # partition, but such a row is not a guarantee leg
+    # (`is_sub_row = parent != exposure_reference` is null, so `declined` and
+    # `can_absorb` are False). It therefore adds 0 to `_freed_share` and
+    # `_spare_share`, and its `_redistribution_scale` falls to the 1.0
+    # otherwise-branch. A null `re_split_role` is the intended "unsplit" group
+    # within one parent.
+    "src/rwa_calc/engine/crm/guarantees.py": frozenset({1269, 1284, 1288}),
+    # _leg_property_share_expr (P1.492): the key is
+    # `coalesce(parent_exposure_reference, exposure_reference)`, which is never
+    # null because exposure_reference is a required non-null key. A row that is
+    # not a leg is its own parent.
+    "src/rwa_calc/engine/re_split/splitter.py": frozenset({640}),
 }
 
 

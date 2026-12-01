@@ -179,19 +179,22 @@ def backtesting_tables(
         ]
         if disclosure:
             membership.append(("fixed", "18", "Total"))
+        agency_mapping_required = model in mapped_models or (
+            evidence.mapped_models is None and bool(roster.get((model, opened)))
+        )
         mapped = [
             m
             for m in maps_by_grade[(model, grade)]
-            if model in mapped_models and m["effective_from"] <= opened <= m["effective_to"]
+            if agency_mapping_required and m["effective_from"] <= opened <= m["effective_to"]
         ]
-        if evidence.ecai_mapping and model in mapped_models and not mapped:
+        if evidence.ecai_mapping and agency_mapping_required and not mapped:
             missing_mappings.add((model, grade, opened))
         if any(
             not (m["pd_lower"] <= opening_pd < m["pd_upper"] or opening_pd == m["pd_upper"] == 1)
             for m in mapped
         ):
             raise ValueError("Opening pre-floor PD is outside its approved mapped range")
-        if model in mapped_models:
+        if agency_mapping_required:
             required = roster[(model, opened)]
             delivered = {m["agency"] for m in mapped}
             if delivered - required:

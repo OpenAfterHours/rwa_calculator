@@ -570,6 +570,12 @@ def test_each_effective_nominated_agency_has_an_equivalent_for_each_internal_ran
         ratings=pl.concat([ev.ratings, high_maps.filter(pl.col("agency") == "x267")]),
         nominations=nominations,
     )
+    absent = replace(missing, ratings=ev.ratings.head(0))
+    missing_all = []
+    backtesting_tables(absent, findings=missing_all)
+    for grade in ("G", "H"):
+        for member in ("x267", "x268"):
+            assert any(f"M/{grade}/{member}" in item for item in missing_all)
     broken = _test_book(tmp_path, missing)
     out = ResultExporter().export_filing_package(
         broken, tmp_path / "return", reference_date=END, entity_identifier="5493001KJTIIGC8Y1R12"

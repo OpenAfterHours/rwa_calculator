@@ -219,6 +219,7 @@ ERROR_FACILITY_MAPPING_CYCLE = "DQ022"
 # disregarding would cut (``data/schemas.py::DISREGARDED_ENGINE_ONLY_RISK_TYPES``).
 # Replaces the DQ006 such a value would otherwise draw.
 ERROR_ENGINE_ONLY_RISK_TYPE = "DQ023"
+ERROR_FUTURE_PROVISION = "DQ024"
 
 # Hierarchy error codes
 ERROR_CIRCULAR_HIERARCHY = "HIE001"

@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rwa_calc.contracts.context import PipelineContext
+from rwa_calc.contracts.reporting_intake import ReportingInputCheck, prepare_reporting_inputs
 from rwa_calc.contracts.validation import (
     scrub_non_finite_values,
     validate_aggregated_bundle,
@@ -281,6 +282,11 @@ class PipelineOrchestrator:
                     len(data.errors) - pre_scrub_error_count,
                 )
 
+            loaded = data
+            data, intake_blocked = prepare_reporting_inputs(data, config.reporting_date)
+            if intake_blocked:
+                return replace(create_error_result([]), errors=data.errors)
+
             # Input-domain gate: categorical AND numeric (PD/LGD/CCF/amounts)
             # column domains, plus collateral-link referential integrity. Runs
             # here so the in-memory run_with_data entry is covered — the file
@@ -288,13 +294,26 @@ class PipelineOrchestrator:
             # are already on the bundle and _new_input_domain_errors keeps only
             # what is not there yet. Appended to the BUNDLE (not the result) so
             # they flow through the existing loader-error merge below.
-            domain_errors = _new_input_domain_errors(data, config)
+            if loaded.provisions is not data.provisions and loaded.errors:
+                # The file loader has already validated the unfiltered feed.
+                # Revalidate domain findings against the actual reporting snapshot.
+                original_domains = set(validate_bundle_values(loaded))
+                data = replace(data, errors=[e for e in data.errors if e not in original_domains])
+            reporting_input = ReportingInputCheck()
+            domain_errors = _new_input_domain_errors(data, config, reporting_input)
             if domain_errors:
                 logger.warning(
                     "input-domain gate raised %d error(s) not already on the bundle",
                     len(domain_errors),
                 )
                 data = replace(data, errors=list(data.errors) + domain_errors)
+
+            if reporting_input.missing_balances:
+                return replace(create_error_result([]), errors=data.errors)
+            if not reporting_input.has_lending_links:
+                # The public input supplied a valid nil table. The internal group
+                # resolver's no-links representation avoids repeated graph scans.
+                data = replace(data, lending_mappings=None)
 
             # Keep eur_gbp_rate in step with the loaded fx_rates table so the IRB
             # SME correlation and the pack-derived regulatory thresholds (EUR
@@ -581,7 +600,7 @@ def _bundle_and_stage_findings(ctx: PipelineContext) -> list[CalculationError]:
 
 
 def _new_input_domain_errors(
-    data: RawDataBundle, config: CalculationConfig
+    data: RawDataBundle, config: CalculationConfig, reporting_input: ReportingInputCheck
 ) -> list[CalculationError]:
     """Input-domain errors for ``data`` that are not already on the bundle.
 
@@ -606,10 +625,11 @@ def _new_input_domain_errors(
     ``engine/loader.py::_scrub_and_validate``.
     """
     try:
-        errors = validate_bundle_values(data, config=config)
+        errors = validate_bundle_values(data, config=config, reporting_input=reporting_input)
     except Exception as e:
         logger.warning("Input-domain validation failed: %s", e)
-        return []
+        # An unrelated domain validator failure must not bypass principal completeness.
+        errors = reporting_input.evaluate(data)
 
     already_reported = set(data.errors)
     return [error for error in errors if error not in already_reported]

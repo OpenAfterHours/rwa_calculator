@@ -812,7 +812,7 @@ def _build_bundle(
         counterparties=_req("counterparties", config.counterparties_file),
         facility_mappings=_req("facility_mappings", config.facility_mappings_file),
         org_mappings=_opt("org_mappings", config.org_mappings_file),
-        lending_mappings=_opt("lending_mappings", config.lending_mappings_file),
+        lending_mappings=_req("lending_mappings", config.lending_mappings_file),
         contingents=_opt("contingents", config.contingents_file),
         collateral=_opt("collateral", config.collateral_file),
         collateral_links=_opt("collateral_links", config.collateral_links_file),

@@ -49,6 +49,14 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-01 — quarterly loan, FX, provision and group inputs (D01/D02/D06/D08)
+
+**Escape class** — `path-never-exercised`. The golden ledgers supplied a balance, a unique FX quote, current provisions and an explicit lending-group feed.
+
+**Gate change** — `tests/integration/test_reporting_intake_controls.py` prices an independently calculated EUR 1m institution loan in the file loaders and in memory. It removes or nulls principal, repeats or contradicts the quote, moves a provision across the reporting boundary, and removes the mandatory relationship feed. Valid zero principal and a header-only group table remain covered. A failed calculation cannot produce a filing package.
+
+**Verified red** — on `9944ccb4`, `pytest tests/integration/test_reporting_intake_controls.py` produced 27 failures and 9 passes before the fixes. Missing principal still emitted a zero loan, duplicated quotes raised no DQ004, June's provision reduced March EAD from £880,000 to £780,000, and a missing group table still allowed calculation through each file loader.
+
 ## Related
 
 - `.claude/LESSONS.md` — the working set of traps every agent reads before

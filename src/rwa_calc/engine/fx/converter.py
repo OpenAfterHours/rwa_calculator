@@ -106,6 +106,7 @@ class FXConverter:
             left_on="currency",
             right_on="currency_from",
             how="left",
+            validate="m:1",
         )
 
         # Apply conversion with audit trail
@@ -215,6 +216,7 @@ class FXConverter:
             left_on="currency",
             right_on="currency_from",
             how="left",
+            validate="m:1",
         )
 
         # Convert amounts where rate is available, preserving original currency
@@ -286,6 +288,7 @@ class FXConverter:
             left_on="currency",
             right_on="currency_from",
             how="left",
+            validate="m:1",
         )
 
         # Convert amounts where rate is available, preserving original currency
@@ -351,6 +354,7 @@ class FXConverter:
             left_on="currency",
             right_on="currency_from",
             how="left",
+            validate="m:1",
         )
 
         # Convert amounts where rate is available
@@ -415,6 +419,7 @@ class FXConverter:
             left_on="currency",
             right_on="currency_from",
             how="left",
+            validate="m:1",
         )
 
         # Convert amounts where rate is available

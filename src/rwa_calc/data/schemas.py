@@ -676,7 +676,7 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # residual-value loan, never the lessee's: the generic SA risk-weight
     # substitution and its Art. 193(1) benefit test then apply. See
     # docs/data-model/input-schemas.md (Loan schema, "Lease exposures").
-    "drawn_amount": ColumnSpec(pl.Float64, default=0.0, required=False),
+    "drawn_amount": ColumnSpec(pl.Float64),
     "interest": ColumnSpec(pl.Float64, default=0.0, required=False),
     "lgd": ColumnSpec(pl.Float64, required=False, domain=_LGD_DOMAIN),
     "lgd_unsecured": ColumnSpec(pl.Float64, required=False, domain=_LGD_DOMAIN),

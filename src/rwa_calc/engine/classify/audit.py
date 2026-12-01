@@ -77,6 +77,7 @@ from rwa_calc.contracts.errors import (
     ERROR_LFSE_ASSETS_NULL,
     ERROR_NULL_ENTITY_TYPE,
     ERROR_QRRE_GATE_DEMOTION,
+    ERROR_RE_DEPENDENCE_DEFAULTED,
     ERROR_SME_GROUP_SIZE_FLIP,
     ERROR_SME_REVENUE_NULL_B31,
     CalculationError,
@@ -94,6 +95,7 @@ from rwa_calc.contracts.errors import (
 from rwa_calc.domain.enums import ApproachType, ExposureClass, SlottingCategory
 from rwa_calc.engine.classify.approach import AIRB_LGD_DEMOTED_COLUMN
 from rwa_calc.engine.classify.attributes import (
+    RE_DEPENDENCE_DEFAULTED_COLUMN,
     group_size_exprs,
     is_sme_by_size_expr,
     large_corporate_test_entity_expr,
@@ -300,6 +302,7 @@ def collect_classified_frame_warnings(
         (would_be_qrre_candidate & failed_qrre_gate).sum().alias("qrre_gate_demoted"),
         pl.col("_sl_project_phase_defaulted").sum().alias("pf_phase_defaulted"),
         slotted_without_grade.sum().alias("slotting_grade_missing"),
+        pl.col(RE_DEPENDENCE_DEFAULTED_COLUMN).sum().alias("re007"),
         *[expr.alias(name) for name, expr in re_evidence_count_exprs().items()],
         *[
             (pl.col(AIRB_LGD_DEMOTED_COLUMN) & (pl.col("approach") == approach))
@@ -333,6 +336,14 @@ def collect_classified_frame_warnings(
     re006_count = counts["re006"].item()
     if re006_count:
         errors.append(ltv_derived_warning(n=re006_count))
+    if count := counts["re007"].item():
+        errors.append(
+            classification_warning(
+                code=ERROR_RE_DEPENDENCE_DEFAULTED,
+                message=f"{count} real estate exposure(s) used the material-dependence default because no assessment or exception was evidenced.",
+                regulatory_reference="PS1/26 Art. 124E",
+            )
+        )
     errors.extend(
         _fi_scalar_fse_warnings(
             derived=counts["fse_from_fi_scalar"].item(),

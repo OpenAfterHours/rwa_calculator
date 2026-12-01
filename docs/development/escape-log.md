@@ -5799,3 +5799,10 @@ without pattern characters. **Gate change** in
 with distinguishable columns and checks both the facts and column lookup.
 **Observed red** with `pytest packages/rwa-filer/tests/readers/test_tabular.py -k literal`.
 Both formats reported `AssertionError: assert ['other'] == ['selected']` before the fix.
+
+
+## 2026-12-01 — Basel 3.1 short-term ratings and property charges
+
+- **Escape class** — `path-never-exercised`. Existing short-term fixtures used a single issue rating or a non-SME corporate. Property fixtures included a single legacy charge value, so they could not distinguish a senior from an equal-ranking claim. The corporate RRE split fixture assumed independence from property cash flows.
+- **Verified red** — In `tests/acceptance/basel31/test_sa_review_short_term_and_property.py`, the £1m short-term SME at CQS 3 gave £750k instead of £1m, and two agencies at CQS 1 and 4 selected 20% instead of 150%. A corporate loan at 100% LTV gave £1m for explicit dependence and £560k with no evidence. Both required £750k. The £200k loan with a separate £40k external pari-passu charge derived 62.5% LTV instead of 75%. Encoding it in the legacy aggregate gave £125k RWA instead of £100k.
+- **Gate change** — The acceptance module runs these cases from sealed loan, facility, counterparty, rating and collateral inputs through the normal pipeline. It varies agency, effective date, SME status, dependency, charge owner and rank and asserts the resulting exposure, band, RWA and OF 07.00 placement. PS1/26 Appendix 1 Articles 122(3), 124C, 124E–I and 138 anchor the expected figures.

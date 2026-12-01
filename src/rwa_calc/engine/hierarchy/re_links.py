@@ -118,6 +118,8 @@ import logging
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.data.column_spec import ensure_columns
+from rwa_calc.data.schemas import COLLATERAL_SCHEMA, PROPERTY_CHARGE_AMOUNTS
 from rwa_calc.engine.hierarchy.re_ltv import art_124c_loan_amount_expr
 from rwa_calc.engine.kernels.allocation import beneficiary_level_expr
 from rwa_calc.engine.materialise import materialise_frame
@@ -161,6 +163,8 @@ def expand_real_estate_links(
         same columns, with ``market_value`` the link's share. The order is
         fixed, so every run on the same input resolves the same attributes.
     """
+    if collateral is not None:
+        collateral = ranked_property_charges(collateral)
     if collateral is None or collateral_links is None or not enabled:
         return collateral
 
@@ -225,6 +229,40 @@ def expand_real_estate_links(
         pl.concat([unlinked, linked], how="diagonal_relaxed")
         .sort(_ITEM_ORDER, _LINK_ORDER)
         .drop(_ITEM_ORDER, _LINK_ORDER)
+    )
+
+
+def ranked_property_charges(collateral: pl.LazyFrame) -> pl.LazyFrame:
+    """Convert claims to shares of the original property value before link allocation.
+
+    Ranked evidence replaces the legacy aggregate. Historical portfolios without
+    ranked amounts conservatively treat that aggregate as external and senior.
+    Shares survive the pro-rata split of the property across its linked loans.
+    """
+    collateral = ensure_columns(
+        collateral,
+        {
+            name: COLLATERAL_SCHEMA[name]
+            for name in (*PROPERTY_CHARGE_AMOUNTS, "market_value", "prior_charge_ltv")
+        },
+    )
+    ranked = pl.any_horizontal(pl.col(name).is_not_null() for name in PROPERTY_CHARGE_AMOUNTS)
+    value = pl.when(pl.col("market_value") > 0).then(pl.col("market_value"))
+
+    def share(field: str) -> pl.Expr:
+        return pl.coalesce(pl.col(field), pl.lit(0.0)) / value
+
+    return collateral.with_columns(
+        pl.when(ranked)
+        .then(pl.sum_horizontal(PROPERTY_CHARGE_AMOUNTS) / value)
+        .otherwise(pl.col("prior_charge_ltv"))
+        .alias("prior_charge_ltv"),
+        pl.when(ranked)
+        .then(share("external_prior_charge_amount"))
+        .otherwise(pl.col("prior_charge_ltv"))
+        .alias("external_prior_charge_ltv"),
+        share("own_prior_charge_amount").alias("own_prior_charge_ltv"),
+        share("external_pari_passu_amount").alias("external_pari_passu_ltv"),
     )
 
 

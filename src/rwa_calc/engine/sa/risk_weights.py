@@ -195,6 +195,13 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     "is_presold": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_qualifying_re": ColumnSpec(pl.Boolean, required=False),
     "prior_charge_ltv": ColumnSpec(pl.Float64, default=0.0, required=False),
+    "external_prior_charge_ltv": ColumnSpec(pl.Float64, required=False),
+    "own_prior_charge_ltv": ColumnSpec(pl.Float64, required=False),
+    "external_pari_passu_ltv": ColumnSpec(pl.Float64, required=False),
+    "residential_collateral_value_uncapped": ColumnSpec(pl.Float64, required=False),
+    "commercial_collateral_value_uncapped": ColumnSpec(pl.Float64, required=False),
+    "ead_final": ColumnSpec(pl.Float64, required=False),
+    "re_split_role": ColumnSpec(pl.String, required=False),
     "is_short_term_trade_lc": ColumnSpec(pl.Boolean, default=False, required=False),
     "has_short_term_ecai": ColumnSpec(pl.Boolean, default=False, required=False),
     # Art. 140(2) obligor-level short-term contamination flags (P1.225),
@@ -788,12 +795,10 @@ def _b31_append_corporate_maturity_branches(chain: _RWChain, uc: pl.Expr) -> _RW
     satisfies Art. 122(3)'s ≤3m original-maturity rule, so the engine no
     longer re-checks maturity here.
 
-    Excludes SME corporates (which use the dedicated 85% SME RW path) so the
-    Table 6A lookup only applies to general corporates rated by an ECAI.
+    Article 122(11)'s SME weight applies only to unrated exposures. A rated
+    non-retail SME uses the same short-term table as any other corporate.
     """
-    is_corporate = uc.str.contains("CORPORATE", literal=True) & ~uc.str.contains(
-        "SME", literal=True
-    )
+    is_corporate = uc.str.contains("CORPORATE", literal=True)
     is_rated = pl.col("cqs").is_not_null() & (pl.col("cqs") > 0)
     has_st_ecai = pl.col("has_short_term_ecai").fill_null(False)
     return chain.when(is_corporate & is_rated & has_st_ecai).then(

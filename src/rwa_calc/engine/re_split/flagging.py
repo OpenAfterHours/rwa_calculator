@@ -226,6 +226,13 @@ def _re_split_candidate_gates(
 
     return {
         "is_candidate": is_candidate,
+        "dependent_residential": (
+            is_eligible_class
+            & is_income_producing
+            & ~is_adc
+            & pl.col("property_type").eq_missing("residential")
+            & ~primitives["has_cre"]
+        ),
         "is_npsme": is_natural_person | is_sme_flag,
     }
 
@@ -312,8 +319,14 @@ def _re_split_legacy_outputs(
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
     if resolved_pack.feature("sa_re_split_whole_loan_path_applies"):
         cre_only_whole = (~rre_eligible) & cre_eligible & (~gates["is_npsme"])
+        # Art. 124G applies to the whole residential loan, including a
+        # corporate obligor whose original class contains no mortgage label.
+        dependent_residential = gates["dependent_residential"]
+        is_candidate = is_candidate | dependent_residential
         mode_expr = (
-            pl.when(~is_candidate)
+            pl.when(dependent_residential)
+            .then(pl.lit("whole"))
+            .when(~is_candidate)
             .then(pl.lit(None, dtype=pl.String))
             .when(cre_only_whole)
             .then(pl.lit("whole"))  # B3.1 CRE Art. 124H(3) pure-CRE non-NP/SME

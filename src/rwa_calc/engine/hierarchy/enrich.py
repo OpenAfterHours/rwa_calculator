@@ -53,6 +53,7 @@ from rwa_calc.contracts.errors import (
     misscoped_short_term_rating_warning,
     unsolicited_rating_not_filtered_warning,
 )
+from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.data.schemas import (
     REAL_ESTATE_COLLATERAL_TYPES,
     RESIDENTIAL_REAL_ESTATE_COLLATERAL_TYPES,
@@ -60,6 +61,7 @@ from rwa_calc.data.schemas import (
 from rwa_calc.domain.enums import ExposureClass, PropertyType
 from rwa_calc.engine.entity_class_maps import entity_types_by_sa_class
 from rwa_calc.engine.hierarchy.facility_fx import build_facility_fx, with_facility_currency_factor
+from rwa_calc.engine.hierarchy.ratings import applicable_external_assessments
 from rwa_calc.engine.hierarchy.re_ltv import derive_missing_ltv
 from rwa_calc.engine.kernels.allocation import (
     NO_DEFAULT,
@@ -234,10 +236,8 @@ def apply_short_term_rating_override(
     - ``scope_type='contingent'`` -> matches the contingent exposure with the
       same ``exposure_reference`` and ``exposure_type='contingent'``.
 
-    Ties (multiple short-term ratings for the same exposure) are resolved by
-    picking the row with the lowest CQS, breaking ties by latest
-    ``rating_date``. This mirrors the external best-rating selection in
-    ``ratings.build_rating_inheritance_lazy``.
+    Each agency contributes its most recent assessment of the same item.
+    Article 138 selects the worse of the two lowest risk weights across agencies.
 
     Art. 140(1) obligor-class gate (only when ``counterparty_lookup`` is
     given): a match is used only where the obligor's ``entity_type`` maps to the
@@ -701,6 +701,8 @@ def add_collateral_ltv(
     ).sort(pl.col("property_ltv").is_null(), maintain_order=True)
     exposures = exposures.with_columns(
         pl.col("ltv").alias("_loan_ltv"),
+        pl.col("has_income_cover").alias("_loan_income_cover"),
+        pl.col("property_type").alias("_loan_property_type"),
         pl.col("is_qualifying_re").alias("_loan_qualifying_re"),
     )
 
@@ -708,12 +710,21 @@ def add_collateral_ltv(
     # coalesce direct -> facility -> counterparty so the most specific
     # collateral wins (the allocation kernel's attribute-precedence sibling).
     # The collateral frame is sealed at the loader edge, so the four property
-    # columns always exist; ``is_income_producing`` is loader-defaulted
-    # (schema default False), so no null fill needed. NOTE the preserved
+    # columns always exist. A missing income-dependence assessment stays
+    # null until the classifier applies the regime's rule. NOTE the preserved
     # LTV-copy drift: the direct filter is ``["exposure", "loan"]`` with no
     # otherwise — contingent-beneficiary collateral is silently excluded here
     # (unlike the property-coverage copy's unknown->direct fallback).
+    charge_columns = (
+        "external_prior_charge_ltv",
+        "own_prior_charge_ltv",
+        "external_pari_passu_ltv",
+    )
+    ltv_collateral = ensure_columns(
+        ltv_collateral, {name: ColumnSpec(pl.Float64, required=False) for name in charge_columns}
+    )
     attributes = (
+        *((name, pl.col(name)) for name in charge_columns),
         ("ltv", pl.col("property_ltv")),
         ("property_type", pl.col("property_type")),
         ("income_cover", pl.col("is_income_producing")),
@@ -761,24 +772,27 @@ def add_collateral_ltv(
         )
     )
 
-    # Earliest-prefix non-null wins; has_income_cover defaults to False when
-    # no level provided a value.
+    # Prefer the nearest reported collateral assessment, then the exposure input.
     exposures = coalesce_attribute_levels(
         exposures,
         prefixes=("direct", "facility", "cp"),
         specs=(
             ("ltv", "ltv", NO_DEFAULT),
             ("property_type", "property_type", NO_DEFAULT),
-            ("income_cover", "has_income_cover", False),
+            ("income_cover", "has_income_cover", NO_DEFAULT),
             ("qualifying_re", "is_qualifying_re", NO_DEFAULT),
             ("prior_charge_ltv", "prior_charge_ltv", NO_DEFAULT),
+            *((name, name, NO_DEFAULT) for name in charge_columns),
         ),
     )
     exposures = exposures.with_columns(
         pl.coalesce("ltv", "_loan_ltv").alias("ltv"),
         pl.coalesce("is_qualifying_re", "_loan_qualifying_re").alias("is_qualifying_re"),
-        _lowercase_property_type(),
-    ).drop("_loan_ltv", "_loan_qualifying_re")
+        pl.coalesce("has_income_cover", "_loan_income_cover").alias("has_income_cover"),
+        pl.coalesce("property_type", "_loan_property_type")
+        .str.to_lowercase()
+        .alias("property_type"),
+    ).drop("_loan_ltv", "_loan_income_cover", "_loan_property_type", "_loan_qualifying_re")
     return derive_missing_ltv(exposures, collateral)
 
 
@@ -1134,7 +1148,7 @@ def _add_ltv_defaults_for_missing_collateral(exposures: pl.LazyFrame) -> pl.Lazy
     default_specs: tuple[tuple[str, pl.Expr], ...] = (
         ("ltv", pl.lit(None).cast(pl.Float64).alias("ltv")),
         ("property_type", pl.lit(None).cast(pl.Utf8).alias("property_type")),
-        ("has_income_cover", pl.lit(False).alias("has_income_cover")),
+        ("has_income_cover", pl.lit(None, dtype=pl.Boolean).alias("has_income_cover")),
         ("is_qualifying_re", pl.lit(None).cast(pl.Boolean).alias("is_qualifying_re")),
         ("prior_charge_ltv", pl.lit(None).cast(pl.Float64).alias("prior_charge_ltv")),
     )
@@ -1185,30 +1199,18 @@ def _prepare_short_term_lookup(
     # errors; here we silently ignore them so the pipeline keeps running.
     # ``is_short_term`` is loader-defaulted to False (Boolean schema default),
     # so no null fill is needed.
-    st_ratings = ratings.filter(
+    scoped = ratings.filter(
         pl.col("is_short_term")
         & pl.col("scope_type").is_not_null()
         & pl.col("scope_id").is_not_null()
-        & pl.col("counterparty_reference").is_not_null()
-    ).select(
-        [
-            pl.col("counterparty_reference").alias("_st_cp"),
-            pl.col("scope_type").alias("_st_scope_type"),
-            pl.col("scope_id").alias("_st_scope_id"),
-            pl.col("cqs").alias("_st_cqs"),
-            pl.col("rating_date").alias("_st_rating_date"),
-        ]
     )
-
-    # Per-scope best-rating selection: lowest CQS, then latest date.
-    st_ratings = (
-        st_ratings.sort(
-            ["_st_cqs", "_st_rating_date"],
-            descending=[False, True],
-            nulls_last=True,
-        )
-        .group_by(["_st_cp", "_st_scope_type", "_st_scope_id"])
-        .first()
+    st_ratings = applicable_external_assessments(
+        scoped, ["counterparty_reference", "scope_type", "scope_id"]
+    ).select(
+        pl.col("counterparty_reference").alias("_st_cp"),
+        pl.col("scope_type").alias("_st_scope_type"),
+        pl.col("scope_id").alias("_st_scope_id"),
+        pl.col("cqs").alias("_st_cqs"),
     )
 
     # Materialise the small short-term lookup eagerly so the three scope-

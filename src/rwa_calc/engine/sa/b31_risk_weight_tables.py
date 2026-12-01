@@ -55,6 +55,7 @@ from rwa_calc.contracts.edges import (
     LOAN_SPLIT_SECURED_SHARE_COL,
 )
 from rwa_calc.domain.enums import ProjectPhase, PropertyType
+from rwa_calc.engine.re_split.charge_terms import preferential_charge_cap
 from rwa_calc.engine.sa.guarantor_rw import build_corporate_guarantor_rw_expr
 from rwa_calc.engine.sa.re_class import (
     is_commercial_re_class,
@@ -958,7 +959,10 @@ class _ReInputs(NamedTuple):
 
     ltv: pl.Expr  # null -> 100%, the conservative end of every LTV table
     is_income: pl.Expr  # materially dependent on the property's cash flows
-    prior_charge: pl.Expr  # charges ranking ahead, as a share of value; null -> none
+    prior_charge: pl.Expr  # external strictly higher-ranking claims only
+    own_prior: pl.Expr
+    external_equal: pl.Expr
+    stacked_charge: pl.Expr
 
 
 def _b31_re_inputs() -> _ReInputs:
@@ -966,7 +970,10 @@ def _b31_re_inputs() -> _ReInputs:
     return _ReInputs(
         ltv=pl.col("ltv").fill_null(1.0),
         is_income=pl.col("has_income_cover").fill_null(False),
-        prior_charge=pl.col("prior_charge_ltv").fill_null(0.0),
+        prior_charge=pl.coalesce("external_prior_charge_ltv", "prior_charge_ltv", pl.lit(0.0)),
+        own_prior=pl.coalesce("own_prior_charge_ltv", pl.lit(0.0)),
+        external_equal=pl.coalesce("external_pari_passu_ltv", pl.lit(0.0)),
+        stacked_charge=pl.coalesce("prior_charge_ltv", pl.lit(0.0)),
     )
 
 
@@ -986,11 +993,31 @@ def _b31_loan_split_terms(
     inputs: _ReInputs, *, max_secured_ratio: Decimal, secured_rw: Decimal, cp_rw: pl.Expr
 ) -> _LoanSplitTerms:
     """The loan-split terms; Art. 124F(2) / 124H(2): prior charges reduce the 55% cap."""
-    effective_threshold = pl.max_horizontal(
-        pl.lit(0.0), pl.lit(float(max_secured_ratio)) - inputs.prior_charge
+    effective_threshold = preferential_charge_cap(
+        float(max_secured_ratio),
+        inputs.ltv,
+        inputs.prior_charge,
+        inputs.own_prior,
+        inputs.external_equal,
+    )
+    # Art. 124F(1) / 124H(1) compare a money amount with this exposure. Where
+    # the property is valued, the stacked LTV is not the loan's own exposure/value.
+    value = pl.sum_horizontal(
+        "residential_collateral_value_uncapped", "commercial_collateral_value_uncapped"
+    )
+    own_ltv = (
+        pl.when((inputs.stacked_charge > 0) & (value > 0) & (pl.col("ead_final") > 0))
+        .then(pl.col("ead_final") / value)
+        .otherwise(inputs.ltv)
+    )
+    # The splitter has already applied the rank adjustment in money to the secured leg.
+    share = (
+        pl.when(pl.col("re_split_role").is_in(["secured", "secured_rre", "secured_cre"]))
+        .then(1.0)
+        .otherwise(pl.min_horizontal(pl.lit(1.0), effective_threshold / own_ltv))
     )
     return _LoanSplitTerms(
-        share=pl.min_horizontal(pl.lit(1.0), effective_threshold / inputs.ltv),
+        share=share,
         secured_rw=pl.lit(float(secured_rw)),
         residual_rw=_b31_art_124l_cp_rw_expr(cp_rw),
     )
@@ -1073,12 +1100,33 @@ def _b31_cre_person_or_sme() -> pl.Expr:
 # =============================================================================
 
 
+class PropertyChargeRatios(NamedTuple):
+    """Other claims on the property as fractions of its value, excluding the subject loan."""
+
+    external_prior: Decimal = Decimal(0)
+    own_prior: Decimal = Decimal(0)
+    external_equal: Decimal = Decimal(0)
+    own_equal: Decimal = Decimal(0)
+
+    def split(self, cap: Decimal, stacked: Decimal) -> tuple[Decimal, Decimal]:
+        """Eligible property fraction and this loan's share, Arts. 124F(2) and 124H(2)."""
+        zero, one = Decimal(0), Decimal(1)
+        all_prior = self.external_prior + self.own_prior
+        equal_pool = stacked - all_prior
+        outside = min(one, self.external_equal / equal_pool) if equal_pool > zero else zero
+        eligible = max(zero, cap - self.external_prior - max(zero, cap - all_prior) * outside)
+        subject = equal_pool - self.external_equal - self.own_equal
+        return eligible, min(one, eligible / subject) if subject > zero else one
+
+
 def lookup_b31_residential_rw(
     ltv: Decimal,
     is_income_producing: bool = False,
     counterparty_rw: Decimal = Decimal("0.75"),
     prior_charge_ltv: Decimal = Decimal("0"),
     is_junior: bool = False,
+    *,
+    ranked_charges: PropertyChargeRatios | None = None,
 ) -> tuple[Decimal, str]:
     """
     Look up Basel 3.1 residential RE risk weight for a single exposure.
@@ -1096,12 +1144,17 @@ def lookup_b31_residential_rw(
         counterparty_rw: Counterparty risk weight for general residential
             loan-splitting per Art. 124L counterparty type table
         prior_charge_ltv: LTV occupied by prior/pari passu charges (Art. 124F(2))
-        is_junior: Whether the exposure is in a junior lien position
+        is_junior: Whether an external charge ranks strictly ahead.
+        ranked_charges: Separate ranked shares. Supply stacked LTV with these shares.
+            Omit for the legacy scalar convention (own loan LTV for a split).
 
     Returns:
         Tuple of (risk_weight, description)
     """
-    _is_junior = is_junior or prior_charge_ltv > 0
+    external_prior = (
+        ranked_charges.external_prior if ranked_charges is not None else prior_charge_ltv
+    )
+    _is_junior = is_junior or external_prior > 0
 
     if is_income_producing:
         for band in B31_RESIDENTIAL_INCOME_LTV_BANDS:
@@ -1126,10 +1179,14 @@ def lookup_b31_residential_rw(
         Decimal("0"), B31_RESIDENTIAL_GENERAL_MAX_SECURED_RATIO - prior_charge_ltv
     )
     secured_ratio = min(Decimal("1.0"), effective_threshold / ltv) if ltv > 0 else Decimal("1.0")
+    if ranked_charges is not None:
+        effective_threshold, secured_ratio = ranked_charges.split(
+            B31_RESIDENTIAL_GENERAL_MAX_SECURED_RATIO, ltv
+        )
     rw = B31_RESIDENTIAL_GENERAL_SECURED_RW * secured_ratio + counterparty_rw * (
         Decimal("1.0") - secured_ratio
     )
-    threshold_desc = f"{float(effective_threshold):.0%}" if _is_junior else "55%"
+    threshold_desc = f"{float(effective_threshold):.0%}"
     return rw, (
         f"B31 RRE (general, loan-split): {float(rw):.1%} "
         f"(LTV {float(ltv):.0%}, threshold {threshold_desc}, "
@@ -1145,6 +1202,8 @@ def lookup_b31_commercial_rw(
     is_natural_person_or_sme: bool = True,
     prior_charge_ltv: Decimal = Decimal("0"),
     is_junior: bool = False,
+    *,
+    ranked_charges: PropertyChargeRatios | None = None,
 ) -> tuple[Decimal, str]:
     """
     Look up Basel 3.1 commercial RE risk weight for a single exposure.
@@ -1165,12 +1224,17 @@ def lookup_b31_commercial_rw(
             or SME. True = loan-splitting (Art. 124H(1-2)); False = max/min
             formula (Art. 124H(3)). Default True for backward compatibility.
         prior_charge_ltv: LTV occupied by prior/pari passu charges (Art. 124F(2))
-        is_junior: Whether the exposure is in a junior lien position
+        is_junior: Whether an external charge ranks strictly ahead.
+        ranked_charges: Separate ranked shares. Supply stacked LTV with these shares.
+            Omit for the legacy scalar convention (own loan LTV for a split).
 
     Returns:
         Tuple of (risk_weight, description)
     """
-    _is_junior = is_junior or prior_charge_ltv > 0
+    external_prior = (
+        ranked_charges.external_prior if ranked_charges is not None else prior_charge_ltv
+    )
+    _is_junior = is_junior or external_prior > 0
 
     if is_income_producing:
         for band in B31_COMMERCIAL_INCOME_LTV_BANDS:
@@ -1203,10 +1267,14 @@ def lookup_b31_commercial_rw(
         secured_ratio = (
             min(Decimal("1.0"), effective_threshold / ltv) if ltv > 0 else Decimal("1.0")
         )
+        if ranked_charges is not None:
+            effective_threshold, secured_ratio = ranked_charges.split(
+                B31_COMMERCIAL_GENERAL_MAX_SECURED_RATIO, ltv
+            )
         rw = B31_COMMERCIAL_GENERAL_SECURED_RW * secured_ratio + counterparty_rw * (
             Decimal("1.0") - secured_ratio
         )
-        threshold_desc = f"{float(effective_threshold):.0%}" if _is_junior else "55%"
+        threshold_desc = f"{float(effective_threshold):.0%}"
         return rw, (
             f"B31 CRE (general, loan-split): {float(rw):.1%} "
             f"(LTV {float(ltv):.0%}, threshold {threshold_desc}, "
@@ -1217,7 +1285,11 @@ def lookup_b31_commercial_rw(
     # General CRE — other counterparties (PRA Art. 124H(3)):
     # max(60%, min(counterparty_RW, the Art. 124I RW incl. 124I(3) junior)).
     income_rw, _ = lookup_b31_commercial_rw(
-        ltv, is_income_producing=True, prior_charge_ltv=prior_charge_ltv, is_junior=is_junior
+        ltv,
+        is_income_producing=True,
+        prior_charge_ltv=prior_charge_ltv,
+        is_junior=is_junior,
+        ranked_charges=ranked_charges,
     )
     rw = max(B31_COMMERCIAL_GENERAL_SECURED_RW, min(counterparty_rw, income_rw))
     return rw, (

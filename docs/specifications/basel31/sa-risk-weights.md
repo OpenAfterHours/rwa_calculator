@@ -2168,7 +2168,8 @@ The calculator uses two input fields to implement Art. 124C:
 | Field | Type | Description | Reference |
 |-------|------|-------------|-----------|
 | `property_ltv` | Float64 | The fully-stacked LTV ratio incorporating all Art. 124C components (including prior charges per para. 3) | Art. 124C(1)–(4) |
-| `prior_charge_ltv` | Float64 | The portion of the LTV attributable to prior/pari passu charges alone — used by Art. 124F(2) and Art. 124G(2) to reduce the loan-splitting threshold and apply the junior charge multiplier | Art. 124C(3), Art. 124F(2) |
+| `prior_charge_ltv` | Float64 | Legacy aggregate. Without ranked amounts, SA conservatively treats the aggregate as external and senior. | Art. 124C(3), Art. 124F(2) |
+| `external_prior_charge_amount`, `own_prior_charge_amount`, `external_pari_passu_amount`, `own_pari_passu_amount` | Float64 | Other claims, in property currency. Their sum enters stacked LTV. Only external senior debt attracts the whole-loan junior rates. General RRE/CRE subtract the external senior amount from the 55% band, then subtract the external share of the equal-ranking pool applied to the band after all senior claims. | Arts. 124C, 124F(2), 124G(2), 124H(2), 124I(3) |
 
 The reporting institution is responsible for computing the stacked LTV externally:
 the calculator consumes the pre-computed `property_ltv` value and assumes it already

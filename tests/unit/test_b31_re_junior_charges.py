@@ -153,7 +153,12 @@ class TestArt124LCounterpartyType:
         sa_calculator: SACalculator,
         b31_config: CalculationConfig,
     ) -> None:
-        """Retail-qualifying SME → 75% residual RW per Art. 124L(a)."""
+        """Retail-qualifying SME → 75% residual RW per Art. 124L(1)(b).
+
+        "Would meet the qualifying conditions for a retail exposure": inside the
+        Art. 123(1)(b)(ii) limit AND one of a significant number of similar
+        exposures, (iii) - a retail pool (``is_managed_as_retail``).
+        """
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("500000"),
@@ -161,9 +166,33 @@ class TestArt124LCounterpartyType:
             ltv=Decimal("0.80"),
             config=b31_config,
             is_sme=True,
+            is_managed_as_retail=True,
             qualifies_as_retail=True,
         )
         expected = _expected_loan_split_rw(0.80, cp_rw=0.75)
+        assert float(result["risk_weight"]) == pytest.approx(expected, abs=1e-4)
+
+    def test_sme_outside_a_retail_pool_gets_85pct(
+        self,
+        sa_calculator: SACalculator,
+        b31_config: CalculationConfig,
+    ) -> None:
+        """An SME inside the limit but not in a retail pool → 85% per Art. 124L(1)(c).
+
+        It fails Art. 123(1)(b)(iii), so not limb (b). Until P1.496 limb (b) read
+        the GBP 880,000 limit (``qualifies_as_retail``) alone and gave 75%.
+        """
+        result = calculate_single_sa_exposure(
+            sa_calculator,
+            ead=Decimal("500000"),
+            exposure_class="residential_mortgage",
+            ltv=Decimal("0.80"),
+            config=b31_config,
+            is_sme=True,
+            is_managed_as_retail=False,
+            qualifies_as_retail=True,
+        )
+        expected = _expected_loan_split_rw(0.80, cp_rw=0.85)
         assert float(result["risk_weight"]) == pytest.approx(expected, abs=1e-4)
 
     def test_other_sme_gets_85pct(

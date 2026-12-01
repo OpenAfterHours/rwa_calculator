@@ -73,9 +73,9 @@ counterparty except the landlord group, which shares one):
   splitter left it as ONE corporate row at 100% = 300,000 (that 100% is the
   separate P1.262 routing gap). After it the row is a loan-split candidate and
   comes back as TWO legs: ``_sec`` 275,000 x 20% (Art. 124F(1)(a)) on the
-  real-estate class plus ``_res`` 25,000 at the corporate 100% = 80,000. The rule's
-  residual is Art. 124L(1)(a) 75% for a natural person (73,750 in all); the 100% is
-  a separate defect, pinned here so a fix to it shows.
+  real-estate class plus ``_res`` 25,000 at the Art. 124L(1)(a) 75% for a natural
+  person = 73,750, the same figure as LN_HOME. The ``_res`` leg keeps the corporate
+  class; until P1.496 it was weighted on that class's unrated 100% (80,000).
 - The landlord group (LN_LL_HOME, LN_LL_BTL1, LN_LL_BTL2): ONE count-4
   counterparty with a home loan and two buy-to-let loans, each on its own
   property — the landlord's usual book. The home loan takes Art. 124F 0.245833 /
@@ -159,8 +159,8 @@ _CRE_MD_RWA = 300_000.0 * 1.00  # 300,000
 _DEFAULTED_RWA = 300_000.0 * 1.00  # 300,000
 _DEFAULTED_MD_RWA = 300_000.0 * 1.50  # 450,000
 # Sole trader booked corporate: Art. 124F(1)(a) 275,000 x 20% on the _sec leg plus the
-# engine's corporate 100% on the 25,000 _res leg (the rule's Art. 124L(1)(a) is 75%).
-_SOLE_TRADER_RWA = 275_000.0 * 0.20 + 25_000.0 * 1.00  # 80,000
+# Art. 124L(1)(a) natural-person 75% on the 25,000 _res leg (P1.496; was the corporate 100%).
+_SOLE_TRADER_RWA = 275_000.0 * 0.20 + 25_000.0 * 0.75  # 73,750
 
 
 @pytest.fixture(scope="module")
@@ -261,11 +261,11 @@ class TestB31PrimaryResidenceException:
         assert defaulted.rwa == pytest.approx(_DEFAULTED_RWA, abs=0.01)
 
     def test_sole_trader_attested_home_is_loan_split(self, b31: dict[str, LoanResult]) -> None:
-        """A sole trader's flagged home becomes two split legs: 80,000, not one 300,000 row.
+        """A sole trader's flagged home becomes two split legs: 73,750, not one 300,000 row.
 
-        The 80,000 weights the 25,000 ``_res`` leg at the corporate 100% where
-        PS1/26 Art. 124L(1)(a) gives 75% (73,750): a known conservative overstatement
-        pinned on purpose, OWNER: P1.483.
+        The 25,000 ``_res`` leg keeps the corporate class but takes PS1/26
+        Art. 124L(1)(a)'s 75% for a natural person, so the split reaches the same
+        Art. 124F(1) figure as LN_HOME. It took the corporate 100% (80,000) until P1.496.
         """
         # Act
         sole_trader = b31[LN_SOLE_TRADER]

@@ -69,7 +69,12 @@ own ``property_type`` / ``ltv`` and the existing
 CRR ``_apply_residential_mortgage_rw`` paths in the SA calculator compute
 the correct RW from those columns. The residual row keeps its original
 ``exposure_class`` so the SA calculator's normal corporate / retail path
-applies.
+prices it as an unsecured exposure to the obligor: under CRR that weight
+stands (Art. 124(1)); under Basel 3.1 the SA calculator then re-weights the
+row at its PS1/26 Art. 124L counterparty weight
+(``engine/sa/b31_risk_weight_tables.py::with_b31_re_split_residual_rw``,
+P1.496), reading this stage's ``re_split_role`` and
+``re_split_property_type``.
 
 Output ``re_split_role`` semantics (consumed by ``CRMAdjustedBundle``
 audit and COREP reconciliation):

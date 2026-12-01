@@ -108,7 +108,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-        run: python scripts/ci_push_evidence.py
+        run: python scripts/ci_push_evidence.py >> "$GITHUB_OUTPUT"
 
   test-shards:
     name: Test shard ${{ matrix.shard }}
@@ -328,7 +328,7 @@ jobs:
       - name: Run benchmark shard
         run: |
           export POLARS_MAX_THREADS="$(nproc)"
-          uv run python -m scripts.ci_benchmarks --index ${{ matrix.index }} --count ${{ strategy.job-total }} --directory benchmark-parts
+          uv run python -m scripts.ci_benchmarks --index ${{ matrix.index }} --count ${{ strategy.job-total }}
       - uses: actions/upload-artifact@v4
         with:
           name: benchmark-samples-${{ matrix.index }}
@@ -363,7 +363,7 @@ jobs:
           merge-multiple: true
       - name: Assemble the benchmark baseline
         if: ${{ !needs.push-evidence.outputs.run_id }}
-        run: python -m scripts.ci_benchmarks --count 3 --directory benchmark-parts --merge benchmark-results.json
+        run: python -m scripts.ci_benchmarks --count 3 --merge
       - name: Retrieve the successful push's measured benchmark artifact
         if: needs.push-evidence.outputs.run_id
         uses: actions/download-artifact@v4

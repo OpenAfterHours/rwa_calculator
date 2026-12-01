@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "ci-reporting"
 GATES = ("numbers", "template", "coverage", "filing")
 
 
@@ -32,7 +33,12 @@ def check_report(output: Path, gate: str, revision: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument(
+        "--output-dir",
+        choices=("ci-reporting",),
+        default="ci-reporting",
+        help="fixed checkout-local CI artifact directory",
+    )
     parser.add_argument("--workers", type=int, default=2)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -45,21 +51,17 @@ def main() -> int:
     if args.workers < 1:
         parser.error("--workers must be positive")
     if args.check:
-        if args.output_dir is None:
-            parser.error("--check requires --output-dir")
         revision = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip()
-        return check_report(args.output_dir, args.check, revision)
+        return check_report(OUTPUT, args.check, revision)
     sys.path.insert(0, str(ROOT))
     from scripts import _reporting_ci_measure as measurement
 
     if args.numbers_only:
         return measurement.numbers_only(args.workers)
-    if args.output_dir is None:
-        parser.error("--output-dir is required when measuring all reporting gates")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    return measurement.measure(args.output_dir, args.workers, revision)
+    return measurement.measure(OUTPUT, args.workers, revision)
 
 
 if __name__ == "__main__":

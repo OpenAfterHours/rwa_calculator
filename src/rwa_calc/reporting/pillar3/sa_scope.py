@@ -56,6 +56,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from rwa_calc.reporting.cellspec import RowPredicate
 from rwa_calc.reporting.corep.re_limbs import re_limb_exprs
 from rwa_calc.reporting.corep.templates import EQUITY_IRB_METHODS
 from rwa_calc.reporting.kernel.bases import substituted_leg
@@ -112,6 +113,13 @@ def sa_credit_risk_population(
     )
 
 
+def property_membership(classes: tuple[str, ...], *, origin: bool = False) -> RowPredicate:
+    """Include residuals whose mortgage class is certain but whose property type is unknown."""
+    classified = RowPredicate(classes_origin=classes) if origin else RowPredicate(classes=classes)
+    flag = "ukb_untyped_property_origin" if origin else "ukb_untyped_property_post"
+    return RowPredicate(any_of=(classified, RowPredicate(equals=((flag, True),))))
+
+
 def _net_of_specific_adjustments(results: pl.LazyFrame, cols: AbstractSet[str]) -> pl.LazyFrame:
     """Annex XX: the pre-CRM/CF amounts are after the specific adjustment.
 
@@ -166,12 +174,14 @@ def _with_property_rows(results: pl.LazyFrame, cols: AbstractSet[str]) -> pl.Laz
         substituted = substituted_leg(set(cols))
         post = residual if substituted is None else residual & ~substituted
         results = results.with_columns(
+            residual.alias("ukb_untyped_property_origin"),
+            post.alias("ukb_untyped_property_post"),
             pl.when(residual)
-            .then(pl.lit("real_estate"))
+            .then(pl.lit(None, dtype=pl.String))
             .otherwise(pl.col("reporting_class_origin"))
             .alias("reporting_class_origin"),
             pl.when(post)
-            .then(pl.lit("real_estate"))
+            .then(pl.lit(None, dtype=pl.String))
             .otherwise(pl.col("reporting_class"))
             .alias("reporting_class"),
         )

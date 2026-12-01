@@ -33,7 +33,7 @@ from rwa_calc.reporting.cellspec import (
     execute,
 )
 from rwa_calc.reporting.metadata import ReportingContext
-from rwa_calc.reporting.pillar3.sa_scope import sa_credit_risk_population
+from rwa_calc.reporting.pillar3.sa_scope import property_membership, sa_credit_risk_population
 from rwa_calc.reporting.pillar3.templates import get_cr4_columns, get_cr4_rows
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -71,6 +71,9 @@ def _row_cells(row: P3Row, framework: str) -> dict[str, CellSpec] | None:
     approaches = ("standardised", "equity") if framework == "BASEL_3_1" else ()
     origin = RowPredicate(classes_origin=classes, approaches_origin=approaches, equals=terms)
     post = RowPredicate(classes=classes, approaches=approaches, equals=terms)
+    if framework == "BASEL_3_1" and row.ref == "9":
+        origin = replace(property_membership(classes, origin=True), approaches_origin=approaches)
+        post = replace(property_membership(classes), approaches=approaches)
     return {
         "a": CellSpec(
             Sum("reporting_gross_on_bs"),

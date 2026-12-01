@@ -46,7 +46,7 @@ from rwa_calc.reporting.cellspec import (
 from rwa_calc.reporting.kernel.bases import substituted_leg
 from rwa_calc.reporting.kernel.rw_parts import RW_PART_COL, split_risk_weight_parts
 from rwa_calc.reporting.metadata import ReportingContext
-from rwa_calc.reporting.pillar3.sa_scope import sa_credit_risk_population
+from rwa_calc.reporting.pillar3.sa_scope import property_membership, sa_credit_risk_population
 from rwa_calc.reporting.pillar3.templates import (
     get_cr5_columns,
     get_cr5_risk_weights,
@@ -76,7 +76,7 @@ _BUCKET_COL = "cr5_rw_bucket"
 _UNRATED_COL = "cr5_unrated"
 
 
-def _membership(row: P3Row, *, origin: bool = False) -> RowPredicate | None:
+def _membership(row: P3Row, framework: str, *, origin: bool = False) -> RowPredicate | None:
     """Membership on the requested side of CRM. Property rows are mutually exclusive."""
     if row.is_total:
         return RowPredicate()
@@ -86,10 +86,12 @@ def _membership(row: P3Row, *, origin: bool = False) -> RowPredicate | None:
         classes = ("retail_mortgage", "residential_mortgage", "commercial_mortgage")
         terms = (("ukb_re_subrow", row.ref),)
     if row.ref in {"9f", "9g"}:
-        classes = ("retail_mortgage", "residential_mortgage", "commercial_mortgage", "real_estate")
+        classes = ("retail_mortgage", "residential_mortgage", "commercial_mortgage")
         terms = (("ukb_split_detail", row.ref),)
     if not classes:
         return None
+    if framework == "BASEL_3_1" and row.ref in {"9", "9f", "9g"}:
+        return replace(property_membership(classes, origin=origin), equals=terms)
     if origin:
         return RowPredicate(classes_origin=classes, equals=terms)
     return RowPredicate(classes=classes, equals=terms)
@@ -130,7 +132,7 @@ def build_cr5_spec(framework: str) -> TemplateSpec:
 
     cells: dict[tuple[str, str], CellSpec] = {}
     for row in rows:
-        member = _membership(row)
+        member = _membership(row, framework)
         if member is None:
             continue
         if is_b31:
@@ -153,7 +155,7 @@ def build_cr5_spec(framework: str) -> TemplateSpec:
             empty_cell="zero",
         )
         if is_b31:
-            before_crm = _membership(row, origin=True)
+            before_crm = _membership(row, framework, origin=True)
             assert before_crm is not None
             before_crm = replace(before_crm, approaches_origin=("standardised", "equity"))
             cells[(row.ref, "ba")] = CellSpec(

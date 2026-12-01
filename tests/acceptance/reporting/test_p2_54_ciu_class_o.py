@@ -55,11 +55,8 @@ Deliberately NOT asserted, each for a stated reason:
   ``{r0010} = {r0281} + {r0282} + {r0283}``) exclude them, so leaving them dark
   breaks no named identity. They are pinned NULL below so a later reader does not
   read the gap as an oversight.
-- Pillar 3 CR4 / CR5 row 14 as populated. CR4/CR5 never admitted the equity
-  population at all — row 15 "Equity" publishes a hard 0.00 against 30,500,000 of
-  equity-origin RWEA — so binding row 14 to ``("ciu",)`` could not make it
-  publish. That is a pre-existing defect filed separately; its current state is
-  pinned below so the filing has something to point at.
+- CR4 and CR5 use the same CIU and direct equity populations as OF 07. The
+  public disclosure regression below checks each row against the fixed portfolio.
 - the CIU's own risk weight. ``engine/equity/calculator.py`` computed it before
   this item and is unchanged by it; ``tests/acceptance/basel31`` owns Art. 132.
 
@@ -1355,41 +1352,20 @@ class TestCms2CarvesTheCiuOutAndStillFoots:
 
 
 # ---------------------------------------------------------------------------
-# 9. Pillar 3 CR4 / CR5 — the pre-existing hole the new row lands beside
+# 9. Pillar 3 CR4 and CR5 — SA equity and CIU disclosure.
 # ---------------------------------------------------------------------------
 
 
-class TestCr4AndCr5DoNotAdmitEquityAtAll:
-    """Binding row 14 does NOT make it publish, and row 15 shows why.
-
-    Measured on ``b31/rich``: CR4 and CR5 rows 14 AND 15 publish a hard 0.00
-    across every column against a book carrying 30,500,000 of equity-origin RWEA.
-    The equity population never reached these templates, so the class map was
-    never what kept row 14 dark. Filed separately; pinned here so the filing has
-    evidence and so nobody reads the 0.00 as "this book has no CIU".
-    """
-
-    @pytest.mark.parametrize("template", ["cr4", "cr5"])
-    @pytest.mark.parametrize("row_ref", ["14", "15"])
-    def test_the_row_publishes_zero_against_a_book_that_has_exposure(
-        self, template: str, row_ref: str
-    ) -> None:
-        results, _corep, pillar3 = _run("rich", "b31")
-        frame = getattr(pillar3, template)
-
-        equity_origin = float(
-            results.filter(pl.col("reporting_approach_origin") == "equity")["rwa_final"].sum()
-        )
-        assert equity_origin == pytest.approx(_RICH_EQUITY_TABLE_RWEA, rel=_REL, abs=_ABS), (
-            "the book must carry equity-origin RWEA for the zero below to be a finding"
-        )
-        assert _cell(frame, row_ref, "e") == pytest.approx(0.0, abs=_ABS), (
-            f"Pillar 3 {template.upper()} row {row_ref} column e now reports "
-            f"{_cell(frame, row_ref, 'e')} rather than 0.00. If the equity population has "
-            f"been admitted to {template.upper()}, row 14 should carry "
-            f"{_RICH_CIU_RWEA:,.2f} and row 15 {_RICH_LISTED_RWEA:,.2f} — assert those and "
-            "delete this pin"
-        )
+@pytest.mark.parametrize(
+    ("row_ref", "ead", "rwea"),
+    [("14", _RICH_CIU_EAD, _RICH_CIU_RWEA), ("15", _RICH_LISTED_EAD, _RICH_LISTED_RWEA)],
+)
+def test_cr4_and_cr5_reconcile_the_equity_and_ciu_rows(
+    row_ref: str, ead: float, rwea: float
+) -> None:
+    _results, _corep, pillar3 = _run("rich", "b31")
+    assert _cell(pillar3.cr4, row_ref, "e") == pytest.approx(rwea, rel=_REL, abs=_ABS)
+    assert _cell(pillar3.cr5, row_ref, "ad") == pytest.approx(ead, rel=_REL, abs=_ABS)
 
 
 # ---------------------------------------------------------------------------

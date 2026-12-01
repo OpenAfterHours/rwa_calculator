@@ -452,15 +452,24 @@ class TestOutputFloorAtScale:
         assert 0.50 <= ofs.floor_pct <= 0.725, f"Floor pct out of range: {ofs.floor_pct}"
 
     def test_total_rwa_post_floor_gte_u_trea(self, b31_irb_result_10k: AggregatedResultBundle):
-        """Post-floor modelled RWA >= U-TREA (floor can only increase capital).
+        """Post-floor TREA = max(U-TREA, floor threshold) >= U-TREA (floor only adds capital).
 
-        P2.20: the modelled-only invariant lives on ``floored_modelled_rwa``;
-        ``total_rwa_post_floor`` is the genuine portfolio total (incl. SA + equity).
+        Since P1.367 / P1.212 (97041541) the floor is taken over the whole book: U-TREA
+        is the whole ledger's own RWEA plus CVA (PS1/26 Art. 92(3)), so the invariant is
+        stated on the whole-book post-floor total, ``total_rwa_post_floor + cva_rwa ==
+        max(u_trea, floor_threshold)`` (the ``OutputFloorSummary`` contract). It used to
+        compare the modelled-only ``floored_modelled_rwa`` with U-TREA, which held only
+        while U-TREA was modelled-only (P2.20).
         """
         ofs = b31_irb_result_10k.output_floor_summary
         assert ofs is not None
-        assert ofs.floored_modelled_rwa >= ofs.u_trea - 1.0, (
-            f"Post-floor modelled {ofs.floored_modelled_rwa} < U-TREA {ofs.u_trea}"
+        post_floor_trea = ofs.total_rwa_post_floor + (ofs.cva_rwa or 0.0)
+        assert post_floor_trea == pytest.approx(max(ofs.u_trea, ofs.floor_threshold), rel=1e-9), (
+            f"post-floor TREA {post_floor_trea} != max(U-TREA {ofs.u_trea}, "
+            f"threshold {ofs.floor_threshold})"
+        )
+        assert post_floor_trea >= ofs.u_trea - 1.0, (
+            f"Post-floor TREA {post_floor_trea} < U-TREA {ofs.u_trea}"
         )
 
     def test_no_output_floor_for_crr(self, crr_irb_result_10k: AggregatedResultBundle):
@@ -741,8 +750,9 @@ class TestLargeScale100K:
         assert ofs is not None, "Output floor summary should exist for B31 IRB"
         assert ofs.u_trea > 0
         assert ofs.s_trea > 0
-        # P2.20: modelled-only post-floor invariant (>= U-TREA).
-        assert ofs.floored_modelled_rwa >= ofs.u_trea - 1.0
+        # Whole-book floor (P1.367 / P1.212): post-floor TREA = max(U-TREA, threshold).
+        post_floor_trea = ofs.total_rwa_post_floor + (ofs.cva_rwa or 0.0)
+        assert post_floor_trea >= ofs.u_trea - 1.0
 
 
 # =============================================================================

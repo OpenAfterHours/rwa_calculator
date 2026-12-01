@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Basel 3.1 file runs now resolve the example derivative counterparty and approved IRB model IDs. The generator writes the permissions to the registered path. Missing required inputs or unresolved reference errors prevent filing. Preferential property weights require an affirmative assessment, effective by the reporting date, for every pledged property. UK PSE guarantees use the original maturity of the protected claim, and the unsolicited ECAI warning counts external assessments only.
+
 The rwa-filer dashboard adds a searchable **Break queue**, a worksheet-led **Cell inspector**, and **Revision review** with the filing verdict above the changed figures. All three keep the existing dark and light themes and open detailed evidence on demand. [Dashboard guide](../rwa-filer/dash.md)
 
 RWA Filer agents can now launch `rwa-filer mcp` over stdio, open returns from a configured folder and trace a blocking finding to its reported cells. The setup guide covers GitHub Copilot, Claude Desktop and Codex. [Desktop agent setup](../rwa-filer/desktop-agents.md)

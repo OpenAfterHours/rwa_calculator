@@ -232,7 +232,7 @@ def _loans() -> pl.DataFrame:
 
 
 def _collateral() -> pl.DataFrame:
-    """Two residential-property pledges that differ ONLY in income production.
+    """Two Art. 124A-qualifying residential pledges that differ only in income production.
 
     That is the whole design: the same ``property_type`` on both, so the row
     predicate matches both legs, and one difference that decides which sheet each
@@ -242,6 +242,9 @@ def _collateral() -> pl.DataFrame:
         [
             {
                 "collateral_reference": "RSC-COLL-IPRE",
+                "is_qualifying_re": True,
+                "qualification_assessment_date": _VALUE_DATE,
+                "qualification_evidence_reference": "RSC-COLL-IPRE-124A",
                 "collateral_type": "real_estate",
                 "property_type": "residential",
                 "currency": "GBP",
@@ -259,6 +262,9 @@ def _collateral() -> pl.DataFrame:
             },
             {
                 "collateral_reference": "RSC-COLL-RRE",
+                "is_qualifying_re": True,
+                "qualification_assessment_date": _VALUE_DATE,
+                "qualification_evidence_reference": "RSC-COLL-RRE-124A",
                 "collateral_type": "real_estate",
                 "property_type": "residential",
                 "currency": "GBP",

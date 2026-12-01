@@ -247,7 +247,7 @@ class TestModelIDReferences:
     """Rating model_ids must reference valid model_permissions."""
 
     def test_rating_model_id_references(self, ratings: pl.DataFrame) -> None:
-        perms_path = FIXTURES_DIR / "model_permissions" / "model_permissions.parquet"
+        perms_path = FIXTURES_DIR / "config" / "model_permissions.parquet"
         if not perms_path.exists():
             pytest.skip("model_permissions.parquet not found")
 

@@ -525,8 +525,8 @@ class B31RealEstateRoute(NamedTuple):
 def b31_real_estate_route(uc: pl.Expr) -> B31RealEstateRoute:
     """The real-estate branch predicates for the upper-cased class ``uc``.
 
-    A null ``is_qualifying_re`` reads as qualifying (the input contract's
-    backward-compatible default), so only an explicit False routes to Art. 124J.
+    Preferential treatment requires an affirmative Art. 124A assessment. A
+    secured exposure without that assessment follows Art. 124J.
     Commercial must be tested before residential: ``COMMERCIAL_MORTGAGE``
     contains ``MORTGAGE`` (``is_commercial_re_class``).
 
@@ -549,12 +549,15 @@ def b31_real_estate_route(uc: pl.Expr) -> B31RealEstateRoute:
         | is_residential_re_class(uc)
         | (pl.col("property_type").fill_null("").is_in(["residential", "commercial"]))
     )
-    is_non_qualifying = pl.col("is_qualifying_re").fill_null(True) == False  # noqa: E712
+    # Article 124(4) applies to every property securing the exposure.
+    is_non_qualifying = ~pl.col("is_qualifying_re").eq_missing(True) | pl.col(
+        "re_collateral_non_qualifying"
+    ).eq_missing(True)
     has_ltv = pl.col("ltv").is_not_null()
     is_unvalued_property = pl.col("property_type").is_not_null() & ~has_ltv
     return B31RealEstateRoute(
         adc=pl.col("is_adc").fill_null(False),
-        other_re=(is_non_qualifying | is_unvalued_property) & is_re_class,
+        other_re=((is_non_qualifying & has_ltv) | is_unvalued_property) & is_re_class,
         commercial=is_commercial_re_class(uc) & has_ltv,
         residential=is_residential_re_class(uc) & has_ltv,
     )

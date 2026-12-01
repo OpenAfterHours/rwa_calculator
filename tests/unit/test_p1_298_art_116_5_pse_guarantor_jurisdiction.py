@@ -331,3 +331,57 @@ class TestBenefitTestAfterTheGate:
         result = apply_guarantee_substitution(frame, _config(regime)).collect()
 
         assert result["is_guarantee_beneficial"][0] is True
+
+
+@pytest.mark.parametrize("irb", [True, False])
+@pytest.mark.parametrize(
+    ("country", "maturity", "cqs", "required"),
+    [
+        ("GB", 0.1, 4, 0.2),
+        ("GB", 0.25, 4, 0.2),
+        ("GB", 0.26, 4, 1.0),
+        ("GB", 0.25, None, 0.2),
+        ("FR", 0.25, 4, 1.0),
+        ("GB", None, 4, 1.0),
+    ],
+)
+def test_guaranteed_pse_uses_original_maturity_of_the_claim(
+    irb: bool,
+    country: str,
+    maturity: float | None,
+    cqs: int | None,
+    required: float,
+) -> None:
+    frame = _guarantee_frame(
+        entity_type="pse_institution",
+        cqs=cqs,
+        country=country,
+        equivalent=True,
+        obligor_country="US",
+        irb=irb,
+    ).with_columns(pl.lit(maturity, dtype=pl.Float64).alias("original_maturity_years"))
+    substitute = irb_apply_guarantee_substitution if irb else apply_guarantee_substitution
+    row = substitute(frame, _config("b31")).collect()
+    assert row["guarantor_rw"].item() == pytest.approx(required)
+
+
+@pytest.mark.parametrize(
+    ("years", "end", "expected"),
+    [
+        (None, date(2027, 10, 1), 0.2),
+        (0.50, date(2027, 10, 1), 1.0),
+        (0.10, None, 0.2),
+        (None, None, 1.0),
+        (None, date(2027, 6, 30), 1.0),
+    ],
+)
+def test_guaranteed_pse_calendar_maturity_before_sa_date_imputation(years, end, expected):
+    frame = _guarantee_frame(
+        entity_type="pse_institution", cqs=4, country="GB", equivalent=True, irb=True
+    ).with_columns(
+        pl.lit(years, dtype=pl.Float64).alias("original_maturity_years"),
+        pl.lit(date(2027, 7, 1)).alias("value_date"),
+        pl.lit(end, dtype=pl.Date).alias("maturity_date"),
+    )
+    result = irb_apply_guarantee_substitution(frame, _config("b31")).collect()
+    assert result["guarantor_rw"].item() == pytest.approx(expected)

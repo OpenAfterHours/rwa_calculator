@@ -72,12 +72,31 @@ from rwa_calc.engine.kernels.allocation import (
 from rwa_calc.engine.utils import has_required_columns, partition_by_nullable
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from rwa_calc.contracts.bundles import CounterpartyLookup
     from rwa_calc.contracts.errors import CalculationError
     from rwa_calc.engine.hierarchy.facility_fx import FacilityFx
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
+
+
+def property_qualification_as_of(frame: pl.LazyFrame, reporting_date: date) -> pl.LazyFrame:
+    """Withhold property treatment supported only by an assessment after the reporting date.
+
+    A legacy undated affirmative flag attests the supplied snapshot. The optional
+    source reference and date remain in the intake for audit and reconciliation.
+    """
+    if not has_required_columns(frame, {"qualification_assessment_date"}):
+        return frame
+    return frame.with_columns(
+        pl.when(pl.col("qualification_assessment_date") > reporting_date)
+        .then(pl.lit(None, dtype=pl.Boolean))
+        .otherwise(pl.col("is_qualifying_re"))
+        .alias("is_qualifying_re")
+    )
+
 
 #: Scratch on the real-estate collateral rows: the allocation level each row is
 #: linked at. The allocation kernel ORs a flag across the direct / facility /
@@ -364,7 +383,7 @@ def apply_short_term_rating_override(
 
 
 def _record_unsolicited_ratings(
-    unsolicited: int,
+    counts: pl.DataFrame,
     errors: list[CalculationError],
 ) -> None:
     """Append one DQ015 warning per run if any assessment is flagged unsolicited.
@@ -380,13 +399,15 @@ def _record_unsolicited_ratings(
     the condition is a portfolio-level governance fact about which ECAI
     permissions the firm holds, not a defect in any individual rating.
 
-    ``unsolicited`` is the count of rows carrying an explicit ``False`` — the
+    ``counts`` gives eligible external rows and their supplied agencies. Only
+    rows carrying an explicit ``False`` count — the
     column is nullable with a ``True`` default — taken by
     :func:`_prepare_short_term_lookup` in the same ``collect_all`` as the
     short-term lookup, so the count never pays a materialisation of its own.
     """
-    if unsolicited:
-        errors.append(unsolicited_rating_not_filtered_warning(n=unsolicited))
+    count, agencies = counts.row(0)
+    if count:
+        errors.append(unsolicited_rating_not_filtered_warning(n=count, agencies=agencies))
 
 
 def _record_misscoped_st_ratings(
@@ -475,8 +496,8 @@ def enrich_with_property_coverage(
     # exposure to Art. 124J. Track per-beneficiary whether any RE collateral
     # row fails the qualifying test so the classifier can fire the gate.
     # ``is_qualifying_re`` has no schema default — null means "unreported"
-    # and is treated as qualifying here (fill_null(True) is a value fill).
-    is_non_qualifying_re = pl.col("is_qualifying_re").fill_null(True) == False  # noqa: E712
+    # and cannot establish the PRA qualifying conditions for a mixed pledge.
+    is_non_qualifying_re = ~pl.col("is_qualifying_re").eq_missing(True)
 
     # Multi-level linking with .over() allocation weights
     exposures = _join_property_collateral_multi_level(
@@ -962,7 +983,7 @@ def _join_property_collateral_multi_level(
             residential rows are filtered inline via ``filter(is_residential)``
             within the conditional ``group_by`` aggregate.
         is_non_qualifying_re: Per-collateral-row predicate flagging RE that
-            fails Art. 124A (``is_qualifying_re == False``); aggregated to a
+            lacks an effective affirmative Art. 124A assessment under Basel 3.1; aggregated to a
             per-beneficiary ``re_collateral_non_qualifying`` flag for the
             PRA PS1/26 Art. 124(4) all-or-nothing gate.
 
@@ -1219,12 +1240,19 @@ def _prepare_short_term_lookup(
     # stopped being true (arch_check ``engine_presence_guard_sites``).
     plans = [st_ratings]
     if errors is not None:
+        agency = (
+            pl.col("rating_agency")
+            if has_required_columns(ratings, {"rating_agency"})
+            else pl.lit(None, dtype=pl.String)
+        )
         plans.append(
-            ratings.filter(pl.col("is_solicited").eq_missing(other=False)).select(pl.len())
+            ratings.filter(
+                (pl.col("rating_type") == "external") & pl.col("is_solicited").eq_missing(False)
+            ).select(pl.len(), agency.drop_nulls().unique().sort().str.join(", ").alias("agencies"))
         )
     frames = pl.collect_all(plans)
     if errors is not None:
-        _record_unsolicited_ratings(int(frames[1].item()), errors)
+        _record_unsolicited_ratings(frames[1], errors)
     st_ratings_df = frames[0]
     if st_ratings_df.height == 0:
         return None

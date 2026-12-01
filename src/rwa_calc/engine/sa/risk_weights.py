@@ -125,7 +125,9 @@ from rwa_calc.engine.sa.issuer_rating_seniority import (
     crr_unrated_institution_rw,
 )
 from rwa_calc.engine.sa.jurisdiction import (
+    PSE_SHORT_ORIGINAL_MATURITY,
     pse_jurisdiction_not_permitted_expr,
+    pse_original_maturity_is_short,
     pse_short_term_eligible_expr,
 )
 from rwa_calc.engine.sa.obligor_st_contamination import (
@@ -194,6 +196,7 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     "is_adc": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_presold": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_qualifying_re": ColumnSpec(pl.Boolean, required=False),
+    "re_collateral_non_qualifying": ColumnSpec(pl.Boolean, default=False, required=False),
     "prior_charge_ltv": ColumnSpec(pl.Float64, default=0.0, required=False),
     "is_short_term_trade_lc": ColumnSpec(pl.Boolean, default=False, required=False),
     "has_short_term_ecai": ColumnSpec(pl.Boolean, default=False, required=False),
@@ -1034,6 +1037,9 @@ def _prepare_risk_weight_lookup(
         pl.col("maturity_date").cast(pl.Int32) - pl.col("value_date").cast(pl.Int32)
     ).cast(pl.Float64) / 365.0
     exposures = exposures.with_columns(
+        pse_original_maturity_is_short(pl.col("original_maturity_years"), dated=True).alias(
+            PSE_SHORT_ORIGINAL_MATURITY
+        ),
         pl.when(pl.col("original_maturity_years").is_null())
         .then(derived_original)
         .otherwise(pl.col("original_maturity_years"))
@@ -1210,7 +1216,9 @@ def _apply_b31_risk_weight_overrides(
         chain.when((uc == "PSE") & pse_jurisdiction_not_permitted_expr())
         .then(pl.lit(_SA_SHARED_RW["pse_non_equivalent_jurisdiction"]))
         # PSE short-term (Art. 116(3)): UK PSE, ORIGINAL maturity <= 3m -> 20%.
-        .when((uc == "PSE") & pse_short_term_eligible_expr(0.25))  # Art. 116(3) 3 months
+        .when(
+            (uc == "PSE") & pse_short_term_eligible_expr(pl.col(PSE_SHORT_ORIGINAL_MATURITY))
+        )  # Art. 116(3) 3 months
         .then(pl.lit(_SA_SHARED_RW["pse_short_term"]))
         # PSE unrated: sovereign-derived RW lookup (Art. 116(1), Table 2).
         # Maps cp_sovereign_cqs -> RW; falls back to 100% when sovereign
@@ -1428,7 +1436,9 @@ def _apply_crr_risk_weight_overrides(
         chain.when((uc == "PSE") & pse_jurisdiction_not_permitted_expr())
         .then(pl.lit(_SA_SHARED_RW["pse_non_equivalent_jurisdiction"]))
         # PSE short-term (Art. 116(3)): UK PSE, ORIGINAL maturity <= 3m -> 20%.
-        .when((uc == "PSE") & pse_short_term_eligible_expr(0.25))  # Art. 116(3) 3 months
+        .when(
+            (uc == "PSE") & pse_short_term_eligible_expr(pl.col(PSE_SHORT_ORIGINAL_MATURITY))
+        )  # Art. 116(3) 3 months
         .then(pl.lit(_SA_SHARED_RW["pse_short_term"]))
         # PSE unrated: sovereign-derived RW lookup (Art. 116(1), Table 2).
         # Maps cp_sovereign_cqs -> RW; falls back to 100% when sovereign

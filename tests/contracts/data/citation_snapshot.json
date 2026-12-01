@@ -1030,6 +1030,10 @@
     "CRR Art. 116(5)",
     "PS1/26, paragraph 116"
   ],
+  "rwa_calc.engine.sa.jurisdiction::pse_original_maturity_is_short": [
+    "CRR Art. 116(3)",
+    "PS1/26, paragraph 116"
+  ],
   "rwa_calc.engine.sa.jurisdiction::pse_short_term_eligible_expr": [
     "CRR Art. 116(3)",
     "PS1/26, paragraph 116"

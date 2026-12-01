@@ -472,3 +472,52 @@ def test_geo_flows_survive_canonical_mapping_and_quarterly_threshold(tmp_path):
         assert facts.filter((pl.col("row") == "0070") & (pl.col("column") == col))[
             "value"
         ].item() == pytest.approx(amount)
+
+
+def test_signed_nil_positive_filing_indicator_is_distinct_from_unknown_or_negative(tmp_path):
+    from dataclasses import replace
+
+    from rwa_calc.api.export import ResultExporter
+    from rwa_filer.model import CanonicalReturn
+    from rwa_filer.xbrl.reader import read_instance
+    from rwa_filer.xbrl.writer import write_instance
+
+    records = pl.from_dicts(
+        [
+            {
+                "indicator": code,
+                "filed": filed,
+                "nil_return": nil,
+                "rule": "BoE Filing Manual 1.7",
+                "decision_basis": "Approved annual template decision",
+                "source": "Finance return 47",
+                "approved_by": "FC",
+                "effective_from": date(2027, 1, 1),
+                "effective_to": END,
+            }
+            for code, filed, nil in (
+                ("C34.04.01", True, True),
+                ("C34.03.01", True, False),
+                ("C34.01.01", False, False),
+                ("OF08.05.01", True, True),
+            )
+        ]
+    )
+    response = _test_book(tmp_path, replace(history(), decisions=records))
+    result = ResultExporter().export_filing_package(
+        response, tmp_path / "return", reference_date=END, entity_identifier="5493001KJTIIGC8Y1R12"
+    )
+    findings = result.mapping.perimeter_findings
+    assert not any(
+        reason.startswith("C34.04.01:") or reason.startswith("C34.01.01:") for reason in findings
+    )
+    assert any(reason.startswith("C34.03.01: approved filing decision True") for reason in findings)
+    assert any(reason.startswith("OF08.05.01: signed nil return conflicts") for reason in findings)
+    ret = result.mapping.canonical
+    sample = CanonicalReturn.from_frame(
+        ret.header,
+        ret.table_facts("OF08.05.01.02"),
+        indicators={"OF08.05.01": True, "C34.04.01": True, "C34.01.01": False},
+    )
+    written = write_instance(sample, taxonomy="4.1.1")
+    assert read_instance(written.content, taxonomy="4.1.1").ret.indicators == sample.indicators

@@ -115,6 +115,8 @@ def apply_external_contributions(
             )
             if adjustment is None:
                 errors.append("OF 02: signed firm-wide OF-ADJ required for external contributions")
+    if floor is None and evidence.expected_s_trea is not None:
+        errors.append("OF 02: signed firm S-TREA has no calculated same-basis comparison")
     if evidence.expected_u_trea is None or (floor is not None and evidence.expected_s_trea is None):
         errors.append(
             "OF 02: independent approved firm U-TREA and, where applicable, S-TREA reconciliation unavailable"

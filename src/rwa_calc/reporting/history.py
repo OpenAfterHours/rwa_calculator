@@ -106,6 +106,7 @@ def backtesting_tables(
         if evidence.mapped_models is not None
         else {m["model"] for m in mappings}
     )
+    maps_by_grade = defaultdict(list)
     for mapping in mappings:
         if (
             not all(mapping[field] for field in ("model", "grade", "range_id", "agency", "rating"))
@@ -117,6 +118,7 @@ def backtesting_tables(
             or not 0 <= mapping["pd_lower"] < mapping["pd_upper"] <= 1
         ):
             raise ValueError("Invalid ECAI range, external rating or approval interval")
+        maps_by_grade[(mapping["model"], mapping["grade"])].append(mapping)
     groups: dict[tuple[str, str, str, str], dict[date, dict[str, tuple[float, bool, bool]]]] = (
         defaultdict(lambda: defaultdict(dict))
     )
@@ -148,11 +150,8 @@ def backtesting_tables(
             membership.append(("fixed", "18", "Total"))
         mapped = [
             m
-            for m in mappings
-            if model in mapped_models
-            and m["model"] == model
-            and m["grade"] == grade
-            and m["effective_from"] <= opened <= m["effective_to"]
+            for m in maps_by_grade[(model, grade)]
+            if model in mapped_models and m["effective_from"] <= opened <= m["effective_to"]
         ]
         if evidence.ecai_mapping and model in mapped_models and not mapped:
             missing_mappings.add((model, grade, opened))

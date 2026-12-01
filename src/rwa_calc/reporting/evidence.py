@@ -182,9 +182,18 @@ class ReportingEvidence:
             "effective_from",
             "effective_to",
         )
-        for code, filed, rule, basis, source, approval, start, end in (
-            self.decisions.select(fields).unique().iter_rows()
+        records = (
+            self.decisions
+            if "nil_return" in self.decisions.columns
+            else self.decisions.with_columns(pl.lit(False).alias("nil_return"))
+        )
+        for code, filed, rule, basis, source, approval, start, end, nil in (
+            records.select(*fields, "nil_return").unique().iter_rows()
         ):
+            if type(nil) is not bool or (nil and filed is not True):
+                raise ValueError(
+                    f"{code}: an explicit nil return requires a positive filing indicator"
+                )
             if not isinstance(start, date) or not isinstance(end, date) or end < start:
                 raise ValueError("Invalid filing decision effective dates")
             if not start <= self.reference_date <= end:

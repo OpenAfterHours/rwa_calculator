@@ -310,7 +310,9 @@ def build_canonical_return(
         ):
             issues.append("PRA001: filing header differs from the signed reporting perimeter")
         if not signed.filing_identifier and header.entity_identifier != signed.entity:
-            issues.append("PRA001: no approved link between internal reporting entity and filing identifier")
+            issues.append(
+                "PRA001: no approved link between internal reporting entity and filing identifier"
+            )
         expected = {table.filing_indicator for table in pack.tables.values()}
         supplied = set(decisions or {})
         if missing := sorted(expected - supplied):
@@ -324,8 +326,26 @@ def build_canonical_return(
             register = register.join(
                 current, on="indicator", how="full", coalesce=True, validate="1:1"
             )
+        signed_nils = (
+            set(register.filter(pl.col("nil_return").fill_null(False))["indicator"])
+            if "nil_return" in register.columns
+            else set()
+        )
+        substantive = {
+            pack.tables[code].filing_indicator
+            for code in facts.filter(
+                (pl.col("value").fill_null(0) != 0) | (pl.col("text_value").fill_null("") != "")
+            )
+            .get_column("table")
+            .unique()
+        }
         for code, filed in (decisions or {}).items():
-            if filed != (code in used):
+            if code in signed_nils:
+                if code in substantive:
+                    issues.append(
+                        f"{code}: signed nil return conflicts with reported nonzero or nonblank facts"
+                    )
+            elif filed != (code in used):
                 issues.append(
                     f"{code}: approved filing decision {filed} conflicts with available facts"
                 )

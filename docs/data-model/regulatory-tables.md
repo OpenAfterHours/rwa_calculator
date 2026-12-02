@@ -6,8 +6,8 @@ Every cited regulatory value in the rulepack packs `src/rwa_calc/rulebook/packs/
 
 Package version `0.3.34`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — 239 entries, content hash `dd4326f27bf70d9b`
-- **Basel 3.1** (`b31` @ 2027-01-01) — 275 entries, content hash `b690034bf82c639d`
+- **CRR** (`crr` @ 2026-01-01) — 244 entries, content hash `ab915aab5875fc83`
+- **Basel 3.1** (`b31` @ 2027-01-01) — 280 entries, content hash `738b5a20fbb9ef68`
 
 ## Regime features
 
@@ -60,6 +60,9 @@ On/off behaviour switches (`Feature`).
 | `output_floor` | off | on | CRR Art. 92 / PS1/26, paragraph 92 |
 | `post_model_adjustments` | off | on | CRR Art. 153 / PS1/26, paragraph 154 |
 | `purchased_dilution_supervisory_lgd_requires_el_pd` | off | on | CRR Art. 161(1)(g) / PS1/26, paragraph 161 |
+| `re_commercial_dependence_reads_each_property` | off | on | CRR Art. 126 / PS1/26, paragraph 124E |
+| `re_unassessed_income_flag_defers_to_other_sources` | off | on | CRR Art. 125 / PS1/26, paragraph 124E |
+| `re_unassessed_material_dependence_is_dependent` | off | on | CRR Art. 126 / PS1/26, paragraph 124E |
 | `regulatory_thresholds_fx_derived` | on | off | CRR Art. 123 / PS1/26, paragraph 147 |
 | `retail_art_123a_two_path_applicable` | off | on | CRR Art. 123 / PS1/26, paragraph 123A |
 | `revolving_uses_termination_maturity` | off | on | CRR Art. 162 / PS1/26, paragraph 162 |
@@ -70,6 +73,8 @@ On/off behaviour switches (`Feature`).
 | `sa_pf_phase_defaults_pre_operational` | off | on | CRR Art. 122 / PS1/26, paragraph 122B |
 | `sa_re_split_art_124_4_all_or_nothing` | off | on | CRR Art. 124 / PS1/26, paragraph 124 |
 | `sa_re_split_cre_rental_coverage_required` | on | off | CRR Art. 126 / PS1/26, paragraph 124H |
+| `sa_re_split_income_rre_whole_loan_path_applies` | off | on | CRR Art. 125 / PS1/26, paragraph 124G |
+| `sa_re_split_income_untyped_cre_whole_loan_path_applies` | off | on | CRR Art. 126 / PS1/26, paragraph 124I |
 | `sa_re_split_revised_parameters` | off | on | CRR Art. 125 / PS1/26, paragraph 124F |
 | `sa_re_split_whole_loan_path_applies` | off | on | CRR Art. 126 / PS1/26, paragraph 124H |
 | `sa_revised_ccf_table` | off | on | CRR Art. 111 / PS1/26, paragraph 111 |

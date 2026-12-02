@@ -99,8 +99,11 @@ import pytest
 from tests.fixtures.reporting_row_scope_portfolio import (
     CORPORATE_SHEET_TOTAL,
     DRAWN_CORP_IPRE,
+    DRAWN_DEFAULTED_RRE,
     DRAWN_RRE,
     LN_CORP_IPRE,
+    LN_DEFAULTED_RRE,
+    LTV_CORP_IPRE,
     LTV_RRE,
     VALUE_RRE,
     build_reporting_row_scope_bundle,
@@ -111,6 +114,7 @@ from rwa_calc.engine.pipeline import PipelineOrchestrator
 from rwa_calc.engine.sa.b31_risk_weight_tables import (
     B31_RESIDENTIAL_GENERAL_MAX_SECURED_RATIO,
     B31_RESIDENTIAL_GENERAL_SECURED_RW,
+    B31_RESIDENTIAL_INCOME_LTV_BANDS,
 )
 from rwa_calc.engine.sa.crr_risk_weight_tables import RESIDENTIAL_MORTGAGE_PARAMS
 from rwa_calc.reporting.corep.c07 import c07_class_sheets
@@ -127,7 +131,9 @@ _ROW_SCOPED: str = "0040"
 _ROW_MEMO_RESIDENTIAL: str = "0310"
 _ROW_TOTAL: str = "0010"
 
-#: The Basel 3.1 residential parent and materially dependent child.
+#: The Basel 3.1 residential rows the scope sentence governs, which the defaulted
+#: crossing leg reaches on the ``defaulted`` sheet (see ``TestBasel31RowScope``);
+#: the wider family is 0330-0344 / 0350-0354 / 0360.
 _B31_SCOPED_ROWS: tuple[str, ...] = ("0330", "0332")
 
 #: The formula every member of the scope's rule family carries, verbatim from the
@@ -154,13 +160,16 @@ _B31_SECURED_RW = B31_RESIDENTIAL_GENERAL_SECURED_RW
 _B31_MAX_SECURED_RATIO = B31_RESIDENTIAL_GENERAL_MAX_SECURED_RATIO
 
 
-@lru_cache(maxsize=len(_REGIMES))
-def _run(regime_key: str) -> tuple[pl.DataFrame, COREPTemplateBundle]:
+@lru_cache(maxsize=2 * len(_REGIMES))
+def _run(
+    regime_key: str, *, with_defaulted_residential: bool = False
+) -> tuple[pl.DataFrame, COREPTemplateBundle]:
     """The row-scope portfolio under one regime, memoised.
 
     ``PermissionMode.STANDARDISED`` with no model permissions in the bundle, so
     there is no path by which a leg could route IRB and quietly report nothing on
-    an SA template.
+    an SA template. ``with_defaulted_residential`` adds the Basel 3.1 crossing leg
+    (see ``TestBasel31RowScope``).
     """
     config = (
         CalculationConfig.crr(
@@ -171,7 +180,8 @@ def _run(regime_key: str) -> tuple[pl.DataFrame, COREPTemplateBundle]:
             reporting_date=date(2027, 12, 31), permission_mode=PermissionMode.STANDARDISED
         )
     )
-    result = PipelineOrchestrator().run_with_data(build_reporting_row_scope_bundle(), config)
+    bundle = build_reporting_row_scope_bundle(with_defaulted_residential=with_defaulted_residential)
+    result = PipelineOrchestrator().run_with_data(bundle, config)
     corep = COREPGenerator().generate_from_lazyframe(result.results, framework=_REGIMES[regime_key])
     return result.results.collect(), corep
 
@@ -492,10 +502,48 @@ class TestBasel31RowScope:
     registered. These assertions are the only gate, which is why each one is
     stated over every money column rather than over the total alone.
 
-    Under Basel 3.1 the income-dependent residential landlord is assigned to the
-    real-estate class under Article 124G. The real-estate sheet therefore has
-    positive values on both child rows. The corporate anchor provides a separate
-    class sheet on which none of those mortgage amounts may be reported.
+    Reachability, measured on this fixture:
+
+        0330, 0332   REACHED on the ``defaulted`` sheet by the crossing leg
+                     (``with_defaulted_residential=True``): a natural person's
+                     defaulted mortgage, materially dependent. PS1/26 Art. 112(2)
+                     Table A2 ranks exposures in default (row (5)) above real
+                     estate (row (7)), so the leg is on the ``defaulted`` sheet,
+                     but it keeps its residential class string and therefore its
+                     Art. 124 limb. Measured by stripping the sheet-scope term
+                     from ``corep/c07.py::_re_terms``: 0330 = 0332 = 300,000 there.
+                     NOT reached on the ``corporate`` sheet any more: the
+                     income-producing corporate leg used to stay there, but PS1/26
+                     Art. 124(1) puts no counterparty limit on the real-estate
+                     weights and Art. 124G(1) weights "the entirety" of a
+                     materially dependent residential exposure, so since P1.262
+                     the RE splitter reclassifies it whole to
+                     ``residential_mortgage`` and it lands in row 0332 of the
+                     real-estate sheet
+                     (``test_the_dependent_corporate_leg_is_class_i_in_row_0332``).
+        0331         not reachable out of scope: it needs ``c07_md`` False, i.e.
+                     a non-income-producing residential leg — which is exactly a
+                     loan-split candidate, so the splitter reclassifies it onto
+                     the real-estate sheet.
+        0340-0344    NOT REACHABLE, and the reason is regulatory rather than
+        0353, 0354   incidental. Measured by building the leg: a corporate loan
+                     on income-producing COMMERCIAL property is reclassified to
+                     ``commercial_mortgage`` in both regimes (CRR RW 0.50 /
+                     Basel 3.1 RW 1.50) and lands on the real-estate sheet,
+                     because Art. 126(2) / Art. 124I make income production the
+                     CONDITION of the preferential commercial treatment — the
+                     mirror image of Art. 125(2)(b), which makes it a
+                     disqualifier for residential. Drop the income flag and
+                     Basel 3.1 removes the CRR rental-coverage gate, so the leg
+                     becomes a split candidate and is reclassified anyway. Every
+                     remaining escape from the candidate gate (``is_adc``,
+                     defaulted, equity, covered bond, high risk) either moves the
+                     leg to a different sheet for an unrelated reason or pins a
+                     class assignment that is itself questionable.
+        0350-0352    not reached: they need ``is_qualifying_re`` False, which this
+                     fixture does not set. See the module docstring for why
+                     setting it on the existing leg is not a free win.
+        0360         not reached: needs ``is_adc``, per above.
 
     References:
     - PRA PS1/26 Annex II, OF 07.00 rows 0330 / 0331 / 0332
@@ -524,10 +572,25 @@ class TestBasel31RowScope:
         instruction reports only in exposure class (i). Asserted per money column
         because a scope applied to the exposure-value column and not to RWEA would
         satisfy a total-only check, and no published rule will ever second it.
+
+        Run WITH the defaulted crossing leg: since P1.262 the registered legs put
+        no residential-property leg off class (i) under Basel 3.1, so without it
+        this would hold with nothing out of scope (LESSONS C11(a)).
         """
         # Arrange / Act
-        _results, corep = _run("b31")
+        results, corep = _run("b31", with_defaulted_residential=True)
         real_estate = _real_estate_sheet()
+        crossing = results.filter(pl.col("exposure_reference") == LN_DEFAULTED_RRE)
+        assert crossing.height == 1, "the crossing leg is missing - nothing is out of scope"
+        leg = crossing.row(0, named=True)
+        shape = (leg["exposure_class"], leg["is_defaulted"], leg["property_type"])
+        assert shape == ("retail_mortgage", True, "residential"), (
+            f"crossing leg is {shape}: it must be a residential-class leg in default, "
+            "the shape the 0330 / 0332 limb terms match off class (i)"
+        )
+        assert leg["has_income_cover"] is True, "not materially dependent - row 0332 unreached"
+        assert leg["ead_final"] == pytest.approx(DRAWN_DEFAULTED_RRE)
+        assert "defaulted" in c07_class_sheets(corep.c07_00), "the leg's sheet is not emitted"
 
         # Assert — over the CLASS sheets: the Total sheet is their sum, so it
         # carries these rows from the in-scope sheet and is not an out-of-scope class.
@@ -551,20 +614,59 @@ class TestBasel31RowScope:
     def test_the_residential_rows_survive_on_the_real_estate_sheet(self) -> None:
         """The survivor half — what distinguishes a scope from a deletion.
 
-        Row 0330 includes the owner-occupier in 0331 and the landlord in 0332.
+        0330 is the parent, 0331 its not-materially-dependent half and 0332 its
+        dependent half. The survivor leg is a plain owner-occupier mortgage, so it
+        lands in 0331; the income-producing corporate leg is class (i) under
+        Basel 3.1 (P1.262) and lands in 0332. A null and a zero are different
+        claims and this asserts neither — it asserts the figures.
         """
         _results, corep = _run("b31")
         real_estate = _real_estate_sheet()
-        expected = {
+        expected_0010 = {
             "0330": DRAWN_RRE + DRAWN_CORP_IPRE,
             "0331": DRAWN_RRE,
             "0332": DRAWN_CORP_IPRE,
         }
-        for row_ref, exposure in expected.items():
+
+        # Assert
+        for row_ref, figure in expected_0010.items():
             for column in _MONEY_COLS:
-                assert _cell(corep, real_estate, row_ref, column) is not None
-            assert _cell(corep, real_estate, row_ref, "0010") == pytest.approx(exposure)
-        assert _cell(corep, real_estate, "0332", "0220") == pytest.approx(0.30 * DRAWN_CORP_IPRE)
+                assert _cell(corep, real_estate, row_ref, column) is not None, (
+                    f"{real_estate}: row {row_ref} col {column} is NULL — the scope has "
+                    "zeroed the rows it exists to place"
+                )
+            assert _cell(corep, real_estate, row_ref, "0010") == pytest.approx(figure)
+
+    def test_the_dependent_corporate_leg_is_class_i_in_row_0332(self) -> None:
+        """P1.262: the income-producing corporate leg is real estate under Basel 3.1.
+
+        PS1/26 Art. 124(1) "shall apply the risk weights set out in Articles 124F
+        to 124I to regulatory real estate exposures" with no counterparty limit,
+        and Art. 124G(1) weights "the entirety of a regulatory residential real
+        estate exposure that is materially dependent" by Table 6B. So the leg is
+        one ``residential_mortgage`` row (Art. 112(1)(i)) at the Table 6B weight
+        for its LTV, read from the pack — not the corporate CQS 3 weight on the
+        ``corporate`` sheet, where it sat before.
+        """
+        # Arrange
+        table_6b_rw = next(
+            float(band["risk_weight"])
+            for band in B31_RESIDENTIAL_INCOME_LTV_BANDS
+            if float(band["ltv_upper"]) >= LTV_CORP_IPRE
+        )
+
+        # Act
+        results, corep = _run("b31")
+        leg = results.filter(pl.col("exposure_reference") == LN_CORP_IPRE)
+
+        # Assert
+        assert leg.height == 1, "the dependent leg is weighted whole, never split"
+        assert leg["exposure_class"][0] == "residential_mortgage"
+        assert leg["has_income_cover"][0] is True
+        assert leg["risk_weight"][0] == pytest.approx(table_6b_rw)
+        assert _cell(corep, _real_estate_sheet(), "0332", "0220") == pytest.approx(
+            DRAWN_CORP_IPRE * table_6b_rw
+        )
 
     def test_guaranteed_mortgage_part_remains_outside_the_mortgage_rows(self) -> None:
         from tests.fixtures.reporting_default_populations_portfolio import (

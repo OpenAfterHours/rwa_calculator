@@ -491,6 +491,21 @@ partial use and roll-out plans.
 
     Rows 3.9-3.16 by **roll-out class** per Art. 147B, with row 5 for totals.
 
+!!! note "Standardised real-estate legs report in their obligor's class"
+    The class rows key the exposure's **Art. 147 class**, not its SA exposure class.
+    The two are the same for almost every leg, but the SA loan-splitter labels a
+    property-secured leg `residential_mortgage` / `commercial_mortgage` — classes
+    Article 147 does not have — so such a leg reports in its **obligor's** Art. 147
+    class (`exposure_class_irb`, as the classifier derived it): a corporate's
+    secured loan on row 3 *Corporates*, a natural person's residential leg on row 4.
+    A retail obligor's **commercial** leg goes to row 4 under CRR (the CRR retail
+    rows are "secured by immovable property") and to row 6 *Retail — Other* under
+    Basel 3.1 (PS1/26 Art. 147(5B) names residential property only). Before this
+    (P1.532) such a leg was on no class row while the Total kept it, so rows 1-6
+    did not sum to the Total. The shared derivation is
+    `reporting/kernel/art147.py::with_art147_class`; it is also what C 08.07 /
+    OF 08.07 and CMS2 key on.
+
 ### Reference Documents
 
 - CRR: `docs/assets/crr-pillar3-irb-credit-risk-instructions.pdf` (Annex XXII)
@@ -1055,6 +1070,15 @@ Basel 3.1 only — no CRR equivalent. Breaks down the credit risk comparison at 
 - Col d: sa_rwa for all exposures in each class
 - Sub-rows 0041/0042 filter by approach (F-IRB/A-IRB within corporates)
 - Sub-rows 0044, 0045, 0054 are null (require pipeline data not yet available)
+- The class rows key the exposure's **Art. 147 class** (`reporting/kernel/art147.py`).
+  An SA real-estate leg (`residential_mortgage` / `commercial_mortgage`) reports in
+  its obligor's class — a corporate's secured loan on row 0040, a natural person's
+  residential leg on rows 0050 / 0053, a natural person's commercial leg on rows
+  0050 / 0052 (PS1/26 Art. 147(5B)-(5C)). Before P1.532 such legs were on no class
+  row while the Total (`CMS2_TOTAL_CLASSES`) kept them, so rows 0010-0060 did not
+  foot to row 0070 in columns c and d.
+- `high_risk` and `international_organisation` legs are still claimed by no class
+  row (a separate, pre-existing gap); the Total keeps them.
 - CVA and securitisation are out of scope. **Counterparty credit risk is not excluded**: CMS2's row
   axis is the Art. 147 asset class, so an SA-CCR leg reports in its counterparty's class row (a bank
   counterparty under row 0020, Institutions) and in the col c total. CMS2 is the template that

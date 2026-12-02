@@ -10,6 +10,8 @@ Key responsibilities:
   own-approach RWEA carrier every COREP RWEA figure reads (``own_rwea``)
 - Approach and balance-sheet-side row filters (``filters``)
 - The origin / post-substitution two-basis discriminators (``bases``)
+- The Art. 147 class the scope-of-use templates (C 08.07, CR6-A, CMS2) row by,
+  routing an SA real-estate leg to its obligor's class (``art147``)
 - Null-safe column summation primitives (``sums``)
 - Template row-dict construction (``rows``)
 - Excel sheet writing with a readable-name header band (``excel``)

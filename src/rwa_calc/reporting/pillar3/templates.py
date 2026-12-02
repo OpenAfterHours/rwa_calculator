@@ -1030,12 +1030,15 @@ CMS2_SA_CLASS_MAP: dict[str, tuple[str, ...]] = {
 #
 # This is an ALLOW-list because ``RowPredicate`` has no negation, and it is
 # deliberately every sealed ``ExposureClass`` value EXCEPT ``ciu`` rather than
-# the union of the row tuples above: four classes (``high_risk``,
-# ``international_organisation`` and the two loan-splitter RE classes) are
-# claimed by no CMS2 row today, and whitelisting only the rows' own classes
-# would silently drop them from the Total as well — understating the floor
-# comparison instead of curing it. Their absence from the breakdown is a
-# pre-existing CMS2 mapping gap, tracked separately; it is not this carve-out.
+# the union of the row tuples above: two classes (``high_risk`` and
+# ``international_organisation``) are claimed by no CMS2 row today, and
+# whitelisting only the rows' own classes would silently drop them from the
+# Total as well — understating the floor comparison instead of curing it. Their
+# absence from the breakdown is a pre-existing CMS2 mapping gap; it is not this
+# carve-out. The two loan-splitter RE classes (``residential_mortgage`` /
+# ``commercial_mortgage``) stay HERE but no longer appear in any row tuple: the
+# class rows key the derived Art. 147 class (``reporting/kernel/art147.py``),
+# which reports such a leg in its obligor's class (P1.532).
 # A NEW ``ExposureClass`` member must be added here as well as to a row.
 CMS2_TOTAL_CLASSES: tuple[str, ...] = (
     "central_govt_central_bank",

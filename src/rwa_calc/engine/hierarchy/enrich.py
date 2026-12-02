@@ -62,6 +62,12 @@ from rwa_calc.domain.enums import ExposureClass, PropertyType
 from rwa_calc.engine.entity_class_maps import entity_types_by_sa_class
 from rwa_calc.engine.hierarchy.facility_fx import build_facility_fx, with_facility_currency_factor
 from rwa_calc.engine.hierarchy.ratings import applicable_external_assessments
+from rwa_calc.engine.hierarchy.re_income_flag import (
+    REPORTED_INCOME_FLAG,
+    add_income_flag_scratch,
+    add_unlinked_income_flag_scratch,
+    income_flag_level_lookups,
+)
 from rwa_calc.engine.hierarchy.re_ltv import derive_missing_ltv
 from rwa_calc.engine.kernels.allocation import (
     NO_DEFAULT,
@@ -648,6 +654,8 @@ def attach_obligor_country_to_equity(
 def add_collateral_ltv(
     exposures: pl.LazyFrame,
     collateral: pl.LazyFrame | None,
+    *,
+    pack: ResolvedRulepack,
 ) -> pl.LazyFrame:
     """
     Add LTV and property metadata from collateral for real estate risk weights.
@@ -659,19 +667,58 @@ def add_collateral_ltv(
     risk weight. Non-qualifying RE (Art. 124J) gets separate treatment under B31.
 
     Supports three levels of collateral linking based on beneficiary_type:
-    1. Direct (exposure/loan): beneficiary_reference matches exposure_reference
+    1. Direct (exposure/loan): beneficiary_reference matches exposure_reference.
+       Under Basel 3.1 the material-dependence flag is also read from a property
+       pledged with ``beneficiary_type = "contingent"`` (the full
+       ``DIRECT_BENEFICIARY_TYPES`` set the property-coverage step places at the
+       exposure); its other attributes are not (the preserved LTV-copy drift).
     2. Facility: beneficiary_reference matches parent_facility_reference
     3. Counterparty: beneficiary_reference matches counterparty_reference
 
     A real-estate row supplied WITHOUT a ``property_ltv`` still contributes its
     property attributes (type, Art. 124A qualifying flag, income dependence,
     prior charges); within a level a row that carries an LTV is preferred. The
-    loan row's own ``ltv`` and ``is_qualifying_re`` are the last fallback, and where no LTV is supplied at
-    all it is derived from the linked property value
+    loan row's own ``ltv`` and ``is_qualifying_re`` are the last fallback, and
+    where no LTV is supplied at all it is derived from the linked property value
     (:func:`re_ltv.derive_missing_ltv`, PS1/26 Art. 124C). Before this, a
     null-LTV row was dropped whole — its ``is_qualifying_re=False`` or
     commercial type with it — and any collateral file at all discarded the
     loan-level ``ltv`` (review RE-10 / CL-08).
+
+    Material dependence (``has_income_cover``) — the collateral loader no longer
+    defaults ``is_income_producing`` to False (P1.262), so a null reaches here as
+    "not assessed". What happens to it is regime-specific, through the
+    ``re_unassessed_income_flag_defers_to_other_sources`` Feature:
+
+    - **Basel 3.1 (on).** A property row that does not report the flag does not
+      mask one reported by another row at the same level or at a less specific
+      level (facility / counterparty), a ``contingent`` pledge's flag is read
+      (``re_income_flag.income_flag_level_lookups``), and
+      the loan row's own ``has_income_cover`` and ``property_type`` are the last
+      fallback — a collateral frame that does not describe the loan no longer
+      overwrites them. Where no row it reads reports the flag (a row pledged
+      under an unrecognised ``beneficiary_type`` is not read) it stays NULL,
+      for the classifier to resolve by PS1/26 Art. 124E
+      (``engine/classify/re_dependence.py``). A less specific explicit False is
+      taken the same way (not dependent; RE008 names it where no exception can
+      apply). That reading stands for PURE residential security. PURE
+      commercial security reads each property (Art. 124E(6)): any linked row's
+      True makes it dependent and any unreported one leaves it unassessed,
+      whatever the others report. MIXED security takes the keep-first row of the
+      most specific level that links a property, null included. Both need the
+      property coverage this function runs before, so they are carried in
+      scratch columns to ``re_income_flag.settle_income_flag_by_security``.
+    - **CRR (off) — unchanged by P1.262 (owner sign-off).** One row is read per
+      level (the keep-first row; ``exposure`` / ``loan`` pledges only at the
+      direct level), and its null reads as False at its own level, so it masks
+      a less specific level's flag as the loader default did; the coalesced flag defaults to
+      False; and a collateral frame still replaces the loan row's
+      ``has_income_cover`` and ``property_type``. Adopting the Basel 3.1
+      precedence here would surface True flags that CRR cannot price yet: a
+      dependent residential exposure outside the mortgage class keeps its
+      counterparty weight (CQS1 corporate 20%) rather than the CRR Art. 124(1)
+      100%, so the change would lower RWA for obligors weighted below the
+      Art. 125 35% and raise it for the rest (P1.262 residual).
 
     ``property_type`` leaves here lowercased on both paths (collateral or
     loan-level) — the same normalisation the input contract's DQ006 check
@@ -684,18 +731,21 @@ def add_collateral_ltv(
     Args:
         exposures: Unified exposures with exposure_reference
         collateral: Collateral data with beneficiary_reference and property_ltv (optional)
+        pack: The run's resolved rulepack (the precedence Feature above).
 
     Returns:
         Exposures with ltv, ltv_derived, property_type, has_income_cover, and
         is_qualifying_re columns added
     """
+    defers = pack.feature("re_unassessed_income_flag_defers_to_other_sources")
     # Check if collateral is valid for LTV processing
     # Requires beneficiary_reference and property_ltv columns
     required_cols = {"beneficiary_reference", "property_ltv"}
     if not has_required_columns(collateral, required_cols):
-        return _add_ltv_defaults_for_missing_collateral(exposures).with_columns(
+        exposures = _add_ltv_defaults_for_missing_collateral(exposures).with_columns(
             _lowercase_property_type()
         )
+        return add_unlinked_income_flag_scratch(exposures) if defers else exposures
 
     # Rows with LTV data, plus real-estate rows without it (their property
     # attributes still describe the security). A stable sort puts LTV-bearing
@@ -705,22 +755,38 @@ def add_collateral_ltv(
         pl.col("property_ltv").is_not_null()
         | (pl.col("collateral_type").str.to_lowercase() == "real_estate")
     ).sort(pl.col("property_ltv").is_null(), maintain_order=True)
+    # The loan row's own property data, kept as the last fallback. Its
+    # ``property_type`` / ``has_income_cover`` survive only under Basel 3.1.
+    loan_fallbacks: tuple[tuple[str, str], ...] = (
+        ("ltv", "_loan_ltv"),
+        ("is_qualifying_re", "_loan_qualifying_re"),
+    )
+    if defers:
+        loan_fallbacks += (
+            ("property_type", "_loan_property_type"),
+            ("has_income_cover", "_loan_has_income_cover"),
+        )
     exposures = exposures.with_columns(
-        pl.col("ltv").alias("_loan_ltv"),
-        pl.col("has_income_cover").alias("_loan_income_cover"),
-        pl.col("property_type").alias("_loan_property_type"),
-        pl.col("is_qualifying_re").alias("_loan_qualifying_re"),
+        pl.col(col).alias(loan_col) for col, loan_col in loan_fallbacks
     )
 
     # Multi-level linking: separate collateral by beneficiary_type, then
     # coalesce direct -> facility -> counterparty so the most specific
     # collateral wins (the allocation kernel's attribute-precedence sibling).
     # The collateral frame is sealed at the loader edge, so the four property
-    # columns always exist. A missing income-dependence assessment stays
-    # null until the classifier applies the regime's rule. NOTE the preserved
-    # LTV-copy drift: the direct filter is ``["exposure", "loan"]`` with no
-    # otherwise — contingent-beneficiary collateral is silently excluded here
-    # (unlike the property-coverage copy's unknown->direct fallback).
+    # columns always exist. NOTE the preserved LTV-copy drift: the direct filter
+    # of the PROPERTY attributes is ``["exposure", "loan"]`` with no otherwise —
+    # a property pledged with ``beneficiary_type = "contingent"`` gives its
+    # contingent no LTV / type / qualifying flag / prior charge here (unlike the
+    # property-coverage copy, which places it at the exposure).
+    # ``is_income_producing`` has no loader default (null = not assessed,
+    # P1.262). CRR reads it as False on the one row taken per level, as the
+    # loader default did. Basel 3.1 reads it through its own per-level lookups
+    # (``re_income_flag.income_flag_level_lookups``): a reported flag is not
+    # masked by an unreported row, and a ``contingent`` pledge's flag is read;
+    # commercial security reads each property (``settle_income_flag_by_security``).
+    # The ranked-charge shares (Art. 124C(3) / 124F(2) / 124H(2)) travel with the
+    # other property attributes.
     charge_columns = (
         "external_prior_charge_ltv",
         "own_prior_charge_ltv",
@@ -729,76 +795,73 @@ def add_collateral_ltv(
     ltv_collateral = ensure_columns(
         ltv_collateral, {name: ColumnSpec(pl.Float64, required=False) for name in charge_columns}
     )
-    attributes = (
+    property_attributes: tuple[tuple[str, pl.Expr], ...] = (
         *((name, pl.col(name)) for name in charge_columns),
         ("ltv", pl.col("property_ltv")),
         ("property_type", pl.col("property_type")),
-        ("income_cover", pl.col("is_income_producing")),
         ("qualifying_re", pl.col("is_qualifying_re")),
         ("prior_charge_ltv", pl.col("prior_charge_ltv")),
     )
-    direct_ltv = level_attribute_lookup(
-        ltv_collateral,
-        filter_expr=pl.col("beneficiary_type").str.to_lowercase().is_in(["exposure", "loan"]),
-        prefix="direct",
-        attributes=attributes,
-    )
-    facility_ltv = level_attribute_lookup(
-        ltv_collateral,
-        filter_expr=pl.col("beneficiary_type").str.to_lowercase() == "facility",
-        prefix="facility",
-        attributes=attributes,
-    )
-    counterparty_ltv = level_attribute_lookup(
-        ltv_collateral,
-        filter_expr=pl.col("beneficiary_type").str.to_lowercase() == "counterparty",
-        prefix="cp",
-        attributes=attributes,
-    )
+    if not defers:
+        crr_flag = pl.coalesce(pl.col("is_income_producing"), pl.lit(False))
+        property_attributes += (("income_cover", crr_flag),)
+    beneficiary_type = pl.col("beneficiary_type").str.to_lowercase()
+    lookups: list[tuple[pl.LazyFrame, str, str]] = [
+        (
+            level_attribute_lookup(
+                ltv_collateral, filter_expr=level, prefix=prefix, attributes=property_attributes
+            ),
+            key,
+            f"{prefix}_ref",
+        )
+        for prefix, level, key in (
+            ("direct", beneficiary_type.is_in(["exposure", "loan"]), "exposure_reference"),
+            ("facility", beneficiary_type == "facility", "parent_facility_reference"),
+            ("cp", beneficiary_type == "counterparty", "counterparty_reference"),
+        )
+    ]
+    if defers:
+        lookups += income_flag_level_lookups(ltv_collateral)
+    for lookup, key, ref in lookups:
+        exposures = exposures.join(lookup, left_on=key, right_on=ref, how="left")
 
-    # Join all three levels onto the exposures frame.
-    exposures = (
-        exposures.join(
-            direct_ltv,
-            left_on="exposure_reference",
-            right_on="direct_ref",
-            how="left",
+    prefixes = ("direct", "facility", "cp")
+    if defers:
+        exposures = add_income_flag_scratch(
+            exposures, prefixes=prefixes, exposure_flag=pl.col("_loan_has_income_cover")
         )
-        .join(
-            facility_ltv,
-            left_on="parent_facility_reference",
-            right_on="facility_ref",
-            how="left",
-        )
-        .join(
-            counterparty_ltv,
-            left_on="counterparty_reference",
-            right_on="cp_ref",
-            how="left",
-        )
-    )
 
-    # Prefer the nearest reported collateral assessment, then the exposure input.
+    # Earliest-prefix non-null wins. Basel 3.1: has_income_cover stays null
+    # when no level (nor, below, the loan row) provided a value — the
+    # classifier resolves it (P1.262). CRR: False, as before P1.262.
+    income_flag_spec = (
+        (REPORTED_INCOME_FLAG, "has_income_cover", NO_DEFAULT)
+        if defers
+        else ("income_cover", "has_income_cover", False)
+    )
     exposures = coalesce_attribute_levels(
         exposures,
-        prefixes=("direct", "facility", "cp"),
+        prefixes=prefixes,
         specs=(
             ("ltv", "ltv", NO_DEFAULT),
             ("property_type", "property_type", NO_DEFAULT),
-            ("income_cover", "has_income_cover", NO_DEFAULT),
+            income_flag_spec,
             ("qualifying_re", "is_qualifying_re", NO_DEFAULT),
             ("prior_charge_ltv", "prior_charge_ltv", NO_DEFAULT),
             *((name, name, NO_DEFAULT) for name in charge_columns),
         ),
     )
-    exposures = exposures.with_columns(
-        pl.coalesce("ltv", "_loan_ltv").alias("ltv"),
-        pl.coalesce("is_qualifying_re", "_loan_qualifying_re").alias("is_qualifying_re"),
-        pl.coalesce("has_income_cover", "_loan_income_cover").alias("has_income_cover"),
-        pl.coalesce("property_type", "_loan_property_type")
-        .str.to_lowercase()
-        .alias("property_type"),
-    ).drop("_loan_ltv", "_loan_income_cover", "_loan_property_type", "_loan_qualifying_re")
+    # The value read from a linked collateral row (above) wins; the loan row's
+    # own is the fallback.
+    exposures = (
+        exposures.with_columns(
+            pl.coalesce(col, loan_col).alias(col) for col, loan_col in loan_fallbacks
+        )
+        .drop([loan_col for _, loan_col in loan_fallbacks])
+        # After the loan fallback, so a loan-level ``property_type`` is
+        # canonicalised too (P1.362).
+        .with_columns(_lowercase_property_type())
+    )
     return derive_missing_ltv(exposures, collateral)
 
 
@@ -1147,7 +1210,8 @@ def _add_ltv_defaults_for_missing_collateral(exposures: pl.LazyFrame) -> pl.Lazy
     ``prior_charge_ltv`` values (e.g. CRE Art. 126(2)(d) scenarios where the
     LTV and income-cover flags live on the loan rather than a collateral row);
     overwriting them here would silently break the SA real-estate branch
-    downstream.
+    downstream. An absent ``has_income_cover`` is a typed null ("not
+    assessed", P1.262), never False.
     """
     existing = set(exposures.collect_schema().names())
     # (output column, default expression)

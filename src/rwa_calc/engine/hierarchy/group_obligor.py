@@ -67,6 +67,7 @@ from rwa_calc.engine.hierarchy.lending_groups import (
 )
 from rwa_calc.engine.materialise import materialise_frame
 from rwa_calc.engine.supporting_factors import e_star_contribution_expr
+from rwa_calc.engine.utils import order_free_sum
 
 logger = logging.getLogger(__name__)
 
@@ -186,8 +187,10 @@ def _representative_key() -> pl.Expr:
 
 
 def _measures(side: str) -> dict[str, pl.Expr]:
-    """Both group measures, summed per counterparty, for one side of the comparison."""
+    """Both group measures, summed per counterparty (order-free), for one side of the comparison."""
     return {
-        f"_threshold_{side}": pl.col("exposure_for_retail_threshold").sum(),
-        f"_e_star_{side}": e_star_contribution_expr(HIERARCHY_RESOLVED_EDGE.columns).sum(),
+        f"_threshold_{side}": order_free_sum(pl.col("exposure_for_retail_threshold")),
+        f"_e_star_{side}": order_free_sum(
+            e_star_contribution_expr(HIERARCHY_RESOLVED_EDGE.columns)
+        ),
     }

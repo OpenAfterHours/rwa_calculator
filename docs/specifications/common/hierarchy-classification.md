@@ -96,6 +96,12 @@ consolidated accounts (see [SME Detection](#sme-detection)).
   group whose totals it carries — the largest by the threshold amount, ties to
   the lowest reference; null for a counterparty in no group, which aggregates
   its own exposures.
+- Every group sum is taken in an order set by the values, not by the rows
+  (`engine.utils.order_free_sum`): the same exposures in any row order give the
+  same figures to the bit. A plain floating-point sum adds a group's rows in the
+  order they arrive, and `spill_edges=True` re-reads a spilled stage edge in a
+  different order, so the two modes reported totals one ulp apart (escape log
+  2026-12-02).
 - Residential property exposures are excluded from retail aggregation per CRR Art. 123(c)
 - `org_mappings` control edges are **not** unioned into these groups: the
   Art. 4(1)(39)(a) presumption ("unless it is shown otherwise") is a firm
@@ -217,7 +223,7 @@ Key rules:
 - **Root/standalone facilities** produce undrawn exposure records
 - **Sub-facilities are excluded** from producing their own undrawn records (avoids double-counting)
 - Negative drawn amounts are clamped to zero before aggregation (negative balances do not increase headroom)
-- Every facility with `undrawn_amount > 0` generates an exposure record, committed or not. A
+- Every facility with `undrawn_amount > 0` (above float dust; see the MOF section) generates an exposure record, committed or not. A
   `committed = False` facility is an **accepted, unconditionally cancellable (UCC) commitment**
   and its row is priced in the UCC bucket `LR` whatever `risk_type` it declares (PS1/26
   Table A1 row (7) 10%; CRR Annex I 4(a) 0%; a declared non-LR type raises `HIE004`). PS1/26
@@ -255,7 +261,7 @@ A **Multi-Option Facility** is any facility with at least one `child_type='facil
 2. Compute parent headroom: `parent_headroom = max(0, parent_limit − total_drawn − total_contingent)` rolled up across the whole descendant tree, each amount converted into the parent's currency.
 3. Sort the eligible sub-facilities (see the edge cases) by descending SA CCF — the SA CCF the sub's row **will be priced at** — with deterministic tie-break on `risk_type` then `facility_reference`. The ranking CCF is built from the same `engine/ccf.py` expressions as the CCF stage, on the columns the sub row carries: the sub's own bucket with the umbrella's `is_obs_commitment` (Table A1 row 5 / row 3 residual), then under CRR the Annex I 2(b)/3(b) original-maturity split of an `OC` bucket on the umbrella's dates, and under Basel 3.1 Table A1 row (4)(b) where the row's flag is `True` (the sub's own, or the umbrella's `True` filling a silent sub — see step 5) and the PS1/26 Art. 111(1)(c) lower-of against the sub's `underlying_risk_type`. Row (4)(b) is ranked only on a stated flag: its derivation reads the exposure class and obligor country, which do not exist before classification. The ordering is a worst-case-first allocation policy, not regulation — neither regime mentions multiple-option facilities.
 4. Walk subs in order. Allocate `min(sub_headroom_i, max(0, parent_headroom − cum_{i-1}))` to each sub, where `cum_{i-1}` is the running sum of higher-CCF allocations.
-5. Emit one `facility_undrawn` row per sub with `allocation > 0`. Each row is priced as the **sub-limit's own item** (PS1/26 Art. 111(1)(b) "the percentage specified in the corresponding row of Column B"; CRR Art. 111(1) / Art. 166(8) / (10)), so it carries, from the **sub**, outright — never coalesced to the umbrella, because a null there carries meaning (P1.452):
+5. Emit one `facility_undrawn` row per sub with `allocation > 0` (read past float dust — see below). Each row is priced as the **sub-limit's own item** (PS1/26 Art. 111(1)(b) "the percentage specified in the corresponding row of Column B"; CRR Art. 111(1) / Art. 166(8) / (10)), so it carries, from the **sub**, outright — never coalesced to the umbrella, because a null there carries meaning (P1.452):
     - `risk_type` (resolved from the sub's own `obs_product` through the regime's `obs_product_to_risk_type` map when it states none) and `counterparty_reference`;
     - `underlying_risk_type` — null means "not a commitment to issue", so a cash sub under an umbrella tagged as an LC commitment takes Table A1 row 5 40%, not the umbrella's 20% cap;
     - `is_uk_residential_mortgage_commitment` — tri-state, null means "derive Row (4)(b) on the row's own evidence", so an umbrella's explicit `False` does not suppress it. A sub that **states** the flag keeps it (`True` or `False`); the one fall-back is that a sub stating **nothing** takes an umbrella's `True` — an affirmative statement about the whole commitment covers a silent sub-line, so it is not moved off Row (4)(b)'s 50%;
@@ -269,6 +275,16 @@ A **Multi-Option Facility** is any facility with at least one `child_type='facil
 
     Every other column is the umbrella's. **Held on the umbrella pending an owner decision:** `value_date` / `maturity_date` (the CRR Annex I original-maturity split, and IRB M), `is_obs_commitment`, and `ccf_modelled`. Under a committed, limited umbrella the headroom a sub takes is still the umbrella's commitment (the uncommitted-sub rule below), so a shorter-dated or issued-item sub-line does not lower the CCF on its own terms until that is decided. `ead_modelled` also stays the umbrella's, and is therefore copied onto every waterfall and residual row — which multiplies the single facility exposure value of PS1/26 Art. 166D(3); that is a separate open defect, not settled here. `is_revolving` and the other QRRE-coupled columns stay the root's (P1.355). Provenance is captured in `mof_risk_type_source`.
 6. If `parent_headroom > sum(allocations)`, emit one **residual** row at the parent's own `risk_type` and `counterparty_reference` for the leftover headroom.
+
+**"Positive" means above float dust.** Every amount above — a facility's headroom, a sub's slice,
+the residual — is a difference of sums. Where the inputs make it exactly zero (a line drawn to its
+limit; sub-lines that exactly cover the umbrella's headroom), the binary result is one ulp either
+side of zero (9.3e-10 at GBP 7.8m), and *which* side depends on the order the grouped sums meet
+their rows. An amount is therefore emitted only when it exceeds
+`max(1e-6, 1e-11 × the largest amount it is a difference of)` — the facility's limit, and for a
+slice or the residual the waterfall's running sum too. That is one penny on a GBP 1bn line. A bare
+`> 0` made the row set depend on summation order: `spill_edges=True` emitted a different,
+run-to-run varying set of `_UNDRAWN_RESIDUAL` rows on the 200K benchmark (escape log 2026-11-24).
 
 **Worked example** — sub-limits exceed parent limit (waterfall caps):
 
@@ -1154,6 +1170,7 @@ All monetary values are converted to the base currency (GBP) using provided FX r
 | HIER-5 | Shared membership, chains and cycles — a counterparty in two lending groups counts in each and is tested against the largest; a chain or cycle is one group; `HIE007` names overlaps and cycles (`tests/unit/engine/test_lending_group_closure.py`) |
 | HIER-6 | Negative drawn amount clamping — negative balances do not increase undrawn headroom |
 | HIER-7 | Multi-rating resolution — CRR Art. 138 applied when ≥ 2 external ratings present |
+| HIER-8 | Group sums do not depend on row order — the threshold amount, E\*, the scoped-run increments and `lending_group_totals`, bit-identical in forward, reversed and shuffled order (`tests/unit/engine/test_lending_group_sum_order.py`) |
 
 ### Exposure Classification (CLASS)
 

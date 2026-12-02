@@ -12,6 +12,7 @@ that measure timing, these tests assert on correctness properties:
 - Output floor works correctly at portfolio level
 - Error accumulation is bounded and non-destructive
 - Column completeness in output frames
+- Results independent of input row order (bit-identical with every table reversed)
 
 References:
 - CRR Art. 92: Own funds requirements
@@ -26,6 +27,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.domain.enums import PermissionMode
@@ -782,3 +784,77 @@ class TestExposureReferenceUniqueness:
         total = len(df)
         unique = df.select("exposure_reference").n_unique()
         assert unique == total
+
+
+# =============================================================================
+# Input Row Order
+# =============================================================================
+
+
+def _reversed(dataset: dict[str, pl.LazyFrame]) -> dict[str, pl.LazyFrame]:
+    """The same input tables with every table's rows in reverse order."""
+    return {name: frame.collect().reverse().lazy() for name, frame in dataset.items()}
+
+
+def _order_sensitive_counterparties(dataset: dict[str, pl.LazyFrame]) -> int:
+    """Counterparties whose drawn loan amounts sum differently forward and reversed, in binary."""
+    loans = dataset["loans"].select("counterparty_reference", "drawn_amount").collect()
+    sensitive = 0
+    for _, rows in loans.group_by("counterparty_reference"):
+        amounts = rows["drawn_amount"].drop_nulls().to_list()
+        forward = backward = 0.0
+        for amount in amounts:
+            forward += amount
+        for amount in reversed(amounts):
+            backward += amount
+        sensitive += forward != backward
+    return sensitive
+
+
+class TestInputRowOrderInvariance:
+    """The same inputs in another row order give the same results, to the bit.
+
+    Why: a floating-point sum is not associative, so a group total taken in row
+    order can move by an ulp when the rows arrive differently - which is what
+    ``spill_edges=True`` does when it re-reads a spilled stage edge. Before the
+    order-free group sums (escape log 2026-12-02), reversing this book's input
+    tables moved ``lending_group_total_exposure`` on 4,243 rows and, under CRR,
+    ``supporting_factor`` on 31 rows and ``rwa_final`` on 23, every move an ulp.
+    Only a book this size reaches that: the fixtures' group sums are exact in
+    every order. Bit-identical, not approximate, so a tolerance cannot hide the
+    next order-dependent sum.
+    """
+
+    def test_stress_book_can_see_row_order(self, stress_dataset_10k: dict[str, pl.LazyFrame]):
+        """Adequacy: the book's own sums depend on order, or the tests below prove nothing."""
+        assert _order_sensitive_counterparties(stress_dataset_10k) >= 100
+
+    def test_crr_sa_results_do_not_depend_on_input_row_order(
+        self,
+        stress_dataset_10k: dict[str, pl.LazyFrame],
+        crr_sa_config: CalculationConfig,
+        crr_sa_result_10k_df: pl.DataFrame,
+    ):
+        """CRR SA: the SME supporting factor's E* and the retail threshold are group sums."""
+        reversed_df = run_pipeline(_reversed(stress_dataset_10k), crr_sa_config).results.collect()
+
+        assert_frame_equal(
+            crr_sa_result_10k_df.sort("exposure_reference"),
+            reversed_df.sort("exposure_reference"),
+            check_exact=True,
+        )
+
+    def test_b31_irb_results_do_not_depend_on_input_row_order(
+        self,
+        stress_dataset_10k: dict[str, pl.LazyFrame],
+        b31_irb_config: CalculationConfig,
+        b31_irb_result_10k_df: pl.DataFrame,
+    ):
+        """Basel 3.1 IRB: the GBP 880,000 retail threshold reads the group total."""
+        reversed_df = run_pipeline(_reversed(stress_dataset_10k), b31_irb_config).results.collect()
+
+        assert_frame_equal(
+            b31_irb_result_10k_df.sort("exposure_reference"),
+            reversed_df.sort("exposure_reference"),
+            check_exact=True,
+        )

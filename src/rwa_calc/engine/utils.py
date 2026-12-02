@@ -64,6 +64,43 @@ def partition_by_nullable(
     return pl.when(pl.col(key).is_not_null()).then(agg_expr).otherwise(else_expr)
 
 
+def order_free_sum(expr: pl.Expr) -> pl.Expr:
+    """Sum ``expr`` over its group in an order set by the values, not by the rows.
+
+    A floating-point sum is not associative: the same cent-denominated amounts
+    added in a different order can land one ulp apart. A plain ``.sum()`` adds a
+    group's values in row order, so its result depends on how the rows reached
+    it. ``spill_edges=True``, which re-reads a stage edge from parquet, then
+    reports a figure one ulp off the in-memory run's, and a group-by's output
+    order can differ between runs. Sorting the group's values first fixes the
+    order to the set of values itself, so any arrangement of the same rows gives
+    the same bits (escape log 2026-12-02). The result is the same sum to within
+    rounding, not a different measure.
+
+    Why ``cum_sum().last()`` and not ``sort().sum()``: the lazy optimiser drops a
+    ``sort`` (or ``sort_by``) in front of an order-insensitive aggregation as
+    redundant, so ``sort().sum()`` collects to a plain row-order sum - measured
+    on Polars 1.42, order-dependent in both ``group_by`` and ``.over``. A running
+    sum is order-sensitive, so the sort must stay in the plan, and its last value
+    is the sum taken in ascending order. It costs about 3x a plain ``.sum()``
+    under ``.over`` (0.5 s against 0.15 s on 2M rows in 600k groups).
+    ``tests/unit/engine/test_lending_group_sum_order.py`` collects through the
+    optimiser, so a Polars upgrade that rewrites this back to a plain sum fails
+    there.
+
+    Works wherever ``.sum()`` does: in ``group_by().agg()`` and under
+    ``.over(key)``. Nulls are ignored and an all-null group sums to 0, as with
+    ``.sum()``.
+
+    Args:
+        expr: The row-level amount to sum.
+
+    Returns:
+        The group's sum of ``expr``, independent of row order.
+    """
+    return expr.sort().cum_sum().last().fill_null(0)
+
+
 def effective_property_qualification(reporting_date: date) -> pl.Expr:
     """An affirmative undated snapshot or dated assessment by the reporting date is effective."""
     return (

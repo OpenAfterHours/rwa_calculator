@@ -505,13 +505,19 @@ def test_a_known_defect_without_a_verdict_counts_against_the_floor(
     ), findings
 
 
+#: The known-defect rate with one of the catalogue's known defects missed, rounded
+#: as ``injection_ratchet.known_defect_floor`` rounds it. Derived from the catalogue,
+#: not written in, so adding a known-defect mutant does not move the cases below.
+_ONE_MISSED = round((len(_KNOWN_DEFECTS) - 1) / len(_KNOWN_DEFECTS), 4)
+
+
 @pytest.mark.parametrize(
     ("floor", "passes"),
     [
         pytest.param(None, False, id="absent-means-90"),
         pytest.param(0.5, True, id="0.5"),
-        pytest.param(0.75, True, id="0.75-is-met-exactly"),
-        pytest.param(0.8, False, id="0.8"),
+        pytest.param(_ONE_MISSED, True, id="one-missed-is-met-exactly"),
+        pytest.param(round(_ONE_MISSED + 0.05, 4), False, id="above-one-missed"),
     ],
 )
 def test_the_floor_is_read_from_the_baseline(
@@ -520,12 +526,12 @@ def test_the_floor_is_read_from_the_baseline(
     floor: float | None,
     passes: bool,
 ) -> None:
-    """One known defect missed is 3/4 = 75%: the baseline's floor decides, in both outputs.
+    """One known defect missed (4/5 = 80% today): the baseline's floor decides, in both outputs.
 
-    A floor hardcoded at 90% fails the 0.5 and 0.75 cases; a missing key read as
+    A floor hardcoded at 90% fails the 0.5 and met-exactly cases; a missing key read as
     anything but 90% (0, say, which no run could breach) fails the first. The
     summary names the missed defect whether the floor passes or fails: a pass is
-    not "nothing missed", so the 0.5 and 0.75 cases fail a renderer that gates
+    not "nothing missed", so the 0.5 and met-exactly cases fail a renderer that gates
     the "not detected" line on the verdict instead of on what was missed.
     """
     # Arrange
@@ -539,6 +545,7 @@ def test_the_floor_is_read_from_the_baseline(
         baseline["known_defect_floor"] = floor
     applied = 0.9 if floor is None else floor
     total = len(_KNOWN_DEFECTS)
+    assert _ONE_MISSED < 0.9, "one miss meets the default floor - absent-means-90 proves nothing"
 
     # Act
     rc = injection_ratchet.check(boards, baseline)
@@ -559,7 +566,7 @@ def test_the_floor_is_read_from_the_baseline(
         ), findings
     assert floor_lines == [
         f"- `legacy`: {total}/{total} = 100% — **PASS**",
-        f"- `full`: {total - 1}/{total} = 75% — **{'PASS' if passes else 'FAIL'}**",
+        f"- `full`: {total - 1}/{total} = {_ONE_MISSED:.0%} — **{'PASS' if passes else 'FAIL'}**",
         f"  - not detected: `{_KNOWN}`",
     ], floor_lines
 

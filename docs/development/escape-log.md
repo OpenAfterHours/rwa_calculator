@@ -5674,6 +5674,89 @@ and each gate was observed red against the code as it shipped before the fix.
 - **Not covered**: `read_evidence` raises `UnicodeDecodeError`, not its own
   "incomplete or altered" error, on a damaged file (plan item P6.64).
 
+## 2026-11-24 — A facility headroom of exactly zero emitted a near-zero undrawn row, and spill mode emitted a different set of them every run
+
+- **Defect**: an undrawn headroom is a difference of sums — `limit - sum(drawn)`,
+  an MOF sub-line's slice `H - (cum - h)`, the umbrella's residual
+  `H - sum(allocation)` — and `engine/hierarchy/facility_undrawn.py` emitted a
+  row wherever it was `> 0`. Where the inputs make it exactly zero (sub-lines
+  that exactly cover the umbrella; a line drawn to its limit) the binary result
+  is one ulp either side of zero, 9.3e-10 at GBP 7.8m, and its sign is set by the
+  order the grouped sums meet their rows. Measured on the 200K benchmark (Basel
+  3.1, `PermissionMode.IRB`, 2027-01-01): in memory 777,105 rows on both runs,
+  **19 of them dust** (18 `_UNDRAWN_RESIDUAL`, one `_UNDRAWN_<sub>`; EAD 1.2e-11
+  to 3.8e-6); with `spill_edges=True` 777,127 and 777,126 rows, 41 and 40 dust,
+  a different set each run, because the parquet re-read sums in chunks. Sign:
+  overstatement, immaterial — the 19 rows carry 2.2e-6 of RWA in total. The harm
+  is the row set: the same inputs gave different exposure-level output by
+  execution mode and by run, which breaks the spill-parity contract and every
+  row-level diff or reconciliation run over it. Both regimes (the hierarchy stage
+  is regime-free), every class a facility reaches.
+- **Rule**: **Not a regulatory escape**, but what the row must carry is defined.
+  PS1/26 Glossary, "conversion factor" (`ps126app1.pdf`, 0-indexed p. 3): "the
+  currently undrawn amount of the commitment from that facility, the extent of
+  the commitment being determined by the advised limit". A line drawn to its
+  limit, or an umbrella its sub-lines exactly cover, has no currently undrawn
+  amount left to emit.
+- **Origin**: the residual and slice gates arrived with the descending-CCF
+  waterfall, `c2583f84` (2026-04-29, pre-harness, no batch footer); the root
+  gate predates it (`engine/hierarchy.py` by `9931b582`, 2026-01-28). Carried through `d3b67d00` (Phase 4 split) and CM-01's
+  `a43229f4` unchanged.
+- **Escape class**: `path-never-exercised`.
+- **Why every gate missed it**: two gates covered this code and ran, and neither
+  could reach the failing input. Every MOF and headroom unit test since
+  `c2583f84` used round amounts (GBP 10m, 2m, 60m) whose sums are exact in
+  binary, so the gates' dust branch never executed, however exact the asserted
+  row lists were. The spill-parity contract (`tests/integration/test_spill_edges_parity.py`,
+  CI job `Spill-Edge Parity`) asserts bit-identical results, but its bundle holds
+  two standalone facilities and no MOF. A second mechanism made parity alone
+  blind even on the path: a one-chunk book sums in one order in both modes, so
+  both emit the same dust row. Measured: the new dust bundle passes the exact
+  `assert_frame_equal` parity check on the unfixed code. The only instrument
+  that runs both modes at scale, `scripts/profile_memory.py`, measures RSS and
+  wall time and never compares the outputs.
+- **Gate change**: three, all in this change-set.
+  `tests/unit/test_facility_undrawn_commitments.py::TestHeadroomFloatDust`: one
+  cent-denominated case per gate, each chosen because it reproduces the residue
+  (residual, slice, root), plus
+  `test_headroom_rows_do_not_depend_on_the_order_drawings_are_summed_in`, the
+  spill mechanism at unit scale (1,000 exactly-drawn facilities, input order and
+  reversed: on the unfixed code 94 and 85 dust rows, 53 of them different), and
+  two penny guards that pin the tolerance below money. In the CI parity job,
+  `tests/integration/test_spill_edges_parity.py::_build_dust_bundle`, with
+  `test_float_dust_headroom_emits_no_undrawn_row[in_memory|spill]`, which asserts
+  the row set itself, since parity at that scale cannot. In
+  `scripts/defect_catalogue.py`, the mutant `known-headroom-float-dust`, so the
+  defect-injection scorecard keeps measuring it.
+- **Verified red**: route 1, a detached worktree at `1b7642c3` (pre-fix) with
+  only the two test files copied in:
+  `pytest tests/unit/test_facility_undrawn_commitments.py::TestHeadroomFloatDust tests/integration/test_spill_edges_parity.py`
+  -> `6 failed, 6 passed`, e.g.
+  `AssertionError: assert ['P_UNDRAWN_RESIDUAL', 'P_UNDRAWN_S1', 'P_UNDRAWN_S2'] == ['P_UNDRAWN_S1', 'P_UNDRAWN_S2']`
+  and `AssertionError: assert ['F1_UNDRAWN'] == []`. Route 3, the fixed module
+  with the catalogue mutant applied: the same 6 failed. The first draft of that
+  mutant reverted the residual gate alone and turned **nothing** red — the final
+  row filter, now dust-aware, masks it — so it would have scored as an escape;
+  the mutant reverts the shared predicate instead. After the fix, 200K: 777,086
+  rows in all four runs (memory x2, spill x2), identical `exposure_reference`
+  sets, no undrawn row below EAD 1e-3, the 19 dust rows the only ones removed.
+- **Fix**: `_exceeds_headroom_dust` — a headroom, slice or residual is emitted
+  only above `max(1e-6, 1e-11 x the largest amount it is a difference of)` (the
+  facility's limit; for a slice or the residual, the waterfall's running sum
+  too). The pair is `reporting/filing/canonical.py`'s `_SAME_FIGURE_*`, kept for
+  the same reason: summation-order rounding is ~1e-13 of a total, a penny on
+  GBP 50m is 2e-10. Measured dust tops out at 3.2e-15 of the limit. The engine's
+  own absolute zero guards (1e-10 in `engine/ccf.py` and `contracts/validation.py`)
+  would not have caught it: the dust grows with the facility, and the largest on
+  the 200K benchmark was 3.8e-6.
+- **Not covered**: the threshold is one penny on a GBP 1bn line, so real headroom
+  below a penny on a line above GBP 1bn is now dropped. A netting book whose gross
+  drawings far exceed the limit can leave dust above the limit-scaled threshold
+  (the netted gross is not a magnitude the gate sees).
+- **Lesson**: graduated (ledger, 2026-11-24). A `> 0` gate on a difference of
+  sums needs a test whose amounts are inexact in binary; round test amounts
+  cannot reach the branch.
+
 ## 2026-11-30 — CAPITAL: an SA guarantee on a collateralised loan was sized on the gross exposure, so most of it was wasted
 
 - **Defect**: on an SA exposure carrying both FCCM collateral (or Art. 219
@@ -5871,3 +5954,90 @@ The IRB-shapes snapshot reported an opening obligor, a new default, a one-year r
 A structural address and a live numeric cell allowed the wrong economic measure to pass the reporting checks. A quarterly CCR exposure or a CVA charge could land in a monthly derivative position, collateral, or OEM transaction-count cell. Model comparisons could also pick up the post-floor allocation. The four capital feeds had worked in constructed bundles while file-backed calculations omitted them.
 
 The acceptance case `test_capital_reporting_controls.py` writes the standard files in CSV and Parquet and reconciles their capital to the same in-memory portfolio. It compares reporting-date market values and signed margin, transaction counts, gross notionals and netting set totals to the specific published facts. It checks the fixed all/excluding-CCP sheets, qualified currency enumeration members, independent CVA component/scope amounts, and the CMS1/CMS2 permission and pre-floor bases. Missing independently required source controls block an ordinary filing. The structural coverage test compares the supported address sets to PRA001 4.1.1.
+
+## 2026-12-02 — Group totals over connected clients moved by an ulp with the order the rows arrived in, so spill mode and the in-memory run disagreed
+
+- **Defect**: every sum over a group of connected clients in
+  `engine/hierarchy/lending_groups.py` (and `group_obligor._measures`) added the
+  group's rows in the order they arrived. A floating-point sum is not
+  associative, so the same exposures in another order can land one ulp apart:
+  `lending_group_total_exposure` and `lending_group_adjusted_exposure` (the retail
+  threshold, CRR Art. 123(c) / PS1/26 Art. 123(1)(b)(ii)), `e_star_group_drawn`
+  (CRR Art. 501(1) E*), the scoped-run group increments and the
+  `lending_group_totals` frame. `spill_edges=True` re-reads a spilled stage edge
+  in a different order, so on the spill-parity dust bundle the two modes reported
+  24,564,064.229999997 and 24,564,064.23. Measured on the 10K stress book with
+  every input table reversed (pre-fix): CRR SA moved `lending_group_total_exposure`
+  on 4,243 of 43,335 rows, E* on 4,165, `supporting_factor` on 31 and `rwa_final`
+  on 23 (largest 2.3e-10 against a 3.0e13 total); Basel 3.1 IRB moved the two
+  threshold figures on 4,226 and 4,082 rows. Every move was at most 3.5e-16
+  relative. Sign: either way, immaterial in amount. A classification could flip
+  only where a group total sat within one ulp of the threshold. The harm is that
+  the same inputs gave different output bits by execution mode and by input row
+  order, which breaks the spill-parity contract.
+- **Rule**: not a regulatory escape. The amount owed "by the obligor client or
+  group of connected clients" is a property of the set of exposures, not of
+  their order.
+- **Origin**: older than this clone's history (shallow, from 2026-11-15). At
+  PR #567's merge-base `1b7642c` the hierarchy summed the same two figures as
+  `sum().over()` windows in `engine/hierarchy/enrich.py`. Measured there on the
+  unit test's 300-counterparty book, forward against reversed: 103 of 1,349 rows
+  differ in the total and 181 in the adjusted figure. `1e816d4` (P1.465,
+  2026-11-30) moved the sums to `lending_groups.py` and changed the total from
+  `sum(drawn) + sum(nominal)` to `sum(drawn + nominal)`. That did not create the
+  order dependence, but it moved it onto the dust bundle's amounts, which had
+  happened to sum exactly in both modes before.
+- **Escape class**: `path-never-exercised`.
+- **Why every gate missed it**: the spill-parity job asserts bit-identical
+  results, but until PR #567 its only bundle's group sums were exact in every
+  order. The 10K stress book reaches it on thousands of rows, but its one
+  repeat-run test (`TestDeterminism`) runs the same row order twice and compares
+  the RWA total at `rel=1e-10`, so it could see neither. No unit test
+  permuted rows; the closure tests use 400,000-per-counterparty amounts, which
+  sum exactly in any order. The gate that finally fired was PR #567's dust bundle
+  (`test_spill_run_matches_in_memory_on_float_dust_headroom`), once master's
+  P1.465 change was merged into it.
+- **Gate change**: three, all in this change-set.
+  `tests/unit/engine/test_lending_group_sum_order.py`: each carrier (the two
+  threshold figures, `lending_group_totals`, the scoped-run increments, E*) in
+  forward, reversed and shuffled order, with and without connected-client
+  groups, compared bit-exact. It also pins the helper against the lazy
+  optimiser and pins `.sum()`'s null rule. A module fixture asserts the book's
+  own sums are order-sensitive. In the stress suite (CI runs it),
+  `tests/acceptance/stress/test_stress_pipeline.py::TestInputRowOrderInvariance`
+  runs the 10K book with every input table reversed, CRR SA and Basel 3.1 IRB,
+  bit-exact, with its own adequacy assertion. That is the pipeline-wide form
+  of the property, so it also catches the next order-dependent sum, wherever it
+  is. In the CI `Spill-Edge Parity` job, the dust bundle from PR #567 is the
+  observed-red gate.
+- **Verified red**: the merged tree before the fix:
+  `pytest tests/integration/test_spill_edges_parity.py` -> `1 failed`,
+  `value mismatch for column "lending_group_total_exposure"`. The new unit file
+  on the unfixed tree -> `7 failed` (all value mismatches). Pre-fix worktree with
+  only the new stress test copied in ->
+  `TestInputRowOrderInvariance` red in both regimes (`e_star_group_drawn`,
+  `lending_group_adjusted_exposure`). Isolating mutants on the fixed helper:
+  `expr.sum()` -> `9 failed` (8 unit, plus the dust parity test);
+  `expr.sort().sum()` -> the same 9; dropping the `fill_null(0)` -> only
+  `test_order_free_sum_keeps_the_null_rule_of_sum`.
+- **Fix**: `engine.utils.order_free_sum` sums a group's values in ascending
+  order, `expr.sort().cum_sum().last().fill_null(0)`, and every group sum in
+  `lending_groups.py` and `group_obligor._measures` uses it. The obvious
+  `sort().sum()` does not work. Polars' lazy optimiser drops a `sort` (or
+  `sort_by`) in front of an order-insensitive aggregation, so it collects to the
+  plain row-order sum (measured on Polars 1.42, in `group_by` and under `.over`).
+  A running sum is order-sensitive, so the sort survives. It costs about 3x a
+  plain sum under `.over` (0.5 s against 0.15 s on 2M rows in 600k groups).
+  `engine_fill_null_sites` rose from 413 to 414 for the `fill_null(0)`, banked in
+  `scripts/arch_metrics.json`. It is not a defensive fill: it keeps `.sum()`'s
+  rule that an all-null group sums to 0, where a running sum's last value is
+  null.
+- **Not covered**: other plain `.sum()` aggregations in the engine are still taken
+  in row order. On the 10K stress book and both parity bundles, reversing every
+  input now changes no output bit, but a sum those books reach only with exact
+  amounts would not show. The stress gate reverses whole tables and does not
+  shuffle, and the facility-headroom sums of 2026-11-24 are guarded by tolerance
+  at the row gate, not made order-free.
+- **Lesson**: graduated (ledger, 2026-12-02). The second summation-order escape
+  in eight days. The gate is the property itself, results bit-identical under a
+  reordering of the inputs, rather than a test per sum site.

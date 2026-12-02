@@ -41,19 +41,16 @@ from tests.fixtures.p3_5.p3_5 import (
     EXPECTED_R1_D,
     EXPECTED_R1_E,
     EXPECTED_R1_F,
-    EXPECTED_R1_G,
     EXPECTED_R1_H,
     EXPECTED_R2_C,
     EXPECTED_R2_D,
     EXPECTED_R2_E,
     EXPECTED_R2_F,
-    EXPECTED_R2_G,
     EXPECTED_R2_H,
     EXPECTED_TOT_C,
     EXPECTED_TOT_D,
     EXPECTED_TOT_E,
     EXPECTED_TOT_F,
-    EXPECTED_TOT_G,
     EXPECTED_TOT_H,
     build_cr9_1_results_lf,
 )
@@ -88,9 +85,69 @@ def b31_cr9_1_bundle() -> Pillar3TemplateBundle:
     Uses generate_from_lazyframe with framework="BASEL_3_1" — same calling
     convention as test_p2_29_ov1_equity_subapproach.py.
     """
-    gen = LedgerShimPillar3Generator()
-    lf = build_cr9_1_results_lf()
-    return gen.generate_from_lazyframe(lf, framework="BASEL_3_1")
+    from dataclasses import replace
+    from datetime import date
+
+    from rwa_calc.contracts.config import CalculationConfig
+    from tests.fixtures.reporting_historical_portfolio import reporting_scope
+
+    reference = date(2027, 12, 31)
+    scope = reporting_scope(
+        CalculationConfig.basel_3_1(reporting_date=reference), with_history=True
+    )
+    records, events = [], []
+    for year in range(2022, 2027):
+        for obligor, grade, pd in (
+            ("x", "A", 0.004),
+            ("y", "A", 0.004),
+            ("z", "A", 0.005),
+            ("w", "BBB", 0.02),
+            ("v", "BBB", 0.02),
+        ):
+            records.append(
+                {
+                    "opening_date": date(year, 12, 31),
+                    "obligor": obligor,
+                    "sheet": "corporate_non_sme_airb",
+                    "model": "M",
+                    "grade": grade,
+                    "pd_pre": pd,
+                    "pd_post": pd,
+                    "opening_default": False,
+                }
+            )
+        events.append({"obligor": "y", "event_date": date(year + 1, 4, 15)})
+    map_rows = [
+        {
+            "model": "M",
+            "grade": grade,
+            "range_id": band,
+            "pd_lower": lower,
+            "pd_upper": upper,
+            "agency": "x267",
+            "rating": grade,
+            "effective_from": date(2020, 1, 1),
+            "effective_to": reference,
+        }
+        for grade, band, lower, upper in (
+            ("A", "0.1–0.75", 0.001, 0.0075),
+            ("BBB", "1.5–3", 0.015, 0.03),
+        )
+    ]
+    scope = replace(
+        scope,
+        irb_permission=True,
+        cohorts=pl.from_dicts(records),
+        defaults=pl.from_dicts(events),
+        ratings=pl.from_dicts(map_rows),
+    )
+    lf = build_cr9_1_results_lf().with_columns(
+        pl.lit("M").alias("model_id"),
+        pl.col("external_rating_equivalent").alias("internal_rating_grade"),
+    )
+    return LedgerShimPillar3Generator().generate_from_lazyframe(
+        lf, framework="BASEL_3_1", reporting_evidence=scope
+    )
 
 
 @pytest.fixture(scope="module")
@@ -278,7 +335,7 @@ class TestP35Cr91RowR1GradeA:
     def test_p3_5_cr9_1_r1_col_g_arithmetic_avg_pd(
         self, b31_cr9_1_bundle: Pillar3TemplateBundle
     ) -> None:
-        """R1 col g: arithmetic average PD ≈ 0.43333%."""
+        """Opening PD of the single obligor that defaulted during this year."""
         # Arrange
         row = _get_ecai_row(b31_cr9_1_bundle, "A")
 
@@ -286,9 +343,7 @@ class TestP35Cr91RowR1GradeA:
         actual = row["g"][0]
 
         # Assert
-        assert actual == pytest.approx(EXPECTED_R1_G, abs=0.001), (
-            f"R1 col g (avg PD %): expected {EXPECTED_R1_G:.5f}, got {actual}"
-        )
+        assert actual == pytest.approx(0.4)  # Opening PD of the newly defaulted obligor.
 
     def test_p3_5_cr9_1_r1_col_h_historical_dr(
         self, b31_cr9_1_bundle: Pillar3TemplateBundle
@@ -375,7 +430,7 @@ class TestP35Cr91RowR2GradeBBB:
     def test_p3_5_cr9_1_r2_col_g_arithmetic_avg_pd(
         self, b31_cr9_1_bundle: Pillar3TemplateBundle
     ) -> None:
-        """R2 col g: arithmetic average PD = 2.0%."""
+        """There are no in-year default events in the BBB range."""
         # Arrange
         row = _get_ecai_row(b31_cr9_1_bundle, "BBB")
 
@@ -383,9 +438,7 @@ class TestP35Cr91RowR2GradeBBB:
         actual = row["g"][0]
 
         # Assert
-        assert actual == pytest.approx(EXPECTED_R2_G, abs=0.001), (
-            f"R2 col g (avg PD %): expected {EXPECTED_R2_G}, got {actual}"
-        )
+        assert actual is None  # No obligors defaulted in this range.
 
     def test_p3_5_cr9_1_r2_col_h_historical_dr(
         self, b31_cr9_1_bundle: Pillar3TemplateBundle
@@ -482,9 +535,7 @@ class TestP35Cr91TotalRow:
         actual = row["g"][0]
 
         # Assert
-        assert actual == pytest.approx(EXPECTED_TOT_G, abs=0.001), (
-            f"Total col g (avg PD %): expected {EXPECTED_TOT_G}, got {actual}"
-        )
+        assert actual == pytest.approx(0.4)
 
     def test_p3_5_cr9_1_total_col_h_historical_dr(
         self, b31_cr9_1_bundle: Pillar3TemplateBundle
@@ -578,6 +629,8 @@ def _get_grade_column_values(df: pl.DataFrame) -> list[str | None]:
     The column may be named "external_rating_equivalent" or "b" (PD range/grade).
     Tries "external_rating_equivalent" first, falls back to "b".
     """
+    if "ecai_x267" in df.columns:
+        return df["ecai_x267"].to_list()
     if "external_rating_equivalent" in df.columns:
         return df["external_rating_equivalent"].to_list()
     if "b" in df.columns:
@@ -588,7 +641,7 @@ def _get_grade_column_values(df: pl.DataFrame) -> list[str | None]:
 def _get_ecai_row(bundle: Pillar3TemplateBundle, grade: str) -> pl.DataFrame:
     """Return the single CR9.1 row matching the given ECAI grade label."""
     df = _get_cr9_1_df(bundle)
-    ecai_col = "external_rating_equivalent" if "external_rating_equivalent" in df.columns else "b"
+    ecai_col = "ecai_x267"
     row = df.filter(pl.col(ecai_col) == grade)
     assert row.height == 1, (
         f"Expected exactly 1 CR9.1 row for grade {grade!r}, got {row.height}. "

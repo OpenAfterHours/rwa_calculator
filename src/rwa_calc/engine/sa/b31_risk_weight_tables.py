@@ -55,8 +55,14 @@ from rwa_calc.contracts.edges import (
     LOAN_SPLIT_SECURED_SHARE_COL,
 )
 from rwa_calc.domain.enums import ProjectPhase, PropertyType
+from rwa_calc.engine.re_split.charge_terms import preferential_charge_cap
 from rwa_calc.engine.sa.guarantor_rw import build_corporate_guarantor_rw_expr
-from rwa_calc.engine.sa.re_class import is_commercial_re_class, is_residential_re_class
+from rwa_calc.engine.sa.re_class import (
+    is_commercial_re_class,
+    is_residential_property,
+    is_residential_re_class,
+)
+from rwa_calc.engine.sa.re_obligor_rw import RE_OBLIGOR_UNSECURED_RW_COL
 from rwa_calc.rulebook.resolve import resolve
 
 # Basel 3.1 SA risk-weight values now live in packs/b31.py; the int-keyed CQS
@@ -112,7 +118,7 @@ def _ltv_bands_from_pack(name: str) -> list[dict[str, Decimal]]:
     return bands
 
 
-def _income_band_chain(ltv_expr: pl.Expr, name: str) -> pl.Expr:
+def b31_income_property_band_expr(ltv_expr: pl.Expr, name: str) -> pl.Expr:
     """Compile a pack income-RE ``BandedTable`` to a cumulative LTV when/then chain.
 
     Mirrors ``rulebook.compile.banded_expr`` but operates on a caller-supplied
@@ -520,8 +526,8 @@ class B31RealEstateRoute(NamedTuple):
 def b31_real_estate_route(uc: pl.Expr) -> B31RealEstateRoute:
     """The real-estate branch predicates for the upper-cased class ``uc``.
 
-    A null ``is_qualifying_re`` reads as qualifying (the input contract's
-    backward-compatible default), so only an explicit False routes to Art. 124J.
+    Preferential treatment requires an affirmative Art. 124A assessment. A
+    secured exposure without that assessment follows Art. 124J.
     Commercial must be tested before residential: ``COMMERCIAL_MORTGAGE``
     contains ``MORTGAGE`` (``is_commercial_re_class``).
 
@@ -544,12 +550,20 @@ def b31_real_estate_route(uc: pl.Expr) -> B31RealEstateRoute:
         | is_residential_re_class(uc)
         | (pl.col("property_type").fill_null("").is_in(["residential", "commercial"]))
     )
-    is_non_qualifying = pl.col("is_qualifying_re").fill_null(True) == False  # noqa: E712
+    # Article 124(4) applies to every property securing the exposure.
+    # Legacy result ledgers carry the exposure-level assessment alone. The newer
+    # aggregate can veto it when another property in the pledge does not qualify.
+    non_qualifying_pledge = pl.coalesce(
+        pl.selectors.by_name("re_collateral_non_qualifying", require_all=False), pl.lit(False)
+    )
+    is_non_qualifying = ~pl.col("is_qualifying_re").eq_missing(
+        True
+    ) | non_qualifying_pledge.eq_missing(True)
     has_ltv = pl.col("ltv").is_not_null()
     is_unvalued_property = pl.col("property_type").is_not_null() & ~has_ltv
     return B31RealEstateRoute(
         adc=pl.col("is_adc").fill_null(False),
-        other_re=(is_non_qualifying | is_unvalued_property) & is_re_class,
+        other_re=((is_non_qualifying & has_ltv) | is_unvalued_property) & is_re_class,
         commercial=is_commercial_re_class(uc) & has_ltv,
         residential=is_residential_re_class(uc) & has_ltv,
     )
@@ -666,7 +680,7 @@ def b31_residential_rw_expr(
     general = _b31_rre_split_terms(inputs, counterparty_rw_col).weight()
 
     # Income-producing residential (PRA PS1/26 Art. 124G, Table 6B)
-    base_income = _income_band_chain(ltv, "b31_residential_income_ltv_bands")
+    base_income = b31_income_property_band_expr(ltv, "b31_residential_income_ltv_bands")
     # Art. 124G(2): 1.25x multiplier for junior positions when LTV > 50%.
     # The multiplied RW is NOT capped at the 105% table maximum — e.g.
     # LTV > 100% gives 105% × 1.25 = 131.25%. (Contrast with Art. 124I(3)
@@ -714,7 +728,7 @@ def b31_commercial_rw_expr(counterparty_rw_col: str = "_cqs_risk_weight") -> pl.
     is_junior = inputs.prior_charge > 0.0
 
     # Income-producing CRE (PRA Art. 124I): 100% ≤80% LTV, 110% >80% LTV
-    base_income_rw = _income_band_chain(ltv, "b31_commercial_income_ltv_bands")
+    base_income_rw = b31_income_property_band_expr(ltv, "b31_commercial_income_ltv_bands")
     # Art. 124I(3): Junior charges replace the base with absolute RWs (not multipliers)
     junior_income_rw = (
         pl.when(ltv <= 0.60)
@@ -785,29 +799,47 @@ def b31_other_re_rw_expr(counterparty_rw_col: str = "_cqs_risk_weight") -> pl.Ex
     - CRE non-dependent: max(60%, Art. 124L counterparty-type RW)
 
     The non-income residual resolves the counterparty RW through the full
-    Art. 124L type table via the shared ``_b31_art_124l_cp_rw_expr`` helper —
-    Art. 124J has no counterparty gate, so all four limbs are reachable,
+    Art. 124L(1) type table via the shared ``_b31_art_124l_cp_rw_expr`` helper —
+    Art. 124J has no counterparty gate, so every limb is reachable,
     including social housing and the "other" full unsecured fallback:
-      - Natural person / retail-qualifying SME: 75% (Art. 124L(a))
-      - Other SME (non-retail): 85% (Art. 124L(b))
-      - Social housing: max(75%, unsecured counterparty RW) (Art. 124L(c))
-      - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(d/e))
+      - Natural person: 75% (Art. 124L(1)(a))
+      - Retail-qualifying SME: 75% (Art. 124L(1)(b))
+      - Other SME (non-retail): 85% (Art. 124L(1)(c))
+      - Residential exposure that is a social housing exposure: max(75%,
+        unsecured counterparty RW) (Art. 124L(1)(d))
+      - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(1)(e))
+    The helper does not test the property type for limb (d), so a social
+    housing obligor's commercial property also takes max(75%, cp) where limb
+    (e) gives cp - conservative, a filed residual (see the helper).
+
+    The unsecured counterparty RW of limbs (d)(ii) and (e) is "the risk weight
+    that would be assigned to an unsecured exposure to that counterparty". On a
+    leg the RE splitter re-classed to ``commercial_mortgage`` /
+    ``residential_mortgage`` that is the carried ``RE_OBLIGOR_UNSECURED_RW_COL``
+    (``engine/sa/re_obligor_rw.py``): the leg's own class has no CQS table, so
+    ``counterparty_rw_col`` is empty there and used to give 100% whatever the
+    obligor's rating (P5.13). Every other row - an unsplit row in its obligor's
+    class, an IRB row's SA-equivalent - carries no carrier and reads its own
+    ``counterparty_rw_col``, null-filled to the unrated corporate 100%.
 
     Requires columns: has_income_cover (Boolean), property_type (String),
                       cp_is_natural_person (Boolean), is_sme (Boolean),
                       qualifies_as_retail (Boolean), cp_is_social_housing
-                      (Boolean), counterparty_rw_col (Float64)
+                      (Boolean), counterparty_rw_col (Float64); optionally
+                      RE_OBLIGOR_UNSECURED_RW_COL (Float64)
 
     Returns:
         Expression resolving to Art. 124J risk weight
     """
     is_income = pl.col("has_income_cover").fill_null(False)
-    cp_rw = pl.col(counterparty_rw_col).fill_null(1.0)
-    is_resi = pl.col("property_type").fill_null("").str.to_lowercase() == "residential"
+    cp_rw = pl.coalesce(
+        cs.by_name(RE_OBLIGOR_UNSECURED_RW_COL, require_all=False), pl.col(counterparty_rw_col)
+    ).fill_null(1.0)
+    is_resi = is_residential_property()
 
-    # Art. 124L — Counterparty type routing for the Art. 124J non-income residual.
-    # Art. 124J has no counterparty gate, so all four limbs of the shared
-    # Art. 124L helper are reachable (incl. social housing and the "other"
+    # Art. 124L(1) — Counterparty type routing for the Art. 124J non-income
+    # residual. Art. 124J has no counterparty gate, so every limb of the shared
+    # Art. 124L helper is reachable (incl. social housing and the "other"
     # full-unsecured fallback).
     cp_rw_for_re = _b31_art_124l_cp_rw_expr(cp_rw)
 
@@ -875,10 +907,21 @@ def _b31_art_124l_cp_rw_expr(cp_rw: pl.Expr) -> pl.Expr:
 
     Shared by the Art. 124F RRE, Art. 124H CRE and Art. 124J Other-RE routers —
     resolves the unsecured/residual leg RW from the counterparty type:
-      - Natural person / retail-qualifying SME: 75% (Art. 124L(a))
-      - Other SME (non-retail): 85% (Art. 124L(b))
-      - Social housing: max(75%, unsecured counterparty RW) (Art. 124L(c))
-      - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(d/e))
+      - Natural person: 75% (Art. 124L(1)(a))
+      - Retail-qualifying SME: 75% (Art. 124L(1)(b))
+      - Other SME (non-retail): 85% (Art. 124L(1)(c))
+      - Residential exposure that is a social housing exposure: max(75%,
+        unsecured counterparty RW) (Art. 124L(1)(d))
+      - Other (corporate, institution, etc.): full unsecured RW (Art. 124L(1)(e))
+
+    Limb (d) reads "for residential real estate exposures that are social
+    housing exposures"; this helper keys it on ``cp_is_social_housing`` alone,
+    so on the Art. 124J(3) commercial route a social housing obligor takes
+    max(75%, cp) where limb (e) gives cp. Conservative wherever cp < 75%; a
+    filed residual (P5.13 review), not fixed here. The commercial Art. 124H
+    routes do not reach it: the Art. 124H(1) residual is gated to a natural
+    person or SME, whom limbs (a)-(c) catch first, and Art. 124H(3) reads
+    ``_b31_cre_other_counterparty_rw`` instead.
 
     The four type flags are optional pipeline columns (HIERARCHY_OUTPUT_SCHEMA /
     CLASSIFIER_OUTPUT_SCHEMA). They are resolved via coalesce against the schema
@@ -908,14 +951,14 @@ def _b31_art_124l_cp_rw_expr(cp_rw: pl.Expr) -> pl.Expr:
     ).fill_null(False)
     return (
         pl.when(is_natural | is_retail_sme)
-        .then(pl.lit(float(B31_RRE_RESIDUAL_RW_NATURAL_PERSON)))  # Art. 124L(a)
+        .then(pl.lit(float(B31_RRE_RESIDUAL_RW_NATURAL_PERSON)))  # Art. 124L(1)(a) / (b)
         .when(is_sme)
-        .then(pl.lit(float(B31_RRE_RESIDUAL_RW_OTHER_SME)))  # Art. 124L(b): other SME
+        .then(pl.lit(float(B31_RRE_RESIDUAL_RW_OTHER_SME)))  # Art. 124L(1)(c): other SME
         .when(is_social)
-        .then(  # Art. 124L(c): social housing floor
+        .then(  # Art. 124L(1)(d) (residential only - see docstring): max(75%, cp_rw)
             pl.max_horizontal(pl.lit(float(B31_RRE_RESIDUAL_RW_SOCIAL_HOUSING_FLOOR)), cp_rw)
         )
-        .otherwise(cp_rw)  # Art. 124L(d/e): full unsecured counterparty RW
+        .otherwise(cp_rw)  # Art. 124L(1)(e): full unsecured counterparty RW
     )
 
 
@@ -924,7 +967,10 @@ class _ReInputs(NamedTuple):
 
     ltv: pl.Expr  # null -> 100%, the conservative end of every LTV table
     is_income: pl.Expr  # materially dependent on the property's cash flows
-    prior_charge: pl.Expr  # charges ranking ahead, as a share of value; null -> none
+    prior_charge: pl.Expr  # external strictly higher-ranking claims only
+    own_prior: pl.Expr
+    external_equal: pl.Expr
+    stacked_charge: pl.Expr
 
 
 def _b31_re_inputs() -> _ReInputs:
@@ -932,7 +978,10 @@ def _b31_re_inputs() -> _ReInputs:
     return _ReInputs(
         ltv=pl.col("ltv").fill_null(1.0),
         is_income=pl.col("has_income_cover").fill_null(False),
-        prior_charge=pl.col("prior_charge_ltv").fill_null(0.0),
+        prior_charge=pl.coalesce("external_prior_charge_ltv", "prior_charge_ltv", pl.lit(0.0)),
+        own_prior=pl.coalesce("own_prior_charge_ltv", pl.lit(0.0)),
+        external_equal=pl.coalesce("external_pari_passu_ltv", pl.lit(0.0)),
+        stacked_charge=pl.coalesce("prior_charge_ltv", pl.lit(0.0)),
     )
 
 
@@ -952,11 +1001,31 @@ def _b31_loan_split_terms(
     inputs: _ReInputs, *, max_secured_ratio: Decimal, secured_rw: Decimal, cp_rw: pl.Expr
 ) -> _LoanSplitTerms:
     """The loan-split terms; Art. 124F(2) / 124H(2): prior charges reduce the 55% cap."""
-    effective_threshold = pl.max_horizontal(
-        pl.lit(0.0), pl.lit(float(max_secured_ratio)) - inputs.prior_charge
+    effective_threshold = preferential_charge_cap(
+        float(max_secured_ratio),
+        inputs.ltv,
+        inputs.prior_charge,
+        inputs.own_prior,
+        inputs.external_equal,
+    )
+    # Art. 124F(1) / 124H(1) compare a money amount with this exposure. Where
+    # the property is valued, the stacked LTV is not the loan's own exposure/value.
+    value = pl.sum_horizontal(
+        "residential_collateral_value_uncapped", "commercial_collateral_value_uncapped"
+    )
+    own_ltv = (
+        pl.when((inputs.stacked_charge > 0) & (value > 0) & (pl.col("ead_final") > 0))
+        .then(pl.col("ead_final") / value)
+        .otherwise(inputs.ltv)
+    )
+    # The splitter has already applied the rank adjustment in money to the secured leg.
+    share = (
+        pl.when(pl.col("re_split_role").is_in(["secured", "secured_rre", "secured_cre"]))
+        .then(1.0)
+        .otherwise(pl.min_horizontal(pl.lit(1.0), effective_threshold / own_ltv))
     )
     return _LoanSplitTerms(
-        share=pl.min_horizontal(pl.lit(1.0), effective_threshold / inputs.ltv),
+        share=share,
         secured_rw=pl.lit(float(secured_rw)),
         residual_rw=_b31_art_124l_cp_rw_expr(cp_rw),
     )
@@ -1012,6 +1081,11 @@ def _b31_cre_other_counterparty_rw(counterparty_rw_col: str) -> pl.Expr:
     always (an unrated SCRA grade C institution, 150%, reads 100% here). Before
     CL-10 every one of these rows read the same 100% null fill. A row whose own
     class has a CQS table (a corporate with commercial property) keeps it.
+
+    Art. 124J reads the obligor's weight from the pipeline itself instead
+    (``RE_OBLIGOR_UNSECURED_RW_COL``, P5.13), which prices institutions,
+    specialised lending and the Art. 122(6) election correctly; this limb has
+    not been moved onto it.
     """
     is_re_class = pl.col("exposure_class").str.to_uppercase().str.contains("MORTGAGE", literal=True)
     return (
@@ -1034,12 +1108,33 @@ def _b31_cre_person_or_sme() -> pl.Expr:
 # =============================================================================
 
 
+class PropertyChargeRatios(NamedTuple):
+    """Other claims on the property as fractions of its value, excluding the subject loan."""
+
+    external_prior: Decimal = Decimal(0)
+    own_prior: Decimal = Decimal(0)
+    external_equal: Decimal = Decimal(0)
+    own_equal: Decimal = Decimal(0)
+
+    def split(self, cap: Decimal, stacked: Decimal) -> tuple[Decimal, Decimal]:
+        """Eligible property fraction and this loan's share, Arts. 124F(2) and 124H(2)."""
+        zero, one = Decimal(0), Decimal(1)
+        all_prior = self.external_prior + self.own_prior
+        equal_pool = stacked - all_prior
+        outside = min(one, self.external_equal / equal_pool) if equal_pool > zero else zero
+        eligible = max(zero, cap - self.external_prior - max(zero, cap - all_prior) * outside)
+        subject = equal_pool - self.external_equal - self.own_equal
+        return eligible, min(one, eligible / subject) if subject > zero else one
+
+
 def lookup_b31_residential_rw(
     ltv: Decimal,
     is_income_producing: bool = False,
     counterparty_rw: Decimal = Decimal("0.75"),
     prior_charge_ltv: Decimal = Decimal("0"),
     is_junior: bool = False,
+    *,
+    ranked_charges: PropertyChargeRatios | None = None,
 ) -> tuple[Decimal, str]:
     """
     Look up Basel 3.1 residential RE risk weight for a single exposure.
@@ -1057,12 +1152,17 @@ def lookup_b31_residential_rw(
         counterparty_rw: Counterparty risk weight for general residential
             loan-splitting per Art. 124L counterparty type table
         prior_charge_ltv: LTV occupied by prior/pari passu charges (Art. 124F(2))
-        is_junior: Whether the exposure is in a junior lien position
+        is_junior: Whether an external charge ranks strictly ahead.
+        ranked_charges: Separate ranked shares. Supply stacked LTV with these shares.
+            Omit for the legacy scalar convention (own loan LTV for a split).
 
     Returns:
         Tuple of (risk_weight, description)
     """
-    _is_junior = is_junior or prior_charge_ltv > 0
+    external_prior = (
+        ranked_charges.external_prior if ranked_charges is not None else prior_charge_ltv
+    )
+    _is_junior = is_junior or external_prior > 0
 
     if is_income_producing:
         for band in B31_RESIDENTIAL_INCOME_LTV_BANDS:
@@ -1087,10 +1187,14 @@ def lookup_b31_residential_rw(
         Decimal("0"), B31_RESIDENTIAL_GENERAL_MAX_SECURED_RATIO - prior_charge_ltv
     )
     secured_ratio = min(Decimal("1.0"), effective_threshold / ltv) if ltv > 0 else Decimal("1.0")
+    if ranked_charges is not None:
+        effective_threshold, secured_ratio = ranked_charges.split(
+            B31_RESIDENTIAL_GENERAL_MAX_SECURED_RATIO, ltv
+        )
     rw = B31_RESIDENTIAL_GENERAL_SECURED_RW * secured_ratio + counterparty_rw * (
         Decimal("1.0") - secured_ratio
     )
-    threshold_desc = f"{float(effective_threshold):.0%}" if _is_junior else "55%"
+    threshold_desc = f"{float(effective_threshold):.0%}"
     return rw, (
         f"B31 RRE (general, loan-split): {float(rw):.1%} "
         f"(LTV {float(ltv):.0%}, threshold {threshold_desc}, "
@@ -1106,6 +1210,8 @@ def lookup_b31_commercial_rw(
     is_natural_person_or_sme: bool = True,
     prior_charge_ltv: Decimal = Decimal("0"),
     is_junior: bool = False,
+    *,
+    ranked_charges: PropertyChargeRatios | None = None,
 ) -> tuple[Decimal, str]:
     """
     Look up Basel 3.1 commercial RE risk weight for a single exposure.
@@ -1126,12 +1232,17 @@ def lookup_b31_commercial_rw(
             or SME. True = loan-splitting (Art. 124H(1-2)); False = max/min
             formula (Art. 124H(3)). Default True for backward compatibility.
         prior_charge_ltv: LTV occupied by prior/pari passu charges (Art. 124F(2))
-        is_junior: Whether the exposure is in a junior lien position
+        is_junior: Whether an external charge ranks strictly ahead.
+        ranked_charges: Separate ranked shares. Supply stacked LTV with these shares.
+            Omit for the legacy scalar convention (own loan LTV for a split).
 
     Returns:
         Tuple of (risk_weight, description)
     """
-    _is_junior = is_junior or prior_charge_ltv > 0
+    external_prior = (
+        ranked_charges.external_prior if ranked_charges is not None else prior_charge_ltv
+    )
+    _is_junior = is_junior or external_prior > 0
 
     if is_income_producing:
         for band in B31_COMMERCIAL_INCOME_LTV_BANDS:
@@ -1164,10 +1275,14 @@ def lookup_b31_commercial_rw(
         secured_ratio = (
             min(Decimal("1.0"), effective_threshold / ltv) if ltv > 0 else Decimal("1.0")
         )
+        if ranked_charges is not None:
+            effective_threshold, secured_ratio = ranked_charges.split(
+                B31_COMMERCIAL_GENERAL_MAX_SECURED_RATIO, ltv
+            )
         rw = B31_COMMERCIAL_GENERAL_SECURED_RW * secured_ratio + counterparty_rw * (
             Decimal("1.0") - secured_ratio
         )
-        threshold_desc = f"{float(effective_threshold):.0%}" if _is_junior else "55%"
+        threshold_desc = f"{float(effective_threshold):.0%}"
         return rw, (
             f"B31 CRE (general, loan-split): {float(rw):.1%} "
             f"(LTV {float(ltv):.0%}, threshold {threshold_desc}, "
@@ -1178,7 +1293,11 @@ def lookup_b31_commercial_rw(
     # General CRE — other counterparties (PRA Art. 124H(3)):
     # max(60%, min(counterparty_RW, the Art. 124I RW incl. 124I(3) junior)).
     income_rw, _ = lookup_b31_commercial_rw(
-        ltv, is_income_producing=True, prior_charge_ltv=prior_charge_ltv, is_junior=is_junior
+        ltv,
+        is_income_producing=True,
+        prior_charge_ltv=prior_charge_ltv,
+        is_junior=is_junior,
+        ranked_charges=ranked_charges,
     )
     rw = max(B31_COMMERCIAL_GENERAL_SECURED_RW, min(counterparty_rw, income_rw))
     return rw, (

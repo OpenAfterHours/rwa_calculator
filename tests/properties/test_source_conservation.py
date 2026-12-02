@@ -332,8 +332,9 @@ CR4_OFF_BS_GROSS_COLUMN = "b"
 
 #: C 07.00's total row and its gross-exposure column. The cell is a SafeSum over
 #: ``reporting_gross_on_bs``, ``reporting_gross_off_bs`` and ``c07_ccr_gross``, so
-#: the identity it satisfies is the COMBINED on-plus-off input amount. No corpus
-#: portfolio carries a CCR leg, so the third term contributes nothing.
+#: the identity it satisfies is the COMBINED on-plus-off input amount. No
+#: ``TEMPLATE_PORTFOLIOS`` member carries a CCR leg, so the third term contributes
+#: nothing (``branch_limbs``' repo is A-IRB-treated and reports on C 08.01).
 C07_TOTAL_ROW = "0010"
 C07_GROSS_COLUMN = "0010"
 

@@ -86,6 +86,7 @@ def _slotting_results() -> pl.LazyFrame:
             ],
             "is_hvcre": [False, False, False, False, False, False],
             "is_short_maturity": [True, False, True, False, False, False],
+            "slotting_short_maturity_rw_applied": [True, False, True, False, False, False],
             "risk_weight": [0.50, 0.90, 1.15, 2.50, 0.0, 0.70],
             "ead_final": [1_000_000, 2_000_000, 500_000, 300_000, 100_000, 1_500_000],
             "rwa_final": [500_000, 1_800_000, 575_000, 750_000, 0, 1_050_000],
@@ -117,6 +118,7 @@ def _slotting_results_with_irb() -> pl.LazyFrame:
             "slotting_category": ["strong", "good", None, None],
             "is_hvcre": [False, False, None, None],
             "is_short_maturity": [True, False, None, None],
+            "slotting_short_maturity_rw_applied": [True, False, None, None],
             "risk_weight": [0.50, 0.90, 0.65, 0.45],
             "ead_final": [1_000_000, 2_000_000, 500_000, 300_000],
             "rwa_final": [500_000, 1_800_000, 325_000, 135_000],
@@ -145,6 +147,7 @@ def _b31_slotting_with_hvcre() -> pl.LazyFrame:
             "slotting_category": ["strong", "strong"],
             "is_hvcre": [False, True],
             "is_short_maturity": [False, False],
+            "slotting_short_maturity_rw_applied": [False, False],
             "risk_weight": [0.70, 0.95],
             "ead_final": [2_000_000, 1_000_000],
             "rwa_final": [1_400_000, 950_000],
@@ -179,6 +182,7 @@ def _fully_substituted_slotting_result() -> pl.LazyFrame:
             "slotting_category": ["strong"],
             "is_hvcre": [False],
             "is_short_maturity": [True],
+            "slotting_short_maturity_rw_applied": [True],
             "exposure_type": ["loan"],
             "risk_weight": [0.50],
             "ead_final": [80.0],
@@ -221,6 +225,7 @@ def _slotting_with_supporting_factors() -> pl.LazyFrame:
             "slotting_category": ["strong"],
             "is_hvcre": [False],
             "is_short_maturity": [False],
+            "slotting_short_maturity_rw_applied": [False],
             "risk_weight": [0.70],
             "ead_final": [1_000_000],
             "rwa_final": [525_000],
@@ -245,7 +250,7 @@ class TestC0806TemplateDefinitions:
         assert len(CRR_C08_06_COLUMNS) == 10
 
     def test_b31_column_count(self):
-        assert len(B31_C08_06_COLUMNS) == 11
+        assert len(B31_C08_06_COLUMNS) == 10
 
     def test_b31_adds_fccm_column(self):
         b31_refs = {c.ref for c in B31_C08_06_COLUMNS}
@@ -257,7 +262,7 @@ class TestC0806TemplateDefinitions:
         assert len(CRR_C08_06_ROWS) == 12
 
     def test_b31_row_count(self):
-        assert len(B31_C08_06_ROWS) == 14
+        assert len(B31_C08_06_ROWS) == 10
 
     def test_b31_adds_substantially_stronger_rows(self):
         b31_refs = {row[0] for row in B31_C08_06_ROWS}
@@ -342,8 +347,8 @@ class TestC0806Generation:
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_slotting_results(), framework="BASEL_3_1")
         for sl_type, df in bundle.c08_06.items():
-            # 11 data columns + row_ref + row_name = 13
-            assert len(df.columns) == 13, f"{sl_type}: expected 13 cols, got {len(df.columns)}"
+            # Ten published data columns plus row_ref and row_name.
+            assert len(df.columns) == 12, f"{sl_type}: expected 12 cols, got {len(df.columns)}"
 
     def test_c08_06_empty_for_sa_only(self):
         gen = LedgerShimCorepGenerator()
@@ -577,7 +582,11 @@ class TestC0806ColumnValues:
 
         def c08_06_total(column_ref: str) -> float:
             return sum(
-                sheet.filter(pl.col("row_ref").is_in(["0110", "0120"]))[column_ref].sum()
+                sheet.filter(
+                    pl.col("row_ref").is_in(
+                        ["0095"] if framework == "BASEL_3_1" else ["0110", "0120"]
+                    )
+                )[column_ref].sum()
                 for sheet in bundle.c08_06.values()
             )
 
@@ -604,6 +613,7 @@ def _mixed_gross_side_carrier_data():
             "sl_type": ["project_finance"] * 3,
             "slotting_category": ["strong"] * 3,
             "is_short_maturity": [True, True, True],
+            "slotting_short_maturity_rw_applied": [True, True, True],
             "exposure_type": ["loan", "contingent", "facility_undrawn"],
             "risk_weight": [0.5, 0.5, 0.5],
             "ead_final": [5000.0, 1000.0, 3000.0],
@@ -669,7 +679,7 @@ class TestC0806B31Features:
         bundle = gen.generate_from_lazyframe(_slotting_results(), framework="BASEL_3_1")
         pf = bundle.c08_06["project_finance"]
         # Strong/short has actual data — FCCM should be None
-        strong_short = pf.filter(pl.col("row_ref") == "0010")
+        strong_short = pf.filter(pl.col("row_ref") == "0005")
         assert strong_short["0031"][0] is None
 
     def test_b31_hvcre_separate_sl_type(self):
@@ -682,14 +692,14 @@ class TestC0806B31Features:
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_b31_slotting_with_hvcre(), framework="BASEL_3_1")
         hvcre = bundle.c08_06["hvcre"]
-        total_long = hvcre.filter(pl.col("row_ref") == "0120")
+        total_long = hvcre.filter(pl.col("row_ref") == "0095")
         assert total_long["0040"][0] == pytest.approx(1_000_000, rel=1e-4)
 
     def test_b31_ipre_excludes_hvcre(self):
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_b31_slotting_with_hvcre(), framework="BASEL_3_1")
         ipre = bundle.c08_06["ipre"]
-        total_long = ipre.filter(pl.col("row_ref") == "0120")
+        total_long = ipre.filter(pl.col("row_ref") == "0095")
         # Only IPRE exposure (2M), not HVCRE (1M)
         assert total_long["0040"][0] == pytest.approx(2_000_000, rel=1e-4)
 
@@ -700,8 +710,8 @@ class TestC0806B31Features:
             _b31_slotting_with_flagged_ipre(), framework="BASEL_3_1"
         )
 
-        ipre_total = bundle.c08_06["ipre"].filter(pl.col("row_ref") == "0120")["0040"][0]
-        hvcre_total = bundle.c08_06["hvcre"].filter(pl.col("row_ref") == "0120")["0040"][0]
+        ipre_total = bundle.c08_06["ipre"].filter(pl.col("row_ref") == "0095")["0040"][0]
+        hvcre_total = bundle.c08_06["hvcre"].filter(pl.col("row_ref") == "0095")["0040"][0]
 
         assert ipre_total == pytest.approx(2_000_000, rel=1e-4)
         assert hvcre_total == pytest.approx(1_000_000, rel=1e-4)
@@ -720,7 +730,7 @@ class TestC0806B31Features:
 
         assert "hvcre" not in bundle.c08_06
         pf = bundle.c08_06["project_finance"]
-        pf_total = pf.filter(pl.col("row_ref").is_in(["0110", "0120"]))["0040"].sum()
+        pf_total = pf.filter(pl.col("row_ref") == "0095")["0040"].sum()
         assert pf_total == pytest.approx(3_000_000, rel=1e-4)
 
     def test_b31_substantially_stronger_rows_present(self):
@@ -779,7 +789,7 @@ class TestC0806SupportingFactors:
             _slotting_with_supporting_factors(), framework="BASEL_3_1"
         )
         pf = bundle.c08_06["project_finance"]
-        strong_long = pf.filter(pl.col("row_ref") == "0020")
+        strong_long = pf.filter(pl.col("row_ref") == "0035")
         # B31 should use rwa_final (525K) — no separate post-factor under B31
         assert strong_long["0080"][0] == pytest.approx(525_000, rel=1e-4)
 
@@ -833,6 +843,7 @@ class TestC0806EdgeCases:
                 "approach_applied": ["slotting"],
                 "slotting_category": ["strong"],
                 "is_short_maturity": [True],
+                "slotting_short_maturity_rw_applied": [True],
                 "risk_weight": [0.50],
                 "ead_final": [1_000_000],
                 "rwa_final": [500_000],
@@ -845,7 +856,7 @@ class TestC0806EdgeCases:
         assert "specialised_lending" in bundle.c08_06
 
     def test_no_maturity_column_defaults_to_long(self):
-        """Without is_short_maturity, all exposures go to long maturity rows."""
+        """Without the maturity band carrier, all exposures go to long maturity rows."""
         lf = pl.LazyFrame(
             {
                 "exposure_reference": ["SL01"],
@@ -879,6 +890,7 @@ class TestC0806EdgeCases:
                 "sl_type": ["project_finance"],
                 "slotting_category": ["strong"],
                 "is_short_maturity": [True],
+                "slotting_short_maturity_rw_applied": [True],
                 "risk_weight": [0.50],
                 "ead_final": [0.0],
                 "rwa_final": [0.0],
@@ -908,6 +920,7 @@ class TestC0806EdgeCases:
                 "sl_type": ["project_finance"],
                 "slotting_category": ["strong"],
                 "is_short_maturity": [True],
+                "slotting_short_maturity_rw_applied": [True],
                 "risk_weight": [0.50],
                 "ead_final": [0.0],
                 "rwa_final": [0.0],

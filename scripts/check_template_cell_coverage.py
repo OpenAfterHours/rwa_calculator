@@ -14,18 +14,23 @@ nothing. This script answers the coarser, reviewable question it cannot:
 non-zero figure into**, over COREP *and* Pillar 3, so a column that legitimately
 has no data can be told apart from one that silently stopped reporting.
 
-The census is a union over 14 portfolios x 2 regimes (28 runs):
+The census is a union over ``EXPECTED_RUNS`` runs (counted, never written out —
+the banked ``provenance.runs`` is checked against it):
 
-- the eight reporting fixtures, taken from ``RUNS`` in
+- every reporting run in ``RUNS`` in
   ``tests/acceptance/reporting/test_supervisory_validations.py`` — imported,
   never re-declared, so each portfolio runs under its OWN canonical config
   (including the prior-period run that C 08.04 needs). A single uniform config
-  across all twelve is what makes this measurement lie: six of them then emit
-  "IRB permission mode selected but no model_permissions data provided", and
-  every IRB-only column they would have lit up is recorded dead for a reason
-  that is an artefact of the harness; and
-- the six ``tests/properties/corpus.py`` portfolios under
-  ``portfolios.config_for``.
+  across all of them is what makes this measurement lie: the IRB fixtures then
+  emit "IRB permission mode selected but no model_permissions data provided",
+  and every IRB-only column they would have lit up is recorded dead for a
+  reason that is an artefact of the harness; and
+- every ``tests/properties/corpus.py::CORPUS`` portfolio under
+  ``portfolios.config_for``, in both regimes (``CORPUS_REGIMES``).
+
+``scripts/check_branch_census.py`` borrows this same matrix, which is why a
+regulatory limb is registered by adding a corpus leg (P1.341's
+``branch_limbs``) rather than by declaring a second matrix.
 
 Each pair is LIVE when some run put a NON-ZERO value in it, and DEAD otherwise.
 A dead pair carries a reason code in the baseline:
@@ -87,19 +92,18 @@ if str(REPO_ROOT) not in sys.path:
 
 import polars as pl  # noqa: E402
 from tests.acceptance.reporting.test_supervisory_validations import RUNS  # noqa: E402
+from tests.fixtures.reporting_outputs import ReportingOutputs  # noqa: E402
 from tests.properties.corpus import CORPUS  # noqa: E402
 from tests.properties.portfolios import build_bundle, config_for  # noqa: E402
 
-from rwa_calc.engine.pipeline import PipelineOrchestrator  # noqa: E402
 from rwa_calc.reporting import catalog  # noqa: E402
-from rwa_calc.reporting.corep.generator import COREPGenerator  # noqa: E402
-from rwa_calc.reporting.pillar3.generator import Pillar3Generator  # noqa: E402
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
 
     from rwa_calc.contracts.bundles import RawDataBundle
     from rwa_calc.contracts.config import CalculationConfig
+    from rwa_calc.reporting.evidence import ReportingEvidence
 
 BASELINE_PATH = REPO_ROOT / "scripts" / "template_cell_coverage_baseline.json"
 
@@ -200,6 +204,7 @@ class RunSpec(NamedTuple):
     build_bundle: Callable[[], RawDataBundle]
     build_config: Callable[[], CalculationConfig]
     build_prior_config: Callable[[], CalculationConfig] | None = None
+    reporting_evidence: Callable[[], ReportingEvidence | None] | None = None
 
     def describe(self) -> str:
         return f"{self.source}/{self.portfolio}/{self.regime}"
@@ -232,7 +237,9 @@ class Census(NamedTuple):
         assert what should be there, not only what is). A column no portfolio
         reaches is exactly the blind spot this census exists to name.
         """
-        return (self.declared | self.observed) - self.non_numeric
+        # A shared template coordinate can be a text label in one regime and
+        # a reported number in the other (CRR/Basel 3.1 OF08.02 c0005).
+        return (self.declared - self.non_numeric) | self.observed
 
     @property
     def dead(self) -> frozenset[ColumnKey]:
@@ -266,7 +273,7 @@ def declared_columns() -> frozenset[ColumnKey]:
 
 
 def run_specs() -> tuple[RunSpec, ...]:
-    """The 12 portfolios x 2 regimes, each with the config its own test uses.
+    """Every ``RUNS`` run plus every ``CORPUS`` portfolio x 2 regimes, each with its own config.
 
     The reporting half is ``RUNS`` verbatim — imported so it cannot silently
     diverge from the gate, and so each portfolio keeps the config (and the
@@ -281,6 +288,7 @@ def run_specs() -> tuple[RunSpec, ...]:
             run.build_bundle,
             run.build_config,
             run.build_prior_config,
+            run.reporting_evidence,
         )
         for run in RUNS
     )
@@ -312,47 +320,54 @@ def census(limit: int | None = None) -> Census:
             every column that run feeds look dead, so neither may be absorbed.
     """
     specs = run_specs()[:limit] if limit else run_specs()
+
+    def measurements():
+        for index, spec in enumerate(specs, start=1):
+            sys.stderr.write(f"  [{index}/{len(specs)}] {spec.describe()} ...\n")
+            yield scan_portfolio(spec, ReportingOutputs(spec))
+            gc.collect()
+
+    return combine_scans(measurements())
+
+
+def scan_portfolio(spec: RunSpec, outputs: ReportingOutputs) -> PortfolioScan:
+    """Keep warning and numerical observations from the same real calculation."""
+    started = time.perf_counter()
+    with _captured_warnings() as captured:
+        corep, pillar3 = _generate(spec, outputs)
+    _fail_on_degradation(spec, captured)
+    scan = _scan_run(corep, pillar3)
+    row = {
+        "source": spec.source,
+        "portfolio": spec.portfolio,
+        "regime": spec.regime,
+        "framework": spec.framework,
+        "prior_period_run": spec.build_prior_config is not None,
+        "frames": scan.frames,
+        "numeric_cells": scan.cells,
+        "warnings": len(captured),
+        "seconds": round(time.perf_counter() - started, 1),
+    }
+    return PortfolioScan(scan, row, tuple(f"{spec.describe()}: {message}" for message in captured))
+
+
+def combine_scans(scans: Iterable[PortfolioScan]) -> Census:
     observed: set[ColumnKey] = set()
     non_numeric: set[ColumnKey] = set()
     live: set[ColumnKey] = set()
     warnings: list[str] = []
     runs: list[dict[str, Any]] = []
     cells = nulls = non_zero = frames = 0
-
-    for index, spec in enumerate(specs, start=1):
-        sys.stderr.write(f"  [{index}/{len(specs)}] {spec.describe()} ...\n")
-        started = time.perf_counter()
-        with _captured_warnings() as captured:
-            corep, pillar3 = _generate(spec)
-        _fail_on_degradation(spec, captured)
-        warnings.extend(f"{spec.describe()}: {message}" for message in captured)
-
-        scan = _scan_run(corep, pillar3)
+    for scan, row, messages in scans:
         observed |= scan.observed
         non_numeric |= scan.non_numeric
         live |= scan.live
         cells += scan.cells
         nulls += scan.nulls
         non_zero += scan.non_zero
-        run_frames = scan.frames
-        run_cells = scan.cells
-
-        frames += run_frames
-        runs.append(
-            {
-                "source": spec.source,
-                "portfolio": spec.portfolio,
-                "regime": spec.regime,
-                "framework": spec.framework,
-                "prior_period_run": spec.build_prior_config is not None,
-                "frames": run_frames,
-                "numeric_cells": run_cells,
-                "warnings": len(captured),
-                "seconds": round(time.perf_counter() - started, 1),
-            }
-        )
-        del corep, pillar3
-        gc.collect()
+        frames += scan.frames
+        runs.append(row)
+        warnings.extend(messages)
 
     return Census(
         declared=declared_columns(),
@@ -599,7 +614,7 @@ def _counts(measured: Census) -> dict[str, Any]:
         "dead": len(measured.dead),
         "emitted_pairs": len(measured.observed),
         "never_emitted_pairs": len(measured.pairs - measured.observed),
-        "non_numeric_columns_excluded": len(measured.non_numeric),
+        "non_numeric_columns_excluded": len(measured.non_numeric - measured.observed),
         "frames": measured.frames,
         "numeric_cells": measured.numeric_cells,
         "non_null_cells": measured.non_null_cells,
@@ -613,34 +628,16 @@ def _counts(measured: Census) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _generate(spec: RunSpec) -> tuple[Any, Any]:
+def _generate(spec: RunSpec, outputs: ReportingOutputs | None = None) -> tuple[Any, Any]:
     """Run one portfolio and generate both template bundles.
 
     A raising portfolio is fatal. Skipping it would record every column it feeds
     as dead, and a silently short matrix is worse than no census at all.
     """
     try:
-        result = PipelineOrchestrator().run_with_data(spec.build_bundle(), spec.build_config())
-        prior = (
-            PipelineOrchestrator().run_with_data(spec.build_bundle(), spec.build_prior_config())
-            if spec.build_prior_config is not None
-            else None
-        )
-        corep = COREPGenerator().generate_from_lazyframe(
-            result.results,
-            framework=spec.framework,
-            # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
-            output_floor_summary=result.output_floor_summary,
-            previous_period_results=None if prior is None else prior.results,
-        )
-        pillar3 = Pillar3Generator().generate_from_lazyframe(
-            result.results,
-            framework=spec.framework,
-            # CR8 is the Pillar 3 twin of C 08.04 and takes the same prior frame.
-            # Withholding it here while COREP gets it would record CR8's flow
-            # rows dead for a harness reason rather than an estate one.
-            previous_period_results=None if prior is None else prior.results,
-        )
+        outputs = outputs if outputs is not None else ReportingOutputs(spec)
+        corep = outputs.corep(prior=True)
+        pillar3 = outputs.pillar3(prior=True, floor=False)
     # Broad on purpose: ANY generator failure must become a fatal census error,
     # because a run that produces no frames is indistinguishable from one whose
     # columns are all zero. Re-raised below as SystemExit.
@@ -664,6 +661,12 @@ class _RunScan(NamedTuple):
     nulls: int
     non_zero: int
     frames: int
+
+
+class PortfolioScan(NamedTuple):
+    scan: _RunScan
+    run: dict[str, Any]
+    warnings: tuple[str, ...]
 
 
 def _scan_run(corep: Any, pillar3: Any) -> _RunScan:
@@ -812,7 +815,9 @@ def _report(measured: Census, elapsed: float) -> None:
     counts = _counts(measured)
     sys.stdout.write("\n")
     sys.stdout.write("=" * 78 + "\n")
-    sys.stdout.write("TEMPLATE CELL COVERAGE - union over 12 portfolios x 2 regimes\n")
+    sys.stdout.write(
+        f"TEMPLATE CELL COVERAGE - union over {len(measured.runs)} portfolio/regime runs\n"
+    )
     sys.stdout.write("=" * 78 + "\n")
     for name in (
         "template_column_pairs",

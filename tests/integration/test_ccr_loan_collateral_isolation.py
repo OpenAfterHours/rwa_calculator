@@ -43,7 +43,7 @@ Expected (both regimes):
       substitution (a 10,000,000 counterparty-level cash pool took the netting
       set's RWA to 0 in both regimes, pre-fix), the Art. 232(3) life-insurance
       mapping (a counterparty-level policy at insurer RW 20% cut the netting
-      set's weight to 20%), and a direct Art. 232(2) third-party deposit. The
+      set's weight to 20%), and a direct Art. 232(1) third-party deposit. The
       netting set keeps its own risk weight and RWA (CRR 50% / 2,740,008.76;
       Basel 3.1 30% / 1,513,478.51) and its Simple-Method / life-insurance
       carriers stay 0; a 1,000,000 loan beside it takes the whole Simple-Method
@@ -272,13 +272,70 @@ def test_simple_method_pool_goes_wholly_to_the_lending_rows(regime: str) -> None
     )
 
     # Assert: the loan is covered in full by the 3,000,000 pool (same-currency
-    # cash: Art. 222(4) 0%), and the netting set keeps its own weight.
+    # cash: Art. 222(6) 0%), and the netting set keeps its own weight.
     loan = _row(results, "LN1")
     assert loan["fcsm_collateral_value"] == pytest.approx(1_000_000.0, rel=1e-12)
     assert loan["rwa_final"] == pytest.approx(0.0, abs=1e-6)
     netting_set = _assert_netting_set_untouched(results, regime)
     assert netting_set["fcsm_collateral_value"] == pytest.approx(0.0, abs=1e-9)
     assert "CRM025" not in {e.code for e in errors}
+
+
+@pytest.mark.parametrize("regime", ["crr", "b31"])
+def test_simple_method_pool_maturity_is_not_measured_against_the_netting_set(
+    regime: str,
+) -> None:
+    """Art. 239(1) (P1.462): a dated pool pledge is measured against the LOAN only.
+
+    A counterparty-level pledge is compared with the longest maturity in its
+    pool. The CCR row reaches the CRM stage with the netting set's maturity
+    (2036-01-15), which outlives this pledge (2030-07-01); counted in the pool
+    MAX it would reject the pledge for LN1 (maturing 2030-01-01) too - fcsm
+    1,000,000 -> 0, RWA 0 -> 500,000 (CRR) / 300,000 (Basel 3.1), measured with
+    the CCR null-out removed. A CCR row is no member of the pool (CRR Art.
+    223(5A) / PS1/26 Art. 191A(4)), so its maturity is not what the pledge must
+    outlive. The pledge matures inside five years of the CRR reporting date
+    (4.46y), so the CRR Art. 238(1) cap on the pool maturity (10y -> 5y) still
+    leaves the netting set longer than the pledge and the CRR leg can fail too.
+
+    Arrange: a 1,000,000 loan (2030-01-01) beside the CCR-A1 netting set; a
+             3,000,000 counterparty-level GBP cash pledge maturing on 2030-07-01.
+    Act:     run the pipeline with the Simple Method elected.
+    Assert:  the netting set's maturity, capped at five years under CRR, outlives
+             the pledge (adequacy); LN1 is covered in full at 0% and the netting
+             set is untouched.
+    """
+    # Arrange
+    pledge_maturity = date(2030, 7, 1)
+    reporting = _REPORTING_DATES[regime]
+    five_years_on = reporting.replace(year=reporting.year + 5)
+
+    # Act
+    results, _errors = _run(
+        regime,
+        method=CRMCollateralMethod.SIMPLE,
+        loans=[{"loan_reference": "LN1", "drawn_amount": 1_000_000.0}],
+        collateral=[
+            {
+                "collateral_reference": "LOANCOLL1",
+                "market_value": 3_000_000.0,
+                "maturity_date": pledge_maturity,
+                "beneficiary_type": "counterparty",
+                "beneficiary_reference": "CP_001",
+            }
+        ],
+    )
+
+    # Assert
+    netting_set = _assert_netting_set_untouched(results, regime)
+    assert min(netting_set["maturity_date"], five_years_on) > pledge_maturity, (
+        "the netting set (capped at five years under CRR) does not outlive the "
+        "pledge - the pool MAX could not reject it and this test would prove nothing"
+    )
+    loan = _row(results, "LN1")
+    assert loan["maturity_date"] < pledge_maturity
+    assert loan["fcsm_collateral_value"] == pytest.approx(1_000_000.0, rel=1e-12)
+    assert loan["rwa_final"] == pytest.approx(0.0, abs=1e-6)
 
 
 @pytest.mark.parametrize("regime", ["crr", "b31"])
@@ -307,7 +364,7 @@ def test_counterparty_life_policy_leaves_the_netting_set_whole(regime: str) -> N
 
 @pytest.mark.parametrize("regime", ["crr", "b31"])
 def test_direct_third_party_deposit_on_the_netting_set_reduces_nothing(regime: str) -> None:
-    # Act: cash held at a CQS 1 institution (Art. 232(2): its 20% weight would
+    # Act: cash held at a CQS 1 institution (Art. 232(1): its 20% weight would
     # substitute on the covered part).
     results, _errors = _run(
         regime,

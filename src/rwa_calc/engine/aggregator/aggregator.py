@@ -49,19 +49,21 @@ from rwa_calc.domain.enums import ApproachType, ExposureClass
 from rwa_calc.engine.aggregator._el_summary import compute_el_portfolio_summary
 from rwa_calc.engine.aggregator._equity_prep import prepare_equity_results
 from rwa_calc.engine.aggregator._facility_share import (
-    APPROACH_COL,
-    SA_RWA_COL,
     drop_losing_candidates,
     resolvable_candidate,
     resolve_facility_shares,
 )
-from rwa_calc.engine.aggregator._floor import apply_floor_with_impact, compute_of_adj
+from rwa_calc.engine.aggregator._floor import (
+    apply_floor_with_impact,
+    compute_of_adj,
+    gcra_cap_base,
+)
 from rwa_calc.engine.aggregator._lgd_floor_check import check_retail_re_portfolio_lgd_floors
-from rwa_calc.engine.aggregator._schemas import FLOOR_ELIGIBLE_APPROACHES
 from rwa_calc.engine.aggregator._securitisation import (
     apply_residual_multiplier,
     generate_securitisation_audit,
     generate_securitisation_summary,
+    retained_position_ledger,
 )
 from rwa_calc.engine.aggregator._summaries import (
     generate_summary_by_approach,
@@ -106,7 +108,10 @@ class OutputAggregator:
         config: CalculationConfig,
         securitisation_audit: pl.LazyFrame | None = None,
         *,
+        securitisation_positions: pl.LazyFrame | None = None,
         pack: ResolvedRulepack | None = None,
+        cva_rwa: float = 0.0,
+        reporting_context: pl.LazyFrame | None = None,
     ) -> AggregatedResultBundle:
         """
         Aggregate calculator outputs into final result bundle.
@@ -125,6 +130,13 @@ class OutputAggregator:
                 the ``output_floor`` / ``supporting_factors`` regime gates).
                 Production threads the orchestrator's pack; direct callers may
                 omit it, in which case one is resolved from ``config``.
+            reporting_context: One row of portfolio-level permissions and CVA values to
+                broadcast to the reporting ledger.
+            cva_rwa: The portfolio BA-CVA RWEA (PS1/26 Art. 92(3)(d) x 12.5),
+                computed by the aggregation stage before this call. It enters
+                BOTH legs of the Basel 3.1 output floor's max and nothing else:
+                it is never folded into ``rwa_final``. 0.0 when there is no CVA
+                charge, and ignored where the floor does not apply.
 
         Returns:
             AggregatedResultBundle with all summaries and adjustments. Every
@@ -147,14 +159,25 @@ class OutputAggregator:
             [sa_results, irb_results, slotting_results], how="diagonal_relaxed"
         )
 
+        retained = None
+        if securitisation_positions is not None and securitisation_audit is not None:
+            retained = retained_position_ledger(
+                securitisation_positions, securitisation_audit, config.reporting_date
+            )
+            combined_unmultiplied = pl.concat(
+                [combined_unmultiplied, retained], how="diagonal_relaxed"
+            )
+
         # Concat equity if present
         equity_results = None
         if equity_bundle and equity_bundle.results is not None:
             # ``include_sa_equivalent`` mirrors the SA calculator's ``output_floor``
             # gate on ``sa_rwa``: under Basel 3.1 equity is standardised-only
             # (Art. 147A), so its sa_rwa = its own pre-floor RWA and must reach the
-            # disclosed S-TREA (OF 02.01 / C 02.00 / CMS). Equity is not
-            # floor-eligible, so the floor base and rwa_final are unaffected.
+            # disclosed S-TREA (OF 02.01 / C 02.00 / CMS). Equity sits in both
+            # legs of the floor's max at its own RWEA (Art. 92(3) / 92(3A)); it is
+            # not floor-eligible, so it never carries a share of the shortfall and
+            # its rwa_final is unaffected.
             equity_prepared = prepare_equity_results(
                 equity_bundle.results,
                 include_sa_equivalent=resolved_pack.feature("output_floor"),
@@ -174,7 +197,7 @@ class OutputAggregator:
         # the securitisation views, the residual multiplier, the expected-loss
         # summary and the output floor — because
         # ``compute_el_portfolio_summary`` reads the BRANCH frames directly and
-        # ``apply_floor_with_impact`` sums every floor-eligible row into S-TREA.
+        # ``apply_floor_with_impact`` sums every row into U-TREA and S-TREA.
         # A drop applied to the combined frame later is green on ``rwa_final``
         # and wrong on OF-ADJ, hence on the floor threshold.
         #
@@ -217,6 +240,7 @@ class OutputAggregator:
                     config=config,
                     resolved_pack=resolved_pack,
                     floor_pct=floor_pct,
+                    cva_rwa=cva_rwa,
                 ),
                 floor_applicable=floor_applicable,
                 floor_pct=floor_pct,
@@ -256,6 +280,19 @@ class OutputAggregator:
         # BEFORE applying the residual multiplier -- the pool slice needs
         # the un-multiplied parent EAD.
         securitisation_summary = generate_securitisation_summary(combined_unmultiplied)
+        if retained is not None and securitisation_summary is not None:
+            retained_totals = retained.group_by("retained_position_pool").agg(
+                pl.col("ead_final").sum().alias("retained_exposure_value"),
+                pl.col("rwa_final").sum().alias("retained_own_rwea"),
+                pl.col("sa_rwa").sum().alias("retained_standardised_rwea"),
+                pl.col("retained_position_cet1_deduction").sum().alias("retained_cet1_deduction"),
+            )
+            securitisation_summary = securitisation_summary.join(
+                retained_totals,
+                left_on="pool_reference",
+                right_on="retained_position_pool",
+                how="left",
+            )
         sec_audit_view = generate_securitisation_audit(combined_unmultiplied, securitisation_audit)
 
         # Apply the residual multiplier in-place so every downstream
@@ -375,7 +412,9 @@ class OutputAggregator:
         # Securitisation: feed the residual-multiplied views so EL / PoolB /
         # T2 cap arithmetic reflects only the on-balance-sheet portion. The
         # IRB EL formula scales linearly with EAD, so this is equivalent to
-        # multiplying the final EL summary by the residual fraction.
+        # multiplying the final EL summary by the residual fraction. The EL the
+        # summary nets is the post-PS1/26 Art. 158(6A) ``el_after_adjustment``
+        # where carried, including the complete OF 08 pre-/post-adjustment bridge.
         el_summary = compute_el_portfolio_summary(
             apply_residual_multiplier(irb_results),
             apply_residual_multiplier(slotting_results),
@@ -408,7 +447,7 @@ class OutputAggregator:
                 irb_cet1,
                 config.output_floor.gcra_amount,
                 sa_t2,
-                _floor_eligible_sa_equivalent(combined, set(combined_df.columns)),
+                gcra_cap_base(combined, set(combined_df.columns)),
                 pack=resolved_pack,
             )
 
@@ -421,6 +460,7 @@ class OutputAggregator:
                 irb_cet1_deduction=irb_cet1,
                 gcra_amount=gcra_capped,
                 sa_t2_credit=sa_t2,
+                cva_rwa=cva_rwa,
             )
             if facility_share_summary is not None:
                 # Which assignment decided the allocation, and what the other one
@@ -476,13 +516,23 @@ class OutputAggregator:
             post_floor_views["floor_impact"] = floor_impact
         if supporting_factor_impact is not None:
             post_floor_views["supporting_factor_impact"] = supporting_factor_impact
+        if reporting_context is not None:
+            post_floor_views["reporting_context"] = reporting_context
         post_floor_dfs = collect_views(post_floor_views)
+        results = post_floor_dfs["results"].lazy()
+        if reporting_context is not None:
+            # Portfolio scalars are collected above, independently of ledger projection.
+            # Broadcast only their values so permission rows cannot multiply exposures.
+            results = results.with_columns(
+                pl.lit(col.item(), dtype=col.dtype).alias(col.name)
+                for col in post_floor_dfs["reporting_context"].get_columns()
+            )
 
         return AggregatedResultBundle(
             # Producer seal (Phase 3): the aggregator's combined results
             # frame is the reporting input contract — pure plan ops over
             # the eager-backed wrap.
-            results=seal(post_floor_dfs["results"].lazy(), AGGREGATOR_EXIT_EDGE),
+            results=seal(results, AGGREGATOR_EXIT_EDGE),
             sa_results=sa_results,
             irb_results=irb_results,
             slotting_results=slotting_results,
@@ -554,34 +604,6 @@ def _capital_tier_inputs(
     return irb_t2, irb_cet1
 
 
-def _floor_eligible_sa_equivalent(combined: pl.LazyFrame, column_names: set[str]) -> float:
-    """Total SA-equivalent RWA over the floor-eligible rows — the GCRA cap base.
-
-    Deliberately duplicates a slice of ``apply_floor_with_impact``'s own S-TREA:
-    the 1.25% GCRA cap is an INPUT to OF-ADJ, which is an input to the floor, so
-    the number is needed one step before the floor module computes it. Kept as
-    ONE definition, used by the main path and by the facility-share trial
-    evaluation, so the two cannot drift.
-
-    ``.sum()`` skips nulls (and returns 0.0 over an empty or all-null column),
-    which is the existing convention: a null SA-equivalent contributes nothing
-    to S-TREA. A frame with no ``approach_applied`` has no eligible rows by
-    definition.
-    """
-    if APPROACH_COL not in column_names:
-        return 0.0
-    sa_equivalent_col = SA_RWA_COL if SA_RWA_COL in column_names else "rwa_final"
-    totals = collect_views(
-        {
-            "s_trea": combined.filter(
-                pl.col(APPROACH_COL).is_in(list(FLOOR_ELIGIBLE_APPROACHES))
-            ).select(pl.col(sa_equivalent_col).sum().alias("s_trea"))
-        }
-    )["s_trea"]
-    value = totals.get_column("s_trea").item() if totals.height else None
-    return float(value) if value is not None else 0.0
-
-
 def _facility_share_trea(
     surviving: Sequence[str],
     *,
@@ -593,6 +615,7 @@ def _facility_share_trea(
     config: CalculationConfig,
     resolved_pack: ResolvedRulepack,
     floor_pct: float,
+    cva_rwa: float,
 ) -> float:
     """``TREA`` for ONE facility-share assignment, end to end.
 
@@ -626,7 +649,7 @@ def _facility_share_trea(
         irb_cet1,
         config.output_floor.gcra_amount,
         sa_t2,
-        _floor_eligible_sa_equivalent(trial_combined, column_names),
+        gcra_cap_base(trial_combined, column_names),
         pack=resolved_pack,
     )
     _floored, _impact, summary = apply_floor_with_impact(
@@ -638,6 +661,7 @@ def _facility_share_trea(
         irb_cet1_deduction=irb_cet1,
         gcra_amount=gcra_capped,
         sa_t2_credit=sa_t2,
+        cva_rwa=cva_rwa,
     )
     return summary.total_rwa_post_floor
 
@@ -784,6 +808,7 @@ def _add_exposure_class_applied(lf: pl.LazyFrame) -> pl.LazyFrame:
 # CONDITIONAL on the edge (``inject=False``), unlike ``is_guaranteed``, so every
 # read of it is presence-tolerant.
 _BENEFICIAL_COL = "is_guarantee_beneficial"
+_GUARANTOR_CLASS_COL = "post_crm_exposure_class_guaranteed"
 
 # The guarantor's country of incorporation, joined by ``guarantor_reference``
 # (``engine/crm/guarantees.py::_join_guarantor_counterparty``). Present only once
@@ -792,14 +817,15 @@ _BENEFICIAL_COL = "is_guarantee_beneficial"
 _GUARANTOR_COUNTRY_COL = "guarantor_country_code"
 
 
-def _optional_country(column: str) -> pl.Expr:
+def _optional_string(column: str) -> pl.Expr:
     """``column`` where the frame has it, a typed null String where it does not.
 
     The value-column counterpart of :func:`_beneficial_gate`'s selector: a
     ``require_all=False`` name selector expands to nothing on a frame without the
     column, and the trailing literal keeps ``coalesce`` well-formed in that case.
     Expressing absence this way instead of a ``collect_schema()``-guarded branch
-    keeps the country twins fully lazy and their input contract narrow.
+    keeps the country twins and the Art. 147 class read fully lazy and their input
+    contract narrow.
     """
     return pl.coalesce(cs.by_name(column, require_all=False), pl.lit(None, dtype=pl.String))
 
@@ -807,7 +833,7 @@ def _optional_country(column: str) -> pl.Expr:
 def _optional_amount(column: str) -> pl.Expr:
     """``column`` where the frame has it, a typed null Float64 where it does not.
 
-    The amount-column twin of :func:`_optional_country`, and for the same
+    The amount-column twin of :func:`_optional_string`, and for the same
     reason: ``_add_reporting_projection`` is exercised directly on MINIMAL
     frames (``tests/contracts/test_r1_gross_carrier_edge.py``), so reading a
     declared-but-absent carrier as a bare ``pl.col`` would widen the
@@ -929,17 +955,29 @@ def _add_post_crm_reporting_class(lf: pl.LazyFrame) -> pl.LazyFrame:
     :func:`_beneficial_gate` for the reproduction, the null/absence convention
     and the decline-vs-apply-and-cap election this gate depends on.
     """
-    guarantor_class = pl.col("post_crm_exposure_class_guaranteed")
+    guarantor_class = pl.col(_GUARANTOR_CLASS_COL)
     return lf.with_columns(
-        pl.when(
-            (pl.col("is_guaranteed") == True)  # noqa: E712
-            & _beneficial_gate()
-            & guarantor_class.is_not_null()
-            & (guarantor_class != "")
-        )
+        pl.when(_class_substituted(guarantor_class))
         .then(guarantor_class)
         .otherwise(pl.col("exposure_class_applied"))
         .alias("exposure_class_post_crm")
+    )
+
+
+def _class_substituted(guarantor_class: pl.Expr) -> pl.Expr:
+    """True where a leg's post-substitution class is its GUARANTOR's, not its own.
+
+    The one predicate behind :func:`_add_post_crm_reporting_class`, shared with
+    the post twin of :func:`_art147_reporting_class` so the two cannot disagree
+    about which legs moved: a beneficially guaranteed leg whose guarantor class is
+    resolved. Null where the benefit is unknown, which ``pl.when`` routes to
+    ``otherwise`` — an unknown benefit is not a substitution.
+    """
+    return (
+        (pl.col("is_guaranteed") == True)  # noqa: E712
+        & _beneficial_gate()
+        & guarantor_class.is_not_null()
+        & (guarantor_class != "")
     )
 
 
@@ -1020,9 +1058,24 @@ def _add_reporting_projection(lf: pl.LazyFrame) -> pl.LazyFrame:
     the raw twins):
 
     - ``reporting_class`` — post-substitution class the RWA is bucketed under
-      (Art. 235: guarantor class on guaranteed legs) = ``exposure_class_post_crm``.
+      (Art. 235: guarantor class on guaranteed legs) = ``exposure_class_post_crm``,
+      save for the Art. 147 relabel below.
     - ``reporting_class_origin`` — obligor applied class, uniform across a
-      guaranteed exposure's legs (Art. 112/123) = ``exposure_class_applied``.
+      guaranteed exposure's legs (Art. 112/123) = ``exposure_class_applied``,
+      save for the Art. 147 relabel below.
+    - THE ART. 147 RELABEL (P1.366). The IRB templates are laid out on the
+      Art. 147(2) classes, not the Art. 112(1) ones (COREP Annex II §3.3.2; C 09.02
+      row 0020 "Institutions — Point (b) of Article 147(2) CRR"), and CRR
+      Art. 147(4)(c) puts "exposures to multilateral development banks which are
+      not assigned a 0 % risk weight under Article 117" in the INSTITUTIONS class.
+      The engine keeps such a leg's ``exposure_class`` at the SA label ``mdb`` on
+      its IRB leg (``engine/classify/approach.py::_align_irb_exposure_class``
+      leaves it unaligned because no IRB parameter differs), so each twin is
+      relabelled ``institution`` here where its class is ``mdb``, its OWN approach
+      twin is F-IRB / A-IRB, the classifier's IRB class is ``institution`` (the
+      non-named limb) and, on the post twin, the leg was not substituted to a
+      guarantor. See :func:`_art147_reporting_class` for why each condition is
+      needed and which legs it must leave alone.
     - ``reporting_approach`` / ``reporting_approach_origin`` — the post- and
       pre-substitution approach twins (``approach_post_crm`` / ``approach_applied``).
     - ``reporting_country`` / ``reporting_country_origin`` — the post- and
@@ -1171,12 +1224,12 @@ def _add_reporting_projection(lf: pl.LazyFrame) -> pl.LazyFrame:
     # typed null the gate then routes to ``otherwise``. An empty string is
     # treated as unknown for the same reason the class twin does it — a joined
     # counterparty row with a blank country is not a country.
-    guarantor_country = _optional_country(_GUARANTOR_COUNTRY_COL)
+    guarantor_country = _optional_string(_GUARANTOR_COUNTRY_COL)
     # The obligor's own country is read through the same selector, not as a bare
     # column: it is a required aggregator-exit column, but the projection is also
     # exercised directly on minimal frames, and a hard read would make the
     # function's input contract wider than the two twins actually need.
-    obligor_country = _optional_country("cp_country_code")
+    obligor_country = _optional_string("cp_country_code")
     country_post = (
         pl.when(
             (pl.col("is_guaranteed") == True)  # noqa: E712
@@ -1246,8 +1299,12 @@ def _add_reporting_projection(lf: pl.LazyFrame) -> pl.LazyFrame:
         .otherwise(pl.lit(None, dtype=pl.Float64))
     )
     return lf.with_columns(
-        pl.col("exposure_class_post_crm").alias("reporting_class"),
-        pl.col("exposure_class_applied").alias("reporting_class_origin"),
+        _art147_reporting_class(
+            "exposure_class_post_crm", "approach_post_crm", post_basis=True
+        ).alias("reporting_class"),
+        _art147_reporting_class(
+            "exposure_class_applied", "approach_applied", post_basis=False
+        ).alias("reporting_class_origin"),
         pl.col("approach_post_crm").alias("reporting_approach"),
         pl.col("approach_applied").alias("reporting_approach_origin"),
         country_post.alias("reporting_country"),
@@ -1286,6 +1343,64 @@ def _add_reporting_projection(lf: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
+@cites("CRR Art. 147(4)")
+def _art147_reporting_class(class_col: str, approach_col: str, *, post_basis: bool) -> pl.Expr:
+    """``class_col``, relabelled to the Art. 147(4)(c) INSTITUTIONS class on an IRB
+    leg of a non-named multilateral development bank — see
+    :func:`_add_reporting_projection`.
+
+    Called once per twin, each with its own class and approach carriers
+    (``exposure_class_applied`` / ``approach_applied`` for the origin twin,
+    ``exposure_class_post_crm`` / ``approach_post_crm`` with ``post_basis`` for
+    the post twin). Every condition is load-bearing:
+
+    - ``class_col == "mdb"``: the Art. 112(1)(d) label is what the IRB templates
+      have no sheet or row for. On the post twin it also keeps a slice
+      substituted to an IRB guarantor of another class (Art. 161 / 236 parameter
+      substitution leaves it on IRB) in that GUARANTOR's class.
+    - ``approach_col`` F-IRB / A-IRB, read on the twin's OWN approach: on SA,
+      ``mdb`` is the correct Art. 112(1)(d) class (C 07.00, C 09.01 row 0040), and
+      a covered slice that moved to an SA guarantor keeps its SA class on the
+      post twin while its origin twin, still the obligor's IRB exposure,
+      relabels. Slotting is absent: an ``mdb`` leg is never specialised lending.
+    - ``exposure_class_irb == "institution"``: the class the classifier derived
+      for a NON-named MDB OBLIGOR under CRR (the
+      ``crr_non_named_mdb_institution_irb_class`` pack Feature). A NAMED
+      (Art. 117(2)) MDB has IRB class ``central_govt_central_bank`` there
+      (Art. 147(3)(b)), and its IRB leg already carries that class on
+      ``exposure_class`` (the classifier aligns it, P1.303), so it is left as it
+      is. Under Basel 3.1 every MDB is Standardised (PS1/26 Art. 147(3)(f),
+      147A(1)(a)) with IRB class ``central_govt_central_bank``, so the relabel
+      cannot fire there: the predicate reads sealed data, not the regime.
+    - post twin only, the leg is NOT substituted (:func:`_class_substituted`):
+      ``exposure_class_irb`` describes the OBLIGOR, so it may decide the class
+      only while the post class is still the obligor's own. A slice substituted
+      to an IRB-treated MDB GUARANTOR also reads ``mdb`` with an IRB approach,
+      and the obligor's IRB class says nothing about whether that guarantor is
+      named; it keeps the guarantor's class.
+
+    The IRB class and the guarantor class are read absence-tolerantly
+    (:func:`_optional_string`): the projection is also exercised on minimal
+    frames, where a frame sealing no ``exposure_class_irb`` keeps the plain alias.
+    Moves no RWA — the projection runs after the output floor and no calculator
+    reads ``reporting_class*``.
+    """
+    relabel = (
+        (pl.col(class_col) == ExposureClass.MDB.value)
+        & pl.col(approach_col).is_in([ApproachType.FIRB.value, ApproachType.AIRB.value])
+        & (_optional_string("exposure_class_irb") == ExposureClass.INSTITUTION.value)
+    )
+    if post_basis:
+        relabel = (
+            pl.when(_class_substituted(_optional_string(_GUARANTOR_CLASS_COL)))
+            .then(pl.lit(value=False))
+            .otherwise(relabel)
+        )
+    return (
+        pl.when(relabel).then(pl.lit(ExposureClass.INSTITUTION.value)).otherwise(pl.col(class_col))
+    )
+
+
 def _crm_lgd_carriers() -> tuple[pl.Expr, pl.Expr, pl.Expr, pl.Expr]:
     """The four method-resolved CRM-in-LGD amounts (financial, RE, other
     physical, receivables) — see :func:`_add_reporting_projection`.
@@ -1298,7 +1413,10 @@ def _crm_lgd_carriers() -> tuple[pl.Expr, pl.Expr, pl.Expr, pl.Expr]:
     is_airb = pl.col("approach_applied") == ApproachType.AIRB.value
 
     def basis(adjusted: str, market: str) -> pl.Expr:
-        return pl.when(is_airb).then(_optional_amount(market)).otherwise(_optional_amount(adjusted))
+        # Annex II OF08.01 c0180–0210 excludes protection already recognised in the exposure value.
+        return pl.when(_optional_amount("slotting_fccm_cvam").is_null()).then(
+            pl.when(is_airb).then(_optional_amount(market)).otherwise(_optional_amount(adjusted))
+        )
 
     financial = basis("collateral_financial_value", "collateral_financial_market_value")
     cash = basis("collateral_cash_value", "collateral_cash_market_value")

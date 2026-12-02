@@ -48,8 +48,8 @@ a small return, so for repeated, interactive use install the command with
 Each `rwa-filer` command runs with Python's garbage collector switched off,
 because nearly everything it builds lives until it exits; reading a workbook is
 the exception, and is collected. `RWA_FILER_COLLECTOR=on` in the environment
-keeps the collector on for a run. `rwa-filer dash` turns it back on before it
-serves.
+keeps the collector on for a run. Both `rwa-filer dash` and `rwa-filer mcp`
+turn it back on before serving.
 
 !!! warning "The regulator's validation is authoritative"
     A clean result from `rwa-filer` is evidence that a return is well-formed. It
@@ -71,6 +71,40 @@ serves.
 | Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ | Available |
 | Arelle referee: `rwa-filer referee` runs an independent XBRL processor on a written file and compares its verdict on every rule with this package's own | Available (needs Arelle and the Bank's taxonomy package) |
 | Local web dashboard: `rwa-filer dash` — the verdict, the rules and the template grid in a browser ([guide](dash.md)) | Available |
+| Agent review over MCP with `rwa-filer mcp` or `rwa-filer dash --mcp` | Available |
+
+## Review returns through an agent
+
+Configure your agent to launch `uvx rwa-filer mcp` as a local **stdio** server.
+The client starts the process and communicates over standard input and output.
+Set `--root` to the returns folder the agent may browse and open. It defaults
+to the process's working directory, which a desktop client may choose for you.
+
+For the startup command, configuration examples and a connection check, follow
+the steps for your desktop app. [GitHub Copilot, Claude Desktop and Codex setup](desktop-agents.md)
+
+Ask **“Open March/draft.xbrl. What blocks filing, and which cells caused the first failed rule?”**
+The agent can use `list_files` to find a return, then `open_return` to validate it.
+XBRL and zipped XBRL carry their headers. For CSV and Parquet, supply the entity
+identifier, reference date and reporting module. For an Excel return, change the
+first argument in the configuration to `rwa-filer[excel]`.
+
+The filer requires Python 3.13 or later. If the client launches `uvx` with an
+older default interpreter, prepend `"--python", "3.13"` to its argument list.
+
+Each open gives the agent a return ID. It can list the open returns, inspect
+their verdicts and completeness, and drill into findings, rules and reported
+cells. Open a corrected file to get a second validated snapshot. The session
+holds both IDs until the client disconnects. Source files are read-only,
+and tool results are visible to the client and its configured model.
+
+For a month-on-month check, open both returns and ask the agent to read the
+same reported RWA cell in each. Give the table, sheet, row and column, and
+ask it to show both reference dates, currencies, values and the signed change.
+
+To review the same draft while making adjustments in the browser, start
+`uvx rwa-filer dash --mcp` and share the return from the dashboard.
+[Connect an agent to the open dashboard](dash.md#connect-an-agent-to-the-open-dashboard)
 
 ## Validating a file
 
@@ -254,8 +288,9 @@ Nine things follow from that, and each changes verdicts.
   is not run where that cell is missing.
 - **Comparisons allow for rounding, by the accuracy each figure states.** A
   figure stated to thousands may be off by up to 500, and a rule comparing two
-  such figures allows for both. A figure stated to the penny gets no such
-  allowance. The accuracy is the fact's `decimals`, or the default for its type.
+  such figures allows for both. A figure stated to the penny contributes half a penny. An interval
+  equality between two such figures accepts a one-penny difference, including
+  the boundary. A point comparison has zero rounding allowance. The accuracy is the fact's `decimals`, or the default for its type.
   A total written `isum(...)` allows for every figure it adds. One written
   `sum(...)` allows for none of them: its formula uses XPath's own `sum`, whose
   result is a plain number, not a reported figure. The same is true of `abs`
@@ -415,7 +450,35 @@ over amounts are searched. `--format json` and `--report` carry the same under
 `breakdown`; the dashboard's Investigate page lays it out
 ([The dashboard](dash.md)).
 
-What is read, and what is refused:
+#### When the file already contains the group return
+
+Give the reporting-unit column and its group code to either `validate` or `build`.
+For a file with `Group`, `Retail` and `Commercial` in `reporting_unit`, run:
+
+```bash
+rwa-filer validate detail.csv --breakdown reporting_unit --group-code Group \
+    --entity 5493001KJTIIGC8Y1R12 --reference-date 2027-03-31 --module PRA001
+```
+
+Only the group rows supply the return, including its comments, percentages, zeros and
+absent cells. A repeated group fact goes through the usual duplicate-fact check.
+Specify one breakdown column in this mode. The group code matches case-sensitively
+after trimming spaces. An unknown code stops the load.
+
+The other codes identify units. Each can report its own text, dates, percentages
+and row identifiers for the same cell. Monetary lines within a unit are added.
+Line-reference checks apply within each unit. Blank unit codes appear as their own
+member. Open rows are compared by the taxonomy's row keys.
+
+The report traces failed group rules to the units. Where a unit lacks an input the
+group evaluation read, the dashboard shows **Insufficient detail**. For additive
+monetary comparisons, any difference between the group gap and the assessed unit
+gaps is shown as unexplained. The JSON report includes group and unit text under
+`breakdown.text_cells`. On the dashboard use **Open a return → Reporting unit breakdown → Load
+choices from file** to select the column and group, then **Investigate** to review
+the unit results or read the text.
+
+#### When the detail supplies the return
 
 - **Breakdown columns** are matched ignoring case and surrounding spaces. A row
   that leaves one empty is a member of its own, named `no <column>`. A fact
@@ -1226,6 +1289,7 @@ structure findings (in `release_findings`) and never blocks.
 | `STR009` | The return carries no facts. |
 | `STR010` | The return declares its filing indicators, and one of them is not a template of the module, or a fact sits in a template not declared as reported. |
 | `STR011` | Warning. The return's reference date is outside the dates the chosen taxonomy release gives its module. The return is checked against that release; to file it, choose the release in force on its date. |
+| `STR012` | A monetary fact states fewer decimals than the module permits, either in its own accuracy or in the run default. The affected cells block filing, including a forced build. |
 
 Each fact is reported once, against its root cause. A fact in an unknown table
 is `STR001` only; it is not also reported as an unknown cell.
@@ -1333,12 +1397,33 @@ lists; it is the one file edited by hand. To add a release:
 4. Import the Bank's validations deny list for the release:
    `uv run python scripts/build_filer_release.py <version> --deny-list`. It reads
    the newest deny list and known-issues log in `docs/assets/` (git-ignored;
-   `uv run python scripts/download_docs.py` fetches them) and writes
-   `boe/data/deny/<version>.json`. Every code it cannot match to a rule is
+   `uv run python scripts/check_bank_publications.py` fetches the Bank's current
+   ones), the newest by the month and year that end the Bank's file name, and
+   writes `boe/data/deny/<version>.json`. Every code it cannot match to a rule is
    printed. A release cannot ship without one. Re-run it whenever the Bank
    publishes a new list, and `--deny-list --check` fails when the packaged file
-   is out of date. Rebuilding a release leaves its deny list alone, and retiring
-   a release removes it.
+   is out of date. A file there whose name gives no month and year (a `-v2`
+   suffix) fails both rather than being skipped, since it may be the newest.
+   Rebuilding a release leaves its deny list alone, and retiring a release
+   removes it.
+
+   The Bank publishes the deny list and the known-issues log monthly, between
+   releases, so a scheduled workflow (`.github/workflows/bank-publications.yml`,
+   weekly and on demand) fetches the Bank's current files and runs
+   `--deny-list --check` for every shipped release: a new publication turns it
+   red without anyone downloading it. The same job requires every entry of the
+   newest log to be covered by the packaged deny list (a `known_issue`), logged on
+   a publisher issue (`publisher_log`), or dispositioned in
+   `tests/contracts/data/known_issues_dispositions.json`
+   (`tests/contracts/test_known_issues_dispositions.py`), which checks each
+   disposition's kind against the log: an open entry that names a rule the release
+   ships can only be parked with an `OWNER: P<n>.<n>` token naming a bullet
+   `IMPLEMENTATION_PLAN.md` holds open. A rule is read from the entry's title and
+   description in each spelling the Bank uses (`boe-b0141-3_ss`, `v0830_m` for
+   `boe_v0830_m`, the surplus leading zero of `boe_b04006_1`, codes run
+   together), and the same test holds every code the release's rule books carry
+   to be read by its own spelling, so no shipped rule (PRA_MEM's one-digit
+   `boe_b1_m`, say) can pass as naming none.
 5. Review the diff and release `rwa-filer`.
 
 `--check` rebuilds a packaged release in a scratch folder and fails on any file

@@ -322,9 +322,21 @@ class TestValidateBundleValues:
         assert "INVALID_APPROACH" in errors[0].message
 
     def test_valid_adc_property_type_accepted(self):
-        """ADC property type should be accepted as a valid value."""
+        """ADC property type should be accepted as a valid value.
+
+        Each collateral row is pledged to a counterparty that exists. A row
+        pledged to nothing protects nothing, which the referential gate reports
+        (DQ001, P5.52) — true, but not what this test is about.
+        """
         bundle = self._make_bundle(
-            collateral=pl.LazyFrame({"property_type": ["residential", "commercial", "adc"]}),
+            counterparties=pl.LazyFrame({"counterparty_reference": ["CP1"]}),
+            collateral=pl.LazyFrame(
+                {
+                    "property_type": ["residential", "commercial", "adc"],
+                    "beneficiary_type": ["counterparty"] * 3,
+                    "beneficiary_reference": ["CP1"] * 3,
+                }
+            ),
         )
 
         errors = validate_bundle_values(bundle)
@@ -332,9 +344,20 @@ class TestValidateBundleValues:
         assert errors == []
 
     def test_invalid_property_type_detected(self):
-        """Invalid property_type should produce error."""
+        """Invalid property_type should produce error.
+
+        Pledged to an existing counterparty, as above, so the one error counted
+        is the property_type one.
+        """
         bundle = self._make_bundle(
-            collateral=pl.LazyFrame({"property_type": ["residential", "INVALID"]}),
+            counterparties=pl.LazyFrame({"counterparty_reference": ["CP1"]}),
+            collateral=pl.LazyFrame(
+                {
+                    "property_type": ["residential", "INVALID"],
+                    "beneficiary_type": ["counterparty"] * 2,
+                    "beneficiary_reference": ["CP1"] * 2,
+                }
+            ),
         )
 
         errors = validate_bundle_values(bundle)

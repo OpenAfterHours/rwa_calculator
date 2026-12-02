@@ -63,8 +63,6 @@ from rwa_calc.reporting.corep.c08 import (
     c08_01_plans,
     c08_02_plans,
     c08_03_plans,
-    c08_04_frames,
-    c08_04_plans,
     c08_05_plans,
     c08_06_plans,
     generate_c08_01,
@@ -90,6 +88,7 @@ from rwa_calc.reporting.corep.c34 import (
     c34_08_frames,
     c34_08_plans,
 )
+from rwa_calc.reporting.corep.irb_movements import c08_04_frames, c08_04_plans
 from rwa_calc.reporting.corep.irb_sheets import TOTAL_AIRB_KEY, TOTAL_FIRB_SLOTTING_KEY
 from rwa_calc.reporting.corep.of02 import of_02_01_frames, of_02_01_plans
 from rwa_calc.reporting.corep.templates import C07_00_TOTAL_SHEET_KEY
@@ -261,6 +260,21 @@ class _Provider:
 # sheet axis. The ONLY template absent from this map is C 02.00 (a kernel-plus-
 # thin-shell hybrid with no TemplateSpec to read); the whole COREP C 34 family
 # (R27a/R27b) and the Pillar 3 CCR1/2/3/8 family (R27c) are now instrumented.
+# These returns use portfolio controls or a different measurement grain from the
+# exposure-ledger drilldown. The API reports that limitation explicitly.
+SOURCE_CONTROL_TEMPLATES = frozenset(
+    {
+        "c34_03",
+        "c34_10",
+        "of34_07",
+        "of25_methods",
+        "of25_notional",
+        "of25_summary",
+        "of25_full",
+        "of25_reduced",
+    }
+)
+
 LINEAGE_PLANS: dict[str, _Provider] = {
     "c07_00": _Provider(
         plans=c07_plans,
@@ -269,7 +283,10 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "Standardised-approach legs, plus BOTH counterparty-credit-risk "
             "populations — FCCM SFT rows and SA-CCR derivative netting sets. The CCR "
             "rows are admitted by risk type (not by the approach label, which the "
-            "output floor relabels), and Annex II breaks them out in rows 0090-0130",
+            "output floor relabels), and Annex II breaks them out in rows 0090-0130. "
+            "A CCR row whose ORIGIN approach is IRB is an IRB exposure and is not "
+            "admitted that way; only its part substituted onto an SA guarantor enters, "
+            "on the post-substitution basis",
             "Sheets key the ARTICLE 112(1) exposure class (Annex II §47), not the "
             "internal enum. SME corporates and Specialised lending merge into (g) "
             "corporate (corporate + corporate_sme + specialised_lending), QRRE into "
@@ -594,20 +611,11 @@ LINEAGE_PLANS: dict[str, _Provider] = {
     "c34_04": _Provider(
         plans=c34_04_plans,
         generate=c34_04_frames,
-        scope=(
-            "The full sealed per-leg ledger (Basel 3.1 only — C 34.04 is not "
-            "produced under CRR, and only when a positive cva_rwa is present). The "
-            "single CVA row reads the portfolio BA-CVA roll-up (cva_rwa) as a "
-            "broadcast per-row constant via FirstNonNull — the OV1 row-26 idiom; the "
-            "drill-down shows the legs carrying that constant rather than a sum "
-            "attributable to them",
-            "cva_rwa is the BA-CVA own-funds requirement scaled to RWEA (PS1/26 "
-            "App.1 Own Funds Part 4(b): RWEA_CVA = OFR_CVA * 12.5), a "
-            "portfolio-level scalar and not a leg aggregate, so the cell does not "
-            "reconcile to a signed total",
-        ),
-        sheet_label="",
         single_frame=True,
+        sheet_label="",
+        scope=(
+            "C 34.04 covers only the Original Exposure Method. SA-CCR and BA-CVA have separate returns.",
+        ),
     ),
     # C 34.08 — CCP exposures (single frame; R27a). c34_08_frames is the
     # lineage-facing generator (the R5 emission gate keyed under the single-frame
@@ -721,8 +729,11 @@ LINEAGE_PLANS: dict[str, _Provider] = {
     # C 08.03 — IRB by PD range (per exposure class; R24). Sparse PD-range rows
     # (populated bands + optional 9999 Unassigned) keyed on the derived
     # c08_pd_range / c08_pd_parent band labels. generate_c08_03 is the provider generator directly:
-    # its one post-execute pass (the provisions ladder, col 0110) lives on the
-    # reported frame the drill-down reads. Cols 0010/0020 Sum the sealed per-side
+    # its post-execute passes (the provisions ladder, col 0110, then that column's
+    # <= 0 sign) live on the reported frame the drill-down reads. The plans declare
+    # col 0110 in negative_cols (c08._C08_03_NEGATIVE_COLS: C 08.01 col 0290's
+    # metric, EBA v10306_s / BoE boe_b0310), so its drill-down is negated to match
+    # (CellQuery.sign "negated"). Cols 0010/0020 Sum the sealed per-side
     # gross carriers (reporting_gross_on_bs / _off_bs) over the band with a
     # origin-basis predicate — row-level and null outside their side — so they
     # need no post-pass. The post-CRM columns use the corresponding resultant-
@@ -762,18 +773,7 @@ LINEAGE_PLANS: dict[str, _Provider] = {
         plans=c08_05_plans,
         generate=generate_c08_05,
         scope=(
-            "Internal-ratings-based credit-risk legs on the F-IRB and A-IRB "
-            "approaches; slotting is excluded (reporting_approach_origin in "
-            "{foundation_irb, advanced_irb}), keyed on the sealed obligor "
-            "origination class (reporting_class_origin)",
-            "Rows are the populated bands of the fixed regulatory PD scale plus "
-            "an optional 9999 'Unassigned' residual — the same sparse, hierarchical "
-            "axis as C 08.03 (parent bands overlap and sum their sub-bands)",
-            "Col 0010 is the arithmetic-mean assigned PD (weighted by a constant "
-            "c08_one column); col 0020 the obligors at the start of the observation "
-            "period, col 0030 those defaulted during it; cols 0040 (observed "
-            "default rate) and 0050 (its historical-rate fallback) are intra-row "
-            "formulas. No post-execute pass and no '(-)'-labelled deduction column",
+            "CRR PD backtesting from the ledger. Basel 3.1 OF 08.05 reads separate dated opening cohorts and observed defaults through reporting.history. Each annual rate is based on its own observed year.",
         ),
         sheet_label="exposure class",
     ),
@@ -796,10 +796,14 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "under CRR IPRE absorbs HVCRE, under Basel 3.1 HVCRE is its own sheet), "
             "NOT the exposure class; an SL type with no legs emits no sheet",
             "Rows are the supervisory slotting category (strong/good/satisfactory/"
-            "weak/default) x maturity band (short/long via the derived "
-            "is_short_maturity, with the asymmetric fallback: absent the maturity "
-            "column the short band is empty and the long band absorbs the "
-            "category), plus the two maturity-split Total rows",
+            "weak/default) x maturity band (short/long via the sealed "
+            "slotting_short_maturity_rw_applied - the remaining maturity, except "
+            "that a Basel 3.1 short-dated strong/good leg without the Art. "
+            "153(5)(d) election is weighted on column B/D and sits on the long "
+            "band; a legacy ledger derives it from its maturity band - with the "
+            "asymmetric fallback: absent the column the short band is empty and "
+            "the long band absorbs the category), plus the two maturity-split "
+            "Total rows",
             "An EMPTY non-Total row is hard zero-filled post-execute with the row "
             "definition's FIXED display risk weight in col 0070 — a template "
             "artefact, not a measured weighted average — so that one cell is left "
@@ -826,7 +830,10 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "The SHARED C 07.00 population — the standardised book plus BOTH "
             "counterparty-credit-risk populations (FCCM SFT synthetic rows and "
             "SA-CCR derivative netting sets), admitted by risk_type (not by the "
-            "approach label, which the output floor relabels)",
+            "approach label, which the output floor relabels). A CCR row whose "
+            "ORIGIN approach is IRB is an IRB exposure and is not admitted that way; "
+            "only its part substituted onto an SA guarantor enters, on the "
+            "post-substitution basis",
             "Two-basis row model (Annex II C 09.1): the PRIMARY columns key the "
             "APPLIED Art. 112 class (reporting_class_origin — a defaulted SA "
             "exposure moves to row 0100, as C 07.00 assigns it), while the 0020 "
@@ -937,30 +944,7 @@ LINEAGE_PLANS: dict[str, _Provider] = {
         plans=cr9_plans,
         generate=generate_cr9,
         scope=(
-            "The ORIGIN F-IRB / A-IRB book (reporting_approach_origin in "
-            "{foundation_irb, advanced_irb} — slotting has no PD scale), Basel 3.1 "
-            "ONLY (CR9 has no CRR equivalent; a CRR run produces nothing). Each sheet "
-            "is one origin approach x Annex XXII leaf class, keyed on the OBLIGOR "
-            "basis (reporting_class_origin x reporting_approach_origin refined by the "
-            "module-owned leaf taxonomy — is_sme / property_type / financial-large "
-            "discriminators; Annex XXII bars substitution effects, so substitution "
-            "never moves a sheet)",
-            "PD-band rows reuse the 17 fixed CR6 ranges, allocated half-open on the "
-            "derived cr9_alloc_pd (the pre-input-floor pd, falling back to pd_floored), "
-            "with all defaulted exposures forced into the 100% band (row 17) via the "
-            "normalized default flag — the CR6 fix. ONLY populated bands emit a row "
-            "(plus the Total row 18) — the sparse-emission convention, dropped "
-            "post-execute on the reported frame",
-            "The value columns are single-run point-in-time PROXIES (the recorded "
-            "F6-family follow-up — a true back-testing series needs prior-period "
-            "carriers the engine does not produce): c counts distinct obligors (or "
-            "sums prior_year_obligor_count when supplied), d the distinct defaulted "
-            "obligors; e = d/c x100 and its historical-rate fallback h are intra-row "
-            "formulas; f/g the EAD-weighted / arithmetic-mean post-floor PD x100. NO "
-            "Sum cell and no '(-)'-labelled deduction column, so the sweep reconciles "
-            "each row-backed cell by predicate-match count, not a signed total. Cols "
-            "a (class label) and b (PD-range label) are String post-steps, not "
-            "addressable numeric cells",
+            "UKB CR9 column f traces to the closing CR6 post-CRM EAD-weighted PD within each approach, class and PD range. The other numeric columns require signed reporting history and have no closing exposure drill-down.",
         ),
         sheet_label="approach and leaf class",
     ),
@@ -975,22 +959,7 @@ LINEAGE_PLANS: dict[str, _Provider] = {
         plans=cr9_1_plans,
         generate=generate_cr9_1,
         scope=(
-            "The ORIGIN F-IRB / A-IRB book scoped to obligors flagged ecai_pd_mapping "
-            "(Art. 180(1)(f) ECAI-based PD estimation), Basel 3.1 ONLY. Each sheet is "
-            "one origin approach x Annex XXII leaf class (the CR9 taxonomy), keyed on "
-            "the OBLIGOR basis (reporting_class_origin x reporting_approach_origin)",
-            "Rows are DATA-DRIVEN — the class's distinct firm ECAI grades "
-            "(external_rating_equivalent) plus a Total row — so each sheet carries its "
-            "OWN spec (the C 08.02 pattern). The c-h value verbs are shared with CR9 "
-            "(counts / weighted averages / arithmetic means / intra-row formulas), so "
-            "there is no Sum cell and no '(-)'-labelled deduction column; cols a/b and "
-            "the dynamic grade column are String post-steps",
-            "RECORDED LIMITATION: the engine produces neither ecai_pd_mapping nor "
-            "external_rating_equivalent, so CR9.1 is EMPTY on the real pipeline (the "
-            "recorded S1 accept-empty decision) — plans() yields nothing and a lineage "
-            "request degrades to a clean no-lineage. It comes alive only on a seeded "
-            "frame, which the acceptance tie-out (the real portfolio) cannot exercise; "
-            "a dedicated seeded unit pin guards the instrumentation instead",
+            "A closing mapped-grade PD can be traced to its post-CRM exposure weights. Dated cohorts and model policy supply the UKB CR9.1 counts, rates and external equivalents.",
         ),
         sheet_label="approach and leaf class",
     ),
@@ -1262,6 +1231,10 @@ def sheet_lineage(
     if registered is None:
         return None
     canonical_id, provider = registered
+    # The archived CRR plans bind different concepts (e.g. C34.04 formerly
+    # stood for CVA). They cannot explain a PRA001 fact at the same coordinate.
+    if source.framework == "BASEL_3_1" and canonical_id in {"c34_01", "c34_02", "c34_04", "c34_08"}:
+        return None
 
     results = source.scan_results()
     cols = available_columns(results)

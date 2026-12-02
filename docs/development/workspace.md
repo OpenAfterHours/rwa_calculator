@@ -134,6 +134,18 @@ The gate is its own CI job, `Filing Mapping Ratchet`. It is not part of
 runs the measurement. Bank a deliberate move with `--update-baseline` and say
 why in the baseline's `_note`.
 
+`--check` names every total and every breakdown cell that moved the good way as
+an `[IMPROVED]` line and still passes. Confirm that each line is a real gain
+before you bank it. `placed_cells` counts a placed zero like any other cell, so
+a rise can be a zero where none belongs. The Bank's Filing Manual (rule 2.19)
+says uninteresting zeros should not be reported. Banking such a rise makes the
+defect a floor, and the fix that removes the zeros then fails the ratchet. A
+real gain that is not banked leaves slack: while the ceiling stays above the
+measurement, a later regression can climb back up to it without failing
+anything. Only an Error-rule fix is forced to be re-banked. The supervisory
+register fails when a banked gateway break stops breaking, and
+`tests/contracts/test_gateway_break_registers_agree.py` holds the two files equal.
+
 ## The gateway leg of the supervisory register
 
 The supervisory register (`tests/acceptance/reporting/test_supervisory_validations.py`,
@@ -175,10 +187,53 @@ rule is the cause, as recorded in the publisher-issue register
 a reason that starts `not PI-nn - ...` says the issue names the rule but this
 break is not that issue, and goes on to say whose it is (usually ours). A pair
 whose places have both causes reads `publisher issue PI-nn, in part: ...` and
-names our defect, with its plan item, for the rest in the same reason. A Basel
-3.1 break on a rule a `fails_correct_returns` issue names as its subject must
-carry one of the labels, and a cited issue must have that effect
+names our defect, with its `OWNER: P<n>.<n>`, for the rest in the same reason. A
+Basel 3.1 break on a rule a `fails_correct_returns` issue names as its subject
+must carry one of the labels, and a cited issue must have that effect
 (`tests/contracts/test_register_publisher_issues.py`, fast).
+
+A reason that is not wholly a publisher issue's — it says "our defect", cites an
+issue only "in part", or cites none in full, which covers an unattributed break,
+a rebuttal citing no other issue and every CRR entry — names the plan bullet that
+owns the fix with `OWNER: P<n>.<n>` after its label (`our defect, OWNER: P2.100:
+...`). `plan item P<n>.<n>` in prose is not an owner: reasons cite closed bullets
+as history. Every `OWNER:` in the register must name a bullet
+`IMPLEMENTATION_PLAN.md` still holds open, so a change that closes or prunes an
+owning bullet must remove or re-own the entries it owned
+(`tests/contracts/test_register_owners.py`, fast; it reads the plan).
+
+## The verdict set of the supervisory register
+
+A rule the template-level engine cannot evaluate on a run is `NOT_EVALUATED`
+there. That is not a break and not a vacuous pass, and while the template has
+other rules it is not an uncovered template either, so a rule that used to pass
+can stop being evaluated without any of the register's liability sections
+moving. Dropping one emitted row (C 02.00 r0160) from the CRR `rich` run does
+exactly that to `v3335_i`, an Error rule that no other run evaluates.
+
+So the register also banks `rules_with_a_verdict`: per regime, every rule id the
+template-level engine brings to `PASS`, `FAIL` or `VACUOUS` on at least one
+registered run. It is the covered set, not a liability, and its entries carry no
+reason. Two legs ratchet it both ways:
+
+| Leg | Fails when |
+|-----|------------|
+| (m) | A listed rule reaches no verdict on any run. The failure names the rule and why each run left it `NOT_EVALUATED`. |
+| (n) | A rule reaches a verdict and is not listed. Bank it, so leg (m) holds it from then on. |
+
+It is a set, not a count. `scripts/coverage_report.py --check` ratchets the same
+population as counts (`never_evaluated_rules`, `union_binding_rules_*`), so
+there one rule going dark while another activates nets to zero.
+
+Leg (m) sees only a rule's last verdict. A rule that loses its verdict on one run
+and keeps one on another moves nothing. The section also moves when the rule set
+does: the template-level rules are loaded with the Bank's deny list as it stands
+on the day the gate runs, so a deny-list entry coming into force, or an extract
+or taxonomy refresh, is a deliberate re-bank, with the reason in the commit:
+
+```bash
+REGEN_VALIDATION_BASELINE=1 uv run pytest tests/acceptance/reporting/test_supervisory_validations.py -n 0
+```
 
 ## The referee differential
 
@@ -300,6 +355,30 @@ chooses the package from the tag prefix: `v*` publishes `rwa-calc`,
 `rwa-filer-v*` publishes `rwa-filer`, and any other tag fails the run without
 publishing anything. Each package builds into its own directory so one release
 can never check or upload the other's artefacts.
+
+### Publishing the documentation
+
+After the production PyPI upload succeeds, `publish.yml` queues **Deploy
+Documentation** on the default branch. A merge to `master` or a TestPyPI
+upload leaves the public site at its previous release. Maintainers can preview
+pending documentation locally with `uv run zensical serve`.
+
+The Pages build waits for the published version to appear on PyPI. It reads
+the latest stable version with an available distribution for each package
+and builds one site from those Git tags. The calculator tag supplies its
+guides, API source and site theme. The filer tag supplies `docs/rwa-filer/`,
+`docs/reference/validation-rules/`, the filer navigation and the filer source.
+Shared development pages, plans and the appendix (including the repository
+changelog) come from the tags' common ancestor, so changes there become
+public once both releases include them. Put instructions for a new filer
+feature in the filer guide to publish them with the filer release.
+
+For a local `deploy.py --publish` run, the release script queues the same
+build after uploading the package and pushing its tag. If you opt out of the
+push, it prints the command to run once the tag is on GitHub. To retry Pages
+after a deployment failure, run `gh workflow run docs.yml`. A rebuild resolves
+both versions from PyPI again, including when retrying an older release after
+a newer one has shipped.
 
 ### Release order
 

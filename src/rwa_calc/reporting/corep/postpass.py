@@ -256,11 +256,9 @@ def c08_after_all_crm(frame: pl.DataFrame) -> pl.DataFrame:
     "(-)"-labelled deduction, so on the POSITIVE magnitudes this pass sees (it
     runs before ``_negate``) the arithmetic is ``0090 + 0101 - 0102``.
 
-    Cols 0101-0103 apply to slotting exposures only ("An institution shall only
-    report values for exposures subject to the slotting approach") and are
-    structural nulls today — no FCCM-under-slotting carrier is sealed — so 0104
-    currently reproduces 0090 on every row. The subtraction is written out
-    anyway so the cell stays truthful the day a carrier is wired.
+    Cols 0101-0103 apply to slotting exposures subject to the Financial
+    Collateral Comprehensive Method. On an uncollateralised leg 0104 equals
+    0090. Column 0103 shows the haircut memorandum and is not deducted twice.
 
     This is a post-execute pass and not a ``Formula`` cell because 0090, 0101 and
     0102 are themselves ``Formula`` cells and the executor refuses a formula that

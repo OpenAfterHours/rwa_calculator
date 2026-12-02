@@ -21,6 +21,49 @@ Standardised Approach risk weights by exposure class and credit quality step.
 
 ---
 
+## Table-Key Provenance (`sa_rw_table_key`)
+
+Every row the SA risk-weight ladder prices carries `sa_rw_table_key` beside
+`risk_weight`: the CQS- or grade-keyed table **site** whose cell the row's weight
+depends on and the exact **key** it read there, as `<site>::<key>` (for example
+`crr_art121_1_institution_unrated::CQS2`). The sites and their ids live in
+`src/rwa_calc/domain/table_keys.py`; the CRR ones are Art. 114 Table 1,
+Art. 115(1)(a)/(b) Tables 1A/1B, Art. 115(2)/(4) (an RGLA treated as its central
+government, priced on Table 1 at its sovereign's CQS), Art. 116(1)/(2) Tables 2/2A,
+Art. 117(1) (both MDB redirects), Art. 120(1)/(2) Tables 3/4, Art. 121(1) Table 5,
+Art. 122(1) Table 6, Art. 122(2) (the corporate floor on the sovereign's weight),
+Art. 129(4) and the Art. 131 Table 7 short-term ECAI tables.
+
+The id is keyed on the column the branch actually **reads**, not on the key the pack
+declares: Table 5 is read on `cp_sovereign_cqs`, so an institution rated CQS 2 on its
+own account reads `crr_art120_1_institution::CQS2`, never Table 5. It is written after
+precedence — a row Art. 121(3) or 121(4) prices on a flat scalar reads
+`not_table_keyed`, as does a sterling-funded UK devolved government, whose 0% is
+Art. 114(4)'s rather than Table 1's — and on an exact key match, so a null sovereign
+CQS reads the site's residual, `crr_art121_1_institution_unrated::DEFAULT`
+(Art. 121(2)), never a CQS whose weight happens to equal 100%. A null column means the
+ladder did not run for the row: a CRR IRB row is never SA-weighted, and an equity
+holding is weighted by the equity calculator. The column changes no weight.
+
+**A key is kept only while the row's output depends on it.** A post-ladder step that
+reads the base weight keeps the key: the Art. 140(2)(b) 100% floor, the CRM blends
+(Financial Collateral Simple Method, life insurance, third-party deposits, guarantee
+substitution — each blends the base, tests a benefit against it, or reports it as the
+pre-CRM weight). A step that replaces the **whole** weight without reading it
+supersedes the key, and the row reads `not_table_keyed` from there on: the
+Art. 140(2)(a) 150% broadcast, the Art. 127 defaulted weight and the Art. 113(6)
+intragroup 0%. So a defaulted, unsecured, unrated PSE prices on the Art. 116(1)
+residual and then reaches no key, because a wrong value at that residual could not
+move its output. One limit is stated in `engine/sa/table_key_provenance.py`: a
+life-insurance blend at 100% cover weights the base by zero yet keeps its key.
+
+`scripts/check_table_key_census.py` counts which ids the registered portfolios
+reach and ratchets both the reached set and the unrealised set, each unrealised
+id with an owner (IMPLEMENTATION_PLAN.md P5.42). At landing no registered
+portfolio reaches any Table 5 CQS — the input domain the P1.316 defect hid in.
+
+---
+
 ## Due Diligence Obligation — No CRR Equivalent
 
 CRR has no SA-specific due diligence obligation. The Basel 3.1 equivalent is Art. 110A — a framework-wide obligation introduced by PRA PS1/26 with no CRR predecessor. Under CRR the SA calculator does not emit the `SA004` warning and ignores the `due_diligence_override_rw` column.
@@ -84,6 +127,8 @@ Where RGLA exposures have their own ECAI rating, use Table 1B:
     PRA PS1/26 Art. 115(3) re-enacts the religious community RGLA route in materially the same terms (ps126app1.pdf p.37): "Exposures to churches or religious communities constituted in the form of a legal person under public law shall, in so far as they raise taxes in accordance with legislation conferring on them the right to do so, be treated as exposures to regional governments or local authorities." The PS1/26 text drops the CRR Art. 150(1)(a) IRB-permission carve-out (consistent with the wider B31 restructuring of permanent-partial-use eligibility), but the substantive RGLA-derived treatment continues unchanged from 1 January 2027.
 
 **Sterling-funded UK RGLAs (Art. 115(5))**: Exposures to regional governments or local authorities of the United Kingdom that are not treated as central government under Art. 115(2)–(4) and are **denominated and funded in pounds sterling** shall be assigned a risk weight of **20%**. This treatment is **maturity-independent** — it applies regardless of the original or residual maturity of the exposure and regardless of the counterparty's CQS.
+
+Both limbs are required. A UK local authority loan denominated in sterling but **funded in another currency** (`funding_currency` set and different from the denomination) does not qualify and falls back to Art. 115(1): under CRR it is risk-weighted as an institution (Art. 120 Table 3 on its own rating, Art. 121 otherwise), and under PS1/26 Art. 115(1) it takes Table 1B on its own rating, otherwise Table 1A on the sovereign's (100% where the sovereign has no assessment). A null `funding_currency` is read as funded in the denomination currency. The registered `sa-classes` reporting portfolio carries the two-leg pair that pins this in both regimes: GBP loans to one UK local authority with its own CQS 6, one funded in GBP (20%, C 07.00 rgla row 0180) and one funded in USD (150%, row 0240).
 
 !!! warning "Previous Spec Error Corrected"
     An earlier version of this section described Art. 115(5) as applying only to short-term
@@ -191,8 +236,11 @@ same population — a 20% displacing a Table 2/2A weight of 50%, 100% or 150%.
     Art. 116(5)'s own residual (100%) governs; a null `country_code` likewise
     cannot prove UK-ness. Only an explicit `True` opens the Art. 116(1)/(2)/(3)
     limbs for a non-GB PSE. UK PSEs never consult the flag, so an entirely UK book
-    needs no data migration — but firms holding third-country PSEs must populate
-    the flag or those exposures will be weighted at 100%.
+    needs no data migration — but firms holding third-country PSEs, as obligors
+    **or as guarantors** (see below), must populate the flag or those exposures
+    and guarantees will be weighted at 100%. Each run that holds such a
+    counterparty raises one **SA011** warning with the count (an explicit `False`
+    is a determination and does not count).
 
 !!! warning "Art. 116(4) Not Implemented — and it has no PS1/26 successor"
     Art. 116(4) competent-authority (guarantee-backed) equivalence — treating a
@@ -211,15 +259,109 @@ same population — a 20% displacing a Table 2/2A weight of 50%, 100% or 150%.
 
     Art. 116(**5**) is now implemented — see the two predicates above.
 
-!!! warning "Guarantor-side Art. 116(5) gate outstanding"
-    The **guarantor** PSE branch (`engine/sa/guarantor_rw.py::build_guarantor_rw_expr`)
-    prices PSE guarantors from Table 2A with a sovereign-derived unrated fallback
-    and does **not** yet apply the Art. 116(5) jurisdiction gate, so a
-    non-equivalent third-country PSE *guarantor* can still confer a 20%/50%
-    substituted weight. Deferred from P1.252: unlike the direct path there is no
-    guarantor-side equivalence column, so the mirror needs a new input threaded
-    through the guarantee join. The Art. 116(3) short-term limb does not arise
-    there (the guarantor branch has no short-term treatment).
+#### Art. 116(5) on a PSE guarantor (P1.298)
+
+A guarantee substitutes the protection provider's **direct** weight for the
+covered part, and that direct weight includes Art. 116(5):
+
+> CRR Art. 235(1): "g the risk weight of exposures to the protection provider as
+> specified under Chapter 2 of this Regulation …"
+>
+> PS1/26 Art. 235(1)(a): "rg = the risk weight of a comparable direct exposure to
+> the protection provider as specified under the Credit Risk: Standardised
+> Approach (CRR) Part and Chapter 2 of Title II of Part Three of CRR."
+
+Art. 201(1)(e) makes a PSE an eligible provider at its Art. 116 weight (PS1/26
+Art. 201(1)(e) lists "public sector entities" unqualified). So the guarantor PSE
+branch of `engine/sa/guarantor_rw.py::build_guarantor_rw_expr` opens with the same
+gate as the direct chain — `pse_jurisdiction_not_permitted_expr`, called on the
+**guarantor's own** `guarantor_country_code` / `guarantor_is_equivalent_jurisdiction`
+— and prices a third-country PSE guarantor with no equivalence determination at
+the flat **100%** before Table 2A is reached. The flag is the guarantor's
+counterparty-row `is_equivalent_jurisdiction`, joined by the CRM guarantee step
+(`engine/crm/guarantees.py::_join_guarantor_counterparty`) and carried on the
+`crm_exit` / `re_split_exit` and calculator edges; no new input column exists.
+
+| Guarantor | Before P1.298 | Now |
+|---|---|---|
+| GB PSE, any CQS | Table 2A | Table 2A (unchanged — flag never consulted) |
+| Non-GB PSE, flag `True` | Table 2A | Table 2A (unchanged) |
+| Non-GB or no-country PSE, flag null / `False`, CQS 1 / 2 / 3 | 20% / 50% / 50% | **100%** |
+| Same, CQS 6 | 150% | **100%** (the rule's "Otherwise … 100 %" is flat) |
+| Same, CQS 4 / 5 / unrated | 100% | 100% |
+
+Both directions follow: a CQS 1-3 guarantee loses its relief, and over an obligor
+weighted 100% or less the strict-`<` benefit test now declines it; a CQS 6
+guarantee becomes beneficial over an obligor weighted above 100%. One gate binds
+both regimes (no pack Feature), and it reaches the IRB path too: `pse` is an IRB
+class in neither shipped permission set (CRR `full_irb` has no entry; Basel 3.1
+`full_irb_b31` pins it to SA), so a PSE guarantor of an IRB exposure is priced on
+the RWSM leg (`engine/irb/guarantee.py::_compute_guarantor_rw_sa`), which
+compiles the same builder — as does the Basel 3.1 output-floor SA-equivalent.
+
+The gate is **PSE-only**. The RGLA branch shares Table 2A's values (Table 1B), but
+Art. 115 has no "Otherwise 100%" residual, so a third-country RGLA guarantor keeps
+its Table 1B weight. The Art. 116(3) short-term limb does not arise on the
+guarantor path, which has no short-term PSE treatment.
+
+#### Unrated guarantors on their own home sovereign (P1.335)
+
+For four guarantor classes the direct weight of an **unrated** provider is read off
+its home central government's CQS, so the covered part is too (Art. 235(1)):
+
+| Unrated guarantor | Rule | Weight |
+|---|---|---|
+| Institution (CRR) | Art. 121(1) Table 5; 121(2) | sovereign CQS 1-6: 20 / 50 / 100 / 100 / 100 / 150%; unrated sovereign: 100% |
+| Non-named MDB (CRR) | Art. 117(1) → Art. 121(1) Table 5 | as the institution, with no Art. 121(3) short-term branch |
+| PSE (both regimes) | Art. 116(1) Table 2 | sovereign CQS 1-6: 20 / 50 / 100 / 100 / 100 / 150%; unrated sovereign: 100% |
+| RGLA (both regimes) | Art. 115(5); Art. 115(1)(a) Table 1A | UK RGLA, cover denominated and funded in sterling: 20%; otherwise as Table 2 |
+
+The CQS is the **guarantor's own** counterparty-row `sovereign_cqs`, joined by
+`engine/crm/guarantees.py::_join_guarantor_counterparty` as `guarantor_sovereign_cqs`
+and read by `engine/sa/guarantor_sovereign.py`, exactly as the direct path reads
+`cp_sovereign_cqs`. It is never derived from the country: a null CQS is an unrated
+central government (100%), on both paths. The CRR institution branch keeps the
+Art. 121(3) 20% ahead of Table 5 for a cover of original maturity of three months
+or less (SA path only — the IRB path carries no short-term flag), and holds
+Art. 121(4) trade finance on the 100% residual exactly as the direct path does
+(`issuer_rating_seniority.crr_unrated_institution_rw_expr`): a trade-LC cover with a
+**residual** maturity of up to one year (Art. 162(3)(b)) is held out, while a trade LC
+with longer to run takes Table 5 like any other cover. That hold-out is an interim
+mirror of the direct path, not a conservative one: on the literal reading of
+Art. 121(4) ("Notwithstanding paragraphs 2 and 3", not 1) Table 5 still governs, so
+at sovereign CQS 6 the held-out 100% is below Table 5's 150%. Settling the reading is
+P1.338's. A third-country PSE
+reaches Table 2 only past the Art. 116(5) gate above. The Basel 3.1 institution is
+SCRA-graded instead, and floored by PS1/26 Art. 121(6) — see the
+[Basel 3.1 SA spec](../basel31/sa-risk-weights.md#scra-sovereign-floor-for-foreign-currency-exposures-art-1216).
+
+This retires the guarantor-only approximation the shared builder used to carry — a
+flat 100% for an unrated CRR institution or MDB, and "GB → 20%, else 100%" for an
+unrated PSE or RGLA. In both directions:
+
+| Unrated guarantor | Before P1.335 | Now |
+|---|---|---|
+| CRR institution / MDB, sovereign CQS 1 / 2 | 100% | **20% / 50%** |
+| CRR institution / MDB, sovereign CQS 6 | 100% | **150%** |
+| PSE / RGLA (non-GB), sovereign CQS 1 / 2 / 6 | 100% | **20% / 50% / 150%** |
+| GB PSE, no sovereign CQS on its row | 20% | **100%** (Art. 116(1)(b); no sterling 20% exists for a PSE) |
+| GB RGLA, sterling cover | 20% | 20% (Art. 115(5)) |
+| GB RGLA, non-sterling cover, no sovereign CQS | 20% | **100%** |
+| any, no sovereign CQS (non-GB) | 100% | 100% |
+
+A lower guarantor weight also flips the strict-`<` benefit test on more guarantees;
+a sovereign-CQS-6 guarantor (150%) over a 150% obligor is now declined. The builder
+feeds the IRB RWSM leg and the Basel 3.1 output-floor SA-equivalent as well. The SA
+and IRB outputs keep `guarantor_sovereign_cqs` and `guarantor_local_currency` beside
+`guarantor_rw`, so the carriers that priced the covered part stay auditable. The
+registered portfolio `tests/fixtures/reporting_guarantor_sovereign_portfolio.py`
+holds a leg of each kind.
+
+Known conservative omissions on the guarantor path, recorded rather than built:
+the Art. 116(3) short-term 20% for a UK PSE guarantor, the Art. 121(3) 20% for an
+unrated CRR RGLA guarantor (Art. 115(1) excludes only Arts. 119(2) and 120(2)), and
+the Art. 115(5) 20% for a **rated** UK RGLA guarantor in sterling (applied on the
+unrated limb only).
 
 ## MDB Exposures (CRR Art. 117)
 
@@ -267,10 +409,10 @@ Development Bank of Latin America.
     Table 3 rated: CQS 2 = **50%**; Art. 121 unrated), with the short-term preferential
     excluded: the direct exposure path in
     `sa/risk_weights.py::_apply_crr_risk_weight_overrides`, and — since P1.253 — the
-    guarantor / RWSM path in `sa/guarantor_rw.py::build_guarantor_rw_expr`. The unrated
-    guarantor case takes the conservative Art. 121 100% fallback because no
-    guarantor-sovereign CQS join exists in the CRM column production (the same
-    documented approximation as for unrated PSE / RGLA guarantors).
+    guarantor / RWSM path in `sa/guarantor_rw.py::build_guarantor_rw_expr`. Since
+    P1.335 the unrated guarantor case takes Art. 121(1) Table 5 on the guarantor's own
+    `sovereign_cqs` (Art. 121(2) 100% when it is null) — see
+    [Unrated guarantors on their own home sovereign](#unrated-guarantors-on-their-own-home-sovereign-p1335).
 
     Remaining cosmetic gap: the module *name* still implies a CRR home for a PS1/26
     table.
@@ -391,8 +533,30 @@ sovereign's CQS:
 | 6 | 150% |
 | Unrated | 100% |
 
-Unrated institutions with residual maturity ≤ 3 months receive **20%** regardless of
-sovereign CQS (Art. 121(3)).
+Unrated institutions with **original** effective maturity ≤ 3 months receive **20%**
+regardless of sovereign CQS (Art. 121(3)). Art. 121(4) trade finance — residual
+maturity up to one year — is held out of Table 5; see the next section.
+
+!!! note "Reporting-estate coverage"
+    The registered `sovereign-derived` reporting portfolio
+    (`tests/fixtures/reporting_sovereign_derived_portfolio.py`, P5.22) is the one
+    book in the supervisory register's run matrix whose counterparties carry a
+    sovereign CQS. Under CRR it holds unrated institutions at sovereign CQS 1 (20%)
+    and 6 (150%) beside one whose central government is unrated (Art. 121(2), 100%);
+    unrated corporates at CQS 6 (Art. 122(2), 150%) and CQS 2 (100%); Art. 115(2)/(4)
+    RGLAs at CQS 2 (Table 1, 20%) and 6; unrated RGLAs and PSEs on the sovereign
+    ladder; and unrated central banks at 100%. Each leg that would move if its branch
+    were deleted has a twin that would not.
+    `tests/acceptance/reporting/test_of07_sovereign_derived.py` pins the weights and
+    the C 07.00 rows, and `tests/contracts/test_runs_sovereign_cqs_coverage.py` fails
+    if no registered run reaches a branch at a step where it makes a difference. That
+    check counts only a leg whose weight nothing else decides first: long-dated, not
+    a short-term trade item, a third-country PSE only where its jurisdiction is
+    equivalent, and a central bank only when it is lent to outside its own currency.
+    The book's two central banks (100%) also give the only non-zero RWEA on C 07.00
+    sheet 0002 in the run matrix, which is why `v3332_i`, `v5747_q` and `v5748_q`
+    reach a non-vacuous verdict on this run and on no other (they are vacuous on `rich` and
+    `crm-substitution`).
 
 ### Trade Finance Preferential Treatment for Unrated Institutions (CRR Art. 121(4))
 
@@ -529,19 +693,33 @@ result (100%) by a factor of five.
     floor that otherwise applies under Art. 121(6).
     See [Basel 3.1 SA Risk Weights — Institution Risk Weights (SCRA, Art. 121)](../basel31/sa-risk-weights.md#institution-risk-weights-ecra-art-120).
 
-!!! bug "Implementation Status — Not implemented in CRR calculator"
-    The CRR SA calculator branch (`engine/sa/calculator.py`) does **not**
-    evaluate Art. 121(4) trade finance preferential. The calculator routes all
-    unrated institution exposures through Art. 121(1) Table 5 with the
-    Art. 121(3) 20% short-term override only. There is no `is_trade_finance`
-    schema field, no Art. 162(3)(b) self-liquidating gate, and no flat 50%/20%
-    trade-finance constant in `engine/sa/crr_risk_weight_tables.py`. Firms with
-    material trade-finance books to unrated institutions in CQS 2–6 jurisdictions
-    must apply the Art. 121(4) override outside the engine — the gap overstates
-    RW versus the regulation in those cells. The CRR-only nature of the rule
-    means this gap will not affect Basel 3.1 calculations from 1 January 2027
-    (SCRA-based PS1/26 Art. 121 replaces the framework entirely; see warning
-    callout above).
+!!! bug "Implementation Status — scope implemented, 50% / 20% rates not yet"
+    The CRR SA branch (`_crr_append_institution_maturity_branches` in
+    `engine/sa/risk_weights.py`) identifies the Art. 121(4) population with
+    `crr_art_121_4_trade_finance_expr` (`engine/sa/sovereign_derived.py`): an
+    unrated institution exposure flagged `is_short_term_trade_lc` whose
+    **residual** maturity is at most one year, inclusive (pack entry
+    `sa_unrated_institution_trade_finance_max_residual_maturity_years`, cited to
+    Art. 162(3) second subparagraph point (b)). The residual is the supplied
+    `residual_maturity_years`, otherwise the years from the reporting date to
+    `maturity_date`. A flagged exposure with no maturity at all stays in scope.
+
+    - **Inside the scope**, the exposure is held out of Table 5 and takes the
+      Art. 121 unrated **100%** residual. This is a deliberate interim, because
+      neither the 50% nor the 20% rate is implemented. It overstates the
+      purposive reading shown above (50%). On the literal reading
+      ("notwithstanding paragraphs 2 and 3", not paragraph 1, so Table 5 still
+      applies) it **understates** at sovereign CQS 6 (100% against 150%).
+    - **Outside the scope** (a trade LC with more than a year to run), the
+      exposure is an ordinary Art. 121(1) exposure and takes Table 5:
+      20% / 50% / 100% / 100% / 100% / 150% by sovereign CQS, and 100% where
+      the sovereign is unrated (Art. 121(2)).
+
+    Pinned by `tests/unit/crr/test_p1_316_art_121_1_table_5_unrated_institution.py`
+    (`TestP1316Art1214TradeFinanceScope` and the full-pipeline legs). The rule is
+    CRR-only and does not affect Basel 3.1 calculations from 1 January 2027
+    (SCRA-based PS1/26 Art. 121 replaces the framework; see the warning callout
+    above).
 
 ### National-Currency Short-Term Preferential Treatment (CRR Art. 119(2), 119(3))
 
@@ -730,10 +908,111 @@ most favourable applicable grade across the three.
 | 6 | 150% |
 | Unrated | 100% |
 
+## Subordinated Exposures and Issuer Ratings (CRR Art. 139(2))
+
+UK CRR has no SA subordinated-debt weight (Art. 128 was omitted by SI 2021/1078). What
+reaches a subordinated exposure is Art. 139(2), which governs a credit assessment that is
+not directly applicable to the item — an issuer rating, or the rating of another issue:
+
+!!! quote "CRR Art. 139(2)"
+    "... that credit assessment shall be used in either of the following cases: (a) it
+    produces a higher risk weight than would otherwise be the case and the exposure in
+    question ranks pari passu or junior in all respects to the specific issuing program or
+    facility or to senior unsecured exposures of that issuer, as relevant; (b) it produces a
+    lower risk weight and the exposure in question ranks pari passu or senior in all respects
+    to the specific issuing programme or facility or to senior unsecured exposures of that
+    issuer, as relevant. In all other cases, the exposure shall be treated as unrated."
+
+A subordinated exposure ranks junior, so limb (b) never applies to it: it keeps the rating
+only where that gives the higher weight, and its weight is the higher of the rated and the
+unrated weight. `engine/sa/issuer_rating_seniority.py::apply_issuer_rating_seniority_test`
+nulls `cqs` (treats the row as unrated) where all of these hold:
+
+| Condition | Column / rule |
+|-----------|---------------|
+| The exposure ranks junior | `seniority == "subordinated"` |
+| Institution, corporate (incl. SME) or specialised-lending class | `exposure_class` |
+| Weighted from a credit assessment at all | not an own-funds line (settlement risk, CCP default fund) and not a QCCP trade exposure |
+| The rating is not the item's own | not `has_own_short_term_ecai` — every long-term rating attaches counterparty-wide, so only an exposure-scoped short-term issue rating is directly applicable (Art. 139(1)) |
+| The rating gives the lower weight | rated weight is strictly below the unrated weight (both below) |
+
+**Rated weight.** The branch the override ladder takes with the rating: the Art. 123 retail
+75% for an SME managed as retail (that branch never reads the rating), otherwise Art. 131
+Table 7 for a short-term assessment, Art. 120(2) Table 4 for a short-dated institution, Art.
+120(1) Table 3, or the Art. 122(1) corporate table.
+
+**Unrated weight** — "the risk weight ... than would otherwise be the case" — is the weight
+the engine assigns the row once `cqs` is null, in two halves:
+
+1. *The ladder:* Art. 122(2) for a corporate (the higher of 100% and the sovereign's
+   weight), Art. 121(3) / Table 5 for an institution (the sovereign-derived weight, not the
+   table's 100%), the retail 75% for an SME managed as retail, and the corporate table's
+   unrated row for specialised lending.
+2. *Art. 140(2):* a row treated as unrated, with no short-term assessment of its own, is an
+   unrated exposure to its obligor. Where the obligor carries a 150%-weighted short-term
+   rated facility it takes 150% (Art. 140(2)(a), unsecured, any maturity); where it carries a
+   50%-weighted one, an unsecured short-term exposure takes at least 100% (Art. 140(2)(b)).
+
+The ladder reads the same unrated expressions (`crr_unrated_corporate_rw` and
+`crr_unrated_institution_rw`, whose weights the comparison reads through their `_expr`
+forms, and `crr_sme_managed_as_retail_expr`), and the Art. 140(2)
+override and the comparison read the same `art_140_2_target_rw_expr`
+(`engine/sa/obligor_st_contamination.py`). The comparison and the weight the row then
+receives therefore cannot drift apart — which is what makes the test raise a weight or leave
+it alone, never lower it. Leaving the Art. 140(2) half out was measured to under-fire: for an
+obligor with a 150% short-term facility a subordinated CQS 2 corporate went to 150% while a
+CQS 3 one kept 100%.
+
+| Example (subordinated) | Before | After |
+|------------------------|--------|-------|
+| Corporate CQS 2, sovereign CQS 1 | 50% | 100% (unrated) |
+| Corporate CQS 3, sovereign CQS 6 | 100% | 150% (Art. 122(2) sovereign floor) |
+| Corporate CQS 5 | 150% | 150% (limb (a): rating kept) |
+| Institution CQS 1, sovereign CQS 2 | 20% | 50% (Table 5) |
+| Institution CQS 2, sovereign CQS 1 | 50% | 50% (rating above the 20% unrated weight) |
+| Institution CQS 2, sovereign CQS 1, obligor has a 150% short-term facility | 50% | 150% (Art. 140(2)(a)) |
+| Corporate CQS 3, obligor has a 150% short-term facility | 100% | 150% (Art. 140(2)(a)) |
+| Institution CQS 2, original maturity 0.2y, obligor has a 50% short-term facility | 20% | 100% (Art. 140(2)(b)) |
+| Senior corporate CQS 2 | 50% | 50% (not junior) |
+
+The `rating_is_issue_specific` flag is not read: the engine cannot attach a long-term rating
+to an item, so it is never directly applicable to a subordinated one, whatever the defaulted
+flag says. The flag keeps its single job, the PS1/26 Art. 139(2B) specialised-lending
+disapplication.
+
+!!! info "Basel 3.1"
+    PS1/26 Art. 139(2) survives with the same two limbs. On the Basel 3.1 ladder it moves
+    nothing for these classes: Art. 133(5) assigns 150% to a subordinated institution,
+    corporate or specialised-lending exposure whatever its rating, so the rated and unrated
+    weights are equal. The test therefore runs on the CRR ladder only (it reads the
+    `sa_revised_risk_weight_overrides` Feature).
+
+Where the rated and unrated weights are equal the row keeps its `cqs`; because the unrated
+weight already carries Art. 140(2), its weight is the higher of the two either way.
+
+!!! warning "Residuals"
+    - Subordinated central-government, PSE, RGLA and MDB exposures are not tested (both
+      regimes).
+    - Real-estate classes (`residential_mortgage`, `commercial_mortgage`) read the
+      counterparty's corporate `cqs` for the part above the LTV threshold and are outside the
+      test's class scope: a subordinated CQS 2 commercial mortgage at LTV 0.8 takes 50% in
+      all (that part at the rated corporate 50%), where Art. 139(2) gives 68.75% (that part
+      at the unrated 100%). The corporate-class twin (a subordinated corporate, SME or
+      institution row with `property_type = "commercial"` meeting Art. 126) IS handled: its
+      `cqs` is nulled, so the Art. 126 residual takes the unrated weight (68.75% in the same
+      example).
+    - Covered bonds are outside Art. 139(2) by Art. 139(3).
+
 ## Short-Term Assessments (CRR Art. 131, Table 7)
 
 Where an exposure has a specific short-term ECAI assessment, Art. 131 provides a dedicated
 CQS mapping. This applies to short-term assessments on institutions and corporates.
+
+Art. 140(1) confines short-term assessments to those two classes. The hierarchy resolver
+ignores a short-term rating (and raises DQ009) where the obligor's `entity_type` maps to any
+other SA class under the run's resolved rulepack `entity_type_to_sa_class`. The gate reads
+the same map the classifier and the CRM guarantor-class derivation read, so a pack overlay
+reaches all three (P1.370).
 
 **Table 7 — Short-Term ECAI Assessment Risk Weights (Art. 131)**
 
@@ -769,20 +1048,37 @@ All qualifying retail exposures receive a flat **75%** risk weight.
 
 ### Payroll / Pension Loans (CRR Art. 123, CRR2)
 
-Introduced by CRR2 (Regulation (EU) 2019/876, amendment F68), CRR Art. 123 second subparagraph
-assigns a **35%** risk weight to loans granted to pensioners or employees with permanent contracts
-against unconditional transfer of salary or pension, subject to four conditions:
+Introduced by CRR2 (Regulation (EU) 2019/876, amendment F68), the final subparagraph of CRR
+Art. 123 assigns a **35%** risk weight to loans granted to pensioners or employees with permanent
+contracts against unconditional transfer of salary or pension, "provided that all the following
+conditions are met":
 
 - **(a)** unconditional payroll/pension deduction authorisation to the credit institution;
 - **(b)** insurance covering death, inability to work, unemployment, or salary/pension reduction;
 - **(c)** aggregate loan payments ≤ 20% of net monthly salary/pension;
-- **(d)** original maturity ≤ 10 years.
+- **(d)** "the maximum original maturity of the loan is equal to or less than ten years".
 
-!!! warning "Code Divergence — CRR Path"
-    The CRR code path (`sa/calculator.py`) does not implement the 35% payroll/pension treatment.
-    All CRR retail exposures receive the flat 75% weight regardless of the `is_payroll_loan` flag.
-    The `B31_RETAIL_PAYROLL_LOAN_RW` constant and `is_payroll_loan` check exist only in the Basel 3.1
-    branch. This is a known code gap — the 35% treatment should also apply under CRR (since CRR2).
+!!! note "Implementation — attestation plus a maturity contradiction check"
+    The 35% is gated on the caller-attested `is_payroll_loan` flag, which stands for all four
+    conditions; the engine has no input for (a)–(c). Condition (d) is the one the row's own data
+    can contradict, so `engine/sa/payroll_loan.py` withholds the 35% where **either** source shows
+    an original maturity over the cap (`retail_payroll_loan_max_original_maturity_years`):
+
+    - both `value_date` and `maturity_date` present, and `maturity_date` falls after
+      `value_date` plus the cap **on the calendar** — so a loan of exactly ten calendar years
+      keeps the 35%, and one of ten years and a day does not. The SA stage's derived
+      `original_maturity_years` (days / 365) is never compared with the cap: it puts every
+      exactly-ten-year term above 10.0;
+    - a supplied `original_maturity_years` above the cap (an explicit 10.0 meets it). Loan and
+      facility inputs reach the SA stage through their dates — the sealed stage edges before it
+      do not carry an input `original_maturity_years` — so this limb serves direct
+      `calculate_branch` callers. A payroll **facility** that gives only an explicit
+      `original_maturity_years` over ten, with no dates, therefore keeps the 35% (an open
+      residual).
+
+    Where neither source is present the attestation stands and the row keeps 35%. A row that
+    fails (d) takes the regulatory retail 75% (a row that fails the Art. 123 retail criteria
+    has already taken 100% before the payroll limb is reached).
 
 ### Basel 3.1 Retail Sub-Treatments (Art. 123)
 
@@ -833,6 +1129,17 @@ arise from the CRR Art. 120 / Art. 121 paths:
 The institution RW is determined per Art. 120 (ECRA rated) or Art. 121 (sovereign-derived).
 If the issuing institution itself is unrated under CRR, the sovereign-derived approach
 (Art. 121, Table 5) provides the institution RW, which then maps through the table above.
+
+!!! warning "Implementation status — the unrated-issuer limb"
+    `engine/sa/covered_bond.py::crr_unrated_cb_rw_expr` reads only the issuer's ECAI step
+    (`cp_institution_cqs`). Where it is absent it applies the Art. 121(2) 100% issuer
+    weight, so 50%, and does **not** consult the issuer's home-sovereign step
+    (`cp_sovereign_cqs`) as the institution path does. Measured: an unrated institution
+    with `sovereign_cqs = 1` is weighted 20%, while a covered bond on the same issuer
+    attributes is weighted 50% rather than the (a) 10%. Fixing it lowers RWA. The
+    registered `unrated-covered-bond` reporting portfolio carries no `sovereign_cqs`, so
+    each of its unrated issuers is on the Art. 121(2) 100% and it pins only limbs on
+    which the engine and the article agree (its institution anchor takes the same 100%).
 
 !!! quote "CRR Art. 129(5) — verbatim (CRR p. 129)"
     "[CRR covered bonds] for which a credit assessment by a nominated ECAI is not
@@ -1118,6 +1425,35 @@ A naïve LTV-band reading ("90% LTV → 75%") would assign 75% to the whole
     property". The split needs an LTV — Art. 125(2)(d) caps the 35% part at
     "80 % of the market value of the property in question".
 
+    - One property spread over several loans by `collateral_links` (review
+      CL-13 / P1.450): every linked loan takes the property's attributes and a
+      share of its market value pro rata to the loan amounts, capped by the
+      link's `max_pledge_amount` — the "pledged amount of the market value" of
+      Art. 124(1) — so the shares never sum above the value. Where the LTV is
+      derived it is the pooled one on every linked loan, so each loan's 35% /
+      50% part is 80% / 50% of its share (Art. 125(2)(d) / 126(2)(d)). A
+      supplied `property_ltv` is not re-derived: it reaches every linked loan
+      unchanged, and each loan's part is 80% (50%) / that LTV of the loan, so
+      supply the pooled figure. A loan linked to two items takes one item's
+      single-valued attributes — the first listed in the collateral table
+      (one carrying a `property_ltv` first) — while its share of value reads
+      every item. A linked mortgage's share of the house also takes it out of
+      the obligor's Art. 123(c) retail-threshold aggregate, so a loan of the
+      same obligor that no link names can become retail (measured: a 50,000
+      loan, corporate 100% -> retail 75%, beside 400,000 and 900,000 mortgages
+      linked to a 1,500,000 house). The CRM stage ranks a link's
+      beneficiaries by their SA risk weight, which now reflects the property,
+      so financial collateral linked beside a property may be allocated to
+      different loans (not measured). Before, only the item row's own
+      beneficiary was secured: a second linked mortgage of 120,000
+      took retail 75% with `RE005` (90,000) instead of 35% (42,000), and a
+      linked loan of a non-qualifying property 75% instead of Art. 124(1) 100%.
+      A link to a contingent says `contingent`, and the contingent is secured
+      as a loan is. The linked value also sets the IRB class: a linked A-IRB
+      retail loan whose product names no mortgage moves from `retail_other`
+      (correlation 0.1216) to `retail_mortgage` (Art. 154(3), 0.15), which
+      raises its RWA (measured on the integration case: the 120,000 linked
+      loan 12,938 -> 15,942, the portfolio 50,483 -> 53,487).
     - A property linked with a `market_value` but no `property_ltv`: the LTV is
       **derived** as (drawn + accrued interest + undrawn committed amount) /
       property value, plus `prior_charge_ltv`, and a `RE006` warning is raised.
@@ -1425,14 +1761,46 @@ Art. 133(2) assigns a **flat 100%** to all equity. Art. 133 has only 3 paragraph
 !!! info "CRR Art. 127(1) Denominator"
     The CRR denominator is: "the unsecured part of the exposure value if those specific
     credit risk adjustments and deductions were not applied" — i.e., the pre-provision
-    unsecured exposure value. The code reconstructs this as `(ead + provision_deducted) ×
-    unsecured_pct`. The numerator includes both specific credit risk adjustments and
-    amounts deducted per Art. 36(1)(m).
+    unsecured exposure value. The code reconstructs this as `ead_final + provision_deducted`:
+    under the comprehensive method `ead_final` is already net of the financial collateral
+    the CRM stage recognised. On a row blended under Art. 127(3)–(4) (below) the test is
+    still measured on that whole value, not on the part above the property cap — the more
+    conservative reading, kept as it is. The numerator includes both specific credit risk
+    adjustments and amounts deducted per Art. 36(1)(m).
 
-!!! note "CRR Art. 127(3)–(4)"
-    CRR also provides flat 100% for defaulted exposures fully and completely secured by
-    mortgages on residential property (Art. 127(3)) or commercial immovable property
-    (Art. 127(4)), regardless of provision level.
+!!! note "CRR Art. 127(3)–(4): the property-secured share (P1.257, P1.315)"
+    Art. 127(4): "The exposure value remaining after specific credit risk adjustments of
+    exposures fully and completely secured by mortgages on commercial immovable property in
+    accordance with Article 126 shall be assigned a risk weight of 100 % if a default has
+    occurred in accordance with Article 178." Art. 127(3) says the same of residential
+    property and Article 125. Art. 125(2)(d) / 126(2)(d) limit the part that counts as
+    fully and completely secured to 80% / 50% of the property's market value, so the 100%
+    applies to a share and the rest stays on Art. 127(1):
+
+    ```
+    secured_share = min(1, cap / ltv)        cap = 0.80 residential, 0.50 commercial
+    rw = 100% × secured_share + provision_rw × (1 − secured_share)
+    ```
+
+    - **Residential (Art. 127(3)):** a residential row not attested
+      `is_qualifying_re = False`. A null attestation qualifies, as it does for the
+      non-defaulted 35%.
+    - **Commercial (Art. 127(4)):** a commercial row — by class string **or**
+      `property_type = "commercial"`, because a defaulted loan is not loan-split and arrives
+      classed by its obligor (`corporate`, `retail_mortgage`) — that meets the same Art. 126
+      test as the non-defaulted 50%: `is_qualifying_re` explicitly True (PRA Credit Risk
+      Part rule 4.1 / 4.1A; a null fails), `has_income_cover` False, and not ADC.
+    - A null or non-positive LTV, or a failed condition, leaves the whole row on Art. 127(1).
+
+    Worked example (commercial, no provisions): 400,000 on an attested owner-occupied
+    office worth 500,000 (LTV 0.8) — 0.625 at 100% and 0.375 at 150% → 118.75% / 475,000
+    (was 150% / 600,000 before P1.315). Worth 1,000,000 (LTV 0.4): 100% / 400,000.
+    Implemented in `engine/sa/crr_real_estate.py::crr_defaulted_re_secured_share_expr`.
+    Basel 3.1 has no commercial limb: PS1/26 Art. 127(3) covers residential property only.
+
+    **Reporting:** a blended weight is neither 100% nor 150%, so the row reports in C 07.00
+    row 0280 "Other risk weights" on the in-default sheet and in neither memorandum row 0300
+    nor 0320, the same as the residential blend.
 
 ### Basel 3.1 Default Risk Weights (PRA PS1/26 Art. 127)
 
@@ -1440,7 +1808,7 @@ Art. 133(2) assigns a **flat 100%** to all equity. Art. 133 has only 3 paragraph
 |-----------|-------------|
 | Specific provisions ≥ **20%** of the outstanding amount of the item or facility | 100% |
 | Specific provisions < **20%** of the outstanding amount of the item or facility | 150% |
-| RESI RE non-dependent (Art. 127(1A)) in default | **100% (always)** — regardless of provision level |
+| RESI RE non-dependent (Art. 127(3)) in default | **100% (always)** — regardless of provision level |
 
 !!! warning "Denominator Difference from CRR"
     Both CRR and Basel 3.1 use a **20%** provision threshold, but the **denominator differs**:
@@ -1479,7 +1847,8 @@ Rated specialised lending exposures use the corporate CQS table (Art. 122A(3)).
 | Item | Risk Weight | Reference |
 |------|-------------|-----------|
 | Cash and equivalent (notes, coins) | 0% | Art. 134(3) |
-| Gold bullion (held in own vaults or allocated) | 0% | Art. 134(4) |
+| Gold bullion held in own vaults or on an allocated basis, **only to the extent backed by bullion liabilities** (`other_gold`) | 0% | Art. 134(4) |
+| Gold bullion **not** backed by bullion liabilities (`other_gold_unbacked`) | 100% | Art. 113(5) — see below |
 | Items in course of collection | 20% | Art. 134(3) |
 | Repo-style transactions — RW of underlying asset | Asset RW | Art. 134(5) |
 | Nth-to-default basket credit derivatives (protection **sold**) | **NOT IMPLEMENTED** — see below | Art. 134(6) |
@@ -1543,6 +1912,54 @@ Rated specialised lending exposures use the corporate CQS table (Art. 122A(3)).
     programme, not a risk-weight edit.
 | Residual value of leased assets | 1/t × 100% (t = remaining lease years, min 1) | Art. 134(7) |
 | All other | 100% | Art. 134(2) |
+
+!!! info "Art. 134(4) is conditional — book the unbacked share of a bullion holding separately (P1.288)"
+    The 0% is not a weight for gold. Verbatim, identical under both regimes
+    (PS1/26 Art. 134(4), `ps126app1.pdf` p.68, carrying `[Note: This rule
+    corresponds to Article 134 of CRR ...]`; CRR Art. 134(4)):
+
+    > "Gold bullion held in own vaults or on an allocated basis to the extent
+    > backed by bullion liabilities shall be assigned a 0% risk weight."
+
+    Arts. 114-134 give no weight for the rest of the holding, so it takes the
+    Art. 113(5) residual: *"Exposures for which no calculation is provided in
+    Articles 114 to 134 ... shall be assigned a risk weight of 100%"* (CRR
+    Art. 113(5) says the same of Section 2). The IRB twin states the same
+    condition with the 100% explicit — PS1/26 Art. 156(1)(a) / CRR Art. 156(a):
+    *"gold bullion held in own vault or on an allocated basis to the extent
+    backed by bullion liabilities, to which an institution shall assign a 0%
+    risk weight instead of a 100% risk weight"*.
+
+    **Input convention.** `entity_type` is a counterparty attribute, so a
+    holding is split at the backing line into two rows, each against its own
+    pseudo-counterparty: the backed share as `other_gold` (0%, read from the
+    cited pack entry `other_items_gold_rw`) and the remainder as
+    `other_gold_unbacked` (OTHER class, the `other_items_default_rw` 100%
+    residual). A GBP 5m holding of which 3m is backed by bullion liabilities is
+    therefore 3m at 0% plus 2m at 100% = **2m** RWEA. There is no per-row
+    backing-proportion column: a column whose null meant "fully backed" would
+    be an anti-conservative fill, and the row split already expresses the share
+    exactly.
+
+    **Reading of the condition.** "To the extent backed by bullion liabilities"
+    is read as binding **both** the own-vaults and the allocated limb. That is
+    the conservative reading; confining it to the allocated limb would lower
+    RWA and is not adopted without sourcing beyond the article text.
+
+    **Both regimes.** The rule and the pack value are regime-invariant (one
+    common-pack scalar; identical CRR and Basel 3.1 class maps), and the SA
+    ladder also supplies the Basel 3.1 output-floor SA-equivalent. Pinned by
+    `tests/unit/test_other_items_risk_weights.py::TestGoldBullionBackingSplit`.
+
+    **IRB scope.** No IRB permission set built by `IRBPermissions.full_irb()` /
+    `full_irb_b31()` covers the OTHER class, so for those firms OTHER rows are
+    SA-routed and reach the same 0% / 100% that Art. 156(1)(a) prescribes. A
+    `model_permissions` row naming the `other` class is NOT rejected, and it
+    routes OTHER rows — gold and cash included — into the IRB PD/LGD formula,
+    where Art. 156 is not implemented (measured: a 3m backed `other_gold` row
+    at PD 1% F-IRB comes out at about 111%, not 0%). That is a general Art. 156
+    gap across all other non-credit obligation assets, open and outside this
+    treatment.
 
 ## Export Credit Agency Assessments (CRR Art. 137 / Table 9)
 
@@ -1632,11 +2049,11 @@ table.
 - **Subordinated debt** (CRE20.49): 150% flat, overrides all other treatments — Done
 - **Equity** (Art. 133): 250% standard, 400% higher risk, 150% subordinated — Done
 - **Retail transactor/non-transactor** (Art. 123): 45% QRRE transactors vs 75% non-transactors — Done
-- **Payroll/pension loans** (CRR Art. 123, CRR2 / PRA PS1/26 Art. 123(4)): 35% — Done (Basel 3.1 only; CRR code gap)
+- **Payroll/pension loans** (CRR Art. 123, CRR2 / PRA PS1/26 Art. 123(4)): 35% — Done (both regimes; (a)–(c) attested via `is_payroll_loan`, (d) withheld where the loan's own maturity data exceeds ten years)
 - **Non-regulatory retail** (Art. 123(3)(c)): 100% — Done
 - **SA Specialised Lending** (Art. 122A-122B): OF/CF=100%, PF pre-op=130%, PF op=100%, high-quality PF=80% — Done
-- **Default exposures** (Art. 127): Provision-based 100%/150% with RESI RE always-100% exception — Done
-- **Other items** (Art. 134): Cash=0%, gold=0%, collection=20%, tangible=100% — Done
+- **Default exposures** (Art. 127): Provision-based 100%/150% with RESI RE always-100% exception (Basel 3.1); CRR Art. 127(3)/(4) 100% on the Art. 125/126-secured share (P1.257, P1.315) — Done
+- **Other items** (Art. 134): Cash=0%, gold=0% to the extent backed by bullion liabilities (unbacked share 100%, `other_gold_unbacked`), collection=20%, tangible=100% — Done
 - **Covered bonds** (Art. 129): CQS-based risk weights, eligibility criteria, unrated derivation, PRA deviation — Added
 - **Pre-2007 covered bond grandfathering** (Art. 129(6)): CRR carve-out from Art. 129(1)/(3) eligibility tests retained until maturity; PRA PS1/26 Art. 129(6) retains the carve-out but additionally requires Art. 129(7) disclosure conditions — Added
 - **RGLA/PSE/MDB/Int'l Org tables** (Art. 115-118): Missing from original spec — Added

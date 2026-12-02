@@ -114,6 +114,11 @@
       },
       {
         "source": "reporting",
+        "portfolio": "interbank-netting",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
         "portfolio": "over-collateralised",
         "regime": "crr"
       },
@@ -158,6 +163,181 @@
         "regime": "b31"
       },
       {
+        "source": "reporting",
+        "portfolio": "rw-ladder",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "rw-ladder",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "irb-mdb",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "irb-quasi-sovereign",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "declined-guarantee",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "declined-guarantee",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "slotting-maturity",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "slotting-maturity",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "slotting-maturity-elected",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "default-populations",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "default-populations",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "ig-election",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "qrre-headroom",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "qrre-headroom",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "qrre-mof",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "qrre-mof",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "intragroup",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "intragroup",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "unrated-covered-bond",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "unrated-covered-bond",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "irb-coverage",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "irb-coverage",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "irb-specialised-lending",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "irb-specialised-lending",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "irb-pairings",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "irb-pairings",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "retail-cre",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "retail-cre",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "c02-irb-rows",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "sovereign-derived",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "sovereign-derived",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "guarantor-sovereign",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "guarantor-sovereign",
+        "regime": "b31"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "s-trea-basis",
+        "regime": "crr"
+      },
+      {
+        "source": "reporting",
+        "portfolio": "s-trea-basis",
+        "regime": "b31"
+      },
+      {
         "source": "corpus",
         "portfolio": "sa_broad",
         "regime": "crr"
@@ -215,6 +395,16 @@
       {
         "source": "corpus",
         "portfolio": "edge_cases",
+        "regime": "b31"
+      },
+      {
+        "source": "corpus",
+        "portfolio": "branch_limbs",
+        "regime": "crr"
+      },
+      {
+        "source": "corpus",
+        "portfolio": "branch_limbs",
         "regime": "b31"
       }
     ],
@@ -222,36 +412,37 @@
       "BASEL_3_1",
       "CRR"
     ],
-    "runs": 43,
-    "prior_period_runs": 14,
+    "runs": 81,
+    "prior_period_runs": 38,
     "config_source": "each portfolio runs under its OWN canonical config - RUNS in tests/acceptance/reporting/test_supervisory_validations.py for the reporting fixtures, tests/properties/portfolios.py::config_for for the corpus. One uniform config would strand six portfolios in the missing-model_permissions SA fallback and record their IRB columns dead.",
     "excludes": {
       "tests/fixtures/reporting_funded_protection_portfolio.py": "WITHHELD from RUNS deliberately, not an oversight. Registering it needs a config electing the Art. 222 SIMPLE Method (_fcsm_config); registered against _sa_config, which defaults to comprehensive, the fixture sits in the gate with its own feature silenced - C 07.00 col 0070 reads 0.00 under comprehensive and non-zero under SIMPLE on the identical bundle, and dropping its two runs left this census at 210 live / 129 dead unchanged, so it contributed no liveness. Registered CORRECTLY it exposes two ERROR-severity supervisory breaks (boe_b0471, v0308_m) that predate the carrier fix, so the registration is filed as a Tier 1 item with the Art. 222 defect rather than banked here. Its canonical config lives in tests/acceptance/reporting/test_funded_protection_coverage.py. Registering it should move the Simple Method (C 07.00 col 0070) and Art. 199 (C 08.01/02 cols 0200/0210, CR7-A cols e/f) columns off NO_FIXTURE."
     },
-    "seconds": 62.0
+    "seconds": 296.1
   },
   "counts": {
-    "template_column_pairs": 339,
-    "live": 246,
-    "dead": 93,
-    "emitted_pairs": 329,
-    "never_emitted_pairs": 10,
-    "non_numeric_columns_excluded": 4,
-    "frames": 1045,
-    "numeric_cells": 361121,
-    "non_null_cells": 63084,
-    "non_zero_cells": 18221,
-    "cell_fill_pct": 5.05
+    "template_column_pairs": 413,
+    "live": 307,
+    "dead": 106,
+    "emitted_pairs": 375,
+    "never_emitted_pairs": 38,
+    "non_numeric_columns_excluded": 10,
+    "frames": 1887,
+    "numeric_cells": 639911,
+    "non_null_cells": 125922,
+    "non_zero_cells": 34736,
+    "cell_fill_pct": 5.43
   },
   "caveats": [
-    "reporting/ccr/b31: 1 derivative counterparty(ies) have no BA-CVA input row - no CVA charge for them",
-    "reporting/facility-share-binding/b31: OF 02.00: the engine's post-floor total (1699200.00) differs from max(U-TREA 1245491.29, floor 1643200.00) by 56000.00 \u2014 the engine floors the modelled subset only",
+    "reporting/intragroup/b31: 3 covered counterparty(ies) have no BA-CVA input row - no CVA charge for them",
+    "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
+    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/crr: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/b31: input-domain gate raised 1 error(s) not already on the bundle"
   ],
-  "caveat_identities": [
-    "reporting/facility-share-binding/b31: OF <amount>: the engine's post-floor total (<amount>) differs from max(U-TREA <amount>, floor <amount>) by <amount> \u2014 the engine floors the modelled subset only"
-  ],
+  "caveat_identities": [],
   "dead_columns": [
     {
       "id": "corep/c07_00/0020",
@@ -296,33 +487,15 @@
       "status": "always_zero"
     },
     {
-      "id": "corep/c08_01/0035",
-      "reason_code": "NO_FIXTURE",
-      "reason": "(-) Adjustment due to on-balance sheet netting (B31) - binds on_bs_netting_amount (CRR Art. 219), a declared input no IRB fixture sets.",
-      "status": "always_zero"
-    },
-    {
       "id": "corep/c08_01/0101",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Volatility adjustment to the exposure (slotting FCCM) - a structural null: no FCCM-under-slotting carrier is sealed (corep/postpass.py::c08_after_all_crm).",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_01/0102",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Financial collateral adjusted value Cvam (slotting FCCM) - the same unsealed FCCM-under-slotting carrier as col 0101.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The enrolled slotting FCCM position is a GBP loan. It has no exposure volatility adjustment under the comprehensive method.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_01/0103",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Of which: volatility and maturity adjustments (slotting FCCM) - an 'of which' of col 0102, same unsealed carrier.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_01/0130",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: arising from CCR - bound to the recorded constant None; CCR provenance is not attributed on the IRB templates.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The enrolled slotting FCCM position is secured by same-currency GBP cash of sufficient maturity. Its collateral volatility and maturity adjustments are zero.",
       "status": "always_zero"
     },
     {
@@ -374,42 +547,6 @@
       "status": "always_zero"
     },
     {
-      "id": "corep/c08_01/0290",
-      "reason_code": "NO_FIXTURE",
-      "reason": "(-) Value adjustments and provisions (memorandum) - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0035",
-      "reason_code": "NO_FIXTURE",
-      "reason": "(-) Adjustment due to on-balance sheet netting (B31) - binds on_bs_netting_amount (CRR Art. 219), a declared input no IRB fixture sets.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0101",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Volatility adjustment to the exposure (slotting FCCM) - a structural null: no FCCM-under-slotting carrier is sealed (corep/postpass.py::c08_after_all_crm).",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0102",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Financial collateral adjusted value Cvam (slotting FCCM) - the same unsealed FCCM-under-slotting carrier as col 0101.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0103",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Of which: volatility and maturity adjustments (slotting FCCM) - an 'of which' of col 0102, same unsealed carrier.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_02/0130",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: arising from CCR - bound to the recorded constant None; CCR provenance is not attributed on the IRB templates.",
-      "status": "always_zero"
-    },
-    {
       "id": "corep/c08_02/0150",
       "reason_code": "ENGINE_CANNOT_PRODUCE",
       "reason": "Guarantees recognised in LGD - bound to the recorded constant 0.0: mutually exclusive with the substitution col 0040 and empty on today's calculator.",
@@ -458,27 +595,9 @@
       "status": "always_zero"
     },
     {
-      "id": "corep/c08_02/0290",
-      "reason_code": "NO_FIXTURE",
-      "reason": "(-) Value adjustments and provisions (memorandum) - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_03/0110",
-      "reason_code": "NO_FIXTURE",
-      "reason": "Value adjustments and provisions - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c08_06/0031",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "(-) Change in exposure due to FCCM (B31) - bound to the recorded constant None; no FCCM-under-slotting carrier is sealed.",
-      "status": "always_zero"
-    },
-    {
       "id": "corep/c08_06/0060",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: arising from counterparty credit risk - bound to the recorded constant None; CCR provenance is not attributed on the slotting template.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The measured portfolios contain no CCR exposure subject to supervisory slotting. The slotting return reads the CCR transaction type and reports eligible exposure when present.",
       "status": "always_zero"
     },
     {
@@ -620,27 +739,255 @@
       "status": "always_zero"
     },
     {
+      "id": "corep/c34_01/0030",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0040",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0050",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0060",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0070",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0080",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_01/0090",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered run supplies all three derivative-size month-ends, gross long and short positions, internal hedges and accounting assets. The quarterly file-input control exercises all nine published columns.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0050",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered SA-CCR netting sets with measured CMV have no net negative market value. Signed netting-set CMV is split into its positive and negative parts before aggregation.",
+      "status": "always_zero"
+    },
+    {
+      "id": "corep/c34_02/0060",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack agreement-level signed variation margin and NICA. The dated netting controls in the quarterly file-input test exercise net receipt and posting.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0070",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack agreement-level signed variation margin and NICA. The dated netting controls in the quarterly file-input test exercise net receipt and posting.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0080",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack agreement-level signed variation margin and NICA. The dated netting controls in the quarterly file-input test exercise net receipt and posting.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0090",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack agreement-level signed variation margin and NICA. The dated netting controls in the quarterly file-input test exercise net receipt and posting.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0120",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "This column is open only for the internal model method. The CCR engine calculates SA-CCR for derivatives and FCCM for SFTs. No IMM current exposure, EEPE or approved alpha is supplied.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0130",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "This column is open only for the internal model method. The CCR engine calculates SA-CCR for derivatives and FCCM for SFTs. No IMM current exposure, EEPE or approved alpha is supplied.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0140",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "This column is open only for the internal model method. The CCR engine calculates SA-CCR for derivatives and FCCM for SFTs. No IMM current exposure, EEPE or approved alpha is supplied.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0150",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack the independent pre/post-CRM netting-set exposure before CVA deductions. The quarterly file-input control provides the two amounts and checks their published coordinates.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_02/0160",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Registered runs lack the independent pre/post-CRM netting-set exposure before CVA deductions. The quarterly file-input control provides the two amounts and checks their published coordinates.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_03/0010",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The currency key is a taxonomy enumeration. No registered census run supplies ranked hedge-set currencies. The quarterly file-input test validates GBP and the ordered EUR/USD pair as typed facts.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_03/0020",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The currency key is a taxonomy enumeration. No registered census run supplies ranked hedge-set currencies. The quarterly file-input test validates GBP and the ordered EUR/USD pair as typed facts.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_03/0060",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered SA-CCR hedge-set CMVs are nonnegative. Gross market values are split after signed trade values have been netted within each hedge set.",
+      "status": "always_zero"
+    },
+    {
       "id": "corep/c34_04/0010",
       "reason_code": "NO_FIXTURE",
       "reason": "BA-CVA risk-weighted exposure amount - C 34.04 is presence-gated on cva_rwa and is never emitted: no fixture supplies CVA-eligible derivative counterparties under Basel 3.1, so the template is absent from the estate entirely.",
       "status": "never_emitted"
     },
     {
-      "id": "p3/ccr2/a",
+      "id": "corep/c34_08/0030",
       "reason_code": "NO_FIXTURE",
-      "reason": "RWEAs (BA-CVA) - the Pillar 3 twin of C 34.04, presence-gated on cva_rwa and never emitted; no fixture supplies CVA counterparties under Basel 3.1.",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
       "status": "never_emitted"
     },
     {
-      "id": "p3/cr5/aa",
+      "id": "corep/c34_08/0040",
       "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 400% - no exposure in the estate is weighted here.",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0050",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0060",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0070",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0080",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0090",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0100",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0110",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0120",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0130",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0140",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0150",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0160",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0170",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/c34_08/0180",
+      "reason_code": "NO_FIXTURE",
+      "reason": "No registered census run supplies collateral fair values by product, source currency, margin type, direction and segregation. The dated collateral file control checks positive amounts in the published grid.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/of25_full/0010",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered CVA book uses reduced BA-CVA. The separate hedged full BA-CVA file control checks the capital and component columns of OF 25.02.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/of25_full/0020",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered CVA book uses reduced BA-CVA. The separate hedged full BA-CVA file control checks the capital and component columns of OF 25.02.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/of25_methods/0020",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "The field is the PRA approval date for SA-CVA or notification date for the alternative approach. The engine implements reduced and full BA-CVA. Neither supported method calls for this date.",
+      "status": "never_emitted"
+    },
+    {
+      "id": "corep/of25_summary/0020",
+      "reason_code": "NO_FIXTURE",
+      "reason": "The registered positive BA-CVA example is derivative-only, so SFT attribution is zero. The covered-SFT file control verifies the independently reconciled charge for both full and reduced BA-CVA.",
       "status": "always_zero"
     },
     {
-      "id": "p3/cr5/ab",
+      "id": "corep/of25_summary/0040",
       "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 1250% - no exposure in the estate is weighted here.",
+      "reason": "The registered positive BA-CVA example is derivative-only, so SFT attribution is zero. The covered-SFT file control verifies the independently reconciled charge for both full and reduced BA-CVA.",
       "status": "always_zero"
     },
     {
@@ -662,45 +1009,9 @@
       "status": "always_zero"
     },
     {
-      "id": "p3/cr5/n",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket CRR 1250% / B31 65% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
-      "id": "p3/cr5/t",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 105% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
       "id": "p3/cr5/u",
       "reason_code": "NO_FIXTURE",
       "reason": "SA exposures by risk weight, bucket B31 110% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
-      "id": "p3/cr5/v",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 130% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
-      "id": "p3/cr5/w",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 135% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
-      "id": "p3/cr5/y",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 250% - no exposure in the estate is weighted here.",
-      "status": "always_zero"
-    },
-    {
-      "id": "p3/cr5/z",
-      "reason_code": "NO_FIXTURE",
-      "reason": "SA exposures by risk weight, bucket B31 300% - no exposure in the estate is weighted here.",
       "status": "always_zero"
     },
     {
@@ -758,52 +1069,10 @@
       "status": "always_zero"
     },
     {
-      "id": "p3/cr9_1/a",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Exposure class - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/b",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "PD range (firm-defined) - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/c",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Number of obligors at end of previous year - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/d",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: defaulted during the year - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/e",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Observed average default rate (%) - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
       "id": "p3/cr9_1/f",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Exposure-weighted average PD (%), post input floor - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/g",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Average PD at disclosure date (%), post input floor - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
-    },
-    {
-      "id": "p3/cr9_1/h",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Average historical annual default rate (%) - CR9.1 is scoped to obligors flagged ecai_pd_mapping and the engine produces neither ecai_pd_mapping nor external_rating_equivalent, so the template is never emitted at all (reporting/pillar3/cr9.py).",
-      "status": "never_emitted"
+      "reason_code": "NO_FIXTURE",
+      "reason": "The signed IRB-shapes opening archive has no corresponding closing model/grade EAD matched to its Article 180 range. A closing approved model and grade attached to post-CRM exposure are needed for the CR6-equivalent exposure-weighted PD.",
+      "status": "always_zero"
     },
     {
       "id": "p3/ov1/b",
@@ -840,6 +1109,7 @@
     "corep/c08_01/0010",
     "corep/c08_01/0020",
     "corep/c08_01/0030",
+    "corep/c08_01/0035",
     "corep/c08_01/0040",
     "corep/c08_01/0050",
     "corep/c08_01/0060",
@@ -847,10 +1117,12 @@
     "corep/c08_01/0080",
     "corep/c08_01/0090",
     "corep/c08_01/0100",
+    "corep/c08_01/0102",
     "corep/c08_01/0104",
     "corep/c08_01/0110",
     "corep/c08_01/0120",
     "corep/c08_01/0125",
+    "corep/c08_01/0130",
     "corep/c08_01/0140",
     "corep/c08_01/0170",
     "corep/c08_01/0172",
@@ -873,11 +1145,14 @@
     "corep/c08_01/0276",
     "corep/c08_01/0280",
     "corep/c08_01/0282",
+    "corep/c08_01/0290",
     "corep/c08_01/0300",
     "corep/c08_01/0310",
+    "corep/c08_02/0005",
     "corep/c08_02/0010",
     "corep/c08_02/0020",
     "corep/c08_02/0030",
+    "corep/c08_02/0035",
     "corep/c08_02/0040",
     "corep/c08_02/0050",
     "corep/c08_02/0060",
@@ -885,10 +1160,16 @@
     "corep/c08_02/0080",
     "corep/c08_02/0090",
     "corep/c08_02/0100",
+    "corep/c08_02/0101",
+    "corep/c08_02/0102",
+    "corep/c08_02/0103",
     "corep/c08_02/0104",
+    "corep/c08_02/0105",
+    "corep/c08_02/0106",
     "corep/c08_02/0110",
     "corep/c08_02/0120",
     "corep/c08_02/0125",
+    "corep/c08_02/0130",
     "corep/c08_02/0140",
     "corep/c08_02/0170",
     "corep/c08_02/0172",
@@ -907,10 +1188,9 @@
     "corep/c08_02/0260",
     "corep/c08_02/0265",
     "corep/c08_02/0270",
-    "corep/c08_02/0275",
-    "corep/c08_02/0276",
     "corep/c08_02/0280",
     "corep/c08_02/0282",
+    "corep/c08_02/0290",
     "corep/c08_02/0300",
     "corep/c08_02/0310",
     "corep/c08_03/0010",
@@ -923,15 +1203,22 @@
     "corep/c08_03/0080",
     "corep/c08_03/0090",
     "corep/c08_03/0100",
+    "corep/c08_03/0110",
     "corep/c08_04/0010",
     "corep/c08_05/0010",
     "corep/c08_05/0020",
     "corep/c08_05/0030",
     "corep/c08_05/0040",
     "corep/c08_05/0050",
+    "corep/c08_05_ranges/0010",
+    "corep/c08_05_ranges/0020",
+    "corep/c08_05_ranges/0030",
+    "corep/c08_05_ranges/0040",
+    "corep/c08_05_ranges/0050",
     "corep/c08_06/0010",
     "corep/c08_06/0020",
     "corep/c08_06/0030",
+    "corep/c08_06/0031",
     "corep/c08_06/0040",
     "corep/c08_06/0050",
     "corep/c08_06/0070",
@@ -967,17 +1254,48 @@
     "corep/c34_01/0010",
     "corep/c34_01/0020",
     "corep/c34_02/0010",
+    "corep/c34_02/0020",
+    "corep/c34_02/0030",
+    "corep/c34_02/0040",
+    "corep/c34_02/0100",
+    "corep/c34_02/0110",
+    "corep/c34_02/0170",
+    "corep/c34_02/0180",
+    "corep/c34_02/0190",
+    "corep/c34_02/0200",
+    "corep/c34_02/0210",
+    "corep/c34_02/0220",
+    "corep/c34_03/0030",
+    "corep/c34_03/0040",
+    "corep/c34_03/0050",
+    "corep/c34_03/0070",
     "corep/c34_08/0010",
     "corep/c34_08/0020",
+    "corep/c34_10/0010",
+    "corep/c34_10/0020",
     "corep/c_02_00/0010",
     "corep/c_02_00/0020",
     "corep/c_02_00/0030",
+    "corep/of25_methods/0010",
+    "corep/of25_notional/0010",
+    "corep/of25_reduced/0010",
+    "corep/of25_reduced/0020",
+    "corep/of25_summary/0010",
+    "corep/of25_summary/0030",
+    "corep/of34_07/0010",
+    "corep/of34_07/0020",
+    "corep/of34_07/0030",
+    "corep/of34_07/0040",
+    "corep/of34_07/0050",
+    "corep/of34_07/0060",
+    "corep/of34_07/0070",
     "corep/of_02_01/0010",
     "corep/of_02_01/0020",
     "corep/of_02_01/0030",
     "corep/of_02_01/0040",
     "p3/ccr1/a",
     "p3/ccr1/b",
+    "p3/ccr2/a",
     "p3/ccr3/a",
     "p3/ccr8/a",
     "p3/ccr8/b",
@@ -1002,6 +1320,8 @@
     "p3/cr4/e",
     "p3/cr4/f",
     "p3/cr5/a",
+    "p3/cr5/aa",
+    "p3/cr5/ab",
     "p3/cr5/ad",
     "p3/cr5/ae",
     "p3/cr5/ba",
@@ -1018,12 +1338,17 @@
     "p3/cr5/k",
     "p3/cr5/l",
     "p3/cr5/m",
+    "p3/cr5/n",
     "p3/cr5/o",
     "p3/cr5/p",
     "p3/cr5/q",
     "p3/cr5/r",
     "p3/cr5/s",
+    "p3/cr5/t",
+    "p3/cr5/v",
+    "p3/cr5/w",
     "p3/cr5/x",
+    "p3/cr5/y",
     "p3/cr6/b",
     "p3/cr6/c",
     "p3/cr6/d",
@@ -1057,6 +1382,11 @@
     "p3/cr9/f",
     "p3/cr9/g",
     "p3/cr9/h",
+    "p3/cr9_1/c",
+    "p3/cr9_1/d",
+    "p3/cr9_1/e",
+    "p3/cr9_1/g",
+    "p3/cr9_1/h",
     "p3/ov1/a",
     "p3/ov1/c"
   ]

@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity
+from rwa_calc.domain.enums import ApproachType, ErrorCategory, ErrorSeverity
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -219,6 +219,7 @@ ERROR_FACILITY_MAPPING_CYCLE = "DQ022"
 # disregarding would cut (``data/schemas.py::DISREGARDED_ENGINE_ONLY_RISK_TYPES``).
 # Replaces the DQ006 such a value would otherwise draw.
 ERROR_ENGINE_ONLY_RISK_TYPE = "DQ023"
+ERROR_FUTURE_PROVISION = "DQ024"
 
 # Hierarchy error codes
 ERROR_CIRCULAR_HIERARCHY = "HIE001"
@@ -244,6 +245,12 @@ ERROR_FACILITY_HEADROOM_FX_RATE_MISSING = "HIE005"
 # A facility with a null ``limit`` that is not an umbrella (MOF parent): its
 # undrawn commitment cannot be measured, so no undrawn row is generated.
 ERROR_FACILITY_LIMIT_MISSING = "HIE006"
+# ``lending_mappings`` that put a counterparty in more than one group of
+# connected clients, or that form a cycle (engine/hierarchy/lending_groups.py).
+# WARNING: the groups are resolved deterministically (a counterparty counts in
+# every group that reaches it and is tested against the largest; a cycle is one
+# group), and this names each case so the resolution is visible. CRR Art. 4(1)(39).
+ERROR_LENDING_GROUP_OVERLAP = "HIE007"
 
 # Classification error codes
 ERROR_UNKNOWN_EXPOSURE_CLASS = "CLS001"
@@ -282,6 +289,27 @@ ERROR_SME_REVENUE_NULL_B31 = "CLS015"
 # the SME test but the highest-consolidation group figures do not (PS1/26
 # glossary SME (1); CRR Art. 4(1)(128D) / Art. 153(4) "consolidated group").
 ERROR_SME_GROUP_SIZE_FLIP = "CLS016"
+# An exposure the Advanced IRB rung would have taken had it carried an own LGD
+# estimate, demoted to F-IRB / SA / slotting because ``lgd`` and
+# ``ccr_modelled_lgd`` are both null (CRR Art. 151(7)/(9); PS1/26 Art. 151(7)(b)).
+# The routing is unchanged; one WARNING per landed approach carries the count.
+ERROR_AIRB_OWN_LGD_MISSING = "CLS017"
+# Basel 3.1: an obligor flagged ``apply_fi_scalar`` (the Art. 153(2) multiplier,
+# which applies only to large and unregulated FSEs) without
+# ``is_financial_sector_entity=True`` is treated as an FSE — PS1/26 IRB Part rule
+# 1.3 defines both populations as financial sector entities — so its corporate
+# exposures are financial-and-large (Art. 147(4C)(b)(i)), F-IRB only
+# (Art. 147A(1)(e)) and take the 45% senior LGD (Art. 161(1)(a)). The input
+# contradicts itself; the engine reads the flag as FSE status and says so. That
+# raises an F-IRB leg (40% -> 45% LGD) but lowers an A-IRB leg whose own LGD is
+# above 45%, which Art. 147A(1)(e) routes to F-IRB.
+ERROR_FI_SCALAR_WITHOUT_FSE_FLAG = "CLS018"
+# Basel 3.1: ``apply_fi_scalar`` on a natural-person or retail-class exposure. A
+# natural person is not a financial sector entity and a retail exposure is not
+# an Art. 153 one, so the flag is NOT read as FSE status there (the retail leg
+# keeps its approach and LGD; the 1.25 correlation multiplier still applies).
+ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE = "CLS019"
+ERROR_SLOTTING_DEFAULT_MISMATCH = "CLS020"
 
 # CRM error codes
 ERROR_INELIGIBLE_COLLATERAL = "CRM001"
@@ -298,15 +326,18 @@ ERROR_COLLATERAL_LINK_UNKNOWN_BENEFICIARY = "CRM010"
 ERROR_COLLATERAL_LINK_DUPLICATE = "CRM011"
 # Ineligible unfunded credit protection (CRR/PS1-26 Art. 213(1)(c)(i)): a
 # guarantee the provider can unilaterally cancel (both regimes) or unilaterally
-# change (Basel 3.1 only) is dropped and the exposure flows unguaranteed.
+# change (Basel 3.1 only; omitted by PS1/26 rule 4.11 for protection entered into
+# before 1 Jan 2027, on reporting dates 1 Jan 2027 - 30 Jun 2028) is dropped and
+# the exposure flows unguaranteed.
 ERROR_INELIGIBLE_UNFUNDED_PROTECTION = "CRM012"
 # Ineligible guarantor (CRR/PS1-26 Art. 201(1)/(2), with CRR Art. 194(5) /
 # PS1/26 Art. 194(6)(c)): a corporate guarantor without an ECAI credit
-# assessment (or, for an IRB-approach beneficiary, an internal rating), or a
-# natural person of any rating (no Art. 201 limb names one; an A-IRB beneficiary
-# is outside the list, CRR Art. 108(2)), is not an eligible protection provider —
-# the covered exposure reverts to the borrower's own basis. The message names
-# which cause applied.
+# assessment (or, where the guarantee takes the Parameter Substitution Method,
+# an internal rating), or a natural person of any rating (no Art. 201 limb names
+# one; under CRR an A-IRB beneficiary is outside the list, CRR Art. 108(2); not
+# under Basel 3.1, P1.394), is not an eligible protection provider — the
+# covered exposure reverts to the borrower's own basis. The message names which
+# cause applied.
 ERROR_INELIGIBLE_GUARANTOR = "CRM013"
 # Ineligible IRB/FCM non-financial collateral (CRR/PS1-26 Art. 199(2)/(5)/(6)):
 # real-estate / receivables / other-physical collateral is recognised on the
@@ -332,7 +363,7 @@ ERROR_OWN_ISSUE_COLLATERAL = "CRM015"
 # ``on_bs_netting_perimeter_is_agreement`` disabled the offset is instead refused
 # and the message says so; the trigger is identical in both states.
 ERROR_CROSS_COUNTERPARTY_NETTING = "CRM016"
-# Third-party deposit under FIRB (CRR/PS1-26 Art. 200(a)/232(2), P1.239/P1.240):
+# Third-party deposit under FIRB (CRR/PS1-26 Art. 200(a)/232(1), P1.239/P1.240):
 # cash on deposit with a third-party institution is "other funded credit
 # protection" treated as a guarantee at the holder institution's risk weight.
 # The SA risk-weight substitution is implemented; the FIRB analogue is a deferred
@@ -493,6 +524,37 @@ ERROR_CCR_ONLY_COLLATERAL_POOL = "CRM025"
 # F-IRB Foundation Collateral Method under its own Art. 199 attestation, and
 # life insurance to Art. 232). One rolled-up warning per run.
 ERROR_NON_ART197_FLAGGED_FINANCIAL = "CRM026"
+# Financial collateral not attested as meeting Art. 207 (CRR Art. 207(1): "under
+# all approaches and methods"; PS1/26 Art. 207(1) names the Simple, Comprehensive
+# and Foundation Collateral Methods and the SFT VaR Method; review CL-06, P1.445):
+# a cash, debt-security, equity, gold or credit-linked-note row whose
+# is_eligible_financial_collateral is False or unset (the loader seals absent and
+# null to False) is recognised under no method. It reduces no SA exposure value,
+# takes no Simple Method substitution, and gives no F-IRB LGD* relief, no Basel 3.1
+# A-IRB Art. 161(5) LGD-floor credit and no C 08.01 col 0180 amount. One rolled-up
+# warning per run names the items.
+ERROR_UNATTESTED_FINANCIAL_COLLATERAL = "CRM031"
+# A deposit held by a third-party institution named in collateral_links (CRR /
+# PS1/26 Art. 232(1), with PS1/26 Art. 193(2A); P1.494). Such a deposit is
+# read through its OWN beneficiary pair only (engine/crm/third_party_deposit.py);
+# its collateral_links rows are not used - the firm may disregard an item of
+# credit protection, and splitting the deposit across the links (PS1/26 Art.
+# 193(7)) would lower RWA, an owner question (decision 2026-11-30). The rows of
+# a reference whose every collateral row is such a deposit are taken out before
+# the link allocator runs, and this warning names the deposit (one per deposit);
+# a reference that also has a row the allocator holds keeps its links for it.
+ERROR_THIRD_PARTY_DEPOSIT_LINKS_NOT_USED = "CRM032"
+# A guarantee on an F-IRB / A-IRB exposure whose guarantor has an internal rating,
+# where the run has model permissions and none covers the guarantor's rating model
+# for the IRB class a comparable direct exposure to it would take (its rating has
+# no model_id, the model_id is in no permission row, or every row is filtered out
+# by class / geography / book code; P1.397). A direct exposure to the guarantor
+# would be Standardised (the classifier's CLS006 for that exposure), so PS1/26
+# Appendix 1 Part 3 gives the guarantee the Risk-Weight Substitution Method, not
+# parameter substitution: an ECAI-rated guarantor is substituted at its SA risk
+# weight; one rated only internally is declined by Art. 201(1)(g) (CRM013).
+# Rolled up per cause, model and IRB class, naming up to five legs.
+ERROR_GUARANTOR_MODEL_PERMISSION_UNMATCHED = "CRM033"
 
 # SA-CCR trade-input codes (review CC-06). Raised by the input gate
 # (contracts/ccr_input_checks.py), one row-named ERROR per offending trade, for the
@@ -515,6 +577,48 @@ ERROR_CCR_UNRECOGNISED_RISK_FACTOR = "CCR022"
 # non-enforceable netting set with no counterparty (unrated fallback weight,
 # alpha 1.4) rather than dropped.
 ERROR_CCR_ORPHAN_TRADE = "CCR023"
+# Equity / commodity trade priced on its notional (CCR (CRR) Part Art. 279b(1)(c),
+# P1.406): the trade's market_price or number_of_units is null, so its adjusted
+# notional cannot be the market price x number of units. engine/ccr reads it as
+# "contractually expressed as a notional amount" and takes |notional| — the
+# article's own second limb — rather than the null product, which used to leave
+# the trade out of the add-on. WARNING (the treatment is the rule's, but the engine cannot
+# see the contract's form), one row-named entry per trade up to a sample cap.
+# Numbered after the CCR030-CCR034 range reserved for the ccp_cva cluster.
+ERROR_CCR_NOTIONAL_LIMB_APPLIED = "CCR035"
+# FX trade with no second payment leg (CCR (CRR) Part Art. 279b(1)(b)(i),
+# Art. 277a(1)(b), P1.406): notional_leg2 and currency_leg2 are both null.
+# engine/ccr reads the trade as "consist[ing] of one payment leg" and takes its
+# notional as the adjusted notional; with no currency pair stated it shares no
+# FX hedging set (its own). WARNING (the treatment is the rule's, but the engine
+# cannot see whether the contract really has one payment leg), one row-named
+# entry per trade up to a sample cap.
+ERROR_CCR_FX_SINGLE_PAYMENT_LEG = "CCR036"
+# FX trade whose second leg is stated without the notional the rule needs (CCR
+# (CRR) Part Art. 279b(1)(b), Art. 277a(1)(b), P1.406): currency_leg2 is set,
+# notional_leg2 is null, and rule (ii) / (iii) needs that leg's notional — the
+# stated second leg is not the reporting currency (or both legs are). engine/ccr
+# takes the first leg's notional (at spot where it has a rate) as an estimate
+# and makes the trade its own FX hedging set, so the estimate offsets none of
+# the pair's other trades. Not raised when the stated second leg is the
+# reporting currency and the first leg is not: rule (ii) then takes "the
+# notional amount of the other payment leg", the first leg at spot — the
+# complete value, netted in its pair. Reads the run's base currency, so only the
+# configured (pipeline-entry) gate call raises it. Before P1.406 the trade added
+# nothing to the FX add-on.
+ERROR_CCR_FX_SECOND_LEG_NOTIONAL_MISSING = "CCR037"
+# Equity / commodity trade with no adjusted notional at all (CCR (CRR) Part
+# Art. 279b(1)(c), P1.406): market_price or number_of_units is null AND the
+# notional is 0 or null, so neither limb of the article gives a value and the
+# trade adds nothing to its add-on (the 0.0 placeholder notional of a
+# unit-priced trade whose units are missing is the common shape). ERROR, one
+# row-named entry per trade up to a sample cap; raised instead of CCR035.
+ERROR_CCR_NO_ADJUSTED_NOTIONAL = "CCR038"
+
+# Basel 3.1 regulatory netting-set inputs and covered SFT scope.
+ERROR_CCR_OPENING_ALPHA_NOT_SUPPLIED = "CCR039"
+ERROR_CVA_NETTING_SET_TERMS_INVALID = "CCR040"
+ERROR_CVA_SFT_SCOPE_UNKNOWN = "CCR041"
 
 # Counterparty credit risk / CVA codes reserved for the 2026-11 review's ccp_cva
 # cluster (CCR030-CCR034). The other CCR codes (CCR001 / CCR010 / CCR011 /
@@ -585,6 +689,19 @@ ERROR_RETAIL_RE_PORTFOLIO_LGD_FLOOR = "IRB007"
 # one would reduce the exposure value. Emitted by the input-domain gate
 # (contracts/validation.py::_validate_numeric_ranges), never floored silently.
 ERROR_CCF_OUT_OF_RANGE = "IRB008"
+# Retail IRB row priced on an Art. 161(1) corporate supervisory LGD (P1.351).
+# Art. 161(1) is a corporates / institutions article in both regimes (PS1/26
+# heads it "CORPORATES AND INSTITUTIONS"); retail IRB takes own LGD estimates
+# (CRR Art. 151(7), Art. 164(1); PS1/26 Art. 147A(1)(g), Art. 164(1)(a)), and
+# the only supervisory retail LGD is for dilution risk of purchased receivables
+# (Art. 164(1)). Raised at the pipeline exit by
+# contracts/validation.py::validate_branch_reasons for a retail row on the
+# ``supervisory_firb`` branch, or on ``supervisory_subtype`` with any subtype
+# other than exactly ``dilution_risk`` (the engine dispatch is case-sensitive,
+# so a respelled subtype is priced on the seniority fallback). WARNING: the
+# value is not changed. Which treatment is right (SA, refusal, or the firm's
+# own estimate) is a separate decision.
+ERROR_UNAUTHORISED_RETAIL_SUPERVISORY_LGD = "IRB009"
 
 # SA error codes
 ERROR_INVALID_CQS = "SA001"
@@ -616,6 +733,17 @@ ERROR_CIU_HOLDING_CLASS_UNSUPPORTED = "SA008"
 # 123B(1) obliges the institution to know the income currency. One WARNING per
 # run with the count, split by value date.
 ERROR_INCOME_CURRENCY_UNKNOWN = "SA010"
+# A PSE counterparty that is not definitely UK (non-GB, or no country_code) with
+# a NULL is_equivalent_jurisdiction. Null means NOT equivalent, so CRR
+# Art. 116(5)'s "Otherwise ... 100 %" weights every exposure to it AND every
+# guarantee it provides (Art. 235(1) prices the covered part at the guarantor's
+# direct weight) at 100% — for a PSE in an equivalent jurisdiction that left the
+# column unpopulated, a 20% Table 2 / 2A weight becomes 100%. The weight is right
+# on the data supplied; the warning makes the data-migration hazard visible. One
+# WARNING per run with the count, from the classifier's counterparty census
+# (engine/classify/audit.py::collect_input_warnings). An explicit False is a
+# determination, not a gap, and does not count.
+ERROR_PSE_EQUIVALENCE_UNASSERTED = "SA011"
 
 # Supporting factor error codes
 ERROR_SME_MISSING_COUNTERPARTY_REF = "SF001"
@@ -633,6 +761,7 @@ ERROR_RE_CRR_RENTAL_COVERAGE_FAILED = "RE004"
 # Art. 124C(1)-(3)).
 ERROR_RE_NO_PROPERTY_EVIDENCE = "RE005"
 ERROR_RE_LTV_DERIVED = "RE006"
+ERROR_RE_DEPENDENCE_DEFAULTED = "RE007"
 
 # Securitisation allocator validation codes (phase 1: flag + exclude).
 # References: CRR Art. 109, Art. 244-246 (significant risk transfer);
@@ -642,12 +771,9 @@ ERROR_SEC_INVALID_PCT = "SEC002"
 ERROR_SEC_UNKNOWN_REFERENCE = "SEC003"
 ERROR_SEC_DUPLICATE = "SEC004"
 ERROR_SEC_FULLY_SECURITISED = "SEC005"
-# An allocation row whose ``significant_risk_transfer`` is explicitly False
-# carves nothing out: CRR Art. 244(1) / 245(1) let the originator exclude the
-# underlying exposures only where significant credit risk has been transferred
-# (limb (a)) or every retained position takes 1,250% / is deducted (limb (b)),
-# and the engine has no securitisation-position route to evidence limb (b). The
-# exposure stays on balance sheet at its full weight; WARNING, one per run.
+# An originated pool lacks evidence of an effective Art. 244(1) / 245(1)
+# recognition route and complete retention inventory. The underlying share
+# stays at its full credit treatment. One warning per run lists affected loans.
 ERROR_SEC_NO_SIGNIFICANT_RISK_TRANSFER = "SEC006"
 
 # Configuration error codes
@@ -1085,6 +1211,92 @@ def facility_mapping_cycle_warning(*, members: Sequence[str]) -> CalculationErro
     )
 
 
+def lending_group_overlap_warning(
+    *, counterparty_reference: str, groups: Sequence[str]
+) -> CalculationError:
+    """Create a HIE007 warning: a counterparty sits in more than one lending group.
+
+    ``lending_mappings`` reach the counterparty from two or more leads that do not
+    reach each other (``P1 -> Y`` and ``P2 -> Y``). Two leads sharing a member are
+    not thereby one group of connected clients (CRR Art. 4(1)(39)), so each group
+    keeps its own total and the counterparty counts in EVERY one of them; its own
+    retail-threshold and Art. 501 E* figure is the largest group containing it.
+    ``groups`` is the sorted list of group keys (each group's lowest-referenced
+    lead).
+
+    References:
+    - CRR Art. 4(1)(39); CRR Art. 123(c), 501(1); PS1/26 Art. 123A(1)(b)(ii)
+    """
+    listed = ", ".join(groups)
+    return CalculationError(
+        code=ERROR_LENDING_GROUP_OVERLAP,
+        message=(
+            f"[lending_mappings] counterparty '{counterparty_reference}' belongs to "
+            f"{len(groups)} groups of connected clients ({listed}). It is counted in "
+            "each group's total, and its own retail-threshold and SME-supporting-factor "
+            "figure is the largest group that contains it."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.HIERARCHY,
+        counterparty_reference=counterparty_reference,
+        regulatory_reference="CRR Art. 4(1)(39)",
+        field_name="parent_counterparty_reference",
+        expected_value="one group of connected clients per counterparty",
+        actual_value=listed,
+    )
+
+
+def lending_group_cycle_warning(*, members: Sequence[str]) -> CalculationError:
+    """Create a HIE007 warning: lending mappings form a cycle.
+
+    ``A -> B`` and ``B -> A`` (a household recorded both ways, say) name no lead.
+    Every member of the cycle reaches every other, so they are ONE group of
+    connected clients — with everything any of them reaches — keyed by the lowest
+    reference (``members[0]``; ``members`` is sorted).
+
+    References:
+    - CRR Art. 4(1)(39)(a): "directly or indirectly, has control over the other
+      or others"
+    """
+    listed = ", ".join(members)
+    key = members[0] if members else None
+    return CalculationError(
+        code=ERROR_LENDING_GROUP_OVERLAP,
+        message=(
+            f"[lending_mappings] counterparties {listed} are mapped in a cycle, so none "
+            "of them is the lead. They are treated as one group of connected clients, "
+            f"keyed '{key}' (the lowest reference)."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.HIERARCHY,
+        counterparty_reference=key,
+        regulatory_reference="CRR Art. 4(1)(39)",
+        field_name="parent_counterparty_reference",
+        expected_value="an acyclic lending-group mapping",
+        actual_value=listed,
+    )
+
+
+def lending_group_warning_summary(*, omitted: int, sample_cap: int) -> CalculationError:
+    """Create the one HIE007 summary that closes a sampled group of HIE007 warnings.
+
+    Follows the estate's ``sample_cap`` contract (as HIE004-HIE006): up to
+    ``sample_cap`` overlaps and ``sample_cap`` cycles are named one per warning,
+    then this single WARNING carries the truthful count of the rest.
+    ``actual_value`` holds the omitted count.
+    """
+    return CalculationError(
+        code=ERROR_LENDING_GROUP_OVERLAP,
+        message=(
+            f"{omitted} additional lending-group overlap / cycle warning(s) omitted "
+            f"beyond sample_cap={sample_cap}."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.HIERARCHY,
+        actual_value=str(omitted),
+    )
+
+
 def crm_warning(
     code: str,
     message: str,
@@ -1099,6 +1311,104 @@ def crm_warning(
         category=ErrorCategory.CRM,
         exposure_reference=exposure_reference,
         regulatory_reference=regulatory_reference,
+    )
+
+
+def collateral_link_item_absent_warning(*, references: Sequence[str | None]) -> CalculationError:
+    """Create the CRM009 WARNING for links naming an item the link allocator does not hold.
+
+    The CRM stage's twin of the input gate's CRM009 ERROR
+    (``contracts/validation.py``): a ``collateral_links`` row whose
+    ``collateral_reference`` names no row of the collateral frame the allocator
+    receives (``engine/crm/link_allocation.py``) gives no slice - the item has
+    no supply to split. Three causes reach it: the reference is null, the item
+    has no collateral row at all (the gate's CRM009 reports both), or the CRM
+    stage removed the item before the split, as it does own-issue collateral
+    (CRM015, CRR / PS1/26 Art. 194(4)). A link to a reference whose every row is
+    a third-party deposit is taken out before the allocator runs and is
+    reported as CRM032 instead. One rolled-up warning per run.
+
+    ``references`` holds each distinct absent reference once; a null reference
+    is shown as ``(null)``, after up to five named references sorted, in both
+    the message and ``actual_value`` - a null never reaches ``sorted`` or
+    ``str.join``, so the factory never raises on one.
+
+    Reference: CRR Art. 193/194 (eligibility and recognition of an item of
+    collateral); PS1/26 Art. 193(7) (an item of eligible collateral is
+    subdivided into portions, each allocated to one exposure it covers - a link
+    to an item that is not there has nothing to allocate).
+    """
+    named = sorted({reference for reference in references if reference is not None})
+    shown = named[:5] + (["(null)"] if any(r is None for r in references) else [])
+    listed = ", ".join(shown)
+    return CalculationError(
+        code=ERROR_COLLATERAL_LINK_UNKNOWN_COLLATERAL,
+        message=(
+            f"[collateral_links] {len(references)} linked collateral_reference value(s) "
+            f"name no item the CRM link allocator holds: {listed}. Each such link is given "
+            "no slice of collateral. The reference is null or the item has no collateral "
+            "row (see the input gate's CRM009), or the CRM stage removed it before the "
+            "split (own-issue collateral, CRM015)."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.CRM,
+        regulatory_reference="CRR Art. 193/194; PS1/26 Art. 193(7)",
+        field_name="collateral_reference",
+        expected_value="a collateral row the link allocator can split",
+        actual_value=listed,
+    )
+
+
+def third_party_deposit_links_not_used_warning(
+    *,
+    collateral_reference: str,
+    holder: str,
+    link_rows: int,
+    beneficiary_type: str | None,
+    beneficiary_reference: str | None,
+) -> CalculationError:
+    """Create the CRM032 WARNING for a third-party deposit named in collateral_links.
+
+    A deposit held by a third-party institution is read through its OWN
+    beneficiary pair only (``engine/crm/third_party_deposit.py``); the CRM
+    processor takes its ``collateral_links`` rows out before the link allocator
+    runs, so the links give it to no exposure. The message names the pair that
+    is read without promising relief under it: the holder-weight substitution
+    reaches only an SA exposure the pair names directly, held by an
+    institution, so a facility- or counterparty-level pair, a holder that is
+    not an institution, or an IRB exposure gives the deposit none (the last two
+    raise CRM017). An empty pair protects no exposure. One per deposit; the
+    reference travels in ``actual_value`` beside ``field_name``, never as an
+    exposure.
+
+    Reference: CRR Art. 232(1) ("a deposit with a third party institution may be
+    treated as a guarantee by the third party institution"); PS1/26 Art. 232(1)
+    and Art. 193(2A) ("may choose to disregard any item of credit protection").
+    """
+    if beneficiary_reference is None:
+        decides = "Its own beneficiary pair is empty, so the deposit protects no exposure."
+    else:
+        decides = (
+            f"Only its own beneficiary pair ({beneficiary_type} '{beneficiary_reference}') "
+            "is read, and any relief is given under that pair alone: none where it names a "
+            "facility or counterparty rather than an exposure, where the holder is not an "
+            "institution, or where the exposure is under the IRB approach (CRM017)."
+        )
+    return CalculationError(
+        code=ERROR_THIRD_PARTY_DEPOSIT_LINKS_NOT_USED,
+        message=(
+            f"[collateral_links] Collateral '{collateral_reference}' is a deposit held by "
+            f"the third-party institution '{holder}', named in {link_rows} "
+            "collateral_links row(s); its collateral_links rows are not used. "
+            f"{decides} To protect a particular exposure, point the deposit's own pair at "
+            "that exposure."
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.CRM,
+        regulatory_reference="CRR Art. 232(1); PS1/26 Art. 232(1), Art. 193(2A)",
+        field_name="collateral_reference",
+        expected_value="a third-party deposit allocated by its own beneficiary pair",
+        actual_value=collateral_reference,
     )
 
 
@@ -1197,6 +1507,35 @@ def beel_on_non_defaulted_exposure_warning(*, n: int) -> CalculationError:
     )
 
 
+def pse_equivalence_unasserted_warning(*, n: int) -> CalculationError:
+    """Create the SA011 warning for PSE counterparties with no equivalence flag.
+
+    CRR Art. 116(5): a third-country PSE may take the Art. 116(1)/(2) weights
+    only where the Treasury has determined its jurisdiction equivalent;
+    "Otherwise the institutions shall apply a risk weight of 100 %". PS1/26
+    Art. 116(3A) keeps that gate under Basel 3.1. ``is_equivalent_jurisdiction``
+    has no default (null means not equivalent), so the engine applies the 100% to
+    these counterparties as obligors and as guarantors. One aggregate warning
+    carries the count of counterparty rows.
+    """
+    return CalculationError(
+        code=ERROR_PSE_EQUIVALENCE_UNASSERTED,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.DATA_QUALITY,
+        message=(
+            f"{n} public sector entity counterparty row(s) outside the UK (or with no "
+            "country_code) carry no is_equivalent_jurisdiction. A null flag means no "
+            "Treasury equivalence determination, so CRR Art. 116(5) weights every "
+            "exposure to them, and every guarantee they provide, at 100% (in place of "
+            "the Art. 116(1)/(2) Table 2 / 2A weight). Set is_equivalent_jurisdiction "
+            "to True for PSEs in an equivalent jurisdiction, or to False to confirm "
+            "the 100%."
+        ),
+        regulatory_reference="CRR Art. 116(5) / PRA PS1/26 Art. 116(3A)",
+        field_name="is_equivalent_jurisdiction",
+    )
+
+
 def pf_phase_unevidenced_warning(*, n: int) -> CalculationError:
     """Create the SA006 warning for project-finance rows with no recognised phase.
 
@@ -1221,6 +1560,94 @@ def pf_phase_unevidenced_warning(*, n: int) -> CalculationError:
         ),
         regulatory_reference="PRA PS1/26 Art. 122B(2)(c) / Art. 122B(3)",
         field_name="project_phase",
+    )
+
+
+def airb_own_lgd_missing_warning(*, n: int, approach: str) -> CalculationError:
+    """Create the CLS017 warning for A-IRB-permitted rows demoted for want of an own LGD.
+
+    CRR Art. 151(7) (retail) and 151(9) (non-retail), and PS1/26 Art. 151(7)(b),
+    require an institution permitted to use the Advanced IRB Approach to provide
+    its own LGD estimates for the exposures within that permission. A row the
+    A-IRB rung would have taken had ``lgd`` (or, on a CCR row, ``ccr_modelled_lgd``)
+    been populated is routed instead to the next rung its permissions allow —
+    Foundation IRB where an F-IRB permission also matches, otherwise the
+    Standardised Approach or slotting. No article prescribes a per-row fallback
+    for the missing estimate, so the routing is left as it is (P1.348); this
+    aggregate warning, one per landed ``approach``, makes it visible.
+
+    Rows whose A-IRB LGD the rule itself supplies take the A-IRB rung and are
+    not counted: in both regimes, a purchased corporate receivable whose PD the
+    Art. 160(2)(a)/(b) or Art. 160(6) first-sentence method supplied (CRR
+    Art. 161(2): own LGD only on a reliable EL decomposition; PS1/26
+    Art. 161(2)(a)), on an obligor not in default. A defaulted obligor's PD is the
+    Art. 160(3) 100%, not that one, so its receivable needs an own LGD-in-default
+    (Art. 181(1)(h)) and IS counted where it lands on SA or, beside an F-IRB
+    permission, on F-IRB (the CRR dilution row on F-IRB excepted, below).
+
+    The managed-as-retail-without-LGD rung (an obligor managed as retail, the row
+    qualifying as retail, no ``lgd``) holds a row on SA for want of an own LGD, above
+    the F-IRB rung. Retail is natural persons or SMEs only (CRR / PS1/26
+    Art. 147(5)(a)), so the population splits on the obligor:
+
+    - A purchased corporate receivable of a NON-SME obligor managed as retail fails
+      the Art. 147(5)(a)(ii) SME limb and is corporate with an own LGD or without
+      (CRR Art. 147(7); PS1/26 Art. 147(4A)). Where its A-IRB LGD is the rule's
+      (derived PD, not in default) it passes the rung wherever the A-IRB rung takes
+      it, and is not counted. On an F-IRB-only map, or where Basel 3.1 Art. 147A
+      blocks A-IRB, it stays on SA, not counted: an own LGD would not have reached
+      A-IRB either. On a firm PD, or in default, its LGD is not the rule's, so the
+      rung holds it on SA and it IS counted where an own LGD would have taken it to
+      A-IRB.
+    - An SME's receivable does not pass: with an own LGD it is reclassified to retail
+      (``reclassify_corporate_to_retail``), whose default-risk LGD is an own estimate
+      (CRR Art. 164(1); PS1/26 Art. 164(1)(a)). So without one it stays on SA on every
+      permission map, and IS counted only where an own LGD would have taken it to
+      A-IRB — judged on that retail class, where no receivables PD is derived. An
+      SME's derived-PD receivable is therefore not counted, and a firm-PD row is
+      counted only where the retail class holds an A-IRB permission.
+
+    Retail dilution risk takes its supervisory LGD only on a PD set equal to the
+    dilution EL (CRR Art. 163(3) / 164(1); PS1/26 Art. 163(3)(a) / 164(1)(b)),
+    and no retail PD is derived, so a retail dilution row without
+    an own LGD that the ladder demotes IS counted, in both regimes. A CRR corporate
+    dilution row on F-IRB takes the Art. 161(1)(g) 75% whatever its PD (no PD
+    condition there; an obligor in default included), so it is not counted; PS1/26
+    Art. 161(1)(g) binds the 100% to the EL PD, so the Basel 3.1 one on a
+    non-derived PD, or on a defaulted obligor, is. A CCR row whose own
+    estimate is on ``ccr_modelled_lgd`` is never counted: it has an own LGD.
+
+    Scope: only a row the ladder actually demoted is counted. On the
+    model-permission path that is every row the A-IRB rung would have taken with an
+    A-IRB LGD and did not. The org-wide A-IRB rung carries no LGD term, so on the
+    org-wide path a row is demoted only by the managed-as-retail-without-LGD rung or
+    by the specialised-lending A-IRB rung, whose LGD term applies on both paths (the
+    row falls to slotting, and is counted there, unless Basel 3.1 Art. 147A(1)(c)
+    slots it whatever its LGD as IPRE / HVCRE). An org-wide row with a
+    ``purchased_receivables_subtype``, no own LGD and a PD the derivation did not
+    supply (retail dilution not managed as retail, corporate dilution on the
+    obligor PD, senior / subordinated on a firm PD) therefore stays on A-IRB at
+    the supervisory subtype LGD and is NOT counted, and BR001 does not name it
+    either (its LGD reason is ``supervisory_subtype``). That is P1.348 residual (d).
+    An org-wide defaulted receivable on a derived PD likewise stays on A-IRB, at
+    K = LGD with its null BEEL read as 0 (EL 0), uncounted: residual (f).
+    """
+    landing = _airb_demotion_landing(approach)
+    return CalculationError(
+        code=ERROR_AIRB_OWN_LGD_MISSING,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.CLASSIFICATION,
+        message=(
+            f"{n} exposure(s) covered by an Advanced IRB permission carry no own LGD "
+            f"estimate (lgd and ccr_modelled_lgd both null), so they were routed to "
+            f"{approach} instead of the Advanced IRB Approach ({landing}). CRR "
+            "Art. 151(7)/(9) and PS1/26 Art. 151(7)(b) require own LGD estimates within "
+            "the A-IRB scope: supply lgd, or correct the permission map. The routing "
+            "is unchanged."
+        ),
+        regulatory_reference="CRR Art. 151(7)/(9); PS1/26 Art. 151(7)(b)",
+        field_name="lgd",
+        actual_value=approach,
     )
 
 
@@ -1342,7 +1769,7 @@ def misscoped_short_term_rating_warning(
     )
 
 
-def unsolicited_rating_not_filtered_warning(*, n: int) -> CalculationError:
+def unsolicited_rating_not_filtered_warning(*, n: int, agencies: str = "") -> CalculationError:
     """Create a DQ015 warning for unsolicited ECAI assessments used unfiltered.
 
     CRR / PS1-26 Art. 138 chapeau: an institution "shall use solicited credit
@@ -1377,6 +1804,7 @@ def unsolicited_rating_not_filtered_warning(*, n: int) -> CalculationError:
             "input, so it does not suppress them. Confirm the permission is held "
             "for each ECAI concerned, or omit the assessment."
         ),
+        actual_value=agencies or None,
         severity=ErrorSeverity.WARNING,
         category=ErrorCategory.DATA_QUALITY,
         regulatory_reference="CRR Art. 138",
@@ -1651,6 +2079,209 @@ def absent_reference_error(
     )
 
 
+def orphan_beneficiary_error(
+    *,
+    table: str,
+    column: str,
+    discriminator: str,
+    declared_type: str | None,
+    read_as: str,
+    value: str,
+    targets: str,
+    reference: str | None,
+    counterparty_reference: str | None,
+    reason: str,
+    collided: bool = False,
+    rekeyed_to: str | None = None,
+    rekeyed_as: str | None = None,
+) -> CalculationError:
+    """Create a DQ005 error for a polymorphic pointer whose level holds no such row.
+
+    The polymorphic sibling of :func:`orphan_reference_error`
+    (``data/column_spec.py::PolymorphicForeignKey``): the row's
+    ``beneficiary_type`` names a level the table resolves, and its
+    ``beneficiary_reference`` names no row of that level's tables. The message
+    names the type as declared AND as read, because a null or unrecognised type
+    on a table that reads it as a direct pointer was resolved against tables the
+    operator never named. ``targets`` lists every reference pattern the level
+    holds (:meth:`~rwa_calc.data.column_spec.PolymorphicForeignKey.describe_targets`),
+    the engine-minted shapes included, so a pointer at a minted row the level
+    does not reach (a settlement-risk ``ft__`` row) reads as such.
+
+    ``collided`` says the reference is one that more than one exposure
+    namespace claims (DQ019), which ``engine/hierarchy/namespace.py`` re-keys
+    before the CRM stage runs: its loan / contingent rows become
+    ``<reference>#loan`` / ``#contingent``, and so does every pointer typed
+    ``loan`` / ``contingent`` there (``rekeyed_to``, the key; ``rekeyed_as``,
+    the type it was re-keyed by). A re-keyed pointer reaches
+    only a row of its own type, never a minted row of the bare name (a
+    facility's undrawn row); one the re-key leaves alone reaches only the
+    minted rows. Without that sentence the message would list, as unmatched,
+    tables that do hold the reference.
+    """
+    if declared_type is None:
+        typed = f"{discriminator} null, read as '{read_as}'"
+    elif declared_type.lower() != read_as:
+        typed = f"{discriminator} '{declared_type}', read as '{read_as}'"
+    else:
+        typed = f"{discriminator} '{declared_type}'"
+    if rekeyed_to is not None:
+        matched = (
+            "is claimed by more than one exposure namespace (DQ019), so the hierarchy "
+            f"stage re-keys this pointer by its type to '{rekeyed_to}', which only a "
+            f"{rekeyed_as} row '{value}' would carry, and there is none: the pointer "
+            f"reaches no row, not even one the engine mints under '{value}'"
+        )
+    elif collided:
+        matched = (
+            "is claimed by more than one exposure namespace (DQ019), so the hierarchy "
+            "stage re-keys its loan / contingent rows by type, and only a pointer typed "
+            f"'loan' / 'contingent' follows them; this one stays on '{value}', which "
+            f"matches none of {targets}"
+        )
+    else:
+        matched = f"matches none of {targets}"
+    return CalculationError(
+        code=ERROR_ORPHAN_REFERENCE,
+        message=f"[{table}] '{column}' = '{value}' ({typed}) {matched}. {reason}",
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        exposure_reference=reference,
+        counterparty_reference=counterparty_reference,
+        regulatory_reference=reason,
+        field_name=column,
+        expected_value=f"a reference matching one of {targets}",
+        actual_value=value,
+    )
+
+
+def unconfirmed_undrawn_beneficiary_warning(
+    *,
+    table: str,
+    column: str,
+    discriminator: str,
+    declared_type: str | None,
+    value: str,
+    reference: str | None,
+    reason: str,
+) -> CalculationError:
+    """Create a DQ005 WARNING for a pointer at a facility undrawn row the input cannot settle.
+
+    The hierarchy stage mints a facility's undrawn rows — ``<facility>_UNDRAWN``,
+    a Facility Share's ``<facility>_UNDRAWN@<member>``, a Multiple Option
+    Facility's ``<root>_UNDRAWN_<sub>`` / ``<root>_UNDRAWN_RESIDUAL`` — only
+    while there is headroom for them
+    (``data/column_spec.py::ReferenceTarget.requires_headroom``). Where the
+    input decides that, the referential gate resolves the pointer or reports it
+    as an orphan. Where it cannot, the warning says so rather than guessing
+    either way. Four cases: a drawing or sub-facility in another currency than
+    the facility, netted at the run's FX rates; a drawing also mapped under
+    another root, which the hierarchy stage keeps under one root only; a
+    drawing whose (child, parent) mapping pair still carries more than one
+    ``child_type`` once the hierarchy stage has repaired the facility forest and
+    kept each drawing under one root, which it may then read either way; or an
+    umbrella whose headroom does not cover its sub-lines' together, so which of
+    them the waterfall reaches turns on the order of their conversion factors.
+    """
+    typed = (
+        f"{discriminator} null" if declared_type is None else f"{discriminator} '{declared_type}'"
+    )
+    return CalculationError(
+        code=ERROR_ORPHAN_REFERENCE,
+        message=(
+            f"[{table}] '{column}' = '{value}' ({typed}) names a facility's undrawn "
+            "row, which the engine mints only while there is headroom for it. The "
+            "input does not settle whether it will: a drawing or sub-facility is in "
+            "another currency than the facility, so the headroom turns on the run's "
+            "FX rates; a drawing is also mapped under another facility, or its "
+            "(child, parent) mapping pair carries more than one child_type among the "
+            "rows the hierarchy stage keeps, which the engine may read either way; or a "
+            "Multiple Option Facility's headroom "
+            "does not cover its sub-lines together, so which of them it reaches "
+            "turns on the order of their conversion factors. Where no row is minted "
+            "the item reaches nothing. Point the item at the facility "
+            "(beneficiary_type 'facility') to protect every exposure under it. "
+            f"{reason}"
+        ),
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.DATA_QUALITY,
+        exposure_reference=reference,
+        regulatory_reference=reason,
+        field_name=column,
+        expected_value="a reference the input shows will be minted",
+        actual_value=value,
+    )
+
+
+def unresolved_beneficiary_type_error(
+    *,
+    table: str,
+    discriminator: str,
+    declared_type: str,
+    value: str,
+    resolvable: str,
+    reference: str | None,
+    reason: str,
+) -> CalculationError:
+    """Create a DQ005 error for a pointer whose TYPE names no level this table resolves.
+
+    The tables that share the ``beneficiary_type`` vocabulary do not share a
+    resolution: ``guarantee`` is a collateral level (the Art. 191A(2)(e)(i)
+    look-through) but the guarantee and provision consumers drop it, as they
+    drop any type they do not recognise. ``guarantee`` is in the vocabulary, so
+    the categorical gate (DQ006) passes it and this is the only finding. An
+    out-of-vocabulary value gets both: DQ006 (WARNING) for the spelling, and
+    this DQ005 (ERROR) for the consequence — the row points at an exposure the
+    engine will never reach, which the warning alone would understate.
+    """
+    return CalculationError(
+        code=ERROR_ORPHAN_REFERENCE,
+        message=(
+            f"[{table}] '{discriminator}' = '{declared_type}' names no level this table "
+            f"resolves ({resolvable}), so the row pointing at '{value}' is dropped. {reason}"
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        exposure_reference=reference,
+        regulatory_reference=reason,
+        field_name=discriminator,
+        expected_value=f"one of {resolvable}",
+        actual_value=declared_type,
+    )
+
+
+def absent_beneficiary_type_error(
+    *,
+    table: str,
+    discriminator: str,
+    value: str,
+    resolvable: str,
+    reference: str | None,
+    reason: str,
+) -> CalculationError:
+    """Create a DQ001 error for a pointer with no type on a table that drops untyped rows.
+
+    The guarantee and provision consumers classify a null ``beneficiary_type``
+    to no level, so the row names a reference and no way to resolve it. Like
+    :func:`absent_reference_error`, a missing field repaired in this row — not
+    an orphan, which is repaired in the parent feed. The categorical gate skips
+    nulls, so before this nothing reported it.
+    """
+    return CalculationError(
+        code=ERROR_MISSING_FIELD,
+        message=(
+            f"[{table}] '{discriminator}' is null, so the row pointing at '{value}' "
+            f"names no level and is dropped. {reason}"
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        exposure_reference=reference,
+        regulatory_reference=reason,
+        field_name=discriminator,
+        expected_value=f"one of {resolvable}",
+    )
+
+
 def duplicate_input_key_error(
     *,
     table: str,
@@ -1681,7 +2312,8 @@ def duplicate_input_key_error(
     ``names_a_counterparty`` routes the offending value to the right reference
     field. Both fields are read by consumers that triage by row, and putting a
     counterparty reference in ``exposure_reference`` would make the error
-    unjoinable to the obligor it is actually about.
+    unjoinable to the obligor it is actually about. A collateral key names
+    neither and has its own factory, :func:`duplicate_collateral_reference_error`.
     """
     return CalculationError(
         code=ERROR_DUPLICATE_KEY,
@@ -1699,6 +2331,87 @@ def duplicate_input_key_error(
         field_name=column,
         expected_value="one row per key",
         actual_value=str(count),
+    )
+
+
+def duplicate_collateral_reference_error(*, value: str, count: int) -> CalculationError:
+    """Create a DQ004 error for a ``collateral_reference`` stated on several rows.
+
+    The collateral table's key is the ITEM of collateral: its row states the
+    item's finite value once, and a pledge backing several exposures is split
+    through ``collateral_links`` (``data/schemas.py::COLLATERAL_LINK_SCHEMA``).
+    A repeated reference therefore means one item supplied twice. Only ONE
+    consumer of the collateral table repairs it:
+
+    - The CRM collateral-link allocator (``engine/crm/link_allocation.py``).
+      When collateral-link splitting is enabled
+      (``enable_collateral_link_splitting``, the default) and
+      ``collateral_links`` names the item, the allocator splits the item's CRM
+      collateral value once, at the SMALLEST value its rows state.
+    - Every other consumer reads the rows one by one, each by its own
+      ``beneficiary_reference``, whether or not ``collateral_links`` names the
+      item. Real-estate property attributes (LTV, property type, the qualifying
+      and income flags, property coverage, and the loan split they drive) are
+      read in the hierarchy stage
+      (``engine/hierarchy/enrich.py::add_collateral_ltv`` and the
+      property-coverage lookup, then ``engine/re_split``), which never reads
+      ``collateral_links``, so a duplicated property secures every row's
+      beneficiary. Third-party deposit rows leave the collateral frame before
+      the allocator runs
+      (``engine/crm/third_party_deposit.py::split_third_party_deposits``), so
+      they are never split either: each is applied by its own pair. The links
+      naming a reference go to the rows the allocator still holds - so a
+      reference stated on an own-bank row AND a deposit row has its links
+      split from the own-bank row(s) only - and when every row of the
+      reference is a third-party deposit its links are not used (CRM032). A
+      links row naming an item absent from the allocator's input gives no
+      slice (CRM009 WARNING).
+    - With no links table, a links table that does not name the item, or
+      splitting disabled (the allocator then never runs,
+      ``engine/crm/processor.py``), every row is applied to its own beneficiary
+      as stated, so an item supplied at its full value on two rows protects two
+      exposures in full.
+
+    The engine cannot tell a copied row from two assets sharing a name or from
+    a per-row split of one value, so the firm must repair the feed; on every
+    path but the allocator's, this finding is the only control.
+
+    A sibling of :func:`duplicate_input_key_error`, not a branch of it, because
+    the reference names no exposure and no obligor: ``exposure_reference`` and
+    ``counterparty_reference`` stay None (a collateral reference equal to a loan
+    reference would otherwise attach the finding to that loan in every
+    per-exposure triage join), and the reference travels in ``actual_value``
+    beside ``field_name``. Uncapped, one per duplicated reference, for the
+    reason the sibling gives.
+
+    Reference: PS1/26 Art. 193(2) ("shall not double count the effect of credit
+    risk mitigation") and Art. 193(7)(b) (each portion of an item is allocated
+    to one exposure "without any double-counting"). CRR Art. 193 has no
+    paragraph (7); the control rests on the input contract in both regimes.
+    """
+    return CalculationError(
+        code=ERROR_DUPLICATE_KEY,
+        message=(
+            f"[collateral] {count} input rows share 'collateral_reference' = '{value}'. "
+            "A collateral reference names one item, whose finite value is stated once; "
+            "pledge one item to several exposures through collateral_links instead. "
+            "When collateral-link splitting is enabled (the default) and collateral_links "
+            "names the item, its CRM collateral value is split once, at the smallest "
+            "value its rows state. Real-estate property attributes (LTV, property type, "
+            "property coverage, loan split) are still applied once per row even when "
+            "collateral_links names the item, and third-party deposit rows are never split: "
+            "each is applied by its own pair, the links are split from the item's other "
+            "rows only, and when every row is a third-party deposit the links are not used "
+            "(CRM032). Otherwise (no links table, the item not in it, or splitting "
+            "disabled) every row is applied to its own beneficiary as stated, so an item "
+            "supplied on several rows at its full value is recognised once per row."
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        regulatory_reference="PS1/26 Art. 193(2); Art. 193(7)(b)",
+        field_name="collateral_reference",
+        expected_value="one collateral row per collateral_reference",
+        actual_value=value,
     )
 
 
@@ -2094,4 +2807,29 @@ def reconciliation_warning(
         category=ErrorCategory.DATA_QUALITY,
         field_name=field_name,
         actual_value=actual_value,
+    )
+
+
+def _airb_demotion_landing(approach: str) -> str:
+    """Say why a CLS017 row landed on ``approach`` rather than on another IRB rung.
+
+    F-IRB is reached only where an F-IRB permission also matched (the documented
+    A-IRB + F-IRB convention), and slotting only where a slotting permission did.
+    A row on SA either held no other IRB permission that matched, or was stopped
+    by the managed-as-retail-without-LGD rung, which sits above the F-IRB and
+    slotting rungs, so a row it holds (an obligor managed as retail, no own LGD, and
+    not a non-SME's receivable whose A-IRB LGD is the rule's) lands on SA whatever
+    other IRB permission it holds. Without an own LGD an SME managed as
+    retail also keeps its corporate class (``reclassify_corporate_to_retail``), so
+    a retail-class permission can read as filtered out by class (CLS006).
+    """
+    if approach == ApproachType.FIRB.value:
+        return "an F-IRB permission also matched, so the Art. 161(1) supervisory LGDs apply"
+    if approach == ApproachType.SLOTTING.value:
+        return "a slotting permission also matched"
+    return (
+        "either no F-IRB or slotting permission matched, or the obligor is managed as "
+        "retail and qualifies as retail, which keeps an exposure without an own LGD on "
+        "SA whatever other IRB permission it holds (and keeps an SME in the corporate "
+        "class, out of the retail class an own LGD would give it)"
     )

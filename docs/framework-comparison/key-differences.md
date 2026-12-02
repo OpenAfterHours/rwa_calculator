@@ -491,11 +491,13 @@ additional detail and the [F-IRB specifications](../specifications/crr/firb-calc
     the firm chooses between:
 
     - **(a)** flat **100%** (mirrors Art. 122(5)) — no notification; or
-    - **(b)** the Art. 122(6)(a)/(b) **65%/135% IG/non-IG split** — requires the
-      underlying Art. 122(6) PRA permission *and* **notification to the PRA on both
-      adoption and cessation** (Art. 122(8)(b) final sentence).
+    - **(b)** the Art. 122(6)(a)/(b) **65%/135% IG/non-IG split** — requires
+      **notification to the PRA on both adoption and cessation** (Art. 122(8)(b)
+      final sentence), not the Art. 122(6) permission: (b) borrows the weights, and
+      Art. 122(9)–(10) apply the IG criteria to paragraph 6 and point (b) of
+      paragraph 8 separately.
 
-    Art. 122(7) retains the permission-holder's obligation to maintain "sound,
+    Art. 122(7) retains the Art. 122(6) permission-holder's obligation to maintain "sound,
     effective and comprehensive strategies, processes, systems and risk management
     practices". The notification obligation is symmetric — dropping back to (a) is
     equally a notifiable event. The election is portfolio-wide within the
@@ -742,10 +744,13 @@ a fundamentally different methodology based on the institution's own capital ade
     Art. 139 has only paragraphs (1)–(4). CRR firms apply implicit-support ratings
     directly with no suppression.
 
-    **Implementation status.** Not yet implemented — the schema lacks both an
-    issue-specific vs general-issuer distinction and an implicit-support flag.
-    Firms must pre-adjust `external_cqs` offline or use the Art. 110A
-    `due_diligence_override_rw` pathway as a workaround. See
+    **Implementation status.** Art. 138(1)(g) is implemented (Basel 3.1 pack
+    Feature `sa_implicit_support_ratings_disapplied`, off in the CRR pack) from the
+    `rating_incorporates_government_support` and `is_government_owned_or_sponsored`
+    input flags: barred external (ECAI) assessments leave the Art. 138 selection set;
+    internal ratings are never removed. Art. 139(6) is
+    not yet implemented — firms pre-adjust `external_cqs` offline or use the Art. 110A
+    `due_diligence_override_rw` pathway where it applies. See
     [B31 SA Risk Weights — Art. 138(1)(g), Art. 139(6)](../specifications/basel31/sa-risk-weights.md#ecai-assessment-implicit-government-support-art-1381g-art-1396)
     for the full trigger, worked example, exemption scope, and distinction from
     Art. 121(6).
@@ -1043,10 +1048,10 @@ forward unchanged to Basel 3.1. CRR Art. 123 second subparagraph → PRA PS1/26 
 Four conditions apply: unconditional salary/pension deduction, insurance coverage, payments
 ≤ 20% of net income, maturity ≤ 10 years.
 
-!!! warning "Code Divergence — CRR Path"
-    The CRR code path does not implement the 35% payroll/pension treatment — all CRR retail
-    exposures receive flat 75%. The `is_payroll_loan` flag is only checked in the Basel 3.1
-    branch. See [CRR SA Risk Weights spec](../specifications/crr/sa-risk-weights.md#payroll--pension-loans-crr-art-123-crr2).
+Both regimes take the 35% on the `is_payroll_loan` attestation and withhold it where the loan's
+own `value_date` and `maturity_date` show an original maturity over ten years (condition (d));
+without both dates the attestation stands. See
+[CRR SA Risk Weights spec](../specifications/crr/sa-risk-weights.md#payroll--pension-loans-crr-art-123-crr2).
 
 ### Currency Mismatch Multiplier (CRE20.76)
 
@@ -1247,7 +1252,7 @@ Basel 3.1 introduces a **framework-wide due diligence obligation** for the Stand
 |--------|-----|-----------|
 | Framework gate | No SA-specific DD obligation | Art. 110A — applies to every non-exempt SA exposure |
 | Uplift mechanism | N/A | Firm must apply a higher RW where internal assessment shows the calculated RW understates risk |
-| Uplift magnitude | N/A | Unbounded — not limited to one CQS step |
+| Uplift magnitude | N/A | Not set by Art. 110A. For rated institutions, corporates and covered bonds, Art. 120(4) / 122(4) / 129(4A) require at least one CQS step higher — a minimum, not a cap |
 | Timing | N/A | Initial DD before exposure; annual refresh thereafter (Art. 110A(4)(c)) |
 | Group-structure analysis | N/A | Required where applicable (Art. 110A(4)(e)) |
 
@@ -1271,7 +1276,7 @@ All other obligor classes — institutions, corporates, retail, real estate, equ
 
 Art. 110A applies to every non-exempt SA exposure regardless of rating status and permits an arbitrary uplift above the class RW where the firm's internal assessment supports it.
 
-**Implementation.** The calculator exposes `due_diligence_performed` (Boolean, firm attestation) and `due_diligence_override_rw` (Float64, uplifted RW) on the facility schema. Under Basel 3.1, when `due_diligence_performed` is absent the calculator emits a `SA004` data-quality warning. Where `due_diligence_override_rw > risk_weight`, the override is applied as `RW_final = max(RW_calculated, RW_override)` *after* CRM, currency-mismatch multiplier, and before RWA = EAD × RW. A `due_diligence_override_applied` audit column flags uplifted exposures. Under CRR both columns are ignored and no warning is raised.
+**Implementation.** The calculator exposes `due_diligence_performed` (Boolean, firm attestation, default `False`) and `due_diligence_override_rw` (Float64, uplifted RW) on the loan and contingent schemas. Under Basel 3.1 the calculator emits one `SA004` data-quality warning counting the SA exposure rows (one per real-estate-split or guarantee-substituted leg) outside the Art. 110A(5) exemptions whose attestation is `False`. Where `due_diligence_override_rw > risk_weight`, the override is applied as `RW_final = max(RW_calculated, RW_override)` *after* CRM, currency-mismatch multiplier, and before RWA = EAD × RW. A `due_diligence_override_applied` audit column flags uplifted exposures. Under CRR both columns are ignored and no warning is raised.
 
 See [Basel 3.1 SA Risk Weights § Due Diligence Obligation (Art. 110A)](../specifications/basel31/sa-risk-weights.md#due-diligence-obligation-art-110a) for the verbatim regulatory text and full implementation sequencing.
 
@@ -1400,15 +1405,15 @@ includes optional lower-weight columns (A/C):
 - **(f) PF enhanced:** PF exposures in Strong **may** use column **A** if the institution's underwriting and the exposure's other characteristics are substantially stronger than required for Strong. Unlike (e), Art. 153(5)(f) contains no quantitative sub-conditions — it is a single substance-over-form test.
 
 !!! info "CRR vs PRA PS1/26 — Format Change, Non-HVCRE Values Preserved"
-    Under CRR, the short-maturity concession was expressed as separate maturity bands in Table 1 (≥ 2.5yr vs < 2.5yr). PRA PS1/26 consolidates these into a single Table A with A/B/C/D subgrade columns. For non-HVCRE types, the **values are identical** — CRR "≥ 2.5yr" = Table A column B/D; CRR "< 2.5yr" = Table A column A/C. The column A/C concession is explicitly **optional** ("may") under both frameworks. The HVCRE row in Table A is a **PRA PS1/26 introduction** — UK CRR has no HVCRE table.
+    Under CRR, the short-maturity concession was expressed as separate maturity bands in Table 1 (≥ 2.5yr vs < 2.5yr). PRA PS1/26 consolidates these into a single Table A with A/B/C/D subgrade columns. For non-HVCRE types, the **values are identical** — CRR "≥ 2.5yr" = Table A column B/D; CRR "< 2.5yr" = Table A column A/C. Under PRA PS1/26 the column A/C concession is explicitly **optional** ("may", Art. 153(5)(d)); under UK CRR the Table 1 "< 2.5yr" row is mandatory ("shall assign risk weights ... in accordance with Table 1"). The HVCRE row in Table A is a **PRA PS1/26 introduction** — UK CRR has no HVCRE table.
 
-!!! warning "Not Yet Implemented — Column A/C Concession (Non-HVCRE and HVCRE)"
-    The calculator currently assigns **all** Basel 3.1 slotting exposures to columns B/D (the default per Art. 153(5)(c)), regardless of HVCRE status or remaining maturity. The optional column A/C short-maturity concession (Art. 153(5)(d)) and enhanced-underwriting concessions (Art. 153(5)(e)/(f)) are not implemented. Gap applies symmetrically to both sub-tables:
+!!! info "Column A/C Concession — a Basel 3.1 firm election (P1.204)"
+    The calculator assigns Basel 3.1 slotting exposures to columns B/D (the default per Art. 153(5)(c)) unless the run is configured with the Art. 153(5)(d) election, `CalculationConfig.basel_3_1(..., slotting_short_maturity_election=True)` (default `False`). With it, an exposure with < 2.5 years remaining takes column A/C, for both sub-tables:
 
-    - **Non-HVCRE short maturity** (IMPLEMENTATION_PLAN P1.97): Strong 70% (col B) instead of 50% (col A); Good 90% (col D) instead of 70% (col C).
-    - **HVCRE short maturity** (IMPLEMENTATION_PLAN P1.117): Strong 95% (col B) instead of 70% (col A); Good 120% (col D) instead of 95% (col C).
+    - **Non-HVCRE short maturity:** Strong 50% (col A) instead of 70% (col B); Good 70% (col C) instead of 90% (col D).
+    - **HVCRE short maturity:** Strong 70% (col A) instead of 95% (col B); Good 95% (col C) instead of 120% (col D).
 
-    CRR maturity-based differentiation IS implemented via separate short/long maturity tables (`SLOTTING_RISK_WEIGHTS_SHORT`, `SLOTTING_RISK_WEIGHTS_HVCRE_SHORT`). See [B31 Slotting spec](../specifications/basel31/slotting-approach.md#subgrade-treatment-table-a-columns-abcd) for full detail.
+    The Art. 158(6) EL rate follows the column applied. The enhanced-underwriting concessions (Art. 153(5)(e)/(f)) are not implemented. Under CRR the Table 1 maturity split is mandatory and always applied. See [B31 Slotting spec](../specifications/basel31/slotting-approach.md#subgrade-treatment-table-a-columns-abcd) for full detail.
 
 ## SA Specialised Lending (Art. 122A-122B)
 

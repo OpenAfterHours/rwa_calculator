@@ -165,15 +165,21 @@ exposure_class      # Unified class (SA class for backwards compatibility)
 - Sets `exposure_class_for_sa = DEFAULTED` (SA treatment)
 - IRB exposures keep their class but use default LGD
 
-**Infrastructure classification** — identifies infrastructure exposures per CRR Art. 501a:
+**Infrastructure candidate** — nominates exposures for the CRR Art. 501a infrastructure factor:
 - Checks product_type for "INFRASTRUCTURE" pattern
-- Sets `is_infrastructure = True`
-- Eligible for 0.75 supporting factor under CRR (not Basel 3.1)
+- Sets `is_infrastructure = True` (a derived flag; there is no `is_infrastructure` input)
+- The flag is a candidate, not eligibility. The 0.75 factor (CRR only, not Basel 3.1) is applied
+  by the supporting-factor calculator only where the exposure also meets Art. 501a(1)(a)
+  (corporate, corporate-SME or specialised-lending class, not in default) and its `seniority` is
+  `senior` (case-insensitive) or null (missing) (limb (h)); an empty string is
+  not null and is denied. The other Art. 501a limbs are firm attestations the calculator
+  does not check — see [Supporting Factors](../specifications/crr/supporting-factors.md)
 
 **FI scalar classification** — determines FI scalar eligibility per CRR Art. 153(2):
 
-- `requires_fi_scalar` — derived directly from the user-supplied `apply_fi_scalar` flag on counterparties
+- `requires_fi_scalar` — the user-supplied `apply_fi_scalar` flag OR a financial sector entity whose total assets meet the large-FSE size test
 - **Effect**: 1.25x multiplier on IRB asset correlation
+- **Basel 3.1 — the flag is also FSE status.** Art. 153(2) applies the multiplier only to large and unregulated financial sector entities, and PS1/26 IRB Part rule 1.3 defines both as financial sector entities. So a non-retail exposure to an obligor flagged `apply_fi_scalar` (that is not a natural person) is treated as an exposure to an FSE: `cp_is_financial_sector_entity` is overwritten with the effective status before the approach is assigned, which puts the exposure in the financial-and-large-corporates subclass, restricts it to F-IRB (Art. 147A(1)(e)) and gives it the 45% senior F-IRB LGD (Art. 161(1)(a)). Warning CLS018 names the rows where `is_financial_sector_entity` was not True; CLS019 names flagged natural-person or retail rows, where the flag is not read as FSE status
 
 **Slotting enrichment** — derives slotting metadata from patterns in reference fields:
 

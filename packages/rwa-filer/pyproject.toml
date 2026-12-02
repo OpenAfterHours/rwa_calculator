@@ -1,6 +1,6 @@
 [project]
 name = "rwa-filer"
-version = "0.1.6"
+version = "0.1.12"
 description = "Validate regulatory returns against the published supervisory rules and write them for submission"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -31,13 +31,14 @@ dependencies = [
     "polars>=1.24.0",
     # `rwa-filer dash`, the local web dashboard. Required rather than an extra so
     # that `uvx rwa-filer dash` works as typed: an extra would need
-    # `uvx --from 'rwa-filer[dash]' rwa-filer dash`. A small, pure-Python stack —
-    # no FastAPI, no pydantic. python-multipart is what Starlette parses an
-    # uploaded file with.
+    # `uvx --from 'rwa-filer[dash]' rwa-filer dash`. Starlette reads uploaded
+    # files through python-multipart.
     "starlette>=0.40.0",
     "uvicorn>=0.30.0",
     "jinja2>=3.1.0",
     "python-multipart>=0.0.9",
+    "xlsxwriter>=3.1.0",  # Downloadable workbooks on the Rules tab
+    "mcp>=1.23,<2",  # stdio for mcp and Streamable HTTP for dash --mcp in a plain uvx install
 ]
 
 [project.optional-dependencies]

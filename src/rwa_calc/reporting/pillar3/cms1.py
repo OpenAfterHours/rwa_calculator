@@ -31,13 +31,11 @@ Cell semantics (recorded decisions, this slice):
   the pre-supporting-factor SA-equivalent (the engine's floor convention; the
   post-factor variant and the floor's fallback-path divergence are recorded
   follow-ups).
-- **Rows.** 0010 ("Credit risk", which "excludes ... capital requirements
-  relating to a counterparty credit risk charge, which are reported in row
-  0020") and 0020 (CCR) partition the credit-risk book by ``risk_type``; 0080
-  (Total) is the whole book and hence their sum. Rows 0030-0060
-  (CVA/securitisation/market/op-risk) stay a FIXED all-null set — genuinely out
-  of scope for a credit-risk calculator, and null is not the same claim as 0.0.
-  Row 0020 is BOUND and zero-fills on a book with no CCR.
+- **Rows.** Row 0010 covers credit risk excluding CCR, row 0020 covers CCR,
+  row 0030 covers BA-CVA and row 0040 covers recognised retained
+  securitisation positions. The whole-book total on row 0080 includes these
+  charges and the residual population on row 0070. Rows 0050/0060 remain
+  null for market and operational risk.
 - **Row 0070 is bound, and it is deliberately INCOMPLETE.** Its instruction
   covers "RWA not captured within rows 0010 to 0060 (ie the RWA arising from
   equity investments in funds (rows 12 to 14 in Template OV1), settlement risk
@@ -83,7 +81,12 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
-from rwa_calc.reporting.metadata import ReportingContext
+from rwa_calc.reporting.kernel import with_own_rwea_as
+from rwa_calc.reporting.metadata import (
+    ReportingContext,
+    model_reporting_scope,
+    with_ba_cva_risk_row,
+)
 from rwa_calc.reporting.pillar3.templates import CMS1_COLUMNS, CMS1_ROWS, CMS2_TOTAL_CLASSES
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -133,6 +136,7 @@ _RESIDUAL_ROW: str = "0070"
 _ROW_AXES: dict[str, tuple[bool | None, bool | None]] = {
     "0010": (False, True),
     "0020": (True, None),
+    "0040": (None, None),
     _RESIDUAL_ROW: (None, False),
     "0080": (None, None),
 }
@@ -170,18 +174,18 @@ def build_cms1_spec() -> TemplateSpec:
         # components (settlement risk, the trading-book switch, threshold
         # deductions) this calculator cannot see, so 0.0 on a CIU-free book would
         # claim those are nil. Every other row is a claim the calculator can make.
-        residual = ref == _RESIDUAL_ROW
+        residual = ref in {_RESIDUAL_ROW, "0040"}
         total_fn = _total_actual_or_null if residual else _total_actual
         # a MODELLED / b its COMPLEMENT: together the row's whole population,
         # so c (their Formula sum) is the row's whole actual RWA.
         cells[(ref, "a")] = CellSpec(
-            Sum("rwa_final"),
-            predicate=_predicate(is_ccr, modelled=True, in_credit_risk=in_cr),
+            Sum("cms_own_rwea"),
+            predicate=_predicate(is_ccr, modelled=True, in_credit_risk=in_cr, row=ref),
             empty_cell="null" if residual else "zero",
         )
         cells[(ref, "b")] = CellSpec(
-            Sum("rwa_final"),
-            predicate=_predicate(is_ccr, modelled=False, in_credit_risk=in_cr),
+            Sum("cms_own_rwea"),
+            predicate=_predicate(is_ccr, modelled=False, in_credit_risk=in_cr, row=ref),
             empty_cell="null" if residual else "zero",
         )
         cells[(ref, "c")] = CellSpec(Formula(refs=("a", "b"), fn=total_fn))
@@ -190,9 +194,12 @@ def build_cms1_spec() -> TemplateSpec:
         # on an empty population; ``sa_rwa`` absent still yields null.
         cells[(ref, "d")] = CellSpec(
             Sum("sa_rwa"),
-            predicate=_predicate(is_ccr, modelled=None, in_credit_risk=in_cr),
+            predicate=_predicate(is_ccr, modelled=None, in_credit_risk=in_cr, row=ref),
             empty_cell="null" if residual else "zero",
         )
+    cva = RowPredicate(equals=(("is_ba_cva_risk", True),))
+    for column in ("b", "c", "d"):
+        cells[("0030", column)] = CellSpec(Sum("cms_own_rwea"), predicate=cva, empty_cell="null")
     return TemplateSpec(
         name="cms1",
         rows=tuple(CMS1_ROWS),
@@ -224,6 +231,9 @@ def cms1_plans(
     if not ({"rwa_final", "rwa"} & cols):
         errors.append("CMS1: missing RWA column")
         return {}
+    if not model_reporting_scope(results, cols, "reporting_any_model_permission"):
+        return {}
+    results = with_own_rwea_as(results, cols, "cms_own_rwea", "rwa_final", "rwa")
     return {
         _SHEET_KEY: SheetPlan(
             spec=_CMS1_SPEC,
@@ -266,7 +276,9 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
     column a and column b instead of routing it to the standardised side.
     """
     modelled = (
-        pl.col("reporting_approach_origin").is_in(MODELLED_APPROACHES).fill_null(value=False)
+        pl.col("reporting_approach_origin")
+        .is_in([*MODELLED_APPROACHES, "securitisation_modelled"])
+        .fill_null(value=False)
         if "reporting_approach_origin" in cols
         else pl.lit(value=False)
     )
@@ -275,9 +287,18 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
         if "risk_type" in cols
         else pl.lit(value=False)
     )
-    return derive_in_credit_risk(
-        results.with_columns(modelled.alias(_IS_MODELLED), is_ccr.alias(_IS_CCR)), cols
+    is_sec = (
+        pl.col("risk_type").eq_missing("SECURITISATION") if "risk_type" in cols else pl.lit(False)
     )
+    prepared = derive_in_credit_risk(
+        results.with_columns(
+            modelled.alias(_IS_MODELLED),
+            is_ccr.alias(_IS_CCR),
+            is_sec.alias("cms_is_securitisation"),
+        ),
+        cols,
+    )
+    return with_ba_cva_risk_row(prepared, cols, own="cms_own_rwea", modelled=_IS_MODELLED)
 
 
 def derive_in_credit_risk(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
@@ -304,7 +325,7 @@ def derive_in_credit_risk(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame
 
 
 def _predicate(
-    is_ccr: bool | None, *, modelled: bool | None, in_credit_risk: bool | None = None
+    is_ccr: bool | None, *, modelled: bool | None, in_credit_risk: bool | None = None, row: str
 ) -> RowPredicate | None:
     """The conjunctive cell predicate: a risk-type side, an approach side and the
     credit-risk-population side.
@@ -313,6 +334,8 @@ def _predicate(
     sides and the whole population; column d spans both approach sides).
     """
     terms: list[tuple[str, str | bool]] = []
+    if row in {"0010", "0040", "0070"}:
+        terms.append(("cms_is_securitisation", row == "0040"))
     if is_ccr is not None:
         terms.append((_IS_CCR, is_ccr))
     if modelled is not None:

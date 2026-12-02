@@ -3,6 +3,32 @@
 The RWA Calculator generates COREP (COmmon REPorting) credit risk templates for regulatory
 submissions. These templates follow the EBA DPM taxonomy as defined in Regulation (EU) 2021/451.
 
+The results ledger carries the firm’s model-permission and floor-applicability decisions on each exposure. A supplied model-permissions register takes precedence over configuration. An empty register records no credit model permission. Selecting a subset of ledger columns preserves the number and value of exposures.
+
+## PRA001 counterparty credit risk and BA-CVA
+
+The Basel 3.1 generator uses trade counts and gross notional, netting-set replacement cost and PFE, and pre-floor weighted exposure amounts in C 34.02. The two fixed sheets cover all counterparties and all counterparties excluding CCPs. SA-CCR is row 0030 and FCCM SFTs are row 0090. C 34.03 uses trade hedging sets for positive/negative market values. OF 34.07 applies to the IRB-weighted CCR book. C 34.10 shows CCP trades and default fund contributions. OEM C 34.04 applies only where the original exposure method is used.
+
+Supply the reporting quarter's independent controls through `CCRReportingInputs(reference_date, monthly, collateral)` in the `ccr_reporting_inputs` argument to `COREPGenerator.generate`, `export_to_corep`, `export_corep_facts`, or `export_filing_package`. `CCRReportingInputs.from_directory(directory, reference_date)` reads one CSV or Parquet file per supplied control. Values use the reporting currency.
+
+| File stem | Fields |
+| --- | --- |
+| `ccr_monthly_size` | `month_end`, `source_ref`, `long_value`, `short_value`, `long_internal_hedges`, `short_internal_hedges`, `total_assets`. Submit unsigned amounts for all three consecutive calendar month-ends. |
+| `ccr_collateral_fair_values` | `reference_date`, unique `source_ref`, `book` (`derivative`/`sft`), `direction` (`received`/`posted`), `segregation` (`segregated`/`unsegregated`), `role` (`im`/`vm`/`security`), `asset_type`, `fair_value`. Asset types are `domestic_cash`, `foreign_cash`, `domestic_sovereign_debt`, `other_sovereign_debt`, `government_agency_debt`, `corporate_bonds`, `equity`, `other`. File fair value before haircut. An empty collateral file confirms a nil population. |
+| `ccr_netting_controls` | `reference_date`, `source_ref`, `netting_set_id`, `pre_crm_exposure`, `post_crm_exposure`, `wrong_way_risk`, `margin_agreement_id`, `vm_signed`, `nica_signed`, `market_value`. If derivative and SFT systems reuse an identifier, supply `method` as `sa_ccr` or `fccm_sft`. Signed netting-set market value is reconciled to measured derivative CMV and supplies the FCCM security/loan valuation. Pre/post-CRM exposure precedes CVA loss deductions. Supply each netting set's share of VM and NICA, positive for received and negative for posted. The generator sums each agreement before separating positive and negative amounts. |
+| `ccr_trade_risk_drivers` | `reference_date`, `source_ref`, `netting_set_id`, `trade_id`, `risk_category`, `hedging_set`, `currency`, `second_currency`, `reference_type`, `commodity_group`, `hedging_set_addon`. Supply one record per material risk category per trade. The primary mapping must agree with the calculated trade. For rates and FX supply ISO currencies. For credit and equity supply `single` or `multiple`. Commodity groups are `energy`, `metals`, `agricultural`, `climate` and `other`. The reporting-currency add-on is repeated consistently across members of one hedging set, then counted once. The ranking uses the sum of absolute position market values. |
+| `ccr_ccp_positions` | `reference_date`, unique `source_ref`, `counterparty_reference`, `netting_set_id`, `ccp_kind` (`qccp`/`non_qccp`), `position` (`otc`, `exchange_traded`, `sft`, `cross_product`, `segregated_im`, `unsegregated_im`), `exposure`, `rwea`, and `capital_exposure_reference` for charged initial margin. Its exposure and RWEA must match the booked own-funds exposure. Trade splits reconcile to each calculated CCP netting set. Initial margin uses the distinct CCP exposure and capital treatment, independently of C 34.08 fair values. |
+| `cva_sft_attribution` | `reference_date`, `source_ref`, `method` (`full_ba_cva`/`reduced_ba_cva`), `calculation_basis`, `rwea`, `capital`. Submit one reconciled SFT-only CVA amount for the active method. RWEA must equal 12.5 times capital. For an SFT-only book it must also equal portfolio CVA RWEA. The same amounts flow to OF 25.01 c0020/c0040 for the active method and total. |
+
+
+`CreditRiskCalc` and the calculation REST request accept `uses_non_credit_internal_models` for an institution with non-credit models. The REST COREP download, `/filing/status` and `/filing/package` accept `ccr_reporting_directory` to apply the selected controls to that export.
+
+A return with a missing applicable control records the source requirement in `missing_reporting_inputs`. The filing exporter holds the package unless incomplete export is explicitly requested. Excel includes the control list. The legacy CRR reporting path is unchanged.
+
+The standard data layout accepts `cva/cva_counterparties`, `cva/cva_hedges`, `ccr/failed_trades` and `ccr/default_fund_contributions` in the selected file format. OF 25.01 reports the applied BA-CVA method, capital, risk exposure amount and non-centrally cleared derivatives notional. OF 25.02 uses the full or reduced calculation's actual components. OF 02.00 rows 0640 and 0642 take BA-CVA RWEA. Its total includes that charge once. A covered SFT requires an independently reconciled SFT-only CVA amount. OF 02.01 applies to an in-scope internal-model firm. CMS1 uses the firm-wide internal-model scope and CMS2 uses credit-model scope. Each uses the own pre-floor RWEA for its comparisons.
+
+[Bank of England reporting instructions, Annex II §§1.3, 3.9 and 5.9](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2026/january/annex-ii-reporting-instructions.pdf)
+
 ## Why COREP Matters
 
 UK-regulated banks submit quarterly COREP returns to the PRA as part of ongoing supervisory
@@ -157,12 +183,13 @@ and the EBA validation rules with the PRA's rendering of the template for C 02.0
     do not are left as generated, so the structure check refuses the return (`STR007`).
     The same holds for the SA rows, which are one data point each with an OF 07.00 sheet.
 
-!!! warning "The engine's floor and the template's floor are not yet the same number"
-    The engine applies the floor to the modelled subset alone (recorded defect D6 in
-    `docs/plans/c07-ccr-derivatives.md`). When its floor binds on a book that also holds
-    standardised exposures, its post-floor total — the figure Pillar 3 OV1 row 29 discloses
-    — exceeds `max(row 0010 col 0010, col 0030)`. OF 02.00 reports the template's figures
-    and logs the difference; it does not hide it.
+!!! note "The engine's floor and the template's floor are the same whole-book max"
+    Since P1.367 the engine takes the Art. 92(2A) max over the whole book (PS1/26
+    Art. 92(3) / 92(3A)), as row 0010 does, so on a credit-risk book its post-floor total —
+    the figure Pillar 3 OV1 row 29 discloses — equals `max(row 0010 col 0010, col 0030)`.
+    Before it the engine floored the modelled subset alone (defect D6 in
+    `docs/plans/c07-ccr-derivatives.md`) and overstated that total by up to `(1 − x)` of the
+    standardised book. The engine and OF 02.00 each include BA-CVA once in both legs. A residual is logged when the independently constructed bases disagree.
 
 !!! note "Template RWEA is the own-approach amount; the floor is reported once"
     Under Basel 3.1 the engine spreads a binding floor's shortfall pro rata over
@@ -196,7 +223,8 @@ and the EBA validation rules with the PRA's rendering of the template for C 02.0
     | 0310 | IRB with own estimates of LGD / CF | = 0320 central governments + 0330 institutions + 0340 / 0350 / 0360 corporates + 0370 / 0380 retail real estate SME / non-SME + 0390 QRRE + 0400 / 0410 retail other SME / non-SME (`v0211_m`) |
     | 0420 | Equity IRB | Art. 155 IRB-method equity (ties to C 10.01, `v4260_i`) |
     | 0450, 0460, 0470 | Other non credit-obligation assets, CCP default fund, securitisation | **Empty** — not computed |
-    | 0490, 0520, 0590, 0630, 0640, 0680, 0690 | Settlement, market, operational, fixed overheads, CVA, large exposures, other | **Empty** — out of scope |
+    | 0640 / 0642 | CVA risk and BA-CVA | The applicable standalone BA-CVA RWEA |
+    | 0490, 0520, 0590, 0630, 0680, 0690 | Settlement, market, operational, fixed overheads, large exposures, other | Source and applicability depend on the risk type |
 
     **Supervisory slotting has no row of its own under CRR.** It is reported as
     "Corporates - Specialised Lending" *without* own estimates — row 0290, inside row 0250:
@@ -337,7 +365,7 @@ consumed by [C 02.00 / OF 02.00](#c-0200-of-0200-own-funds-requirements) to appl
 |-----|-----------|---------------|
 | **0010** | Credit risk (excluding CCR) | Populated — the SA and IRB credit book, CCR excluded |
 | **0020** | Counterparty credit risk (CCR) | Populated — SA-CCR derivative netting sets, FCCM SFT legs, CCP default-fund contributions |
-| **0030** | CVA | Null — CVA out of scope |
+| **0030** | CVA | BA-CVA in the standardised, own pre-floor, and full standardised amounts |
 | **0040** | Securitisation | Null — securitisation out of scope |
 | **0050** | Market risk | Null — market risk out of scope |
 | **0060** | Operational risk | Null — operational risk out of scope |
@@ -350,7 +378,7 @@ consumed by [C 02.00 / OF 02.00](#c-0200-of-0200-own-funds-requirements) to appl
     Row 0020 is bound, not hard-coded — on a book with no derivatives, SFTs or default-fund
     contributions it reports `0.0`, which is a claim this calculator can actually make.
 
-    The remaining rows (CVA, securitisation, market risk, operational risk, other) are
+    The remaining rows (securitisation, market risk, operational risk, other) are
     **null**, not zero: those risk types are genuinely outside a credit-risk calculator's
     scope, and null is not the same claim as 0.0.
 
@@ -362,7 +390,7 @@ consumed by [C 02.00 / OF 02.00](#c-0200-of-0200-own-funds-requirements) to appl
 | Bundle field | `COREPTemplateBundle.of_02_01` |
 | Framework | Basel 3.1 only — not generated for CRR frameworks |
 | CCR membership | Keyed by `risk_type` (`CCR_DERIVATIVE`, `CCR_SFT`, `CCR_DEFAULT_FUND`), never by the approach label — under CRR the CCR legs carry `standardised` and under Basel 3.1 `standardised_ccr` (the output-floor relabel), so an approach-based rule would no-op exactly where it matters |
-| Output floor summary | Deliberately **not** read: `OutputFloorSummary.u_trea` / `.s_trea` are modelled-subset quantities, not the Art. 92 aggregates |
+| Output floor summary | Deliberately **not** read: since P1.367 `OutputFloorSummary.u_trea` / `.s_trea` are the whole-book Art. 92 aggregates (modelled-subset quantities before it), but they include the BA-CVA RWEA, which this credit-risk comparison's rows must not, so the columns are derived from the ledger |
 | Status | **Complete** |
 
 ---
@@ -722,7 +750,7 @@ flowchart TD
     |-----|-----|--------|
     | 0010 | **TOTAL EXPOSURES** | |
     | 0015 | of which: Defaulted exposures — high-risk, equity and CIU sheets, and the Total, only | Adds CIU |
-    | 0020 | of which: SME | |
+    | 0020 | of which: SME — every leg whose obligor is an SME (sealed `is_sme`), whatever its class name | |
     | ==0021== | ==of which: Specialised lending — Object finance== | ==**New**== |
     | ==0022== | ==of which: Specialised lending — Commodities finance== | ==**New**== |
     | ==0023== | ==of which: Specialised lending — Project finance== | ==**New**== |
@@ -733,10 +761,10 @@ flowchart TD
     | ==0331== | ==&emsp;of which: not materially dependent on property cash flows== | ==**New**== |
     | ==0332== | ==&emsp;of which: materially dependent on property cash flows== | ==**New**== |
     | ==0340== | ==of which: Regulatory commercial RE== | ==**New**== |
-    | ==0341== | ==&emsp;of which: not materially dependent (non-SME)== | ==**New**== |
-    | ==0343== | ==&emsp;of which: SME (non-materially dependent)== | ==**New**== |
+    | ==0341== | ==&emsp;of which: not materially dependent (SME and non-SME)== | ==**New**== |
+    | ==0343== | ==&emsp;&emsp;of which: to SMEs (inside 0341)== | ==**New**== |
     | ==0342== | ==&emsp;of which: materially dependent== | ==**New**== |
-    | ==0344== | ==&emsp;of which: SME (materially dependent)== | ==**New**== |
+    | ==0344== | ==&emsp;&emsp;of which: to SMEs (inside 0342)== | ==**New**== |
     | ==0350== | ==of which: Other real estate== | ==**New**== |
     | ==0351-0354== | ==&emsp;Residential/Commercial x cash-flow dependency splits== | ==**New**== |
     | ==0360== | ==of which: Land ADC exposures== | ==**New**== |
@@ -1004,7 +1032,47 @@ OF 08.05 alike (C 08.04 stays keyed by exposure class under both).
     way ("Not every row carries every column, and not every sheet every column", below). The OF 08.05 observed default rate is re-derived from the Total's own counts.
     `boe_b0748` also lists column 0250 (maturity) as a sum; the Total reports the average,
     so that rule breaks on column 0250 wherever two non-retail AIRB sheets report a
-    maturity. A Total has no drill-down of its own: open the same cell on a class sheet.
+    maturity (publisher issue PI-31; banked on the registered `b31/irb-pairings` book,
+    whose two A-IRB corporate sheets carry different exposures and maturities so the
+    Total's figure is visibly the exposure-weighted mean). A Total has no drill-down of its
+    own: open the same cell on a class sheet.
+
+    **Every published sheet is exercised.** Each of the fifteen class sheets is reached by
+    a registered portfolio of the supervisory register (P5.81):
+    `tests/fixtures/reporting_irb_coverage_portfolio.py` (sheet 0006 by a guarantor's
+    inflow alone, sheet 0011 alone, sheets 0016-0020, 0022 and 0024, and the 10% / 20%
+    rows 0031 / 0032), `reporting_irb_specialised_lending_portfolio.py` (sheet 0009, beside
+    a slotting control on sheet 0010) and `reporting_irb_pairings_portfolio.py`
+    (sheets 0011 and 0012 together, and 0011 beside 0023). The first two hold at most one
+    non-retail A-IRB sheet and never 0011 beside 0012, so neither raises the PI-02 or PI-31
+    break; the pairings book exists for those two. The owner of each sheet is pinned in
+    `tests/acceptance/reporting/test_irb_coverage_legs.py`.
+
+    **Known gap: a guaranteed off-balance-sheet item (both regimes).** Annex II splits an
+    exposure for the substitution columns "prior to the application of conversion
+    factors" (Basel 3.1 c0040) and makes the outflow and inflow "the covered part of the
+    original exposure pre-conversion factors" (c0070-c0080, CRR and Basel 3.1 alike;
+    c0090 is pre-conversion factors too). On C 08.01 / OF 08.01 and C 08.02 / OF 08.02
+    these columns currently take the guarantee's covered *exposure value*, after the
+    conversion factor (plan item P1.490). So the coverage book's 60%-guaranteed 20% trade
+    item (nominal 800,000) moves 96,000 instead of 480,000 to the institution's sheet,
+    and the SME's sheet keeps 704,000 where 320,000 remains. Separately, column 0100 (of
+    which off-balance-sheet items, an of-which of c0090) leaves the inflow out on C 08.01
+    and C 08.02 in both regimes while c0090 carries it (plan item P1.491): under Basel 3.1
+    that files two values for one PRA001 data point (OF 08.01 r0010 c0100 and row 0030
+    c0090). Exposure value (c0110) and RWEA are right. Strict xfails in the same test
+    file pin the Annex II figures in both regimes and turn XPASS when the reporting is
+    fixed.
+
+    **Open question: `boe_b0735` on a guaranteed off-balance-sheet item.** The Bank's
+    rule ties OF 08.01 row 0010 c0100 (after substitution) to the sum of OF 08.03 c0020,
+    which this calculator reports on the obligor's basis before substitution (Annex II
+    allocates OF 08.03 "without considering ... any substitution effects due to CRM";
+    see the recorded decision in `reporting/corep/c08.py`). So the rule also fails a
+    return that follows Annex II wherever a guarantee moves an off-balance-sheet item's
+    covered part to another sheet or to the SA. The EBA deactivated the rule's CRR twin
+    (`v09773_m`) in 2021. Publisher issue PI-24 covers only the rule's slotting case, so
+    this is recorded as a reading to investigate, not as a publisher issue.
 
     **Maturity in the filed return.** The PRA001 taxonomy types the exposure-weighted
     average maturity as a whole number: OF 08.01 / OF 08.02 column 0250 in days
@@ -1195,9 +1263,9 @@ OF 08.05 alike (C 08.04 stays keyed by exposure class under both).
       report and what `boe_b0356` ("PD floor for these exposures is 0.05%") checks.
     - **Known limits.** `boe_b0356` (Warning) still fails on rows 0010 / 0020 / 0030 of
       sheet 0010 when they hold slotting exposure only: the rule asks for a PD the
-      exposure does not have (a limit of the published rule). A defaulted obligor is
-      averaged at the PD the ledger carries, not 100% (plan P1.381) — the same figure
-      OF 08.02, 08.03 and 09.02 report.
+      exposure does not have (a limit of the published rule). A defaulted obligor enters
+      the average at a PD of 100% (CRR / PS1/26 Art. 160(3) and 163(2), P1.381) — the
+      same figure OF 08.02, 08.03 and 09.02 report.
 
 !!! info "Not every row carries every column, and not every sheet every column"
     Two kinds of cell are left empty on purpose.
@@ -1361,8 +1429,8 @@ OF 08.05 alike (C 08.04 stays keyed by exposure class under both).
         exposures within the corporate exposure class without an ECAI assessment, **either**:
 
         - **(a)** assign a flat **100%** SA risk weight (the Art. 122(5) default), or
-        - **(b)** apply the Art. 122(6) split — provided the firm has the prior PRA permission
-          required by Art. 122(6) and gives notice to the PRA before electing this option:
+        - **(b)** apply the Art. 122(6) *weights* — on notice to the PRA; the Art. 122(6)
+          SA permission is not required (`output_floor_investment_grade_election`):
             - **65%** for exposures the firm has assessed as *investment grade*
               (Art. 122(6)(a), conditions in Art. 122(9)–(10))
             - **135%** for exposures assessed as *not investment grade* (Art. 122(6)(b))
@@ -1371,6 +1439,19 @@ OF 08.05 alike (C 08.04 stays keyed by exposure class under both).
         into the SA leg of the floor; row **0200** ("of which: investment grade") isolates
         the 65%-weighted subset so supervisors can verify the `0.65 × IG + 1.35 × non-IG`
         split versus the flat-100% alternative.
+
+        Annex II requires row 0200 to be "consistent with approach used for the purpose of
+        calculating the output floor", so the generator reads the engine's sealed
+        `sa_investment_grade_assessed` column, never the raw `cp_is_investment_grade`
+        input. The reading is the weight-governing one: row 0200 holds a leg only where
+        the investment-grade assessment sets its output-floor weight — the 65% under
+        branch (b). A leg assessed investment grade whose weight another rule sets is left
+        out, alike: an SME (Art. 122(11), 85%), a subordinated instrument (Art. 133(5),
+        150% — Art. 112(1)(p), and Art. 122(8) reaches only point (g)) and an exposure in
+        default (Art. 127). Row 0190 still holds the SME leg (on the SME sheet) and the
+        subordinated leg. Under branch (a) no leg's weight is set by the assessment and
+        row 0200 is **left unreported** (an empty cell, not a zero); row 0190 is populated
+        under either branch (P1.475).
 
         These rows feed the S-TREA term in the output floor formula
         `max(U-TREA, x · S-TREA + OF-ADJ)` (see
@@ -1799,43 +1880,12 @@ under CRR, 18 under Basel 3.1). Defaulted exposures are assigned to the 100% buc
 
 ### Implementation Notes
 
-C 08.05 / OF 08.05 is implemented in the generator. The template requires
-multi-year historical data that a single pipeline run cannot produce, so two columns
-fall back to current-period approximations when historical inputs are absent:
+Basel 3.1 OF 08.05 uses dated opening obligors, default events and signed observation windows. Column 0010 averages opening post-floor PDs. Columns 0020 and 0030 count the separately rated opening population and its new defaults. Column 0040 divides new defaults by opening performing obligors. Column 0050 needs each annual observation in the approved historical period. Missing historical evidence is recorded in the reporting findings. [Historical reporting evidence](../data-model/reporting-evidence.md)
 
-- **Col 0010** (arithmetic average PD): populated from `irb_pd_floored` per PD bucket.
-  CRR uses the floored PD for both reporting and allocation; Basel 3.1 uses
-  `irb_pd_original` for allocation and `irb_pd_floored` for the col 0010 value.
-- **Col 0020** (prior-year obligor count): falls back to current-period obligor count
-  (`counterparty_reference.n_unique()`) when `prior_year_obligor_count` is not provided.
-- **Col 0030** (defaulted during year): obligor-level count from `is_defaulted`, falling
-  back to PD ≥ 1.0 when the default flag is absent.
-- **Col 0040** (observed default rate): col 0030 / col 0020.
-- **Col 0050** (historical annual default rate): falls back to col 0040 (current-period
-  observed rate) when `historical_annual_default_rate` is not provided.
-- Slotting exposures excluded (covered by C 08.06); CCR exposures excluded
-  (covered by C 34.07 / OF 34.07).
-- Template definitions: `CRR_C08_05_COLUMNS`, `B31_C08_05_COLUMNS` in
-  `src/rwa_calc/reporting/corep/templates.py`.
-- Generator: `_generate_all_c08_05()`, `_generate_c08_05_for_class()`,
-  `_compute_c08_05_values()` in `src/rwa_calc/reporting/corep/generator.py`.
-- Bundle field: `COREPTemplateBundle.c08_05: dict[str, pl.DataFrame]` (one entry per
-  IRB exposure class).
-- Excel sheet prefix: `C 08.05` (CRR) / `OF 08.05` (Basel 3.1), one sheet per exposure
-  class.
+For Article 180(1)(f) models, OF 08.05.1 adds the firm's approved PD ranges and each nominated ECAI's applicable rating equivalent. The PRA001 filing uses separate open-row tables for the range and the agency-specific text. [PRA Annex II, sections 3.3.7 and 3.3.8](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/annex-ii-reporting-instructions.pdf)
 
-To populate cols 0020 and 0050 with true multi-year data, callers can supply the
-optional `prior_year_obligor_count` and `historical_annual_default_rate` columns
-on the input LazyFrame; the generator will use them in preference to the
-single-period fallbacks.
+The CRR C 08.05 generator reads its existing `prior_year_obligor_count` and `historical_annual_default_rate` columns when available and uses its single-period estimates otherwise.
 
-!!! warning "OF 08.05.1 (ECAI variant) not implemented"
-    PRA PS1/26 Annex II §3.3.8 defines a **second** back-testing template, OF 08.05.1
-    (CR IRB 5B), required where Art. 180(1)(f) ECAI-based PD estimation is used. It
-    extends OF 08.05 with col 0005 (firm-defined PD ranges instead of fixed buckets)
-    and col 0006 (one column per ECAI considered). This calculator does not currently
-    generate OF 08.05.1 — see [output-reporting.md](../specifications/output-reporting.md#missing-templates-not-yet-documented)
-    for the missing-templates list.
 
 ---
 
@@ -2210,10 +2260,15 @@ substitution effects).
     residential RE) plus the SA loan-splitter's `residential_mortgage` /
     `commercial_mortgage` secured legs — so RE exposure lands in a class row
     rather than surviving only in the country Total. The sub-rows split that
-    class: **0091/0092** (regulatory residential / commercial RE) by
-    `property_type` and the qualifying-RE flag, **0093** (other RE) for
-    non-qualifying exposures, **0094** (land ADC) by the ADC flag, and **0095**
-    the SME of-which. Income-producing commercial RE that classifies as
+    class by the Art. 124 limb the SA dispatcher's real-estate route places each
+    leg in —
+    **0091/0092** regulatory residential / commercial RE, **0093** other RE
+    (Art. 124J: attested non-qualifying, or a property with no value), **0094**
+    land ADC — and **0095** is the SME of-which. A leg is in at most one of
+    0091–0094, and each row holds exactly the legs of OF 07.00 row
+    0330/0340/0350/0360, whose derivation it shares. Row 0090 equals their sum
+    for every leg the route places in a limb, which is every shape measured
+    through the pipeline. Income-producing commercial RE that classifies as
     `corporate` stays in the corporate parent row 0070 (as it does under CRR),
     keeping row 0090 a clean class partition. The specialised-lending rows
     **0071–0073** split the corporate parent row 0070 by `sl_type` (object /
@@ -2314,7 +2369,7 @@ and once per material country.
 
     | Ref | Row | vs CRR |
     |-----|-----|--------|
-    | 0010 | Central governments or central banks | |
+    | ~~0010~~ | ~~Central governments or central banks~~ | **Removed** |
     | 0020 | Institutions | |
     | 0030 | Corporates | |
     | 0042 | &emsp;Of which: specialised lending (excl. slotting approach) | |
@@ -2335,9 +2390,21 @@ and once per material country.
     | ~~0140~~ | ~~Equity~~ | **Removed** |
     | 0150 | **Total exposures** | |
 
-    !!! warning "Removed Row"
-        Row **0140** (Equity) is removed — equity is no longer an IRB exposure class under
-        Basel 3.1. Total exposures (0150) equals the sum of rows 0020, 0030, and 0060.
+    !!! warning "Removed Rows"
+        Row **0010** (Central governments or central banks) is removed: PS1/26 Art. 147A(1)(a)
+        makes every central-government, central-bank and quasi-sovereign exposure
+        Standardised, and PS1/26 Annex II §3.4.2 starts the OF 09.02 rows at 0020 — the PRA001
+        taxonomy has no row 0010 either. The layout is held to the taxonomy's row and column
+        codes by `tests/contracts/test_of09_02_published_rows.py`. Row **0140** (Equity) is
+        removed — equity is no longer an IRB exposure class under Basel 3.1.
+
+        Total exposures (0150) equals the sum of rows 0020, 0030 and 0060 (Annex II;
+        `boe_b0786`, ERROR). Row 0150 is nevertheless computed over **every** leg of the IRB
+        book, not as that sum, so a leg of no published class stays visible as a break of
+        `boe_b0786` rather than vanishing from the return;
+        `tests/acceptance/reporting/test_of09_02_total_row_partition.py` requires the
+        difference to be 0.00 in every column the rule covers, on every country sheet of every
+        registered Basel 3.1 IRB run.
 
     **One classification with OF 08.01.** The Bank ties each sub-class row, all countries,
     to the OF 08.01 sheets of that sub-class: row 0048 to sheet 0022, row 0050 to sheets
@@ -2360,6 +2427,15 @@ and once per material country.
       rather than the sheet itself so that a leg moved to a retail guarantor's class while
       keeping its obligor's F-IRB approach stays in the retail row its parent row 0060
       counts it in; OF 08 keeps that leg on its obligor's sheet (plan P1.384).
+
+    **Row 0055 is both approaches' sheets, and two of the Bank's rules disagree.** Annex II
+    p.143 defines row 0055 as the other corporate exposures not reported in rows 0042-0050,
+    so it is sheet 0011 (A-IRB) plus sheet 0012 (F-IRB). `boe_b1053`-`boe_b1055` test row
+    0055 against each sheet separately, so a correct return with figures on both sheets fails
+    them (publisher issue PI-02). The registered `b31/irb-pairings` book holds both sheets
+    on purpose (and `b31/declined-guarantee` happens to); the breaks are banked in the
+    supervisory register with that citation, and the figures are not changed to satisfy
+    them.
 
     CRR C 09.02 is unchanged: it has no financial-and-large row and keeps C 07.00's
     row-0020 SME test.

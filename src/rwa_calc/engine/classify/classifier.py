@@ -37,6 +37,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+import polars as pl
 from watchfire import cites
 
 from rwa_calc.contracts.bundles import (
@@ -49,7 +50,7 @@ from rwa_calc.contracts.edges import (
     seal,
     sealed_edge_of,
 )
-from rwa_calc.engine.classify.approach import assign_approach
+from rwa_calc.engine.classify.approach import assign_approach, reconcile_slotting_default
 from rwa_calc.engine.classify.attributes import (
     add_counterparty_attributes,
     derive_independent_flags,
@@ -68,7 +69,9 @@ from rwa_calc.engine.classify.permissions import (
 )
 from rwa_calc.engine.classify.re_evidence import withhold_unevidenced_re_class
 from rwa_calc.engine.classify.subtypes import (
+    RETAIL_CLASS_WITH_OWN_LGD_COLUMN,
     classify_exposure_subtypes,
+    derive_effective_fse_status,
     derive_exposure_subclass,
     derive_purchased_receivables_pd,
     reclassify_corporate_to_retail,
@@ -81,8 +84,6 @@ from rwa_calc.engine.re_split.flagging import (
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
-    import polars as pl
-
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
     from rwa_calc.rulebook.resolve import ResolvedRulepack
@@ -139,8 +140,8 @@ class ExposureClassifier:
         exposures = resolve_sl_project_phase(exposures, pack=resolved_pack)
 
         # Single schema snapshot — used by the remaining schema-conditional
-        # helpers (non-contract scratch columns and the EU-sovereign currency
-        # probe) without re-scanning the LazyFrame. Contract columns
+        # helpers (non-contract scratch columns) without re-scanning the
+        # LazyFrame. Contract columns
         # (hierarchy_exit / cp_lookup_* / raw_model_permissions) need no
         # presence gate — sealed inputs always carry them.
         schema_names = set(exposures.collect_schema().names())
@@ -155,7 +156,12 @@ class ExposureClassifier:
         classified = flag_property_reclassification_candidates(
             classified, config, schema_names, pack=resolved_pack
         )
-        classified = sync_irb_exposure_class(classified, pack=resolved_pack)
+        classified = sync_irb_exposure_class(classified)
+        # PS1/26 IRB Part rule 1.3: an obligor flagged for the Art. 153(2)
+        # multiplier is an FSE. Needs the final classes; must precede every FSE
+        # consumer (the Art. 147A A-IRB block in assign_approach, the subclass,
+        # and the CRM / IRB supervisory LGDs downstream).
+        classified = derive_effective_fse_status(classified, pack=resolved_pack)
         # CRR Art. 160(2)/(6): the top-down PD for purchased corporate receivables
         # must land BEFORE assign_approach — the IRB gate is internal_pd non-null,
         # so without it a pool with no obligor PD falls to SA.
@@ -163,15 +169,21 @@ class ExposureClassifier:
 
         has_model_permissions = data.model_permissions is not None
         if data.model_permissions is not None:
-            classified = resolve_model_permissions(classified, data.model_permissions)
+            # The CLS017 counterfactual (P1.348) also resolves the A-IRB permission on
+            # the retail class a withheld reclassification would have given the row.
+            classified = resolve_model_permissions(
+                classified,
+                data.model_permissions,
+                own_lgd_class=pl.col(RETAIL_CLASS_WITH_OWN_LGD_COLUMN),
+            )
 
         classified = assign_approach(
             classified,
             config,
-            schema_names,
             has_model_permissions=has_model_permissions,
             pack=resolved_pack,
         )
+        classified = reconcile_slotting_default(classified, resolved_pack)
         # Review CL-08: a Standardised-Approach mortgage class resting on the
         # product label alone takes its counterparty's class (needs ``approach``).
         classified = withhold_unevidenced_re_class(classified)
@@ -201,19 +213,19 @@ class ExposureClassifier:
             if sealed_edge_of(data.exposures) == "ccr_exit"
             else CLASSIFIER_EXIT_EDGE
         )
+        classification_audit = build_audit_trail(classified)
         classified = seal(classified, exit_edge)
 
-        return self._build_bundle(classified, data, classification_errors)
+        return self._build_bundle(classified, data, classification_errors, classification_audit)
 
     def _build_bundle(
         self,
         classified: pl.LazyFrame,
         data: ResolvedHierarchyBundle,
         classification_errors: list[CalculationError],
+        classification_audit: pl.LazyFrame,
     ) -> ClassifiedExposuresBundle:
         """Assemble the classifier's output bundle around the unified frame."""
-        classification_audit = build_audit_trail(classified)
-
         return ClassifiedExposuresBundle(
             all_exposures=classified,
             equity_exposures=data.equity_exposures,
@@ -223,6 +235,7 @@ class ExposureClassifier:
             guarantees=data.guarantees,
             provisions=data.provisions,
             counterparty_lookup=data.counterparty_lookup,
+            model_permissions=data.model_permissions,
             classification_audit=classification_audit,
             securitisation_audit=data.securitisation_audit,
             classification_errors=classification_errors,

@@ -223,8 +223,17 @@ VALIDATION_ENUM_ALLOWLIST: dict[str, set[str]] = {
     # (collateral.py) and the guarantee leg-split (guarantees.py) cannot drift —
     # they did drift the moment the market-value basis was added, silently
     # reintroducing an N-per-leg double count. Engine-internal output column
-    # names, not an input-domain validation enum.
-    "engine/crm/expressions.py": {"CRM_ALLOC_COLUMNS", "COLLATERAL_VALUE_CARRIERS"},
+    # names, not an input-domain validation enum. FUNDED_SUBSTITUTION_CARRIERS and
+    # OTHER_FUNDED_PROTECTION_CARRIERS (P1.493) are the same kind of thing: the
+    # risk-weight-substituting funded-protection columns the guarantee leg-split
+    # keeps whole on ``__REM`` and off every guarantor leg, named once so the
+    # split and the SA protection-order step read one list.
+    "engine/crm/expressions.py": {
+        "CRM_ALLOC_COLUMNS",
+        "COLLATERAL_VALUE_CARRIERS",
+        "FUNDED_SUBSTITUTION_CARRIERS",
+        "OTHER_FUNDED_PROTECTION_CARRIERS",
+    },
     # Nullable-partition-key registry for the partition_by_nullable helper.
     # These are engine-internal column names tightly coupled to the helper's
     # AST-level contract test; keeping them in `data/schemas.py` would split
@@ -273,9 +282,10 @@ REGIME_BOOL_ALLOWLIST: dict[str, str] = {
     "engine/pipeline.py": "CRR-only EUR/GBP threshold-sync regime asymmetry",
     # No-pack bootstrap fallback (unit-test path); production always threads the
     # resolved rulepack and reads its Features. Retired when the pack becomes a
-    # mandatory argument on these entry points.
+    # mandatory argument on these entry points. (engine/hierarchy/facility_undrawn.py
+    # was retired by P1.452: the MOF waterfall now reads the ``firb_uses_sa_ccf``
+    # Feature off the run's pack.)
     "engine/crm/haircuts.py": "no-pack bootstrap fallback (pack-mandatory pending)",
-    "engine/hierarchy/facility_undrawn.py": ("no-pack bootstrap fallback (pack-mandatory pending)"),
 }
 
 _REGIME_BOOL_ATTRS = frozenset({"is_crr", "is_basel_3_1"})

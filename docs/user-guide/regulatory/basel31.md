@@ -244,9 +244,10 @@ Table 6A instead of the long-term Table 6. CRR has no equivalent short-term corp
 | CQS 3 | 100% |
 | Others | 150% |
 
-!!! warning "Not Yet Implemented"
-    Short-term corporate ECAI (Table 6A) is not yet implemented. All corporate exposures
-    currently use the long-term CQS table (Table 6).
+Table 6A also applies to a rated non-retail corporate SME. The 85% SME treatment
+in Art. 122(11) applies where a nominated ECAI assessment is unavailable. For two
+eligible short-term assessments of the same item, use the higher risk weight.
+For three or more, use the higher of the two lowest weights (Art. 138).
 
 #### Real Estate Exposures
 
@@ -454,9 +455,10 @@ Basel 3.1. The four qualifying conditions (unconditional salary/pension deductio
 payments ≤ 20% of net income, maturity ≤ 10 years) are carried forward unchanged from CRR
 Art. 123 second subparagraph to PRA PS1/26 Art. 123(4).
 
-!!! warning "Code Divergence — CRR Path"
-    The CRR code path applies flat 75% to all retail exposures. The `is_payroll_loan` flag is
-    only checked in the Basel 3.1 branch. See [CRR SA Risk Weights spec](../../specifications/crr/sa-risk-weights.md#payroll--pension-loans-crr-art-123-crr2).
+Both regimes take the 35% on the `is_payroll_loan` attestation and withhold it where the loan's
+own `value_date` and `maturity_date` show an original maturity over ten years (condition (d));
+without both dates the attestation stands. See
+[CRR SA Risk Weights spec](../../specifications/crr/sa-risk-weights.md#payroll--pension-loans-crr-art-123-crr2).
 
 #### Currency Mismatch Multiplier
 
@@ -550,13 +552,13 @@ Basel 3.1 introduces a **framework-wide due diligence (DD) obligation** for Stan
 
 All other obligor classes — institutions, corporates, retail, real estate, equity, CIUs, and non-named MDBs — are within scope.
 
-**Risk-weight uplift.** Where internal DD indicates the class/ECAI-based risk weight understates the risk, the firm must assign a higher RW. The uplift is **unbounded** — not limited to one CQS step. Three narrower class-specific CQS step-up rules apply alongside Art. 110A for rated exposures: Art. 120(4) (rated institutions), Art. 122(4) (rated corporates), and [Art. 129(4A)](#covered-bonds) (covered bonds). Each limits the uplift to *one* CQS step and applies only where ECAI assessment is the default RW source.
+**Risk-weight uplift.** Art. 110A itself sets no risk-weight mechanic. Three class-specific rules attach one for rated exposures: Art. 120(4) (rated institutions), Art. 122(4) (rated corporates) and [Art. 129(4A)](#covered-bonds) (covered bonds). Where the DD analysis shows higher risk than the credit quality step implies, the firm must assign the risk weight of a credit quality step **at least one step higher** than the ECAI-based weight — one step is the minimum, not a cap, so the DD finding may justify more. These rules apply where an ECAI assessment is the RW source; the calculator carries the resulting weight, and any other firm-determined uplift, through `due_diligence_override_rw`.
 
-**Using the calculator.** The facility schema exposes two optional fields to carry DD status and any uplifted RW:
+**Using the calculator.** The loan and contingent schemas expose two optional fields to carry DD status and any uplifted RW (the facility schema does not, so a facility's undrawn headroom can be neither attested nor overridden):
 
 ```python
-facility = {
-    "facility_ref": "LOAN-001",
+loan = {
+    "loan_reference": "LOAN-001",
     # ... standard fields ...
     "due_diligence_performed": True,       # firm attestation per Art. 110A(2)
     "due_diligence_override_rw": 1.50,     # uplifted RW (decimal) — 150% here
@@ -571,7 +573,7 @@ Override behaviour:
 
 Validation:
 
-- When `due_diligence_performed` is absent from the input under Basel 3.1, the calculator emits a `SA004` (`ERROR_DUE_DILIGENCE_NOT_PERFORMED`) WARNING — the calculation continues.
+- Under Basel 3.1 the calculator emits one `SA004` (`ERROR_DUE_DILIGENCE_NOT_PERFORMED`) WARNING counting the SA exposure rows outside the Art. 110A(5) exemptions whose `due_diligence_performed` is `False` (an omitted column defaults to `False`) — the calculation continues. The count is of rows at calculator entry, so an exposure split into real-estate-secured and residual legs counts once per leg. A book whose in-scope exposures all attest raises nothing.
 - Under CRR both fields are ignored and no warning is raised.
 
 Audit: the output column `due_diligence_override_applied` (Boolean) flags exposures whose RW was raised by the override — use this to reconcile against DD-process evidence and to populate internal disclosures.
@@ -663,10 +665,15 @@ External Credit Risk Assessment Approach (ECRA, PRA PS1/26 Art. 120 Table 3):
     recognition of the unsupported creditworthiness (often one or two CQS bands
     lower, e.g. BB+ / 100% instead of BBB+ / 50%).
 
-    **Not yet implemented** — the schema lacks both an issue-specific vs general-
-    issuer distinction and an implicit-support flag. Firms must pre-adjust
-    `external_cqs` offline or use `due_diligence_override_rw` (Art. 110A pathway)
-    as a workaround. CRR has no equivalent provision. See the
+    **Art. 138(1)(g) is implemented** from two input flags —
+    `rating_incorporates_government_support` (per external (ECAI) rating row; ignored
+    on internal ratings) and
+    `is_government_owned_or_sponsored` (per counterparty): flagged assessments of a
+    non-exempt institution obligor are removed before the Art. 138 selection and the
+    short-term override, which can raise or lower the weight. **Art. 139(6) is not
+    yet implemented** — where it applies, pre-adjust `external_cqs` offline or use
+    `due_diligence_override_rw` (Art. 110A pathway). CRR has no equivalent
+    provision. See the
     [B31 SA spec](../../specifications/basel31/sa-risk-weights.md#ecai-assessment-implicit-government-support-art-1381g-art-1396)
     for the full trigger, worked example, and exemption scope.
 
@@ -808,9 +815,11 @@ Basel 3.1 significantly increases equity risk weights and removes IRB for equity
     in place of 250% / 400%, from 1 January 2027 to 31 December 2029. Subordinated
     debt (150%), CIUs, the central-bank type and Art. 133(6)(c) significant
     investments (`is_significant_investment`) keep their own weights: 250% for a
-    significant investment, except that one which is also higher risk is
-    weighted 400% on every date, where Art. 133(4) gives it paragraph 6's 250%
-    (an engine gap, `IMPLEMENTATION_PLAN.md` P1.393(b)). A firm
+    significant investment on every date, even when it is also higher risk
+    (Art. 133(4) gives way to paragraph 6). Higher risk means the Glossary test
+    (unlisted AND a business under five years); the `is_speculative` flag can
+    supply an unstated business age but cannot override a listing or an age of
+    five years or more. A firm
     with IRB permission — F-IRB, A-IRB **or slotting** — is outside this
     schedule, and its own Rules 4.5–4.6 are not implemented (neither the
     schedule for equity it held under Standardised permission, Rule 4.5(1), nor

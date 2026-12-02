@@ -6,8 +6,10 @@ Pipeline position:
 
 Key responsibilities:
 - Compute CRR Art. 501 E* (SME tier threshold input) across the full
-  unified frame so SA / IRB / slotting siblings in the same lending group
-  all contribute (no-op when supporting factors are disabled — Basel 3.1).
+  unified frame so SA / IRB / slotting siblings in the same group of
+  connected clients all contribute, the groups resolved from the run's
+  ``lending_mappings`` as the hierarchy stage resolved them (no-op when
+  supporting factors are disabled — Basel 3.1).
 - Basel 3.1 output floor: run ``calculate_unified`` for the SA-equivalent
   RW on all rows pre-split; the SA branch then only aliases
   ``approach -> approach_applied`` / ``rwa_post_factor -> rwa_final``.
@@ -47,6 +49,7 @@ from rwa_calc.engine.orchestrator import (
     CRM_ADJUSTED,
     GROUP_OBLIGOR_INCREMENTS,
     IRB_RESULTS,
+    RAW_DATA,
     SA_RESULTS,
     SLOTTING_RESULTS,
 )
@@ -97,12 +100,17 @@ def run(
     # add what the obligor owes the reporting group's OTHER entities (Art.
     # 501(1) "owed to the institution, its subsidiaries, its parent
     # undertakings and other subsidiaries of those parent undertakings").
+    # The groups are resolved from the run's ``lending_mappings`` by the same
+    # function the hierarchy stage used for the retail threshold, so E* and the
+    # threshold test one definition of the group of connected clients (a
+    # member of two groups counts in both; CRR Art. 4(1)(39)).
     exposures = compute_e_star_group_drawn(
         exposures,
         run_config,
         errors=branch_errors,
         pack=rulepack.pack,
         group_increments=ctx.get_or(GROUP_OBLIGOR_INCREMENTS, None),
+        lending_mappings=ctx.get(RAW_DATA).lending_mappings,
     )
 
     # For Basel 3.1 output floor: SA-equivalent RW needed on all rows

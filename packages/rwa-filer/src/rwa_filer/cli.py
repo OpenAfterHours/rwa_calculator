@@ -26,7 +26,8 @@ Commands:
     rwa-filer validate FILE [--entity ID --reference-date DATE --module CODE]
                        [--monetary-decimals N] [--evidence FILE] [--require-complete]
                        [--taxonomy VERSION] [--submission-date DATE]
-                       [--breakdown COLUMNS [--line-ref COLUMN] [--on-repeat stop|keep-one]]
+                       [--breakdown COLUMNS [--group-code CODE] [--line-ref COLUMN]
+                        [--on-repeat stop|keep-one]]
                        [--progress | --no-progress]
         Validate a return (.parquet / .csv / .xlsx, or an XBRL instance .xbrl /
         .zip): structure against the taxonomy, then the published rules, as the
@@ -44,7 +45,8 @@ Commands:
         break it on their own figures. --line-ref names the column each line's
         reference is in; one given twice in a cell stops the run, or with
         --on-repeat keep-one an exact repeat is dropped. ``build`` takes the
-        same three, and its manifest records them.
+        same options. With --group-code both commands use the named group's facts
+        and keep the other units for investigation. The manifest records the selection.
     rwa-filer build FILE --out DIR [--monetary-decimals N] [--zip] [--force]
                     [--evidence FILE]
         Validate a return and write its filing package: the .xbrl instance, a
@@ -68,8 +70,10 @@ Commands:
         every rule beside this package's own. Needs Arelle (rwa-filer[arelle]).
     rwa-filer template --module CODE --out FILE [--taxonomy VERSION] [--tables ...]
         Write a blank workbook to fill in and validate.
-    rwa-filer dash [FILE] [--port N] [--no-browser]
+    rwa-filer dash [FILE] [--mcp] [--port N] [--no-browser]
         Start the local web dashboard, and open FILE in it if one is given.
+    rwa-filer mcp [--root DIRECTORY]
+        Serve local returns to an agent over standard input and output.
     rwa-filer taxonomy list [--module CODE]
         The shipped taxonomy releases: each module's status in each, its dates,
         and which release a run uses by default.
@@ -135,7 +139,7 @@ from rwa_filer.boe import deny_importer
 from rwa_filer.boe import importer as boe_importer
 from rwa_filer.boe.catalogue import RULEBOOKS_DIRECTORY, available_rulebooks, load_rulebook
 from rwa_filer.boe.deny import DENY_DIRECTORY, deny_list_file
-from rwa_filer.boe.engine import Accuracy
+from rwa_filer.boe.engine import MAX_FAILURES, Accuracy
 from rwa_filer.boe.issues_document import render_document, render_issue, render_listing
 from rwa_filer.entry import keep_collecting, run
 from rwa_filer.evidence import collect_evidence, write_evidence
@@ -180,6 +184,7 @@ from rwa_filer.taxonomy.pack import write_pack
 from rwa_filer.validate.identity import source_identity
 from rwa_filer.validate.report import render_text, to_record
 from rwa_filer.validate.returns import VERDICT_INCOMPLETE, validate_return
+from rwa_filer.validate.review import ReviewFilter
 from rwa_filer.workflow.acts import (
     ledger_beside,
     ledger_for_instance,
@@ -269,6 +274,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_referee_command(commands)
     _add_template_command(commands)
     _add_dash_command(commands)
+    _add_mcp_command(commands)
     _add_taxonomy_commands(commands)
     _add_rulebook_commands(commands)
     _add_rules_commands(commands)
@@ -291,6 +297,28 @@ def _add_validate_command(commands: argparse._SubParsersAction[argparse.Argument
     _add_header_arguments(validate)
     _add_detail_arguments(validate)
     _add_accuracy_arguments(validate)
+    validate.add_argument(
+        "--warning-materiality",
+        default="",
+        metavar="AMOUNT",
+        help="hide monetary warning occurrences below this excess in reporting currency (text working list)",
+    )
+    validate.add_argument(
+        "--warning-materiality-bps",
+        default="",
+        metavar="BPS",
+        help="hide percentage warnings below this excess in basis points (text working list)",
+    )
+    validate.add_argument(
+        "--hide-zero-null-errors",
+        action="store_true",
+        help="hide errors and warnings caused solely by a zero in a must-be-empty cell (text working list)",
+    )
+    validate.add_argument(
+        "--errors-only",
+        action="store_true",
+        help="show only errors in the text working list and breakdown",
+    )
     validate.add_argument("--format", choices=["text", "json"], default="text", help=_FORMAT_HELP)
     validate.add_argument(
         "--report", type=Path, metavar="FILE", help="also write the full JSON report here"
@@ -318,8 +346,14 @@ def _add_detail_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--breakdown",
         metavar="COLUMNS",
-        help="read a fact table of several rows per cell: its rows are added together, and "
-        "these columns (comma-separated, e.g. business_unit,source) say where each came from",
+        help="columns identifying the parts of each cell (e.g. business_unit,source); "
+        "monetary lines are added unless a supplied group is selected",
+    )
+    parser.add_argument(
+        "--group-code",
+        metavar="CODE",
+        help="validate and file the rows bearing this code in the reporting-unit breakdown "
+        "column; use the other units to investigate breaks",
     )
     parser.add_argument(
         "--line-ref",
@@ -450,6 +484,17 @@ def _validate(args: argparse.Namespace) -> int:
     if problem := _unwritable(args.report, "--report") or _unwritable(args.evidence, "--evidence"):
         return _fail(problem)
     try:
+        review = ReviewFilter.from_text(
+            args.warning_materiality,
+            args.warning_materiality_bps,
+            args.hide_zero_null_errors,
+            errors_only=args.errors_only,
+        )
+        limit = (
+            None
+            if review.active or args.report is not None or args.format == "json"
+            else MAX_FAILURES
+        )
         with _watching(args) as progress:
             source = _load(args, progress=progress)
             accuracy, identity = _accuracy(args), source_identity(args.file)
@@ -458,6 +503,7 @@ def _validate(args: argparse.Namespace) -> int:
             if args.evidence is not None:
                 evidence = collect_evidence(
                     source.ret,
+                    max_failures=None,
                     release=source.release,
                     accuracy=accuracy,
                     source_findings=source.findings,
@@ -473,6 +519,7 @@ def _validate(args: argparse.Namespace) -> int:
                     accuracy=accuracy,
                     source_findings=source.findings,
                     source=identity,
+                    max_failures=limit,
                     submission_date=args.submission_date,
                     progress=progress,
                 )
@@ -494,6 +541,8 @@ def _validate(args: argparse.Namespace) -> int:
                 "detail": source.detail.as_record() if source.detail else None,
                 "by": [attribution_record(item) for item in breakdown],
             }
+            if source.detail is not None and source.detail.spec.group_code is not None:
+                record["breakdown"]["text_cells"] = source.detail.text_cells(source.ret)
     if args.report is not None:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
@@ -508,14 +557,19 @@ def _validate(args: argparse.Namespace) -> int:
     _out(
         json.dumps(record, indent=2)
         if args.format == "json"
-        else render_text(source.ret, validation)
+        else render_text(source.ret, validation, review=review)
     )
     if breakdown and args.format != "json":
+        if source.detail is not None and source.detail.spec.group_code is not None:
+            _out(
+                f"Validated group {source.detail.spec.group_code!r} in "
+                f"{source.detail.dimensions[0]} ({source.detail.group_rows} group facts)."
+            )
         labels = {
             rule.rule_id: (rule.label or "").rstrip("|").strip() for rule in _rules_of(validation)
         }
         for item in breakdown:
-            _out("\n" + "\n".join(describe(item, labels=labels)))
+            _out("\n" + "\n".join(describe(item.reviewed(validation, review), labels=labels)))
     if not validation.is_submittable:
         return EXIT_FAILED
     if args.require_complete and validation.status == VERDICT_INCOMPLETE:
@@ -543,9 +597,10 @@ def _load(args: argparse.Namespace, *, progress: StreamProgress | None = None) -
 def _detail_spec(args: argparse.Namespace) -> DetailSpec | None:
     """The detail ``--breakdown`` / ``--line-ref`` ask for; ``None`` for a command without them."""
     breakdown, line_ref = getattr(args, "breakdown", None), getattr(args, "line_ref", None)
-    if not breakdown and not line_ref:
+    group_code = getattr(args, "group_code", None)
+    if not breakdown and not line_ref and group_code is None:
         return None
-    return DetailSpec.from_text(breakdown, line_ref, getattr(args, "on_repeat", None))
+    return DetailSpec.from_text(breakdown, line_ref, getattr(args, "on_repeat", None), group_code)
 
 
 def _attributions(source: SourceReading, validation: ReturnValidation) -> list[Attribution]:
@@ -1042,6 +1097,40 @@ def _template(args: argparse.Namespace) -> int:
 
 
 # =============================================================================
+# mcp
+# =============================================================================
+
+
+def _add_mcp_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Register the standalone stdio MCP server."""
+    mcp = commands.add_parser(
+        "mcp",
+        help="serve local returns to an agent over stdio",
+        description="Launch this command from a local MCP client to browse and validate returns over stdio.",
+    )
+    mcp.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="directory the agent can browse for returns (default: current working directory)",
+    )
+    mcp.set_defaults(handler=_mcp)
+
+
+def _mcp(args: argparse.Namespace) -> int:
+    """Serve one agent session until the client disconnects."""
+    keep_collecting()
+    from rwa_filer.agent import standalone_server
+
+    try:
+        server = standalone_server(args.root)
+    except (OSError, ValueError) as exc:
+        return _fail(str(exc))
+    server.run(transport="stdio")
+    return EXIT_OK
+
+
+# =============================================================================
 # dash
 # =============================================================================
 
@@ -1054,12 +1143,16 @@ def _add_dash_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
         description=(
             "Start a dashboard on this machine and open it in the browser: open a return, "
             "see whether it can be filed, walk from a broken rule to the cells on the "
-            "template that broke it. It listens on this machine only (127.0.0.1) and answers "
-            "only the browser holding the address it prints, which carries this session's token."
+            "template that broke it. It listens on this machine only (127.0.0.1). Open the "
+            "printed session address in your browser. With --mcp, you can also share selected "
+            "returns with a local agent."
         ),
     )
     dash.add_argument(
         "file", nargs="?", type=Path, metavar="FILE", help="a return to open straight away"
+    )
+    dash.add_argument(
+        "--mcp", action="store_true", help="enable local agent access to returns you share"
     )
     _add_header_arguments(dash)
     dash.add_argument(
@@ -1110,6 +1203,7 @@ def _dash(args: argparse.Namespace) -> int:
             port=args.port,
             open_browser=not args.no_browser,
             start_path=start,
+            mcp=args.mcp,
             announce=_out,
         )
     except KeyboardInterrupt:

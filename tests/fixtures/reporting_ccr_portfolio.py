@@ -60,6 +60,7 @@ from rwa_calc.data.schemas import (
 from tests.fixtures.ccr.margin_builder import create_margin_agreements
 from tests.fixtures.ccr.netting_set_builder import create_netting_sets, make_netting_set
 from tests.fixtures.ccr.trade_builder import create_trades, make_trade
+from tests.fixtures.p8_60.cva_a1_builder import compute_cva_a1_golden
 from tests.fixtures.raw_bundle import make_raw_bundle
 
 # ---------------------------------------------------------------------------
@@ -74,6 +75,12 @@ LN_CORP: str = "LN_CCR_CORP"
 NS_BILATERAL: str = "NS_CCR_BILAT"  # faced to the institution
 NS_CLEARED: str = "NS_CCR_QCCP"  # faced to the QCCP
 
+# The QCCP is exempt. The bilateral set has the A1 counterparty's three-year
+# effective maturity and 5% CVA weight. Apply the independent PS1/26 oracle to
+# its reference SA-CCR EAD (the 10-year at-par swap on 1 June 2027).
+B31_BILATERAL_EAD: float = 4_875_927.249918847
+B31_CVA_RWEA: float = compute_cva_a1_golden(B31_BILATERAL_EAD)["rwea_cva"]
+
 _REPORTING_DATE: date = date(2025, 12, 31)
 
 
@@ -84,11 +91,24 @@ def build_reporting_ccr_bundle() -> RawDataBundle:
     the derivative rows surface as synthetic ``ccr__<netting_set_id>`` exposures
     carrying ``risk_type == "CCR_DERIVATIVE"``.
     """
+    from tests.fixtures.p8_60.cva_a1_builder import create_cva_a1_counterparty_frame
+
     return make_raw_bundle(
         counterparties=_counterparties(),
         loans=_loans(),
         ratings=_ratings(),
         ccr=_ccr_bundle(),
+        cva_counterparties=pl.concat(
+            [
+                create_cva_a1_counterparty_frame().with_columns(
+                    pl.lit(CP_INST).alias("counterparty_reference")
+                ),
+                create_cva_a1_counterparty_frame().with_columns(
+                    pl.lit(CP_QCCP).alias("counterparty_reference"),
+                    pl.lit(False).alias("cva_in_scope"),
+                ),
+            ]
+        ).lazy(),
     )
 
 

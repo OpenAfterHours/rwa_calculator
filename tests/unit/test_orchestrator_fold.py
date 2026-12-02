@@ -63,8 +63,9 @@ class TestRegistry:
 
     def test_failure_policies_are_pinned(self):
         """Calculator/aggregator crashes still flow through the error merge;
-        everything else halts with the bare error result (verbatim pre-fold
-        behaviour, rationalised by the error-channel slice)."""
+        everything else halts at once with the empty error result, which
+        still carries the findings raised before the halt (P1.495; which
+        stage takes which policy is verbatim pre-fold behaviour)."""
         policies = {s.name: s.halt for s in PIPELINE_STAGES}
         assert policies["calculators"] == "merged"
         assert policies["aggregator"] == "merged"

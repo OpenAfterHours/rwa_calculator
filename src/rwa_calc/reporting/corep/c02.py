@@ -136,7 +136,7 @@ Cell semantics (recorded decisions):
   OF 08 reports the same legs on a sheet outside its published axis and in the
   same approach's Total (``corep/c08_sheets.py``).
 - Rows this calculator computes zero-fill; the rows it does not (the other risk
-  types, rows 0450 / 0460 / 0470) stay empty. ONE EXCEPTION, Basel 3.1 only: an
+  types, rows 0450 / 0460) stay empty. Row 0470 uses recognised retained positions when present. ONE EXCEPTION, Basel 3.1 only: an
   IRB class row that IS its OF 08.01 sheet's total
   (``IrbSheet.total_is_the_slot`` — fourteen rows, every class sheet but the
   slotting one) is EMPTY when the sheet has no legs under the row's approach. A
@@ -166,7 +166,7 @@ References:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -380,6 +380,16 @@ def generate_c02_00(
         ledger = _totals_only(results, own_col=own_col, final_col=final_col)
 
     amounts = _amounts_by_slot(ledger, framework)
+    cva = (
+        results.select(pl.col("cva_rwa").first()).collect().item()
+        if is_b31 and "cva_rwa" in cols
+        else None
+    )
+    if cva is not None:
+        amount = _Amount(cva, cva)
+        amounts[rows.CVA] = amounts[rows.BA_CVA] = amount
+        ledger = replace(ledger, total=ledger.total + amount, final_total=ledger.final_total + cva)
+        amounts[rows.TOTAL] = ledger.total
     class_rows = _sa_class_rows(ledger.sa_class)
     if ledger.has_breakdown:
         _warn_if_a_breakdown_strands(amounts, class_rows, framework)
@@ -399,7 +409,9 @@ def generate_c02_00(
     if is_b31 and (output_floor_config is None or output_floor_config.is_floor_applicable()):
         floor = _output_floor(
             ledger,
-            s_trea=amounts[rows.CREDIT_RISK].standardised if standardised_known else None,
+            s_trea=(amounts[rows.CREDIT_RISK].standardised + (cva or 0.0))
+            if standardised_known
+            else None,
             summary=output_floor_summary,
         )
         _warn_if_the_engine_floor_differs(ledger, floor)
@@ -553,13 +565,15 @@ def _aggregate(
     sa_mask = collected["_approach"].is_in(_SA_APPROACHES)
     # The equity approach is excluded from the IRB class group-bys entirely: it
     # reports at ``EQUITY_IRB`` and the IRB total, never a per-class IRB row.
-    modelled = collected.filter(~sa_mask & ~equity_mask)
+    sec_mask = pl.col("_approach").is_in(["securitisation_modelled", "securitisation_standardised"])
+    modelled = collected.filter(~sa_mask & ~equity_mask & ~sec_mask)
     multipliers = collected["_pct"].drop_nulls()
     return _Ledger(
         total=_sum(collected),
         final_total=float(collected["_final"].sum()),
         multiplier=float(multipliers[0]) if multipliers.len() else None,
-        modelled_legs=modelled.height,
+        modelled_legs=modelled.height
+        + collected.filter(pl.col("_approach") == "securitisation_modelled").height,
         by_approach={
             str(key[0]): amount for key, amount in _grouped(collected, "_approach").items()
         },
@@ -659,7 +673,13 @@ def _amounts_by_slot(ledger: _Ledger, framework: str) -> dict[rows.Slot, _Amount
     # Credit risk is the whole ledger (the only risk type in scope) in column
     # 0010. Its column 0020 is S-TREA as ``boe_b0716`` states it — the SA total
     # as reported plus the modelled book on SA — and not a second flat sum.
-    amounts[rows.CREDIT_RISK] = _Amount(ledger.total.own, sa.own + irb.standardised)
+    sec_approaches = ("securitisation_modelled", "securitisation_standardised")
+    sec = _add(by_approach.get(approach, _NOTHING) for approach in sec_approaches)
+    if any(approach in by_approach for approach in sec_approaches):
+        amounts[rows.SECURITISATION] = sec
+    amounts[rows.CREDIT_RISK] = _Amount(
+        ledger.total.own, sa.own + irb.standardised + sec.standardised
+    )
     amounts[rows.SA] = sa
     amounts[rows.SA_CLASSES] = sa
     amounts[rows.SA_SPECIALISED_LENDING] = ledger.sa_class.get("specialised_lending", _NOTHING)
@@ -781,11 +801,10 @@ def _warn_if_the_engine_floor_differs(ledger: _Ledger, floor: _Floor) -> None:
     """WARN when the engine's post-floor total is not the template's TREA.
 
     The template's TREA is max(U-TREA, floor) — row 0010, columns 0010 and 0030;
-    ``boe_b0560`` and its siblings take exactly that maximum. The engine floors
-    the modelled subset alone (docs/plans/c07-ccr-derivatives.md §4 D6), so its
-    total is higher whenever its floor binds on a book with SA exposures, and
-    Pillar 3 OV1 discloses the engine's figure. Not an error channel: neither
-    figure is this template's to correct, and silence would hide the gap.
+    ``boe_b0560`` and its siblings take exactly that maximum. Since P1.367 the
+    engine takes the same whole-book max (PS1/26 Art. 92(3) / 92(3A)), so on a
+    book the independently aggregated RWEA and BA-CVA reconcile. Any difference
+    identifies an unstated component or a source inconsistency.
     """
     add_on = ledger.final_total - ledger.total.own
     if floor.amount is None:
@@ -801,7 +820,8 @@ def _warn_if_the_engine_floor_differs(ledger: _Ledger, floor: _Floor) -> None:
     if abs(ledger.final_total - template_trea) > _TOLERANCE:
         logger.warning(
             "OF 02.00: the engine's post-floor total (%.2f) differs from max(U-TREA %.2f, "
-            "floor %.2f) by %.2f — the engine floors the modelled subset only",
+            "floor %.2f) by %.2f — a component of the engine's floor is not "
+            "stated on this template",
             ledger.final_total,
             ledger.total.own,
             floor.amount,

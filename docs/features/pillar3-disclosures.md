@@ -119,6 +119,14 @@ across all risk categories. It is the top-level disclosure from which credit ris
     | 24 | Amounts below the thresholds for deduction (250% RW) — Art. 48(4) memo |
     | 29 | **Total** |
 
+    Rows 2, 3, 4, UK 4a and 5 partition row 1. Equity is split on the sealed
+    `equity_method`: Art. 155(2) simple risk-weighted equity in UK 4a, the other
+    IRB-method equity (Art. 155(3) PD/LGD, and an IRB firm's Art. 48(4) 250% leg) in
+    row 3, and SA equity in row 2. Row 2 is Chapter 2 (the SA) only; row 3 rather
+    than row 5 because the equity LGD and maturity are prescribed (Art. 165(2)/(3)),
+    not own estimates. See
+    [Equity — where IRB equity is disclosed](../specifications/crr/equity-approach.md#where-irb-equity-is-disclosed-pillar-3-ov1).
+
 === "Basel 3.1 (UKB OV1)"
 
     | Row | Description |
@@ -265,7 +273,8 @@ exposure class. It reveals the distribution of risk across the portfolio.
 
     | Col | Column | Description |
     |-----|--------|-------------|
-    | a-ac | Risk weights 0%-1250% | Exposure value allocated to each risk weight (**29 buckets**) |
+    | a-y, aa-ab | Risk weights 0%-1250% | Exposure value allocated to each of the **27** named risk weights. The template has no column z: 250% is y, 400% is aa |
+    | ac | Others | Exposure value at a weight no column names (the residual of Total) |
     | ad | Total | Total exposure value post CRM and post CF |
     | ae | Of which: unrated | Exposures without ECAI credit assessment |
     | **ba** | **On-BS exposure amount** | On-BS after provisions (pre-CF/CRM) |
@@ -275,8 +284,10 @@ exposure class. It reveals the distribution of risk across the portfolio.
 
     Key changes:
 
-    - Risk weight buckets expand from **15 to 29** — adds 15%, 25%, 30%, 40%, 45%,
-      60%, 65%, 80%, 85%, 105%, 110%, 130%, 135%, 400% (removes 370%)
+    - Named risk weights expand from **14 to 27** (each template also has an
+      Others column) — adds 15%, 25%, 30%, 40%, 45%, 60%, 65%, 80%, 85%, 105%,
+      110%, 130%, 135%, 400% (removes 370%). There is no 300% column; the
+      layout is PS1/26 Annex XIX, sheet 'UKB CR5'
     - New columns **ba-bd** provide an on-BS/off-BS breakdown with average CCF
     - Split reporting for regulatory real estate (portion up to 55% LTV vs above)
     - Currency mismatch exposures reported against the weight that would apply
@@ -291,6 +302,12 @@ exposure class. It reveals the distribution of risk across the portfolio.
     ratings) that nonetheless carries an ECAI assessment counts as *rated*, and
     an unrated corporate counts as *unrated*. The column always satisfies
     `unrated ≤ Total`, and `rated + unrated == Total` per row.
+
+### UKB mortgage and equity amounts
+
+Regulatory residential and commercial mortgages that qualify for loan splitting enter CR5 at the weight of each portion. For example, on a £400,000 mortgage at 60% LTV, £366,666.67 enters the 20% band and £33,333.33 enters the 75% band. Both portions belong to the property class. Mixed collateral is apportioned by residential and commercial property value. Rows 9a–9d distinguish the property type and income dependence, and row 9e covers ADC.
+
+CR5 bands exclude the currency-mismatch multiplier and the external senior-lien treatment, including the commercial whole-loan cap. Standardised equity uses the Article 133 end-state weight. CR4 column e retains the RWEA calculated using the applicable weight. For pre-CRM exposure use the obligor’s class and approach after specific credit adjustments. For post-CRM exposure use the protected leg’s applicable class and approach. The weighted average conversion factor uses the corresponding pre-conversion off-balance-sheet amounts. [PRA PS1/26 disclosure instructions, Annex XX, pp. 2–8](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2026/january/annex-xx-credit-risk-sa-disclosure-instructions.pdf)
 
 ### Row Structure
 
@@ -687,10 +704,10 @@ with one template per exposure class within each approach.
 | b | PD range | Fixed PD range (same 17 buckets as CR6). Allocation based on PD at **beginning of disclosure period** |
 | c | Number of obligors at end of previous year | Legal entities separately rated at end of previous year |
 | d | Of which: defaulted during the year | Subset of col c defaulted per Art. 178. Each defaulted obligor counted only once |
-| e | Observed average default rate (%) | Arithmetic average of one-year default rates (col d / col c) |
+| e | Observed average default rate (%) | Mean of the available completed one-year rates, each based on the opening performing population |
 | f | Exposure-weighted average PD (%) | Same as CR6 col f — post-input-floor PDs (Art. 160(1), 163(1)) |
-| g | Average PD at disclosure date (%) | Arithmetic average PD of obligors, obligor-weighted (post input floors) |
-| h | Average historical annual default rate (%) | Simple average of annual default rates over the 5 most recent years |
+| g | Average PD at disclosure date (%) | Mean opening post-floor PD of the obligors counted in column d |
+| h | Average historical annual default rate (%) | Mean of the five most recent annual rates, or a longer approved observation period |
 
 ### Row Structure — Exposure Class Breakdown
 
@@ -738,22 +755,9 @@ below for convenience.
     these counterparties are reported as a discrete F-IRB sub-class rather than
     being lumped into "other general corporates".
 
-### Key Differences from CR6
+### Sources for the backtest
 
-- **PD allocation**: CR9 uses PD at the **beginning of the disclosure period**,
-  while CR6 uses the **pre-input-floor** PD. The pipeline approximates
-  beginning-of-period PD with `irb_pd_original` (pre-floor model output).
-- **Back-testing focus**: CR9 is about model validation (predicted vs actual defaults),
-  not risk parameter disclosure.
-- **Historical data**: Col h requires a 5-year lookback of annual default rates.
-  When historical data is absent, the current-period observed rate is used as a
-  single-period approximation.
-
-### Known Approximations
-
-- Beginning-of-period PD (col b allocation) approximated by `irb_pd_original`
-- Historical annual default rate (col h) falls back to current-period observed rate
-- Prior-year obligor count (col c) falls back to current-period count
+The signed opening cohort supplies the original class, grade, PD and opening default status of each separately rated obligation. Dated events identify which opening performing obligors defaulted during the year, including those that exited before disclosure. Each completed annual observation contributes one rate to column e. Column h requires the full approved window. Column f reconciles to the closing CR6 exposure-weighted PD. [Historical reporting evidence](../data-model/reporting-evidence.md)
 
 ### Reference Documents
 
@@ -783,10 +787,7 @@ Same as CR9 with the following exceptions:
 
 ### Implementation Status
 
-CR9.1 template definitions are in place but generation requires ECAI mapping data
-not currently available in the pipeline. The template will return no data until
-the pipeline provides firm-defined PD range to internal grade mapping and ECAI
-names with their rating scale mappings.
+When the firm uses Article 180(1)(f) for a model, supply the effective internal ranges, nominated ECAIs and external rating equivalents for the opening grades. The generator reports each agency separately and records missing grade–agency evidence. [Historical reporting evidence](../data-model/reporting-evidence.md)
 
 ### Reference Documents
 
@@ -1071,7 +1072,8 @@ OF-ADJ applied; both feed the un-multiplied S-TREA leg of
 `TREA = max{U-TREA; x · S-TREA + OF-ADJ}` (Art. 92(2A), `docs/assets/ps126app1.pdf`
 p. 13).
 
-The 1.25% S-TREA cap on the GCRA component of OF-ADJ (Art. 92(2A)) is therefore
+The 1.25% cap on the GCRA component of OF-ADJ (Art. 92(2A): 1.25% of the paragraph-3A
+risk-weighted exposure amounts, i.e. the credit-risk portion of S-TREA) is therefore
 also gated by **the sum of CMS2 col d across all asset classes** for the
 credit-risk portion of S-TREA. See the
 [CMS1 col d cross-reference admonition](#col-d--pre-of-adj-s-trea-input-reconciles-to-of-0201-col-0040)

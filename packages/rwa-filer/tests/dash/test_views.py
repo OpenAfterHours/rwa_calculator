@@ -92,6 +92,7 @@ def test_each_status_lists_exactly_its_rules(broken: OpenedReturn, status: str) 
     view = rules_page(broken, status=status)
 
     # Assert
+    assert view.selected is None
     assert view.matched == report.status_counts()[status]
     assert {row.status for row in view.rows} <= {status}
 

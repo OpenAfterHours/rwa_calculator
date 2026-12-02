@@ -120,7 +120,7 @@ Two input fields drive the calculator's LTV logic:
 | Field | Description |
 |-------|-------------|
 | `property_ltv` | Total stacked LTV including all Art. 124C(2)–(3) components — used for risk-weight band lookup |
-| `prior_charge_ltv` | LTV contribution of prior/pari passu charges only — used to reduce the 55% loan-splitting threshold under Art. 124F(2) / 124H(2) and to trigger the 1.25× junior-charge multiplier under Art. 124G(2) |
+| `prior_charge_ltv` | Legacy aggregate. When ranked amounts are absent, Basel 3.1 SA treats this as external senior debt. |
 
 When `property_ltv` is omitted but the property carries a `market_value`, the LTV is
 derived as the Art. 124C(2) amount of the loan (drawn + accrued interest + undrawn
@@ -147,9 +147,7 @@ secured_share = min(1.0, 0.55 / LTV)
 RW_blended = 0.20 × secured_share + counterparty_RW × (1.0 - secured_share)
 ```
 
-**Junior charges (Art. 124F(2)):** Where prior-ranking charges held by other lenders
-exist, the 55% threshold is **reduced by the prior_charge_ltv** before computing
-`secured_share`. This shrinks the 20%-weighted portion.
+**Competing charges (Arts. 124F(2) and 124H(2)).** Start with 55% of valuation less external senior charges. Deduct the external equal-ranking lenders’ share of the remaining band after **all** senior claims. Apply the preferential weight up to the resulting amount. For a £200,000 loan and a £40,000 outside equal-ranking charge on a £320,000 home, the secured part is £176,000 × 200/240, or £146,666.67. On an income-dependent loan the stacked LTV is 75%, giving 50% on the full £200,000. Moving the £40,000 external charge ahead of the bank instead gives 62.5%.
 
 ### Income-Producing — Whole-Loan, Table 6B (Art. 124G)
 
@@ -438,7 +436,7 @@ Art. 124J; supervisory enforcement is the remedy.
 | `property_type` | enum | `"residential"` or `"commercial"` — drives RESI vs CRE branching |
 | `property_value` | Decimal | Art. 124D-compliant qualifying valuation (firm-supplied) |
 | `property_ltv` | Float64 | Total Art. 124C(1)–(3) stacked LTV (incl. prior charges). Derived from `market_value` when omitted (`RE006`) |
-| `prior_charge_ltv` | Float64 | Prior/pari-passu charge contribution to LTV (drives junior-charge logic) |
+| `prior_charge_ltv` | Float64 | Legacy aggregate of senior and equal-ranking debt. Prefer the four ranked amounts in the collateral schema. |
 | `counterparty_type` | enum | Drives Art. 124L counterparty RW for loan-splitting residual |
 
 ## Regulatory References

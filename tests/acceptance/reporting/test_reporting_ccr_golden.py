@@ -46,6 +46,7 @@ from tests.acceptance.reporting.test_reporting_golden import (
     _read_golden,
 )
 from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
+from tests.fixtures.reporting_historical_portfolio import reporting_scope
 
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.domain.enums import PermissionMode
@@ -78,10 +79,13 @@ def _generate_frames(regime_key: str) -> tuple[dict[str, pl.DataFrame], dict]:
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=framework,
+        reporting_evidence=reporting_scope(_config(regime_key)),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
     )
-    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+    pillar3 = Pillar3Generator().generate_from_lazyframe(
+        result.results, framework=framework, reporting_evidence=reporting_scope(_config(regime_key))
+    )
 
     corep_frames, corep_meta = _flatten_bundle("corep", corep)
     p3_frames, p3_meta = _flatten_bundle("pillar3", pillar3)
@@ -192,12 +196,12 @@ def test_basel31_reports_derivatives_in_c07() -> None:
     The ``standardised_ccr`` output-floor relabel moved them off the
     ``"standardised"`` population filter, so C 07.00 understated the SA EAD and
     RWEA. They are readmitted by ``risk_type`` — the label must stay
-    ``standardised_ccr`` (it is load-bearing for the output floor). C 34.01 keeps
+    ``standardised_ccr`` (it is load-bearing for the output floor). C 34.02 keeps
     reporting them too: C 07.00 and C 34 are not alternatives.
 
     Arrange: the CCR portfolio under Basel 3.1.
     Act:     run the pipeline -> COREP.
-    Assert:  the institution C 07.00 sheet exists and carries RWEA; C 34.01 still
+    Assert:  the institution C 07.00 sheet exists and carries RWEA; C 34.02 still
              reports the same book.
     """
     # Arrange + Act
@@ -218,6 +222,7 @@ def test_basel31_reports_derivatives_in_c07() -> None:
     total = institution.filter(pl.col("row_ref") == "0010")
     assert float(total["0220"][0]) > 0.0
 
-    # The RWEA is on the ledger twice by design: C 34.01 reports it as well.
-    c34_01 = frames["corep__c34_01"]
-    assert float(c34_01["0020"][0]) > 0.0
+    # The SA-CCR method has its own EAD and risk-weighted exposure amount.
+    method = frames["corep__c34_02__all"].filter(pl.col("row_ref") == "0030")
+    assert method.item(0, "0170") > 0.0
+    assert method.item(0, "0200") > 0.0

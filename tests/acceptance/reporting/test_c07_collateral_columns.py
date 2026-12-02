@@ -302,7 +302,9 @@ def test_no_exposure_value_or_rwa_moves(regime: str) -> None:
 
 #: (portfolio, regime) pairs whose Simple-Method run put collateral market value
 #: into column 0140 before the fix. Basel 3.1 ``netting`` is NOT one: there the
-#: only collateral is the netted deposit, which column 0140 already left out.
+#: only collateral is the netted deposit, which column 0140 already left out, and
+#: which since P1.462 is not Simple-Method collateral at all (column 0035, see
+#: ``test_b31_simple_method_reports_the_netted_deposit_in_column_0035``).
 _SIMPLE_CASES: tuple[tuple[str, str], ...] = (("fcsm", "crr"), ("fcsm", "b31"), ("netting", "crr"))
 
 
@@ -363,3 +365,42 @@ def test_the_comprehensive_method_keeps_columns_0130_and_0140_on_the_same_book(
     corporate = sheets["corporate"]
     assert _cell(corporate, "0010", "0130") == pytest.approx(-1_064_235.4980121828)
     assert _cell(corporate, "0010", "0140") == pytest.approx(-135_764.50198781723)
+
+
+# =============================================================================
+# 3. Basel 3.1: a netted deposit is column 0035 under the Simple Method too
+# =============================================================================
+
+
+def test_b31_simple_method_reports_the_netted_deposit_in_column_0035() -> None:
+    """PS1/26 Art. 222(3A)(a)(i): the Simple Method weights the Art. 219 exposure value.
+
+    Annex II OF 07.00 column 0035: "The reduction in exposure value due to on-
+    balance sheet netting determined in accordance with Article 219 ... shall be
+    reported", and column 0040 = 0010 + 0030 + 0035. Columns 0050-0100 hold
+    "collateral, incorporated in accordance with the Financial Collateral Simple
+    Method" - which, since Art. 222(3A) and Appendix 1 Part Two route netting to
+    Art. 219 first, a netted deposit is not. Before P1.462 the Simple-Method run
+    of this book reported the 3,000,000 of netted deposits in column 0070 and
+    nothing in column 0035 (column 0040 22,000,000); the engine treated the
+    deposits as 0%-weighted Simple-Method cash. The book's deposits outlive their
+    loans and share their currency, so the RWA is 19,000,000 either way - the
+    move is where the deposit is reported, and that the exposure value is net.
+
+    Arrange: the ``netting`` book under the Simple Method, and under the
+             Comprehensive Method as the control (the netting route is the same).
+    Act:     generate OF 07.00 under Basel 3.1.
+    Assert:  on the corporate total row, column 0035 is -3,000,000, column 0040
+             19,000,000 and column 0070 zero - the Comprehensive figures.
+    """
+    # Arrange + Act
+    _ledger, simple = _simple("netting", "b31")
+    _ledger_c, comprehensive = _comprehensive("netting", "b31")
+
+    # Assert
+    corporate, control = simple["corporate"], comprehensive["corporate"]
+    assert _cell(corporate, "0010", "0035") == pytest.approx(-3_000_000.0)
+    assert _cell(corporate, "0010", "0040") == pytest.approx(19_000_000.0)
+    assert _cell(corporate, "0010", "0070") == pytest.approx(0.0, abs=_ABS_TOLERANCE)
+    for col in ("0035", "0040", "0070", "0150", "0220"):
+        assert _cell(corporate, "0010", col) == pytest.approx(_cell(control, "0010", col)), col

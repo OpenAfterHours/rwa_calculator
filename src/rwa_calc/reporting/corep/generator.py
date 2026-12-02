@@ -38,13 +38,14 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from rwa_calc.reporting.contributions import apply_external_contributions
+from rwa_calc.reporting.corep import ccr_layouts
 from rwa_calc.reporting.corep.c02 import generate_c02_00
 from rwa_calc.reporting.corep.c07 import generate_c07_with_total
 from rwa_calc.reporting.corep.c08 import (
     generate_c08_01,
     generate_c08_02,
     generate_c08_03,
-    generate_c08_04,
     generate_c08_05,
     generate_c08_06,
 )
@@ -56,6 +57,10 @@ from rwa_calc.reporting.corep.c34 import (
     generate_c34_04,
     generate_c34_08,
 )
+from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
+from rwa_calc.reporting.corep.ccr_returns import CCRReturns, generate_ccr_returns
+from rwa_calc.reporting.corep.cva import generate_cva
+from rwa_calc.reporting.corep.irb_movements import generate_c08_04
 from rwa_calc.reporting.corep.irb_sheets import get_irb_sheet_tabs
 from rwa_calc.reporting.corep.of02 import generate_of_02_01
 from rwa_calc.reporting.corep.sheet_labels import get_c07_sheet_labels
@@ -76,6 +81,8 @@ from rwa_calc.reporting.corep.templates import (
     get_c09_01_columns,
     get_c09_02_columns,
 )
+from rwa_calc.reporting.evidence import ReportingEvidence
+from rwa_calc.reporting.geographic_movements import apply_geographic_movements
 from rwa_calc.reporting.kernel import (
     available_columns as _available_columns,
 )
@@ -96,6 +103,7 @@ if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import OutputFloorSummary
     from rwa_calc.contracts.config import OutputFloorConfig
     from rwa_calc.contracts.results import ExportResult
+    from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
     from rwa_calc.reporting.facts import FilingMetadata
 
 logger = logging.getLogger(__name__)
@@ -187,10 +195,22 @@ class COREPTemplateBundle:
     c34_02: dict[str, pl.DataFrame] = field(default_factory=dict)
     c34_04: pl.DataFrame | None = None
     c34_08: pl.DataFrame | None = None
+    c34_03: dict[str, pl.DataFrame] = field(default_factory=dict)
+    c34_10: pl.DataFrame | None = None
+    of34_07: dict[str, pl.DataFrame] = field(default_factory=dict)
+    missing_reporting_inputs: list[str] = field(default_factory=list)
+    of25_notional: pl.DataFrame | None = None
+    of25_methods: pl.DataFrame | None = None
+    of25_summary: pl.DataFrame | None = None
+    of25_full: pl.DataFrame | None = None
+    of25_reduced: pl.DataFrame | None = None
     framework: str = "CRR"
     reporting_basis: str | None = None
     institution_type: str | None = None
     errors: list[str] = field(default_factory=list)
+    reporting_evidence: ReportingEvidence | None = None
+    c08_05_ranges: dict[str, pl.DataFrame] = field(default_factory=dict)
+    c08_05_agencies: dict[str, pl.DataFrame] = field(default_factory=dict)
 
 
 # =============================================================================
@@ -222,6 +242,9 @@ class COREPGenerator:
         output_floor_summary: OutputFloorSummary | None = None,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
+        reporting_evidence: ReportingEvidence | None = None,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a calculation results source.
 
@@ -231,6 +254,16 @@ class COREPGenerator:
         residual (row 0080); otherwise C 08.04 rows 0010-0080 stay null
         (unchanged behaviour).
         """
+        date = getattr(response, "reporting_date", None)
+        if (
+            ccr_reporting_inputs is not None
+            and date is not None
+            and date != ccr_reporting_inputs.reference_date
+        ):
+            raise ValueError(
+                "CCR reporting controls have a different reference date from the calculation"
+            )
+        reporting_evidence = ReportingEvidence.from_source(response, reporting_evidence)
         results_lf = response.scan_results()
         return self.generate_from_lazyframe(
             results_lf,
@@ -238,6 +271,9 @@ class COREPGenerator:
             output_floor_summary=output_floor_summary,
             output_floor_config=output_floor_config,
             previous_period_results=previous_period_results,
+            ccr_reporting_inputs=ccr_reporting_inputs,
+            movement_bridge=movement_bridge,
+            reporting_evidence=reporting_evidence,
         )
 
     def generate_from_lazyframe(
@@ -248,6 +284,9 @@ class COREPGenerator:
         output_floor_summary: OutputFloorSummary | None = None,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
+        reporting_evidence: ReportingEvidence | None = None,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a results LazyFrame.
 
@@ -305,13 +344,37 @@ class COREPGenerator:
         c08_02 = self._generate_all_c08_02(results, cols, framework, errors)
         c08_03 = self._generate_all_c08_03(results, cols, framework, errors)
         c08_04 = self._generate_all_c08_04(
-            results, cols, framework, errors, previous_period_results
+            results, cols, framework, errors, previous_period_results, movement_bridge
         )
-        c08_05 = self._generate_all_c08_05(results, cols, framework, errors)
+        from rwa_calc.reporting.history import backtesting_tables
+
+        graded, agencies = {}, {}
+        if framework != "BASEL_3_1":
+            c08_05 = self._generate_all_c08_05(results, cols, framework, errors)
+        elif reporting_evidence is None:
+            c08_05 = {}
+            errors.append("OF 08.05: dated opening cohort and firm reporting scope unavailable")
+        elif reporting_evidence.annual_backtest_due and reporting_evidence.irb_permission:
+            try:
+                c08_05, graded, agencies = backtesting_tables(reporting_evidence, findings=errors)
+            except (ValueError, pl.exceptions.PolarsError) as exc:
+                errors.append(f"OF 08.05: invalid history or model mapping: {exc}")
+                c08_05 = {}
+            if reporting_evidence.cohorts is None or reporting_evidence.defaults is None:
+                errors.append("OF 08.05: opening cohort or default event ledger unavailable")
+            if reporting_evidence.ecai_mapping and reporting_evidence.ratings is None:
+                errors.append("OF 08.05.1: applicable Article 180(1)(f) ECAI mapping unavailable")
+        else:
+            c08_05 = {}
         c08_06 = generate_c08_06(results, cols, framework, errors)
 
         # C 08.07 / OF 08.07 — IRB scope of use
-        c08_07 = generate_c08_07(results, cols, framework, errors)
+        c08_07 = (
+            generate_c08_07(results, cols, framework, errors)
+            if framework != "BASEL_3_1"
+            or (reporting_evidence is not None and reporting_evidence.irb_permission)
+            else None
+        )
 
         # OF 02.01 — Output floor comparison (Basel 3.1 only)
         of_02_01 = generate_of_02_01(
@@ -338,11 +401,51 @@ class COREPGenerator:
         # C 09.02 / OF 09.02 — Geographical Breakdown IRB
         c09_02 = generate_c09_02(results, cols, framework, errors)
 
+        if framework == "BASEL_3_1" and reporting_evidence is not None:
+            try:
+                c_02_00, of_02_01 = apply_external_contributions(
+                    c_02_00, of_02_01, reporting_evidence, errors
+                )
+            except (ValueError, pl.exceptions.PolarsError) as exc:
+                errors.append(f"OF 02: {exc}")
+                c_02_00, of_02_01 = None, None
+            try:
+                c09_01, c09_02 = apply_geographic_movements(c09_01, c09_02, reporting_evidence)
+            except (ValueError, pl.exceptions.PolarsError) as exc:
+                errors.append(f"OF 09: invalid geographic movement ledger: {exc}")
+                c09_01, c09_02 = {}, {}
+            if reporting_evidence.movements is None:
+                errors.append("OF 09: applicable quarterly geographic movement ledger unavailable")
+
         # C 34.01 / 02 / 04 / 08 — Counterparty Credit Risk (CCR)
-        c34_01 = self._generate_c34_01(results, cols)
-        c34_02 = self._generate_c34_02(results, cols)
-        c34_04 = self._generate_c34_04(results, cols, framework)
-        c34_08 = self._generate_c34_08(results, cols)
+        missing: list[str] = []
+        ccr_returns: CCRReturns
+        if framework == "BASEL_3_1":
+            ccr_returns = generate_ccr_returns(results, cols, errors, ccr_reporting_inputs, missing)
+            if ccr_reporting_inputs is not None:
+                ccr_returns["c34_01"] = ccr_reporting_inputs.monthly_size()
+                ccr_returns["c34_08"] = ccr_reporting_inputs.margin_composition()
+            approaches = ccr_returns.get("c34_02", {})
+            has_derivatives = "all" in approaches and "0030" in approaches["all"]["row_ref"]
+            if has_derivatives and not (
+                ccr_reporting_inputs is not None and ccr_reporting_inputs.monthly is not None
+            ):
+                missing.append(
+                    "C 34.01: three month-end derivative-size and accounting asset controls"
+                )
+            if ccr_returns.get("c34_02") and not (
+                ccr_reporting_inputs is not None and ccr_reporting_inputs.collateral is not None
+            ):
+                missing.append(
+                    "C 34.08: collateral fair values by regulatory category, direction and segregation, or an evidenced nil book"
+                )
+        else:
+            ccr_returns = {
+                "c34_01": self._generate_c34_01(results, cols),
+                "c34_02": self._generate_c34_02(results, cols),
+                "c34_04": self._generate_c34_04(results, cols, framework),
+                "c34_08": self._generate_c34_08(results, cols),
+            }
 
         # Extract reporting_basis / institution_type for bundle metadata
         _rb = None
@@ -359,6 +462,28 @@ class COREPGenerator:
                 else None
             )
 
+        cva_returns = generate_cva(results, cols, framework, ccr_reporting_inputs)
+        if (
+            framework == "BASEL_3_1"
+            and "reporting_cva_coverage_complete" in cols
+            and results.select((~pl.col("reporting_cva_coverage_complete")).any()).collect().item()
+        ):
+            missing.append(
+                "OF 02.00/25: unresolved BA-CVA population or valuation inputs; reconcile the run's named CVA errors"
+            )
+        if "of25_summary" in cva_returns and "of25_methods" not in cva_returns:
+            missing.append(
+                "OF 25.01/02: legacy ledger lacks BA-CVA method and components; rerun the calculation"
+            )
+        if (
+            "cva_sft_covered" in cols
+            and "of25_summary" in cva_returns
+            and (ccr_reporting_inputs is None or ccr_reporting_inputs.sft_cva is None)
+            and results.select(pl.col("cva_sft_covered").any()).collect().item()
+        ):
+            missing.append(
+                "OF 25.01: covered SFTs require a separate SFT-only CVA risk and capital reconciliation"
+            )
         return COREPTemplateBundle(
             c07_00=c07_00,
             c08_01=c08_01,
@@ -366,16 +491,22 @@ class COREPGenerator:
             c08_03=c08_03,
             c08_04=c08_04,
             c08_05=c08_05,
+            reporting_evidence=reporting_evidence,
+            c08_05_ranges=graded,
+            c08_05_agencies=agencies,
             c08_06=c08_06,
             c08_07=c08_07,
             of_02_01=of_02_01,
             c_02_00=c_02_00,
             c09_01=c09_01,
             c09_02=c09_02,
-            c34_01=c34_01,
-            c34_02=c34_02,
-            c34_04=c34_04,
-            c34_08=c34_08,
+            of25_summary=cva_returns.get("of25_summary"),
+            of25_methods=cva_returns.get("of25_methods"),
+            of25_full=cva_returns.get("of25_full"),
+            of25_reduced=cva_returns.get("of25_reduced"),
+            of25_notional=cva_returns.get("of25_notional"),
+            **ccr_returns,
+            missing_reporting_inputs=missing,
             framework=framework,
             reporting_basis=_rb,
             institution_type=_it,
@@ -489,6 +620,23 @@ class COREPGenerator:
             irb_tabs,
             column_name_map(get_c08_05_columns(framework)),
         )
+        for frames, label, headers in (
+            (
+                bundle.c08_05_ranges,
+                "OF08.05.1 PD",
+                {"0005": "Internal PD range", **column_name_map(get_c08_05_columns(framework))},
+            ),
+            (
+                bundle.c08_05_agencies,
+                "OF08.05.1 ECAI",
+                {"0005": "Internal PD range", "0006": "External rating equivalent"},
+            ),
+        ):
+            names = {
+                key: f"{index} {key.rpartition('|')[2][:9]}"
+                for index, key in enumerate(sorted(frames), 1)
+            }
+            total += self._write_template_sheets(workbook, frames, label, names, headers)
         total += self._write_template_sheets(
             workbook,
             bundle.c08_06,
@@ -529,6 +677,34 @@ class COREPGenerator:
                 "OF 09.02" if is_b31 else "C 09.02",
                 column_name_map(get_c09_02_columns(framework)),
             )
+        if is_b31:
+            for frames, label, headers in (
+                ({"": bundle.c34_01}, "C 34.01", ccr_layouts.C34_01_COLUMNS),
+                (bundle.c34_02, "C 34.02", ccr_layouts.C34_02_COLUMNS),
+                (bundle.c34_03, "C 34.03", ccr_layouts.C34_03_COLUMNS),
+                ({"": bundle.c34_08}, "C 34.08", ccr_layouts.C34_08_COLUMNS),
+                ({"": bundle.c34_10}, "C 34.10", ccr_layouts.C34_10_COLUMNS),
+                (bundle.of34_07, "OF 34.07", ccr_layouts.OF34_07_COLUMNS),
+                ({"notional": bundle.of25_notional}, "OF 25.01", {"0010": "Amount"}),
+                ({"methods": bundle.of25_methods}, "OF 25.01", ccr_layouts.OF25_METHODS_COLUMNS),
+                ({"summary": bundle.of25_summary}, "OF 25.01", ccr_layouts.OF25_SUMMARY_COLUMNS),
+                (
+                    {"full": bundle.of25_full, "reduced": bundle.of25_reduced},
+                    "OF 25.02",
+                    ccr_layouts.OF25_BA_COLUMNS,
+                ),
+            ):
+                for key, frame in frames.items():
+                    if frame is not None:
+                        name = f"{label} {key}".strip()
+                        if label == "OF 34.07":
+                            name = f"{label} {irb_tabs.get(key, key)}"
+                        total += write_template_sheet(workbook, frame, name, headers)
+            if bundle.missing_reporting_inputs:
+                worksheet = workbook.add_worksheet("Reporting input gaps")
+                worksheet.set_column(0, 0, 110)
+                for i, message in enumerate(bundle.missing_reporting_inputs):
+                    worksheet.write(i, 0, message)
         return total
 
     @staticmethod
@@ -628,7 +804,7 @@ class COREPGenerator:
         cols: set[str],
         framework: str,
     ) -> pl.DataFrame | None:
-        """Generate C 34.04 — CVA capital (BA-CVA RWEA). Basel 3.1 only.
+        """C 34.04 is the Original Exposure Method. The supported methods have no OEM business.
 
         Dispatch-router entry (R27a): declarative in
         ``corep/c34.py::generate_c34_04``.
@@ -742,6 +918,7 @@ class COREPGenerator:
         framework: str,
         errors: list[str],
         prior_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
     ) -> dict[str, pl.DataFrame]:
         """Generate the per-class C 08.04 RWEA flow templates.
 
@@ -750,7 +927,7 @@ class COREPGenerator:
         populates; the opening (0010) and Other (0080) rows populate only
         when ``prior_results`` (a prior-period frame) is supplied.
         """
-        return generate_c08_04(results, cols, framework, errors, prior_results)
+        return generate_c08_04(results, cols, framework, errors, prior_results, movement_bridge)
 
     def _generate_all_c08_05(
         self,

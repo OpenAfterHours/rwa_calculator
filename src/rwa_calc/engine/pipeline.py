@@ -23,7 +23,12 @@ Key responsibilities:
   errors, then stage data-quality errors (STAGE_ERRORS — original
   codes/severity/category preserved verbatim), then converted stage-crash
   PIPELINE_* errors; branch-calculator warnings are already on
-  ``result.errors`` from the aggregate stage.
+  ``result.errors`` from the aggregate stage. A run halted by a stage
+  crash whose policy is "immediate" (every stage before the calculators,
+  and equity) returns an empty result that still carries every finding
+  the completed stages accumulated — branch warnings, then bundle, then
+  stage findings, the clean-run order — with the crash error last
+  (P1.495).
 
 Usage:
     from rwa_calc.engine.pipeline import create_pipeline
@@ -52,6 +57,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rwa_calc.contracts.context import PipelineContext
+from rwa_calc.contracts.reporting_intake import ReportingInputCheck, prepare_reporting_inputs
 from rwa_calc.contracts.validation import (
     scrub_non_finite_values,
     validate_aggregated_bundle,
@@ -78,6 +84,7 @@ from rwa_calc.engine.orchestrator import (
     PipelineError,
     build_components,
     convert_pipeline_error,
+    crash_message,
     create_error_result,
     run_stages,
 )
@@ -211,9 +218,17 @@ class PipelineOrchestrator:
                 raw_data = self._loader.load()
         except Exception as e:  # noqa: BLE001 — loader failure becomes the error result
             return create_error_result(
-                [PipelineError(stage="loader", error_type="load_error", message=str(e))]
+                [PipelineError(stage="loader", error_type="load_error", message=crash_message(e))]
             )
 
+        # A registered permission file is available to every file-based run.
+        # Only an IRB run elects to use it. Explicit org-wide permissions in
+        # the calculation config retain their existing legacy behaviour.
+        if (
+            config.permission_mode == PermissionMode.STANDARDISED
+            and raw_data.model_permissions is not None
+        ):
+            raw_data = replace(raw_data, model_permissions=None)
         return self.run_with_data(raw_data, config)
 
     def run_with_data(
@@ -275,6 +290,11 @@ class PipelineOrchestrator:
                     len(data.errors) - pre_scrub_error_count,
                 )
 
+            loaded = data
+            data, intake_blocked = prepare_reporting_inputs(data, config.reporting_date)
+            if intake_blocked:
+                return replace(create_error_result([]), errors=data.errors)
+
             # Input-domain gate: categorical AND numeric (PD/LGD/CCF/amounts)
             # column domains, plus collateral-link referential integrity. Runs
             # here so the in-memory run_with_data entry is covered — the file
@@ -282,13 +302,26 @@ class PipelineOrchestrator:
             # are already on the bundle and _new_input_domain_errors keeps only
             # what is not there yet. Appended to the BUNDLE (not the result) so
             # they flow through the existing loader-error merge below.
-            domain_errors = _new_input_domain_errors(data, config)
+            if loaded.provisions is not data.provisions and loaded.errors:
+                # The file loader has already validated the unfiltered feed.
+                # Revalidate domain findings against the actual reporting snapshot.
+                original_domains = set(validate_bundle_values(loaded))
+                data = replace(data, errors=[e for e in data.errors if e not in original_domains])
+            reporting_input = ReportingInputCheck()
+            domain_errors = _new_input_domain_errors(data, config, reporting_input)
             if domain_errors:
                 logger.warning(
                     "input-domain gate raised %d error(s) not already on the bundle",
                     len(domain_errors),
                 )
                 data = replace(data, errors=list(data.errors) + domain_errors)
+
+            if reporting_input.missing_balances:
+                return replace(create_error_result([]), errors=data.errors)
+            if not reporting_input.has_lending_links:
+                # The public input supplied a valid nil table. The internal group
+                # resolver's no-links representation avoids repeated graph scans.
+                data = replace(data, lending_mappings=None)
 
             # Keep eur_gbp_rate in step with the loaded fx_rates table so the IRB
             # SME correlation and the pack-derived regulatory thresholds (EUR
@@ -359,9 +392,14 @@ class PipelineOrchestrator:
             pipeline_errors = list(ctx.get_or(PIPELINE_ERRORS, ()))
             halted = ctx.get_or(HALTED, "")
             if halted == "immediate":
-                # Pre-calculator stage crash: bare error result, no merge
-                # (verbatim pre-fold behaviour).
-                return create_error_result(pipeline_errors)
+                # Stage crash with an "immediate" policy: the result stays
+                # empty (no ledger, no summaries), but it keeps every finding
+                # raised before the halt, in clean-run merge order, with the
+                # crash error last (P1.495). A crashed run is the one that
+                # most needs the data-quality findings that usually explain
+                # the crash.
+                halt_result = create_error_result(pipeline_errors)
+                return replace(halt_result, errors=_halted_run_errors(ctx, halt_result.errors))
             if halted == "merged":
                 # Calculator/aggregator crash: the error result still flows
                 # through the branch + channel merges below (verbatim
@@ -383,10 +421,8 @@ class PipelineOrchestrator:
             # code/severity/category/context preserved), then converted
             # stage-CRASH PipelineErrors (PIPELINE_<STAGE> — a crash has
             # no original code).
-            final_data = ctx.get(RAW_DATA)
-            loader_errors = list(final_data.errors) if final_data.errors else []
             converted_errors = [convert_pipeline_error(e) for e in pipeline_errors]
-            extra_errors = loader_errors + list(ctx.get(STAGE_ERRORS)) + converted_errors
+            extra_errors = _bundle_and_stage_findings(ctx) + converted_errors
             if extra_errors:
                 all_errors = list(result.errors) + extra_errors
                 result = replace(result, errors=all_errors)
@@ -519,12 +555,60 @@ def create_test_pipeline() -> PipelineOrchestrator:
 
 
 # =============================================================================
+# Error-channel helpers
+# =============================================================================
+
+
+def _halted_run_errors(
+    ctx: PipelineContext, crash_errors: list[CalculationError]
+) -> list[CalculationError]:
+    """The errors of a run halted by an "immediate" stage crash, in clean-run order.
+
+    A completed run's errors read: the aggregate stage's (the branch-calculator
+    warnings on BRANCH_ERRORS, which that stage merges into the result), then
+    the bundle findings, then STAGE_ERRORS, then the crash errors. An immediate
+    halt never reaches the aggregate stage, so a calculators stage that
+    completed before the crash (an equity-stage crash) would lose its warnings
+    unless they are placed here — first, where the aggregate stage would have
+    put them. Then the bundle and stage findings, then ``crash_errors`` (the
+    converted PIPELINE errors, the halting crash last).
+
+    So a halted run reports every finding a clean run would have reported from
+    the stages that completed before the crash — never fewer (P1.495).
+    """
+    branch_findings = list(ctx.get_or(BRANCH_ERRORS, ()))
+    return branch_findings + _bundle_and_stage_findings(ctx) + crash_errors
+
+
+def _bundle_and_stage_findings(ctx: PipelineContext) -> list[CalculationError]:
+    """The bundle findings, then each stage's STAGE_ERRORS, in merge order.
+
+    The loader, input-domain-gate, reporting-scope and securitisation findings
+    carried on ``RawDataBundle.errors`` (DQ*, SCP*, SEC*), then each stage's
+    STAGE_ERRORS in pipeline order (HIE*, CCR*, CLS*, CRM*, RE*, equity) —
+    every CalculationError verbatim, original code/severity/category/context
+    preserved. Stage-CRASH errors (``PIPELINE_<STAGE>``) are not findings and
+    are not included; the caller appends them after these.
+
+    Reads the bundle from the context (RAW_DATA as the last stage left it),
+    never ``run_with_data``'s local ``data``: that is the bundle BEFORE any
+    stage ran, and the scope and securitisation stages report their findings
+    by republishing RAW_DATA with them appended. Shared by the completed-run
+    merge and the immediate-halt result so the two cannot read different
+    bundles.
+    """
+    final_data = ctx.get(RAW_DATA)
+    bundle_errors = list(final_data.errors) if final_data.errors else []
+    return bundle_errors + list(ctx.get_or(STAGE_ERRORS, ()))
+
+
+# =============================================================================
 # Input-domain / output-bounds gate helpers
 # =============================================================================
 
 
 def _new_input_domain_errors(
-    data: RawDataBundle, config: CalculationConfig
+    data: RawDataBundle, config: CalculationConfig, reporting_input: ReportingInputCheck
 ) -> list[CalculationError]:
     """Input-domain errors for ``data`` that are not already on the bundle.
 
@@ -537,17 +621,23 @@ def _new_input_domain_errors(
     loader path the only survivors are therefore errors the loader could NOT
     have produced: the configuration-dependent checks, which only this call
     can run (the loader has no ``CalculationConfig``) — today DQ020, a
-    currency with no FX rate into ``config.base_currency``. The scrub between
+    currency with no FX rate into ``config.base_currency``; CCR037, an FX
+    second leg whose missing notional the rule needs (one in
+    ``config.base_currency`` does not); and the protection links whose
+    finding turns on ``enable_collateral_link_splitting``,
+    ``apply_fx_conversion`` or the reporting scope
+    (``contracts/validation.py::_CONFIG_BOUND``). The scrub between
     the two calls (``scrub_non_finite_values``) can only remove errors.
 
     Never raises: a validator defect must not stop a run, exactly as in
     ``engine/loader.py::_scrub_and_validate``.
     """
     try:
-        errors = validate_bundle_values(data, config=config)
+        errors = validate_bundle_values(data, config=config, reporting_input=reporting_input)
     except Exception as e:
         logger.warning("Input-domain validation failed: %s", e)
-        return []
+        # An unrelated domain validator failure must not bypass principal completeness.
+        errors = reporting_input.evaluate(data)
 
     already_reported = set(data.errors)
     return [error for error in errors if error not in already_reported]

@@ -62,7 +62,7 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
-from rwa_calc.domain.enums import AIRBCollateralMethod
+from rwa_calc.domain.enums import AIRBCollateralMethod, ApproachType
 from rwa_calc.engine.crm.collateral import airb_lgd_preserved_expr
 from rwa_calc.rulebook import RulepackV0
 
@@ -141,6 +141,16 @@ def route_other_funded_protection(
     deposit = pl.col("third_party_deposit_value")
     life_insurance = pl.col("life_ins_collateral_value")
     substitution_total = pl.sum_horizontal(deposit, life_insurance)
+    # PRA CRM Appendix 1, Part Two directs a slotting exposure to FCCM.
+    # A third-party deposit or life policy is Other Funded Credit Protection,
+    # recognised on the separate assumed-SA floor leg but not the own slotting
+    # book. Preserve the underlying values for that separate calculation.
+    if resolved_pack.feature("slotting_fccm_adjusts_exposure"):
+        substitution_total = (
+            pl.when(pl.col("approach") == ApproachType.SLOTTING.value)
+            .then(0.0)
+            .otherwise(substitution_total)
+        )
 
     if not lgd_modelling_elected:
         logger.debug("Art. 200(1) protection routed wholly to the Art. 232 substitution block")

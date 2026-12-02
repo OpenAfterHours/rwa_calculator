@@ -16,11 +16,20 @@ floor once, in OF 02.00 row 0010 column 0030 (p.29), and defines OF 08.01 col
 binding floor's shortfall over ``rwa_final`` (``engine/aggregator/_floor.py``);
 every template RWEA reads the un-floored ``rwa_pre_floor`` instead.
 
-``facility-share-binding`` is the one registered run whose floor binds (shortfall
-453,708.71 on three F-IRB corporate legs). The three forced cases reach the
-states no registered run does — slotting, A-IRB retail, defaulted, LFSE and
-SA-CCR rows under a binding floor — by giving the firm an Art. 62(c) SA T2
-credit (OF-ADJ = 12.5 x the credit), a real engine run with nothing edited.
+``facility-share-binding`` was the first registered run whose floor binds
+(shortfall 397,708.71 on three F-IRB corporate legs since P1.367 took the max
+over the whole book; 453,708.71 under the former modelled-subset formula),
+``retail-cre`` (P1.324) binds on A-IRB retail rows, and ``s-trea-basis``
+(P1.474) binds on A-IRB retail, slotting and defaulted modelled rows; the
+supervisory register banks that set as ``BINDING_FLOOR_RUNS`` and the shapes
+each state reaches as ``FLOOR_STATE_SHAPES``. The three forced cases reach the
+states no registered run does — LFSE and SA-CCR rows under a binding floor,
+alongside the slotting, defaulted and A-IRB retail rows the registered runs now
+also reach — by giving
+the firm an Art. 62(c) SA T2 credit (OF-ADJ =
+12.5 x the credit), a real engine run with nothing edited. They are test-local:
+the register's other legs never see them, which is the gap
+``FLOOR_STATE_SHAPES`` records as owed.
 
 Before the fix (measured 2026-11-16): OF 08.01 r0010 c0260 summed 1,559,200.00
 against U-TREA 1,105,491.29 on facility-share-binding; STR007 on OF02.00.01.01 and
@@ -139,18 +148,22 @@ def binding() -> _Run:
     # Adequacy: on a non-binding floor the two carriers are equal and this
     # module proves nothing.
     assert run.summary.portfolio_floor_binding, "the floor does not bind"
-    assert run.summary.shortfall > 400_000.0, "the shortfall is too small to see"
+    assert run.summary.shortfall > 350_000.0, "the shortfall is too small to see"
     return run
 
 
 def test_irb_class_sheets_add_up_to_the_unfloored_modelled_rwea(binding: _Run) -> None:
     """Sum over the OF 08.01 class sheets of r0010 c0260 is U-TREA's modelled part
-    (1,105,491.29), not the floored figure (1,559,200.00)."""
+    (1,105,491.29), not the floored figure (1,503,200.00). Since P1.367 U-TREA is
+    whole-book, so its modelled part is the floored modelled RWEA less the
+    shortfall the modelled rows carry."""
     # Act
     sheets = c08_class_sheets(binding.corep.c08_01)
     total = sum(_cell(sheet, "0010", "0260") for sheet in sheets.values())
     # Assert
-    assert total == pytest.approx(binding.summary.u_trea)
+    modelled_own = binding.summary.floored_modelled_rwa - binding.summary.shortfall
+    assert modelled_own == pytest.approx(1_105_491.2910688268)
+    assert total == pytest.approx(modelled_own)
 
 
 def test_the_return_files_one_value_per_data_point_and_keeps_the_footing_rules(
@@ -166,15 +179,16 @@ def test_the_return_files_one_value_per_data_point_and_keeps_the_footing_rules(
 
 def test_total_reported_rwa_does_not_move(binding: _Run) -> None:
     """The floor is still reported, once, where Annex II puts it: OF 02.00 r0010
-    c0010 is U-TREA and c0030 the floor (0.60 x 2,740,000 - 800); the engine's
-    ledger is untouched."""
+    c0010 is U-TREA and c0030 the floor (0.60 x 2,740,000 - 800). The engine's
+    ledger is the same whole-book max since P1.367 (it was 1,699,200.00, the
+    modelled subset floored with the 140,000.00 SA book re-added outside it)."""
     # Act
     c02 = binding.corep.c_02_00
     assert c02 is not None, "OF 02.00 was not generated"
     # Assert
     assert _cell(c02, "0010", "0010") == pytest.approx(1_245_491.2910688268)
     assert _cell(c02, "0010", "0030") == pytest.approx(1_643_200.0)
-    assert float(binding.ledger["rwa_final"].sum()) == pytest.approx(1_699_200.0)
+    assert float(binding.ledger["rwa_final"].sum()) == pytest.approx(1_643_200.0)
 
 
 class _Forced(NamedTuple):
@@ -214,9 +228,8 @@ def test_a_forced_binding_floor_leaves_no_add_on_in_any_template(forced: _Forced
 
 @pytest.mark.parametrize("portfolio", ["irb-shapes", "rich"])
 def test_a_forced_binding_floor_leaves_slotting_rwea_unfloored(portfolio: str) -> None:
-    """OF 08.06 col 0080 ("See OF CR IRB 1 instructions for column 0260"): the two
-    maturity Total rows of every SL-type sheet add up to the slotting legs' own
-    RWEA."""
+    """OF 08.06 col 0080 ("See OF CR IRB 1 instructions for column 0260"): the overall
+    Total rows across all SL-type sheets add up to the slotting legs' own RWEA."""
     # Arrange
     sa_t2 = {"irb-shapes": 1_500_000.0, "rich": 6_000_000.0}[portfolio]
     run = _run(portfolio, sa_t2)
@@ -225,7 +238,7 @@ def test_a_forced_binding_floor_leaves_slotting_rwea_unfloored(portfolio: str) -
     assert floored > 0.0, "no add-on on the slotting legs: proves nothing"
     # Act
     reported = sum(
-        float(sheet.filter(pl.col("row_ref").is_in(["0110", "0120"]))["0080"].fill_null(0.0).sum())
+        float(sheet.filter(pl.col("row_ref") == "0095")["0080"].fill_null(0.0).sum())
         for sheet in run.corep.c08_06.values()
     )
     # Assert
@@ -233,8 +246,8 @@ def test_a_forced_binding_floor_leaves_slotting_rwea_unfloored(portfolio: str) -
 
 
 def test_a_forced_binding_floor_leaves_counterparty_rwea_unfloored() -> None:
-    """The add-on also lands on SA-CCR legs (floor-eligible in the engine). C 34.01
-    col 0020 and OF 09.01 col 0090 (the all-countries total) report their own
+    """The add-on also lands on SA-CCR legs (floor-eligible in the engine). C 34.02
+    row 0030 col 0200 and OF 09.01 col 0090 (the all-countries total) report their own
     RWEA; OF 07.00 col 0220 joins them once c07.py takes ``own_rwea``."""
     # Arrange
     run = _run("ccr", 400_000.0)
@@ -244,10 +257,10 @@ def test_a_forced_binding_floor_leaves_counterparty_rwea_unfloored() -> None:
     floored = float(sa_ccr["rwa_final"].sum()) - float(sa_ccr["rwa_pre_floor"].sum())
     assert run.summary.portfolio_floor_binding, "the floor does not bind: proves nothing"
     assert floored > 0.0, "no add-on on the SA-CCR legs: proves nothing"
-    assert run.corep.c34_01 is not None, "C 34.01 was not generated"
+    assert "all" in run.corep.c34_02, "C 34.02 total sheet was not generated"
     assert run.corep.c09_01 is not None, "OF 09.01 was not generated"
     # Act
-    c34_rwea = _cell(run.corep.c34_01, "0010", "0020")
+    c34_rwea = _cell(run.corep.c34_02["all"], "0030", "0200")
     c09_rwea = _cell(run.corep.c09_01["TOTAL"], "0170", "0090")
     # Assert
     assert c34_rwea == pytest.approx(float(sa_ccr["rwa_pre_floor"].sum()))

@@ -7,10 +7,75 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
-- (Next release changes will go here)
+
+- Run `rwa-filer mcp` from a local agent client to browse a returns directory, open a file, and investigate validation findings over stdio. Use `--root` to choose the directory.
+- Run `rwa-filer dash --mcp` and share a return from the file picker or Overview. A local agent can read its current draft, validation findings, rule failures and reported cells.
 
 ### Changed
-- (Next release changes will go here)
+
+- **Break queue** opens on searchable failures, **Cell inspector** on the worksheet, and **Revision review** on the verdict and changed values. Analysts can expand evidence, filters and draft controls as needed in either existing theme.
+- CSV and Parquet return readers now open the exact filename selected, including names with square brackets.
+
+---
+
+## [0.1.12] - 2026-11-28
+
+### Added
+- Export filtered failures from the Rules tab as Markdown or Excel, including cell values, published rule text and optional reporting-unit figures.
+
+---
+
+## [0.1.11] - 2026-11-28
+
+### Changed
+- Templates prepares reporting unit inputs in the background and reuses completed
+  controls across cell selections. A delayed loading indicator identifies the requested cell.
+
+---
+
+## [0.1.10] - 2026-11-27
+
+### Added
+- Choose a supplied group in a CSV or Parquet file with `--breakdown reporting_unit
+  --group-code Group` or the dashboard's **Group code** field. Validation and filing
+  use the group's facts. Investigate shows the contributing units' figures and text.
+
+### Changed
+- Monetary detail aggregation now refuses repeated numeric open-row identifiers.
+
+### Fixed
+- The Referee dashboard shows the completed run and its disagreements together,
+  including when a worker finishes while the page is rendering.
+
+---
+
+## [0.1.9] - 2026-11-25
+
+### Added
+- Select **Errors only** in dashboard review filters or pass `--errors-only`
+  to `rwa-filer validate` to hide warnings from the working list.
+
+### Changed
+- The CLI and dashboard zero filter now also hides warnings caused solely by a
+  reported zero in a must-be-empty cell, including PRA001 rule `boe_b0430`.
+- The CLI text breakdown follows the selected review filters. The JSON report
+  and evidence retain all occurrences.
+
+---
+
+## [0.1.8] - 2026-11-25
+
+### Changed
+- Dashboard review filters now follow an open return across tabs. Warning
+  materiality and zero-only error settings apply to template highlights,
+  cell details and review lists. Filing verdicts and evidence use every occurrence.
+
+---
+
+## [0.1.7] - 2026-11-25
+
+### Changed
+- Version bump for PyPI release
 
 ---
 

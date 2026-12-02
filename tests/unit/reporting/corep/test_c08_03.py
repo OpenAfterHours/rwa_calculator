@@ -11,9 +11,11 @@ import math
 import polars as pl
 import pytest
 
+from rwa_calc.reporting import lineage
+from rwa_calc.reporting.corep import C08_03_PD_PARENT_REFS
 from rwa_calc.reporting.corep.generator import COREPTemplateBundle
 from rwa_calc.reporting.membership import cell_membership
-from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
+from tests.fixtures.recon_ledger import LedgerShimCorepGenerator, with_reporting_ledger
 
 # RE-ANCHORED 2026-11-13: the Basel 3.1 OF 08 sheets moved from exposure-class keys to the
 # published axis (taxonomy v4.1.1 OF08.01.01.01); each OF08_* name is one published sheet.
@@ -25,10 +27,9 @@ from tests.unit.reporting.corep._irb_sheet_frames import (
 class _FrameSource:
     """Minimal reporting source for checking cell drilldown membership."""
 
-    framework = "CRR"
-
-    def __init__(self, frame: pl.LazyFrame) -> None:
+    def __init__(self, frame: pl.LazyFrame, framework: str = "CRR") -> None:
         self._frame = frame
+        self.framework = framework
 
     def scan_results(self) -> pl.LazyFrame:
         return self._frame
@@ -388,7 +389,7 @@ class TestC0803Generation:
 
         assert retained["0060"][0] == pytest.approx(1.0)
         assert retained["0100"][0] == pytest.approx(0.045)
-        assert retained["0110"][0] == pytest.approx(1.0)
+        assert retained["0110"][0] == pytest.approx(-1.0)
         assert covered["0060"][0] == pytest.approx(0.0)
         assert covered["0100"][0] == pytest.approx(0.064)
         assert covered["0110"][0] == pytest.approx(0.0)
@@ -624,13 +625,86 @@ class TestC0803ColumnValues:
         assert row["0100"][0] == pytest.approx(6.75, rel=1e-4)
 
     def test_provisions(self) -> None:
-        """Col 0110 (provisions) sums scra + gcra provisions for the bucket."""
+        """Col 0110 (provisions) sums scra + gcra provisions for the bucket, as a
+        non-positive figure (see the sign test below)."""
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_irb_pd_range_results())
         corp = bundle.c08_03["corporate"]
         row = corp.filter(pl.col("row_ref") == "0060")
-        # E2: scra=4.0 + gcra=4.0 = 8.0
-        assert row["0110"][0] == pytest.approx(8.0, rel=1e-4)
+        # E2: scra=4.0 + gcra=4.0 = 8.0, reported as -8.0
+        assert row["0110"][0] == pytest.approx(-8.0, rel=1e-4)
+
+    @pytest.mark.parametrize(
+        ("framework", "sheet", "provisions"),
+        [
+            # CRR: one corporate sheet holds all five legs: 5 + 8 + 6 + 15 + 200.
+            ("CRR", "corporate", 234.0),
+            # Basel 3.1: the F-IRB non-SME sheet holds E1, E2, E4, E5 (E3 is A-IRB):
+            # 5 + 8 + 15 + 200.
+            ("BASEL_3_1", OF08_CORPORATE_NON_SME_FIRB, 228.0),
+        ],
+        ids=["crr", "b31"],
+    )
+    def test_provisions_are_reported_as_a_non_positive_figure(
+        self, framework: str, sheet: str, provisions: float
+    ) -> None:
+        """Col 0110 is never positive, in either regime.
+
+        The published sign rules say so in as many words: EBA v10306_s
+        ``{C 08.03} <= 0`` on column 0110 and the Bank's boe_b0310
+        ``{t: OF08.03.01.01} <= 0`` ("Value adjustments and provisions should be
+        negative values or zero"). The column is the same taxonomy metric
+        (``eba_met:mi211``) as C 08.01 col 0290, "(-) VALUE ADJUSTMENTS AND
+        PROVISIONS", which Annex II section 1.3 para 9 has reported negative, and
+        boe_b0740 equates the two. The C 08.03 label carries no "(-)", which is
+        why the generator used to emit it positive.
+        """
+        # Arrange
+        gen = LedgerShimCorepGenerator()
+        # Act
+        bundle = gen.generate_from_lazyframe(_irb_pd_range_results(), framework=framework)
+        frame = bundle.c08_03[sheet]
+        leaves = frame.filter(~pl.col("row_ref").is_in(list(C08_03_PD_PARENT_REFS)))
+        # Assert
+        assert (frame["0110"].fill_null(0.0) <= 0.0).all(), frame.select("row_ref", "0110")
+        assert float(leaves["0110"].sum()) == pytest.approx(-provisions)
+
+    @pytest.mark.parametrize(
+        ("framework", "sheet", "row_ref"),
+        [
+            # E2 (scra 4 + gcra 4) alone in its band: CRR allocates on pd_floored
+            # 0.5% (row 0060), Basel 3.1 on the pre-input-floor pd 0.4% (row 0050).
+            ("CRR", "corporate", "0060"),
+            ("BASEL_3_1", OF08_CORPORATE_NON_SME_FIRB, "0050"),
+        ],
+        ids=["crr", "b31"],
+    )
+    def test_provisions_drill_down_reconciles_to_the_negated_cell(
+        self, framework: str, sheet: str, row_ref: str
+    ) -> None:
+        """Col 0110's drill-down carries the cell's sign, so it still reconciles.
+
+        The generator reports col 0110 non-positive (the sign test above). Lineage
+        (``CellQuery.sign``) and ``analysis/return_recon.py`` read the sign from
+        the plan's ``negative_cols``, not from the reported frame, so a sign the
+        plan does not declare leaves a -8.0 cell beside a +8.0 drill-down that no
+        longer reconciles. C 08.01 col 0290, the same metric, declares its sign on
+        the plan for this reason.
+        """
+        # Arrange
+        source = _FrameSource(with_reporting_ledger(_irb_pd_range_results()), framework)
+        resolver = lineage.sheet_lineage(source, "c08_03", sheet)
+        assert resolver is not None
+        # Act
+        query = resolver.query(row_ref, "0110")
+        cell = resolver.cell(row_ref, "0110")
+        # Assert
+        assert query is not None
+        assert cell is not None
+        assert cell.rows["exposure_reference"].to_list() == ["E2"]
+        assert query.sign == "negated"
+        assert cell.cell_value == pytest.approx(-8.0)
+        assert cell.contribution_total == pytest.approx(8.0)
 
     def test_obligor_count(self) -> None:
         """Col 0060 (obligors) counts unique counterparty references."""

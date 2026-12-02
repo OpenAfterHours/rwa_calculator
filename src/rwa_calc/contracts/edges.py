@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from rwa_calc.domain.branch_reasons import BRANCH_REASON_VOCABULARIES, reason_dtype
+from rwa_calc.domain.table_keys import SA_RW_TABLE_KEY, table_key_dtype
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -72,12 +73,56 @@ LOAN_SPLIT_CARRIERS: tuple[str, str, str] = (
     LOAN_SPLIT_RESIDUAL_RW_COL,
 )
 
+# The firm's Basel 3.1 investment-grade assessment of an unrated non-SME corporate,
+# where it sets the row's exposure-class weight (P1.475), named once for its three
+# sites: the SA dispatcher writes it (``engine/sa/investment_grade.py``), the
+# calculation edges below declare it, and OF 08.01 row 0200 reads it
+# (``reporting/corep/c08.py``). Art. 122(6) on SA-branch rows, Art. 122(8)(b) on
+# IRB-approach rows.
+INVESTMENT_GRADE_ASSESSED_COL: str = "sa_investment_grade_assessed"
+
 # The applied exposure class an exposure would have had were it not in default,
 # named once for its two sites: the aggregator writes it beside the applied class
 # (``engine/aggregator/aggregator.py::_add_exposure_class_applied``) and OF 07.00
 # reads it to put memorandum rows 0300 / 0320 on the sheet of that class
 # (``reporting/corep/c07_sheet_scope.py``; PS1/26 Annex II ¶54).
 REPORTING_CLASS_PRE_DEFAULT_COL: str = "reporting_class_pre_default"
+
+# The covered leg's OWN IRB exposure value before the cross-approach CCF swap,
+# named once for its two sites: the CRM stage writes it where it re-values the
+# covered part of an IRB leg at the SA conversion factor (``engine/crm/
+# guarantees.py::_apply_cross_approach_ccf``), and the IRB stage settles the leg
+# back on it wherever the guarantee is NOT finally SA risk-weight substituted —
+# declined, or double default (``engine/irb/guarantee.py``; P1.398). Null where
+# no swap.
+CROSS_APPROACH_CCF_OWN_EAD_COL: str = "ead_pre_cross_approach_ccf"
+
+# A guarantor leg's covered amount if every guarantee covered after the exposure's
+# funded protection, as a share of the covered amount the CRM split gave it
+# (P1.493), named once for its two sites: the CRM stage writes it on every guarantor
+# leg (``engine/crm/guarantees.py``), below 1.0 only on an SA exposure whose
+# Simple-Method / Art. 232 funded protection and guarantees together exceed it; the
+# SA stage reads it when it places each guarantee before or after the funded
+# protection and re-sizes the legs (``engine/crm/funded_first.py``,
+# ``engine/sa/rw_adjustments.py::apply_protection_order``), then sets it to 1.0 on
+# every leg it decided. Null on every row that is not a guarantor leg.
+FUNDED_FIRST_COVER_SCALE_COL: str = "guarantee_funded_first_scale"
+
+# The PS1/26 Art. 154(4A)(b) property-location carrier (P1.337), named once for its
+# two sites: the hierarchy stage writes it from the collateral rows'
+# ``property_country_code`` (``engine/hierarchy/property_location.py``) and the IRB
+# post-model adjustments read it to keep the 10% mortgage RWEA floor off an exposure
+# that is not "secured by UK residential immovable property"
+# (``engine/irb/adjustments.py``). True only on POSITIVE evidence: a possibly-
+# residential (any ``property_type`` but commercial, null included) ``real_estate``
+# row located by an officially assigned non-GB ISO code (not a placeholder such as
+# "ZZ") is pledged to the exposure, its immediate parent facility or its
+# counterparty, AND no possibly-residential property that is in the UK or unlocated
+# reaches the exposure by ANY route the CRM attaches real estate by
+# (``collateral_links``, any ancestor facility, any real-estate alias, or property
+# data — ``property_type`` / ``ltv`` — on the loan row itself). Anything else reads
+# False — and the floor applies.
+NON_UK_RESIDENTIAL_SECURITY_COL: str = "re_collateral_residential_non_uk_only"
 
 
 class EdgeContractViolation(Exception):
@@ -397,12 +442,6 @@ def reseal_with(
     by ``conform`` (which would drop the mutation without a trace), so the
     re-brand stays faithful to the producer-seal contract.
 
-    The single production caller today is the aggregation stage's post-run
-    BA-CVA roll-up, which broadcasts the portfolio ``cva_rwa`` scalar onto the
-    already-sealed results frame (``engine/stages/aggregate.py``). See
-    ``AGGREGATOR_EXIT_EDGE`` for the two-legitimate-seal-point invariant this
-    exists to preserve.
-
     Args:
         frame: An already-sealed frame. The incoming brand is not checked —
             the caller owns provenance and ``conform`` re-validates the full
@@ -603,6 +642,7 @@ def _raw_table_edges() -> dict[str, EdgeContract]:
         "fx_rates": schemas.FX_RATES_SCHEMA,
         "model_permissions": schemas.MODEL_PERMISSIONS_SCHEMA,
         "securitisation_allocations": schemas.SECURITISATION_ALLOCATION_SCHEMA,
+        "securitisation_positions": schemas.SECURITISATION_POSITION_SCHEMA,
         # Multi-entity reporting registries (CRR Art. 6 / 11-18). Loader edges so
         # the per-table coverage contract (one edge per RawDataBundle LazyFrame
         # field, test_edge_contracts.py) holds and the contract-derived test
@@ -682,11 +722,13 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "product_type": EdgeColumn(dtype=pl.String),
         "book_code": EdgeColumn(dtype=pl.String),
         # CRR Art. 113(6) core-UK-group 0% RW carrier. Additive scope column
-        # threaded from the lending schemas (facility / loan / contingent) so the
-        # SA final-RW override can read the row's own eligibility after CRM;
-        # stripped at the branch-exit edge (never reaches the aggregator). Optional
-        # with a False default + Boolean null-fill so CCR/SFT synthetic rows (out of
-        # scope this wave) and any diagonal-concat gap resolve to "not eligible".
+        # threaded from the lending schemas (facility / loan / contingent) — and
+        # projected onto the SA-CCR / SFT synthetic rows from their netting sets /
+        # trades — so the SA final-RW override can read the row's own eligibility
+        # after CRM; stripped at the branch-exit edge (never reaches the
+        # aggregator). Optional with a False default + Boolean null-fill so an
+        # untagged synthetic row and any diagonal-concat gap resolve to "not
+        # eligible".
         "intragroup_zero_rw_eligible": EdgeColumn(
             dtype=pl.Boolean,
             required=False,
@@ -712,6 +754,29 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
             null_meaning="False = permanent partial use (not scheduled to move to IRB); "
             "the firm sets True on an SA exposure covered by an approved Art. 148 "
             "sequential-implementation (roll-out) plan",
+        ),
+        # PS1/26 Art. 110A due-diligence inputs, threaded from LOAN_SCHEMA and
+        # CONTINGENTS_SCHEMA (the loader defaults the attestation to False there) to
+        # the SA calculator: the SA004 census reads the attestation, and
+        # ``apply_due_diligence_override`` reads the override weight. Undeclared, this
+        # seal stripped both and the override was dead (P1.368). Optional with NO
+        # default and NO null fill, deliberately unlike is_under_irb_rollout:
+        # facility-undrawn, SA-CCR and SFT rows have no attestation field and must
+        # stay null — filled to False they would make SA004 fire on every facility or
+        # derivatives book, whatever the firm attested. Stripped at the branch exit.
+        "due_diligence_performed": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            citation="PS1/26 Art. 110A",
+            null_meaning="null = this row type has no attestation field (facility-undrawn, "
+            "SA-CCR and SFT rows); the SA004 census does not count it. Loan and contingent "
+            "rows are never null: the loader defaults an unreported attestation to False",
+        ),
+        "due_diligence_override_rw": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="PS1/26 Art. 122(4)",
+            null_meaning="null = no due-diligence override; the SA risk weight stands",
         ),
         "counterparty_reference": EdgeColumn(dtype=pl.String),
         "value_date": EdgeColumn(dtype=pl.Date),
@@ -778,6 +843,7 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "is_payroll_loan": EdgeColumn(dtype=pl.Boolean),
         "is_buy_to_let": EdgeColumn(dtype=pl.Boolean),
         "is_under_construction": EdgeColumn(dtype=pl.Boolean),
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "has_one_day_maturity_floor": EdgeColumn(dtype=pl.Boolean),
         "is_sft": EdgeColumn(dtype=pl.Boolean),
         "effective_maturity": EdgeColumn(dtype=pl.Float64),
@@ -859,6 +925,32 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "exposure_has_parent": EdgeColumn(dtype=pl.Boolean),
         "ancestor_facilities": EdgeColumn(dtype=pl.List(pl.String)),
         "root_facility_reference": EdgeColumn(dtype=pl.String),
+        # The umbrella cap on the QRRE per-individual aggregate (P1.355): the
+        # ``limit`` of the leg's ROOT facility, joined on
+        # ``root_facility_reference`` for every leg (a drawn leg's own
+        # ``facility_limit`` is its immediate sub-facility's). Optional so a
+        # directly-built or synthetic CCR/SFT frame is injected with a typed
+        # null, which applies no cap — today's result, the conservative side.
+        "root_facility_limit": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="CRR Art. 154(4)(c) / PS1/26 Art. 147(5A)(c)",
+            null_meaning="null = no root facility, or the root carries no limit; "
+            "no umbrella cap is applied to the QRRE aggregate (never fabricated)",
+        ),
+        # What the leg draws against that root limit, in the ROOT facility's
+        # currency (P1.355): a loan's drawn balance or a contingent's amount,
+        # floored at 0; 0 on a headroom row. The classifier caps an individual
+        # at the umbrella only where these sum to no more than the root limit.
+        "root_facility_utilisation": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="CRR Art. 154(4)(c) / PS1/26 Art. 147(5A)(c)",
+            null_meaning="null = the run holds no FX rate to put the drawing in the "
+            "root facility's currency, or the frame never ran the hierarchy "
+            "producer; the drawing is unmeasurable and no umbrella cap is applied "
+            "to that individual's aggregate under the root (never zero-filled)",
+        ),
         "facility_hierarchy_depth": EdgeColumn(dtype=pl.Int8),
         "cqs": EdgeColumn(
             dtype=pl.Int8,
@@ -909,6 +1001,15 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
             null_meaning="hierarchy fills null->True (unreported RE qualifies unless flagged)",
         ),
         "prior_charge_ltv": EdgeColumn(dtype=pl.Float64),
+        "external_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "own_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "external_pari_passu_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
         "total_exposure_amount": EdgeColumn(dtype=pl.Float64),
         "residential_collateral_value": EdgeColumn(dtype=pl.Float64),
         "property_collateral_value": EdgeColumn(dtype=pl.Float64),
@@ -916,6 +1017,24 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "commercial_collateral_value_uncapped": EdgeColumn(dtype=pl.Float64),
         "has_facility_property_collateral": EdgeColumn(dtype=pl.Boolean),
         "re_collateral_non_qualifying": EdgeColumn(dtype=pl.Boolean),
+        # Real estate that is, or may be, residential reaches the exposure
+        # (P1.324; ``enrich.enrich_with_residential_security``). Presence, never
+        # weighted, independent of row order, read on the routes the CRM
+        # allocates collateral on: direct, the parent or ANY ancestor facility,
+        # the obligor, and each ``collateral_links`` beneficiary. Unlike
+        # ``residential_collateral_value`` (drawn-basis, 0 on an undrawn row) and
+        # ``property_type`` (keep-first), it sees the house behind an undrawn row,
+        # a mixed security, a link, a root-facility pledge and a residential
+        # ``collateral_type`` synonym. The Basel 3.1 IRB floors read it to keep a
+        # residential-secured retail row on the Art. 154(4A)(b) / 163(1)(b) /
+        # 164(4)(a) limbs. Required: the hierarchy always emits it (False with no
+        # usable collateral table).
+        "re_collateral_may_be_residential": EdgeColumn(
+            dtype=pl.Boolean,
+            citation="PS1/26 Art. 147(5B)",
+            null_meaning="unknown (e.g. a synthetic CCR row): read as possibly residential, "
+            "so a commercial-typed row stays on the residential limbs",
+        ),
         # Collateral-level ADC flags, any-True per beneficiary and OR-ed across
         # the direct / facility / counterparty levels (review RE-01 / RE-02).
         # The classifier ORs ``re_collateral_is_adc`` into ``is_adc`` and carries
@@ -935,6 +1054,31 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
             default=False,
             fill_null_default=True,
             citation="PS1/26 Art. 124K(2)",
+        ),
+        # True where the exposure's real-estate security is exactly one linked
+        # residential property and its collateral ``is_primary_residence`` is True — the
+        # security half of the PS1/26 Art. 124E(1)(a) limb (P1.473). The Basel 3.1
+        # classifier exempts a natural person's exposure carrying it from the
+        # Art. 124E(2) three-property re-route. Optional with a False default (no
+        # attestation) so synthetic CCR rows read "not a primary residence".
+        "re_collateral_is_primary_residence": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            default=False,
+            fill_null_default=True,
+            citation="PS1/26 Art. 124E(1)(a)",
+        ),
+        # PS1/26 Art. 154(4A)(b) property location (P1.337; semantics at the
+        # constant). Optional with a False default for the same reason as the ADC
+        # flags above: synthetic CCR rows are concatenated after the hierarchy and
+        # carry no property. False — and a null filled to False — keeps the 10%
+        # mortgage RWEA floor ON, the conservative side of an unknown location.
+        NON_UK_RESIDENTIAL_SECURITY_COL: EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            default=False,
+            fill_null_default=True,
+            citation="PS1/26 Art. 154(4A)(b)",
         ),
         # True where ``ltv`` was derived from the linked property value because
         # no LTV was supplied (review RE-10; ``engine/hierarchy/re_ltv.py``).
@@ -992,6 +1136,33 @@ HIERARCHY_EXIT_EDGE: EdgeContract = EdgeContract(
 )
 
 
+# SA-CCR and FCCM regulatory return inputs at netting-set grain.
+def _ccr_report_columns() -> dict[str, EdgeColumn]:
+    return {
+        "ccr_trade_count": EdgeColumn(dtype=pl.Int64, required=False, inject=False),
+        "ccr_gross_notional": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_cmv": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_margined": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "ccr_df_exposure": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "ccr_trade_detail": EdgeColumn(
+            dtype=pl.List(
+                pl.Struct(
+                    {
+                        "trade_id": pl.String,
+                        "asset_class": pl.String,
+                        "notional": pl.Float64,
+                        "mtm_value": pl.Float64,
+                        "currency": pl.String,
+                        "hedging_set": pl.String,
+                    }
+                )
+            ),
+            required=False,
+            inject=False,
+        ),
+    }
+
+
 CCR_EXIT_EDGE: EdgeContract = EdgeContract(
     name="ccr_exit",
     columns={
@@ -999,6 +1170,7 @@ CCR_EXIT_EDGE: EdgeContract = EdgeContract(
         # CCR synthetic-row provenance (CRR Art. 274-280 SA-CCR): present on
         # the post-concat frame for every run with a derivatives book —
         # diagonal_relaxed fills them as nulls on traditional lending rows.
+        **_ccr_report_columns(),
         "source_netting_set_id": EdgeColumn(dtype=pl.String),
         "ccr_method": EdgeColumn(dtype=pl.String),
         "cp_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean),
@@ -1037,6 +1209,15 @@ CCR_EXIT_EDGE: EdgeContract = EdgeContract(
             required=False,
             citation=_CITE_CRR_143,
             null_meaning="null = lending row / off-carve-out CCR row — no modelled LGD",
+        ),
+        "cva_effective_maturity_years": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 CVA Risk Part 4.3"
+        ),
+        "cva_sft_covered": EdgeColumn(
+            dtype=pl.Boolean, required=False, citation="PS1/26 CVA Risk Part 4.3"
+        ),
+        "cva_covered_ead": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 CVA Risk Part 4.3"
         ),
         "addon_aggregate": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 278"),
         "addon_by_asset_class": EdgeColumn(
@@ -1142,6 +1323,8 @@ CP_LOOKUP_COUNTERPARTIES_EDGE: EdgeContract = EdgeContract(
         "external_cqs": EdgeColumn(dtype=pl.Int8),
         "external_rating_is_issue_specific": EdgeColumn(dtype=pl.Boolean),
         "internal_model_id": EdgeColumn(dtype=pl.String),
+        "internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "counterparty_has_parent": EdgeColumn(dtype=pl.Boolean),
     },
 )
@@ -1172,6 +1355,8 @@ CP_LOOKUP_RATING_INHERITANCE_EDGE: EdgeContract = EdgeContract(
         # external-only concept; internal ratings carry PD.
         "internal_pd": EdgeColumn(dtype=pl.Float64),
         "internal_model_id": EdgeColumn(dtype=pl.String),
+        "internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "external_cqs": EdgeColumn(dtype=pl.Int8),
         "external_rating_is_issue_specific": EdgeColumn(
             dtype=pl.Boolean, citation="PS1/26 Art. 139(2B)"
@@ -1231,6 +1416,8 @@ def _classifier_added_columns() -> dict[str, EdgeColumn]:
         "cp_eca_score": EdgeColumn(dtype=pl.Int8, citation="CRR Art. 137"),
         "cp_institution_cqs": EdgeColumn(dtype=pl.Int8),
         "cp_internal_model_id": EdgeColumn(dtype=pl.String),
+        "cp_internal_rating_grade": EdgeColumn(dtype=pl.String, required=False),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         # SME determination (CRR Art. 501 / PS1/26 Art. 153(4))
         "sme_size_metric_gbp": EdgeColumn(dtype=pl.Float64),
         "sme_size_source": EdgeColumn(dtype=pl.String),
@@ -1340,8 +1527,8 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
     values / nulls, never as absent columns.
     """
     return {
-        # Provision resolution (CRR Art. 111(2)) and CCF (Art. 111 / 166)
-        "nominal_after_provision": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 111(2)"),
+        # Provision resolution (CRR Art. 111(1)) and CCF (Art. 111 / 166)
+        "nominal_after_provision": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 111(1)"),
         "ccf": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 111(1)"),
         "ccf_calculation": EdgeColumn(dtype=pl.String),
         "ccf_original": EdgeColumn(dtype=pl.Float64),
@@ -1372,6 +1559,11 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
         # Collateral allocation (CRR Art. 193-230)
         "collateral_allocated": EdgeColumn(dtype=pl.Float64),
         "collateral_adjusted_value": EdgeColumn(dtype=pl.Float64),
+        "slotting_fccm_exposure_increase": EdgeColumn(
+            dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"
+        ),
+        "slotting_fccm_cvam": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
+        "slotting_fccm_haircuts": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
         "collateral_market_value": EdgeColumn(dtype=pl.Float64),
         "collateral_financial_value": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_value": EdgeColumn(dtype=pl.Float64),
@@ -1431,9 +1623,14 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
         "post_crm_counterparty_guaranteed": EdgeColumn(dtype=pl.String),
         "post_crm_exposure_class_guaranteed": EdgeColumn(dtype=pl.String),
         "protection_type": EdgeColumn(dtype=pl.String),
-        # Provisions
+        # Provisions. ``provision_allocated`` is every provision row (the IRB
+        # EL comparison needs general CRA, Art. 159(1) 'B'(i));
+        # ``provision_specific_allocated`` is specific CRA only — what the SA
+        # deduction nets (Art. 111(1)) and the Art. 127(1) default test reads,
+        # and on a defaulted IRB / slotting row the Art. 159(1) 'D' amount.
         "provision_allocated": EdgeColumn(dtype=pl.Float64),
-        "provision_deducted": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 111(2)"),
+        "provision_specific_allocated": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 111(1)"),
+        "provision_deducted": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 111(1)"),
         # Path-dependent OPTIONAL columns: real values only when the
         # producing sub-step ran (guarantee / provision / FCSM); injected as
         # typed nulls otherwise so the downstream shape is uniform. The
@@ -1455,6 +1652,24 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
         "guarantee_reference": EdgeColumn(dtype=pl.String, required=False),
         "guarantor": EdgeColumn(dtype=pl.String, required=False),
         "guarantor_seniority": EdgeColumn(dtype=pl.String, required=False),
+        # P1.398: the covered leg's own IRB exposure value before the cross-approach
+        # CCF swap. Injected as a typed null when the guarantee sub-step did not run,
+        # which is also its meaning on every row the swap did not touch.
+        CROSS_APPROACH_CCF_OWN_EAD_COL: EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="CRR Art. 166",
+            null_meaning="null = no cross-approach CCF substitution on this row",
+        ),
+        # P1.493: a guarantor leg's funded-protection-first cover, as a share of
+        # the cover the split gave it. Injected as a typed null when the guarantee
+        # sub-step did not run, which is also its meaning off a guarantor leg.
+        FUNDED_FIRST_COVER_SCALE_COL: EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="CRR Art. 193",
+            null_meaning="null = not a guarantor leg",
+        ),
         # guarantor_entity_type stays CONDITIONAL (inject=False): it is the
         # run-level presence SENTINEL for the SA/IRB guarantee-substitution
         # machinery (engine/sa/namespace.py, engine/irb/guarantee.py), which
@@ -1470,9 +1685,37 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             dtype=pl.String, required=False, inject=False, citation="CRR Art. 235"
         ),
         "guarantor_country_code": EdgeColumn(dtype=pl.String, required=False),
-        "guarantor_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean, required=False),
+        # The guarantor's OWN is_equivalent_jurisdiction (joined from its
+        # counterparty row), read by the Art. 116(5) gate in the guarantor PSE
+        # branch. Never filled: null means NOT equivalent.
+        "guarantor_is_equivalent_jurisdiction": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            null_meaning="not equivalent (no Treasury determination asserted)",
+            citation="CRR Art. 116(5)",
+        ),
         "guarantor_scra_grade": EdgeColumn(dtype=pl.String, required=False),
+        # The guarantor's OWN sovereign_cqs / local_currency (joined off its
+        # counterparty row, P1.335): the home-sovereign CQS an unrated institution,
+        # non-named MDB, PSE or RGLA guarantor is weighted off, and the currency the
+        # PS1/26 Art. 121(6) floor tests the cover against. Never derived from the
+        # country; Int32 like cp_sovereign_cqs (LESSONS D3).
+        "guarantor_sovereign_cqs": EdgeColumn(
+            dtype=pl.Int32,
+            required=False,
+            citation="CRR Art. 121(1)",
+            null_meaning="the guarantor's central government is unrated (Art. 121(2))",
+        ),
+        "guarantor_local_currency": EdgeColumn(
+            dtype=pl.String,
+            required=False,
+            citation="PS1/26 Art. 121(6)",
+            null_meaning="not supplied: the UK / EU domestic currency of the guarantor's "
+            "country stands in",
+        ),
         "guarantor_cqs": EdgeColumn(dtype=pl.Int8, required=False, citation="CRR Art. 235"),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "guarantor_pd": EdgeColumn(dtype=pl.Float64, required=False, citation="CRR Art. 161/236"),
         "guarantor_internal_pd": EdgeColumn(dtype=pl.Float64, required=False),
         # Financial Collateral Simple Method (CRR Art. 222): real values only
@@ -1483,6 +1726,31 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             dtype=pl.Float64, required=False, citation="CRR Art. 222"
         ),
         "fcsm_collateral_rw": EdgeColumn(dtype=pl.Float64, required=False, citation="CRR Art. 222"),
+        # The Basel 3.1 S-TREA leg's SA exposure value (PS1/26 Art. 92(3A)(b)(ii) /
+        # Art. 111) of an IRB / slotting row, after the SA funded CRM the firm
+        # elects to recognise there (``engine/crm/sa_equivalent.py``). CONDITIONAL
+        # (inject=False): minted only under the ``output_floor`` pack Feature, so a
+        # CRR frame never carries it, exactly like ``sa_rwa``.
+        "ead_sa_equivalent": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            inject=False,
+            citation="PS1/26 Art. 92(3A)",
+            null_meaning="null = an SA-branch row, whose SA exposure value is ead_final",
+        ),
+        # The PS1/26 Art. 127(1) "outstanding amount of the item or facility" of an
+        # IRB / slotting loan-book row on that same S-TREA basis (its pre-CRM Art.
+        # 111 value plus the SA split of its specific credit risk adjustments),
+        # read by the defaulted weight of its S-TREA leg
+        # (``engine/sa/defaulted_rw.py``). Conditional like ``ead_sa_equivalent``.
+        "sa_equivalent_outstanding": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            inject=False,
+            citation="PS1/26 Art. 127(1)",
+            null_meaning="null = an SA-branch or CCR row: its Art. 127(1) denominator is "
+            "its own ead_gross + provision_deducted",
+        ),
     }
 
 
@@ -1575,6 +1843,14 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
     """Columns shared by all three branch exits AND the aggregator exit."""
     return {
         **_branch_reason_columns(),
+        # P5.42: which (site, key) of a keyed SA table priced the row — read by
+        # scripts/check_table_key_census.py. Optional: a null means the SA ladder
+        # did not run for the row (a CRR IRB row is never SA-weighted).
+        SA_RW_TABLE_KEY: EdgeColumn(
+            dtype=table_key_dtype(),
+            required=False,
+            null_meaning="the SA risk-weight ladder did not run for this row",
+        ),
         "ancestor_facilities": EdgeColumn(dtype=pl.List(pl.String)),
         "approach": EdgeColumn(dtype=pl.String),
         "approach_applied": EdgeColumn(dtype=pl.String),
@@ -1588,6 +1864,11 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "ccf_original": EdgeColumn(dtype=pl.Float64),
         "ccf_unguaranteed": EdgeColumn(dtype=pl.Float64),
         "collateral_adjusted_value": EdgeColumn(dtype=pl.Float64),
+        "slotting_fccm_exposure_increase": EdgeColumn(
+            dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"
+        ),
+        "slotting_fccm_cvam": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
+        "slotting_fccm_haircuts": EdgeColumn(dtype=pl.Float64, citation="PS1/26 Art. 166C(2)"),
         "collateral_allocated": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_market_value": EdgeColumn(dtype=pl.Float64),
         "collateral_cash_value": EdgeColumn(dtype=pl.Float64),
@@ -1617,6 +1898,8 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "cp_entity_type": EdgeColumn(dtype=pl.String),
         "cp_institution_cqs": EdgeColumn(dtype=pl.Int8),
         "cp_internal_model_id": EdgeColumn(dtype=pl.String),
+        "cp_internal_rating_grade": EdgeColumn(dtype=pl.String, required=False),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean),
         "cp_is_financial_sector_entity": EdgeColumn(dtype=pl.Boolean),
         "cp_is_investment_grade": EdgeColumn(dtype=pl.Boolean),
@@ -1680,6 +1963,7 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "guarantor_reference": EdgeColumn(dtype=pl.String),
         "has_facility_property_collateral": EdgeColumn(dtype=pl.Boolean),
         "has_income_cover": EdgeColumn(dtype=pl.Boolean),
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
         "has_one_day_maturity_floor": EdgeColumn(dtype=pl.Boolean),
         "has_property_collateral": EdgeColumn(dtype=pl.Boolean),
         "has_short_term_ecai": EdgeColumn(dtype=pl.Boolean),
@@ -1772,6 +2056,15 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "pre_crm_counterparty_reference": EdgeColumn(dtype=pl.String),
         "pre_crm_exposure_class": EdgeColumn(dtype=pl.String),
         "prior_charge_ltv": EdgeColumn(dtype=pl.Float64),
+        "external_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "own_prior_charge_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
+        "external_pari_passu_ltv": EdgeColumn(
+            dtype=pl.Float64, required=False, citation="PS1/26 Art. 124F"
+        ),
         "product_type": EdgeColumn(dtype=pl.String),
         "property_collateral_value": EdgeColumn(dtype=pl.Float64),
         "property_type": EdgeColumn(dtype=pl.String),
@@ -1836,6 +2129,25 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "risk_weight_pre_currency_mismatch": EdgeColumn(
             dtype=pl.Float64, required=False, inject=False
         ),
+        # OF 08.01 row 0200 reads this so the row holds the legs whose output-floor
+        # weight is the Art. 122(6)(a) 65% under the Art. 122(8)(b) election, not
+        # every leg with a raw ``cp_is_investment_grade``, as PS1/26 Annex II
+        # requires ("consistent with approach used for the purpose of calculating
+        # the output floor"). True = 65%, False = 135%, both set by paragraph 6.
+        # CONDITIONAL like the loan-split carriers below: the Basel 3.1 SA
+        # risk-weight step writes it on every row its unified pass weights (IRB
+        # rows carry the Art. 122(8) outcome), never under CRR; undeclared, the
+        # seal strips it.
+        INVESTMENT_GRADE_ASSESSED_COL: EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            inject=False,
+            citation="PS1/26 Art. 122(6), 122(8)(b)",
+            null_meaning="the paragraph 6 weight is not the row's exposure-class weight: "
+            "governing election not held, rated, not a corporate, or another rule sets "
+            "the weight (Art. 122(11) SME, Art. 133 subordinated, Art. 127 defaulted, "
+            "Art. 140(2), CCR trade / default-fund weights); absent = CRR run",
+        ),
         # The Basel 3.1 loan-split carriers (``engine/sa/b31_risk_weight_tables.py::
         # with_b31_loan_split_parts``): the secured share and the two part weights of
         # an Art. 124F(1) / 124H(1) weight, which OF 07.00 reports "in two parts"
@@ -1857,6 +2169,14 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
             for column in LOAN_SPLIT_CARRIERS
         },
         "sa_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        # The exposure value ``sa_rwa`` is priced on (P1.474): ``ead_final`` on a
+        # standardised row, the CRM stage's Art. 111 value on an IRB / slotting
+        # row, and NULL on an equity row — equity never passes the SA calculator,
+        # and its ``sa_rwa`` is its own pre-floor RWA (``aggregator/_equity_prep``),
+        # priced on no value in this column. Basel 3.1 only, like ``sa_rwa``.
+        "ead_sa_equivalent": EdgeColumn(
+            dtype=pl.Float64, required=False, inject=False, citation="PS1/26 Art. 92(3A)"
+        ),
         "fcsm_collateral_rw": EdgeColumn(dtype=pl.Float64, required=False),
         "fcsm_collateral_value": EdgeColumn(dtype=pl.Float64, required=False),
         "guarantee_benefit_rw": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
@@ -1869,10 +2189,30 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "guarantor_cqs": EdgeColumn(dtype=pl.Int8, required=False),
         "guarantor_entity_type": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "guarantor_internal_pd": EdgeColumn(dtype=pl.Float64, required=False),
-        "guarantor_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean, required=False),
+        "guarantor_is_equivalent_jurisdiction": EdgeColumn(
+            dtype=pl.Boolean, required=False, citation="CRR Art. 116(5)"
+        ),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "guarantor_pd": EdgeColumn(dtype=pl.Float64, required=False),
         "guarantor_rw": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "guarantor_scra_grade": EdgeColumn(dtype=pl.String, required=False),
+        # The home-sovereign carriers that priced an unrated guarantor (P1.335),
+        # declared so the calculator seal keeps them on the output as the audit
+        # trail of guarantor_rw (an undeclared column is stripped by conform).
+        "guarantor_sovereign_cqs": EdgeColumn(
+            dtype=pl.Int32,
+            required=False,
+            citation="CRR Art. 121(1)",
+            null_meaning="the guarantor's central government is unrated (Art. 121(2))",
+        ),
+        "guarantor_local_currency": EdgeColumn(
+            dtype=pl.String,
+            required=False,
+            citation="PS1/26 Art. 121(6)",
+            null_meaning="not supplied: the UK / EU domestic currency of the guarantor's "
+            "country stands in",
+        ),
         "guarantor_seniority": EdgeColumn(dtype=pl.String, required=False),
         "includes_restructuring": EdgeColumn(dtype=pl.Boolean, required=False),
         "is_guarantee_beneficial": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
@@ -1881,6 +2221,7 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
         "pre_crm_risk_weight": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "provision_on_drawn": EdgeColumn(dtype=pl.Float64, required=False),
         "provision_on_nominal": EdgeColumn(dtype=pl.Float64, required=False),
+        **_ccr_report_columns(),
         "source_netting_set_id": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "ccr_method": EdgeColumn(dtype=pl.String, required=False, inject=False),
         # Settlement-risk / default-fund audit band (Art. 308/309/378/379) —
@@ -1902,6 +2243,9 @@ def _calc_output_common_columns() -> dict[str, EdgeColumn]:
             required=False,
             inject=False,
         ),
+        "cva_effective_maturity_years": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_sft_covered": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "cva_covered_ead": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "pfe_multiplier": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "pfe_addon": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "rc_unmargined": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
@@ -1927,6 +2271,9 @@ SA_BRANCH_EDGE: EdgeContract = EdgeContract(
         "is_facility_share_candidate": EdgeColumn(
             dtype=pl.Boolean, required=False, default=False, fill_null_default=True
         ),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_internal_rating_grade": EdgeColumn(dtype=pl.String),
         "cp_is_core_market_participant": EdgeColumn(dtype=pl.Boolean),
         "is_presold": EdgeColumn(dtype=pl.Boolean),
@@ -1935,6 +2282,26 @@ SA_BRANCH_EDGE: EdgeContract = EdgeContract(
         "sl_project_phase": EdgeColumn(dtype=pl.String),
         "ead_calculation_method": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "pre_fcsm_risk_weight": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        # PS1/26 Art. 110A / 122(4) audit flag: True where the due-diligence override
+        # raised the SA risk weight. CONDITIONAL — written on every Basel 3.1 run and
+        # never under CRR. SA branch only: on an IRB row the override raises just the
+        # output-floor SA-equivalent, never the reported weight, so the flag is not
+        # carried there.
+        "due_diligence_override_applied": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False, citation="PS1/26 Art. 122(4)"
+        ),
+        # The Simple-Method decline (P1.346): True where the Art. 222(3) blend was
+        # applied, False where the exposure's collateral outweighed it and the leg
+        # was declined (CRR Art. 193(1); PS1/26 Art. 193(2A) election). CONDITIONAL:
+        # written on every row of a Simple-Method run, never otherwise. C 07.00 /
+        # OF 07.00 col 0070 gates on it, so it must survive to the aggregator exit.
+        "fcsm_substitution_applied": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            inject=False,
+            citation="CRR Art. 193(1); PS1/26 Art. 193(2A)",
+            null_meaning="the Simple Method was not elected; absent = Comprehensive run",
+        ),
     },
 )
 
@@ -1962,9 +2329,23 @@ IRB_BRANCH_EDGE: EdgeContract = EdgeContract(
         "maturity": EdgeColumn(dtype=pl.Float64),
         "maturity_adjustment": EdgeColumn(dtype=pl.Float64),
         "mortgage_rw_floor_adjustment": EdgeColumn(dtype=pl.Float64),
+        # The Art. 154(4A)(b) scope term the floor above was gated on (P1.337),
+        # kept on the branch exit so a leg's missing add-on is explainable from
+        # the leg itself. Same False default as at the hierarchy edge.
+        NON_UK_RESIDENTIAL_SECURITY_COL: EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            default=False,
+            fill_null_default=True,
+            citation="PS1/26 Art. 154(4A)(b)",
+        ),
         "pd_floored": EdgeColumn(dtype=pl.Float64),
         "post_model_adjustment_el": EdgeColumn(dtype=pl.Float64),
         "post_model_adjustment_rwa": EdgeColumn(dtype=pl.Float64),
+        # The specific-CRA part of ``provision_allocated``: the expected-loss
+        # summary reads the branch frame to put defaulted SPECIFIC CRA in 'D'
+        # and the defaulted GENERAL CRA in 'B' (PS1/26 Art. 159(1)).
+        "provision_specific_allocated": EdgeColumn(dtype=pl.Float64, citation=_CITE_CRR_159),
         "rwa": EdgeColumn(dtype=pl.Float64),
         "rwa_pre_adjustments": EdgeColumn(dtype=pl.Float64),
         "scaling_factor": EdgeColumn(dtype=pl.Float64),
@@ -2009,6 +2390,13 @@ SLOTTING_BRANCH_EDGE: EdgeContract = EdgeContract(
     name="slotting_branch",
     columns={
         **_calc_output_common_columns(),
+        "slotting_rwa_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "slotting_el_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "el_pre_adjustment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "el_after_adjustment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "post_model_adjustment_el": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "rwa_pre_adjustments": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "post_model_adjustment_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         # Facility-share fan-out carriers — see SA_BRANCH_EDGE. A specialised-
         # lending facility's undrawn candidate takes the slotting branch, so the
         # resolver's floored-branch predicate must be able to see it here too.
@@ -2021,6 +2409,18 @@ SLOTTING_BRANCH_EDGE: EdgeContract = EdgeContract(
         "expected_loss": EdgeColumn(dtype=pl.Float64),
         "is_pre_operational": EdgeColumn(dtype=pl.Boolean),
         "is_short_maturity": EdgeColumn(dtype=pl.Boolean),
+        # The short-maturity BAND decision, distinct from the maturity fact
+        # above on one population only: CRR Table 1's < 2.5y row (mandatory,
+        # every grade) and the PS1/26 'Satisfactory'/'Weak'/'Default' single
+        # columns follow the fact; a PS1/26 'Strong'/'Good' leg is short only on
+        # column A/C, the firm's Art. 153(5)(d) election. The Art. 158(6) EL rate
+        # and the C 08.06 / CR10 maturity rows follow it.
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
+        "slotting_short_maturity_rw_applied": EdgeColumn(
+            dtype=pl.Boolean, citation="PS1/26 Art. 153(5)(c)-(d)"
+        ),
+        # See IRB_BRANCH_EDGE: the Art. 159(1) 'B' / 'D' split of provisions.
+        "provision_specific_allocated": EdgeColumn(dtype=pl.Float64, citation=_CITE_CRR_159),
         "remaining_maturity_years": EdgeColumn(dtype=pl.Float64),
         "rwa": EdgeColumn(dtype=pl.Float64),
         "slotting_el_rate": EdgeColumn(dtype=pl.Float64),
@@ -2071,7 +2471,10 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         # --- Canonical reporting projection (Phase 7 S2) ------------------
         # The per-leg substitution ledger, named once at the producer
         # (_add_reporting_projection). reporting_class/_origin and the
-        # approach twins are aliases of the sealed columns above;
+        # approach twins are aliases of the sealed columns above, save one
+        # relabel: on an F-IRB / A-IRB twin of a CRR non-named MDB the class
+        # twin reads the Art. 147(4)(c) institutions class, not the Art. 112
+        # label ``mdb`` the IRB templates have no sheet or row for (P1.366);
         # reporting_leg_role names the physical __G_/__REM guarantee split
         # (the __REM leg is `retained`);
         # reporting_method materialises the STD/FIRB/AIRB/SLOTTING/EQUITY
@@ -2080,11 +2483,15 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         "reporting_approach": EdgeColumn(dtype=pl.String, citation="CRR Art. 235"),
         "reporting_approach_origin": EdgeColumn(dtype=pl.String),
         "reporting_class": EdgeColumn(dtype=pl.String, citation="CRR Art. 235"),
-        "reporting_class_origin": EdgeColumn(dtype=pl.String, citation="CRR Art. 112"),
+        "reporting_class_origin": EdgeColumn(
+            dtype=pl.String, citation="CRR Art. 112 / Art. 147(4)(c)"
+        ),
         # The applied class with the Art. 112(1)(j) default limb left out: what an
         # exposure in default "would otherwise have been assigned to" (PS1/26 Annex
         # II rows 0300 / 0320). Equal to reporting_class_origin on every row not in
-        # default. Computed by the aggregator (_add_exposure_class_applied).
+        # default, except a CRR IRB non-named MDB, which keeps ``mdb`` here (only
+        # the SA template C 07.00 reads this column). Computed by the aggregator
+        # (_add_exposure_class_applied).
         REPORTING_CLASS_PRE_DEFAULT_COL: EdgeColumn(dtype=pl.String, citation="CRR Art. 112"),
         # The geographical mirror of the class pair (PS1/26 Annex II §3.4
         # ¶86/¶87): the origin twin is the obligor's own cp_country_code, the
@@ -2279,10 +2686,15 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         ),
         # ------------------------------------------------------------------
         "correlation": EdgeColumn(dtype=pl.Float64),
+        "cp_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_internal_grade": EdgeColumn(dtype=pl.String, required=False),
+        "guarantor_grade_model_id": EdgeColumn(dtype=pl.String, required=False),
         "cp_internal_rating_grade": EdgeColumn(dtype=pl.String),
         "cp_is_core_market_participant": EdgeColumn(dtype=pl.Boolean),
         "el_after_adjustment": EdgeColumn(dtype=pl.Float64),
         "el_excess": EdgeColumn(dtype=pl.Float64),
+        "slotting_rwa_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "slotting_el_pma_scope": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "el_pre_adjustment": EdgeColumn(dtype=pl.Float64),
         "el_shortfall": EdgeColumn(dtype=pl.Float64),
         "equity_type": EdgeColumn(dtype=pl.String, required=False),
@@ -2374,6 +2786,16 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         "is_pre_operational": EdgeColumn(dtype=pl.Boolean),
         "is_presold": EdgeColumn(dtype=pl.Boolean),
         "is_short_maturity": EdgeColumn(dtype=pl.Boolean),
+        # Slotting legs only (null elsewhere): the short-maturity band — see
+        # SLOTTING_BRANCH_EDGE. C 08.06 / CR10 key their maturity rows on it, so
+        # a column-B 'Strong' leg never sits on the 50% row, and a short-dated
+        # 'Satisfactory'/'Weak'/'Default' leg sits on its < 2.5-year row.
+        "slotting_stronger_treatment": EdgeColumn(dtype=pl.Boolean, required=False),
+        "slotting_short_maturity_rw_applied": EdgeColumn(
+            dtype=pl.Boolean,
+            citation="PS1/26 Art. 153(5)(c)-(d)",
+            null_meaning="null = not a slotting leg",
+        ),
         "k": EdgeColumn(dtype=pl.Float64),
         "lgd_floored": EdgeColumn(dtype=pl.Float64),
         "lgd_input": EdgeColumn(dtype=pl.Float64),
@@ -2413,6 +2835,14 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         "is_double_default_eligible": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
         "pre_crm_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "pre_fcsm_risk_weight": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        # SA-branch audit flag (see SA_BRANCH_EDGE): null on IRB and slotting rows and
+        # on equity-calculator rows (the equity_exposures table), which never carry it.
+        # Equity-class rows from the loan / contingent tables are SA-branch rows and do.
+        "due_diligence_override_applied": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False, citation="PS1/26 Art. 122(4)"
+        ),
+        # C 07.00 col 0070's gate — see SA_BRANCH_EDGE (P1.346).
+        "fcsm_substitution_applied": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
         "risk_weight_irb_original": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "rw_direct": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "rwa_irb_original": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
@@ -2420,20 +2850,37 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         # aggregation stage's CVA roll-up so the COREP C 34.04 (P8.50) and
         # Pillar III CCR2 (P8.51) consumers can read the scalar from the results
         # LazyFrame (PRA PS1/26 Own Funds Part 4(b); CVA Part 4.2-4.4).
+        "retained_position_pool": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "retained_position_treatment": EdgeColumn(dtype=pl.String, required=False, inject=False),
+        "retained_position_cet1_deduction": EdgeColumn(
+            dtype=pl.Float64, required=False, inject=False
+        ),
+        "reporting_cva_coverage_complete": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
+        "reporting_credit_model_permission": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
+        "reporting_any_model_permission": EdgeColumn(
+            dtype=pl.Boolean, required=False, inject=False
+        ),
+        "reporting_floor_applicable": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
+        "cva_capital": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_reduced": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_systematic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_idiosyncratic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_hedged": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_hedged_systematic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_hedged_idiosyncratic": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_misalignment": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
+        "cva_k_full": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "cva_rwa": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
     },
 )
 """The reporting input contract — the aggregator's combined per-leg results frame.
 
-Two-seal-point invariant: this edge has exactly TWO legitimate seal sites, and
-no others may brand a frame ``aggregator_exit``:
-
-1. the aggregator itself (``engine/aggregator/aggregator.py``), which seals the
-   combined results frame at the end of ``OutputAggregator.aggregate``; and
-2. the post-aggregation BA-CVA roll-up in ``engine/stages/aggregate.py``, which
-   broadcasts the portfolio ``cva_rwa`` scalar onto the already-sealed frame via
-   ``reseal_with`` (the only sanctioned mutate-and-rebrand path). ``cva_rwa`` is
-   a declared optional column here precisely so that re-seal conforms.
+``OutputAggregator.aggregate`` broadcasts any portfolio permissions and BA-CVA
+scalars onto the combined results immediately before its producer seal.
 
 Of the ~300 declared columns, only a small ``REPORTING_SURFACE`` group is the
 actual reporting contract new template authors should read — see that frozenset.

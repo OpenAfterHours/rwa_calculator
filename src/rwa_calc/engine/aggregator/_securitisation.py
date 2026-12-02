@@ -6,10 +6,10 @@ Pipeline position:
                               -> generate_securitisation_summary
                               -> generate_securitisation_audit
 
-Phase 1 scope: flag and exclude securitised portions from standard credit-
-risk RWA totals. The securitisation RWA framework itself (SEC-SA, SEC-IRBA
--- CRR Art. 259-264 / PS1/26 Art. 261-264) is out of scope; per-pool RWA
-is reported as a placeholder ``standard_rwa * allocation_pct``.
+The allocated share of underlying credit risk is removed only for recognised
+transactions. Each retained tranche carries its external assessment of RWEA
+and CET1 deductions. The pre-transfer allocated underlying RWA remains
+available for reconciliation.
 
 Key responsibilities:
 - ``apply_residual_multiplier``: scale every monetary column on the combined
@@ -30,6 +30,7 @@ References:
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 import polars as pl
 
@@ -47,6 +48,9 @@ logger = logging.getLogger(__name__)
 # - ``expected_loss`` + EL components: IRB EL summary inputs.
 # - ``provision_allocated`` / ``provision_deducted``: provisions allocated to
 #   this row (residual share only flows on-balance-sheet).
+# - ``provision_specific_allocated``: the specific-CRA part of
+#   ``provision_allocated``, scaled with it so the EL summary's Art. 159(1)
+#   'B' / 'D' split stays a split of the same residual amount.
 # - ``reporting_ead`` / ``reporting_rwa`` / ``reporting_rw``: post-CRM
 #   reporting view (guarantee substitution).
 MONEY_COLS: tuple[str, ...] = (
@@ -57,16 +61,72 @@ MONEY_COLS: tuple[str, ...] = (
     "sa_rwa",
     "rwa_post_factor",
     "rwa_pre_factor",
+    "rwa",
+    "rwa_pre_adjustments",
+    "post_model_adjustment_rwa",
+    "mortgage_rw_floor_adjustment",
+    "unrecognised_exposure_adjustment",
+    # Scale the entire PMA bridge together: OF 08 and Art. 159 use the same residual.
     "expected_loss",
+    "el_pre_adjustment",
+    "post_model_adjustment_el",
+    "el_after_adjustment",
     "el_shortfall",
     "el_excess",
     "provision_allocated",
+    "provision_specific_allocated",
     "provision_deducted",
     "ava_amount",
     "other_own_funds_reductions",
     "reporting_ead",
     "reporting_rwa",
 )
+
+
+def retained_position_ledger(
+    positions: pl.LazyFrame, allocations: pl.LazyFrame, as_of: date
+) -> pl.LazyFrame:
+    """Bring in each assessed retained tranche once for pools actually recognised at this date."""
+    accepted = (
+        allocations.select(
+            pl.col("securitisation_pool_allocations").explode().struct.field("pool_reference")
+        )
+        .drop_nulls()
+        .unique()
+    )
+    tranche = positions.filter(pl.col("reporting_date") == as_of).join(
+        accepted, on="pool_reference", how="semi"
+    )
+    own = pl.col("own_rwea")
+    approach = (
+        pl.when(pl.col("treatment").is_in(["sec_irba", "sec_iaa"]))
+        .then(pl.lit("securitisation_modelled"))
+        .otherwise(pl.lit("securitisation_standardised"))
+    )
+    return tranche.select(
+        # Struct encoding keeps identifiers containing separators distinct.
+        pl.concat_str(
+            pl.lit("sec__"), pl.struct("pool_reference", "position_reference").struct.json_encode()
+        ).alias("exposure_reference"),
+        pl.col("pool_reference").alias("retained_position_pool"),
+        pl.col("treatment").alias("retained_position_treatment"),
+        pl.col("cet1_deduction").alias("retained_position_cet1_deduction"),
+        pl.lit("securitisation_position").alias("exposure_type"),
+        pl.lit("securitisation").alias("exposure_class"),
+        pl.lit("SECURITISATION").alias("risk_type"),
+        approach.alias("approach_applied"),
+        approach.alias("approach"),
+        pl.col("exposure_value").alias("ead_final"),
+        pl.col("standardised_rwea").alias("sa_rwa"),
+        pl.when(pl.col("exposure_value") > 0)
+        .then(own / pl.col("exposure_value"))
+        .otherwise(0.0)
+        .alias("risk_weight"),
+        own.alias("rwa"),
+        own.alias("rwa_pre_factor"),
+        own.alias("rwa_post_factor"),
+        own.alias("rwa_final"),
+    )
 
 
 def apply_residual_multiplier(
@@ -109,10 +169,8 @@ def generate_securitisation_summary(lf: pl.LazyFrame) -> pl.LazyFrame | None:
     then ``ead_final`` / ``rwa_final`` / ``expected_loss`` are multiplied by
     the row's ``allocation_pct`` and summed by ``pool_reference``.
 
-    Phase 1 reports the placeholder ``total_rwa`` = standard RWA * pct; the
-    actual securitisation-framework RWA (SEC-SA / SEC-IRBA) is out of scope
-    and lands in a future phase. Downstream consumers should treat the
-    ``total_rwa`` column as a memorandum value, not regulatory capital.
+    ``total_rwa_placeholder`` records the proportional underlying credit RWA.
+    The aggregator joins the retained positions’ externally assessed capital separately.
 
     Returns ``None`` when the input frame lacks the required columns or no
     row has any pool allocation -- distinguishes "no securitisation in

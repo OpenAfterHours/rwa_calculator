@@ -933,7 +933,9 @@ class TestELPortfolioSummary:
             {
                 "exposure_reference": ["EXP001", "EXP002"],
                 "approach_applied": ["FIRB", "AIRB"],
+                "exposure_class": ["corporate", "corporate"],
                 "rwa_post_factor": [5000000.0, 3000000.0],
+                "rwa_final": [5000000.0, 3000000.0],
                 "expected_loss": [50000.0, 30000.0],
                 "provision_allocated": [30000.0, 10000.0],
                 "el_shortfall": [20000.0, 20000.0],
@@ -966,7 +968,9 @@ class TestELPortfolioSummary:
             {
                 "exposure_reference": ["EXP001", "EXP002"],
                 "approach_applied": ["FIRB", "AIRB"],
+                "exposure_class": ["corporate", "corporate"],
                 "rwa_post_factor": [5000000.0, 3000000.0],
+                "rwa_final": [5000000.0, 3000000.0],
                 "expected_loss": [20000.0, 10000.0],
                 "provision_allocated": [50000.0, 30000.0],
                 "el_shortfall": [0.0, 0.0],
@@ -999,7 +1003,9 @@ class TestELPortfolioSummary:
             {
                 "exposure_reference": ["EXP001"],
                 "approach_applied": ["FIRB"],
+                "exposure_class": ["corporate"],
                 "rwa_post_factor": [10000000.0],
+                "rwa_final": [10000000.0],
                 "expected_loss": [10000.0],
                 "provision_allocated": [30000.0],
                 "el_shortfall": [0.0],
@@ -1030,7 +1036,9 @@ class TestELPortfolioSummary:
             {
                 "exposure_reference": ["EXP001"],
                 "approach_applied": ["FIRB"],
+                "exposure_class": ["corporate"],
                 "rwa_post_factor": [100000000.0],
+                "rwa_final": [100000000.0],
                 "el_shortfall": [0.0],
                 "el_excess": [1000000.0],
             }
@@ -1068,7 +1076,9 @@ class TestELPortfolioSummary:
             {
                 "exposure_reference": ["EXP001", "EXP002", "EXP003"],
                 "approach_applied": ["FIRB", "AIRB", "FIRB"],
+                "exposure_class": ["corporate", "corporate", "corporate"],
                 "rwa_post_factor": [4000000.0, 3000000.0, 3000000.0],
+                "rwa_final": [4000000.0, 3000000.0, 3000000.0],
                 "expected_loss": [50000.0, 10000.0, 20000.0],
                 "provision_allocated": [30000.0, 40000.0, 50000.0],
                 "el_shortfall": [20000.0, 0.0, 0.0],
@@ -1097,11 +1107,11 @@ class TestELPortfolioSummary:
         assert float(el.t2_deduction) == pytest.approx(0.0)
 
     def test_uses_rwa_final_fallback(self) -> None:
-        """Should fall back to rwa_final when rwa_post_factor is not available.
+        """The cap base reads rwa_final on a frame that carries nothing else.
 
-        Phase 3: sealed branch inputs always carry ``rwa_post_factor``, so
-        the fallback ramp is only reachable through the helper directly
-        with a frame that genuinely lacks the column.
+        Since P1.385 ``rwa_final`` LEADS the cap-base chain (the pre-floor own
+        RWEA, populated on every sealed branch row in both regimes); this frame
+        genuinely lacks ``rwa_post_factor`` and still resolves to it.
         """
         irb = pl.LazyFrame(
             {
@@ -1167,7 +1177,7 @@ class TestReportingProjection:
                         "EXP_PLAIN",
                     ],
                     "counterparty_reference": ["B01", "B01", "B02", "B02", "B03"],
-                    "exposure_class": ["CORPORATE"] * 5,
+                    "exposure_class": ["corporate"] * 5,
                     "approach": ["FIRB"] * 5,
                     "approach_applied": ["FIRB"] * 5,
                     "ead_final": [600000.0, 400000.0, 100000.0, 900000.0, 250000.0],
@@ -1178,8 +1188,8 @@ class TestReportingProjection:
                     "unguaranteed_portion": [0.0, 400000.0, 100000.0, 900000.0, 0.0],
                     "guarantor_approach": ["sa", None, None, None, None],
                     "guarantor_reference": ["GUAR01", None, None, None, None],
-                    "pre_crm_exposure_class": ["CORPORATE"] * 5,
-                    "post_crm_exposure_class_guaranteed": ["RETAIL", None, None, None, None],
+                    "pre_crm_exposure_class": ["corporate"] * 5,
+                    "post_crm_exposure_class_guaranteed": ["retail_other", None, None, None, None],
                 }
             )
         )
@@ -1315,7 +1325,10 @@ class TestReportingProjection:
         for name in self.REPORTING_COLUMNS:
             assert name in AGGREGATOR_EXIT_EDGE.columns, name
         assert AGGREGATOR_EXIT_EDGE.columns["reporting_class"].citation == "CRR Art. 235"
-        assert AGGREGATOR_EXIT_EDGE.columns["reporting_class_origin"].citation == "CRR Art. 112"
+        # The origin class is the Art. 112 applied class, relabelled to the
+        # Art. 147(4)(c) institutions class on a CRR IRB non-named MDB (P1.366).
+        origin = AGGREGATOR_EXIT_EDGE.columns["reporting_class_origin"]
+        assert origin.citation == "CRR Art. 112 / Art. 147(4)(c)"
         assert AGGREGATOR_EXIT_EDGE.columns["reporting_leg_role"].citation == "CRR Art. 235"
         benefit = AGGREGATOR_EXIT_EDGE.columns["guarantee_rwa_benefit"]
         assert benefit.citation == "CRR Art. 235"
@@ -1327,8 +1340,19 @@ class TestReportingProjection:
         guarantee_leg_results: pl.LazyFrame,
         crr_config: CalculationConfig,
     ) -> None:
-        """The alias columns equal their sealed sources row-for-row."""
+        """The alias columns equal their sealed sources row-for-row.
+
+        The two class twins are plain aliases on every leg EXCEPT an F-IRB /
+        A-IRB leg of a CRR non-named MDB, which they relabel to the Art. 147(4)(c)
+        institutions class (P1.366, pinned in
+        ``tests/unit/engine/aggregator/test_p1_366_mdb_reporting_class.py``). This
+        book holds no MDB, so the identity is exact here.
+        """
         df = self._aggregate_irb(aggregator, guarantee_leg_results, crr_config)
+        assert "mdb" not in df["exposure_class_applied"].to_list(), (
+            "an MDB leg would take the Art. 147 relabel - the plain-alias identity "
+            "below would no longer hold for it"
+        )
         for alias, source in (
             ("reporting_class", "exposure_class_post_crm"),
             ("reporting_class_origin", "exposure_class_applied"),
@@ -1369,9 +1393,9 @@ class TestReportingProjection:
         outflow = guaranteed.group_by("reporting_class_origin").agg(pl.col("reporting_ead").sum())
         inflow = guaranteed.group_by("reporting_class").agg(pl.col("reporting_ead").sum())
         assert outflow.to_dicts() == [
-            {"reporting_class_origin": "CORPORATE", "reporting_ead": 600000.0}
+            {"reporting_class_origin": "corporate", "reporting_ead": 600000.0}
         ]
-        assert inflow.to_dicts() == [{"reporting_class": "RETAIL", "reporting_ead": 600000.0}]
+        assert inflow.to_dicts() == [{"reporting_class": "retail_other", "reporting_ead": 600000.0}]
 
     def test_reporting_method_is_post_substitution(
         self,

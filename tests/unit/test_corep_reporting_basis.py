@@ -32,6 +32,7 @@ from rwa_calc.contracts.config import OutputFloorConfig
 from rwa_calc.domain.enums import InstitutionType, ReportingBasis
 from rwa_calc.reporting.corep.generator import COREPTemplateBundle
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
+from tests.fixtures.reporting_perimeter import quarterly_perimeter
 
 # =============================================================================
 # Fixtures
@@ -404,6 +405,7 @@ class TestC0807MaterialityColumns:
         bundle = gen.generate_from_lazyframe(
             _b31_irb_results(),
             framework="BASEL_3_1",
+            reporting_evidence=quarterly_perimeter("IRB test bank", irb_permission=True),
         )
         assert bundle.c08_07 is not None
         total = bundle.c08_07.filter(pl.col("row_name") == "Total")
@@ -418,6 +420,7 @@ class TestC0807MaterialityColumns:
         bundle = gen.generate_from_lazyframe(
             _b31_irb_results(),
             framework="BASEL_3_1",
+            reporting_evidence=quarterly_perimeter("IRB test bank", irb_permission=True),
             output_floor_config=_applicable_floor_config(),
         )
         assert bundle.c08_07 is not None
@@ -436,6 +439,7 @@ class TestC0807MaterialityColumns:
         bundle = gen.generate_from_lazyframe(
             _b31_irb_results(),
             framework="BASEL_3_1",
+            reporting_evidence=quarterly_perimeter("IRB test bank", irb_permission=True),
             output_floor_config=_consolidated_config(),
         )
         assert bundle.c08_07 is not None

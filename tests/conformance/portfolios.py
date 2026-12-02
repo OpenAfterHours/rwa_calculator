@@ -126,10 +126,38 @@ FLAVOURS: tuple[str, ...] = (
 )
 
 #: Entity types probed with an internal rating to reach the IRB-permission
-#: lookup. Their derived IRB class is where CRR Art. 147(3)(b)/(c) and PS1/26
-#: Art. 147(3)(f)/(g) speak most directly, and the approach they end up on is
+#: lookup. Their derived IRB class is where CRR Art. 147(3)/(4) and PS1/26
+#: Art. 147(3)(c)-(g) speak most directly, and the approach they end up on is
 #: the observable consequence of getting that class right.
-IRB_PROBE_ENTITY_TYPES: tuple[str, ...] = ("mdb_named", "international_org", "covered_bond")
+#:
+#: The quasi-sovereigns are here because CRR admits them to an IRB class and so
+#: to an IRB approach: Art. 147(3)(a) sends the RGLAs and PSEs treated as central
+#: governments to Art. 147(2)(a), Art. 147(4)(a)-(c) sends the others and the
+#: non-0% MDBs to Art. 147(2)(b), and this grid's permission set covers both.
+#: ``mdb_named`` and ``international_org`` reach F-IRB / A-IRB under CRR too since
+#: P1.303 gave them their Art. 147(3)(b)-(c) central-government class (rule C8b);
+#: ``covered_bond`` still never does (register D7). Before the quasi-sovereigns
+#: were added no probe produced an IRB-routed row, and the routing carrier the
+#: engine re-aligns only on an IRB-routed row (rules C6a / C6b / C8a / C8b in the
+#: table) went unasserted.
+#: Under Basel 3.1 PS1/26 Art. 147(3)(c)-(g) makes all of them quasi-sovereign and
+#: Art. 147A(1)(a) Standardised-only, which these probes assert with a PD present.
+#: That assertion is load-bearing for every one of them: dropping any from
+#: ``B31_SOVEREIGN_LIKE_ENTITY_TYPES`` turns the grid red, because each now carries
+#: the central-government IRB class this grid grants a permission for. (Before
+#: P1.303 it was not for ``mdb``, ``mdb_named`` and ``international_org``, whose
+#: IRB class was the Standardised label, which no permission matched — measured:
+#: dropping ``mdb`` from the gate left all three ``mdb`` probes Standardised.)
+IRB_PROBE_ENTITY_TYPES: tuple[str, ...] = (
+    "mdb_named",
+    "international_org",
+    "covered_bond",
+    "mdb",
+    "rgla_sovereign",
+    "rgla_institution",
+    "pse_sovereign",
+    "pse_institution",
+)
 
 #: Origination date, comfortably before every reporting date used here.
 VALUE_DATE = date(2015, 1, 1)

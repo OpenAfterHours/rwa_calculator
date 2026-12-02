@@ -26,6 +26,7 @@ Composition — the sheet axis (Art. 147 IRB exposure classes):
     LN_RRE           | retail_mortgage           | A-IRB    | Art. 154(3)
     LN_RRE_FLOOR     | retail_mortgage           | A-IRB    | Art. 154(3) + 154(4A)
     LN_RRE_DEF       | retail_mortgage, defaulted| A-IRB    | Art. 154(3) + 154(4A)
+    LN_RRE_NON_UK    | retail_mortgage, non-UK   | A-IRB    | Art. 154(3) + 154(4A)
     LN_QRRE          | retail_qrre               | A-IRB    | Art. 154(4)
     LN_CORP_*        | corporate                 | F-IRB    | Art. 147(2)(c)
 
@@ -75,11 +76,25 @@ Under CRR the 0.03% floor sits INSIDE the first leaf band (``0.00 to <0.10``), s
 there the floor cannot move a corporate across a band boundary at all.
 
 ``LN_QRRE`` is drawn to exactly its parent facility's limit. That is deliberate:
-a facility with headroom emits a synthetic ``_UNDRAWN`` exposure which inherits
-no internal rating and routes standardised, so the QRRE row would never reach a
-C 08.xx sheet at all. Drawn == limit leaves the loan as the sole QRRE candidate
-and keeps the Art. 154(4)(c) per-individual aggregate at one facility limit,
-below both the EUR 100k (CRR) and GBP 90k (PS1/26) caps. The facility supplies
+a facility with headroom emits a synthetic ``_UNDRAWN`` exposure, and on THIS
+fixture that row would route standardised, so the QRRE headroom would never
+reach a C 08.xx sheet. Measured 2026-11-24 (P5.54) with ``DRAWN_QRRE`` set to
+20,000: ``IRC-FAC-QRRE_UNDRAWN`` reports ``reporting_approach_origin``
+standardised with a null ``lgd`` in both regimes, while ``IRC-LN-QRRE`` stays
+A-IRB. CORRECTED (P5.54): this paragraph used to give the CAUSE as the row
+"inherits no internal rating". It does inherit one — ratings join on
+``counterparty_reference`` for every row, so the headroom row carries the
+obligor's internal PD. The cause is the missing ``lgd``: a headroom row takes
+``lgd`` from its FACILITY, ``FAC_QRRE`` carries none, and retail may only be
+A-IRB (CRR Art. 151(4) / PS1/26 Art. 147A), so a row with no own-estimate LGD
+falls back to SA. Setting ``FAC_QRRE``'s ``lgd`` alone (to 0.55, nothing else
+varied) routes the headroom row A-IRB in both regimes, measured the same day;
+that is how ``reporting_qrre_headroom_portfolio.py`` gets its ``_UNDRAWN`` rows
+onto the A-IRB sheets. Drawn == limit also leaves the loan as the sole QRRE candidate and keeps
+the Art. 154(4)(c) per-individual aggregate at one facility limit, below both
+the EUR 100k (CRR) and GBP 90k (PS1/26) caps, so this row cannot exercise the
+aggregate across legs — that is what the headroom portfolio is for. Adding
+headroom here would move this portfolio's goldens. The facility supplies
 ``is_revolving`` / ``is_secured=False`` / ``risk_type="LR"`` / ``limit``; the
 classifier reads all four off the drawn leg after the hierarchy stage coalesces
 them (the pattern ``tests/fixtures/p1_244`` pins).
@@ -104,6 +119,15 @@ one leg alone cannot tell "the floor moved" from "the floor was zeroed":
   ``K = max(0, LGD - BEEL) = 0`` and the modelled RW is ``0.00``. It therefore
   takes the full ``mortgage_rw_floor x EAD`` add-on, which Art. 154(4A)(b) confines
   to NON-defaulted exposures.
+- ``LN_RRE_NON_UK`` is the LOCATION demonstration (P1.337). ``LN_RRE_FLOOR``'s
+  twin in every modelled input, but its residential property is in the United
+  States (collateral ``property_country_code="US"``) while its obligor is a UK
+  resident. Art. 154(4A)(b) reaches "retail exposures secured by UK residential
+  immovable property", so its add-on is ``0.00`` — and an engine that read the
+  obligor's country as a proxy would get it wrong. ``LN_RRE_FLOOR``'s property
+  states no location and must KEEP the floor: an unknown location is not
+  evidence, so the live-cell control stays live through the location narrowing
+  too.
 
 The two obligors are separate legal entities from ``CP_RRE`` because
 ``default_status`` and the internal PD are both obligor-level attributes, and
@@ -122,9 +146,16 @@ Deliberately OUT of scope:
   C 08.06 row 0095 — the row the blocked OF 08.06 rules address — does not exist
   in this estate's template at all (``templates.py::B31_C08_06_ROWS`` runs
   0010-0120), so no fixture row can emit it.
-- C 02.00 F-IRB / A-IRB class rows 0270-0360. This estate's CRR C 02.00 uses the
-  PS1/26 row numbering, so those refs are absent from the template rather than
-  unpopulated. A template gap, not a data one.
+- An A-IRB institution, for C 02.00 row 0330. CRR C 08.01 sheets are keyed by
+  exposure class alone, so one beside ``LN_INST`` (F-IRB) would share its
+  ``institution`` sheet. Row 0330 is reached on two other CRR runs instead:
+  ``reporting_crr_irb_mdb_portfolio.py`` (an Art. 147(4)(c) MDB the reporting
+  projection relabels into the institutions class) and
+  ``reporting_c02_irb_rows_portfolio.py`` (an obligor whose own class is
+  ``institution``), which also carries the F-IRB specialised lending of row
+  0290. (This entry used to say the CRR C 02.00 class rows 0270-0360 were absent
+  from the template. That stopped being true on 2026-11-13, when C 02.00 took
+  its published row codes.)
 - Off-balance-sheet items and CRM: ``reporting_offbs_portfolio.py`` and the rich
   portfolio own those axes. Every row here is drawn and unmitigated so a
   mis-banded exposure shows up in one cell.
@@ -173,6 +204,7 @@ CP_INST: str = "IRC-CP-INST"
 CP_RRE: str = "IRC-CP-RRE"
 CP_RRE_FLOOR: str = "IRC-CP-RRE-FLOOR"
 CP_RRE_DEF: str = "IRC-CP-RRE-DEF"
+CP_RRE_NON_UK: str = "IRC-CP-RRE-NON-UK"
 CP_QRRE: str = "IRC-CP-QRRE"
 LN_SOV_A: str = "IRC-LN-SOV-A"
 LN_SOV_B: str = "IRC-LN-SOV-B"
@@ -181,6 +213,7 @@ LN_INST: str = "IRC-LN-INST"
 LN_RRE: str = "IRC-LN-RRE"
 LN_RRE_FLOOR: str = "IRC-LN-RRE-FLOOR"
 LN_RRE_DEF: str = "IRC-LN-RRE-DEF"
+LN_RRE_NON_UK: str = "IRC-LN-RRE-NON-UK"
 LN_QRRE: str = "IRC-LN-QRRE"
 
 FAC_QRRE: str = "IRC-FAC-QRRE"
@@ -274,6 +307,7 @@ DRAWN_INST: float = 5_500_000.0
 DRAWN_RRE: float = 300_000.0
 DRAWN_RRE_FLOOR: float = 250_000.0
 DRAWN_RRE_DEF: float = 200_000.0
+DRAWN_RRE_NON_UK: float = 225_000.0
 DRAWN_QRRE: float = QRRE_LIMIT
 #: Masterscale drawn amounts step by 100k from G01, so a mis-banded grade is
 #: identifiable from a single C 08.03 cell value without a reverse lookup.
@@ -298,6 +332,7 @@ IRB_CLASS_EXPECTED_SHEET_CRR: dict[str, str] = {
     # ``DEFAULTED`` literal is SA-only (its first limb is ``when(~is_sa)``), so a
     # defaulted A-IRB row still reports on the retail_mortgage sheet.
     LN_RRE_DEF: "retail_mortgage",
+    LN_RRE_NON_UK: "retail_mortgage",
     LN_QRRE: "retail_qrre",
     **{corp_ln(grade): "corporate" for grade, _pd in CORP_MASTERSCALE},
 }
@@ -316,6 +351,7 @@ IRB_CLASS_EXPECTED_SHEET_B31: dict[str, str] = {
     LN_RRE: "retail_residential_re_non_sme_airb",
     LN_RRE_FLOOR: "retail_residential_re_non_sme_airb",
     LN_RRE_DEF: "retail_residential_re_non_sme_airb",
+    LN_RRE_NON_UK: "retail_residential_re_non_sme_airb",
     LN_QRRE: "retail_qrre_airb",
     **{corp_ln(grade): "corporate_non_sme_firb" for grade, _pd in CORP_MASTERSCALE},
 }
@@ -331,6 +367,7 @@ IRB_CLASS_EXPECTED_APPROACH: dict[str, tuple[str, str]] = {
     LN_RRE: ("advanced_irb", "advanced_irb"),
     LN_RRE_FLOOR: ("advanced_irb", "advanced_irb"),
     LN_RRE_DEF: ("advanced_irb", "advanced_irb"),
+    LN_RRE_NON_UK: ("advanced_irb", "advanced_irb"),
     LN_QRRE: ("advanced_irb", "advanced_irb"),
     **{corp_ln(grade): ("foundation_irb", "foundation_irb") for grade, _pd in CORP_MASTERSCALE},
 }
@@ -416,6 +453,15 @@ def _counterparties() -> pl.DataFrame:
             "default_status": True,
         },
         {
+            # A UK resident: the Art. 154(4A)(b) location is the PROPERTY's, so
+            # the obligor's country must not keep LN_RRE_NON_UK in the floor.
+            "counterparty_reference": CP_RRE_NON_UK,
+            "entity_type": "individual",
+            "country_code": "GB",
+            "is_natural_person": True,
+            "is_managed_as_retail": True,
+        },
+        {
             "counterparty_reference": CP_QRRE,
             "entity_type": "individual",
             "country_code": "GB",
@@ -451,8 +497,12 @@ def _ratings() -> pl.DataFrame:
         # alone rather than to a PD difference.
         _internal(CP_RRE_FLOOR, pd=PD_RRE),
         _internal(CP_RRE_DEF, pd=PD_RRE),
+        _internal(CP_RRE_NON_UK, pd=PD_RRE),
         _internal(CP_QRRE, pd=PD_QRRE),
-        *(_internal(corp_cp(grade), pd=pd_value) for grade, pd_value in CORP_MASTERSCALE),
+        *(
+            _internal(corp_cp(grade), pd=pd_value, grade=grade)
+            for grade, pd_value in CORP_MASTERSCALE
+        ),
     ]
     return pl.DataFrame(rows, schema_overrides=dtypes_of(RATINGS_SCHEMA))
 
@@ -508,6 +558,18 @@ def _loans() -> pl.DataFrame:
             DRAWN_RRE_DEF,
             lgd=LGD_RRE_AT_FLOOR,
             beel=BEEL_RRE_DEF,
+            has_sufficient_collateral_data=True,
+            property_type="residential",
+            ltv=0.60,
+        ),
+        # The location demonstration (P1.337): LN_RRE_FLOOR's PD, LGD and LTV, so
+        # it models below ``mortgage_rw_floor`` too, but secured on a property
+        # outside the UK — see its collateral row. Its add-on must be 0.00.
+        _loan(
+            LN_RRE_NON_UK,
+            CP_RRE_NON_UK,
+            DRAWN_RRE_NON_UK,
+            lgd=LGD_RRE_AT_FLOOR,
             has_sufficient_collateral_data=True,
             property_type="residential",
             ltv=0.60,
@@ -573,22 +635,27 @@ def _facility_mappings() -> pl.DataFrame:
 
 
 def _collateral() -> pl.DataFrame:
-    """The residential properties behind the three retail-mortgage loans.
+    """The residential properties behind the four retail-mortgage loans.
 
     The loan-level ``property_type`` / ``ltv`` alone do not move an exposure into
     RETAIL_MORTGAGE — a property collateral row linked with
     ``beneficiary_type="loan"`` is what makes the HierarchyResolver populate the
-    collateral-value columns the mortgage predicate reads. So the two Art. 154(4A)
+    collateral-value columns the mortgage predicate reads. So the three Art. 154(4A)
     rows each need their own property row or they leave the retail_mortgage sheet
     entirely and the C 08.01 r0253 coverage they exist for never materialises.
 
-    Every property is valued at ``drawn / 0.60`` so all three rows share one LTV
+    Every property is valued at ``drawn / 0.60`` so all four rows share one LTV
     and the modelled risk-weight difference between them is attributable to the
     own-estimate LGD alone.
 
+    Only ``LN_RRE_NON_UK``'s property states a location (``property_country_code``
+    ``"US"``, P1.337). The other three are unlocated, which Art. 154(4A)(b) treats
+    as possibly UK: they keep the floor.
+
     ``is_eligible_irb_collateral=True`` attests the Art. 199(2) conditions these
-    qualifying 60%-LTV residential properties meet. It was omitted while nothing on
-    the A-IRB path read it; since RD-9 the flag also gates the Foundation-basis
+    60%-LTV residential properties meet. Their separate Art. 124A assessment
+    for the standardised output-floor calculation is unspecified. Since RD-9 the
+    IRB eligibility flag also gates the Foundation-basis
     ``collateral_re_value``, which Pillar 3 CR7-A col d still binds on both approach
     limbs (defect D2), so leaving it unset published col c/d as 0.00 on the
     ``advanced_irb`` sheet. Number-neutral: the goldens are unchanged by attesting
@@ -638,6 +705,21 @@ def _collateral() -> pl.DataFrame:
                 "property_ltv": 0.60,
                 "beneficiary_type": "loan",
                 "beneficiary_reference": LN_RRE_DEF,
+            },
+            {
+                "collateral_reference": "IRC-COLL-RRE-NON-UK",
+                "collateral_type": "real_estate",
+                "currency": "GBP",
+                "is_eligible_irb_collateral": True,
+                "property_type": "residential",
+                # PS1/26 Art. 154(4A)(b): positively located outside the UK. The
+                # three properties above state no location, which keeps the floor.
+                "property_country_code": "US",
+                # 225k loan / 375k value -> 60% LTV.
+                "market_value": 375_000.0,
+                "property_ltv": 0.60,
+                "beneficiary_type": "loan",
+                "beneficiary_reference": LN_RRE_NON_UK,
             },
         ]
     )
@@ -691,10 +773,18 @@ def _corp_drawn(index: int) -> float:
     return DRAWN_CORP_BASE + index * DRAWN_CORP_STEP
 
 
-def _internal(counterparty_reference: str, *, pd: float) -> dict:
+def _internal(counterparty_reference: str, *, pd: float, grade: str | None = None) -> dict:
     """Internal model rating row (PD + model_id — the IRB routing pair)."""
     return {
         "rating_reference": f"IRC-RTG-{counterparty_reference}",
+        "internal_rating_grade": grade
+        or (
+            "I2"
+            if counterparty_reference == CP_INST
+            else "QR3"
+            if counterparty_reference == CP_QRRE
+            else "R1"
+        ),
         "counterparty_reference": counterparty_reference,
         "rating_type": "internal",
         "pd": pd,

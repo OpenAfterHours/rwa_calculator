@@ -138,6 +138,7 @@ from rwa_calc.data.schemas import (
 )
 from tests.fixtures.irb_test_helpers import create_full_irb_model_permissions
 from tests.fixtures.raw_bundle import make_raw_bundle
+from tests.fixtures.reporting_grade_scale import TEST_GRADE
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for test assertions.
@@ -152,7 +153,7 @@ FCSM_CP: str = "RFP-CP-FCSM"
 
 FCSM_LN_ANCHOR: str = "RFP-LN-FCSM-ANCHOR"  # no collateral — the survivor
 FCSM_LN_BOND: str = "RFP-LN-FCSM-BOND"  # Art. 222(1) floored collateral RW
-FCSM_LN_CASH: str = "RFP-LN-FCSM-CASH"  # Art. 222(4)(a) same-currency 0%
+FCSM_LN_CASH: str = "RFP-LN-FCSM-CASH"  # Art. 222(6)(a) same-currency 0%
 
 FCSM_DRAWN_ANCHOR: float = 1_000_000.0
 FCSM_DRAWN_BOND: float = 2_000_000.0
@@ -403,6 +404,7 @@ def _a199_ratings() -> pl.DataFrame:
             "rating_reference": "RFP-RTG-A199",
             "counterparty_reference": A199_CP,
             "rating_type": "internal",
+            "internal_rating_grade": TEST_GRADE[A199_PD],
             "pd": A199_PD,
             "model_id": MODEL_ID,
             "rating_date": _VALUE_DATE,
@@ -501,6 +503,8 @@ def _irb_collateral(
         "is_adc": False,
         "is_presold": False,
         "is_qualifying_re": True,
+        "qualification_assessment_date": _VALUE_DATE,
+        "qualification_evidence_reference": f"{reference}-124A",
     }
 
 

@@ -33,13 +33,45 @@ currency mismatch multiplier, and SME corporate class.
 | FR-1.15 | Covered bond unrated derivation (Art. 129(5)) — expanded 7-entry table for SCRA | P0 | Done |
 | FR-1.16 | Non-UK unrated PSE/RGLA: sovereign CQS-derived weights, not flat 100% | P1 | Code bug P1.112 |
 | FR-1.18 | Material dependency classification for RE exposures (Art. 124E) | P1 | Done (input-driven) |
-| FR-1.19 | Due diligence obligation risk-weight override (Art. 110A) | P1 | Done (input-driven; SA004 warning, `due_diligence_override_rw` floor) |
+| FR-1.19 | Due diligence obligation risk-weight override (Art. 110A) | P1 | Done (input-driven; SA004 attestation census, `due_diligence_override_rw` floor). Inputs reach the SA branch since P1.368 — before it they were dropped at the hierarchy stage and the override was unreachable |
 | FR-1.20 | ECRA trade-finance ≤ 6m extension of Table 4 (Art. 120(2A)) | P1 | Done (input-driven via `is_short_term_trade_lc`) |
 | FR-1.21 | Real estate framework routing (Art. 124(1)–(3)) and mixed RE proportional split (Art. 124(4)) | P1 | Partial — single-property routing done; mixed-property split requires per-component property values (input-schema gap, see D3.59) |
 | FR-1.22 | RE valuation requirements — qualifying valuation, >10% market decline and GBP 2.6m / 5% own funds revaluation triggers, self-build floor, pre-2027 transitional (Art. 124D(1)–(11)) | P1 | Input-driven — calculator consumes `property_value` as already Art. 124D-compliant; valuation governance is firm-side (no Art. 124D-specific input fields for valuation source, revaluation date, or self-build flag) |
-| FR-1.23 | Output-floor S-TREA election for unrated corporates by IRB firms — 100% vs IG/non-IG split with PRA notification obligation (Art. 122(7)–(8)) | P2 | Input-driven — the S-TREA leg of the output floor reuses the firm's Art. 122(5)/(6) branch selection from its regular SA application; notification to PRA on adoption or cessation is a firm governance step upstream of the calculator |
-| FR-1.24 | Implicit government support higher-of rule for rated institution exposures (Art. 138(1)(g), Art. 139(6)) | P2 | Not implemented — input-schema gap (no distinction between issue-specific and general issuer ratings; no flag for implicit-support assumption). Firms must pre-adjust `external_cqs` offline or use the Art. 110A `due_diligence_override_rw` pathway. See D3.60. |
+| FR-1.23 | Output-floor S-TREA election for unrated corporates by IRB firms — 100% vs IG/non-IG split with PRA notification obligation (Art. 122(8)) | P2 | Done — `output_floor_investment_grade_election` (Art. 122(8)(b); default = branch (a)), a config switch of its own, independent of the Art. 122(6) `sa_investment_grade_permission` (P1.475); notification to PRA on adoption or cessation is a firm governance step upstream of the calculator |
+| FR-1.24 | Implicit government support for rated institution exposures (Art. 138(1)(g), Art. 139(6)) | P2 | Partial — Art. 138(1)(g) done (input-driven: `rating_incorporates_government_support` per assessment, `is_government_owned_or_sponsored` per counterparty; flagged assessments of institution obligors are removed before the Art. 138 selection and the short-term override, P1.259). Art. 139(6) higher-of for an exposure to an issue not implemented (P1.259b) — firms pre-adjust offline or use the Art. 110A `due_diligence_override_rw` pathway. |
 | FR-1.25 | Real estate underwriting-standards policy obligation — affordability assessment at origination (Art. 124B) | P2 | Firm-governance only — no calculator input or validation; compliance evidenced through underwriting-policy documentation and supervisory review |
+
+---
+
+## Table-Key Provenance (`sa_rw_table_key`)
+
+As under CRR (see the CRR SA specification), every row the SA risk-weight ladder
+prices carries `sa_rw_table_key`: the keyed table site whose cell its weight depends
+on and the exact key it read, as `<site>::<key>` (sites in
+`src/rwa_calc/domain/table_keys.py`). Under Basel 3.1 the ladder runs on every row of
+the unified SA / IRB / slotting frame — IRB and slotting rows included — for the
+output floor's SA-equivalent weight, so those rows carry the id too. Equity holdings
+are not in that frame (the equity calculator weights them), so their column is null,
+as under CRR.
+
+The Basel 3.1 sites are Art. 114 Table 1, Art. 115(1)(a)/(b), Art. 115(2)/(4) (an RGLA
+treated as its central government, on Table 1 at its sovereign's CQS),
+Art. 116(1)/(2), Art. 117(1) Table 2B, Art. 120(1) Table 3, Art. 120(2)/(2A) Table 4,
+Art. 120(2B) Table 4A, Art. 121(2) Table 5 (with the Art. 121(5) `A_ENHANCED` key),
+Art. 121(3)/(4) Table 5A, Art. 122(2) Table 6, Art. 122(3) Table 6A and Art. 129(4).
+The SCRA sites read `cp_scra_grade` by exact grade: Table 5A prices `A` and
+`A_ENHANCED` alike but the id still names the grade, and a null grade reads the
+site's `DEFAULT` (it is priced at Grade C's weight; the id does not claim Grade C).
+
+As under CRR, a key is kept only while the row's output depends on it: the
+Art. 140(2)(a) 150%, the Art. 127 defaulted weight and the Art. 113(6) intragroup 0%
+replace the whole weight without reading it and leave `not_table_keyed`, while the
+steps that read the base weight keep the key — among them the Art. 121(6) sovereign
+floor, which takes the higher of the ladder's weight and the sovereign's. That floor
+itself reads `cgcb_risk_weights` on `cp_sovereign_cqs`; it is not a table-key site
+(its outcomes are censused by `scripts/check_branch_census.py`). The column changes
+no weight. `scripts/check_table_key_census.py` ratchets which ids the registered
+portfolios reach (IMPLEMENTATION_PLAN.md P5.42).
 
 ---
 
@@ -79,7 +111,7 @@ All other obligor classes — **institutions, corporates, retail, real estate, e
 ### Minimum DD standard (Art. 110A(4))
 
 - **Assess condition of every obligor** (Art. 110A(4)(a)). The requirement is "reasonable and adequate steps" — the sophistication scales with the institution's activities (Art. 110A(3)).
-- **Policy, process, system, and control framework** for assigning risk weights (Art. 110A(4)(b)). This is the hook for the **risk-weight uplift**: if internal assessment shows the ECAI/class-based RW understates risk, the firm must assign a higher RW.
+- **Policy, process, system, and control framework** for assigning risk weights (Art. 110A(4)(b)). Art. 110A itself sets no risk-weight mechanic: the mandatory **risk-weight uplift** — "at least one step higher" where DD shows more risk than the credit quality step implies — is in Art. 120(4) (rated institutions), 122(4) (rated corporates) and 129(4A) (covered bonds). The calculator carries it, and any other firm-determined uplift, through `due_diligence_override_rw` (see [Implementation](#implementation)).
 - **Timing**: initial DD before the exposure is incurred; re-performed at least annually thereafter (Art. 110A(4)(c)).
 - **Granularity**: per-exposure where reasonably practicable (Art. 110A(4)(d)); portfolio-level otherwise.
 - **Group structure**: membership of a corporate group must be factored into the assessment (Art. 110A(4)(e)) — relevant to connected-client and intra-group support analysis.
@@ -90,47 +122,95 @@ Art. 110A is the **umbrella obligation**. Three narrower, class-specific CQS ste
 
 | Provision | Obligor class | Trigger | Effect |
 |-----------|---------------|---------|--------|
-| Art. 120(4) | Rated institutions | DD reveals risk higher than ECAI implies | One CQS step higher (e.g. CQS 2 → CQS 3 weight) |
-| Art. 122(4) | Rated corporates | Same | One CQS step higher |
-| Art. 129(4A) | Covered bonds | Same | One CQS step higher than the derivation (Art. 129(4)/(5)) result |
+| Art. 120(4) | Rated institutions | DD reveals risk higher than ECAI implies | The weight of a CQS **at least one step higher** (e.g. CQS 2 → CQS 3 weight or worse) |
+| Art. 122(4) | Rated corporates | Same | At least one CQS step higher |
+| Art. 129(4A) | Covered bonds | Same | At least one CQS step higher than the derivation (Art. 129(4)/(5)) result |
 
-Art. 110A is broader: it applies to **every non-exempt SA exposure**, rated or unrated, and permits an arbitrary uplift (not limited to one CQS step) where the firm's internal assessment indicates the calculated RW understates risk.
+"At least one step" is a minimum, not a cap: where the DD finding supports it, the firm
+assigns a weight more than one step higher.
+
+Art. 110A is broader in scope: it applies to **every non-exempt SA exposure**, rated or unrated. It sets no risk-weight mechanic of its own; the calculator's `due_diligence_override_rw` accepts any firm-determined weight, which is applied only where it exceeds the calculated RW.
 
 ### Implementation
 
-Two optional input fields on the facility schema support Art. 110A:
+Two optional input fields on the **loan** and **contingent** schemas support Art. 110A.
+They are carried through the hierarchy, classifier, CRM and real-estate-split edges to the
+SA calculator; guarantee-substituted and RE-split legs inherit them from the row they were
+split from.
 
 | Field | Type | Nullable | Description |
 |-------|------|----------|-------------|
-| `due_diligence_performed` | Boolean | Yes (default `False`) | Firm attestation that DD per Art. 110A(2) has been performed for this exposure |
+| `due_diligence_performed` | Boolean | Yes (loader default `False`) | Firm attestation that DD per Art. 110A(2) has been performed for this exposure |
 | `due_diligence_override_rw` | Float64 | Yes | Firm-determined uplifted risk weight (decimal — e.g. `1.50` for 150%) where DD reveals higher risk than the calculated RW |
+
+The **facility** schema has neither field, and nor do the SA-CCR and SFT inputs. A
+facility's undrawn-headroom row, and every SA-CCR netting-set and SFT row, therefore
+reaches the calculator with both fields null: it cannot be attested, cannot be
+overridden, and is not counted by SA004. Attest and override on the drawn loan or the
+contingent itself. Holdings in the `equity_exposures` table are in the same position:
+they are SA exposures (Art. 133) and in scope of Art. 110A, but the equity calculator
+that weights them reads neither field, so they are neither counted nor overridable. An
+equity-class row supplied on the loan or contingent table is an SA-branch row and is
+both.
 
 **Override behaviour:**
 
 - Apply as the **final** risk-weight modification — after CQS lookup, CRM substitution (life-insurance / guarantee / FCSM), and currency-mismatch multiplier (Art. 123B).
 - **Directional floor:** `RW_final = max(RW_calculated, RW_override)`. The override can only increase the RW; a lower override has no effect.
 - Null override values are silently ignored.
+- The override is honoured whatever `due_diligence_performed` says: a firm-supplied uplift is
+  conservative, so it is applied even on a row that is not attested.
+- It is applied to **every leg** of the exposure, including a guarantee-substituted leg
+  (a 0% sovereign-guaranteed leg rises to the override weight) and a real-estate-secured
+  leg. That is broader than Art. 120(4) / 122(4) / 129(4A), which lift only the weight
+  "determined by the external credit assessment" of the obligor. It can only raise RWA;
+  a leg-scoped override is an open follow-up.
+- Under the output floor the SA risk-weight pipeline also runs over IRB and slotting rows
+  to compute their SA-equivalent weight. A populated override there raises that
+  SA-equivalent (and so S-TREA) only; it never changes the reported IRB weight, and the
+  audit flag below is carried for SA-branch rows only. This is deliberate: Art. 92(3A)(b)(ii)
+  computes S-TREA "as if permission to use [the IRB Approach] has not been granted", so the
+  SA-equivalent is the SA weight in full, Art. 122(4) included. The override is therefore
+  **not** scoped to SA-branch rows the way the SA004 census is; scoping it so would lower
+  S-TREA. Pinned end to end by `TestDueDiligenceOverrideOutputFloor` in
+  `tests/acceptance/test_p1_368_due_diligence_override.py`.
 
 **Sequencing in the SA calculator:**
 
 1. Standard CQS/class-based risk weight determination (Art. 112–134).
 2. CRM substitution — FCSM, life insurance, guarantee (Art. 197–236).
 3. Currency-mismatch multiplier — 1.5×, 150% cap (Art. 123B).
-4. **Due diligence override (Art. 110A)** — `max(calculated, override)` applied here.
+4. **Due diligence override (Art. 120(4) / 122(4) / 129(4A) uplift)** — `max(calculated, override)` applied here.
 5. RWA calculation — `RWA = EAD × RW_final`.
 
-**Validation:**
+**Validation (SA004):**
 
-- Under Basel 3.1, when the `due_diligence_performed` column is absent from the facilities frame, the calculator emits a data-quality warning with code `SA004` (`ERROR_DUE_DILIGENCE_NOT_PERFORMED`, severity `WARNING`, `regulatory_reference="PRA PS1/26 Art. 110A"`). The calculation continues — the warning does not block execution.
+- Under Basel 3.1 the calculator counts, once per run, the rows that are inside the scope of
+  Art. 110A and carry `due_diligence_performed = False`, and emits **one** data-quality
+  warning `SA004` (`ERROR_DUE_DILIGENCE_NOT_PERFORMED`, severity `WARNING`,
+  `regulatory_reference="PRA PS1/26 Art. 110A"`) carrying the count in `actual_value`
+  (`"False on N exposure row(s)"`). A book whose in-scope rows all attest raises nothing.
+- In scope means: an SA-branch row (Art. 110A(1) — IRB and slotting rows are not counted),
+  outside the Art. 110A(5) exemptions (the CGCB, RGLA and PSE classes; MDBs whose
+  `entity_type` is `mdb_named`; the international-organisation class), with a non-null
+  attestation. Facility-undrawn, SA-CCR and SFT rows and `equity_exposures` holdings have
+  no attestation field and are not counted.
+- A loans or contingents feed that omits `due_diligence_performed` is read as `False` on
+  every row (the loader default), so every in-scope row is counted.
+- The calculation continues — the warning does not block execution.
 - Under CRR, no warning is emitted (no CRR equivalent to Art. 110A).
 
 **Audit:**
 
-- When the override column is present, an output column `due_diligence_override_applied` (Boolean) flags exposures whose RW was raised by the override. Use this to reconcile against internal DD records and to populate SA RW-uplift disclosures.
+- Under Basel 3.1 the output column `due_diligence_override_applied` (Boolean) flags SA
+  exposures whose RW was raised by the override (`False` where it was not, including on
+  equity-class rows from the loan or contingent tables; null on IRB and slotting rows and
+  on `equity_exposures` holdings; absent under CRR). Use this to reconcile against internal DD
+  records and to populate SA RW-uplift disclosures.
 
 !!! warning "Firm responsibility — not an engine determination"
     The calculator does not attempt to determine whether DD is *adequate* under Art. 110A(2)–(4). It only:
-    (1) warns when DD status is not provided, and (2) applies any firm-supplied uplifted risk weight as a floor. The firm remains responsible for the policies, processes, and annual review obligations under Art. 110A(4)(b)/(c). Values supplied via `due_diligence_override_rw` should be traceable to the firm's DD process documentation.
+    (1) warns when in-scope exposures are not attested, and (2) applies any firm-supplied uplifted risk weight as a floor. The firm remains responsible for the policies, processes, and annual review obligations under Art. 110A(4)(b)/(c). Values supplied via `due_diligence_override_rw` should be traceable to the firm's DD process documentation.
 
 ### CRR comparison
 
@@ -163,6 +243,8 @@ Largely unchanged from CRR. The key Basel 3.1 clarification is the treatment of 
 ---
 
 ## PSE and RGLA Risk Weights (Art. 115–116)
+
+Article 116(3) applies to both an eligible UK PSE guarantee and the equivalent direct exposure. The original maturity of the protected claim determines whether the three-month rule applies. The calculator uses the protected claim’s supplied original tenor or, when it is absent, compares maturity with the inception date plus three calendar months. Article 116(3) states that “For exposures to UK public sector entities with an original maturity of three months or less, the risk weight shall be 20%.” Substitution applies the provider’s direct weight under Article 235(1)(a). [PRA instrument, page 38](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2026/january/ps126app1.pdf#page=38)
 
 PSE (Public Sector Entities) and RGLA (Regional Governments and Local Authorities)
 risk weights are largely unchanged from CRR. The key Basel 3.1 clarification concerns
@@ -255,8 +337,10 @@ The trigger for the 20% PSE risk weight is therefore **"sovereign RW = 0%" (i.e.
 !!! info "Framework delta vs CRR"
     CRR Art. 116(5) (crr.pdf p. 115) already permitted third-country PSE treatment under paragraph 1 or 2 where competent-authority equivalence applied, with the same Table 2 sovereign-CQS structure (CQS 1 -> 20%). PS1/26 Art. 116(3A) is therefore a **clarification of the redirection mechanism** rather than a new floor: the 20%-when-sovereign-RW-is-0% outcome is structurally identical, but PS1/26 makes the cross-reference explicit by spelling out the substitution of "central government of the UK" -> "central government of the third country" and "UK public sector entities" -> "third country public sector entities". The CRR-side text is documented in the [CRR PSE spec — Sub-treatment 4](../crr/sa-risk-weights.md#sub-treatment-4-third-country-pse-equivalence-art-1165); do not edit it without re-reading CRR Art. 116(5) verbatim.
 
-!!! warning "Art. 116(4)/(5) Not Implemented"
-    Neither the CRR Art. 116(4) guarantee-backed equivalence nor the CRR Art. 116(5) / PS1/26 Art. 116(3A) third-country equivalence is implemented in the SA calculator. PSE exposures are routed solely through Art. 116(1)/(2) Tables 2/2A and the Art. 116(3) short-term preferential. Firms relying on guarantee-backed substitution or third-country equivalence must apply the determination upstream of the engine.
+!!! info "Art. 116(5) implemented — direct and guarantor paths; Art. 116(4) not"
+    The CRR Art. 116(5) / PS1/26 Art. 116(3A) third-country equivalence gate is implemented, regime-invariant, on both paths that weight a PSE: a **direct** exposure (`engine/sa/risk_weights.py`, P1.252) and a PSE **guarantor** (`engine/sa/guarantor_rw.py::build_guarantor_rw_expr`, P1.298), because PS1/26 Art. 235(1)(a) prices the covered part at "the risk weight of a comparable direct exposure to the protection provider". Each reads the PSE's own `country_code` / `is_equivalent_jurisdiction`: a non-GB (or no-country) PSE whose flag is not `True` takes the flat 100% whatever its rating. A null flag raises the **SA011** warning. See the [CRR PSE spec — Sub-treatment 4](../crr/sa-risk-weights.md#sub-treatment-4-third-country-pse-equivalence-art-1165) for the predicates, the guarantor table and the null semantics.
+
+    The CRR Art. 116(4) guarantee-backed equivalence is not implemented, and has no PS1/26 successor (Art. 116(4) is `[Note: Provision left blank]`).
 
 ---
 
@@ -502,6 +586,15 @@ New in Basel 3.1 — for exposures with a specific short-term ECAI assessment:
     long-term CQS for the targeted exposure and routes the SA engine to
     Table 4A. See `RATINGS_SCHEMA` in `src/rwa_calc/data/schemas.py`.
 
+    Before overriding, the resolver applies the Art. 140(1) obligor-class gate:
+    the assessment is used only where the obligor's `entity_type` maps to the
+    `institution` or `corporate` SA class; otherwise it is ignored and a DQ009
+    warning is raised. The map is the run's resolved rulepack
+    `entity_type_to_sa_class` — the gate reads the same map the classifier
+    reads — so a pack overlay passed to
+    `PipelineOrchestrator.run_with_data(rulepack=...)` reaches both. The CRM
+    stage derives `guarantor_exposure_class` from the same pack map (P1.370).
+
 ### Rated Institution Due Diligence CQS Step-Up (Art. 120(4))
 
 Basel 3.1 introduces a class-specific CQS step-up rule for **rated** institution exposures
@@ -552,12 +645,12 @@ resulting RW is unchanged until CQS 6 (150%) is reached.
     the maturity overlay.
 
 **Distinction from Art. 110A.** Art. 120(4) is a narrower, rated-exposure-only rule with
-a fixed one-step uplift; [Art. 110A](#due-diligence-obligation-art-110a) applies to every
-non-exempt SA exposure (rated or unrated) and permits an unbounded uplift. The two rules
-can interact: a firm's DD finding may be satisfied either by a one-step CQS uplift under
-Art. 120(4) or by a larger uplift channelled through the Art. 110A
-`due_diligence_override_rw` path. Where both would apply, the final RW is
-`max(RW_Art_120_4, RW_Art_110A_override, RW_ECAI)`.
+a minimum one-step uplift (at least one step, not exactly one);
+[Art. 110A](#due-diligence-obligation-art-110a) applies to every non-exempt SA exposure
+(rated or unrated) and sets no risk-weight mechanic of its own. The two rules can
+interact: a firm's DD finding may be satisfied by a one-step CQS uplift under Art. 120(4)
+or by a larger uplift, both channelled through the `due_diligence_override_rw` path.
+Where both would apply, the final RW is `max(RW_Art_120_4, RW_Art_110A_override, RW_ECAI)`.
 
 **Distinction from SCRA (Art. 121).** Art. 120(4) applies to **rated** institutions only.
 Unrated institution exposures are routed to the SCRA grade table at
@@ -584,7 +677,7 @@ and ICAAP-level overlays.
 
 **Implementation status.** The calculator does not yet implement a dedicated Art. 120(4)
 branch. Firms currently carry Art. 120(4) findings through the Art. 110A pathway: set
-`due_diligence_override_rw` on the facility to the next-CQS-band weight drawn from
+`due_diligence_override_rw` on the loan or contingent to the next-CQS-band weight drawn from
 Table 3 (or Table 4 / Table 4A for short-term exposures), and the SA calculator will
 apply it as a directional floor (see
 [Implementation](#implementation) earlier in this specification). This is functionally
@@ -718,6 +811,101 @@ A 6-month USD-denominated documentary credit financing the movement of goods to 
 same bank would fail condition (b) and retain the SCRA Grade A 40% weight (or the
 Art. 121(4) Table 5A 20% weight if it qualifies for the trade-finance preferential
 treatment).
+
+!!! warning "Implementation status — condition (a) reads the converted currency (direction: mixed)"
+    Art. 121(6)(a)(i) asks whether the exposure "is not in the local currency of
+    the jurisdiction of incorporation of the debtor institution", which is a
+    question about the exposure's denomination.
+    `engine/sa/sovereign_floor.py::apply_sovereign_floor_for_institutions` answers
+    it as `currency != cp_local_currency` whenever the institution states
+    `local_currency`. When the run converts amounts, the converter
+    (`engine/fx/converter.py`) has already rewritten `currency` to the reporting
+    currency (`config.base_currency`, GBP by default) and kept the denomination in
+    `original_currency`. So the test compares the reporting currency, not the
+    denomination, with the institution's local currency, and it errs in **both
+    directions**. Only the fallback branch, taken when `cp_local_currency` is null,
+    reads the denomination (through `denomination_currency_expr`). Measured through
+    `PipelineOrchestrator` under Basel 3.1 (2026-11-30, P5.22):
+
+    - **Understated: the institution's local currency is the reporting currency.**
+      Every foreign-currency exposure reads as domestic and escapes the floor. An
+      unrated Grade A GB bank with `local_currency` GBP and a null `sovereign_cqs`,
+      and a USD 1,000,000 loan converted at USD→GBP 0.8 (EAD 800,000): the engine
+      gives 40%, reason `domestic_currency`, `rwa_final` 320,000. The rule binds the
+      floor at the Art. 114(1) 100%, so RWA should be 800,000. With conversion off,
+      the same loan takes 100%, reason `floor_bound`.
+    - **Overstated: the institution's local currency is not the reporting
+      currency.** Every exposure reads as foreign and is floored, including those
+      in the local currency. An ARS loan to an unrated Grade A Argentine bank
+      (sovereign CQS 6) takes 150% (`floor_bound`) once an ARS→GBP rate is
+      supplied. Art. 121(6)(a)(i) leaves it at Grade A's 40%, which is what the
+      engine gives with conversion off.
+
+    `base_currency` is configurable (`contracts/config.py`). The understating side
+    therefore reaches every unrated institution whose local currency is the firm's
+    reporting currency, whatever that currency is. It moves RWA wherever that
+    jurisdiction's Table 1 weight exceeds the institution's own. On the registered
+    book below,
+    turning conversion on moves `SVD-LN-INST-GB-USD` from `floor_not_binding` to
+    `domestic_currency`. Its weight stays 40% only because the UK's step-1 Table 1
+    weight (0%) is below Grade A's. Under CRR the floor does not exist (reason
+    `regime_not_applicable`), so neither side reaches a CRR run. The fix is to read
+    the denomination (`original_currency`, through `denomination_currency_expr`),
+    as the Art. 114(4) branch already does. That fix raises RWA on the first side
+    and lowers it on the second, so its direction is mixed. Open for the plan.
+
+    The registered `sovereign-derived` reporting portfolio
+    (`tests/fixtures/reporting_sovereign_derived_portfolio.py`) reaches each limb of
+    the floor in the Basel 3.1 run. The floor binds at a CQS 6 sovereign (150%) and
+    at an unrated one (the Art. 114(1) 100%), applies without binding at CQS 1, and
+    abstains on two loans in the institution's own currency. The book runs with FX
+    conversion off, so `currency` is the denomination and neither side of the
+    defect reaches it. `tests/acceptance/reporting/test_of07_sovereign_derived.py`
+    pins the weights, the limb and the OF 07.00 rows.
+
+**On an unrated institution guarantor (P1.335).** PS1/26 Art. 235(1)(a) gives the
+covered part of a guaranteed exposure "the risk weight of a comparable direct exposure
+to the protection provider", and Art. 121(6) is part of that direct weight. So the
+guarantor institution branch (`engine/sa/guarantor_sovereign.py::floor_unrated_institution_guarantor_rw_expr`,
+compiled by both the SA and the IRB substitution paths and by the output-floor
+SA-equivalent) applies the same floor to an unrated (SCRA-graded) institution
+guarantor, reading the **guarantor's own** counterparty row: `sovereign_cqs` and
+`local_currency`, joined as `guarantor_sovereign_cqs` / `guarantor_local_currency`.
+
+- **(a)** tests the guarantee's currency (the currency of the exposure to the
+  guarantor; the exposure's denomination where the guarantee states none) against the
+  guarantor's `local_currency`, or, where that is not supplied, the UK / EU
+  member-state domestic currency of its country. Where neither is known the floor does
+  not fire, as on the direct path. Both currencies read here are denominations, never
+  the converted reporting currency: `guarantee_currency` is taken from the guarantee's
+  pre-conversion `original_currency` (`engine/crm/guarantees.py`), and the exposure's
+  fallback goes through `denomination_currency_expr`. So the converted-currency defect
+  in condition (a) on the direct path (warning above) does not reach the guarantor
+  floor. Pinned through `PipelineOrchestrator` with FX conversion on
+  (`TestCoverCurrencyUnderFXConversion` in
+  `tests/acceptance/test_p1_335_guarantor_home_sovereign_pipeline.py`): a USD loan
+  under a USD cover from an unrated Grade A GB bank (`local_currency` GBP, null
+  `sovereign_cqs`) reads `currency` GBP after conversion, yet is floored at the
+  Art. 114(1) 100%, on the SA path and on the IRB consumer's SA-weight fallback for
+  an F-IRB obligor; the same leg in GBP stays at 40%. The same test holds the
+  Art. 115(5) sterling test of a GB RGLA guarantor to the guarantee's currency (USD
+  cover 100%, GBP cover 20%, both regimes).
+- **(b)** carries the covered exposure's own trade-LC flag and original maturity, as
+  the short-term branches already do. The exemption needs both: a trade-LC cover with
+  an original maturity of **less than** one year. At one year or more, with an unknown
+  original maturity, or for a short cover that is not a trade item, the floor applies.
+- The value is Art. 114(2) Table 1 on the guarantor's sovereign CQS, and the
+  Art. 114(1) 100% where that government is unrated — never the Table 5 / 1A / 2
+  sovereign-derived tables: an SCRA Grade A guarantor (40%) of a CQS 3 sovereign is
+  floored at **50%**, of a CQS 2 sovereign it stays at 40%.
+- Art. 121(6) applies "Notwithstanding paragraphs 2 to 5", so it also floors the
+  Art. 121(3) Table 5A short-term weight: a Grade A cover of original maturity of
+  three months or less (20%) from a guarantor of a CQS 3 sovereign is floored at
+  **50%** (SA path; the IRB path carries no short-term flag).
+
+A rated (ECRA) guarantor is outside the floor, and CRR has no Art. 121(6) (the
+regime decision is the cited `sa_unrated_institution_sovereign_floor_applies`
+Feature).
 
 !!! info "Distinct from Art. 121(4) Trade Finance Exception"
     Art. 121(4) and Art. 121(6) both reference trade finance, but they operate
@@ -906,32 +1094,90 @@ than the ECAI rating directly for many institution exposures.
 
 ### Implementation Status
 
-!!! warning "Not Yet Implemented — Input-Schema Gap"
-    The calculator does not currently implement Art. 138(1)(g) or Art. 139(6). Two
-    schema-level gaps preclude implementation:
+**Art. 138(1)(g) — implemented (P1.259).** Pack Feature
+`sa_implicit_support_ratings_disapplied` (enabled in the Basel 3.1 pack, disabled in
+the CRR pack). Inputs:
 
-    - The facility schema exposes a single `external_cqs` (post Art. 138 resolution)
-        with no indicator of whether the rating is **issue-specific** versus
-        **general issuer** — a prerequisite for Art. 139(6)(b).
-    - No input field flags whether an ECAI assessment **incorporates implicit
-        government support** — a prerequisite for the Art. 138(1)(g) suppression step
-        and the Art. 139(6) "clean" vs "with-support" comparison.
+| Input | Grain | Meaning |
+|-------|-------|---------|
+| `ratings.rating_incorporates_government_support` | per assessment — **external (ECAI) rows only** | `True` = the assessment incorporates implicit government support (e.g. a support-uplifted long-term rating rather than the agency's stand-alone one). **No default**: null means no ECAI methodology review is recorded, and the assessment stays usable. |
+| `counterparties.is_government_owned_or_sponsored` | per counterparty | `True` = owned by, or set up and sponsored by, a central government, regional government or local authority — the (g) tail clause. Defaults to `False`. |
 
-    As a result, the calculator treats every rated institution exposure as if the
-    rating complies with Art. 138(1)(g) — i.e. no higher-of uplift is applied.
-    Firms with material rated-institution portfolios whose ratings embed implicit
-    support must either (a) pre-adjust the `external_cqs` input offline to reflect
-    the Art. 139(6) higher of the two candidate weights, or (b) use the Art. 110A
-    `due_diligence_override_rw` pathway to floor the risk weight at the higher-of
-    value. See code-side finding **D3.60** in the docs implementation plan.
+`engine/hierarchy/ratings.py::disregard_implicit_support_ratings`, called once by
+`HierarchyResolver.resolve`, removes from the **ratings table** every **external
+(ECAI) assessment** (`rating_type = "external"`) that is flagged `True` and belongs to
+an institution obligor that is not government-owned or sponsored. Art. 138 governs
+credit assessments by nominated ECAIs, so an `internal` rating row is never removed,
+whatever its flag says: dropping it would strip the obligor's IRB PD and model id
+(sending a model-permissioned exposure to SA, or letting the parent's internal rating
+be inherited in its place). It runs **before** both readers of that table:
+
+- the long-term Art. 138 selection — so the remaining assessments go through the
+  1 / 2 / ≥ 3 rule (a flagged CQS 2 among CQS 1 / 2 / 3 turns the second-best CQS 2
+  into the worse-of-two CQS 3; nulling the *selected* rating instead, the Art. 139(2B)
+  pattern, would leave the institution unrated); with none left the institution is
+  unrated and takes its SCRA grade (a null grade is Grade C);
+- the per-exposure short-term ECAI override — a flagged dedicated short-term
+  assessment no longer routes the exposure to Table 4A; the long-term rating, if any,
+  routes it by Table 4 (Art. 120(2)).
+
+**Same agency, more than one assessment.** The removal also comes before the
+per-agency "most recent assessment" reduction that precedes the Art. 138 ranking, so
+the latest *unflagged* assessment from each agency is used. That is the intended
+result where one agency publishes two concurrent long-term assessments of a bank — a
+support-uplifted rating and a stand-alone one (e.g. Moody's long-term rating and BCA,
+S&P ICR and SACP): (g) bars the first and the second is still usable. Reducing to the
+newest row first would select the flagged rating and then remove it, leaving the bank
+unrated. The consequence is that the ratings input **must not carry superseded
+assessments**: an agency's stale unflagged rating would be used in place of its
+flagged current one.
+
+Everything downstream reads the resulting `cqs`: guarantor substitution (an
+institution guarantor's flagged assessments are disregarded too, Art. 235), the CCR
+rows, and the SA-equivalent weight of the output floor for IRB institution exposures.
+
+**Who counts as "an institution".** The counterparties whose `entity_type` the run's
+pack maps to the `institution` SA class — `bank` / `institution`, `financial_institution`
+(Art. 119(5) "treated as exposures to institutions") and a **qualifying** CCP (Art.
+107(2)(a): other exposures to a QCCP are treated "as exposures to an institution").
+A **non-qualifying** CCP (`is_qccp` not `True`) is excluded: Art. 107(2)(b) treats it
+"as exposures to a corporate", the same reading the classifier applies. Corporates,
+sovereigns, RGLAs, PSEs and MDBs are out of scope.
+
+**The weight can move either way.** Removing an assessment raises the weight where the
+fallback is worse (a CQS 1 bank with a clean CQS 3 → 50%; a sole CQS 2 → SCRA B 75%)
+and lowers it where it is better (a sole CQS 4 → SCRA A 40%; a flagged short-term CQS 3
+beside a clean long-term CQS 1 → Table 4 20% instead of Table 4A 100%).
+
+**Out of scope, by decision.**
+
+- `counterparties.institution_cqs` (the Art. 129(5) covered-bond issuer weight and the
+  MDB / non-QCCP CQS lift) and `collateral.issuer_cqs` (Art. 197 / 222 / 224 / 232) are
+  **firm-resolved single CQS values** with no per-assessment rows, so the engine cannot
+  apply Art. 138 to them. They are taken as already Art. 138-compliant, including (g):
+  the firm must supply a CQS that does not rest on a barred assessment.
+- **Art. 139(6)** — the higher-of for an exposure to an *issue* with an institution
+  obligor and no clean issue-specific assessment — is **not implemented** (P1.259b). It
+  can only raise the weight above the (g) result. Until it lands, firms with such
+  exposures must pre-adjust offline or use the Art. 110A `due_diligence_override_rw`
+  pathway to floor the risk weight at the higher-of value.
+
+**Reporting.** A disregarded assessment leaves `external_cqs` null, so an institution
+whose only assessments were disregarded reports in the Pillar 3 CR5 "of which unrated"
+column (Annex XX: "a credit assessment by a nominated ECAI is not available") — under
+(g) the assessment is not available for that exposure.
 
 ### Firm responsibility
 
 Determining whether a specific ECAI assessment incorporates implicit government
 support is a **firm governance responsibility** (ECAI methodology review under the
-institution's use-test framework) and cannot be automated by the calculator. The
-Art. 138(1)(g) exemption (government-owned or government-sponsored) likewise requires
-firm-level determination of the ownership / sponsorship relationship.
+institution's use-test framework) and cannot be automated by the calculator: the firm
+records the outcome in `rating_incorporates_government_support`, and the calculator
+applies it. The Art. 138(1)(g) exemption (government-owned or government-sponsored)
+likewise requires firm-level determination of the ownership / sponsorship
+relationship, recorded in `is_government_owned_or_sponsored`. A null support flag is
+read as "not reviewed", not as `True`, and raises no warning — a firm with a material
+rated-institution book should populate it for every institution assessment.
 
 ---
 
@@ -970,16 +1216,19 @@ New in Basel 3.1 — corporates are divided into sub-categories with differentia
     Investment grade is determined by the **institution's own internal assessment**
     (Art. 122(9)–(10)), not by external rating. SME 85% overrides IG/non-IG regardless
     (Art. 122(11)). IRB firms may elect the IG/non-IG split in the S-TREA leg of the
-    output floor under Art. 122(8) — see
+    output floor under Art. 122(8)(b), on notice to the PRA and independently of the
+    Art. 122(6) permission — see
     [Output-Floor Election for Unrated Corporates (Art. 122(7)–(8))](#output-floor-election-for-unrated-corporates-art-12278).
 
 ### Output-Floor Election for Unrated Corporates (Art. 122(7)–(8))
 
-Art. 122(7) and Art. 122(8) govern how **IRB firms** treat unrated corporate exposures
-in the *standardised leg* of the output floor (the `S-TREA` term of the
-`TREA = max{U-TREA; x × S-TREA + OF-ADJ}` formula in Art. 92(2A)). The election sits
-alongside — but is legally distinct from — the Art. 122(5)/(6) branch a firm uses for
-its regular SA application, and it carries its own PRA notification obligation.
+Art. 122(8) governs how **IRB firms** treat the unrated corporate exposures they weight
+under the IRB Approach in the *standardised leg* of the output floor (the `S-TREA` term
+of the `TREA = max{U-TREA; x × S-TREA + OF-ADJ}` formula in Art. 92(2A); Art.
+92(3A)(b)(ii) points S-TREA at Art. 122(8)). The election sits alongside — but is legally
+distinct from — the Art. 122(5)/(6) branch a firm uses for its regular SA application:
+it carries its own PRA notification obligation and needs no permission. Art. 122(7) is
+the sound-processes obligation of an Art. 122(6) permission holder.
 
 !!! quote "Art. 122(7) — verbatim (PRA PS1/26 p. 45)"
     "An institution that has been granted permission in accordance with paragraph 6
@@ -1019,10 +1268,13 @@ non-SME population.
 | Art. 122(8)(a) | Flat **100%** (mirrors the Art. 122(5) default) | No |
 | Art. 122(8)(b) | **65%** IG / **135%** non-IG (the Art. 122(6)(a)/(b) split) | **Yes** — on adoption *and* on cessation |
 
-Branch (b) is only available to firms that **already hold the Art. 122(6) permission**
-for their regular SA exposures (Art. 122(7) retains their obligation to maintain sound
-processes). A firm without Art. 122(6) permission has only branch (a) available for
-S-TREA.
+Branch (b) **does not require the Art. 122(6) permission.** Art. 122(8)(b) borrows the
+*weights* of Art. 122(6)(a)/(b), not its permission, and asks only for notice to the
+PRA; Art. 122(9) and (10) set the investment-grade criteria "for the purposes of
+paragraph 6 **and** point (b) of paragraph 8", treating the two as separate uses of the
+same assessment. The reverse holds too: a firm with the Art. 122(6) permission that has
+given no (b) notice is on branch (a), 100% in S-TREA, while its SA-branch unrated
+corporates take 65% / 135%.
 
 !!! warning "Notification obligation — Art. 122(8)(b) final sentence"
     An IRB firm that elects to use the IG/non-IG split in S-TREA **shall give notice
@@ -1037,8 +1289,8 @@ S-TREA.
     by a nominated ECAI is not available". The election is portfolio-wide within the
     output-floor corporate population; a firm cannot cherry-pick branch (b) for
     obligors it has assessed as IG while leaving non-IG obligors on branch (a). A
-    firm that has obtained Art. 122(6) permission but assesses no obligor as IG still
-    applies 135% to every unrated non-SME corporate under branch (b) — not 100%.
+    firm on branch (b) that assesses no obligor as IG still applies 135% to every
+    unrated non-SME corporate in S-TREA — not 100%.
 
 **Why the election matters.** The S-TREA leg of the output floor determines the
 minimum RWA for floor-binding IRB firms. Branch (a) fixes every unrated non-SME
@@ -1050,16 +1302,26 @@ bind should compare the portfolio-weighted 100% against the portfolio-weighted
 `w_IG × 65% + w_nonIG × 135%` before making the election.
 
 !!! note "Implementation status"
-    The calculator does not expose a separate Art. 122(8) switch. Because the
-    engine derives S-TREA by running the SA calculator over the IRB population and
-    honouring the firm's Art. 122(5)/(6) branch choice, firms naturally get branch
-    (b) treatment in S-TREA if they are already applying the IG/non-IG split to
-    their regular SA exposures, and branch (a) otherwise. A firm that wants to
-    adopt branch (b) **only** for S-TREA (i.e., continue to use 100% for its
-    regular SA unrated corporates while using 65%/135% for the floor) would
-    currently need to configure two runs and combine them externally — the
-    Art. 122(8) drafting does not require this split but does not prohibit it.
-    See the [output floor spec](output-floor.md#unrated-corporate-election-art-1228)
+    The two elections are separate `CalculationConfig` fields (P1.475):
+    `sa_investment_grade_permission` (Art. 122(6)) and
+    `output_floor_investment_grade_election` (Art. 122(8)(b)); the deprecated
+    `use_investment_grade_assessment` stands in for whichever is left unstated (read
+    through the config's `resolved_*` properties). The engine computes S-TREA by running
+    the SA risk-weight chain over every row (`SACalculator.calculate_unified`), and
+    `engine/sa/investment_grade.py` picks the election by the row's own approach:
+    F-IRB / A-IRB rows read the Art. 122(8)(b) election, so it moves only their
+    `sa_rwa` — including the guaranteed leg of such an exposure substituted onto an
+    SA guarantor, which keeps its IRB `approach` at that stage though it is reported
+    under the SA; every other row — SA-branch rows, including SA-CCR legs whose
+    `approach` stays `standardised` although the floor counts them — reads the
+    Art. 122(6) permission. Both combinations a single flag could not express (the
+    permission without the notice, the notice without the permission) are one run.
+    The outcome is sealed per row as `sa_investment_grade_assessed`, which OF 08.01
+    row 0200 reads: True / False only where the paragraph 6 weight (65% / 135%) is
+    the row's exposure-class weight, null where another rule sets it — Art. 122(11)
+    SME, Art. 133(5) subordinated debt (Art. 112(1)(p)), Art. 127 default
+    (Art. 112(1)(j)), Art. 140(2). See the
+    [output floor spec](output-floor.md#unrated-corporate-election-art-1228)
     for the S-TREA linkage and notification governance note.
 
 ### Rated Corporate Due Diligence CQS Step-Up (Art. 122(4))
@@ -1098,11 +1360,12 @@ Art. 122(4) is **not** a discretionary floor — it is a mandatory override wher
 finding is triggered.
 
 **Distinction from Art. 110A.** Art. 122(4) is a narrower, rated-exposure-only rule with a
-fixed one-step uplift; Art. 110A applies to every non-exempt SA exposure (rated or unrated)
-and permits an unbounded uplift. The two rules can interact: a firm's DD finding may be
-satisfied either by a one-step CQS uplift under Art. 122(4) or by a larger uplift channelled
-through the Art. 110A `due_diligence_override_rw` path. Where both would apply, the final RW
-is `max(RW_Art_122_4, RW_Art_110A_override, RW_ECAI)`.
+minimum one-step uplift (at least one step, not exactly one); Art. 110A applies to every
+non-exempt SA exposure (rated or unrated) and sets no risk-weight mechanic of its own. The
+two rules can interact: a firm's DD finding may be satisfied by a one-step CQS uplift under
+Art. 122(4) or by a larger uplift, both channelled through the `due_diligence_override_rw`
+path. Where both would apply, the final RW is
+`max(RW_Art_122_4, RW_Art_110A_override, RW_ECAI)`.
 
 **Distinction from the unrated corporate IG/non-IG split.** Art. 122(4) applies to **rated**
 corporates only. The Art. 122(6)(a)/(b) 65%/135% IG split applies only to **unrated**
@@ -1125,7 +1388,7 @@ of the three classes — the rules are Basel 3.1-only.
 
 **Implementation status.** The calculator does not yet implement a dedicated Art. 122(4)
 branch. Firms currently carry Art. 122(4) findings through the Art. 110A pathway: set
-`due_diligence_override_rw` on the facility to the next-CQS-band weight, and the SA
+`due_diligence_override_rw` on the loan or contingent to the next-CQS-band weight, and the SA
 calculator will apply it as a directional floor (see [Implementation](#implementation)
 above). This is functionally equivalent and captured in the output via the
 `due_diligence_override_applied` audit column.
@@ -1178,6 +1441,35 @@ progression.
     (Regulation (EU) 2019/876) in CRR Art. 123 second subparagraph and carried forward unchanged
     to PRA PS1/26 Art. 123(4). The four qualifying conditions (unconditional salary/pension
     deduction, insurance, payments ≤ 20% of net income, maturity ≤ 10 years) are identical.
+
+!!! note "Condition (d) is checked; (a)–(c) are attested"
+    Art. 123(4) applies the 35% "provided that all the following conditions are met", the last
+    being "(d) the maximum original maturity of the loan is equal to or less than 10 years". The
+    `is_payroll_loan` flag attests all four. For loan and facility input the engine checks (d)
+    from the row's dates only: it withholds the 35% where `value_date` and `maturity_date` are
+    both present and `maturity_date` falls after `value_date` plus ten calendar years, and keeps
+    it where either date is missing. A supplied `original_maturity_years` above 10 is honoured
+    only where that column reaches the SA stage — direct `calculate_branch` callers. Loan input
+    has no such column, and the facility input's `original_maturity_years` does not survive the
+    stage edges before SA, so **a payroll facility that gives only an explicit original
+    maturity over ten years, with no dates, keeps the 35%** (an open residual). A row that fails
+    (d) falls to the Art. 123(3) ladder: 45% for a qualifying transactor, 75% for other
+    regulatory retail, 100% where Art. 123A is not met. The same check applies under CRR; see
+    the [CRR SA spec](../crr/sa-risk-weights.md#payroll-pension-loans-crr-art-123-crr2).
+
+!!! note "Precedence — the payroll 35% overrides the 45% transactor weight"
+    Art. 123(3) opens *"Subject to paragraph 4, retail exposures shall be assigned the following
+    risk weights"*, so the Art. 123(4) 35% sits above the whole paragraph-3 ladder, the (a)
+    transactor weight included. A payroll / pension loan that meets (d) takes **35%** even where
+    it is also a regulatory-retail transactor exposure. Two input shapes reach that case: a
+    payroll drawing mapped under a transactor card or overdraft facility (the hierarchy copies
+    the facility's `is_qrre_transactor` onto each child loan), and the undrawn row of a facility
+    that carries both flags. Art. 123(4) speaks of *"Retail exposures"*, not regulatory retail,
+    so the 35% does not depend on Art. 123A qualification either. The Basel 3.1 retail chain
+    therefore runs: payroll 35% → transactor 45% (regulatory retail only) → 100% (not
+    regulatory retail) → 75%. Until P1.350 the transactor limb ran first and gave the
+    regulatory-retail transactor payroll loan 45%. CRR has no transactor weight, so the same
+    row has always taken 35% there.
 
 The retail threshold is changed from EUR 1m to **GBP 880,000** under PRA PS1/26 Art. 123(1)(b)(ii).
 
@@ -1328,6 +1620,8 @@ If either component instead failed Art. 124A (e.g., the retail unit's income bec
 
 The Art. 124(4) pro-rata split is **automatically applied** by the post-CRM `RealEstateSplitter` stage. Firms supply real-estate collateral as separate rows in the `collateral` input table (`property_type = "residential"` or `"commercial"`); the hierarchy resolver aggregates them into per-exposure `residential_collateral_value` and `property_collateral_value` (RRE+CRE total), and the classifier emits per-component eligibility flags consumed by the splitter.
 
+`property_type` is matched case-insensitively, as the input contract's DQ006 check matches it: the hierarchy lowercases the exposure-level value once, so `"Commercial"` routes exactly as `"commercial"` on a row the splitter does not split too — a `retail_mortgage` row, a loan carrying its own property data, and the output-floor SA-equivalent of an IRB row — in both regimes (P1.362). Before that, such a row missed the commercial limb: a `retail_mortgage` row fell to the residential weights (understated), and a `retail_other`, `corporate_sme` or `corporate` row to the obligor's unsecured weight — overstated where the property earns the preferential weight (CRR Art. 126 50%; PS1/26 Art. 124H(1) 60%), understated where it does not (CRR Art. 124(1) 100% for an unattested or income-producing property; PS1/26 Art. 124I for an income-producing one). Every moved figure is the one the lowercase spelling already produced.
+
 For each mixed exposure the splitter emits:
 
 - one `secured_rre` row reclassified to `RESIDENTIAL_MORTGAGE`, EAD = `min(EAD × rre_share, 0.55 × rre_v − prior_charge_ltv × rre_v)`,
@@ -1353,6 +1647,8 @@ See the [CRR Residential Mortgage spec](../crr/sa-risk-weights.md#residential-mo
 ---
 
 ## Real Estate — Qualifying Criteria (Art. 124A)
+
+Each property securing the exposure must have an affirmative Article 124A assessment effective by the reporting date. If any assessment is missing, negative or future-dated, the secured exposure takes Article 124J. A mortgage product label alone leaves the exposure on its counterparty treatment.
 
 Basel 3.1 introduces a gating requirement for preferential real estate risk weights. An
 exposure is a **regulatory real estate exposure** only if it is NOT an ADC exposure
@@ -1401,12 +1697,72 @@ Exposures that fail any Art. 124A criterion are "other real estate":
 | Residential, not income-dependent | Counterparty RW per Art. 124L | Art. 124J(2) |
 | Commercial, not income-dependent | max(60%, counterparty RW) | Art. 124J(3) |
 
+**Counterparty RW** is the Art. 124L(1) weight: 75% for a natural person (a) or a
+retail-qualifying SME (b), 85% for any other SME (c), max(75%, unsecured RW) for a
+residential exposure that is a social housing exposure (d), and for every other
+counterparty (e) "the risk weight that would be assigned to an unsecured exposure to that
+counterparty". Limb (d) is residential only: a social housing body's commercial property
+takes limb (e). For limbs (d)(ii) and (e) the engine reads that unsecured weight as
+follows:
+
+- **Leg the RE splitter re-classed** (`commercial_mortgage` whole loan,
+  `residential_mortgage` / `commercial_mortgage` secured leg): the leg is priced a
+  second time by the SA risk-weight pipeline itself as an unsecured loan to its obligor —
+  the obligor's pre-CRM class (`pre_crm_exposure_class`) with no property — and that
+  weight is carried onto the leg as `re_obligor_unsecured_rw`
+  (`engine/sa/re_obligor_rw.py`). A corporate takes its Art. 122 weight (incl. the
+  Art. 122(6) election and the Art. 122A-122B specialised-lending weights), an
+  institution its ECRA or SCRA weight (Art. 120 / 121), a sovereign its Art. 114 weight.
+  Before P5.13 the leg's own class, which has no CQS table, gave 100% whatever the
+  obligor's rating.
+- **Any other row** (an unsplit row in its obligor's class, e.g. income-producing or
+  unvalued property, and an IRB row's SA-equivalent for the output floor): the CQS-table
+  weight of the row's own class, unrated 100%. IRB rows are never re-classed, so their
+  SA-equivalent is unaffected by the re-classed-leg carrier.
+
+Worked example (400,000 loan, property worth 1,000,000, `is_qualifying_re = False`, not
+income-dependent):
+
+| Obligor | Property | Art. 124J weight | RWEA |
+|---------|----------|------------------|------|
+| Corporate CQS 5 (150%) | commercial | max(60%, 150%) = 150% | 600,000 |
+| Corporate CQS 1 (20%) | commercial | max(60%, 20%) = 60% | 240,000 |
+| Corporate CQS 1 (20%) | residential | 20% | 80,000 |
+| Institution, SCRA grade A (40%) | residential | 40% | 160,000 |
+| Institution, SCRA grade C (150%) | commercial | max(60%, 150%) = 150% | 600,000 |
+
+Each previously read 100% / 400,000. Pinned end to end in
+`tests/integration/test_re_other_re_obligor_weight_pipeline.py`.
+
+Known residuals (filed from the P5.13 review, not fixed here):
+
+- **The split residual leg ignores Art. 124L (capital-understating).** A residential loan
+  above 55% of the property value is split, on the Art. 124F path and on the Art. 124J
+  path alike, and the `_res` leg is weighted in the obligor's own class. Art. 124F(1)(b)
+  gives that part the Art. 124L weight, and Art. 124J(2) gives the whole exposure the
+  Art. 124L weight, so the leg is short wherever the Art. 124L weight exceeds the
+  obligor's class weight: limbs (b), (c) and (d). Measured, 900,000 loan on a 1,000,000
+  property, CQS 1 obligor: social housing, non-qualifying, 482,500 against 675,000 due
+  (620,000 before P5.13: the secured leg now correctly takes 75%, which removes the 100%
+  that partly hid the residual); social housing, qualifying, 180,000 against 372,500;
+  retail-qualifying SME classed `corporate_sme`, qualifying, 180,000 against 372,500.
+  For an "other" counterparty (limb (e)) and a natural person classed retail the class
+  weight equals the Art. 124L weight. P1.483 covers only a natural person booked as a
+  corporate.
+- **Limb (d) is applied to commercial property (conservative).**
+  `_b31_art_124l_cp_rw_expr` keys limb (d) on `cp_is_social_housing` alone, so on the
+  Art. 124J(3) route a social housing obligor takes max(60%, max(75%, cp)) where limb (e)
+  gives max(60%, cp). Measured: CQS 1 social housing, non-qualifying commercial 400,000
+  loan, 300,000 (75%) against 240,000 (60%) due (400,000 before P5.13). The commercial
+  Art. 124H routes do not reach the limb: the Art. 124H(1) residual is gated to a natural
+  person or SME, whom limbs (a)-(c) catch first, and Art. 124H(3) reads its own
+  counterparty weight (see Art. 124H(3) below).
+
 !!! warning "Input Field: `is_qualifying_re`"
-    The calculator uses a single Boolean field `is_qualifying_re` in the input data.
-    When `False`, the exposure is routed to Art. 124J treatment **before** the standard
-    RE branches. The six Art. 124A(1) criteria must be pre-evaluated by the reporting
-    institution — the calculator does not validate individual criteria. If the field is
-    omitted, the exposure defaults to qualifying (`True`) for backward compatibility.
+    The firm assesses the six criteria in Article 124A(1). Record the outcome in
+    `is_qualifying_re`, with the assessment date and source reference when available.
+    Article 124J applies where a required assessment is false, unknown or future-dated.
+
 
 ---
 
@@ -1815,7 +2171,8 @@ The calculator uses two input fields to implement Art. 124C:
 | Field | Type | Description | Reference |
 |-------|------|-------------|-----------|
 | `property_ltv` | Float64 | The fully-stacked LTV ratio incorporating all Art. 124C components (including prior charges per para. 3) | Art. 124C(1)–(4) |
-| `prior_charge_ltv` | Float64 | The portion of the LTV attributable to prior/pari passu charges alone — used by Art. 124F(2) and Art. 124G(2) to reduce the loan-splitting threshold and apply the junior charge multiplier | Art. 124C(3), Art. 124F(2) |
+| `prior_charge_ltv` | Float64 | Legacy aggregate. Without ranked amounts, SA conservatively treats the aggregate as external and senior. | Art. 124C(3), Art. 124F(2) |
+| `external_prior_charge_amount`, `own_prior_charge_amount`, `external_pari_passu_amount`, `own_pari_passu_amount` | Float64 | Other claims, in property currency. Their sum enters stacked LTV. Only external senior debt attracts the whole-loan junior rates. General RRE/CRE subtract the external senior amount from the 55% band, then subtract the external share of the equal-ranking pool applied to the band after all senior claims. | Arts. 124C, 124F(2), 124G(2), 124H(2), 124I(3) |
 
 The reporting institution is responsible for computing the stacked LTV externally:
 the calculator consumes the pre-computed `property_ltv` value and assumes it already
@@ -1830,6 +2187,70 @@ estate at all (see *Evidence of security* below). The separate `prior_charge_ltv
 enables the calculator to determine the junior charge effect on the loan-splitting
 threshold (55% of property value for both RRE under Art. 124F(1) and CRE under
 Art. 124H(1)).
+
+#### One property securing several loans (`collateral_links`, review CL-13 / P1.450)
+
+Art. 124C(3) puts every loan secured by a pari passu (or prior) charge into each
+exposure's LTV, and Art. 124 and 124F–124L weight **each** exposure the property
+secures. Where one `real_estate` item is spread over several beneficiaries by
+`collateral_links` (and `enable_collateral_link_splitting` is on), the hierarchy stage
+(`engine/hierarchy/re_links.py`) builds the view its property enrichment reads with one
+row per link, replacing the item row's own beneficiary:
+
+- every linked loan takes the property's attributes and flags (type, Art. 124A
+  qualifying, ADC / pre-sold, income dependence, prior charges, a supplied LTV), so a
+  linked loan of an ADC, materially-dependent or non-qualifying property takes Art.
+  124K / 124G / 124I / 124J as the item's own beneficiary does;
+- each takes a share of the value pro rata to its Art. 124C(2) amount, capped by the
+  link's `max_pledge_amount`; the shares never sum above the value;
+- the derived LTV is therefore (all the loans the item secures + `prior_charge_ltv` ×
+  value) / value on every linked loan. A supplied `property_ltv` is not re-derived: it
+  reaches every linked loan unchanged and the 20% part is 55% / that LTV of each loan,
+  so supply the pooled figure;
+- a loan linked to two items takes one item's single-valued attributes (type, Art. 124A
+  qualifying, income dependence, prior charges, a supplied LTV): at the most specific
+  level, the first listed in the collateral table, one carrying a `property_ltv` first —
+  the rule for two collateral rows naming one loan. Its share of value, derived LTV and the non-qualifying / ADC flags read
+  every item. The order is fixed, so every run gives the same answer;
+- a linked mortgage's share of the house takes it out of the obligor's Art.
+  123A(1)(b)(ii) aggregate ("excluding all residential real estate exposures"), so a loan
+  of the same obligor that no link names can fall within GBP 880,000 and become regulatory
+  retail at 75% (Art. 123(3)(b)) — measured: a 50,000 loan beside 400,000 and 900,000
+  mortgages linked to a 1,500,000 house moves from 100% to 75%;
+- a link to a contingent says `contingent`, and the contingent's share is measured on
+  its undrawn committed amount (Art. 124C(2));
+- the same linked value sets the IRB retail-mortgage class (the classifier's mortgage
+  flag reads it), and each linked IRB row's output-floor SA-equivalent is the weight
+  above;
+- the CRM stage ranks a link's beneficiaries by their SA risk weight, which now reflects
+  the property, so financial collateral linked beside a property may be allocated to
+  different loans (a second-order effect, not measured).
+
+The **firm's own charges** on a property, as this measures them, are the exposures one
+item secures — its link set (and, without links, the exposures a facility or
+counterparty pledge secures) — measured from those exposures' Art. 124C(2) amounts;
+`prior_charge_ltv` carries only the other charges and is shared with the value. A link
+carries no ranking, so the link set is one pari passu pool: a junior loan of the firm's
+own enters a senior one's LTV too, which is conservative for the senior loan. The Art.
+124F(1)(a) / 124H(1)(a) 55% part is shared the same way: with a derived LTV each loan's
+part is 55% of its share of the value, so the parts sum to at most 55% of the value.
+Art. 124F(2) / 124H(2) reduce the band only for charges *not* held by the institution and
+do not say how the institution's own exposures share it; the pro-rata, never-double-counted
+reading is the owner-approved convention (P1.450). Whether P1.449's proposed own-prior
+and own-pari-passu input amounts replace or refine this measured definition is open.
+
+```
+Natural person, LN_A 100,000; LN_B 100,000 + 20,000 interest; one property 300,000
+linked to both.  LTV = 220,000 / 300,000 = 0.7333 on both loans.
+Shares: 136,364 / 163,636.  20% part = 55% x share = 75,000 / 90,000 (75% of each).
+RW = 0.75 x 20% + 0.25 x 75% (Art. 124L(1)(a)) = 33.75%.  RWA 74,250.
+Before: LN_A 20% on its own loan, LN_B other retail 100% with RE005; RWA 140,000.
+
+A-IRB, the same loans as TERM_LOAN products, plus an unlinked 50,000 loan:
+LN_B moves from corporate to retail_mortgage; U-TREA 98,128 -> 73,757;
+S-TREA 190,000 -> 124,250 (SA-equivalents 33,750 + 40,500 + 50,000);
+the floor stops binding; post-floor total 107,538 -> 73,757.
+```
 
 !!! info "Relationship between `property_ltv` and `prior_charge_ltv`"
     - `property_ltv` = total regulatory LTV including all prior charges (the single
@@ -1916,6 +2337,34 @@ A residential RE exposure is **materially dependent by default**. It is classifi
     units are secured by a single charge. A block of four flats under one charge = four
     properties for the three-property count. This is material for multi-unit buy-to-let
     portfolios.
+
+!!! info "Exceptions (a) and (b) are independent (P1.473)"
+    A natural person over the three-property limit fails exception (b) only. The exposure
+    secured by their **single primary residence** still meets exception (a) and stays off
+    the materially-dependent track — Art. 124F rather than Art. 124G, or for a
+    non-qualifying ("other") residential exposure Art. 124J(2) rather than Art. 124J(1)
+    150% — and the primary residence is never one of the qualifying properties
+    counted under (b). The engine reads the count from counterparty
+    `qualifying_property_count` (primary residence excluded, all lenders, each housing
+    unit counted) and the exception from real-estate collateral `is_primary_residence`:
+    exactly one linked residential property, flagged `True` (null is not an attestation;
+    a commercial property is decided by Art. 124E(6), never by exception (a)). An explicit
+    `is_income_producing = True` still wins.
+
+    The exception moves RWA both ways:
+
+    - **Down** on a first charge (Art. 124G → Art. 124F), on other RRE (Art. 124J(1)
+      150% → Art. 124J(2)), on a **defaulted** exposure (Art. 127(1)(a) 150% →
+      Art. 127(3) 100%: "a residential real estate exposure which is a defaulted
+      exposure and is not materially dependent ... shall be assigned a risk weight of
+      100%"), and on a natural person whose exposure is not already in a real-estate
+      class — a sole trader booked `corporate`, for example. That exposure becomes a
+      loan-split candidate, so **one input row becomes two legs**: a `_sec` leg on the
+      real-estate class and a `_res` leg on the original class.
+    - **Up** on a junior charge whose prior charges use up the Art. 124F(2)(a) 20% band.
+
+    A `retail_mortgage` row is priced within the row and keeps one row. See
+    [hierarchy & classification](../common/hierarchy-classification.md#art-124e-three-property-limit-for-materially-dependent).
 
 ### Reassessment Triggers — Residential RE (Art. 124E(5))
 
@@ -2130,9 +2579,10 @@ class `commercial_mortgage`). Three inputs to the formula (review CL-10):
   unsecured exposure to that counterparty": the obligor's Art. 122(2) corporate weight by
   CQS. A `commercial_mortgage` row has no CQS table of its own, so the weight used to be
   the 100% null fill whatever the rating — the min() never bound on a CQS 5–6 obligor
-  and the 60% floor never reached a CQS 1–2 one. The re-classed row no longer carries
-  the obligor's original class, so the corporate table is applied to every obligor on
-  this path. That is exact only for an ordinary corporate: not unrated specialised
+  and the 60% floor never reached a CQS 1–2 one. This limb applies the corporate table
+  to every obligor on the re-classed row (Art. 124J reads the obligor's own weight from
+  the `re_obligor_unsecured_rw` carrier instead — see Other Real Estate above — but this
+  limb has not been moved onto it). That is exact only for an ordinary corporate: not unrated specialised
   lending (Art. 122A-122B) and outside the Art. 122(6) investment-grade election
   (65% / 135%). An institution, sovereign or PSE with commercial security is also
   whole-loaned, and for it the corporate table is an approximation, usually at or above
@@ -2341,12 +2791,43 @@ risk weights from ECRA and SCRA:
 | Institution Senior Unsecured RW | Covered Bond RW | Art. 129(5) Sub-Para | Change |
 |---------------------------------|-----------------|----------------------|--------|
 | 20% | 10% | (a) | Unchanged |
-| 30% | 15% | (aa) | **New** (ECRA CQS 2) |
+| 30% | 15% | (aa) | **New** (ECRA CQS 2; SCRA Grade A, Art. 121(5)) |
 | 40% | 20% | (ab) | **New** (SCRA Grade A) |
-| 50% | 25% | (b) | ↓ from CRR 20% |
+| 50% | 25% | (b) | ↑ from CRR 20% |
 | 75% | 35% | (ba) | **New** (SCRA Grade B) |
 | 100% | 50% | (c) | Unchanged |
 | 150% | 100% | (d) | Unchanged |
+
+**Where the issuer weight comes from, and in what order.** Art. 129(5) works on "the
+risk weight assigned to senior unsecured exposures to the institution which issues
+them", however that weight was set. The covered bond's counterparty carries the
+issuer's standing in two input columns, lifted by the classifier to `cp_institution_cqs`
+and `cp_scra_grade`, and `engine/sa/covered_bond.py::b31_unrated_cb_rw_expr` reads them
+in this order:
+
+1. The covered bond's **own** ECAI assessment (`cqs`), if any, takes Art. 129(4) Table 7
+   and Art. 129(5) is not reached at all.
+2. The issuer's ECAI step (`institution_cqs`) through Art. 120 Table 3 — CQS 2 (30%)
+   and CQS 3 (50%) are where Basel 3.1 departs from CRR (15% and 25%, both 20% under
+   CRR).
+3. An unrated issuer's SCRA grade (`scra_grade`) through Art. 121 Table 5 and
+   paragraph 5 — Art. 121(1) grades only institutions "for which a credit assessment
+   by a nominated ECAI is not available", so a grade beside an ECAI step is not read.
+4. Neither: the Grade C issuer weight (150%), so 100%.
+
+**Coverage.** Two registered reporting portfolios reach this derivation through the
+full pipeline. `rw-ladder` holds two unrated covered bonds whose issuers carry an ECAI
+step (CQS 2 and 3), which puts figures on OF 07.00 rows 0171 (15%) and 0181 (25%) of
+the covered-bond sheet (z0013) and the Total sheet, and so under the Bank's rules over
+them (`boe_b0493` / `boe_b0494` on z0013, `boe_b1018` / `boe_b1019` on z0001).
+`unrated-covered-bond` (`tests/fixtures/reporting_unrated_covered_bond_portfolio.py`,
+in `RUNS` under both regimes, SA permission only) adds what that book does not reach:
+the SCRA arm (step 3), the only registered covered bonds whose issuer carries
+`scra_grade`; the precedence of steps 1-2 and the step 4 default; and the only
+covered-bond-sheet figures on rows 0190 (35%), 0200 (50%) and 0230 (100%), and under
+CRR on rows 0200 and 0230. Each limb is asserted per leg in both regimes. Weights:
+`tests/acceptance/test_p5_12_art_129_5_unrated_covered_bond_pipeline.py`; rows and
+rules: `tests/acceptance/reporting/test_of07_unrated_covered_bond_rows.py`.
 
 ### Covered Bond Due Diligence CQS Step-Up (Art. 129(4A))
 
@@ -2384,8 +2865,9 @@ regardless — Art. 129(4A) mandates the CQS reassignment, even if the RW happen
 This matters for any downstream process that keys off CQS rather than RW (e.g. disclosure).
 
 **Distinction from Art. 110A.** Art. 129(4A) is a narrower, rated-covered-bond-only rule with
-a fixed one-step CQS uplift; [Art. 110A](#due-diligence-obligation-art-110a) applies to every
-non-exempt SA exposure (including unrated covered bonds) and permits an unbounded uplift.
+a minimum one-step CQS uplift (at least one step, not exactly one);
+[Art. 110A](#due-diligence-obligation-art-110a) applies to every non-exempt SA exposure
+(including unrated covered bonds) and sets no risk-weight mechanic of its own.
 Where both would apply, the final RW is
 `max(RW_Art_129_4A, RW_Art_110A_override, RW_Table_7)`.
 
@@ -2404,7 +2886,7 @@ of the three classes — the rules are Basel 3.1-only.
 
 **Implementation status.** The calculator does not yet implement a dedicated Art. 129(4A)
 branch. Firms currently carry Art. 129(4A) findings through the Art. 110A pathway: set
-`due_diligence_override_rw` on the covered-bond facility to the next-CQS-band weight (e.g.
+`due_diligence_override_rw` on the covered-bond loan or contingent to the next-CQS-band weight (e.g.
 CQS 3 → 50% to reflect a stepped-up CQS 4 treatment), and the SA calculator will apply it as
 a directional floor (see [Implementation](#implementation) above). This is functionally
 equivalent and captured in the output via the `due_diligence_override_applied` audit column.

@@ -30,10 +30,12 @@ from rwa_calc.contracts.edges import (
     CRM_EXIT_CCR_EDGE,
     CRM_EXIT_EDGE,
     FLOOR_IMPACT_EDGE,
+    IRB_BRANCH_EDGE,
     RAW_TABLE_EDGES,
     RE_SPLIT_EXIT_CCR_EDGE,
     RE_SPLIT_EXIT_EDGE,
     REPORTING_SURFACE,
+    SLOTTING_BRANCH_EDGE,
     SUMMARY_BY_APPROACH_EDGE,
     SUMMARY_BY_CLASS_EDGE,
     SUMMARY_BY_CLASS_METHOD_EDGE,
@@ -589,6 +591,34 @@ class TestResealWith:
             reseal_with(sealed, undeclared_mutation, edge)
 
 
+class TestArt159SplitCarrierEdges:
+    """The specific-CRA carrier survives every edge the EL summary reads past.
+
+    ``compute_el_portfolio_summary`` splits Pool B into 'B' and 'D' (PS1/26
+    Art. 159(1)) by reading ``provision_specific_allocated`` off the sealed IRB
+    and slotting branch frames. ``conform`` strips an undeclared column with no
+    error, and the summary then counts the whole provision as specific — a
+    defaulted general credit risk adjustment lands back in 'D' and every test
+    that does not hold a defaulted GCRA on that branch stays green.
+    """
+
+    @pytest.mark.parametrize(
+        "edge",
+        [CRM_EXIT_EDGE, RE_SPLIT_EXIT_EDGE, IRB_BRANCH_EDGE, SLOTTING_BRANCH_EDGE],
+        ids=lambda edge: edge.name,
+    )
+    def test_specific_provision_carrier_declared_on_edge(self, edge: EdgeContract) -> None:
+        # Arrange / Act
+        declared = edge.columns.get("provision_specific_allocated")
+
+        # Assert
+        assert declared is not None, (
+            f"provision_specific_allocated is not declared on {edge.name}: conform() "
+            "strips it there and the Art. 159(1) 'B' / 'D' split silently collapses"
+        )
+        assert declared.dtype == pl.Float64
+
+
 class TestReportingSurface:
     """``REPORTING_SURFACE`` is a documented subset of the exit-edge columns."""
 
@@ -748,9 +778,11 @@ class TestUnguardedBlendedLGDFloorColumns:
         RE_SPLIT_EXIT_CCR_EDGE,
     )
 
-    # The ten columns as of P1.248. Pinned so that *widening* the expression is
-    # a deliberate act: add the column here only after confirming it is REQUIRED
-    # on all four edges above and updating the function's docstring.
+    # The ten columns as of P1.248, plus the four property-security carriers
+    # P1.324 added (a retail_mortgage secured only on commercial property is
+    # outside Art. 164(4)(a) and blends). Pinned so that *widening* the expression
+    # is a deliberate act: add the column here only after confirming it is
+    # REQUIRED on all four edges above and updating the function's docstring.
     _EXPECTED_READS = frozenset(
         {
             "ead_for_crm",
@@ -763,6 +795,10 @@ class TestUnguardedBlendedLGDFloorColumns:
             "crm_alloc_real_estate",
             "crm_alloc_other_physical",
             "crm_alloc_life_insurance",
+            "property_type",
+            "residential_collateral_value_uncapped",
+            "re_collateral_may_be_residential",
+            "is_uk_residential_mortgage_commitment",
         }
     )
 
@@ -778,7 +814,7 @@ class TestUnguardedBlendedLGDFloorColumns:
 
         Arrange: the live Basel 3.1 blend expression.
         Act:     derive its root column names.
-        Assert:  exactly the ten pinned names — a new unguarded read fails here
+        Assert:  exactly the fourteen pinned names — a new unguarded read fails here
                  and sends the author to the edge contract below.
         """
         actual = self._blend_root_names()

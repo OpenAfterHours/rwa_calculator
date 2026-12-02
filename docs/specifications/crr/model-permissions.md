@@ -116,7 +116,7 @@ pp. 145–146 (post-EU-Exit consolidated UK CRR, document generated 2026-03-02):
 | **(c)** | Non-significant business units; **immaterial** exposure classes or types | Immateriality measured both by **size** and by **perceived risk profile** | Materiality is qualitative under CRR — not bound to a specific numeric threshold (cf. PS1/26 Art. 150(1A) which introduces explicit 5% / 95% / 50% thresholds) |
 | **(d)** | UK central government, Bank of England, UK RGLAs and PSEs | Both: (i) no difference in risk vs central government / Bank because of **specific public arrangements**; AND (ii) the central government / central bank legs would attract a **0% RW under Art. 114(2) or (4)** | CRR Art. 114(2) (national-currency sovereign), Art. 114(4) (third-country equivalent treatment); UK CRR amendment SI 2018/1401 reg. 129(2)(a) substitutes "United Kingdom" wording |
 | **(e)** | Intra-group exposures to parent / subsidiary / sister entities | Counterparty must be one of: institution, financial holding company, mixed financial holding company, financial institution, asset management company, ancillary services undertaking — all **subject to appropriate prudential requirements** — or an undertaking linked by a **common management relationship** | UK CRR amendment SI 2018/1401 reg. 129(2)(b) replaced the original "Art. 12(1) of Directive 83/349/EEC" wording with "common management relationship" |
-| **(f)** | Inter-institution exposures meeting Art. 113(7) requirements | Refers to the institutional protection scheme (IPS) eligibility conditions in Art. 113(7) — written agreement, joint and several liability, equivalent regulation, regular reporting | CRR Art. 113(7) |
+| **(f)** | Inter-institution exposures meeting Art. 113(7) requirements | **None — inoperative in the UK.** Point (f) is unamended and still cross-refers to Art. 113(7), but that paragraph (the institutional protection scheme provision) was omitted from the UK CRR on 31.12.2020 by SI 2018/1401 reg. 111(3), so no UK exposure can meet point (f). From 1 January 2027 PS1/26 leaves point (f) blank (deleted), and reuses the number Art. 113(7) for an unrelated rule — the conditions attached to the Art. 113(6) intragroup 0% permission. Intragroup PPU is point (e), not (f) | CRR Art. 113(7) — omitted (SI 2018/1401 reg. 111(3)) |
 | **(g)** | Equity exposures to **0% RW** entities under Chapter 2 | Includes equity in publicly sponsored entities entitled to a 0% sovereign-equivalent RW | CRR Chapter 2 (SA risk weights) — typically Art. 114, Art. 116, Art. 117, Art. 118 0%-RW entities |
 | **(h)** | Equity under government **subsidy programmes** | All four limbs required: (1) **legislative programme** to promote specified economic sectors; (2) **significant subsidies** to the institution for the investment; (3) **government oversight**; (4) **restrictions** on the equity investment. Cap: aggregate exclusions under (h) ≤ **10% of own funds** | The 10% cap in (h) is distinct from the Art. 150(2) materiality test on the wider equity class (see below) |
 | **(i)** | Exposures meeting Art. 119(4) — minimum reserves with the Bank | Minimum-reserve balances at the Bank of England may be risk-weighted as exposures to the Bank, subject to the conditions in Art. 119(4)(a)–(c) (national-requirement equivalence, no penal repayment provisions, etc.) | CRR Art. 119(4), crr.pdf p.118 |
@@ -297,7 +297,7 @@ per-exposure `model_id` lookup against the `model_permissions` data source.
 | **(b)** Institution limited-population PPU | Set `IRBPermissions.permissions[ExposureClass.INSTITUTION] = {ApproachType.SA}`. |
 | **(c)** Non-significant BU / immaterial type | No native engine representation. PPU at the **business unit** level is achieved by tagging the relevant exposures with a `model_id` that has no IRB grant in `model_permissions` — the classifier then routes them to SA. The aggregate materiality test under Art. 150(1)(c) / Art. 150(2) is **not** validated by the engine. |
 | **(d)** UK government / Bank / UK RGLA / PSE | These exposures already attract a 0% RW under SA Art. 114(2) / Art. 116. Setting `IRBPermissions` to `{SA}` for the relevant classes (CGCB, RGLA, PSE) achieves the routing; the 0% RW comes from the standard SA tables. |
-| **(e), (f)** Intra-group / inter-institution PPU | Achieved at exposure level via `model_permissions` — exposures to in-scope group counterparties carry a `model_id` with no IRB grant. The Art. 113(7) IPS eligibility check itself is **not** validated by the engine. |
+| **(e), (f)** Intra-group / inter-institution PPU | Point (e): achieved at exposure level via `model_permissions` — exposures to in-scope group counterparties carry a `model_id` with no IRB grant; the point (e) eligibility conditions are **not** validated by the engine. Point (f) has no UK population (its Art. 113(7) cross-reference was omitted on 31.12.2020, and PS1/26 leaves the point blank), so `ppu_reason = "art_150_1_f"` is accepted as provenance only and no exposure can legitimately carry it. |
 | **(g)** Equity to 0%-RW counterparties | Equity is SA-only under Art. 147A in B31 and routed via `ExposureClass.EQUITY → {SA}` under CRR's `full_irb` permissions map. The 0% RW for sovereign-equivalent equity counterparties is applied via the SA equity tables (Art. 133 lineage). |
 | **(h)** Subsidised equity, 10% own-funds cap | Routing identical to (g). The **10% cap** is a firm-level governance test, not enforced by the engine. |
 | **(i)** Art. 119(4) Bank minimum reserves | These are typically modelled as separate sovereign (Bank) exposures with the appropriate 0% sovereign RW; the PPU permission to treat them as Bank-equivalent is built into the SA risk-weight tables for sovereign exposures. |
@@ -342,6 +342,110 @@ When no `model_permissions` row matches an exposure under the CRR pathway:
 
 This mirrors the B31 routing fallback documented at
 [`../basel31/model-permissions.md#fallback-behaviour`](../basel31/model-permissions.md#fallback-behaviour).
+
+**A-IRB permission, no own LGD.** CRR Art. 151(7) (retail) and 151(9) (non-retail) require
+own LGD estimates within an A-IRB permission. A model-permission row that would take the
+A-IRB rung but carries no own LGD (`lgd` and `ccr_modelled_lgd` null) keeps its existing
+route — F-IRB where an F-IRB permission also matches, otherwise SA or slotting — and now
+draws one **CLS017** warning per landed approach.
+
+The exception is a purchased receivable whose PD the engine derived by the rule's own
+method (`_pr_pd_derived`):
+
+- **Purchased corporate receivables** (senior / subordinated / dilution risk) on an
+  Art. 160(2)(a)/(b) or Art. 160(6) first-sentence PD take the A-IRB rung at the
+  Art. 161(1)(e)-(g) value, on either permission map, with no CLS017. CRR Art. 161(2) is
+  the counterpart of PS1/26 Art. 151(7)(b)'s exception: an institution permitted own
+  LGDs for corporates may use its own LGD for purchased corporate receivables only if it
+  "can decompose its EL estimates ... into PDs and LGDs in a manner the competent
+  authority considers to be reliable" — otherwise the Art. 161(1)(e)-(g) value stands.
+  The org-wide path (P1.278) already priced these rows on A-IRB at that value. A row
+  whose obligor is an SME managed as retail is not one of them; one whose obligor is
+  managed as retail but is not an SME is (next bullet). The
+  `airb_purchased_corporate_receivables_supervisory_lgd` pack Feature (on in both
+  regimes) is the one switch that would reverse it. Before P1.348 these rows sat on SA
+  (A-IRB-only map) or F-IRB (A-IRB + F-IRB map) at the same LGD. They now report as
+  A-IRB, in the own-estimates totals — which CRR Annex II para 75 ("NO" = "supervisory
+  estimates of LGD ... (Foundation IRB)") may not support for a row on a supervisory LGD;
+  an open owner decision (residual (e)). The F-IRB → A-IRB move is RWA-neutral only where
+  both approaches take the same maturity, which is the default. Under the Art. 162(1)
+  election (`firb_fixed_maturity=True`) the F-IRB row took the fixed M = 2.5 years; on
+  A-IRB it takes the Art. 162(2) M that an institution with own-LGD permission "shall
+  calculate ... for each of these exposures". Measured (EAD 1,000,000, EL 0.04%, PD
+  0.0889%, LGD 45%): 293,390.18 → 404,903.56 at a 4-year residual maturity (+38.0%),
+  → 181,876.79 at 1 year (−38.0%).
+- **The managed-as-retail-without-LGD rung** stops a row whose obligor is managed as
+  retail and qualifies as retail and that has no lending `lgd`, on either permission
+  source, above the F-IRB and A-IRB rungs, because a retail-eligible exposure's LGDs are
+  own estimates ("Institutions shall provide own estimates of LGDs", Art. 164(1)). Its
+  conditions carry no natural-person / SME limb, and `qualifies_as_retail` (the SA
+  regulatory-retail test) reads the exposure threshold alone under CRR. But the retail
+  class is only "(i) exposures to one or more natural persons; (ii) exposures to an SME"
+  (Art. 147(5)(a)), and the corporate class is the residual one ("Any credit obligation
+  not assigned to the exposure classes laid down in points (a), (b), (d), (e) and (f) of
+  paragraph 2 shall be assigned to the corporate exposure class", Art. 147(7)). So a
+  derived-PD receivable whose obligor is managed as retail splits on the obligor:
+    - **Not an SME** (GBP 100m turnover, or no turnover and no balance sheet): it fails
+      (a)(ii), so the row is a purchased corporate receivable with an own LGD or without
+      (`reclassify_corporate_to_retail` refuses it on `is_sme_by_size`), and Art. 161(2)
+      gives it the Art. 161(1)(e)-(g) value on A-IRB. It passes the rung
+      (`engine/classify/approach.py::_retail_rung_exempt_expr`) wherever the A-IRB rung
+      takes it, landing where the same receivable of an obligor not managed as retail
+      lands: A-IRB at 45%, no CLS017. Measured, EAD 100,000, senior, EL 0.04%, M = 1,
+      A-IRB-only or A-IRB + F-IRB model map or org-wide full IRB: SA 100,000.00 →
+      18,187.68 (−81.8%). Before, CLS017 told the firm to supply an LGD that Art. 161(2)
+      does not require. On an F-IRB-only map it keeps its SA route, unnamed: the rung is
+      passed only where the A-IRB rung takes the row, since the sign-off brief keeps general
+      routing unchanged (F-IRB at the Art. 161(1)(e) 45% would have given 18,187.68 too).
+      That the rung holds every non-SME row managed as retail on SA on an F-IRB-only map,
+      whatever supplied its PD, is a general-routing defect left for its own item (Basel 3.1
+      page, residual (g)). On a firm PD, or in default, the
+      non-SME's receivable has no rule-set LGD: SA, named by CLS017 where an own LGD would
+      have reached A-IRB.
+    - **An SME** meets (a)(ii) — its IRB class stays corporate SME only until it has an
+      own LGD, when `reclassify_corporate_to_retail` makes it retail — so it is not a
+      purchased **corporate** receivable, and it stays on SA without an own LGD on every
+      permission map, as before P1.348: GBP 5m-turnover SME, EAD 100,000, SA 57,142.50
+      (75% × the Art. 501 0.7619). CLS017 names a row stopped here only where an own LGD
+      would have taken it to A-IRB, judged on the retail class that LGD gives it, where
+      no receivables PD is derived. So an SME's derived-PD receivable is not named, and a
+      firm-PD row only where the retail class holds an A-IRB permission (a RETAIL_OTHER
+      A-IRB model map, or org-wide full IRB — with an own LGD, retail A-IRB at 9,015.34 at
+      PD 0.1% / 36,966.69 at PD 1%), not on a CORPORATE_SME A-IRB map. (An earlier attempt
+      let the SME's derived PD pass the rung — 57,142.50 → 10,926.96, −80.9%, at EL
+      0.04%, on A-IRB or, on an F-IRB-only map, F-IRB. Not adopted.)
+- **Retail dilution risk** is **not** routed. CRR Art. 163(3) sets the dilution PD
+  "equal to EL estimates for dilution risk", and Art. 164(1)'s 75% goes with that PD (an
+  own LGD only on a reliable decomposition). No retail PD is derived: a retail row's
+  `internal_pd` can only be the obligor's rating PD from the counterparty ratings join
+  (the loan, facility and contingent schemas carry no PD), whatever its
+  `el_dilution_estimate` reads. A-IRB at 75% on that PD would be priced on a PD the rule
+  does not allow (EAD 100,000: 32,983.71 at a 0.1% rating PD against 129,458.47 at PD = a
+  1% dilution EL and 75,000 on SA), so the row keeps its SA route and is named by CLS017
+  on the model path, and on an org-wide full-IRB permission where the obligor is managed
+  as retail. A retail Art. 163(3) derivation would open it with no gate change (residual
+  (b)). On the org-wide path an obligor **not** managed as retail never meets the LGD gate
+  (the org-wide A-IRB rung has none): that row stays on A-IRB at 75% on its rating PD —
+  32,983.71 at PD 0.1% — with no error (residual (d)).
+
+A defaulted obligor is not one of them either: CRR Art. 160(3) sets its PD at 100%, which
+is not the PD the Art. 161(1)(e)/(f) values pair with ("where an institution is not able to
+estimate PDs"), so the A-IRB institution owes an own LGD-in-default (Art. 181(1)(h)).
+Without one the receivable keeps its pre-P1.348 route — SA 1,500,000 on an A-IRB-only map,
+F-IRB 0 with expected loss 450,000 beside an F-IRB permission (EAD 1,000,000, EL 30%) — and
+draws CLS017 on both; a defaulted **dilution** row on F-IRB is the exception, unnamed for
+the Art. 161(1)(g) reason below. The org-wide path is not reached (residual (f): A-IRB at
+K = LGD, EL 0, before and after P1.348).
+
+A PD already on the row — the firm's, or the obligor's — wins the derivation, so it is no
+evidence of the method: a senior / subordinated receivable on one needs an own LGD for
+A-IRB and its demotion is named. A corporate **dilution** row on such a PD that lands on
+F-IRB is not named: CRR Art. 161(1)(g) ("for dilution risk of purchased corporate
+receivables: 75 %") has no PD condition, so the F-IRB rung's 75% is the rule's LGD (the
+`purchased_dilution_supervisory_lgd_requires_el_pd` pack Feature, off under CRR, on under
+Basel 3.1). Its PD is still the obligor's, not the Art. 160(6) EL — a PD-side residual.
+Detail, and the measured RWA effect, in
+[`../basel31/model-permissions.md#a-irb-permission-no-own-lgd`](../basel31/model-permissions.md#a-irb-permission-no-own-lgd).
 
 ---
 

@@ -23,6 +23,10 @@ Key responsibilities (SA-bound rows only):
 - Allocates EAD per component using the regime-specific
   ``SplitParameters.secured_ltv_cap`` (less prior charges under B3.1 per
   Art. 124F(2)).
+- Sizes each leg of a guaranteed parent (the CRM guarantee split runs first)
+  against its share of the parent's property value, in proportion to its
+  exposure value, so the property is claimed once per exposure, not once per
+  leg (P1.492; ``_leg_property_share_expr``).
 - Emits a parent-id audit trail so downstream aggregations can reconcile
   the sum of (secured_rre + secured_cre + residual) EADs back to the parent.
 
@@ -145,6 +149,7 @@ from rwa_calc.engine.re_split.carriers import (
     scale_provision_expr,
     secured_carrier_exprs,
 )
+from rwa_calc.engine.re_split.charge_terms import preferential_charge_cap
 from rwa_calc.engine.re_split.params import (
     SplitParameters,
     re_split_parameters,
@@ -397,16 +402,34 @@ def _annotate_with_components(
     Backward-compat: when the classifier hasn't emitted the per-component
     columns (older unit-test fixtures), the value/eligibility expressions
     derive them from the legacy single-target columns.
+
+    A guarantee leg is sized against its SHARE of the property (P1.492). The
+    CRM guarantee split runs before this stage and divides a guaranteed parent
+    into legs that each inherit the parent's whole property value; see
+    :func:`_leg_property_share_expr`. Eligibility still reads the parent's
+    value: a leg's share does not change whether the property qualifies.
     """
-    rre_v_expr, cre_v_expr = _component_value_exprs(schema_names)
+    ead_safe = pl.col(ead_col).fill_null(0.0)
+    parent_rre_v, parent_cre_v = _component_value_exprs(schema_names)
     rre_eligible_expr, cre_eligible_expr = _component_eligibility_exprs(
-        schema_names, is_basel_3_1=is_basel_3_1, rre_v_expr=rre_v_expr, cre_v_expr=cre_v_expr
+        schema_names, is_basel_3_1=is_basel_3_1, rre_v_expr=parent_rre_v, cre_v_expr=parent_cre_v
     )
+    leg_share = _leg_property_share_expr(schema_names, ead_expr=ead_safe)
+    rre_v_expr = parent_rre_v * leg_share
+    cre_v_expr = parent_cre_v * leg_share
     prior_charge = (
         pl.col("prior_charge_ltv").fill_null(0.0)
         if "prior_charge_ltv" in schema_names
         else pl.lit(0.0)
     )
+
+    def optional_ratio(name: str, fallback: pl.Expr) -> pl.Expr:
+        return pl.coalesce(pl.col(name), fallback) if name in schema_names else fallback
+
+    external_prior = optional_ratio("external_prior_charge_ltv", prior_charge)
+    own_prior = optional_ratio("own_prior_charge_ltv", pl.lit(0.0))
+    external_equal = optional_ratio("external_pari_passu_ltv", pl.lit(0.0))
+    stacked_ltv = optional_ratio("ltv", pl.lit(0.0))
     # PRA PS1/26 Art. 124(4) all-or-nothing gate: mixed-RE rows whose qualifying
     # test failed take the Art. 124J path. The pro-rata EAD split still applies
     # but WITHOUT the 0.55xV preferential cap — the full apportioned share lands
@@ -430,7 +453,6 @@ def _annotate_with_components(
     # CRR (review CL-07): an explicit is_qualifying_re=False attests that the
     # Art. 125 / 126 conditions are not met. Null is "not reported" (P1.292).
     non_qualifying = parent_qualifying.eq_missing(False)
-    ead_safe = pl.col(ead_col).fill_null(0.0)
     rre_secured_expr, cre_secured_expr = _allocation_exprs(
         is_basel_3_1=is_basel_3_1,
         rrep=rrep,
@@ -440,7 +462,10 @@ def _annotate_with_components(
         cre_v_expr=cre_v_expr,
         rre_eligible_expr=rre_eligible_expr,
         cre_eligible_expr=cre_eligible_expr,
-        prior_charge=prior_charge,
+        external_prior=external_prior,
+        own_prior=own_prior,
+        external_equal=external_equal,
+        stacked_ltv=stacked_ltv,
         force_other_re=force_other_re,
         non_qualifying=non_qualifying,
     )
@@ -585,6 +610,49 @@ def _component_eligibility_exprs(
     return rre_elig, cre_elig
 
 
+@cites("CRR Art. 124")
+@cites("PS1/26, paragraph 124F")
+def _leg_property_share_expr(schema_names: set[str], *, ead_expr: pl.Expr) -> pl.Expr:
+    """A guarantee leg's share of its parent's property value: its share of the parent EAD.
+
+    The CRM guarantee split (``engine/crm/guarantees.py``) runs before this
+    stage and divides a guaranteed parent into one leg per guarantor plus a
+    ``__REM`` remainder, each carrying ``parent_exposure_reference`` and the
+    parent's WHOLE property value. A leg is a slice of the one exposure the
+    property secures (CRR / PS1/26 Art. 235(1) divides the exposure, not the
+    property), and the caps bind the exposure: CRR Art. 124(1) "The part of an
+    exposure that is treated as fully secured by immovable property shall not
+    be greater than the pledged amount of the market value", Art. 125(2)(d)
+    "the part of the loan to which the 35 % risk weight is assigned does not
+    exceed 80 % of the market value"; PS1/26 Art. 124F(1)(a) / 124H(1)(a) "the
+    part of the exposure up to 55% of the value of the property". Sized against
+    the whole value, every leg claimed the property again (P1.492): a CRR loan
+    of 1,000,000 to a 150% obligor on a 625,000 property with one declined
+    400,000 guarantee secured 900,000 at 35%, 465,000 against the 925,000 the
+    same loan gives with no guarantee; for an obligor weighted below the secured
+    part the same over-count RAISED the RWEA above the unprotected figure: a 0%
+    central government (CRR 315,000 against 175,000, Basel 3.1 137,500 against
+    68,750), and under CRR any obligor below 100% on a property not meeting
+    Art. 125, whose Art. 124(1) part is weighted 100% up to the market value (a
+    50% corporate: 1,000,000 against 812,500).
+
+    Every allocation branch (:func:`_allocation_exprs`) is positively
+    homogeneous in (EAD, property value) — a min of the EAD and a fraction of
+    the value, pro-rata shares that are ratios of values, a prior charge that is
+    an LTV — so scaling a leg's value by its share of the parent EAD gives it
+    EXACTLY that share of the whole loan's secured parts, at the whole loan's
+    LTV, and the legs' values sum to the property value. The parent key is
+    ``coalesce(parent_exposure_reference, exposure_reference)``; a row that is
+    not a leg is its own parent and keeps the whole value (share 1), as does a
+    parent with no exposure value. A leg with no exposure value gets none.
+    """
+    if "parent_exposure_reference" not in schema_names:
+        return pl.lit(1.0)
+    parent = pl.coalesce(pl.col("parent_exposure_reference"), pl.col("exposure_reference"))
+    parent_ead = ead_expr.sum().over(parent)
+    return pl.when(parent_ead > 0.0).then(ead_expr / parent_ead).otherwise(pl.lit(1.0))
+
+
 def _allocation_exprs(
     *,
     is_basel_3_1: bool,
@@ -595,7 +663,10 @@ def _allocation_exprs(
     cre_v_expr: pl.Expr,
     rre_eligible_expr: pl.Expr,
     cre_eligible_expr: pl.Expr,
-    prior_charge: pl.Expr,
+    external_prior: pl.Expr,
+    own_prior: pl.Expr,
+    external_equal: pl.Expr,
+    stacked_ltv: pl.Expr,
     force_other_re: pl.Expr,
     non_qualifying: pl.Expr,
 ) -> tuple[pl.Expr, pl.Expr]:
@@ -624,12 +695,16 @@ def _allocation_exprs(
     crep_cap_pct = float(crep.secured_ltv_cap)
 
     rrep_eff_cap = (
-        pl.max_horizontal(pl.lit(0.0), pl.lit(rrep_cap_pct) - prior_charge)
+        preferential_charge_cap(
+            rrep_cap_pct, stacked_ltv, external_prior, own_prior, external_equal
+        )
         if rrep.uses_prior_charge_reduction
         else pl.lit(rrep_cap_pct)
     )
     crep_eff_cap = (
-        pl.max_horizontal(pl.lit(0.0), pl.lit(crep_cap_pct) - prior_charge)
+        preferential_charge_cap(
+            crep_cap_pct, stacked_ltv, external_prior, own_prior, external_equal
+        )
         if crep.uses_prior_charge_reduction
         else pl.lit(crep_cap_pct)
     )
@@ -799,9 +874,9 @@ def _residual_columns(*, ead_col: str, schema_names: set[str]) -> list[pl.Expr]:
 def _new_ltv_for_whole_expr(ead_col: str) -> pl.Expr:
     """LTV for whole-mode rows: the row's own Art. 124C LTV, else EAD / value.
 
-    Whole mode is only emitted by the classifier for B3.1 pure-CRE non-
-    NP/SME corporates (Art. 124H(3)), so the eligible property value is
-    the CRE component value. The row is 1:1 with its parent, so the LTV the
+    Whole mode serves dependent residential security (Art. 124G) and general
+    commercial security for other counterparties (Art. 124H(3)). The
+    row is 1:1 with its parent, so the LTV the
     hierarchy supplied (the firm's ``property_ltv``, or the one derived from
     the loan and the property value) still describes it — and only that one
     carries PS1/26 Art. 124C(3): "The amount of the loan which is used for the
@@ -812,7 +887,7 @@ def _new_ltv_for_whole_expr(ead_col: str) -> pl.Expr:
     70 behind a prior charge of 20 on a property of 100 was banded at 0.7
     rather than 0.9. EAD / value is the fallback where no LTV exists.
     """
-    prop = pl.col("_re_cre_value")
+    prop = pl.col("re_split_property_value")
     ead_over_value = (
         pl.when(prop > 0.0)
         .then(pl.col(ead_col).fill_null(0.0) / prop)
@@ -842,10 +917,12 @@ def _accumulate_split_errors(
 
     Buckets:
 
-    - ``RE002``: row has re_split_mode='split' but every eligible
-      component yielded zero secured EAD (property value zero after
+    - ``RE002``: row has re_split_mode='split' and exposure value, but every
+      eligible component yielded zero secured EAD (property value zero after
       eligibility filtering, or B3.1 prior charges consumed the full
-      55% cap).
+      55% cap). A row with no exposure value has nothing to secure, so it is
+      not counted — the empty ``__REM`` leg a guarantee covering the whole
+      exposure leaves is the common case (P1.492).
     - ``RE003``: mixed RRE+CRE exposure split per regime — informational
       count of how many exposures were apportioned across both classes.
     - ``RE004``: row had commercial property collateral but failed CRR
@@ -869,6 +946,8 @@ def _collect_diagnostic_counts(annotated: pl.LazyFrame) -> dict[str, int]:
     is_sa_bound = _sa_bound_mask(schema_names)
     is_split_mode = (pl.col("re_split_mode") == "split") & is_sa_bound
     has_any_secured = (pl.col("_re_rre_secured_ead") > 0.0) | (pl.col("_re_cre_secured_ead") > 0.0)
+    # With nothing secured the residual is the whole (null-safe) exposure value.
+    has_exposure = pl.col("_re_residual_ead") > 0.0
     # CRR-only: rows with commercial property collateral whose split was
     # blocked because Art. 126(2)(d) rental coverage failed (re_split_mode
     # is null but the classifier left target_class for diagnostics).
@@ -881,7 +960,7 @@ def _collect_diagnostic_counts(annotated: pl.LazyFrame) -> dict[str, int]:
     df = (
         annotated.with_columns(
             [
-                (is_split_mode & ~has_any_secured).alias("_re002"),
+                (is_split_mode & ~has_any_secured & has_exposure).alias("_re002"),
                 (is_split_mode & pl.col("_re_is_mixed")).alias("_re003"),
                 cre_rental_failed_predicate.alias("_re004"),
             ]

@@ -63,7 +63,15 @@ SUMMED_OFF_BS_COLUMNS = ("0100", "0120", "0130")
 
 @pytest.fixture(scope="module")
 def bundle() -> COREPTemplateBundle:
-    return LedgerShimCorepGenerator().generate_from_lazyframe(irb_book(), framework=FRAMEWORK)
+    from tests.unit.reporting.corep._irb_sheet_frames import opening_sheet_history
+
+    return LedgerShimCorepGenerator().generate_from_lazyframe(
+        irb_book().with_columns(
+            pl.col("pd_floored").alias("pd"), pl.lit("Pool 1").alias("cp_internal_rating_grade")
+        ),
+        framework=FRAMEWORK,
+        reporting_evidence=opening_sheet_history(),
+    )
 
 
 def _covered(codes: tuple[str, ...]) -> tuple[Leg, ...]:
@@ -211,7 +219,7 @@ def test_the_pd_of_a_grade_total_is_an_exposure_weighted_average(
     bundle: COREPTemplateBundle, total_code: str, codes: tuple[str, ...]
 ) -> None:
     """OF 08.02 column 0010 (OF 08.01's is ``test_c08_01_pd_column.py``). Every
-    leg of the book sits in the one "0.75% - 2.50%" band."""
+    leg of the book sits in the one "Pool 1" band."""
     # Arrange
     legs = _graded(_covered(codes))
 
@@ -219,8 +227,8 @@ def test_the_pd_of_a_grade_total_is_an_exposure_weighted_average(
     total = bundle.c08_02[sheet_key(total_code)]
 
     # Assert
-    assert total["row_ref"].to_list() == ["0.75% - 2.50%"]
-    assert cell(total, "0.75% - 2.50%", "0010") == pytest.approx(_weighted(legs, pd_of))
+    assert total["row_ref"].to_list() == ["Pool 1"]
+    assert cell(total, "Pool 1", "0010") == pytest.approx(_weighted(legs, pd_of))
 
 
 @pytest.mark.parametrize(("total_code", "codes"), TOTALS)
@@ -357,7 +365,7 @@ def test_the_grade_total_sums_each_grade_row_across_its_sheets(
 
     # Assert
     assert float(total["0260"].sum()) == pytest.approx(own(legs))
-    assert total["0005"].to_list() == total["row_ref"].to_list()
+    assert total["0005"].to_list() == [1]
 
 
 # ---------------------------------------------------------------------------

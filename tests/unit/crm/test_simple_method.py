@@ -381,7 +381,7 @@ class TestZeroRWExceptions:
     """Test Art. 222(4) 0% RW exceptions."""
 
     def test_same_currency_cash_gets_zero_rw(self, crr_simple_config):
-        """Art. 222(4)(a): cash deposit in same currency → 0% RW."""
+        """Art. 222(6)(a): cash deposit in same currency → 0% RW."""
         exposures = _make_exposures(currency="GBP")
         collateral = _make_collateral(
             collateral_type="cash",
@@ -407,7 +407,7 @@ class TestZeroRWExceptions:
         assert result["fcsm_collateral_rw"][0] == pytest.approx(0.20)
 
     def test_zero_rw_sovereign_bond_same_currency(self, crr_simple_config):
-        """Art. 222(4)(b): 0%-RW sovereign bond in same currency with 20% discount."""
+        """Art. 222(6)(b): 0%-RW sovereign bond in same currency with 20% discount."""
         exposures = _make_exposures(currency="GBP")
         collateral = _make_collateral(
             collateral_type="government_bond",
@@ -427,10 +427,22 @@ class TestZeroRWExceptions:
 # =============================================================================
 
 
-class TestUndoSAEADReduction:
-    """Test undo_sa_ead_reduction for Simple Method."""
+_UNDO_PACKS = {
+    "crr": resolve("crr", date(2026, 6, 30)),
+    "b31": resolve("b31", date(2027, 6, 30)),
+}
 
-    def test_sa_ead_restored(self):
+
+class TestUndoSAEADReduction:
+    """Test undo_sa_ead_reduction for Simple Method.
+
+    A frame with no on-balance-sheet netting is undone the same way under both
+    regimes; the netting part (``on_bs_netting_adjusted_value``) is where they
+    diverge (pack Feature ``on_bs_netting_sets_exposure_value_under_fcsm``).
+    """
+
+    @pytest.mark.parametrize("regime", ["crr", "b31"])
+    def test_sa_ead_restored(self, regime: str):
         """SA exposure EAD should be restored to ead_gross."""
         exposures = pl.LazyFrame(
             {
@@ -440,11 +452,12 @@ class TestUndoSAEADReduction:
                 "collateral_adjusted_value": [300_000.0],
             }
         )
-        result = undo_sa_ead_reduction(exposures).collect()
+        result = undo_sa_ead_reduction(exposures, pack=_UNDO_PACKS[regime]).collect()
         assert result["ead_after_collateral"][0] == pytest.approx(1_000_000.0)
         assert result["collateral_adjusted_value"][0] == pytest.approx(0.0)
 
-    def test_irb_ead_unchanged(self):
+    @pytest.mark.parametrize("regime", ["crr", "b31"])
+    def test_irb_ead_unchanged(self, regime: str):
         """IRB exposure should NOT have EAD restored."""
         exposures = pl.LazyFrame(
             {
@@ -454,10 +467,11 @@ class TestUndoSAEADReduction:
                 "collateral_adjusted_value": [0.0],
             }
         )
-        result = undo_sa_ead_reduction(exposures).collect()
+        result = undo_sa_ead_reduction(exposures, pack=_UNDO_PACKS[regime]).collect()
         assert result["ead_after_collateral"][0] == pytest.approx(1_000_000.0)
 
-    def test_mixed_approaches(self):
+    @pytest.mark.parametrize("regime", ["crr", "b31"])
+    def test_mixed_approaches(self, regime: str):
         """Only SA rows have EAD restored; IRB unchanged."""
         exposures = pl.LazyFrame(
             {
@@ -467,9 +481,69 @@ class TestUndoSAEADReduction:
                 "collateral_adjusted_value": [300_000.0, 0.0],
             }
         )
-        result = undo_sa_ead_reduction(exposures).collect()
+        result = undo_sa_ead_reduction(exposures, pack=_UNDO_PACKS[regime]).collect()
         assert result["ead_after_collateral"][0] == pytest.approx(1_000_000.0)  # SA restored
         assert result["ead_after_collateral"][1] == pytest.approx(2_000_000.0)  # IRB unchanged
+
+    @pytest.mark.parametrize(
+        ("regime", "ead", "collateral", "netting"),
+        [
+            # CRR Art. 219: the netted deposit is Simple-Method cash, so its part of
+            # the comprehensive deduction is undone with the rest.
+            ("crr", 1_000_000.0, 0.0, 0.0),
+            # PS1/26 Art. 222(3A)(a)(i): the Art. 219 netted value IS the exposure
+            # value, so the netting part (200,000 of the 300,000) stays deducted.
+            ("b31", 800_000.0, 200_000.0, 200_000.0),
+        ],
+    )
+    def test_netting_part_follows_the_regime(
+        self, regime: str, ead: float, collateral: float, netting: float
+    ):
+        """PS1/26 Art. 222(3A): only Basel 3.1 keeps the Art. 219 netting deduction.
+
+        Arrange: an SA row whose 300,000 comprehensive deduction is 200,000 of
+                 netted deposit and 100,000 of a genuine pledge.
+        Act:     undo the comprehensive reduction under ``regime``.
+        Assert:  CRR restores the gross EAD and zeroes both carriers; Basel 3.1
+                 keeps exactly the 200,000 netting part off the EAD.
+        """
+        exposures = pl.LazyFrame(
+            {
+                "approach": ["standardised"],
+                "ead_gross": [1_000_000.0],
+                "ead_after_collateral": [700_000.0],
+                "collateral_adjusted_value": [300_000.0],
+                "on_bs_netting_adjusted_value": [200_000.0],
+            }
+        )
+        result = undo_sa_ead_reduction(exposures, pack=_UNDO_PACKS[regime]).collect()
+        assert result["ead_after_collateral"][0] == pytest.approx(ead)
+        assert result["collateral_adjusted_value"][0] == pytest.approx(collateral)
+        assert result["on_bs_netting_adjusted_value"][0] == pytest.approx(netting)
+
+    @pytest.mark.parametrize(("regime", "fcsm"), [("crr", 900_000.0), ("b31", 800_000.0)])
+    def test_simple_method_collateral_is_capped_at_the_netted_exposure_value(
+        self, regime: str, fcsm: float
+    ):
+        """Art. 222(3) weights portions of the exposure value: no more than it.
+
+        ``compute_fcsm_columns`` caps on the gross value before the netting is
+        valued; under Basel 3.1 the exposure value is the netted one, so 900,000
+        of pledges against an 800,000 netted exposure is capped at 800,000. Under
+        CRR the exposure value is the gross 1,000,000 and nothing changes.
+        """
+        exposures = pl.LazyFrame(
+            {
+                "approach": ["standardised"],
+                "ead_gross": [1_000_000.0],
+                "ead_after_collateral": [800_000.0],
+                "collateral_adjusted_value": [200_000.0],
+                "on_bs_netting_adjusted_value": [200_000.0],
+                "fcsm_collateral_value": [900_000.0],
+            }
+        )
+        result = undo_sa_ead_reduction(exposures, pack=_UNDO_PACKS[regime]).collect()
+        assert result["fcsm_collateral_value"][0] == pytest.approx(fcsm)
 
 
 # =============================================================================

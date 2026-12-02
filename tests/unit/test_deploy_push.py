@@ -419,9 +419,15 @@ class TestRunReleaseFlow:
         # Assert
         assert rc == 0
         assert trace.index("commit_and_tag") < trace.index("push") < trace.index("uv publish")
+        assert trace[-1] == f"gh workflow run docs.yml -f published_tag={TAG}"
         assert "github_release" not in trace, (
             "a release would fire publish.yml onto the same version"
         )
+
+    def test_local_upload_without_a_pushed_tag_defers_the_docs(self, trace, capsys):
+        assert deploy.run_release(_args(publish=True, no_push=True), NEW, OLD) == 0
+        assert trace[-1] == "uv publish"
+        assert f"gh workflow run docs.yml -f published_tag={TAG}" in capsys.readouterr().out
 
     def test_preflight_runs_before_the_test_suite(self, trace):
         # Act

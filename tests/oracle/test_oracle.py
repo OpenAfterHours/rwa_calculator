@@ -28,9 +28,13 @@ tighter than the 1% used by the regression-style acceptance tests, because the
 oracle is testing analytical correctness, not data-quality robustness.
 
 Pipeline position tested: each oracle calls the relevant calculator's
-`calculate_branch` directly via tests/oracle/drivers.py. This deliberately
-bypasses hierarchy / classifier / CRM so the oracle exercises only the
-regulatory math. Pipeline-integration concerns are tested elsewhere.
+`calculate_branch` directly via tests/oracle/drivers.py (phase O3 runs the CRM
+stage first). This deliberately bypasses hierarchy / classifier (and, outside
+O3, CRM) so the oracle exercises only the regulatory math -- which also means a
+green case here cannot show that the inputs it hands the branch ever reach it in
+production. tests/oracle/test_oracle_pipeline.py closes that gap for a curated
+subset of these same records by running them through PipelineOrchestrator
+(P5.43); it reuses this module's comparisons, tolerance and register.
 """
 
 from __future__ import annotations
@@ -90,24 +94,28 @@ TOLERANCE = PAYLOAD["tolerance_relative"]
 # and all six run as ordinary passing cases alongside ORC-021 (Art. 121(2)).
 # The shared `_ART_121_TABLE_5` reason string had exactly these three consumers
 # and was deleted with them. Do not re-add without an engine change that
-# re-breaks them; the six-step family plus ORC-021 is the regression guard.
-_ART_154_4A_B_SCOPE = (
-    "PS1/26 Art. 154(4A)(b) confines the 10% RWEA floor to (i) NON-DEFAULTED, "
-    "(ii) RETAIL exposures secured by RESIDENTIAL immovable property, (iii) in "
-    "the UK. Since P1.319, engine/irb/adjustments.py gates on the first two and "
-    "not the third. Limb (i) is exact, off is_defaulted. Limb (ii) is the "
-    "engine's closest available proxy -- exposure_class == retail_mortgage -- "
-    "which is OVER-INCLUSIVE: hierarchy/enrich.py computes "
-    "property_collateral_value over both residential AND commercial property by "
-    "design, so classify/attributes.py sets is_mortgage for either, and a retail "
-    "exposure secured only on commercial property still carries the class and "
-    "still takes the floor. Limb (iii) is UNREPRESENTABLE (see ORC-142). "
-    "Differing intermediate: mortgage_rwea_floor_adjustment. Direction: the "
-    "floor can only raise RWEA, so every limb of the residual over-reach is "
-    "conservative -- unlike the Art. 121 finding, that holds for the whole "
-    "domain and does not depend on which cases were sampled."
-)
-
+# re-breaks them. The six-step family plus ORC-021 guards the ARITHMETIC only:
+# the branch driver sets `cp_sovereign_cqs` itself, so these cases stay green if
+# the sovereign CQS stops reaching the branch in production. That half is
+# guarded by ORC-105 / 020 / 106 / 109 / 021 in test_oracle_pipeline.py (P5.43).
+#
+# A disagreement that appears only in test_oracle_pipeline.py is parked here
+# too, under the key "<id>@pipeline": same ratchet, same OWNER grammar, and the
+# key reaches that module's parametrisation only.
+#
+# DISCHARGED 2026-11-23 (P1.337) — ORC-142, PS1/26 Art. 154(4A)(b) limb (iii).
+# The 10% RWEA floor reached residential property outside the UK because no input
+# said where a property was. The collateral input now carries
+# `property_country_code`, the hierarchy stage reduces it to
+# `re_collateral_residential_non_uk_only`, and the gate reads it; the oracle
+# supplies that carrier as `residential_property_outside_uk`. ORC-140/141/142 —
+# all three out-of-scope limbs — now AGREE and run as ordinary passing cases. The
+# shared `_ART_154_4A_B_SCOPE` reason string lost its last consumer and was
+# deleted with it. The P1.324 residual that string also carried (a commercial-only
+# security reached only through collateral_links, a non-parent ancestor facility, a
+# contingent beneficiary or a commercial collateral_type synonym leaves property_type
+# null, so the row stays on the residential limbs) is tracked as P1.484 in
+# IMPLEMENTATION_PLAN.md.
 KNOWN_DISAGREEMENTS: dict[str, str] = {
     # ORC-105 (CQS 1), ORC-020 (CQS 2) and ORC-109 (CQS 6) were the Art. 121(1)
     # Table 5 entries until P1.316 wired the ladder. They now AGREE with the
@@ -115,20 +123,12 @@ KNOWN_DISAGREEMENTS: dict[str, str] = {
     # strings. Same mechanism as ORC-140/141 below: these marks are
     # xfail(strict=True), so leaving them would turn the fix into an XPASS.
     # ORC-140 (limb (i), defaulted) and ORC-141 (limb (ii), commercial real
-    # estate) were entries here until P1.319 narrowed the gate. They now AGREE
-    # with the oracle and must run as ordinary passing cases -- these marks are
-    # xfail(strict=True), so leaving them would turn the fix into an XPASS, i.e.
-    # a hard failure. Do not re-add them without an engine change that re-breaks
-    # them.
-    "ORC-142": (
-        f"OWNER: P1.337. {_ART_154_4A_B_SCOPE} Here: limb (iii). The floor is applied to "
-        "residential property outside the UK. Note this limb is not merely "
-        "mis-gated but UNREPRESENTABLE: no module under engine/irb/ reads any "
-        "obligor or property country column at all (the only country carrier "
-        "there is guarantor_country_code, for the guarantee substitution path), "
-        "so no input could switch it off. Oracle floor adjustment 0.00, engine "
-        "373,345.27."
-    ),
+    # estate) were entries here until P1.319 narrowed the gate, and ORC-142
+    # (limb (iii), property outside the UK) until P1.337 gave the gate a
+    # property location. All three now AGREE with the oracle and must run as
+    # ordinary passing cases -- these marks are xfail(strict=True), so leaving
+    # them would turn the fix into an XPASS, i.e. a hard failure. Do not re-add
+    # them without an engine change that re-breaks them.
 }
 
 

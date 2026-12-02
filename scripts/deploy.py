@@ -30,7 +30,8 @@ PyPI publishing:
 10. Creates the GitHub Release from the promoted changelog section. This is what
     publishes: `.github/workflows/publish.yml` runs on a published release and
     uploads the version to PyPI
-11. Or, with `--publish`, uploads to PyPI from this machine instead
+11. Or, with `--publish`, uploads to PyPI from this machine instead. Both
+    production paths queue the Pages rebuild once the package and tag are public.
 
 After it runs, the release is on the remote and publish.yml is uploading it.
 The irreversible steps (the GitHub Release, or a local upload) are named up
@@ -890,6 +891,8 @@ def print_dry_run(args: argparse.Namespace, new_version: str) -> None:
             )
     if args.publish:
         print("  - Run: uv publish")
+        if wants_push(args):
+            print("  - Queue the released documentation on GitHub Pages")
 
 
 def wants_push(args: argparse.Namespace) -> bool:
@@ -905,6 +908,20 @@ def wants_github_release(args: argparse.Namespace) -> bool:
     after a local upload would run publish.yml onto a version PyPI already has.
     """
     return wants_push(args) and not args.no_github_release and not args.publish
+
+
+def queue_docs_after_upload(tag: str, *, pushed: bool) -> bool:
+    """After a local PyPI upload, queue the same released-site build as CI."""
+    command = ["gh", "workflow", "run", "docs.yml", "-f", f"published_tag={tag}"]
+    if not pushed:
+        print(f"After pushing the matching release tag {tag}, deploy the docs with:")
+        print(f"  {' '.join(command)}")
+        return True
+    if run_command(command, "Queuing the released documentation"):
+        return True
+    print("The package is already on PyPI. Retry the documentation step with:")
+    print(f"  {' '.join(command)}")
+    return False
 
 
 def irreversible_steps(args: argparse.Namespace, tag: str) -> list[str]:
@@ -1114,6 +1131,7 @@ def run_release(args: argparse.Namespace, new_version: str, current_version: str
             return 1
         print(f"\nSuccessfully published rwa-calc {new_version} to PyPI!")
         print(f"View at: https://pypi.org/project/rwa-calc/{new_version}/")
+        return 0 if queue_docs_after_upload(tag, pushed=push) else 1
 
     print_next_steps(args, new_version, branch, notes_path)
     return 0
@@ -1245,6 +1263,8 @@ def print_member_dry_run(args: argparse.Namespace, member: MemberRelease, new_ve
             print(f"  - gh release create {tag} --verify-tag ... (runs publish.yml -> PyPI)")
     if args.publish:
         print(f"  - Run: uv publish {member.dist_dir}/*")
+        if wants_push(args):
+            print("  - Queue the released documentation on GitHub Pages")
 
 
 def run_member_release(args: argparse.Namespace, member: MemberRelease, new_version: str) -> int:
@@ -1300,6 +1320,8 @@ def run_member_release(args: argparse.Namespace, member: MemberRelease, new_vers
         if not run_command(["uv", "publish", *files], f"Publishing {member.name} to PyPI"):
             return 1
         print(f"\nSuccessfully published {member.name} {new_version} to PyPI!")
+        if not queue_docs_after_upload(tag, pushed=push):
+            return 1
 
     print(f"\n{member.name} {new_version}: release flow finished ({tag}).")
     if github_release:

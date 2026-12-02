@@ -52,6 +52,15 @@ def _irb_results_with_output_floor() -> pl.LazyFrame:
             "scra_provision_amount": [10.0, 5.0, 2.0],
             "gcra_provision_amount": [5.0, 5.0, 1.0],
             "counterparty_reference": ["CP_X", "CP_Y", "CP_W"],
+            # Synthetic Art. 111 SA exposure values (P1.474), chosen only to differ
+            # from ``ead_final``: the generator sums the sealed carrier and derives
+            # neither. IRB_CORP_2's is its drawn amount net of a 300 specific
+            # provision, which the IRB EAD keeps gross (Art. 166A(2)). IRB_CORP_1's
+            # is above its IRB EAD; on an F-IRB row that happens only where the IRB
+            # conversion factor is not the SA one (an Art. 166A(5) purchased-
+            # receivables carrier), since Art. 166C(1) gives every other F-IRB
+            # undrawn amount the SA factor.
+            "ead_sa_equivalent": [6000.0, 2700.0, 2000.0],
             "sa_rwa": [5500.0, 3000.0, 400.0],
         }
     )
@@ -206,6 +215,11 @@ def _irb_results_b31_unrated_corporates() -> pl.LazyFrame:
 
     Corporate class: 4 rows — 2 rated (sa_cqs present), 2 unrated (sa_cqs null)
     Of the 2 unrated: 1 investment grade, 1 non-investment grade
+
+    ``sa_investment_grade_assessed`` is what an Art. 122(8)(b) run seals on the
+    two unrated legs (True / False); row 0200 reads it, not the raw
+    ``cp_is_investment_grade`` input (P1.475,
+    ``test_c08_01_investment_grade_row.py``).
     """
     return pl.LazyFrame(
         {
@@ -245,6 +259,7 @@ def _irb_results_b31_unrated_corporates() -> pl.LazyFrame:
             "counterparty_reference": ["CP_A", "CP_B", "CP_C", "CP_D"],
             "sa_cqs": [2, 3, None, None],
             "cp_is_investment_grade": [None, None, True, False],
+            "sa_investment_grade_assessed": [None, None, True, False],
         }
     )
 
@@ -462,15 +477,28 @@ class TestOutputFloor:
         assert "0276" in corp.columns
 
     def test_b31_output_floor_exposure_value(self) -> None:
-        """Col 0275 (SA-equiv exposure) = sum of EAD for the class."""
+        """Col 0275 = sum of the Art. 111 SA exposure value, not of the IRB EAD.
+
+        Annex II col 0275 cites "Article 111 of the Credit Risk: Standardised
+        Approach (CRR) Part": the SA-equivalent exposure value of the S-TREA leg
+        (PS1/26 Art. 92(3A)), which ``ead_sa_equivalent`` carries (P1.474).
+        """
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(
             _irb_results_with_output_floor(), framework="BASEL_3_1"
         )
 
         corp = _get_total_row(bundle.c08_01[OF08_CORPORATE_NON_SME_FIRB])
-        # Corporate: EAD 5500+3000=8500
-        assert corp["0275"][0] == pytest.approx(8500.0)
+        # Corporate: SA exposure value 6000+2700=8700 (the IRB EAD sums to 8500)
+        assert corp["0275"][0] == pytest.approx(8700.0)
+
+    def test_b31_output_floor_exposure_value_null_without_carrier(self) -> None:
+        """Col 0275 is null, never the IRB EAD, when the SA carrier is not sealed."""
+        gen = LedgerShimCorepGenerator()
+        bundle = gen.generate_from_lazyframe(_irb_results(), framework="BASEL_3_1")
+
+        corp = _get_total_row(bundle.c08_01[OF08_CORPORATE_NON_SME_FIRB])
+        assert corp["0275"][0] is None
 
     def test_b31_output_floor_sa_rwa(self) -> None:
         """Col 0276 (SA-equiv RWEA) = sum of sa_equivalent_rwa."""

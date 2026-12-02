@@ -8,8 +8,8 @@ Key responsibilities:
 - Offer the other returns opened this session to compare against, or open a
   new one — an earlier filing, a resubmission — through the same form as the
   Open page, validated as a task with its progress shown as it is there.
-- Draw the comparison with every filter in the address, earlier and later
-  swappable. The comparison itself is worked out once per pair, by the
+- Draw the comparison using the open return's review settings, with the two
+  versions swappable. The comparison itself is worked out once per pair, by the
   workspace, so filtering never re-evaluates the rules.
 - Work out a pair's first comparison as a dashboard task, as opening a return
   is: every rule is traced on both returns, which takes seconds on a large one.
@@ -24,16 +24,19 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from starlette.responses import RedirectResponse
+from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
 from rwa_filer.dash.compare import compare_page
+from rwa_filer.dash.context import review_of
 from rwa_filer.dash.forms import form_values, page_number, read_open_form
 from rwa_filer.dash.pages import OPENING_PHASES
 from rwa_filer.dash.task_pages import follow, outcome
 from rwa_filer.dash.tasks import STATUS_DONE
 from rwa_filer.progress import PHASE_RULES
 from rwa_filer.release import release_packs, shipped_releases
+from rwa_filer.validate.report import status_line
+from rwa_filer.workflow.compare import render_text
 
 if TYPE_CHECKING:
     from starlette.requests import Request
@@ -86,6 +89,17 @@ class ComparePages:
             if task.status != STATUS_DONE:
                 waiting = RedirectResponse(f"/tasks/{task.task_id}", status_code=303)
                 return outcome(request, task) or waiting
+        comparison = workspace.comparison(earlier, later)
+        if query.get("download") == "brief":
+            snapshots = [
+                f"{role}: {item.name} | {status_line(item.validation)} | "
+                f"{len(item.validation.blocking)} blocking finding(s)"
+                for role, item in (("Earlier", earlier), ("Later", later))
+            ]
+            return PlainTextResponse(
+                "\n".join(["RWA-FILER REVISION REVIEW", *snapshots, "", render_text(comparison)]),
+                headers={"Content-Disposition": 'attachment; filename="revision-review.txt"'},
+            )
         view = compare_page(
             earlier,
             later,
@@ -94,7 +108,9 @@ class ComparePages:
             page=page_number(query.get("page")),
             category=query.get("category", ""),
             finding=page_number(query.get("finding")) if query.get("finding") else 0,
-            comparison=workspace.comparison(earlier, later),
+            comparison=comparison,
+            review=review_of(request),
+            review_currency=opened.ret.header.currency,
         )
         return self.context.render(
             request,
@@ -103,6 +119,7 @@ class ComparePages:
             section="compare",
             view=view,
             swap=swap,
+            status_line=status_line,
         )
 
     async def open_other(self, request: Request) -> Response:

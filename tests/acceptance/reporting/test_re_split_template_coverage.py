@@ -465,9 +465,8 @@ class TestCorepC0700Surface:
 
 
 class TestPillar3Cr4Surface:
-    """CR4 keys its rows on the Art. 112 disclosure classes, so the secured legs
-    move from row 7 (Corporates) to row 9 (Secured by mortgages) while the
-    residual legs stay on row 7. Both rows, and the Total, must carry them."""
+    """CRR classifies the unsecured remainder separately. UKB reports a regulatory
+    mortgage and its counterparty-weighted portion together in Article 112(1)(i)."""
 
     @pytest.mark.parametrize("regime_key", list(_REGIMES))
     def test_cr4_is_emitted_with_its_money_columns_populated(self, regime_key: str) -> None:
@@ -491,22 +490,24 @@ class TestPillar3Cr4Surface:
             for cls, value in class_ead.items()
             if cls in ("residential_mortgage", "commercial_mortgage", "retail_mortgage")
         )
+        if regime_key == "b31":
+            expected += sum(leg.ead for leg in EXPECTED_LEGS_B31.values() if leg.role == "residual")
         assert expected > 0.0, "the design table places nothing in a real-estate class"
 
         row = _cr_row(pillar3.cr4, _CR4_ROW_SECURED_BY_MORTGAGES)
         assert row["c"] == pytest.approx(expected)
 
     @pytest.mark.parametrize("regime_key", list(_REGIMES))
-    def test_residual_legs_stay_on_the_corporate_row(self, regime_key: str) -> None:
-        """Art. 124(1) third paragraph / PS1/26 Art. 124L: the uncollateralised
-        remainder keeps the counterparty class, so it must NOT follow the
-        secured leg onto row 9."""
+    def test_corporate_row_excludes_parts_classified_as_property(self, regime_key: str) -> None:
+        """UKB CR4 applies Art. 112 independently of the Art. 124L counterparty weight."""
         _results, _corep, pillar3 = _run(regime_key)
 
         class_ead = _expected_class_ead(regime_key)
         expected = sum(
             value for cls, value in class_ead.items() if cls in ("corporate", "corporate_sme")
         )
+        if regime_key == "b31":
+            expected -= sum(leg.ead for leg in EXPECTED_LEGS_B31.values() if leg.role == "residual")
         row = _cr_row(pillar3.cr4, _CR4_ROW_CORPORATES)
         assert row["c"] == pytest.approx(expected)
 
@@ -557,7 +558,12 @@ class TestPillar3Cr5SplitRows:
 
         total_column = _cr5_total_column()
         for row_ref, role in ((_CR5_SECURED_ROW, "secured"), (_CR5_RESIDUAL_ROW, "residual")):
-            expected = sum(leg.ead for leg in EXPECTED_LEGS_B31.values() if leg.role == role)
+            expected = sum(
+                leg.ead
+                for leg in EXPECTED_LEGS_B31.values()
+                if leg.role == role
+                or (role == "secured" and leg.role in {"secured_rre", "secured_cre"})
+            )
             row = _cr_row(pillar3.cr5, row_ref)
             assert float(row[total_column]) == pytest.approx(expected), (
                 f"CR5 row {row_ref} ({role})"
@@ -572,10 +578,17 @@ class TestKnownEngineGaps:
     @pytest.mark.xfail(
         strict=True,
         reason=(
-            "CRR Art. 126(2)(d) is unreachable end-to-end: rental_to_interest_ratio "
-            "is on COLLATERAL_SCHEMA but on no edge contract, so HIERARCHY_EXIT_EDGE "
-            "strips it before the classifier and flagging.py takes its conservative "
-            "pl.lit(False) branch. Engine change required — do not fix here."
+            "OWNER: P1.528 (re-owned from P1.263, closed 2026-12-01). The CRR CRE "
+            "rental-coverage input is unreachable "
+            "end-to-end: rental_to_interest_ratio is on COLLATERAL_SCHEMA but on no "
+            "edge contract, so HIERARCHY_EXIT_EDGE strips it before the classifier and "
+            "flagging.py takes its conservative pl.lit(False) branch. Engine change "
+            "required — do not fix here. CAUTION (P5.56): this entry used to cite "
+            "'CRR Art. 126(2)(d)', which the article text does not support — 126(2)(d) "
+            "is the 50% market-value / 60% mortgage-lending-value cap, and Art. 126 "
+            "states no rental-coverage test — and making the column reachable GRANTS "
+            "the 50% CRE split, i.e. it REDUCES RWA. Re-derive the premise from the "
+            "article before building it."
         ),
     )
     def test_crr_commercial_collateral_splits_when_rental_coverage_is_attested(self) -> None:
@@ -583,27 +596,6 @@ class TestKnownEngineGaps:
 
         legs = results.filter(pl.col("split_parent_id").is_in([LN_CRE_SME, LN_CRE_CORP]))
         assert legs.height > 0
-
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "Pillar 3 CR5 row 9f is defined with re_split_roles=('secured',) only, so "
-            "the mixed-collateral secured legs (secured_rre / secured_cre, PS1/26 "
-            "Art. 124(4)) are excluded from the 'of which: secured up to 55% LTV' "
-            "sub-row even though they ARE secured split legs. Reporting change "
-            "required — do not fix here."
-        ),
-    )
-    def test_cr5_secured_row_includes_mixed_collateral_secured_legs(self) -> None:
-        _results, _corep, pillar3 = _run("b31")
-
-        expected = sum(
-            leg.ead
-            for leg in EXPECTED_LEGS_B31.values()
-            if leg.role in ("secured", "secured_rre", "secured_cre")
-        )
-        row = _cr_row(pillar3.cr5, _CR5_SECURED_ROW)
-        assert float(row[_cr5_total_column()]) == pytest.approx(expected)
 
 
 def _cr5_total_column() -> str:

@@ -22,8 +22,9 @@ under Basel 3.1 for a row that is evidently a UK residential mortgage commitment
   residential property (an allocated ``residential_collateral_value > 0`` or the
   linked property's ``property_type == "residential"``) — commercial-only property
   security does not qualify;
-- UK: the data model carries no property location (P1.337), so "UK" is evidenced by
-  a GB obligor AND a GBP denomination. A row failing either test keeps Row 5 (the
+- UK: "UK" is evidenced by a GB obligor AND a GBP denomination — a proxy; the
+  property-location carrier P1.337 added for the Art. 154(4A)(b) floor is not read
+  by Row 4(b) yet. A row failing either test keeps Row 5 (the
   pre-fix number) — the derivation never moves a row it cannot show is UK; a firm
   with a UK mortgage to a non-GB obligor sets the flag explicitly, and one with a
   GB obligor's non-UK property sets it False.

@@ -9,7 +9,8 @@ into a baseline nobody re-measures, is prose with extra steps.
   catches the cheap failure (a limb renamed or deleted out from under the
   baseline) and the expensive one (a dead branch banked with no reason anybody
   can review).
-- The RATCHET test re-runs the whole 28-run matrix (~45s) and is marked
+- The RATCHET test re-runs the whole ``RUNS`` + ``CORPUS`` matrix
+  (``check_template_cell_coverage.EXPECTED_RUNS`` runs, ~45s) and is marked
   ``slow``, so it is excluded from the dev loop and needs its own CI job.
 
 References:
@@ -27,6 +28,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from scripts.check_parked_registers import read_open_bullets
+from scripts.tolerated_findings import (
+    STALE_OWNER_GUIDANCE,
+    closed_owners,
+    owner_of,
+    stale_owners,
+)
 
 from rwa_calc.domain.branch_reasons import BRANCH_REASON_VOCABULARIES, UNKNOWN_FALLBACK
 
@@ -114,14 +122,15 @@ class TestBaselineIntegrity:
 
         Arrange: the committed baseline's dead entries.
         Act:     read each reason.
-        Assert:  every one is non-empty and names an owning plan bullet.
+        Assert:  every one is non-empty and names an owning plan bullet with the
+                 ``OWNER: P<n>.<n>`` token (``scripts/tolerated_findings.py``).
         """
         # Arrange
         dead: list[dict[str, str]] = _baseline()["dead"]
 
         # Act
         unreasoned = [e["id"] for e in dead if not str(e.get("reason", "")).strip()]
-        unowned = [e["id"] for e in dead if "OWNER:" not in str(e.get("reason", ""))]
+        unowned = [e["id"] for e in dead if owner_of(str(e.get("reason", ""))) is None]
 
         # Assert
         assert not unreasoned, (
@@ -132,6 +141,31 @@ class TestBaselineIntegrity:
         assert not unowned, (
             f"{len(unowned)} dead branch(es) name no owning plan bullet. Add "
             "`OWNER: P<tier>.<n>`:\n  " + "\n  ".join(unowned)
+        )
+
+    def test_every_dead_branch_owner_is_an_open_plan_bullet(self) -> None:
+        """An owner the plan has closed or pruned owns nothing (P5.83).
+
+        Every ``OWNER:`` token in a reason is held open, not only the owning first one.
+
+        Arrange: the committed baseline's dead entries and the plan's open bullets.
+        Act:     find entries naming, with any token, a bullet that is not open.
+        Assert:  there are none.
+        """
+        # Arrange
+        reasons = {e["id"]: str(e.get("reason", "")) for e in _baseline()["dead"]}
+
+        # Act
+        open_ids = read_open_bullets()
+        stale = stale_owners(reasons, open_ids)
+
+        # Assert
+        assert not stale, (
+            f"{len(stale)} dead branch(es) are owned by a closed plan bullet:\n  "
+            + "\n  ".join(
+                f"{key} ({', '.join(closed_owners(reasons[key], open_ids))})" for key in stale
+            )
+            + f"\n{STALE_OWNER_GUIDANCE}"
         )
 
     def test_the_unknown_fallback_limb_is_banked_for_every_instrumented_column(self) -> None:
@@ -150,6 +184,44 @@ class TestBaselineIntegrity:
         for column in BRANCH_REASON_VOCABULARIES:
             key = f"{column}::{UNKNOWN_FALLBACK}"
             assert key in banked, f"{key} is not under the ratchet\n{REGENERATE}"
+
+    def test_only_the_desired_state_fallback_limbs_are_banked_dead(self) -> None:
+        """Every regulatory limb is reached; only the UNKNOWN_FALLBACK limbs are dead.
+
+        The dead register is a TOLERATED-findings population, and since P1.341 it
+        tolerates nothing but the desired state: each column's ``UNKNOWN_FALLBACK``
+        limb, banked dead so that rows landing on it fail the gate. Every other
+        declared limb — every rule outcome the engine can name — is taken by some
+        row of the census matrix; the five that were not (``trade_exempt``,
+        ``floor_bound``, ``floor_not_binding``, ``supervisory_subtype``,
+        ``ccr_modelled``) are taken by the ``branch_limbs`` corpus portfolio. So a
+        limb that goes back to being dead is not a tolerated finding to bank with a
+        reason; it is a regression in what the estate can see, and this is where it
+        is caught without a pipeline run.
+
+        The expected set is derived from the vocabularies, not written out, so a
+        new instrumented column joins it with no edit here (`.claude/LESSONS.md`
+        B3). A new limb that is dead on purpose needs this test changed in the
+        same diff, which is the point: the diff has to say why it may stay dead.
+
+        Arrange: the committed baseline and the registry.
+        Act:     collect the banked dead ids.
+        Assert:  they are exactly each column's UNKNOWN_FALLBACK id.
+        """
+        # Arrange
+        desired_dead = {f"{column}::{UNKNOWN_FALLBACK}" for column in BRANCH_REASON_VOCABULARIES}
+
+        # Act
+        dead = {entry["id"] for entry in _baseline()["dead"]}
+
+        # Assert
+        assert dead == desired_dead, (
+            f"dead limb(s) beyond the desired-state fallbacks: {sorted(dead - desired_dead)}; "
+            f"desired-state fallback(s) no longer banked dead: {sorted(desired_dead - dead)}. "
+            "A regulatory limb no census row takes needs a census leg "
+            "(tests/properties/corpus.py::BRANCH_LIMBS is the shape), not a banked reason."
+            f"\n{REGENERATE}"
+        )
 
 
 @pytest.mark.slow

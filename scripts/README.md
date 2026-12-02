@@ -33,6 +33,8 @@ The `[Unreleased]` -> new-version promotion logic lives in
 - Pushes the branch and the release tag to `origin` in one atomic push
 - Creates the GitHub Release from the promoted changelog section, which runs
   `publish.yml` and uploads to PyPI
+- Queues the public documentation build after successful publication.
+  [Documentation release and retry procedure](../docs/development/workspace.md#publishing-the-documentation)
 - Names those irreversible steps up front and asks for confirmation (`--yes`
   skips the prompt for non-interactive callers such as `/release`)
 - Or uploads from this machine with `--publish` instead of via the release
@@ -153,7 +155,12 @@ supervisory validation-rule workbooks) to `docs/assets/`.
 New collaborators should run this after cloning and installing dependencies. Files with
 known direct URLs are fetched automatically; remaining files are listed with manual
 download instructions. Everything it fetches is gitignored, so this script — not the
-repository — is how `docs/assets/` gets populated and repopulated.
+repository — is how `docs/assets/` gets populated and repopulated. A document the
+repository cites therefore needs a manifest entry.
+`tests/contracts/test_asset_manifest_coverage.py` fails a `docs/assets/<name>` citation
+in a tracked file, a name joined onto an assets-directory constant, a publisher-issue
+register document or a `regulation_text.py` source PDF that the manifest cannot fetch.
+It does not see a filename held in a variable or a glob; see `docs/development/scripts.md`.
 
 ### Usage
 

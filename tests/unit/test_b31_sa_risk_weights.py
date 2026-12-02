@@ -154,6 +154,7 @@ class TestB31ResidentialGeneral:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=ltv,
             cp_is_natural_person=True,
             config=b31_config,
@@ -202,6 +203,7 @@ class TestB31ResidentialGeneral:
             sa_calculator,
             ead=Decimal("400000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.65"),
             cp_is_natural_person=True,
             config=b31_config,
@@ -258,6 +260,7 @@ class TestB31ResidentialIncomeProducing:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=ltv,
             has_income_cover=True,
             config=b31_config,
@@ -293,6 +296,7 @@ class TestB31CommercialREGeneral:
                 "ead_final": [1000000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.50],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -345,6 +349,7 @@ class TestB31CommercialREGeneral:
                 "ead_final": [1000000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.75],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -375,6 +380,7 @@ class TestB31CommercialREGeneral:
                 "ead_final": [1000000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.55],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -434,6 +440,7 @@ class TestB31CommercialREIncomeProducing:
                 "ead_final": [1000000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [float(ltv)],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -530,6 +537,7 @@ class TestB31CommercialREOtherCounterparties:
                 "ead_final": [1000000.0],
                 "exposure_class": ["CORPORATE"],
                 "cqs": [5],
+                "is_qualifying_re": [True],
                 "ltv": [0.90],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -561,6 +569,7 @@ class TestB31CommercialREOtherCounterparties:
                 "ead_final": [1000000.0],
                 "exposure_class": ["CORPORATE"],
                 "cqs": [5],
+                "is_qualifying_re": [True],
                 "ltv": [0.60],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -589,6 +598,7 @@ class TestB31CommercialREOtherCounterparties:
                 "ead_final": [1000000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.50],
                 "is_sme": [True],
                 "is_infrastructure": [False],
@@ -695,6 +705,7 @@ class TestB31CommercialREOtherCounterparties:
                 "ead_final": [1000000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.70],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -720,6 +731,7 @@ class TestB31CommercialREOtherCounterparties:
             "ead_final": [1000000.0],
             "exposure_class": ["COMMERCIAL_RE"],
             "cqs": [None],
+            "is_qualifying_re": [True],
             "ltv": [0.75],
             "is_sme": [False],
             "is_infrastructure": [False],
@@ -768,7 +780,7 @@ class TestB31ADCExposures:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("2000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             is_adc=True,
             config=b31_config,
         )
@@ -785,7 +797,7 @@ class TestB31ADCExposures:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("2000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             is_adc=True,
             is_presold=True,
             property_type="residential",
@@ -804,7 +816,7 @@ class TestB31ADCExposures:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("2000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             is_adc=True,
             is_presold=True,
             property_type="commercial",
@@ -823,7 +835,7 @@ class TestB31ADCExposures:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("2000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             is_adc=True,
             is_presold=True,
             config=b31_config,
@@ -859,7 +871,7 @@ class TestB31ADCExposures:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             cqs=None,
             is_adc=True,
             config=crr_config,
@@ -1070,7 +1082,7 @@ class TestB31NonRegulatoryRetail:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1500000"),
-            exposure_class="RETAIL_OTHER",
+            exposure_class="retail_other",
             qualifies_as_retail=False,
             config=b31_config,
         )
@@ -1087,7 +1099,7 @@ class TestB31NonRegulatoryRetail:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("50000"),
-            exposure_class="RETAIL_OTHER",
+            exposure_class="retail_other",
             qualifies_as_retail=True,
             config=b31_config,
         )
@@ -1576,7 +1588,7 @@ class TestCRRRegression:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("600000"),
-            exposure_class="COMMERCIAL_RE",
+            exposure_class="commercial_mortgage",
             ltv=Decimal("0.40"),
             has_income_cover=False,
             config=crr_config,
@@ -1596,7 +1608,7 @@ class TestCRRRegression:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="CENTRAL_GOVT_CENTRAL_BANK",
+            exposure_class="central_govt_central_bank",
             cqs=1,
             config=crr_config,
         )
@@ -1612,7 +1624,7 @@ class TestCRRRegression:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("100000"),
-            exposure_class="RETAIL",
+            exposure_class="retail_other",
             config=crr_config,
         )
 
@@ -1627,7 +1639,7 @@ class TestCRRRegression:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="INSTITUTION",
+            exposure_class="institution",
             cqs=2,
             config=crr_config,
         )
@@ -1662,6 +1674,7 @@ class TestCRRvsBasel31Comparison:
             sa_calculator,
             ead=Decimal("400000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.50"),
             config=b31_config,
         )
@@ -1690,6 +1703,7 @@ class TestCRRvsBasel31Comparison:
             sa_calculator,
             ead=Decimal("400000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("1.10"),
             cp_is_natural_person=True,
             config=b31_config,
@@ -1710,7 +1724,7 @@ class TestCRRvsBasel31Comparison:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             cqs=None,
             is_sme=True,
             config=b31_config,
@@ -2702,8 +2716,10 @@ class TestInstitutionShortTermOriginalMaturity:
 class TestB31InvestmentGradeCorporate:
     """Basel 3.1 investment-grade corporate risk weight: 65%.
 
-    Qualifying: publicly traded + investment grade external rating.
-    Requires Art. 122(6) IG assessment election (use_investment_grade_assessment=True).
+    Qualifying: unrated corporate the firm assesses as investment grade
+    (Art. 122(9)-(10)). Requires the Art. 122(6) PRA permission
+    (``sa_investment_grade_permission=True``) — these are SA-branch rows, so the
+    Art. 122(8)(b) output-floor election does not reach them.
 
     Why this matters:
         The 65% weight (vs 100% unrated default) significantly reduces SA RWA
@@ -2715,10 +2731,10 @@ class TestB31InvestmentGradeCorporate:
 
     @pytest.fixture
     def ig_config(self) -> CalculationConfig:
-        """B31 config with investment-grade assessment elected."""
+        """B31 config holding the Art. 122(6) investment-grade permission."""
         return CalculationConfig.basel_3_1(
             reporting_date=date(2027, 6, 30),
-            use_investment_grade_assessment=True,
+            sa_investment_grade_permission=True,
         )
 
     def test_investment_grade_65pct(
@@ -2818,10 +2834,10 @@ class TestB31NonInvestmentGradeCorporate:
 
     @pytest.fixture
     def ig_config(self) -> CalculationConfig:
-        """B31 config with investment-grade assessment elected."""
+        """B31 config holding the Art. 122(6) investment-grade permission."""
         return CalculationConfig.basel_3_1(
             reporting_date=date(2027, 6, 30),
-            use_investment_grade_assessment=True,
+            sa_investment_grade_permission=True,
         )
 
     def test_non_ig_corporate_135pct(
@@ -2865,7 +2881,7 @@ class TestB31NonInvestmentGradeCorporate:
         sa_calculator: SACalculator,
         b31_config: CalculationConfig,
     ) -> None:
-        """IG flag is ignored when assessment is not active — gets 100%."""
+        """IG flag is ignored without the Art. 122(6) permission — gets 100%."""
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("2000000"),
@@ -2875,8 +2891,37 @@ class TestB31NonInvestmentGradeCorporate:
             config=b31_config,
         )
 
-        # Without use_investment_grade_assessment=True, all unrated corporates → 100%
+        # Without the Art. 122(6) permission, all unrated corporates → 100% (Art. 122(5))
         assert float(result["risk_weight"]) == pytest.approx(1.00)
+
+    def test_floor_election_alone_leaves_sa_rows_at_100pct(
+        self,
+        sa_calculator: SACalculator,
+    ) -> None:
+        """The Art. 122(8)(b) floor election is not the Art. 122(6) permission.
+
+        An SA-branch row of a firm that has given the (8)(b) notice but holds no
+        (6) permission takes the Art. 122(5) 100%, IG-assessed or not (P1.475).
+        """
+        config = CalculationConfig.basel_3_1(
+            reporting_date=date(2027, 6, 30),
+            output_floor_investment_grade_election=True,
+        )
+        weights = [
+            float(
+                calculate_single_sa_exposure(
+                    sa_calculator,
+                    ead=Decimal("2000000"),
+                    exposure_class="corporate",
+                    cqs=None,
+                    is_investment_grade=is_ig,
+                    config=config,
+                )["risk_weight"]
+            )
+            for is_ig in (True, False)
+        ]
+
+        assert weights == pytest.approx([1.00, 1.00])
 
     def test_non_ig_gets_100pct_without_assessment(
         self,
@@ -3049,8 +3094,11 @@ class TestB31SubordinatedDebt:
     Under Basel 3.1, all subordinated debt (institution + corporate) receives
     150% RW regardless of CQS. This overrides the CQS-based lookup.
 
-    Under CRR, subordinated debt uses the same CQS-based table as senior
-    debt (with different LGD under IRB only).
+    Under CRR there is no SA subordinated-debt weight (Art. 128 was omitted
+    from UK CRR). What CRR does have is Art. 139(2): a subordinated row ranks
+    junior, so a rating that is not its own (every long-term rating the engine
+    attaches is counterparty-wide) is used only where it gives the HIGHER
+    weight, and the row is otherwise treated as unrated (P1.260).
 
     Why this matters:
         The flat 150% creates a significant capital surcharge for subordinated
@@ -3101,7 +3149,15 @@ class TestB31SubordinatedDebt:
         sa_calculator: SACalculator,
         crr_config: CalculationConfig,
     ) -> None:
-        """Subordinated debt uses normal CQS table under CRR (no override)."""
+        """No 150% under CRR; Art. 139(2) treats the junior CQS 1 row as unrated -> 100%.
+
+        This test used to pin 20% on the premise that CRR treats subordinated
+        debt "same as senior for SA". It does not: the CQS 1 rating is the
+        issuer's (long-term ratings attach counterparty-wide), it gives 20%
+        against the Art. 122(2) unrated 100%, and a junior exposure may use
+        an issuer rating only where it gives the higher weight (CRR
+        Art. 139(2)(a)) — so the row is treated as unrated (P1.260).
+        """
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
@@ -3111,8 +3167,8 @@ class TestB31SubordinatedDebt:
             config=crr_config,
         )
 
-        # CRR: subordinated treated same as senior for SA → CQS 1 = 20%
-        assert float(result["risk_weight"]) == pytest.approx(0.20)
+        # CRR: no Art. 133(5) 150%; Art. 139(2) unrated corporate = 100%.
+        assert float(result["risk_weight"]) == pytest.approx(1.00)
 
     def test_senior_debt_unaffected_b31(
         self,
@@ -3207,7 +3263,7 @@ class TestB31SubordinatedDebt:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             cqs=1,
             seniority="subordinated",
             is_defaulted=True,
@@ -3234,7 +3290,7 @@ class TestB31SubordinatedDebt:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             cqs=1,
             seniority="senior",
             is_defaulted=True,
@@ -3253,30 +3309,33 @@ class TestB31SubordinatedDebt:
     ) -> None:
         """CRR has no SA subordinated carve-out — the defaulted row is untouched.
 
-        Leak guard. CRR keeps subordinated debt on the ordinary CQS ladder
-        (see ``test_subordinated_not_applied_under_crr``), so this row must
-        still resolve through Art. 127: provisions 300k >= 20% x 1m → 100%.
+        Leak guard. CRR has no Art. 133(5) 150%, so this row must still
+        resolve through Art. 127: provisions 100k < 20% x 1m → 150%.
 
         The tripwire is the second assertion. If the B31 carve-out were ever
         implemented by adding ``seniority`` to the shared ``is_defaulted``
         mask, this row would skip the Art. 127 override altogether and fall
-        back to the chain's CQS-1 corporate weight of 20% — a catastrophic
-        under-weighting of a defaulted exposure.
+        back to the chain's weight — 100%, the Art. 139(2) unrated corporate
+        weight a junior CQS 1 row takes (P1.260).
+
+        P1.260 moved this test's provision from 300k (Art. 127 100%) to 100k:
+        at 300k the Art. 127 result and the chain's post-P1.260 weight are both
+        100%, so the tripwire could no longer tell them apart.
         """
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             cqs=1,
             seniority="subordinated",
             is_defaulted=True,
-            provision_allocated=Decimal("300000"),
+            provision_allocated=Decimal("100000"),
             provision_deducted=Decimal("0"),
             config=crr_config,
         )
 
-        assert float(result["risk_weight"]) == pytest.approx(1.00)
-        assert float(result["risk_weight"]) != pytest.approx(0.20)
+        assert float(result["risk_weight"]) == pytest.approx(1.50)
+        assert float(result["risk_weight"]) != pytest.approx(1.00)
 
 
 def _sl_row(
@@ -3724,7 +3783,7 @@ class TestDefaultedResiREBasel31:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("500000"),
-            exposure_class="RETAIL_MORTGAGE",
+            exposure_class="retail_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=False,
@@ -3743,7 +3802,7 @@ class TestDefaultedResiREBasel31:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="RETAIL_MORTGAGE",
+            exposure_class="retail_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=False,
@@ -3761,7 +3820,7 @@ class TestDefaultedResiREBasel31:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="RETAIL_MORTGAGE",
+            exposure_class="retail_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=False,
@@ -3780,7 +3839,7 @@ class TestDefaultedResiREBasel31:
         result_low = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="RETAIL_MORTGAGE",
+            exposure_class="retail_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=True,  # Income-dependent
@@ -3793,7 +3852,7 @@ class TestDefaultedResiREBasel31:
         result_high = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="RETAIL_MORTGAGE",
+            exposure_class="retail_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=True,
@@ -3812,7 +3871,7 @@ class TestDefaultedResiREBasel31:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=ead,
-            exposure_class="RETAIL_MORTGAGE",
+            exposure_class="retail_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=False,
@@ -3827,11 +3886,17 @@ class TestDefaultedResiREBasel31:
         sa_calculator: SACalculator,
         b31_config: CalculationConfig,
     ) -> None:
-        """RESIDENTIAL_RE class also gets the always-100% treatment."""
+        """The residential_mortgage class also gets the always-100% treatment.
+
+        ``residential_mortgage`` is the residential real-estate class the
+        classifier writes beside ``retail_mortgage``. Until P5.69 this test fed
+        an invented ``RESIDENTIAL_RE`` class that reached the same branch only
+        through the RE substring predicate.
+        """
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("500000"),
-            exposure_class="RESIDENTIAL_RE",
+            exposure_class="residential_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=False,
@@ -3867,18 +3932,23 @@ class TestDefaultedResiREBasel31:
         sa_calculator: SACalculator,
         crr_config: CalculationConfig,
     ) -> None:
-        """CRR has no RESI RE defaulted exception — provision-based test applies."""
+        """CRR with no LTV: the provision-based test applies to the whole row.
+
+        CRR does have a residential limb — Art. 127(3), 100% on the share secured
+        in accordance with Art. 125 (P1.257) — but it needs an LTV to size that
+        share, and this row has none, so it stays on Art. 127(1).
+        """
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("500000"),
-            exposure_class="RETAIL_MORTGAGE",
+            exposure_class="retail_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=False,
             provision_allocated=Decimal("0"),  # 0% provisions
             config=crr_config,
         )
-        # CRR: no provisions → 150% (provision-based test, no RESI RE exception)
+        # CRR: no provisions → 150% (Art. 127(1); no LTV, so no Art. 127(3) share)
         assert result["risk_weight"] == pytest.approx(1.50)
 
     def test_defaulted_corporate_still_provision_based(
@@ -3890,7 +3960,7 @@ class TestDefaultedResiREBasel31:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="CORPORATE",
+            exposure_class="corporate",
             cqs=None,
             is_defaulted=True,
             provision_allocated=Decimal("50000"),  # 5% < 20%
@@ -3907,7 +3977,7 @@ class TestDefaultedResiREBasel31:
         result = calculate_single_sa_exposure(
             sa_calculator,
             ead=Decimal("1000000"),
-            exposure_class="COMMERCIAL_RE",
+            exposure_class="commercial_mortgage",
             cqs=None,
             is_defaulted=True,
             has_income_cover=False,
@@ -3919,23 +3989,26 @@ class TestDefaultedResiREBasel31:
 
 
 # =============================================================================
-# PAYROLL / PENSION LOAN — 35% (PRA PS1/26 Art. 123(3)(a-b))
+# PAYROLL / PENSION LOAN — 35% (PRA PS1/26 Art. 123(4))
 # =============================================================================
 
 
 class TestB31PayrollPensionLoan:
-    """Basel 3.1 payroll/pension loan — 35% risk weight (Art. 123(3)(a-b)).
+    """Basel 3.1 payroll/pension loan — 35% risk weight (Art. 123(4)).
 
     Why these tests matter:
         Under Basel 3.1, loans secured by assignment of the borrower's payroll
         or pension income receive a preferential 35% risk weight instead of the
-        standard 75% regulatory retail rate. This is a new Basel 3.1 retail
-        sub-category not present in CRR. Without this treatment, payroll/pension
-        loans are overcharged by 40pp (75% vs 35%), overstating capital.
+        standard 75% regulatory retail rate. The treatment is not new to Basel
+        3.1: CRR carries the same 35% in the payroll/pension paragraph of its
+        Art. 123 (inserted by CRR2), so this class also pins the CRR path
+        (P2.17). Without this treatment, payroll/pension loans are overcharged
+        by 40pp (75% vs 35%), overstating capital.
 
     References:
-    - PRA PS1/26 Art. 123(3)(a-b): payroll/pension loans = 35%
+    - PRA PS1/26 Art. 123(4): payroll/pension loans = 35%
     - PRA PS1/26 Art. 123A: qualifying criteria for regulatory retail
+    - CRR Art. 123 (payroll/pension paragraph): the CRR-path 35% (P2.17)
     """
 
     def test_payroll_loan_gets_35pct(
@@ -4011,12 +4084,18 @@ class TestB31PayrollPensionLoan:
 
         assert df["risk_weight"][0] == pytest.approx(0.75)
 
-    def test_payroll_loan_qrre_transactor_gets_45pct(
+    def test_payroll_loan_qrre_transactor_gets_35pct(
         self,
         sa_calculator: SACalculator,
         b31_config: CalculationConfig,
     ) -> None:
-        """QRRE transactor takes priority over payroll loan in the when-chain."""
+        """A payroll loan that is also a transactor takes 35%, not 45% (P1.350).
+
+        PS1/26 Art. 123(3) opens "Subject to paragraph 4", so the Art. 123(4)
+        35% overrides the whole paragraph-3 ladder, the (a) 45% transactor
+        weight included. This test used to assert 45% on the strength of the
+        when-chain's own ordering, citing no article for the precedence.
+        """
         exposures = pl.DataFrame(
             {
                 "exposure_reference": ["PAY_QRRE_001"],
@@ -4034,8 +4113,7 @@ class TestB31PayrollPensionLoan:
         result = sa_calculator.calculate_branch(exposures, b31_config)
         df = result.collect()
 
-        # QRRE transactor (45%) takes priority over payroll (35%) in the when-chain
-        assert df["risk_weight"][0] == pytest.approx(0.45)
+        assert df["risk_weight"][0] == pytest.approx(0.35)
 
     def test_null_payroll_flag_defaults_to_non_payroll(
         self,
@@ -4109,7 +4187,7 @@ class TestB31PayrollPensionLoan:
 
         # P2.17: CRR Art. 123 second subparagraph (added by CRR2, Reg (EU)
         # 2019/876 Art. 1 §68) now grants payroll / pension loans the 35% RW
-        # — parity with PRA PS1/26 Art. 123(3)(a-b). Pre-P2.17 the engine
+        # — parity with PRA PS1/26 Art. 123(4). Pre-P2.17 the engine
         # defaulted to the flat 75% retail; the carve-out is now active.
         assert df["risk_weight"][0] == pytest.approx(0.35)
 

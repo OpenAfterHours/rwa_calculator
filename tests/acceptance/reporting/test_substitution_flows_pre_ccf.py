@@ -42,6 +42,7 @@ from datetime import date
 import polars as pl
 import pytest
 from tests.fixtures.reporting_offbs_substitution_portfolio import (
+    CTRL_CASH,
     CTRL_COVER,
     CTRL_DRAWN,
     FACILITY_ROUTES,
@@ -74,9 +75,10 @@ _CCF_COLUMNS: dict[str, dict[str, float]] = {
     "b31": {"0160": 0.1, "0170": 0.2, "0171": 0.4, "0180": 0.5, "0190": 1.0},
 }
 
-#: The CTRL loan's covered exposure value: its cash collateral is recognised
-#: first, so the guarantee covers 40% of the 350,000 that remains.
-_CTRL_COVERED: float = 140_000.0
+#: The CTRL loan's covered part (P1.459; Art. 193(5), 235(1)): the guarantee covers
+#: what the cash leaves, Eg = min(GA, E*_100) = min(0.4 x 450,000, 450,000 - 100,000)
+#: = 180,000, and the cash stays whole on the __REM leg.
+_CTRL_COVERED: float = 180_000.0
 
 
 def _config(regime_key: str) -> CalculationConfig:
@@ -146,17 +148,24 @@ class TestThePortfolioCanSeeTheBasis:
         )
 
     @pytest.mark.parametrize("regime_key", list(_REGIMES))
-    def test_control_leg_is_collateralised_below_its_gross(self, regime_key: str) -> None:
-        """The CTRL leg's covered EAD sits below its covered gross, so a flow sized
-        as a share of the gross would move it; one that only undoes a conversion
-        factor would not."""
+    def test_control_collateral_stays_on_the_uncovered_leg(self, regime_key: str) -> None:
+        """P1.459: the guarantee covers what the cash leaves, so the CTRL covered leg
+        carries no collateral and its covered EAD equals its covered gross (a drawn
+        loan: no conversion factor to undo); the cash reduces only the __REM leg,
+        0.6 x 450,000 - 100,000 = 170,000, and is reported once, at col 0130."""
         results, _corep = _run(regime_key)
-        leg = results.filter(
+        covered = results.filter(
             pl.col("exposure_reference").str.starts_with(f"{loan(ROUTE_CTRL)}__G_")
         ).row(0, named=True)
+        remainder = results.filter(pl.col("exposure_reference") == f"{loan(ROUTE_CTRL)}__REM").row(
+            0, named=True
+        )
 
-        assert leg["reporting_gross_on_bs"] == pytest.approx(CTRL_DRAWN * CTRL_COVER)
-        assert leg["guaranteed_portion"] == pytest.approx(_CTRL_COVERED)
+        assert covered["reporting_gross_on_bs"] == pytest.approx(CTRL_DRAWN * CTRL_COVER)
+        assert covered["guaranteed_portion"] == pytest.approx(_CTRL_COVERED)
+        assert covered["collateral_adjusted_value"] == pytest.approx(0.0)
+        assert remainder["collateral_adjusted_value"] == pytest.approx(CTRL_CASH)
+        assert remainder["ead_final"] == pytest.approx(CTRL_DRAWN * (1.0 - CTRL_COVER) - CTRL_CASH)
 
 
 class TestIrbTemplateBooksPreConversionFlows:
@@ -222,7 +231,7 @@ class TestSaTemplateBooksPreConversionFlows:
     def test_outflow_is_the_covered_part_pre_conversion(
         self, regime_key: str, row: str, side: str
     ) -> None:
-        """Col 0090: SASA's 0.6 x 900,000 plus the control's 140,000 (on-balance)."""
+        """Col 0090: SASA's 0.6 x 900,000 plus the control's 180,000 (on-balance)."""
         _results, corep = _run(regime_key)
         sheet = corep.c07_00["corporate"]
         on, off = _on_off(ROUTE_SASA)

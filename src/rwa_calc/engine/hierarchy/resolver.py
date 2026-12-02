@@ -5,10 +5,14 @@ Pipeline position:
     Loader -> HierarchyResolver -> Classifier
 
 Key responsibilities:
-- ``HierarchyResolver.resolve``: the stage recipe — counterparty lookup
+- ``HierarchyResolver.resolve``: the stage recipe — the PS1/26 Art.
+  138(1)(g) implicit-support ratings filter, counterparty lookup
   build, exposure unification, short-term rating override, FX conversion,
-  LTV / property-coverage / lending-group enrichment, lending_group_totals
-  aggregate, and the ``hierarchy_resolved`` producer seal.
+  real-estate collateral-link expansion (``re_links``), property location
+  (PS1/26 Art. 154(4A)(b)), LTV / property-coverage enrichment, the groups
+  of connected clients (``lending_groups``: resolved once, HIE007 warnings,
+  the retail-threshold aggregates and the lending_group_totals frame), and the
+  ``hierarchy_resolved`` producer seal.
 - Thin delegating private methods preserving the historical
   ``HierarchyResolver._*`` surface for tests and callers; the
   implementations live in the sibling sub-modules (``graph``, ``ratings``,
@@ -17,7 +21,10 @@ Key responsibilities:
 References:
 - CRR Art. 131: Short-term rating override for institutional exposures
 - CRR Art. 135 / 136 / 138 / 139 / 140: ECAI rating use and mapping
+- PS1/26 Art. 138(1)(g): implicit-government-support assessments (Basel 3.1)
 - CRR Art. 4(1)(39): Group of connected clients (hierarchy resolution)
+- PRA PS1/26 Art. 154(4A)(b): property location for the UK residential
+  mortgage RWEA floor (``property_location``)
 
 Usage:
     from rwa_calc.engine.hierarchy import HierarchyResolver
@@ -44,8 +51,8 @@ from rwa_calc.engine.hierarchy.enrich import (
     add_collateral_ltv,
     apply_short_term_rating_override,
     attach_obligor_country_to_equity,
-    enrich_with_lending_group,
     enrich_with_property_coverage,
+    enrich_with_residential_security,
 )
 from rwa_calc.engine.hierarchy.facility_undrawn import calculate_facility_undrawn
 from rwa_calc.engine.hierarchy.graph import (
@@ -54,12 +61,25 @@ from rwa_calc.engine.hierarchy.graph import (
     build_facility_root_lookup,
     build_ultimate_parent_lazy,
 )
-from rwa_calc.engine.hierarchy.ratings import build_rating_inheritance_lazy
+from rwa_calc.engine.hierarchy.lending_groups import (
+    enrich_with_lending_group,
+    lending_group_totals,
+    resolve_lending_groups,
+)
+from rwa_calc.engine.hierarchy.property_location import derive_property_location_security
+from rwa_calc.engine.hierarchy.ratings import (
+    build_rating_inheritance_lazy,
+    disregard_implicit_support_ratings,
+)
+from rwa_calc.engine.hierarchy.re_links import expand_real_estate_links
 from rwa_calc.engine.hierarchy.unify import unify_exposures
+from rwa_calc.engine.utils import effective_property_qualification
+from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
+    from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +101,8 @@ class HierarchyResolver:
         self,
         data: RawDataBundle,
         config: CalculationConfig,
+        *,
+        pack: ResolvedRulepack | None = None,
     ) -> ResolvedHierarchyBundle:
         """
         Resolve all hierarchies and return enriched data.
@@ -88,16 +110,34 @@ class HierarchyResolver:
         Args:
             data: Raw data bundle from loader
             config: Calculation configuration
+            pack: Optional resolved rulepack — the run's, which the hierarchy
+                stage passes so an injected overlay is honoured; falls back to
+                ``RulepackV0.from_config(config).pack`` when ``None``. Read by
+                the Art. 140(1) short-term-ECAI obligor-class gate, whose
+                entity-type -> SA-class map must be the one the classifier
+                reads (P1.370), and by the PS1/26 Art. 138(1)(g)
+                implicit-support filter (its Feature and the same map).
 
         Returns:
             ResolvedHierarchyBundle with hierarchy metadata added
         """
+        resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
         errors: list[CalculationError] = []
+
+        # PS1/26 Art. 138(1)(g) (Basel 3.1 only): drop the implicit-support
+        # external assessments of institution obligors from the TABLE, before the
+        # long-term Art. 138 selection and the short-term override below both read
+        # it — (g) shrinks the set those selections choose from. A no-op under CRR.
+        # The DQ015 unsolicited count is taken on this filtered table, so a
+        # disregarded unsolicited assessment (never used) is not counted.
+        ratings = disregard_implicit_support_ratings(
+            data.ratings, data.counterparties, resolved_pack
+        )
 
         counterparty_lookup, cp_errors = self._build_counterparty_lookup(
             data.counterparties,
             data.org_mappings,
-            data.ratings,
+            ratings,
         )
         errors.extend(cp_errors)
 
@@ -107,14 +147,22 @@ class HierarchyResolver:
         # ``fx_rates`` reaches the unify step only to put each drawing in its
         # FACILITY's currency before headroom is netted (CM-02 / SF-01); the
         # run's conversion to the reporting currency still happens below.
+        loans, property_source = data.loans, data.collateral
+        if resolved_pack.feature("sa_re_split_art_124_4_all_or_nothing"):
+            # Raw edges provide a typed assessment date even for legacy undated files.
+            eligibility = effective_property_qualification(config.reporting_date)
+            loans = loans.with_columns(eligibility)
+            if property_source is not None:
+                property_source = property_source.with_columns(eligibility)
         exposures, exp_errors = self._unify_exposures(
-            data.loans,
+            loans,
             data.contingents,
             data.facilities,
             data.facility_mappings,
             counterparty_lookup,
             config,
             fx_rates=data.fx_rates,
+            pack=resolved_pack,
         )
         errors.extend(exp_errors)
 
@@ -123,8 +171,15 @@ class HierarchyResolver:
         # specific, attached to a particular exposure rather than the
         # counterparty as a whole; when present, they override the counterparty-
         # level long-term rating for SA risk-weight routing.
+        # A future-dated assessment cannot affect the current return. Undated
+        # snapshot records remain eligible and sort behind dated versions.
+        current_ratings = (
+            ratings.filter(pl.col("rating_date").le(config.reporting_date).fill_null(True))
+            if ratings is not None
+            else None
+        )
         exposures = self._apply_short_term_rating_override(
-            exposures, data.ratings, counterparty_lookup, errors
+            exposures, current_ratings, counterparty_lookup, errors, pack=resolved_pack
         )
 
         # Apply FX conversion so threshold calculations use consistent currency.
@@ -136,7 +191,7 @@ class HierarchyResolver:
         # lending-group totals below assume reporting-currency amounts).
         exposures, collateral, guarantees, provisions, equity_exposures = convert_resolved_frames(
             exposures,
-            data.collateral,
+            property_source,
             data.guarantees,
             data.provisions,
             data.equity_exposures,
@@ -148,31 +203,41 @@ class HierarchyResolver:
             equity_exposures, counterparty_lookup.counterparties
         )
 
-        exposures = self._add_collateral_ltv(exposures, collateral)
+        # PS1/26 Art. 154(4A)(b): where the properties securing each exposure are located
+        # (P1.337). Runs BEFORE the LTV lookup, which overwrites the loan row's own
+        # ``property_type`` with the collateral rows' — the carrier reads a property
+        # described only on the loan row as one it cannot locate.
+        exposures = derive_property_location_security(exposures, collateral, data.collateral_links)
+
+        # P1.450 (review CL-13): the property enrichment reads a view in which
+        # each real-estate item spread by ``collateral_links`` is one row per
+        # link, so every linked loan carries the property, a pro-rata share of
+        # its value and, where no LTV is supplied, the PS1/26 Art. 124C(3) pooled
+        # LTV. The bundle keeps the collateral as supplied: the CRM stage expands
+        # the links itself.
+        property_collateral = expand_real_estate_links(
+            exposures,
+            collateral,
+            data.collateral_links,
+            enabled=config.enable_collateral_link_splitting,
+        )
+        exposures = self._add_collateral_ltv(exposures, property_collateral)
 
         # .over() window functions avoid group_by + join-back plan tree branching
-        exposures = self._enrich_with_property_coverage(exposures, collateral)
-        exposures = self._enrich_with_lending_group(exposures, data.lending_mappings)
+        exposures = self._enrich_with_property_coverage(exposures, property_collateral)
+        # PS1/26 Art. 147(5B): residential security on every route the CRM
+        # allocates collateral on, links and the facility cascade included (P1.324).
+        exposures = enrich_with_residential_security(exposures, collateral, data.collateral_links)
 
-        # Derive lending_group_totals for bundle API contract
-        lending_group_totals = (
-            exposures.filter(pl.col("lending_group_reference").is_not_null())
-            .group_by("lending_group_reference")
-            .agg(
-                [
-                    pl.col("drawn_amount").clip(lower_bound=0.0).sum().alias("total_drawn"),
-                    pl.col("nominal_amount").sum().alias("total_nominal"),
-                    (pl.col("drawn_amount").clip(lower_bound=0.0) + pl.col("nominal_amount"))
-                    .sum()
-                    .alias("total_exposure"),
-                    pl.col("exposure_for_retail_threshold").sum().alias("adjusted_exposure"),
-                    pl.col("residential_collateral_value")
-                    .sum()
-                    .alias("total_residential_coverage"),
-                    pl.len().alias("exposure_count"),
-                ]
-            )
-        )
+        # Groups of connected clients (CRR Art. 4(1)(39)): resolved ONCE from the
+        # mapping table, so the threshold aggregates, the bundle's per-group
+        # totals and the HIE007 warnings read the same groups. The calculators'
+        # Art. 501 E* and the scoped-run increments resolve the same table with
+        # the same function (``lending_groups.resolve_lending_groups``).
+        lending_groups = resolve_lending_groups(data.lending_mappings)
+        errors.extend(lending_groups.errors)
+        exposures = enrich_with_lending_group(exposures, lending_groups.memberships)
+        group_totals = lending_group_totals(exposures, lending_groups.memberships)
 
         return ResolvedHierarchyBundle(
             # Producer seal (Phase 3): pure plan-level conform + brand — no
@@ -189,7 +254,7 @@ class HierarchyResolver:
             ciu_holdings=data.ciu_holdings,
             specialised_lending=data.specialised_lending,
             model_permissions=data.model_permissions,
-            lending_group_totals=lending_group_totals,
+            lending_group_totals=group_totals,
             hierarchy_errors=errors,
         )
 
@@ -253,6 +318,8 @@ class HierarchyResolver:
         counterparty_lookup: CounterpartyLookup | None = None,
         config: CalculationConfig | None = None,
         fx_rates: pl.LazyFrame | None = None,
+        *,
+        pack: ResolvedRulepack | None = None,
     ) -> pl.LazyFrame:
         """Delegate to :func:`facility_undrawn.calculate_facility_undrawn`."""
         return calculate_facility_undrawn(
@@ -264,6 +331,7 @@ class HierarchyResolver:
             counterparty_lookup=counterparty_lookup,
             config=config,
             fx_rates=fx_rates,
+            pack=pack,
         )
 
     def _unify_exposures(
@@ -275,6 +343,8 @@ class HierarchyResolver:
         counterparty_lookup: CounterpartyLookup,
         config: CalculationConfig | None = None,
         fx_rates: pl.LazyFrame | None = None,
+        *,
+        pack: ResolvedRulepack | None = None,
     ) -> tuple[pl.LazyFrame, list[CalculationError]]:
         """Delegate to :func:`unify.unify_exposures`."""
         return unify_exposures(
@@ -285,6 +355,7 @@ class HierarchyResolver:
             counterparty_lookup,
             config,
             fx_rates=fx_rates,
+            pack=pack,
         )
 
     def _apply_short_term_rating_override(
@@ -293,13 +364,18 @@ class HierarchyResolver:
         ratings: pl.LazyFrame | None,
         counterparty_lookup: CounterpartyLookup,
         errors: list[CalculationError],
+        *,
+        pack: ResolvedRulepack | None = None,
     ) -> pl.LazyFrame:
         """Delegate to :func:`enrich.apply_short_term_rating_override`.
 
-        Threads the counterparty lookup (for the Art. 140(1) obligor-class gate)
-        and the run's error accumulator (for DQ009 mis-scope warnings).
+        Threads the counterparty lookup and the run's pack (for the Art. 140(1)
+        obligor-class gate) and the run's error accumulator (for DQ009
+        mis-scope warnings).
         """
-        return apply_short_term_rating_override(exposures, ratings, counterparty_lookup, errors)
+        return apply_short_term_rating_override(
+            exposures, ratings, counterparty_lookup, errors, pack=pack
+        )
 
     def _enrich_with_property_coverage(
         self,
@@ -314,8 +390,13 @@ class HierarchyResolver:
         exposures: pl.LazyFrame,
         lending_mappings: pl.LazyFrame | None,
     ) -> pl.LazyFrame:
-        """Delegate to :func:`enrich.enrich_with_lending_group`."""
-        return enrich_with_lending_group(exposures, lending_mappings)
+        """Delegate to :func:`lending_groups.enrich_with_lending_group`.
+
+        Resolves ``lending_mappings`` first (its HIE007 warnings are dropped —
+        ``resolve`` is the path that reports them).
+        """
+        memberships = resolve_lending_groups(lending_mappings).memberships
+        return enrich_with_lending_group(exposures, memberships)
 
     def _add_collateral_ltv(
         self,

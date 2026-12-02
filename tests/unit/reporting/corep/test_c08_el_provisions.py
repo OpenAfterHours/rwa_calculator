@@ -151,8 +151,8 @@ class TestC0801ExpectedLossSlottingCoalesce:
 
         sl_0280 = _get_total_row(bundle.c08_01[OF08_SPECIALISED_LENDING_FIRB_SLOTTING])["0280"][0]
         pf = bundle.c08_06["project_finance"]
-        # Rows 0110 (short-maturity Total) + 0120 (long-maturity Total), col 0090.
-        c0806_el = float(pf.filter(pl.col("row_ref").is_in(["0110", "0120"]))["0090"].sum())
+        # Published PRA row 0095 (all maturities), col 0090.
+        c0806_el = float(pf.filter(pl.col("row_ref") == "0095")["0090"].sum())
         assert sl_0280 == pytest.approx(75.0)
         assert sl_0280 == pytest.approx(c0806_el)
 
@@ -308,13 +308,15 @@ class TestC08ProvisionsSealedCarrier:
 
     def test_c08_03_col_0110_falls_back_to_provision_allocated(self) -> None:
         """The shared _provisions_postfix fixes C 08.03 col 0110 too: the PD
-        bucket reports +provision_allocated (0110 is not negated)."""
+        bucket reports -provision_allocated. Col 0110 carries no "(-)" label, but
+        it is C 08.01 col 0290's metric and the published sign rules (EBA
+        v10306_s, BoE boe_b0310) require it to be <= 0."""
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_irb_pd_bucket_allocated_only())
 
         corp = bundle.c08_03["corporate"]
-        # One populated LEAF bucket; 0110 is positive (C 08.03 has no §1.3
-        # negation). Parent bands repeat their children's span, so they are
-        # excluded from the sum — including them would double-count.
+        # One populated LEAF bucket, reported negative. Parent bands repeat their
+        # children's span, so they are excluded from the sum — including them
+        # would double-count.
         leaves = corp.filter(~pl.col("row_ref").is_in(list(C08_03_PD_PARENT_REFS)))
-        assert float(leaves["0110"].sum()) == pytest.approx(60.0)
+        assert float(leaves["0110"].sum()) == pytest.approx(-60.0)

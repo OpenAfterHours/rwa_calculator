@@ -279,16 +279,55 @@ def test_tr02_sa_factoring_line_keeps_its_table_a1_bucket(regime: str, expected_
     ],
 )
 def test_tr02_irb_purchase_commitment(regime: str, approach: str, expected_ccf: float) -> None:
-    """B31 IRB rows take the fixed Art. 166A(5) 40%; CRR is untouched."""
+    """B31 IRB rows take the fixed Art. 166A(5) 40%; CRR is untouched.
+
+    The IRB identity is asserted on the pre-floor RWEA: on this one-row Basel 3.1
+    book the output floor binds (see the next test), so ``rwa_final`` is the
+    floored figure, not EAD x RW. CRR has no floor, so its IRB RWEA is
+    ``rwa_final``.
+    """
     # Arrange / Act
     rows, _ = _run(_purchased_receivable_bundle(approach), _config(regime, PermissionMode.IRB))
     row = rows["F_FACT_UNDRAWN"]
+    irb_rwa = row["rwa_pre_floor"] if regime == "b31" else row["rwa_final"]
 
     # Assert
     assert row["approach"] == approach
     assert row["ccf"] == pytest.approx(expected_ccf)
     assert row["ead_final"] == pytest.approx(1_000_000.0 * expected_ccf)
-    assert row["rwa_final"] == pytest.approx(row["ead_final"] * row["risk_weight"], rel=1e-9)
+    assert irb_rwa == pytest.approx(row["ead_final"] * row["risk_weight"], rel=1e-9)
+
+
+@pytest.mark.parametrize("approach", ["foundation_irb", "advanced_irb"])
+def test_tr02_b31_s_trea_prices_the_commitment_at_table_a1(approach: str) -> None:
+    """The S-TREA leg of an Art. 166A(5) commitment takes Table A1, not the IRB 40%.
+
+    PS1/26 Art. 92(3A)(b)(ii) computes S-TREA "as if permission to use ... the
+    IRB Approach ... has not been granted", so the row's SA exposure value is the
+    Art. 111 one: nominal 1,000,000 x Table A1 Row 2(a) ("transactions with
+    recourse (including factoring and invoice discount facilities)") 100% =
+    1,000,000 — the factor the SA factoring-line test above gives the same
+    facility under the SA. Art. 166A(5)'s 40% is an IRB exposure-value rule only
+    (P1.474). Unrated corporate, SA RW 100%.
+
+    The floor then binds on this one-row book (Art. 92(2A), 2027 transitional
+    60%): OF-ADJ = 12.5 x -(IRB EL shortfall 0.01 x 0.40 x 400,000 = 1,600) =
+    -20,000, so the threshold 0.60 x 1,000,000 - 20,000 = 580,000 exceeds U-TREA
+    (the IRB RWEA on EAD 400,000, about 328,423). Before P1.474 the S-TREA leg
+    was priced on the IRB EAD — 400,000, threshold 220,000 — and did not bind.
+    """
+    # Arrange / Act
+    rows, _ = _run(_purchased_receivable_bundle(approach), _config("b31", PermissionMode.IRB))
+    row = rows["F_FACT_UNDRAWN"]
+
+    # Assert — the bases differ (adequacy), and S-TREA reads the SA one
+    assert row["ead_final"] == pytest.approx(400_000.0)
+    assert row["ead_sa_equivalent"] == pytest.approx(1_000_000.0)
+    assert row["sa_rwa"] == pytest.approx(1_000_000.0)
+    # The floor state is a consequence the row must show, not an accident
+    assert row["rwa_pre_floor"] < 580_000.0
+    assert row["is_floor_binding"] is True
+    assert row["rwa_final"] == pytest.approx(580_000.0)
 
 
 # ---------------------------------------------------------------------------
@@ -319,6 +358,7 @@ def _mortgage_bundle(country: str = "GB", flag: bool | None = None) -> Any:
         "country_code": country,
         "default_status": False,
         "is_natural_person": True,
+        "qualifying_property_count": 1,
         "is_managed_as_retail": True,
     }
     loan = {

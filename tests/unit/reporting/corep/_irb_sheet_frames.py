@@ -168,3 +168,45 @@ def cell(frame: pl.DataFrame, row_ref: str, col_ref: str) -> float | None:
         return None
     value = matched[col_ref][0]
     return None if value is None else float(value)
+
+
+def opening_sheet_history():
+    """Independent opening archive specifying the expected class and grade of each test unit."""
+    from dataclasses import replace
+    from datetime import date
+
+    from tests.fixtures.reporting_historical_portfolio import permitted_reporting_scope
+    from tests.unit.reporting.corep._c02_frames import SLOTTING_LEGS
+
+    view = permitted_reporting_scope()
+    records = [
+        {
+            "opening_date": date(2026, 12, 31),
+            "obligor": leg.reference,
+            "sheet": sheet_key(code),
+            "model": "approved model",
+            "pd_pre": pd_of(leg),
+            "pd_post": pd_of(leg),
+            "opening_default": False,
+            "grade": "3",
+        }
+        for code in set(EXPECTED_SHEET_CODE.values())
+        for leg in legs_on(code)
+        if leg not in SLOTTING_LEGS
+    ]
+    observations = pl.DataFrame(
+        {
+            "period_start": [date(2026, 12, 31)],
+            "period_end": [date(2027, 12, 31)],
+            "complete": [True],
+            "source": ["annual audit"],
+            "approved_by": ["model validation"],
+        }
+    )
+    return replace(
+        view,
+        annual_backtest_due=True,
+        cohorts=pl.from_dicts(records),
+        observations=observations,
+        defaults=pl.DataFrame(schema={"obligor": pl.String, "event_date": pl.Date}),
+    )

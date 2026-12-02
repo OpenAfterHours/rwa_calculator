@@ -51,6 +51,7 @@ from rwa_filer.model import ReturnHeader
 from rwa_filer.release import resolve_release
 from rwa_filer.validate.returns import validate_return
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
+from tests.fixtures.reporting_historical_portfolio import permitted_reporting_scope
 from tests.unit.reporting.corep._c02_frames import MODELLED_LEGS, SLOTTING_LEGS, Leg, own
 from tests.unit.reporting.corep._irb_sheet_frames import (
     EXPECTED_SHEET_CODE,
@@ -88,7 +89,10 @@ def _bound_book(add_on: float = ADD_ON) -> pl.LazyFrame:
 
 def _generate(frame: pl.LazyFrame, prior: pl.LazyFrame | None = None) -> COREPTemplateBundle:
     return LedgerShimCorepGenerator().generate_from_lazyframe(
-        frame, framework=FRAMEWORK, previous_period_results=prior
+        frame,
+        framework=FRAMEWORK,
+        reporting_evidence=permitted_reporting_scope(),
+        previous_period_results=prior,
     )
 
 
@@ -199,7 +203,7 @@ def test_the_slotting_template_reports_the_own_approach_amount(
     the two maturity Total rows of every SL-type sheet add up to the slotting legs."""
     # Act
     reported = sum(
-        float(sheet.filter(pl.col("row_ref").is_in(["0110", "0120"]))["0080"].fill_null(0.0).sum())
+        float(sheet.filter(pl.col("row_ref") == "0095")["0080"].fill_null(0.0).sum())
         for sheet in bound.c08_06.values()
     )
     # Assert
@@ -234,8 +238,8 @@ def test_flow_statement_is_on_the_own_approach_amount_in_both_periods() -> None:
     opening = sum(cell(f, "0010", "0010") or 0.0 for f in sheets)
     other = sum(cell(f, "0080", "0010") or 0.0 for f in sheets)
     # Assert
-    assert closing == pytest.approx(own(NON_SLOTTING_LEGS))
-    assert opening == pytest.approx(own(NON_SLOTTING_LEGS))
+    assert closing == pytest.approx(own(MODELLED_LEGS))
+    assert opening == pytest.approx(own(MODELLED_LEGS))
     assert other == pytest.approx(0.0)
 
 
@@ -250,7 +254,7 @@ def test_flow_statement_opens_on_a_prior_period_the_floor_never_ran_on() -> None
     opening = [cell(f, "0010", "0010") for f in bundle.c08_04.values()]
     # Assert
     assert None not in opening, "the opening RWEA went null: the prior has no rwa_pre_floor"
-    assert sum(o or 0.0 for o in opening) == pytest.approx(own(NON_SLOTTING_LEGS))
+    assert sum(o or 0.0 for o in opening) == pytest.approx(own(MODELLED_LEGS))
 
 
 def test_flow_statement_opens_on_the_prior_own_amount_when_only_the_prior_was_floored() -> None:
@@ -262,7 +266,7 @@ def test_flow_statement_opens_on_the_prior_own_amount_when_only_the_prior_was_fl
     # Act
     opening = sum(cell(f, "0010", "0010") or 0.0 for f in bundle.c08_04.values())
     # Assert
-    assert opening == pytest.approx(own(NON_SLOTTING_LEGS))
+    assert opening == pytest.approx(own(MODELLED_LEGS))
 
 
 def test_a_ledger_the_floor_never_ran_on_reports_rwa_final() -> None:

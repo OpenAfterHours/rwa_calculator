@@ -102,14 +102,16 @@ Derived convenience columns:
 | `exposure_has_parent` | `Boolean` | Whether exposure is child of a facility |
 | `parent_facility_reference` | `String` | Parent facility reference |
 | `root_facility_reference` | `String` | Top-level facility in hierarchy |
+| `root_facility_limit` | `Float64` | The root facility's `limit`, as supplied, on every leg under it (a drawn leg's own `facility_limit` is its immediate sub-facility's). Caps the QRRE per-individual aggregate at the multi-option umbrella (CRR Art. 154(4)(c) / PS1/26 Art. 147(5A)(c)); null when the row has no facility or the root has no limit — no cap. Read from one row per facility reference: duplicated references resolve to the value that caps least |
+| `root_facility_utilisation` | `Float64` | What the leg draws against its root facility's limit, in the root's currency: a loan's drawn balance or a contingent's amount (on- or off-balance-sheet), floored at zero; 0 on a headroom row. The classifier applies the umbrella cap only where an individual's drawings under the root sum to no more than its limit; null when the run holds no FX rate for the drawing — no cap |
 | `facility_hierarchy_depth` | `Int8` | Levels from root facility (0 = top) |
 
 ### Lending group columns
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `lending_group_reference` | `String` | Lending group parent if applicable |
-| `lending_group_total_exposure` | `Float64` | Aggregated exposure across lending group |
+| `lending_group_reference` | `String` | The group of connected clients whose totals the row carries (`engine/hierarchy/lending_groups.py`): the largest group containing the counterparty by the retail-threshold amount, ties to the lowest reference; a group is keyed by its lead (a cycle by its lowest reference). Null when the counterparty is in no group. One representative per counterparty — a counterparty in two groups counts in both, so never aggregate over this column |
+| `lending_group_total_exposure` | `Float64` | Aggregated exposure (drawn floored at zero, plus nominal) across that group; the counterparty's own exposures when it is in no group |
 | `lending_group_adjusted_exposure` | `Float64` | Excludes residential RE for retail threshold test (the run's own books) |
 | `out_of_scope_group_adjusted_exposure` | `Float64` | Solo / sub-consolidated runs only: the same amount owed to the reporting group's **other** registry entities (CRR Art. 123(c); PS1/26 Art. 123A(1)(b)(ii)). The threshold test reads the sum of this and `lending_group_adjusted_exposure`; null on unscoped and whole-group runs |
 | `residential_collateral_value` | `Float64` | Residential RE collateral securing this exposure |

@@ -68,16 +68,6 @@ _CHECK_NAME = "check_no_nested_window_expressions"
 #: registration test has stopped measuring registration.
 _KNOWN_REGISTERED_CHECK = "check_no_polars_namespace_registrations"
 
-#: A real engine module carrying a SINGLE, non-nested ``.over()`` that a naive
-#: name resolver mis-flags: the statement applying the window rebinds the frame
-#: name (``exposures = exposures.with_columns(... .over(...) ...)``), and the
-#: window's receiver reaches that same name through a chain of local bindings
-#: (``drawn_in_e_star`` -> ``drawn_expr`` -> ``has_drawn`` -> ``names`` ->
-#: ``schema`` -> ``exposures``). Resolving bindings without respecting source
-#: order makes the outer window find ITSELF and reports a violation that is not
-#: there. This module is the control that pins the difference.
-_FALSE_POSITIVE_CONTROL = SRC_ROOT / "engine" / "supporting_factors.py"
-
 
 # ---------------------------------------------------------------------------
 # Samples
@@ -248,6 +238,34 @@ def reused_name(exposures: pl.LazyFrame) -> pl.LazyFrame:
     return exposures.with_columns(
         contribution.sum().over("counterparty_reference").alias("obligor_aggregate_limit")
     ).drop("_deduped_limit")
+'''
+
+#: (g) ONE window, applied by a statement that REBINDS the frame name, whose
+#: input reaches that same name through a chain of local bindings
+#: (``contribution`` -> ``names`` -> ``exposures``). Must NOT be flagged. A
+#: resolver that lets a binding count once its statement has STARTED (rather
+#: than ended) before the window resolves ``exposures`` to the very statement
+#: holding the window, so the window finds itself and reports a nesting that is
+#: not there. A faithful reduction of
+#: ``engine/supporting_factors.py::compute_e_star_group_drawn`` as it stood
+#: before P1.465 — the production specimen of this trap until that item replaced
+#: its window with the lending-group aggregation.
+SAMPLE_SELF_REBINDING_WINDOW = '''\
+"""Sample: one window applied by a statement that rebinds the frame it reads."""
+
+from __future__ import annotations
+
+import polars as pl
+
+
+def self_rebinding(exposures: pl.LazyFrame) -> pl.LazyFrame:
+    """The window's input reaches ``exposures``, which this statement rebinds."""
+    names = exposures.collect_schema().names()
+    contribution = pl.col("drawn_amount") if "drawn_amount" in names else pl.lit(0.0)
+    exposures = exposures.with_columns(
+        contribution.sum().over("counterparty_reference").alias("obligor_drawn")
+    )
+    return exposures
 '''
 
 
@@ -595,44 +613,37 @@ def test_sibling_windows_in_one_with_columns_are_not_flagged(tmp_path: Path) -> 
     )
 
 
-def test_single_window_reached_through_a_binding_chain_is_not_flagged() -> None:
-    """A real engine module with one non-nested window stays clean.
+def test_single_window_reached_through_a_binding_chain_is_not_flagged(tmp_path: Path) -> None:
+    """One window applied by a statement that rebinds the name its input reads stays clean.
 
-    ``engine/supporting_factors.py`` is the production control for the
-    false-positive that a naive implementation produces. Its single window is
-    applied in a statement that REBINDS the frame name, and the window's
-    receiver reaches that same name through a chain of local bindings, so a
-    resolver that ignores source order makes the window find itself.
+    Sample (g) is the control for the false positive a naive resolver produces:
+    its single window is applied in a statement that REBINDS the frame name, and
+    the window's receiver reaches that same name through a chain of local
+    bindings, so a resolver that lets a binding count before its statement has
+    ENDED makes the window find itself. The control was the production module
+    ``engine/supporting_factors.py`` until P1.465 removed the shape from it, and
+    no engine module carries it now — hence a sample that cannot drift away.
 
-    Adequacy (LESSONS C11): the control is only a control while that shape is
-    still in the file, so the shape is asserted from the file's own AST rather
-    than assumed.
+    Adequacy (LESSONS C11): the control is only a control while that shape is in
+    the sample, so the shape is asserted from the sample's own AST rather than
+    assumed.
     """
-    # Arrange
-    assert _FALSE_POSITIVE_CONTROL.is_file(), (
-        f"{_FALSE_POSITIVE_CONTROL} has moved - repoint the false-positive control"
-    )
-    trap_lines = _self_rebinding_window_lines(_FALSE_POSITIVE_CONTROL)
-    assert trap_lines, (
-        f"{_FALSE_POSITIVE_CONTROL.name} no longer contains a self-rebinding "
-        "assignment whose value carries a .over() call, so it can no longer "
-        "trap a source-order-blind resolver and has stopped being a control. "
-        "Find another module with that shape, or drop this test deliberately"
-    )
-    check = _nested_window_check()
-
     # Act
-    violations = check(SRC_ROOT)
-    flagged = [v for v in violations if _FALSE_POSITIVE_CONTROL.name in v]
+    violations = _scan_sample(tmp_path, "self_rebinding", SAMPLE_SELF_REBINDING_WINDOW)
 
-    # Assert
-    assert not flagged, (
-        f"{_FALSE_POSITIVE_CONTROL.name} was flagged, but its windows are not "
-        f"nested - the only .over() sites are single windows (self-rebinding "
-        f"assignments at line(s) {trap_lines}). Resolve a local name to the "
-        "last binding that ENDS STRICTLY BEFORE the outer .over()'s own line, "
-        "so the statement applying the window cannot be followed back into "
-        "itself:\n" + "\n".join(flagged)
+    # Assert — adequacy first: the sample still carries the trap.
+    trap_lines = _self_rebinding_window_lines(tmp_path / "engine" / "self_rebinding.py")
+    assert trap_lines, (
+        "sample (g) no longer contains a self-rebinding assignment whose value "
+        "carries a .over() call, so it can no longer trap a source-order-blind "
+        "resolver and has stopped being a control"
+    )
+    assert not violations, (
+        "sample (g) was flagged, but its window is not nested - the only .over() "
+        f"is a single window (self-rebinding assignment at line(s) {trap_lines}). "
+        "Resolve a local name to the last binding that ENDS STRICTLY BEFORE the "
+        "outer .over()'s own line, so the statement applying the window cannot be "
+        "followed back into itself:\n" + "\n".join(violations)
     )
 
 

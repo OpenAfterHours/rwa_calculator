@@ -1,9 +1,10 @@
 """
 Registry-tree validation and membership resolution for the scope resolver.
 
-Covers ``_analyse_registry`` (duplicate key, unknown parent, multiple roots,
-cycle), ``_membership`` (subtree vs individual), and the loud-fail SCP004 /
-SCP006 paths through ``resolve_scope`` (invalid registry / unknown requested
+Covers ``analyse_registry`` (duplicate key, unknown parent, multiple roots,
+cycle) and ``membership`` (subtree vs individual) — shared by the scope stage
+and the input gate from ``contracts/reporting_scope.py`` — and the loud-fail
+SCP004 / SCP006 paths through ``resolve_scope`` (invalid registry / unknown requested
 entity -> empty selection).
 
 References:
@@ -20,6 +21,7 @@ import polars as pl
 import pytest
 from tests.fixtures.raw_bundle import make_raw_bundle
 
+from rwa_calc.contracts import reporting_scope
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.contracts.errors import CalculationError
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity, ReportingBasis
@@ -58,18 +60,18 @@ def _resolve(bundle, entity: str, basis: ReportingBasis):
 
 
 # ---------------------------------------------------------------------------
-# _analyse_registry
+# analyse_registry
 # ---------------------------------------------------------------------------
 
 
 def test_valid_tree_has_no_reason():
-    _entity_set, _children, reason = resolver._analyse_registry(_registry(_TREE))
+    _entity_set, _children, reason = reporting_scope.analyse_registry(_registry(_TREE))
 
     assert reason is None
 
 
 def test_valid_tree_exposes_children_map():
-    _entity_set, children, _reason = resolver._analyse_registry(_registry(_TREE))
+    _entity_set, children, _reason = reporting_scope.analyse_registry(_registry(_TREE))
 
     assert set(children["GRP"]) == {"BANK_A", "BANK_B"}
 
@@ -77,7 +79,7 @@ def test_valid_tree_exposes_children_map():
 def test_duplicate_entity_reference_is_invalid():
     rows = [("GRP", None), ("BANK_A", "GRP"), ("BANK_A", "GRP")]
 
-    _entity_set, _children, reason = resolver._analyse_registry(_registry(rows))
+    _entity_set, _children, reason = reporting_scope.analyse_registry(_registry(rows))
 
     assert reason is not None
     assert "duplicate" in reason
@@ -86,7 +88,7 @@ def test_duplicate_entity_reference_is_invalid():
 def test_unknown_parent_is_invalid():
     rows = [("GRP", None), ("BANK_A", "MISSING")]
 
-    _entity_set, _children, reason = resolver._analyse_registry(_registry(rows))
+    _entity_set, _children, reason = reporting_scope.analyse_registry(_registry(rows))
 
     assert reason is not None
     assert "MISSING" in reason
@@ -95,7 +97,7 @@ def test_unknown_parent_is_invalid():
 def test_multiple_roots_is_invalid():
     rows = [("GRP", None), ("OTHER", None), ("BANK_A", "GRP")]
 
-    _entity_set, _children, reason = resolver._analyse_registry(_registry(rows))
+    _entity_set, _children, reason = reporting_scope.analyse_registry(_registry(rows))
 
     assert reason is not None
     assert "root" in reason
@@ -106,7 +108,7 @@ def test_cycle_is_invalid():
     # nodes are unreachable from the single root.
     rows = [("GRP", None), ("A", "B"), ("B", "A")]
 
-    _entity_set, _children, reason = resolver._analyse_registry(_registry(rows))
+    _entity_set, _children, reason = reporting_scope.analyse_registry(_registry(rows))
 
     assert reason is not None
     assert "cycle" in reason
@@ -116,37 +118,37 @@ def test_rootless_registry_is_invalid():
     # Every node has a parent -> no root -> a cycle by pigeonhole; flagged.
     rows = [("A", "B"), ("B", "A")]
 
-    _entity_set, _children, reason = resolver._analyse_registry(_registry(rows))
+    _entity_set, _children, reason = reporting_scope.analyse_registry(_registry(rows))
 
     assert reason is not None
 
 
 # ---------------------------------------------------------------------------
-# _membership
+# membership
 # ---------------------------------------------------------------------------
 
 
 def test_consolidated_membership_is_inclusive_subtree():
-    _entity_set, children, _reason = resolver._analyse_registry(_registry(_TREE))
+    _entity_set, children, _reason = reporting_scope.analyse_registry(_registry(_TREE))
 
-    members = resolver._membership("GRP", ReportingBasis.CONSOLIDATED, children)
+    members = reporting_scope.membership("GRP", ReportingBasis.CONSOLIDATED, children)
 
     assert members == frozenset({"GRP", "BANK_A", "BANK_B", "SUB"})
 
 
 def test_sub_consolidated_membership_equals_consolidated():
-    _entity_set, children, _reason = resolver._analyse_registry(_registry(_TREE))
+    _entity_set, children, _reason = reporting_scope.analyse_registry(_registry(_TREE))
 
-    consolidated = resolver._membership("BANK_A", ReportingBasis.CONSOLIDATED, children)
-    sub = resolver._membership("BANK_A", ReportingBasis.SUB_CONSOLIDATED, children)
+    consolidated = reporting_scope.membership("BANK_A", ReportingBasis.CONSOLIDATED, children)
+    sub = reporting_scope.membership("BANK_A", ReportingBasis.SUB_CONSOLIDATED, children)
 
     assert consolidated == sub == frozenset({"BANK_A", "SUB"})
 
 
 def test_individual_membership_is_the_entity_alone():
-    _entity_set, children, _reason = resolver._analyse_registry(_registry(_TREE))
+    _entity_set, children, _reason = reporting_scope.analyse_registry(_registry(_TREE))
 
-    members = resolver._membership("GRP", ReportingBasis.INDIVIDUAL, children)
+    members = reporting_scope.membership("GRP", ReportingBasis.INDIVIDUAL, children)
 
     assert members == frozenset({"GRP"})
 
@@ -210,7 +212,7 @@ def test_loud_fail_errors_are_scope_category(code):
 
 def test_self_parenting_single_node_is_invalid():
     # A single row whose parent is itself has no null-parent root -> SCP004.
-    _entity_set, _children, reason = resolver._analyse_registry(_registry([("A", "A")]))
+    _entity_set, _children, reason = reporting_scope.analyse_registry(_registry([("A", "A")]))
 
     assert reason is not None
 

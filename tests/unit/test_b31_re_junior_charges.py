@@ -40,6 +40,7 @@ from rwa_calc.engine.sa.b31_risk_weight_tables import (
     B31_RRE_RESIDUAL_RW_OTHER_SME,
     B31_RRE_RESIDUAL_RW_RETAIL_SME,
     B31_RRE_RESIDUAL_RW_SOCIAL_HOUSING_FLOOR,
+    PropertyChargeRatios,
     lookup_b31_commercial_rw,
     lookup_b31_residential_rw,
 )
@@ -141,6 +142,7 @@ class TestArt124LCounterpartyType:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             cp_is_natural_person=True,
@@ -158,6 +160,7 @@ class TestArt124LCounterpartyType:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             is_sme=True,
@@ -176,6 +179,7 @@ class TestArt124LCounterpartyType:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             is_sme=True,
@@ -199,6 +203,7 @@ class TestArt124LCounterpartyType:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             cp_is_social_housing=True,
@@ -238,6 +243,7 @@ class TestArt124LCounterpartyType:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             # Not natural person, not SME, not social housing → "other"
@@ -260,6 +266,7 @@ class TestArt124LCounterpartyType:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             # Not natural person, not SME, not social housing → "other"
@@ -284,6 +291,7 @@ class TestArt124LCounterpartyType:
                 "ead_final": [500000.0],
                 "exposure_class": ["residential_mortgage"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.80],
                 "has_income_cover": [False],
                 "is_sme": [False],
@@ -319,6 +327,7 @@ class TestArt124F2JuniorChargeRRE:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             prior_charge_ltv=Decimal("0.20"),
@@ -357,6 +366,7 @@ class TestArt124F2JuniorChargeRRE:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             prior_charge_ltv=Decimal("0.00"),
@@ -375,6 +385,7 @@ class TestArt124F2JuniorChargeRRE:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             cp_is_natural_person=True,
@@ -393,6 +404,7 @@ class TestArt124F2JuniorChargeRRE:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.70"),
             config=b31_config,
             prior_charge_ltv=Decimal("0.10"),
@@ -412,6 +424,7 @@ class TestArt124F2JuniorChargeRRE:
             sa_calculator,
             ead=ead,
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.80"),
             config=b31_config,
             prior_charge_ltv=Decimal("0.20"),
@@ -446,6 +459,7 @@ class TestArt124F2JuniorChargeCRE:
                 "ead_final": [1_000_000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.80],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -473,6 +487,7 @@ class TestArt124F2JuniorChargeCRE:
                 "ead_final": [1_000_000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.80],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -511,6 +526,7 @@ class TestArt124G2ResiIncomeJunior:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.70"),
             has_income_cover=True,
             config=b31_config,
@@ -528,6 +544,7 @@ class TestArt124G2ResiIncomeJunior:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.90"),
             has_income_cover=True,
             config=b31_config,
@@ -545,6 +562,7 @@ class TestArt124G2ResiIncomeJunior:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.50"),
             has_income_cover=True,
             config=b31_config,
@@ -562,6 +580,7 @@ class TestArt124G2ResiIncomeJunior:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("1.10"),
             has_income_cover=True,
             config=b31_config,
@@ -579,6 +598,7 @@ class TestArt124G2ResiIncomeJunior:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.70"),
             has_income_cover=True,
             config=b31_config,
@@ -596,6 +616,7 @@ class TestArt124G2ResiIncomeJunior:
             sa_calculator,
             ead=Decimal("500000"),
             exposure_class="residential_mortgage",
+            is_qualifying_re=True,
             ltv=Decimal("0.60"),
             has_income_cover=True,
             config=b31_config,
@@ -634,6 +655,7 @@ class TestArt124I3CREIncomeJunior:
                 "ead_final": [1_000_000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.50],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -656,6 +678,7 @@ class TestArt124I3CREIncomeJunior:
                 "ead_final": [1_000_000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.70],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -678,6 +701,7 @@ class TestArt124I3CREIncomeJunior:
                 "ead_final": [1_000_000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.90],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -701,6 +725,7 @@ class TestArt124I3CREIncomeJunior:
                 "ead_final": [1_000_000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.90],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -723,6 +748,7 @@ class TestArt124I3CREIncomeJunior:
                 "ead_final": [1_000_000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.60],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -745,6 +771,7 @@ class TestArt124I3CREIncomeJunior:
                 "ead_final": [1_000_000.0],
                 "exposure_class": ["COMMERCIAL_RE"],
                 "cqs": [None],
+                "is_qualifying_re": [True],
                 "ltv": [0.80],
                 "is_sme": [False],
                 "is_infrastructure": [False],
@@ -907,6 +934,7 @@ class TestMixedBatch:
                     "COMMERCIAL_RE",
                 ],
                 "cqs": [None, None, None],
+                "is_qualifying_re": [True, True, True],
                 "ltv": [0.80, 0.80, 0.90],
                 "is_sme": [False, False, False],
                 "is_infrastructure": [False, False, False],
@@ -930,3 +958,32 @@ class TestMixedBatch:
         # Junior CRE income at LTV 90%: Art. 124I(3)(c) absolute 137.5%
         rw_cre = results.filter(pl.col("exposure_reference") == "JUNIOR_CRE_INC")["risk_weight"][0]
         assert float(rw_cre) == pytest.approx(1.375, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("external", "equal", "own", "other", "cap"),
+    [
+        (0, 40, 0, 0, 176 * 200 / 240),
+        (40, 0, 0, 0, 136),
+        (0, 0, 40, 0, 176),
+        (10, 10, 15, 5, 166 - 151 * 10 / 215),
+    ],
+)
+def test_ranked_charge_scalar_consistency(
+    external: int, equal: int, own: int, other: int, cap: float
+) -> None:
+    charges = PropertyChargeRatios(*(Decimal(n) / 320 for n in (external, own, equal, other)))
+    for lookup, secured_weight in [
+        (lookup_b31_residential_rw, 0.2),
+        (lookup_b31_commercial_rw, 0.6),
+    ]:
+        weight, _ = lookup(Decimal("0.75"), counterparty_rw=Decimal(1), ranked_charges=charges)
+        assert float(weight) == pytest.approx((secured_weight * cap + 200 - cap) / 200)
+    rre, _ = lookup_b31_residential_rw(
+        Decimal("0.75"), is_income_producing=True, ranked_charges=charges
+    )
+    cre, _ = lookup_b31_commercial_rw(
+        Decimal("0.75"), is_income_producing=True, ranked_charges=charges
+    )
+    assert float(rre) == (0.625 if external else 0.5)
+    assert float(cre) == (1.25 if external else 1.0)

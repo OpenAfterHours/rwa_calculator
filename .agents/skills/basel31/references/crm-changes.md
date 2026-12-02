@@ -83,9 +83,6 @@ Keys: `collateral_type` , `cqs` , `maturity_band` , `is_main_index`
 | `securitisation`, `3`, `5y_plus`, `None` | `0.24` |
 | `equity`, `None`, `None`, `True` | `0.15` |
 | `equity`, `None`, `None`, `False` | `0.25` |
-| `real_estate`, `None`, `None`, `None` | `0.00` |
-| `receivables`, `None`, `None`, `None` | `0` |
-| `other_physical`, `None`, `None`, `None` | `0.40` |
 
 **Basel 3.1** — PS1/26, paragraph 224
  *(Basel 3.1 FCCM supervisory haircuts (5 maturity bands))*
@@ -148,9 +145,30 @@ Keys: `collateral_type` , `cqs` , `maturity_band` , `is_main_index`
 | `securitisation`, `3`, `10y_plus`, `None` | `0.24` |
 | `equity`, `None`, `None`, `True` | `0.20` |
 | `equity`, `None`, `None`, `False` | `0.30` |
-| `real_estate`, `None`, `None`, `None` | `0.40` |
-| `receivables`, `None`, `None`, `None` | `0.40` |
-| `other_physical`, `None`, `None`, `None` | `0.40` |
+
+### `fcm_non_financial_collateral_haircuts`
+
+**CRR** — CRR Art. 229
+ *(C at market value / MLV net of prior claims / amount receivable; Art. 230(2) Table 5 has no HC column)*
+
+Key column: `collateral_category`
+
+| Key | Value |
+|---|---|
+| `receivables` | `0` |
+| `real_estate` | `0` |
+| `other_physical` | `0` |
+
+**Basel 3.1** — PS1/26, paragraph 230
+ *((2) HC 40% receivables / immovable property / other physical collateral)*
+
+Key column: `collateral_category`
+
+| Key | Value |
+|---|---|
+| `receivables` | `0.40` |
+| `real_estate` | `0.40` |
+| `other_physical` | `0.40` |
 
 | Name | CRR | Basel 3.1 | Citation |
 |---|---|---|---|
@@ -225,9 +243,9 @@ Input column: `insurer_risk_weight` (band applies when input <= bound)
 
 | Name | CRR | Basel 3.1 | Citation |
 |---|---|---|---|
-| `fcsm_rw_floor` | `0.20` | `0.20` | CRR Art. 222(1) |
+| `fcsm_rw_floor` | `0.20` | `0.20` | CRR Art. 222(3) |
 | `fcsm_equity_collateral_rw` | `1.00` | `2.50` | CRR Art. 222(3) / PS1/26, paragraph 222 |
-| `fcsm_sovereign_bond_discount` | `0.20` | `0.20` | CRR Art. 222(4)(b) |
+| `fcsm_sovereign_bond_discount` | `0.20` | `0.20` | CRR Art. 222(6)(b) |
 | `fcsm_sft_cmp_floor` | `0.00` | `0.00` | CRR Art. 222(4)(a) |
 | `fcsm_sft_non_cmp_floor` | `0.10` | `0.10` | CRR Art. 222(4)(b) |
 | `gcra_cap_rate` | — | `0.0125` | PS1/26, paragraph 92 |

@@ -30,10 +30,11 @@ Key assertion:
         Scenario A2 — rated PSE guarantor CQS 3 (anti-corporate confound:
             PSE Table 2A 50% vs corporate CRR Table 5 100% / B31 Table 6 75%):
             guarantor_rw = 0.50, rwa_final = 500,000.
-        Scenario B  — unrated RGLA guarantor, GB: guarantor_rw = 0.20,
-            rwa_final = 200,000 (documented SA-side unrated approximation — see
-            test docstring).
-        Scenario B  — unrated RGLA guarantor, DE: guarantor_rw = 1.00,
+        Scenario B  — unrated RGLA guarantor, GB, GBP cover: guarantor_rw = 0.20,
+            rwa_final = 200,000 (Art. 115(5): a UK RGLA denominated and funded in
+            sterling — see test docstring).
+        Scenario B  — unrated RGLA guarantor, DE, no sovereign CQS on its row:
+            guarantor_rw = 1.00 (Art. 115(1)(a)(ii), unrated central government),
             rwa_final = 1,000,000 — still beneficial vs the borrower's own FIRB RW
             (>100% both frameworks), so rwa_final < rwa_irb_original.
 
@@ -152,8 +153,9 @@ class TestPseRglaGuarantorIRBSubstitution:
     1. LOAN_PSE_CQS2  — rated PSE CQS 2  → 50% (Art. 116(2) Table 2A), headline pin
     2. LOAN_PSE_CQS3  — rated PSE CQS 3  → 50% (anti-corporate confound: corporate
        CQS 3 is 100% CRR / 75% B31 — a 50% result proves the PSE table was hit)
-    3. LOAN_RGLA_GB   — unrated RGLA, GB → 20% (documented unrated approximation)
-    4. LOAN_RGLA_DE   — unrated RGLA, DE → 100% (substitution still beneficial vs
+    3. LOAN_RGLA_GB   — unrated RGLA, GB, GBP → 20% (Art. 115(5))
+    4. LOAN_RGLA_DE   — unrated RGLA, DE, no sovereign CQS → 100% (Art. 115(1)(a)(ii);
+       substitution still beneficial vs
        the borrower's >100% FIRB RW)
 
     PRE-FIX (today) every one of these FAILS the same way: guarantor_rw = None,
@@ -372,7 +374,7 @@ class TestPseRglaGuarantorIRBSubstitution:
         )
 
     # ------------------------------------------------------------------
-    # Scenario B — unrated RGLA guarantor, GB (documented approximation)
+    # Scenario B — unrated RGLA guarantor, GB, sterling cover (Art. 115(5))
     # ------------------------------------------------------------------
 
     def test_crr_unrated_rgla_gb_guarantor_substitutes_at_20pct(
@@ -381,17 +383,14 @@ class TestPseRglaGuarantorIRBSubstitution:
         """
         Scenario B (CRR arm): unrated GB RGLA guarantor must substitute at 20%.
 
-        IMPORTANT — what this pins: the SA-side DOCUMENTED UNRATED APPROXIMATION
-        (engine/sa/namespace.py::_build_guarantor_rw_expr — guarantor_country_code
-        == "GB" → 20% (rgla_domestic), else → 100% (pse_unrated)) as adopted by
-        the shared guarantor RW expression. It is deliberately NOT the full
-        CRR Art. 115(1)(a) sovereign-derived Table 1A treatment: no guarantor
-        sovereign CQS join exists in the CRM guarantor column production
-        (engine/crm/guarantees.py::_join_guarantor_counterparty), and inheriting
-        the SA-side approximation is the recorded decision. If the eventual fix
-        instead threads a real guarantor_sovereign_cqs (UK CQS 1 → 20% via
-        Table 1A), the pinned number is unchanged but this docstring should be
-        updated to cite the rule that produced it.
+        What this pins: Art. 115(5) — "Exposures to regional governments or
+        local authorities of the UK ... denominated and funded in sterling shall
+        be assigned a risk weight of 20%" — read off the guarantor's own country
+        and the GBP cover (engine/sa/guarantor_sovereign.py). It no longer rests
+        on the retired guarantor-only "GB → 20%, else 100%" approximation
+        (P1.335): a GB RGLA guarantee in another currency is now an Art. 115(1)(a)
+        Table 1A exposure on the guarantor's own ``sovereign_cqs``. The fixture
+        carries no sovereign CQS, so the 20% here comes from Art. 115(5) alone.
 
         Arrange: CRR config, LOAN_RGLA_GB guaranteed 100% by CP_GTR_RGLA_GB
                  (entity_type="rgla_institution", country_code="GB", NO rating rows).
@@ -409,7 +408,7 @@ class TestPseRglaGuarantorIRBSubstitution:
             expected_rw=EXPECTED_GUARANTOR_RW_RGLA_UNRATED_GB,
             expected_rwa=EXPECTED_RWA_RGLA_UNRATED_GB,
             expected_class=EXPECTED_GUARANTOR_EXPOSURE_CLASS_RGLA,
-            rule="SA-side documented unrated approximation: GB guarantor → 20%",
+            rule="Art. 115(5): UK RGLA, denominated and funded in sterling → 20%",
         )
 
     def test_b31_unrated_rgla_gb_guarantor_substitutes_at_20pct(
@@ -418,10 +417,9 @@ class TestPseRglaGuarantorIRBSubstitution:
         """
         Scenario B (B31 arm): unrated GB RGLA guarantor must substitute at 20%.
 
-        Same documented unrated approximation as the CRR arm (see
-        test_crr_unrated_rgla_gb_guarantor_substitutes_at_20pct — GB → 20%,
-        else → 100%; NOT the Art. 115(1)(a) sovereign-derived table). RGLA
-        values are framework-identical, so the B31 arm pins the same 20%.
+        Same rule as the CRR arm (PS1/26 Art. 115(5), identical to CRR
+        Art. 115(5); see test_crr_unrated_rgla_gb_guarantor_substitutes_at_20pct).
+        RGLA values are framework-identical, so the B31 arm pins the same 20%.
 
         Arrange: B31 config, same fixture data.
         Act:     IRB results for the LOAN_RGLA_GB guaranteed-portion sub-row.
@@ -437,11 +435,11 @@ class TestPseRglaGuarantorIRBSubstitution:
             expected_rw=EXPECTED_GUARANTOR_RW_RGLA_UNRATED_GB,
             expected_rwa=EXPECTED_RWA_RGLA_UNRATED_GB,
             expected_class=EXPECTED_GUARANTOR_EXPOSURE_CLASS_RGLA,
-            rule="SA-side documented unrated approximation: GB guarantor → 20%",
+            rule="Art. 115(5): UK RGLA, denominated and funded in sterling → 20%",
         )
 
     # ------------------------------------------------------------------
-    # Scenario B — unrated RGLA guarantor, non-GB (conservative 100%)
+    # Scenario B — unrated RGLA guarantor, non-GB, unrated sovereign (100%)
     # ------------------------------------------------------------------
 
     def test_crr_unrated_rgla_non_gb_guarantor_substitutes_at_100pct(
@@ -452,9 +450,11 @@ class TestPseRglaGuarantorIRBSubstitution:
         at 100% — and the substitution must still be applied, because 100% beats
         the borrower's own FIRB RW (~155% for pd=0.02, LGD 45%, M=5y, x1.06).
 
-        Pins the conservative else-branch of the documented unrated approximation
-        (non-GB unrated guarantor → 100%; see the GB test docstring for why this
-        is the approximation, not Art. 115(1)(a) sovereign-derived treatment).
+        Pins Art. 115(1)(a)(ii) on the guarantor's own home sovereign: the DE
+        guarantor's counterparty row carries no ``sovereign_cqs``, which reads as
+        an unrated central government → 100% (P1.335). A DE row stating CQS 1
+        would take Table 1A's 20% instead — see
+        tests/unit/test_p1_335_guarantor_home_sovereign_rw.py.
 
         Arrange: CRR config, LOAN_RGLA_DE guaranteed 100% by CP_GTR_RGLA_DE
                  (entity_type="rgla_institution", country_code="DE", NO rating rows).
@@ -473,7 +473,7 @@ class TestPseRglaGuarantorIRBSubstitution:
             expected_rw=EXPECTED_GUARANTOR_RW_RGLA_UNRATED_NON_GB,
             expected_rwa=EXPECTED_RWA_RGLA_UNRATED_NON_GB,
             expected_class=EXPECTED_GUARANTOR_EXPOSURE_CLASS_RGLA,
-            rule="SA-side documented unrated approximation: non-GB guarantor → 100%",
+            rule="Art. 115(1)(a)(ii): RGLA whose central government is unrated → 100%",
         )
         assert row["rwa_final"] < row["rwa_irb_original"], (
             f"CRR {LOAN_RGLA_DE_REF}: rwa_final ({row['rwa_final']!r}) should be "
@@ -506,7 +506,7 @@ class TestPseRglaGuarantorIRBSubstitution:
             expected_rw=EXPECTED_GUARANTOR_RW_RGLA_UNRATED_NON_GB,
             expected_rwa=EXPECTED_RWA_RGLA_UNRATED_NON_GB,
             expected_class=EXPECTED_GUARANTOR_EXPOSURE_CLASS_RGLA,
-            rule="SA-side documented unrated approximation: non-GB guarantor → 100%",
+            rule="Art. 115(1)(a)(ii): RGLA whose central government is unrated → 100%",
         )
         assert row["rwa_final"] < row["rwa_irb_original"], (
             f"B31 {LOAN_RGLA_DE_REF}: rwa_final ({row['rwa_final']!r}) should be "

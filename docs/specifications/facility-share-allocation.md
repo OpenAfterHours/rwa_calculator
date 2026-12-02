@@ -175,28 +175,29 @@ Under Basel 3.1 total risk exposure is a portfolio-level `max`, so "riskiest" is
 floor binds, and whether the floor binds depends in part on which member was
 chosen.
 
-### The engine's floor formula
+### The floor formula
 
-The engine takes the `max` over the floor-eligible rows and adds the standardised
-book outside it:
+The engine takes the PS1/26 Art. 92(2A) `max` over the whole book:
 
 ```
-TREA = SA_total + EQ + max( U_elig , x . S_elig + OF-ADJ )
+TREA = max( U , x . S + OF-ADJ )
 ```
 
-where `U_elig` and `S_elig` are summed over floor-eligible approaches
-(internal ratings, slotting and counterparty-credit-risk-via-standardised),
-`x` is the Art. 92(5) phase-in percentage from the pack Schedule
-`output_floor_pct` (or `output_floor_pct_full` where the firm skips the
-transition), and `OF-ADJ` is the own-funds adjustment.
+where `U` sums every row's own RWA and `S` every row's standardised RWA — the
+standardised-equivalent of a floor-eligible row (internal ratings, slotting and
+counterparty-credit-risk-via-standardised), and its own RWA for a standardised or
+equity row — each plus the BA-CVA RWEA. `x` is the Art. 92(5) phase-in percentage
+from the pack Schedule `output_floor_pct` (or `output_floor_pct_full` where the firm
+skips the transition), and `OF-ADJ` is the own-funds adjustment.
 
-!!! note "This is the engine's form, not the article's"
-    PS1/26 Art. 92(2A) takes the `max` over whole-firm totals, in which
-    standardised rows appear on **both** sides. The two agree only where `x` is
-    one; otherwise the engine's form binds more often and by more, so it is
-    conservative. The divergence is a recorded, out-of-scope finding — see
-    [Known findings](#known-findings) — and every statement on this page is made
-    against the engine's form.
+!!! note "The article's form since P1.367"
+    Art. 92(3) / 92(3A) build both legs from "all the business activities of an
+    institution", so standardised rows sit on **both** sides. Until P1.367 the
+    engine took the `max` over the floor-eligible rows alone and added the
+    standardised book outside it (`SA + EQ + max(U_elig, x . S_elig + OF-ADJ)`),
+    which bound more often and by more. The ranking below moved with it: ranking
+    on one formula and totalling on the other would let the chosen member and the
+    reported total disagree.
 
     The floor itself is documented in
     [Output Floor](basel31/output-floor.md).
@@ -204,25 +205,27 @@ transition), and `OF-ADJ` is the own-funds adjustment.
 ### The floored-branch marginal
 
 For a member `i`, let `u_i` be its own-approach pre-floor RWA and `s_i` its
-standardised-equivalent. Its marginal contribution to the floored branch is
+standardised RWA. Every member sits inside the `max`, so its marginal
+contribution to the floored branch is
 
 ```
-b_i = x . s_i      if the member's applied approach is floor-eligible
-      u_i          otherwise
+b_i = x . s_i
+s_i = the standardised-equivalent (sa_rwa)   if the applied approach is floor-eligible
+      u_i                                    otherwise
 ```
 
-The second limb is the one an implementation gets wrong. Floor-eligible and
-standardised do **not** partition the domain: counterparty-credit-risk-via-
-standardised and slotting are floor-eligible without being standardised, so a
-predicate written as "not internal-ratings gets `u_i`" sends both down the wrong
-limb and understates the floored assignment. A specialised-lending facility's
-undrawn candidate is a live slotting case.
+The predicate for `s_i` is the one an implementation gets wrong. Floor-eligible
+and internal-ratings do **not** partition the domain: counterparty-credit-risk-
+via-standardised and slotting are floor-eligible without being internal-ratings,
+so a predicate written as "internal-ratings reads the standardised-equivalent"
+reads their own RWA instead and misranks the floored assignment. A
+specialised-lending facility's undrawn candidate is a live slotting case.
 
 ### The rule: evaluate two assignments, keep the larger
 
 The un-floored branch is additive across shares, so it is maximised exactly by
 **assignment A** — every share to its `argmax u_i`. The floored branch is
-strictly increasing in `S_elig`, so it is maximised share by share by
+strictly increasing in `S`, so it is maximised share by share by
 **assignment B** — every share to its `argmax b_i`. Since total risk exposure is
 the `max` of the two branches, the capital-maximising assignment is one of those
 two. The engine evaluates **both end to end** — recomputing the expected-loss
@@ -246,21 +249,22 @@ assignment with the larger total. Ties go to A, for attribution stability.
 
 ### When the floor state cannot change the answer
 
-A useful boundary falls straight out of the two marginals. A standardised
-member's marginal is its **full** RWA under both assignments, while a modelled
-member's falls to `x` times its standardised-equivalent under assignment B. So:
+A useful boundary falls straight out of the two marginals. Every member's
+floored marginal is `x` times its standardised RWA, so `x` cancels out of the
+comparison and assignment B is simply `argmax s_i`, where a standardised
+member's `s_i` is its own RWA. So:
 
-> **No facility share whose standardised members all sit at or above the floor
-> percentage — that is, whose own risk weight is at least `x` times the
-> standardised-equivalent risk weight of every modelled member — can ever flip on
+> **No facility share whose standardised members' own risk weight is at least the
+> standardised-equivalent risk weight of every modelled member can ever flip on
 > the floor state.**
 
-A regulatory-retail member is the everyday case: its full risk weight already
-exceeds `x` times an unrated corporate's standardised-equivalent at every step of
-the `output_floor_pct` Schedule, so assignment A and assignment B agree and the
-election below changes nothing. Shares that *can* flip are the ones holding a
-low-PD modelled member with a much higher standardised-equivalent weight, against
-standardised members priced below the floor percentage.
+Shares that *can* flip are the ones holding a low-PD modelled member whose
+standardised-equivalent weight exceeds the standardised members' own weight. A
+regulatory-retail member (75%) against an unrated corporate's 100%
+standardised-equivalent is such a share. Before P1.367 the engine scored a
+standardised member at its full RWA against `x` times the modelled member's, so
+that share could not flip at any step of the `output_floor_pct` Schedule; under the
+article's form it can.
 
 ## The `facility_share_metric` election
 
@@ -306,7 +310,10 @@ Direction, relative to the single-row behaviour it replaced:
   already counted for them.
 - **A losing member's siblings gain the undrawn** in their partition-local
   totals, so the retail and qualifying-revolving thresholds can only be crossed
-  **upward**. Crossing upward moves an obligor to a less favourable treatment.
+  **upward**. For the qualifying-revolving limit the only member this can reach
+  is the facility's owner (see the residual below). Crossing upward usually
+  moves an obligor to a less favourable treatment; the residual below is where
+  it need not.
 - **The optional 0.2% retail granularity test's denominator does not move at
   all** (BCBS CRE20.66, elected through `enforce_retail_granularity`; PS1/26
   Art. 123A has no such limb). The
@@ -316,16 +323,57 @@ Direction, relative to the single-row behaviour it replaced:
   standardised class leave its term algebraically unchanged. The invariance is
   pinned by a test, not assumed.
 
-**One residual, disclosed rather than fixed.** A member demoted out of the
-qualifying revolving retail class by its enlarged obligor aggregate is priced on
-the ordinary retail correlation, which decays with PD, instead of the fixed
-qualifying-revolving correlation. Above a crossover PD the decaying correlation
-falls **below** the fixed one, so for such an obligor the demotion *lowers* RWA.
-The effect is partition-local — it touches only that member — and the crossover
-sits well above any ordinary revolving portfolio's PD; the correlations are in
-`engine/irb/formulas.py`. No fixture reaches it, so it is recorded as **owed
-coverage**: a share with a revolving retail member near the qualifying limit and
-a PD above the crossover.
+**One residual, measured.** The qualifying-revolving aggregate (CRR
+Art. 154(4)(c) / PS1/26 Art. 147(5A)(c)) counts each facility's limit once per
+member, through that member's first qualifying leg under the facility. Every
+member other than the owner is a member *because* it holds a loan or contingent
+under the facility, and that leg qualifies whenever the candidate does (it has
+nothing undrawn to cancel, and inherits the facility's revolving, unsecured and
+limit attributes), so it already carries the facility's limit and the candidate
+adds nothing. The one member a candidate can push over the limit is
+therefore the **facility's owner holding no leg of its own under the facility**.
+When it does, every qualifying-revolving row of the owner falls to other retail
+— its own cards included — even when the owner's candidate loses the share and
+is dropped. That is the row to measure, never the candidate.
+
+A demoted row is priced on the other-retail correlation, which decays with PD,
+instead of the fixed qualifying-revolving one, and whether that raises or lowers
+RWA is regime-specific:
+
+| Regime | What demotion changes | Crossover PD — demotion lowers RWA above it |
+|---|---|---|
+| CRR | correlation only (no A-IRB LGD input floor) | ln(13)/35 ≈ 7.33%, at any LGD |
+| Basel 3.1 | correlation **and** the Art. 164(4)(b) LGD input floor, which falls from the qualifying-revolving value to the other-unsecured value | 7.33% where modelled LGD is at or above the qualifying-revolving floor; ≈ 5.88% at 45%, ≈ 4.74% at 40%, ≈ 2.86% at or below the other-unsecured floor |
+
+So under Basel 3.1 the domain where demotion lowers RWA reaches ordinary
+revolving PDs once modelled LGD sits below the qualifying-revolving floor. The
+standardised-equivalent risk weight does not depend on the qualifying-revolving
+class, so a binding output floor can hide the fall: measure it on
+`rwa_pre_floor`.
+
+This is the rule's outcome, not a fan-out artefact. An owner who may draw the
+whole line has that line in its aggregate nominal exposure, and on an
+**unshared** facility the owner's ordinary undrawn row demotes the same cards to
+the penny: the owner's candidate contributes exactly what that row would.
+(Separately, a share drawn in full by another member emits no undrawn row at
+all, so the owner's aggregate then omits the facility's limit; that
+discontinuity is not measured here.) A change that kept
+such owners in the qualifying-revolving class would be RWA-reducing at ordinary
+PDs and would need its own regulatory argument. Measured on
+`tests/fixtures/facility_share_qrre_portfolio.py` by
+`tests/acceptance/test_p5_62_facility_share_qrre_demotion.py` (card exposure
+60,000; own-approach RWEA):
+
+| Regime | Owner PD / modelled LGD | Card in QRRE | Card demoted | Change |
+|---|---|---|---|---|
+| CRR | 10% / 60% | 71,141.52 | 64,060.30 | −7,081.22 |
+| CRR | 6% / 40% | 34,829.02 | 38,290.60 | +3,461.58 |
+| Basel 3.1 | 10% / 60% | 67,114.64 | 60,434.24 | −6,680.39 |
+| Basel 3.1 | 6% / 40% | 41,071.96 | 36,123.21 | −4,948.75 |
+
+The isolating mutation that excludes candidate rows from the aggregate
+(`tests/mutations/mutate_qrre_aggregate_counts_no_share_candidate.py`) keeps the
+card in the qualifying-revolving class and reddens those tests in each regime.
 
 The rejected alternative was an "own-inclusive" rule in which non-candidate rows
 see no candidate. It is exact for losers but drops the undrawn from the
@@ -431,18 +479,20 @@ Reading the four rows:
 ## Known findings
 
 Recorded here because they bound what this page claims, and filed for separate
-decisions. None is fixed by this design; the third has since been closed.
+decisions. None is fixed by this design; the first and third have since been closed.
 
-1. **The engine floors the modelled subset, not the firm.** The floor `max` is
-   taken over floor-eligible rows with the standardised book added outside it,
-   where Art. 92(2A) takes it over whole-firm totals. The engine's form is
-   conservative; correcting it would be RWA-reducing and needs its own evidence
-   and sign-off.
-2. **The Art. 110A due-diligence input never reaches the standardised branch.**
-   The two input columns are accepted by the loan and contingent schemas but are
-   not declared on the hierarchy edge contract, so they are dropped silently
-   before classification and the `SA004` warning fires on every Basel 3.1 run
-   regardless of input.
+1. **Closed 2026-11-23 (P1.367): the engine floored the modelled subset, not the
+   firm.** The floor `max` was taken over floor-eligible rows with the standardised
+   book added outside it, where Art. 92(2A) takes it over whole-firm totals. Both
+   the floor and this page's ranking now use the whole-book form; the release was
+   measured and signed off as RWA-reducing.
+2. **Closed by P1.368: the Art. 110A due-diligence input now reaches the
+   standardised branch.** The two input columns were accepted by the loan and
+   contingent schemas but dropped at the hierarchy stage, so the override was
+   unreachable and the `SA004` warning fired on every Basel 3.1 run regardless of
+   input. They are now carried to the SA calculator, and SA004 counts the
+   in-scope SA rows that do not attest; the FS-1 runs, whose loans all attest,
+   raise no error at all.
 3. **Closed 2026-11-16: the binding-floor add-on is no longer reported in the
    internal-ratings templates.** The pro-rata floor add-on still lives inside
    `rwa_final`, but every COREP RWEA figure now reads the own-approach carrier

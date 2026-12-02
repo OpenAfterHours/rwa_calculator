@@ -15,9 +15,16 @@ and overridable elections those branches read stay in ``config`` → S11):
   natural-person RRE three-property income-producing re-route.
 - ``b31_exposure_subclass_reporting_applies`` (S8b) gates the Art. 147A(1) COREP
   corporate exposure-subclass split.
+- ``b31_quasi_sovereign_irb_class_central_government`` (P1.303) gates the PS1/26
+  Art. 147(3)(c)-(e) central-government IRB class of institution-treated RGLAs /
+  PSEs.
 
-Each Feature's value mirrors ``config.is_basel_3_1`` per regime (CRR False /
-Basel 3.1 True), so this pin is the byte-identical-parity contract.
+Each S8 Feature's value mirrors ``config.is_basel_3_1`` per regime (CRR False /
+Basel 3.1 True), so this pin is the byte-identical-parity contract. The two
+P1.348 purchased-receivables Features are pinned here too, and one of them is on
+in both regimes: CRR Art. 161(2) and PS1/26 Art. 161(2)(a) agree that an A-IRB
+institution applies the Art. 161(1)(e)-(g) value (the Feature is the reversal
+switch, not a regime branch).
 
 References:
 - CRR Art. 147 (no Art. 147A restrictions) / PRA PS1/26 Art. 147A(1).
@@ -41,6 +48,15 @@ _FEATURE_MATRIX = [
     ("b31_art_124e_three_property_limit_applies", False, True),
     ("b31_exposure_subclass_reporting_applies", False, True),
     ("retail_art_123a_two_path_applicable", False, True),
+    # P1.303: PS1/26 Art. 147(3)(c)-(e) institution-treated RGLAs / PSEs are
+    # quasi-sovereigns; CRR Art. 147(4)(a)-(b) keeps them institutions.
+    ("b31_quasi_sovereign_irb_class_central_government", False, True),
+    # P1.348: PS1/26 Art. 161(2)(a) / CRR Art. 161(2) give A-IRB the purchased corporate
+    # receivables LGD (own LGD only on a reliable EL decomposition) — both regimes.
+    ("airb_purchased_corporate_receivables_supervisory_lgd", True, True),
+    # P1.348: PS1/26 Art. 161(1)(g) binds the F-IRB dilution LGD to PD = the dilution EL
+    # estimate; CRR Art. 161(1)(g) has no PD condition.
+    ("purchased_dilution_supervisory_lgd_requires_el_pd", False, True),
 ]
 
 

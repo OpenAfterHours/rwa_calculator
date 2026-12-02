@@ -49,6 +49,8 @@ from rwa_calc.api.service import CreditRiskCalc, get_supported_frameworks
 from rwa_calc.api.validation import DataPathValidator
 from rwa_calc.domain.enums import ReportingBasis
 from rwa_calc.reporting import catalog, lineage
+from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
+from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
 from rwa_calc.reporting.facts import FilingMetadata
 
 if TYPE_CHECKING:
@@ -169,6 +171,7 @@ class CalculateRequest(_ScopedRequest):
     """Body for POST /api/calculate."""
 
     data_path: str
+    uses_non_credit_internal_models: bool = False
     framework: Literal["CRR", "BASEL_3_1"] = "CRR"
     reporting_date: date
     permission_mode: Literal["standardised", "irb"] = "standardised"
@@ -280,6 +283,7 @@ def calculate(req: CalculateRequest) -> dict:
         data_format=req.data_format,
         base_currency=req.base_currency,
         eur_gbp_rate=req.eur_gbp_rate,
+        uses_non_credit_internal_models=req.uses_non_credit_internal_models,
         reporting_entity=req.reporting_entity,
         reporting_basis=_basis_str(req.reporting_basis),
     )
@@ -291,6 +295,7 @@ def calculate(req: CalculateRequest) -> dict:
         data_format=req.data_format,
         base_currency=req.base_currency,
         eur_gbp_rate=req.eur_gbp_rate,
+        uses_non_credit_internal_models=req.uses_non_credit_internal_models,
         reporting_entity=req.reporting_entity,
         reporting_basis=req.reporting_basis,
     )
@@ -681,6 +686,7 @@ def export(
     run_id: str,
     entity_identifier: str | None = None,
     prior_run_id: str | None = None,
+    ccr_reporting_directory: str | None = None,
 ) -> FileResponse:
     """Export a completed run and stream it back for download.
 
@@ -737,10 +743,13 @@ def export(
     if fmt in ("parquet", "csv", "excel"):
         return _export_raw(fmt, response, tmp, metadata)
     if fmt.startswith("corep"):
-        return _export_corep(fmt, response, tmp, metadata, exporter, previous_period_results)
+        return _export_corep(
+            fmt, response, tmp, metadata, exporter, previous_period_results, ccr_reporting_directory
+        )
     return _export_pillar3(fmt, response, tmp, metadata, exporter, previous_period_results)
 
 
+@router.post("/filing/status", responses=_RESP_FILING)
 @router.get("/filing/status", responses=_RESP_FILING)
 def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filing/package
     run_id: str,
@@ -749,6 +758,8 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     monetary_decimals: int = -3,
     allow_incomplete: bool = False,
     allow_rule_breaks: bool = False,
+    ccr_reporting_directory: str | None = None,
+    movement_bridge: IRBMovementBridge | None = None,
 ) -> dict:
     """Answer "can this run be filed as an XBRL return, and if not, why not?".
 
@@ -756,7 +767,9 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     validates it with the Bank of England's rules, and returns the verdict
     without keeping any file.
 
-    Three things can stand in the way, reported in ``blocked_by``:
+    POST accepts a dated IRB movement bridge in the request body.
+    ``missing_sources`` identifies a mandatory opening balance or period ledger.
+    Other reasons reported in ``blocked_by`` are:
     ``unplaced_figures`` (the run computes figures the taxonomy has no cell
     for — listed per template and reason), ``structure`` (a placed fact the
     taxonomy cannot express) and ``rules`` (a rule check does not pass). None
@@ -784,10 +797,13 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
             monetary_decimals,
             allow_incomplete,
             allow_rule_breaks,
+            ccr_reporting_directory,
+            movement_bridge,
         )
         return _filing_payload(outcome)
 
 
+@router.post("/filing/package", responses=_RESP_FILING)
 @router.get("/filing/package", responses=_RESP_FILING)
 def filing_package(
     run_id: str,
@@ -796,6 +812,8 @@ def filing_package(
     monetary_decimals: int = -3,
     allow_incomplete: bool = False,
     allow_rule_breaks: bool = False,
+    ccr_reporting_directory: str | None = None,
+    movement_bridge: IRBMovementBridge | None = None,
 ) -> FileResponse:
     """Download the run's XBRL filing package: the instance and its manifest, zipped.
 
@@ -824,6 +842,8 @@ def filing_package(
             monetary_decimals,
             allow_incomplete,
             allow_rule_breaks,
+            ccr_reporting_directory,
+            movement_bridge,
         )
         package = outcome.package
         if package is None or package.instance_path is None or package.manifest_path is None:
@@ -836,8 +856,12 @@ def filing_package(
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(package.instance_path, package.instance_path.name)
         zf.write(package.manifest_path, package.manifest_path.name)
-        if not outcome.is_complete:
+        if not outcome.unplaced_figures.is_empty():
             zf.writestr("unplaced_figures.csv", outcome.unplaced_figures.write_csv())
+        if outcome.missing_reporting_inputs:
+            zf.writestr("missing_reporting_inputs.txt", "\n".join(outcome.missing_reporting_inputs))
+        if not outcome.mapping.missing_sources.is_empty():
+            zf.writestr("missing_sources.csv", outcome.mapping.missing_sources.write_csv())
     return _file(zip_path)
 
 
@@ -1110,6 +1134,7 @@ def _run_calc(
     eur_gbp_rate: Decimal = Decimal("0.8732"),
     reporting_entity: str | None = None,
     reporting_basis: ReportingBasis | None = None,
+    uses_non_credit_internal_models: bool = False,
 ) -> CalculationResponse:
     """Construct CreditRiskCalc and run a single calculation."""
     return CreditRiskCalc(
@@ -1122,6 +1147,7 @@ def _run_calc(
         eur_gbp_rate=eur_gbp_rate,
         reporting_entity=reporting_entity,
         reporting_basis=reporting_basis,
+        uses_non_credit_internal_models=uses_non_credit_internal_models,
     ).calculate()
 
 
@@ -1225,6 +1251,20 @@ def _export_raw(
     return _file(zip_path)
 
 
+def _ccr_report_sources(
+    response: CalculationResponse, directory: str | None
+) -> CCRReportingInputs | None:
+    """Use the explicitly selected, dated controls for this export only."""
+    if directory is None:
+        return None
+    try:
+        return CCRReportingInputs.from_directory(
+            Path(directory).expanduser(), response.reporting_date
+        )
+    except (ValueError, OSError, pl.exceptions.PolarsError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 def _export_corep(
     fmt: str,
     response: CalculationResponse,
@@ -1232,8 +1272,10 @@ def _export_corep(
     metadata: FilingMetadata,
     exporter: ResultExporter,
     previous_period_results: pl.LazyFrame | None,
+    ccr_reporting_directory: str | None = None,
 ) -> FileResponse:
     """The COREP export formats: corep / corep_facts_parquet / corep_facts_ndjson."""
+    controls = _ccr_report_sources(response, ccr_reporting_directory)
     if fmt == "corep":
         out = tmp / metadata.stamped_filename("rwa_corep", "xlsx")
         exporter.export_to_corep(
@@ -1241,6 +1283,7 @@ def _export_corep(
             out,
             metadata=metadata,
             previous_period_results=previous_period_results,
+            ccr_reporting_inputs=controls,
         )
         return _file(out)
 
@@ -1252,6 +1295,7 @@ def _export_corep(
         fmt=facts_fmt,
         metadata=metadata,
         previous_period_results=previous_period_results,
+        ccr_reporting_inputs=controls,
     )
     return _file(out)
 
@@ -1347,6 +1391,8 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
     monetary_decimals: int,
     allow_incomplete: bool,
     allow_rule_breaks: bool,
+    ccr_reporting_directory: str | None = None,
+    movement_bridge: IRBMovementBridge | None = None,
 ) -> FilingOutcome:
     """Build (or try to build) the run's filing package in ``directory``.
 
@@ -1356,17 +1402,35 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
     """
     from rwa_filer.release import ReleaseNotFoundError
 
-    previous_period_results = _resolve_export_inputs("corep", response, prior_run_id)
+    prior = _require_prior_run(prior_run_id, response) if prior_run_id is not None else None
     try:
+        if (
+            movement_bridge
+            and prior
+            and (
+                movement_bridge.previous_date != prior.reporting_date
+                or (
+                    prior.reporting_entity
+                    and prior.reporting_entity != movement_bridge.reporting_entity
+                )
+                or (
+                    prior.reporting_basis
+                    and prior.reporting_basis != movement_bridge.reporting_basis
+                )
+            )
+        ):
+            raise ValueError("IRB movement bridge and prior run have different dates or scopes")
         return ResultExporter().export_filing_package(
             response,
             directory,
             entity_identifier=entity_identifier,
             reference_date=response.reporting_date,
-            previous_period_results=previous_period_results,
+            previous_period_results=prior.scan_results() if prior else None,
             monetary_decimals=monetary_decimals,
+            movement_bridge=movement_bridge,
             allow_incomplete=allow_incomplete,
             allow_rule_breaks=allow_rule_breaks,
+            ccr_reporting_inputs=_ccr_report_sources(response, ccr_reporting_directory),
             name=f"rwa_filing_{response.framework}_{response.reporting_date.isoformat()}",
         )
     except (ValueError, ReleaseNotFoundError) as exc:
@@ -1375,6 +1439,8 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
 
 def _filing_payload(outcome: FilingOutcome) -> dict:
     """The filing verdict as a JSON-friendly dict."""
+    from fastapi.encoders import jsonable_encoder
+
     from rwa_filer.validate.report import to_record
 
     mapping = outcome.mapping
@@ -1385,8 +1451,14 @@ def _filing_payload(outcome: FilingOutcome) -> dict:
         "written": outcome.written,
         "blocked_by": outcome.blocked_by,
         "module": mapping.canonical.header.module,
+        "perimeter_findings": list(mapping.perimeter_findings),
+        "perimeter_register": []
+        if mapping.perimeter_register is None
+        else jsonable_encoder(mapping.perimeter_register.to_dicts()),
         "placed_cells": mapping.placed_cells,
         "unplaced_figures": outcome.unplaced_figures.height,
+        "missing_reporting_inputs": list(outcome.missing_reporting_inputs),
+        "missing_sources": mapping.missing_sources.to_dicts(),
         "unplaced_by_reason": [
             {"template": template, "reason": reason, "figures": count}
             for (template, reason), count in sorted(mapping.unplaced_by_reason().items())

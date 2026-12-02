@@ -52,6 +52,7 @@ from dataclasses import dataclass
 import polars as pl
 import pytest
 from tests.acceptance.reporting.test_reporting_ccr_golden import _REGIMES, _generate_frames
+from tests.fixtures.reporting_ccr_portfolio import B31_CVA_RWEA
 
 _REL = 1e-9
 
@@ -166,43 +167,20 @@ def test_c02_institutions_row_0120_carries_the_derivative_rwea(
 def test_c02_credit_risk_breakdown_foots_to_the_total(
     regime_key: str, c02_sheets: dict[str, pl.DataFrame]
 ) -> None:
-    """Rows 0010 == 0040 == 0050 == 0060: the whole book is credit risk, all of it SA.
-
-    This portfolio has no IRB, no equity, no market or operational risk — so the
-    total risk exposure amount, the credit-risk row and the SA rows are the same
-    number. If rows 0050 / 0060 exclude the derivatives while 0010/0040 (flat sums
-    over the ledger) include them, C 02.00 does not foot.
-
-    Arrange: the CCR portfolio (SA-only, credit risk only).
-    Act:     run the pipeline -> COREP C 02.00.
-    Assert:  rows 0010, 0040, 0050 and 0060 are all the portfolio total RWEA.
-    """
-    # Arrange + Act
+    """Credit equals SA credit, while total RWEA includes the bilateral BA-CVA once."""
     expected = _EXPECTED[regime_key]
     sheet = c02_sheets[regime_key]
-    total, credit, sa_total, sa = (
-        _row(sheet, ref)[_RWEA] for ref in ("0010", "0040", "0050", "0060")
-    )
-
-    # Assert
-    assert total == pytest.approx(expected.total_rwea, rel=_REL), (
-        f"[{regime_key}] C 02.00 row 0010 (total risk exposure amount) must be "
-        f"{expected.total_rwea:,.6f}, got {total}."
-    )
-    assert credit == pytest.approx(total, rel=_REL), (
-        f"[{regime_key}] C 02.00 row 0040 (credit, counterparty credit and dilution "
-        f"risks) must equal the total — this portfolio has no other risk type "
-        f"(row 0010 {total}, row 0040 {credit})."
-    )
-    assert sa_total == pytest.approx(sa, rel=_REL), (
-        f"[{regime_key}] C 02.00 rows 0050 and 0060 are one figure (the SA total): "
-        f"{sa_total} vs {sa}."
-    )
-    assert sa == pytest.approx(total, rel=_REL), (
-        f"[{regime_key}] C 02.00 DOES NOT FOOT: row 0060 (SA) reports {sa} but the "
-        f"credit-risk row 0040 reports {credit}. Every exposure in this portfolio is "
-        "standardised — the SA-CCR derivatives are missing from the SA row."
-    )
+    credit = _row(sheet, "0040")[_RWEA]
+    cva = _row(sheet, "0640")[_RWEA]
+    if regime_key == "b31":
+        assert cva == pytest.approx(B31_CVA_RWEA, rel=_REL)
+        assert _row(sheet, "0642")[_RWEA] == pytest.approx(B31_CVA_RWEA, rel=_REL)
+    else:
+        assert cva is None
+    assert credit == pytest.approx(expected.total_rwea, rel=_REL)
+    for sa_row in ("0050", "0060"):
+        assert _row(sheet, sa_row)[_RWEA] == pytest.approx(credit, rel=_REL)
+    assert _row(sheet, "0010")[_RWEA] == pytest.approx(credit + (cva or 0.0), rel=_REL)
 
 
 @pytest.mark.parametrize("regime_key", list(_REGIMES))

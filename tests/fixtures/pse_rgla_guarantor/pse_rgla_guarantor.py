@@ -64,11 +64,10 @@ Hand-calculation (POST-FIX expected values — never derived from the engine):
         → guarantor_rw = 0.50, rwa_final = 500,000 (both frameworks). Proves the PSE
         table was consulted, not the corporate branch.
 
-    Scenario B — unrated RGLA guarantor (documented SA-side approximation,
-        sa/namespace.py _build_guarantor_rw_expr: GB → 20%, else → 100%; NOT the full
-        Art. 115(1)(a) sovereign-derived Table 1A — no guarantor sovereign CQS join
-        exists; recorded decision):
-        GB: guarantor_rw = 0.20 → rwa_final = 200,000.
+    Scenario B — unrated RGLA guarantor (Art. 115 on the guarantor's own row,
+        engine/sa/guarantor_sovereign.py, P1.335): neither guarantor row carries a
+        ``sovereign_cqs``, so Table 1A falls to its unrated-government 100%:
+        GB: guarantor_rw = 0.20 → rwa_final = 200,000 (Art. 115(5): GBP cover).
         DE: guarantor_rw = 1.00 → rwa_final = 1,000,000 — still beneficial: the
             borrower's own F-IRB RW (pd=0.02, LGD 45% CRR / 40% B31, M=5y) is well
             above 100% in both frameworks, so rwa_final < rwa_irb_original.
@@ -192,8 +191,8 @@ PSE_GUARANTOR_CQS3: int = 3
 EXPECTED_GUARANTOR_RW_PSE_RATED: float = 0.50
 EXPECTED_RWA_PSE_RATED: float = EAD * EXPECTED_GUARANTOR_RW_PSE_RATED  # 500,000
 
-# SA-side documented unrated approximation (sa/namespace.py _build_guarantor_rw_expr):
-# guarantor_country_code == "GB" → 20% (rgla_domestic), else → 100% (pse_unrated)
+# Unrated RGLA guarantors with no sovereign CQS on their row (P1.335): GB with a GBP
+# cover → Art. 115(5) 20%; DE → Art. 115(1)(a)(ii) 100% (unrated central government).
 EXPECTED_GUARANTOR_RW_RGLA_UNRATED_GB: float = 0.20
 EXPECTED_RWA_RGLA_UNRATED_GB: float = EAD * EXPECTED_GUARANTOR_RW_RGLA_UNRATED_GB  # 200,000
 EXPECTED_GUARANTOR_RW_RGLA_UNRATED_NON_GB: float = 1.00
@@ -419,7 +418,9 @@ def create_pse_rgla_counterparties() -> pl.DataFrame:
 
     CP_GTR_RGLA_GB / CP_GTR_RGLA_DE: entity_type="rgla_institution" →
         guarantor_exposure_class="rgla". NO rating rows → guarantor_cqs null →
-        unrated fallback (GB → 20% / else → 100%, the SA-side approximation).
+        unrated Art. 115 branch on the guarantor's own row (P1.335). Neither row
+        carries a sovereign_cqs (an unrated central government): GB with a GBP cover →
+        Art. 115(5) 20%; DE → Art. 115(1)(a)(ii) 100%.
     """
 
     def _guarantor(ref: str, name: str, entity_type: str, country: str) -> _Counterparty:
@@ -750,7 +751,7 @@ def print_summary(saved: dict[str, Path]) -> None:
         f"{EXPECTED_GUARANTOR_RW_PSE_RATED:.0%} -> RWA {EXPECTED_RWA_PSE_RATED:,.0f}"
     )
     print(
-        f"    RGLA unrated GB (documented approximation) = "
+        f"    RGLA unrated GB (Art. 115(5), GBP cover) = "
         f"{EXPECTED_GUARANTOR_RW_RGLA_UNRATED_GB:.0%} -> RWA {EXPECTED_RWA_RGLA_UNRATED_GB:,.0f}"
     )
     print(

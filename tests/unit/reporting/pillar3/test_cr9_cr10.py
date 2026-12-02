@@ -134,7 +134,7 @@ class TestCR10Generation:
 
     def test_cr10_risk_weight_populated(self, generator: Pillar3Generator):
         """Fixed col c per (category x maturity) row: Strong = 50% (< 2.5y) /
-        70% (>= 2.5y). The synthetic frame sets no is_short_maturity, so the
+        70% (>= 2.5y). The synthetic frame sets no maturity band, so the
         strong leg falls to the >= 2.5y row (row 2); the empty < 2.5y row
         (row 1) still displays its fixed 50%."""
         data = _make_slotting_data()
@@ -181,6 +181,8 @@ class TestCR10Generation:
             sl_type=["project_finance", "project_finance"],
             slotting_category=["strong", "strong"],
             is_short_maturity=[True, False],
+            # The sealed short-maturity band (CRR Table 1: the maturity fact).
+            slotting_short_maturity_rw_applied=[True, False],
             risk_weight=[0.50, 0.70],  # the engine's applied maturity-split weights
             ead_final=[1000.0, 2000.0],
             rwa_final=[500.0, 1400.0],
@@ -233,6 +235,7 @@ class TestCR10GrossSideCarriersAndCCRExclusion:
                 "sl_type": ["project_finance"] * 3,
                 "slotting_category": ["strong"] * 3,
                 "is_short_maturity": [False, False, False],
+                "slotting_short_maturity_rw_applied": [False, False, False],
                 "exposure_type": ["loan", "facility_undrawn", "ccr_netting_set"],
                 "drawn_amount": [5000.0, 0.0, 0.0],
                 "interest": [0.0, 0.0, 0.0],
@@ -542,7 +545,7 @@ class TestCR9Generation:
 class TestCR9ColumnValues:
     """Tests for CR9 column value computation."""
 
-    def test_col_c_obligor_count(self, generator: Pillar3Generator):
+    def test_closing_obligors_do_not_supply_opening_count(self, generator: Pillar3Generator):
         """Col c counts unique counterparty references."""
         data = _make_cr9_irb_data()
         bundle = generator.generate_from_lazyframe(data, framework="BASEL_3_1")
@@ -551,9 +554,9 @@ class TestCR9ColumnValues:
         corp = bundle.cr9["foundation_irb - corporate_other_non_sme"]
         total = corp.filter(pl.col("row_ref") == "18")
         # 1 corporate F-IRB counterparty (CP1)
-        assert total["c"][0] == pytest.approx(1.0)
+        assert total["c"][0] is None
 
-    def test_col_d_default_count(self, generator: Pillar3Generator):
+    def test_closing_defaults_do_not_supply_new_default_count(self, generator: Pillar3Generator):
         """Col d counts defaulted obligors."""
         data = _make_cr9_irb_data()
         bundle = generator.generate_from_lazyframe(data, framework="BASEL_3_1")
@@ -561,9 +564,11 @@ class TestCR9ColumnValues:
         # CP6 is defaulted; CP5 is not → total d=1
         ro = bundle.cr9["advanced_irb - retail_other_non_sme"]
         total = ro.filter(pl.col("row_ref") == "18")
-        assert total["d"][0] == pytest.approx(1.0)
+        assert total["d"][0] is None
 
-    def test_col_d_non_defaulted_class_zero(self, generator: Pillar3Generator):
+    def test_current_performing_book_does_not_prove_zero_annual_defaults(
+        self, generator: Pillar3Generator
+    ):
         """Classes with no defaults should have d=0."""
         data = _make_cr9_irb_data()
         bundle = generator.generate_from_lazyframe(data, framework="BASEL_3_1")
@@ -571,9 +576,9 @@ class TestCR9ColumnValues:
         # foundation_irb - corporate_other_non_sme
         corp = bundle.cr9["foundation_irb - corporate_other_non_sme"]
         total = corp.filter(pl.col("row_ref") == "18")
-        assert total["d"][0] == pytest.approx(0.0)
+        assert total["d"][0] is None
 
-    def test_col_e_observed_default_rate(self, generator: Pillar3Generator):
+    def test_closing_flags_do_not_supply_observed_rates(self, generator: Pillar3Generator):
         """Col e = d/c * 100 (observed default rate as percentage)."""
         data = _make_cr9_irb_data()
         bundle = generator.generate_from_lazyframe(data, framework="BASEL_3_1")
@@ -581,7 +586,7 @@ class TestCR9ColumnValues:
         # 2 obligors (CP5, CP6), 1 defaulted → 50%
         ro = bundle.cr9["advanced_irb - retail_other_non_sme"]
         total = ro.filter(pl.col("row_ref") == "18")
-        assert total["e"][0] == pytest.approx(50.0)
+        assert total["e"][0] is None
 
     def test_col_f_ewa_pd_percentage(self, generator: Pillar3Generator):
         """Col f = EAD-weighted average PD * 100 (post input floor)."""
@@ -594,7 +599,7 @@ class TestCR9ColumnValues:
         # F-IRB corporate: PD=0.02, EAD=5000 → EWA PD = 0.02 * 100 = 2.0%
         assert total["f"][0] == pytest.approx(2.0)
 
-    def test_col_g_arithmetic_avg_pd(self, generator: Pillar3Generator):
+    def test_closing_pd_does_not_supply_opening_event_pd(self, generator: Pillar3Generator):
         """Col g = arithmetic average PD * 100 (obligor-weighted)."""
         data = _make_cr9_irb_data()
         bundle = generator.generate_from_lazyframe(data, framework="BASEL_3_1")
@@ -603,20 +608,20 @@ class TestCR9ColumnValues:
         # CP3/CP4: PDs=[0.01, 0.008] → avg 0.009 * 100 = 0.9%
         rm = bundle.cr9["advanced_irb - retail_rre_non_sme"]
         total = rm.filter(pl.col("row_ref") == "18")
-        assert total["g"][0] == pytest.approx(0.9)
+        assert total["g"][0] is None
 
-    def test_col_h_falls_back_to_observed_rate(self, generator: Pillar3Generator):
-        """Col h falls back to col e when historical_annual_default_rate is absent."""
+    def test_col_h_is_unknown_without_observed_years(self, generator: Pillar3Generator):
+        """No annual observations are available on the closing snapshot."""
         data = _make_cr9_irb_data()
         bundle = generator.generate_from_lazyframe(data, framework="BASEL_3_1")
         # P2.49: retail_other (is_sme=False) → advanced_irb - retail_other_non_sme
         ro = bundle.cr9["advanced_irb - retail_other_non_sme"]
         total = ro.filter(pl.col("row_ref") == "18")
-        # Should equal observed rate (50%) as fallback
-        assert total["h"][0] == pytest.approx(total["e"][0])
+        # Neither historical nor observed rates are available.
+        assert total["h"][0] is None
 
-    def test_col_h_uses_historical_data_when_present(self, generator: Pillar3Generator):
-        """Col h uses historical_annual_default_rate when column is present."""
+    def test_undated_loan_field_cannot_establish_historical_rate(self, generator: Pillar3Generator):
+        """An undated number on closing loans cannot establish a five-year series."""
         data = _make_cr9_irb_data(
             historical_annual_default_rate=[0.01, 0.02, 0.015, 0.015, 0.025, 0.05],
         )
@@ -626,7 +631,7 @@ class TestCR9ColumnValues:
         corp = bundle.cr9["foundation_irb - corporate_other_non_sme"]
         total = corp.filter(pl.col("row_ref") == "18")
         # Corporate: historical_annual_default_rate=0.01 → 1.0%
-        assert total["h"][0] == pytest.approx(1.0)
+        assert total["h"][0] is None
 
     def test_col_a_shows_class_display_name(self, generator: Pillar3Generator):
         data = _make_cr9_irb_data()
@@ -674,7 +679,7 @@ class TestCR9PDAllocation:
         ro = bundle.cr9["advanced_irb - retail_other_non_sme"]
         bucket_17 = ro.filter(pl.col("row_ref") == "17")
         assert bucket_17.height == 1
-        assert bucket_17["d"][0] == pytest.approx(1.0)  # 1 defaulted
+        assert bucket_17["d"][0] is None
 
     def test_pd_range_labels_are_readable(self, generator: Pillar3Generator):
         data = _make_cr9_irb_data()
@@ -751,7 +756,7 @@ class TestCR9EdgeCases:
         assert ro is not None
         total = ro.filter(pl.col("row_ref") == "18")
         # CP6 has PD=1.0, should be detected as defaulted
-        assert total["d"][0] == pytest.approx(1.0)
+        assert total["d"][0] is None
 
     def test_single_exposure_class(self, generator: Pillar3Generator):
         """Single exposure class produces a single CR9 template."""
@@ -771,11 +776,11 @@ class TestCR9EdgeCases:
         assert len(bundle.cr9) == 1
         assert "foundation_irb - corporate_other_non_sme" in bundle.cr9
 
-    def test_prior_year_obligor_count_used_when_present(
+    def test_undated_loan_field_cannot_establish_opening_count(
         self,
         generator: Pillar3Generator,
     ):
-        """Col c uses prior_year_obligor_count when available."""
+        """An undated, replicated loan count does not establish an opening cohort."""
         data = _make_cr9_irb_data(
             prior_year_obligor_count=[1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
         )
@@ -783,7 +788,7 @@ class TestCR9EdgeCases:
         corp = bundle.cr9["foundation_irb - corporate_other_non_sme"]
         total = corp.filter(pl.col("row_ref") == "18")
         # prior_year_obligor_count for corporate is 1.0 (one row)
-        assert total["c"][0] == pytest.approx(1.0)
+        assert total["c"][0] is None
 
     def test_multiple_obligors_same_class(self, generator: Pillar3Generator):
         """Multiple obligors in same class are counted correctly."""
@@ -803,7 +808,7 @@ class TestCR9EdgeCases:
         bundle = generator.generate_from_lazyframe(data, framework="BASEL_3_1")
         corp = bundle.cr9["advanced_irb - corporate_other_non_sme"]
         total = corp.filter(pl.col("row_ref") == "18")
-        assert total["c"][0] == pytest.approx(2.0)  # 2 unique counterparties
+        assert total["c"][0] is None
 
 
 class TestCR9BundleIntegration:
@@ -937,7 +942,7 @@ class TestCR9ObligorClassBasis:
         assert "foundation_irb - central_govt_central_bank" not in bundle.cr9
         corp = bundle.cr9["foundation_irb - corporate_other_non_sme"]
         total = corp.filter(pl.col("row_ref") == "18")
-        assert total["c"][0] == pytest.approx(1.0)  # one obligor, both legs
+        assert total["c"][0] is None
 
     def test_defaulted_low_model_pd_forced_to_100pct_band(self, generator: Pillar3Generator):
         """Recorded fix (mirrors CR6): a defaulted obligor at a model PD

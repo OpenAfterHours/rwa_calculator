@@ -36,6 +36,8 @@ Scratch-column coupling (load-bearing):
 
 References:
 - CRR Art. 112 / Art. 147: SA / IRB exposure-class mapping by entity type
+- CRR Art. 147(4)(c) / PS1/26 Art. 147(3)(c)-(e): the regime-divergent IRB
+  classes of non-named MDBs and of institution-treated RGLAs / PSEs
 - CRR Art. 4(1)(128D) / Commission Rec 2003/361/EC Art. 2: SME size test
   (CRR: turnover or balance-sheet total); PS1/26 glossary SME: turnover only,
   "not more than GBP 44 million", on "the highest consolidated accounts of the
@@ -43,7 +45,8 @@ References:
 - CRR Art. 123: retail threshold; PS1/26, paragraph 123A: retail criteria
 - CRR Art. 178 / Art. 153: default detection (counterparty + row-level)
 - PRA PS1/26 Art. 124(3) / Art. 124K: ADC classification
-- PRA PS1/26 Art. 124E: three-property income-producing re-route
+- PRA PS1/26 Art. 124E(1)(a)/(b), (2): three-property re-route to the
+  materially-dependent track, sparing a single primary residence
 - CRR Art. 128 (UK-omitted by SI 2021/1078) / PS1/26 Art. 128: high-risk class
 - PRA PS1/26 Art. 122B(2)(c)-(5): project-finance phase weights
 """
@@ -57,7 +60,11 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
-from rwa_calc.data.schemas import NATURAL_PERSON_ENTITY_TYPES
+from rwa_calc.data.schemas import (
+    INSTITUTION_TREATED_RGLA_PSE_ENTITY_TYPES,
+    LARGE_CORPORATE_TEST_ENTITY_TYPES,
+    NATURAL_PERSON_ENTITY_TYPES,
+)
 from rwa_calc.domain.enums import ExposureClass, ProjectPhase, SpecialisedLendingType
 from rwa_calc.engine.entity_class_maps import (
     entity_type_to_irb_class,
@@ -79,6 +86,7 @@ logger = logging.getLogger(__name__)
 # ``b31_art_124e_three_property_limit_applies`` Feature). Integer count compared
 # int-to-int against ``cp_qualifying_property_count`` (no float coercion).
 _B31_PACK = resolve("b31", date(2027, 1, 1))
+RE_DEPENDENCE_DEFAULTED_COLUMN = "_re_dependence_defaulted"
 _RRE_THREE_PROPERTY_LIMIT = _B31_PACK.int_param("b31_rre_three_property_limit").value
 # Optional 0.2% retail-granularity test (BCBS CRE20.66) a firm may elect to evidence
 # PS1/26 Art. 123A(1)(b)(iii) — NOT a PS1/26 limb (RE-04). Decimal, float()-ed at the
@@ -188,6 +196,8 @@ def add_counterparty_attributes(
         # derivative exposure routes through F-IRB/A-IRB instead of falling back
         # to SA (CRR Art. 153(1) corporate IRB; CRR Art. 162(2)(b) derivative M).
         pl.col("internal_model_id").alias("cp_internal_model_id"),
+        pl.col("grade_model_id").alias("cp_grade_model_id"),
+        pl.col("internal_grade").alias("cp_internal_rating_grade"),
         # Highest-level-of-consolidation figures (see group_size_exprs):
         # the SME size test, the PS1/26 Art. 147(4C)(b)(ii) large-corporate
         # subclass test and the Basel 3.1 large-FSE asset test read these;
@@ -347,6 +357,14 @@ def derive_independent_flags(
           is_defaulted, is_infrastructure,
           qualifies_as_retail, retail_threshold_exclusion_applied, is_adc
 
+    IRB class (Art. 147): the run's ``entity_type_to_irb_class`` map, then two
+    regime reroutes, each behind a cited pack Feature:
+    - CRR Art. 147(4)(c): a non-named ``mdb`` -> INSTITUTION
+      (``crr_non_named_mdb_institution_irb_class``, P1.276);
+    - PS1/26 Art. 147(3)(c)-(e): ``rgla_institution`` / ``pse_institution`` ->
+      CENTRAL_GOVT_CENTRAL_BANK
+      (``b31_quasi_sovereign_irb_class_central_government``, P1.303).
+
     Art. 123A enforcement (Basel 3.1 only):
     - Art. 123A(1)(a): SME entities (revenue > 0 and < threshold) auto-qualify
       for retail treatment without needing conditions 1/3.
@@ -421,12 +439,30 @@ def derive_independent_flags(
     # under Article 117" to the INSTITUTIONS class. PS1/26 Art. 147(3)(f) drops
     # the split — every MDB is quasi-sovereign there — so the reroute reads the
     # cited CRR-only pack Feature and the base map stays framework-invariant
-    # (same shape as the high-risk demotion above). ``mdb_named`` is untouched
-    # in both regimes (P1.276).
+    # (same shape as the high-risk demotion above). ``mdb_named`` keeps the base
+    # map's central-government class in both regimes (P1.276); the class derived
+    # here for every MDB and international organisation survives the later IRB
+    # sync (``subtypes.sync_irb_exposure_class``, P1.303).
     if resolved_pack.feature("crr_non_named_mdb_institution_irb_class"):
         exposures = exposures.with_columns(
             pl.when(pl.col("cp_entity_type") == "mdb")
             .then(pl.lit(ExposureClass.INSTITUTION.value))
+            .otherwise(pl.col("_irb_class"))
+            .alias("_irb_class"),
+        )
+
+    # The mirror for regional governments, local authorities and PSEs. The base
+    # map carries the CRR Art. 147(4)(a)-(b) INSTITUTIONS class for the
+    # institution-treated rgla_institution / pse_institution; PS1/26
+    # Art. 147(3)(c)-(e) assign every regional government, local authority and
+    # PSE to the Art. 147(2)(a) central-government class unconditionally, and
+    # PS1/26 Art. 147(4) has no RGLA / PSE limb. So under Basel 3.1 the cited
+    # pack Feature reroutes them to that class (P1.303). Art. 147A(1)(a) keeps the
+    # rows Standardised either way (``approach.py`` ``b31_sa_only``).
+    if resolved_pack.feature("b31_quasi_sovereign_irb_class_central_government"):
+        exposures = exposures.with_columns(
+            pl.when(pl.col("cp_entity_type").is_in(list(INSTITUTION_TREATED_RGLA_PSE_ENTITY_TYPES)))
+            .then(pl.lit(ExposureClass.CENTRAL_GOVT_CENTRAL_BANK.value))
             .otherwise(pl.col("_irb_class"))
             .alias("_irb_class"),
         )
@@ -512,12 +548,19 @@ def derive_independent_flags(
     ).drop(["_sa_class", "_irb_class", "_pt_upper"])
 
     # PRA PS1/26 Art. 124E(1)(b)/(2) — Basel 3.1 only: re-route natural-person
-    # residential exposures to the income-producing whole-loan track (Art. 124G)
-    # when the borrower breaches the three-property limit. An explicit upstream
-    # income flag still wins (coalesce precedence). CRR routing is untouched.
+    # residential exposures to the materially-dependent track (Art. 124G) when
+    # the borrower breaches the three-property limit, unless the exposure is
+    # secured by a single property that is the obligor's primary residence
+    # (Art. 124E(1)(a), P1.473). An explicit upstream income flag still wins.
+    # CRR routing is untouched.
     if resolved_pack.feature("b31_art_124e_three_property_limit_applies"):
         exposures = exposures.with_columns(
-            _build_has_income_cover_expr(),
+            *_property_dependence_exprs(),
+        )
+    else:
+        exposures = exposures.with_columns(
+            pl.col("has_income_cover").eq_missing(True),
+            pl.lit(False).alias(RE_DEPENDENCE_DEFAULTED_COLUMN),
         )
 
     return exposures
@@ -622,6 +665,73 @@ def natural_person_expr() -> pl.Expr:
     )
 
 
+@cites("PS1/26, paragraph 147")
+def large_corporate_test_entity_expr(entity_type_column: str) -> pl.Expr:
+    """Return an expression flagging the entity types the large-corporate test reads.
+
+    PRA PS1/26 Art. 147(4C)(b)(ii) puts "'large' corporates with annual revenue of
+    more than GBP 440 million" in the financial-and-large subclass, which
+    Art. 147A(1)(e)(ii) restricts to Foundation IRB. The population is
+    ``LARGE_CORPORATE_TEST_ENTITY_TYPES`` — ``corporate`` and its alias
+    ``company`` (P1.321). A null entity type is not in it (``nulls_equal=True``
+    makes the membership test False rather than null, with no ``fill_null``).
+
+    ONE predicate for both readers, so they cannot drift: the approach
+    restriction (``approach._apply_b31_approach_restrictions``, on the exposure
+    frame's ``cp_entity_type``) and the CLS008 / CLS011 / CLS015 counts
+    (``audit._input_warning_filters``, on the counterparty lookup's
+    ``entity_type``). Specialised-lending rows are excluded by each reader in its
+    own terms (Art. 147(4C)(a)) — this predicate is about the obligor's type only.
+    """
+    return pl.col(entity_type_column).is_in(
+        list(LARGE_CORPORATE_TEST_ENTITY_TYPES), nulls_equal=True
+    )
+
+
+@cites("PS1/26, paragraph 147")
+def is_large_corporate_expr(
+    config: CalculationConfig,
+    *,
+    pack: ResolvedRulepack,
+    entity_type_column: str,
+    group_revenue: pl.Expr,
+    group_assets: pl.Expr,
+) -> pl.Expr:
+    """Return an expression flagging an Art. 147(4C)(b)(ii) large corporate; never null.
+
+    Within the ``large_corporate_test_entity_expr`` population only, on the
+    figures "taken at the highest level of consolidation" (the consolidated
+    revenue and total assets ``group_size_exprs`` reads):
+
+    - a known revenue decides: above the ``large_corporate_revenue_threshold``
+      (GBP 440m) is large;
+    - with no revenue, a known total-assets figure below the
+      ``sme_balance_sheet_threshold`` (Commission Rec 2003/361/EC Art. 2)
+      shows the entity is SME-sized, so not large;
+    - otherwise (both null, or assets that do not settle it) it is read as
+      large — the conservative default, flagged by CLS008.
+
+    ONE predicate for both readers, so they cannot drift: the classifier's
+    Art. 147A(1)(e) A-IRB block on a direct exposure
+    (``approach._apply_b31_approach_restrictions``) and the same block on a
+    comparable direct exposure to a guarantor
+    (``engine/crm/guarantor_eligibility.py``, P1.397).
+    """
+    revenue_threshold = float(
+        regulatory_threshold(pack, "large_corporate_revenue_threshold", config.eur_gbp_rate)
+    )
+    balance_sheet_threshold = float(
+        regulatory_threshold(pack, "sme_balance_sheet_threshold", config.eur_gbp_rate)
+    )
+    return large_corporate_test_entity_expr(entity_type_column) & (
+        pl.when(group_revenue.is_not_null())
+        .then(group_revenue > revenue_threshold)
+        .when(group_assets.is_not_null())
+        .then(group_assets >= balance_sheet_threshold)
+        .otherwise(pl.lit(True))
+    )
+
+
 # =========================================================================
 # Expression builders (private helpers returning pl.Expr)
 # =========================================================================
@@ -660,7 +770,7 @@ def _build_is_adc_expr(schema_names: set[str]) -> pl.Expr:
     is_corporate_entity = pl.col("cp_entity_type").is_in(
         ["corporate", "company", "specialised_lending"]
     )
-    is_natural_person = pl.col("cp_is_natural_person").fill_null(False)
+    is_natural_person = pl.col("cp_is_natural_person").eq_missing(True)
     adc_signal = is_under_construction | is_adc_product | pl.col("re_collateral_is_adc")
     derived = is_corporate_entity & ~is_natural_person & adc_signal
 
@@ -675,37 +785,34 @@ def _build_is_adc_expr(schema_names: set[str]) -> pl.Expr:
 
 
 @cites("PS1/26, paragraph 124E")
-def _build_has_income_cover_expr() -> pl.Expr:
-    """Build ``has_income_cover`` with the Art. 124E three-property re-route.
+def _property_dependence_exprs() -> tuple[pl.Expr, pl.Expr]:
+    """Resolve the Art. 124E assessment for residential and commercial property.
 
-    PRA PS1/26 Art. 124E(1)(b) restricts the owner-occupied preferential
-    residential treatment (Art. 124F loan-split / Art. 124L) to natural-person
-    borrowers whose total residential RE exposure is secured on no more than
-    three residential properties. When the count strictly exceeds three
-    (``cp_qualifying_property_count > _RRE_THREE_PROPERTY_LIMIT``), the
-    exposure is materially dependent on property cash flows (Art. 124E(2))
-    and routes to the income-producing whole-loan track (Art. 124G).
-
-    Boundary: the comparison is strict ``> 3`` — count=3 stays owner-occupied,
-    count=4 re-routes.
-
-    Coalesce precedence: any explicit upstream ``has_income_cover=True`` (set
-    from collateral ``is_income_producing`` in the hierarchy stage) wins, so a
-    caller-supplied income flag is never overridden by a low property count.
-
-    Returns a ``pl.Expr`` aliased ``has_income_cover`` (Boolean). The
-    gating columns are sealed-lookup joins (``cp_qualifying_property_count``
-    / ``cp_is_natural_person``) — always present; null counts never breach
-    the limit and null natural-person flags fail the gate.
+    A recorded non-dependent assessment evidences the applicable exception
+    (including an SPV, housing cooperative or CRE own-business use).
+    Without an assessment, presume dependence unless the available facts
+    establish a residential exception. A known breach of the natural-person
+    three-property limit still requires the separate primary-residence test.
     """
-    is_natural_person = pl.col("cp_is_natural_person").fill_null(False)
-    # Strict > 3: count=3 stays owner-occupied; count=4 re-routes (Art. 124E(1)(b)).
-    breaches_limit = pl.col("cp_qualifying_property_count") > _RRE_THREE_PROPERTY_LIMIT
-    materially_dependent = is_natural_person & breaches_limit
-
-    explicit = pl.col("has_income_cover").fill_null(False)
-    # Explicit upstream income flag wins; otherwise the derived re-route applies.
-    return (explicit | materially_dependent).alias("has_income_cover")
+    person = pl.col("cp_is_natural_person").fill_null(False)
+    count = pl.col("cp_qualifying_property_count")
+    home = pl.col("re_collateral_is_primary_residence").eq_missing(True)
+    commercial = pl.col("property_type").eq_missing("commercial")
+    residential = ~commercial & (
+        pl.col("property_type").eq_missing("residential")
+        | (pl.col("residential_collateral_value_uncapped") > 0).eq_missing(True)
+        | (pl.col("is_mortgage") & pl.col("ltv").is_not_null())
+    )
+    exception = (person & (home | (count <= _RRE_THREE_PROPERTY_LIMIT).eq_missing(True))) | pl.col(
+        "cp_is_social_housing"
+    ).eq_missing(True)
+    default_dependent = commercial | (residential & ~exception)
+    breach = residential & person & (count > _RRE_THREE_PROPERTY_LIMIT).eq_missing(True) & ~home
+    assessment = pl.col("has_income_cover")
+    return (
+        (assessment.fill_null(default_dependent) | breach).alias("has_income_cover"),
+        (assessment.is_null() & default_dependent & ~breach).alias(RE_DEPENDENCE_DEFAULTED_COLUMN),
+    )
 
 
 @cites("CRR Art. 178")

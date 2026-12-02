@@ -240,7 +240,7 @@ class TestMemberReleaseOrder:
         # Assert
         assert rc == 0
         assert f"release:{TAG}" not in trace
-        assert trace[-1] == "run:publish"
+        assert trace[-2:] == ["run:publish", "run:workflow"]
 
     def test_a_failed_bump_stops_before_the_build(self, monkeypatch, trace):
         # Arrange

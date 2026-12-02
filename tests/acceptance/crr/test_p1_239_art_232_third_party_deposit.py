@@ -1,5 +1,5 @@
 """
-P1.239/P1.240 CRR — Art. 200(a)/232(2): third-party deposit as a guarantee.
+P1.239/P1.240 CRR — Art. 200(a)/232(1): third-party deposit as a guarantee.
 
 A £1m unrated SA corporate loan (100% RW) secured by a £400k cash deposit:
 
@@ -10,7 +10,7 @@ A £1m unrated SA corporate loan (100% RW) secured by a £400k cash deposit:
                               cap gives no benefit -> RWA £1,000k (but NOT 0% cash)
 
 References:
-    - CRR Art. 200(a)/232(2): third-party deposit treated as a guarantee.
+    - CRR Art. 200(a)/232(1): third-party deposit treated as a guarantee.
     - CRR Art. 120/121: institution risk weight by CQS (CQS2 = 50%).
     - IMPLEMENTATION_PLAN.md: P1.239/P1.240.
 """
@@ -51,7 +51,7 @@ def _loan_rwa(result, loan_ref: str) -> float:
 
 
 class TestP1239CrrThirdPartyDeposit:
-    """CRR: a third-party deposit substitutes the holder institution's RW (Art. 232(2))."""
+    """CRR: a third-party deposit substitutes the holder institution's RW (Art. 232(1))."""
 
     def test_own_bank_deposit_zero_cash_unchanged(self) -> None:
         """Control: own-bank deposit (null holder) keeps the 0% cash treatment → RWA £600k."""
@@ -75,7 +75,7 @@ class TestP1239CrrThirdPartyDeposit:
         )
 
     def test_non_institution_holder_no_benefit_and_warning(self) -> None:
-        """A populated NON-institution holder is out of Art. 232(2) scope → no benefit
+        """A populated NON-institution holder is out of Art. 232(1) scope → no benefit
         (RWA £1,000k, not 0% cash) + one CRM017 warning."""
         result = _run("crr_non_institution")
         rwa = _loan_rwa(result, SCENARIOS["crr_non_institution"].loan_ref)

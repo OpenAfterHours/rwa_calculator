@@ -231,7 +231,11 @@ def inject(bundle: RawDataBundle, **tables: pl.LazyFrame) -> RawDataBundle:
     if unknown:
         raise ValueError(f"not RawDataBundle frame fields: {sorted(unknown)}")
     fields.update(tables)
-    return make_raw_bundle(**fields)
+    # The CCR and SFT books are already-sealed composite bundles, not frames, so
+    # they ride through ``make_raw_bundle``'s pass-through kwargs untouched. Left
+    # out, a corpus portfolio carrying an SFT (``corpus.BRANCH_LIMBS``) would lose
+    # its whole CCR leg on every injection, silently.
+    return make_raw_bundle(**fields, ccr=bundle.ccr, sft=bundle.sft)
 
 
 def with_columns(bundle: RawDataBundle, table: str, *exprs: pl.Expr) -> RawDataBundle:

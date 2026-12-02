@@ -150,6 +150,7 @@ nav = [
   { "rwa-filer" = [
     "rwa-filer/index.md",
     { "Dashboard" = "rwa-filer/dash.md" },
+    { "Desktop agents" = "rwa-filer/desktop-agents.md" },
     { "Validation Rule Extracts" = "reference/validation-rules/index.md" },
   ]},
   { "Development" = [
@@ -182,6 +183,7 @@ nav = [
       { "Taxonomy Release Selection (implemented)" = "plans/taxonomy-release-selection.md" },
       { "Product & Structure Review (2026-11-18)" = "plans/product-review-2026-11-18.md" },
       { "rwa-filer Performance Review (2026-11-22)" = "plans/rwa-filer-performance-review-2026-11-22.md" },
+      { "Plan Validation (2026-11-23)" = "plans/plan-validation-2026-11-23.md" },
     ]},
   ]},
   { "Appendix" = [

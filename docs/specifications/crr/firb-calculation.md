@@ -100,11 +100,34 @@ in the LGD in accordance with Chapter 4.
 !!! warning "The subtype LGD binds on A-IRB too — not only Foundation"
     The derived PD is what opens the IRB gate, and on the **org-wide** permission path
     `airb_expr` requires only `has_internal_rating` — it carries no modelled-LGD limb
-    (`engine/classify/permissions.py::_build_orgwide_permission_exprs`), unlike the
-    model-permission path which does require `has_modelled_lgd`. A top-down pool with no LGD
-    of any kind therefore can and does land on **A-IRB**. Do not reason that a null `lgd`
-    forces the row to Foundation "where the supervisory LGD is applied" — that holds only
-    under model-level permissions, and it is the premise that hid an anti-conservative LGD.
+    (`engine/classify/permissions.py::_build_orgwide_permission_exprs`). The model-permission
+    path requires an A-IRB LGD (`engine/classify/approach.py::_rule_set_airb_lgd_expr`,
+    P1.348), and in both regimes a corporate row whose PD the Art. 160(2)/(6) method
+    derived, on an obligor not in default (Art. 160(3) sets that PD at 100%, so the rule
+    supplies no A-IRB LGD and an own LGD-in-default is owed), counts the subtype LGD as
+    one: PS1/26 Art. 161(2)(a), and CRR Art. 161(2),
+    which lets an own-LGD institution use its own LGD for purchased corporate receivables
+    only where it can decompose its EL estimates reliably. A top-down pool with no LGD of
+    any kind therefore can and does land on **A-IRB** on both permission paths, in both
+    regimes. Not where its obligor is an SME managed as retail and the row qualifies as
+    retail: that row meets Art. 147(5)(a)(ii), so with an own LGD it is retail rather than a
+    purchased corporate receivable, its default-risk LGD must be an own estimate (CRR
+    Art. 164(1); PS1/26 Art. 164(1)(a)), and the managed-as-retail-without-LGD rung keeps
+    it on SA on every permission map. A NON-SME obligor managed as retail fails (a)(ii), so
+    its receivable stays corporate and passes that rung to A-IRB wherever the A-IRB rung
+    takes it (`engine/classify/approach.py::_retail_rung_exempt_expr`). Do not reason that
+    a null `lgd` forces the row to Foundation "where the supervisory LGD is applied" — it
+    is the premise that hid an anti-conservative LGD.
+
+    The two paths still differ on a row whose PD the derivation did **not** supply (a firm
+    PD, or the obligor's rating PD): the model path demotes it and names it (CLS017); the
+    org-wide path keeps it on A-IRB at the subtype LGD with no error, because
+    `apply_firb_lgd` does not check where the PD came from (P1.348 residual (d); e.g.
+    329,837.08 for a 1,000,000 corporate dilution row on a 0.1% obligor PD, against SA
+    1,000,000). They differ on a defaulted obligor too: the model path keeps it off A-IRB
+    without an own LGD (SA, or F-IRB) and names it; the org-wide path keeps it on A-IRB at
+    the subtype LGD with the null BEEL read as 0 — K = LGD, expected loss 0, no error
+    (P1.348 residual (f)).
 
     `apply_firb_lgd` consequently applies the Art. 161(1)(e)–(g) subtype LGD whenever a row
     carries a `purchased_receivables_subtype` and has **no** own or modelled LGD, on either
@@ -129,6 +152,35 @@ in the LGD in accordance with Chapter 4.
     on a large corporate, because PS1/26 Art. 147A forces those rows to F-IRB anyway; it is
     reachable under both regimes wherever A-IRB is genuinely granted. Regressions:
     `tests/unit/classifier/test_p1_278_top_down_pd.py`.
+
+!!! warning "Retail rows on a corporate supervisory LGD are named, not revalued — IRB009 (P1.351)"
+    Art. 161(1) sits in the Sub-Section for corporates, institutions and central governments:
+    (a)/(b) are that population's seniority fallbacks, (e)/(f) name purchased **corporate**
+    receivables, and Art. 151(8) applies Art. 161(1) to the classes of Art. 147(2)(a)–(c)
+    only. Retail IRB takes **own**
+    LGD estimates (Art. 151(7), Art. 164(1)); the one supervisory retail LGD is for dilution
+    risk of purchased receivables (Art. 164(1)).
+
+    The engine nevertheless accepts a retail-class `foundation_irb` model permission and
+    prices such a row on the Art. 161(1) rates. The pipeline exit raises an **IRB009**
+    WARNING (`contracts/validation.py::validate_branch_reasons`) naming every row whose
+    `exposure_class_irb` is a retail class and whose `irb_lgd_branch_reason` is:
+
+    - `supervisory_firb` — the Art. 161(1)(a)/(b) seniority fallback; or
+    - `supervisory_subtype` with any subtype other than exactly `dilution_risk` —
+      Art. 161(1)(e)/(f) for `senior` / `subordinated`, the (a)/(b) seniority fallback for
+      any other spelling.
+
+    A retail `dilution_risk` row (Art. 164(1) legislates it) and every corporate row stay
+    silent. The subtype test mirrors the engine dispatch, which is case-sensitive, rather
+    than allowlisting `senior` / `subordinated`: the input gate's DQ006 lower-cases both
+    sides, so a respelled `Subordinated` or `Dilution_Risk` passes it and is priced on the
+    seniority fallback by its `seniority` column, with no other finding — a respelled
+    `Dilution_Risk` row on a senior loan takes 45%, not the 75% dilution rate.
+    **No LGD or RWA changes**: which treatment such a row should get —
+    SA, refusal, or the firm's own estimate — is a separate decision. Regressions:
+    `tests/acceptance/crr/test_p1_351_retail_supervisory_subtype.py` (both regimes) and
+    `tests/contracts/test_aggregated_bundle_validation.py`.
 
 ### Art. 230 Table 5 LGDS Values (Foundation Collateral Method)
 

@@ -90,13 +90,14 @@ _IRB_APPROACHES: set[str] = {"foundation_irb", "advanced_irb"}
 # was unreachable end-to-end (the row fell to ``standardised`` or, with a
 # FIRB permission also present, to ``foundation_irb`` — never ``advanced_irb``).
 #
-# The fixture now carries ``ccr_modelled_lgd`` (P1.215) on the SFT trade row
-# (tests/fixtures/ccr/golden_ccr_sft_irb_maturity.py::_sft_irb_trade_df), which
-# is the new carrier the engine-implementer wires through to the classifier's
-# AIRB gate. Until that wiring lands, the five AIRB anchors below (A0-1, A0-4,
-# A0-5, A0-5b, A0-6) FAIL on their own assertions (approach / M mismatches) —
-# there is no xfail here; a red run on these five is the expected, tracked
-# pre-fix state.
+# The fixture carries ``ccr_modelled_lgd`` (P1.215) on the SFT trade row
+# (tests/fixtures/ccr/golden_ccr_sft_irb_maturity.py::_sft_irb_trade_df), and
+# that carrier is wired through to the classifier's AIRB gate and to the IRB LGD
+# selector (``irb_lgd_branch_reason::ccr_modelled``): the five AIRB anchors below
+# (A0-1, A0-4, A0-5, A0-5b, A0-6) route ``advanced_irb``. This file asserts M,
+# not the branch reason; the branch census sees the limb through the
+# ``branch_limbs`` corpus portfolio (tests/properties/corpus.py, P1.341), which
+# is what the census matrix walks — this fixture is outside it.
 def _run_sft_irb_anchor(
     sft_builder,
     *,

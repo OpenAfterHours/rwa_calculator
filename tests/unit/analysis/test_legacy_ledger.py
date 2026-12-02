@@ -95,6 +95,10 @@ _COMMON_SCHEMA: dict[str, pl.DataType] = {
     "sl_type": pl.String(),
     "slotting_category": pl.String(),
     "is_short_maturity": pl.Boolean(),
+    # The C 08.06 / CR10 band: projectable because the projection derives it from
+    # the maturity band (P1.204). Equal to it here — CRR-shaped, and the strong
+    # short leg is weighted at column A's 50%, so a Basel 3.1 firm electing (d).
+    "slotting_short_maturity_rw_applied": pl.Boolean(),
     "is_hvcre": pl.Boolean(),
     "ccf": pl.Float64(),
     "ead_final": pl.Float64(),
@@ -215,6 +219,18 @@ _COMMON_ROWS: dict[str, list[object]] = {
         "satisfactory",
     ],
     "is_short_maturity": [None, None, None, None, None, None, None, True, False, False],
+    "slotting_short_maturity_rw_applied": [
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        True,
+        False,
+        False,
+    ],
     "is_hvcre": [None, None, None, None, None, None, None, False, False, True],
     "ccf": [0.0, 0.5, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0],
     "ead_final": [
@@ -665,8 +681,11 @@ def test_identity_projection_generates_cell_identical_templates(
         else {"project_finance", "object_finance", "ipre"}
     )
     assert set(theirs.c08_06) == expected_sheets
-    assert _cell(theirs.c08_06["project_finance"], "0010", "0040") == pytest.approx(1_000_000.0)
-    assert _cell(theirs.c08_06["object_finance"], "0040", "0040") == pytest.approx(400_000.0)
+    strong_short, good_long = ("0025", "0055") if framework == "BASEL_3_1" else ("0010", "0040")
+    assert _cell(theirs.c08_06["project_finance"], strong_short, "0040") == pytest.approx(
+        1_000_000.0
+    )
+    assert _cell(theirs.c08_06["object_finance"], good_long, "0040") == pytest.approx(400_000.0)
 
 
 @pytest.mark.parametrize("framework", FRAMEWORKS)
@@ -722,9 +741,14 @@ def test_numeric_maturity_derives_band_with_exact_boundary_long(
 
     assert projected["remaining_maturity_years"].to_list()[-3:] == [2.49, 2.5, 4.0]
     assert projected["is_short_maturity"].to_list()[-3:] == [True, False, False]
+    # The C 08.06 / CR10 band (P1.204) is the extract's maturity band: an extract
+    # records no PS1/26 Art. 153(5)(d) column decision.
+    assert projected["slotting_short_maturity_rw_applied"].to_list()[-3:] == [True, False, False]
     assert "c08_06" in coverage.reachable_templates
     assert _cell(
-        COREPGenerator().generate(source).c08_06["object_finance"], "0040", "0040"
+        COREPGenerator().generate(source).c08_06["object_finance"],
+        "0055" if framework == "BASEL_3_1" else "0040",
+        "0040",
     ) == pytest.approx(400_000.0)
 
 
@@ -751,6 +775,7 @@ def test_direct_maturity_band_wins_over_numeric_derivation(tmp_path: Path) -> No
     projected = source.scan_results().collect()
 
     assert projected["is_short_maturity"].to_list()[-3:] == [True, False, False]
+    assert projected["slotting_short_maturity_rw_applied"].to_list()[-3:] == [True, False, False]
     assert "c08_06" in coverage.reachable_templates
 
 
@@ -947,17 +972,24 @@ def test_a_leg_written_to_both_provision_names_is_counted_once(shared: _Shared) 
 def test_risk_type_is_not_projectable_so_the_populations_cannot_overlap() -> None:
     """The one mechanism that could break the population partition is unreachable.
 
-    ``c07_population`` admits the counterparty-credit-risk rows by ``risk_type``
-    with NO approach filter, so an IRB-origin CCR leg would sit in C 07.00's
-    population AND C 08.01's — the single structural breach of the disjointness
-    the dual provisions write depends on. It cannot arise here because nothing in
-    the grammar can supply ``risk_type``: with the column absent, ``admit`` is
+    ``c07_population`` admits the counterparty-credit-risk rows by ``risk_type``.
+    Until P1.341 that limb had NO approach filter, so an IRB-origin CCR leg sat in
+    C 07.00's population AND C 08.01's — the single structural breach of the
+    disjointness the dual provisions write depends on. The limb now excludes a CCR
+    row whose origin approach is IRB (``c07._IRB_ORIGINS``, pinned per label by
+    ``tests/unit/reporting/corep/test_c07_ccr.py``), so on our own ledger the two
+    ORIGIN populations — the ones the provisions cells read — stay disjoint even
+    with ``risk_type`` present; an SA-guaranteed part of such a leg joins C 07.00's
+    POST basis only, as any substituted IRB leg does. On a projected
+    frame the breach cannot arise for a second, independent reason: nothing in the
+    grammar can supply ``risk_type``, so with the column absent ``admit`` is
     ``None`` and the population is purely approach-based.
 
-    This test is the guard on that. Adding a ``risk_type`` carrier later would
-    make the breach reachable, and the dual write would then have to be split
-    per approach — so this must fail loudly rather than the projection quietly
-    acquiring a double count.
+    This test is the guard on that second reason. Adding a ``risk_type`` carrier
+    later would make the projection depend on the first alone, so the IRB-origin
+    exclusion would have to be shown to hold on the projected frame (or the dual
+    write split per approach) in the same change — this must fail loudly rather
+    than the projection quietly acquiring a double count.
     """
     # Arrange / Act / Assert
     assert "risk_type" not in PROJECTABLE_LEDGER_COLUMNS
@@ -1711,6 +1743,35 @@ def test_full_mapping_reaches_every_scoped_template() -> None:
     # Assert
     assert coverage.reachable_templates == set(LEDGER_TEMPLATE_IDS)
     assert coverage.unavailable_refs("c08_03") == ()
+
+
+def test_output_floor_exposure_value_is_unavailable_without_its_sa_carrier() -> None:
+    """OF 08.01 col 0275 needs ``ead_sa_equivalent``, which no mapping can supply.
+
+    Col 0275 sums the S-TREA leg's Art. 111 SA exposure value
+    (``ead_sa_equivalent``, PS1/26 Art. 92(3A)(b)(ii), P1.474), not the IRB
+    ``ead_final``. A legacy ledger carries neither it nor ``sa_rwa`` (col 0276),
+    so a full mapping must still name BOTH columns unavailable: a coverage that
+    calls 0275 populatable lets ``return_recon`` compare our figure against a
+    null instead of refusing the cell ("unavailable is not zero").
+    """
+    # Arrange — every component and carrier any mapping can supply
+    supplied = {
+        target
+        for spec in RECONCILABLE_COMPONENTS
+        for target in (spec.our_columns[0], *(("pd",) if spec.name == "pd" else ()))
+    } | {carrier.ledger_column for carrier in LEDGER_CARRIERS}
+    assert "ead_final" in supplied  # adequacy: the IRB carrier IS mappable
+    assert "ead_sa_equivalent" not in supplied
+
+    # Act
+    coverage = ledger_coverage(supplied, framework="BASEL_3_1")
+
+    # Assert
+    entries = dict(entry.split(":", 1) for entry in coverage.unavailable_cells["c08_01"])
+    assert {"0275", "0276"} <= entries.keys()
+    assert "ead_sa_equivalent" in entries["0275"]
+    assert "sa_rwa" in entries["0276"]
 
 
 def test_unknown_framework_is_a_programming_error(shared: _Shared) -> None:

@@ -56,6 +56,10 @@ RWA_unprotected = Unprotected_Amount × Counterparty_RW
 RWA = RWA_protected + RWA_unprotected
 ```
 
+A pledge that matures before the exposure does not count at all (Art. 239(1)): the calculator compares the pledge's residual maturity (its `residual_maturity_years`, or else its `maturity_date`) with the exposure's (from its `maturity_date`) at the reporting date, and removes the whole item when the pledge is shorter. A pledge made at facility or counterparty level is compared with the longest maturity in that pool. A pledge that matures on the exposure's own date still counts. The exposure's maturity is measured differently in the two regimes. Under CRR it is capped at five years, as CRR Art. 238(1) says, and a loan with no `maturity_date` is taken at the five-year cap. Under Basel 3.1 it is not capped, because PS1/26 Art. 238(1) applies the cap only to other methods. A Basel 3.1 loan with no `maturity_date` is treated as outliving every dated pledge, and in a facility or counterparty pool it stops a dated pool pledge from counting for every loan in the pool. That last treatment is a policy choice (an owner decision of 2026-11-30), not something the rule text settles, and it can move RWA either way, as described next. Removing a pledge usually raises RWA, but removing one weighted above the borrower lowers it, because the Simple Method puts no cap on the collateral's weight: such a pledge was raising RWA on the part it covered, or causing all the Simple-Method collateral on the exposure to be disregarded. Under Basel 3.1 the test also applies to an IRB exposure's standardised equivalent, so the output floor's S-TREA (and the floor threshold) moves the same ways where Simple-Method collateral other than a netted deposit matures before the loan; the IRB exposure's own RWA does not change.
+
+On-balance-sheet netting under the Simple Method differs by regime. Under CRR a netted deposit is cash collateral (Art. 219), so it is weighted as Simple-Method cash and is subject to the same maturity test. Under Basel 3.1 the netted deposit reduces the SA exposure value instead (PS1/26 Art. 222(3A)(a)(i)), net of the Art. 219 currency and maturity adjustments, exactly as under the Comprehensive Method; any other Simple-Method collateral is weighted against the netted exposure value. So the RWA is lower than it was before this change in three cases: a deposit in another currency (the 8% Art. 219 currency adjustment replaces the Simple Method's 20% floor); a deposit and another pledge that together exceed the loan (the deposit is taken off the exposure value first rather than averaged at 0% against the other pledge); and a deposit beside a pledge weighted above the borrower, such as listed equity (without the deposit's 0% to average against, that pledge would raise RWA and is disregarded). An IRB exposure's standardised equivalent for the output floor still treats its netted deposit as Simple-Method cash. That cash stands in for the Art. 219 reduction, so it is not put through the maturity test, and its floor relief is what it was before this change.
+
 #### Comprehensive Method
 
 Applies haircuts to both exposure and collateral. See [`crm/haircuts.py`](https://github.com/OpenAfterHours/rwa_calculator/blob/master/src/rwa_calc/engine/crm/haircuts.py) for the implementation.
@@ -83,6 +87,7 @@ Three inputs decide whether those haircuts see the right facts:
 
 - **Residual maturity.** `residual_maturity_years` wins; when it is null the residual is derived from the collateral's `maturity_date` (days to the reporting date / 365.25). Both the Table 1 maturity band and the Art. 237-239 maturity mismatch read it — a deposit that states only its maturity date is mismatch-adjusted like one that states its residual.
 - **Currency.** A collateral row with **no** currency cannot show that it matches the exposure's currency, so it is treated as currency-mismatched (the 8% applies) and a rolled-up `CRM023` warning names it.
+- **Attestation.** `is_eligible_financial_collateral` is the firm's attestation that the item meets the Art. 207(2)-(4) requirements (no material positive correlation, legal certainty, the operational requirements). Art. 207(1) applies "under all approaches and methods" (CRR) and names the Simple, Comprehensive and Foundation Collateral Methods (PS1/26), so the flag governs F-IRB as well as the SA: cash or other financial collateral with the flag `False` or unset reduces no SA exposure value and gives no F-IRB LGD\* relief, no Basel 3.1 A-IRB Art. 161(5) LGD-floor credit and no C 08.01 col 0180 amount, and a rolled-up `CRM031` warning names it. The loader treats an absent column as `False`.
 - **Type.** `is_eligible_financial_collateral` reduces an SA exposure value only on an Art. 197 type (cash, debt securities, covered bonds, equity, gold, credit-linked notes). A flagged property, receivable, other-physical, life-insurance or unrecognised row is ignored for the SA reduction (and, under the Simple Method election, for the Art. 222 risk-weight substitution) and raises `CRM026`. A `bond` is categorised by its `issuer_type`: with a recognised issuer it is financial collateral on every path, including the F-IRB LGDS of 0%.
 
 **Basel 3.1 — currency mismatch on non-financial collateral.** Under the Foundation Collateral Method, PS1/26 Art. 230(1) applies H_fx to every collateral type: ES is the collateral value "after the application of: (a) the volatility adjustment applicable for the type of collateral (HC) ... (b) a volatility adjustment for any currency mismatch between the exposure and the collateral (Hfx)". So a EUR property securing a GBP loan is valued at `MV × (1 − 40% − 8%)` at a 10-day period. CRR Art. 230 has no such term, and CRR keeps H_fx on financial collateral only (rulepack Feature `fcm_hfx_applies_to_non_financial`).
@@ -213,97 +218,177 @@ guarantee from anyone else is not recognised.
 | International organisations with a 0% risk weight | (1)(d) | Yes | — |
 | Public sector entities | (1)(e) | Yes | — |
 | Institutions (and financial institutions treated as institutions under Art. 119(5)) | (1)(f) | Yes | — |
-| Other corporates, including parents, subsidiaries and affiliates | (1)(g), (2) | Yes | An ECAI credit assessment; or, for an F-IRB / A-IRB beneficiary, an internal rating |
-| Qualifying central counterparties | (1)(h) | Yes | — |
-| Natural persons (`entity_type` `individual`, `natural_person` or `retail`) | none | **No** | Not recognised; CRM013 |
+| Other corporates, including parents, subsidiaries and affiliates | (1)(g), (2) | Yes | An ECAI credit assessment; or an internal rating where the guarantee takes the Parameter Substitution Method (see below). Otherwise CRM013 |
+| Qualifying central counterparties (`entity_type` `ccp`, `is_qccp` True) | (1)(h) | Yes | — |
+| Non-qualifying central counterparties (`ccp`, `is_qccp` False or not supplied) | treated as a corporate, (1)(g), (2) | Yes, as a corporate | An ECAI credit assessment; or an internal rating where the guarantee takes the Parameter Substitution Method. Otherwise CRM013 |
+| Natural persons (`is_natural_person` True, or `entity_type` `individual`, `natural_person` or `retail`) | none | **No** | Not recognised; CRM013. The flag decides whatever the `entity_type`: a sole trader booked `corporate` is not a corporate entity, so a rating does not make it eligible |
 
 A guarantee from an ineligible provider is not recognised: the covered part keeps the
 borrower's own risk weight (or PD and LGD), no exposure moves to the guarantor's class
 in COREP, and a CRM013 warning names the guarantor and the reason.
 
-!!! note "A-IRB beneficiaries keep a natural person's guarantee"
+**An internal rating admits a corporate only under parameter substitution.** PS1/26
+Art. 201(2) adds internally rated corporates *"for an exposure where an institution
+calculates risk-weighted exposure amounts and expected loss amounts using the Parameter
+Substitution Method"*; under the Risk-Weight Substitution Method Art. 201(1)(g) asks for
+an ECAI assessment. The engine reads CRR Art. 201(1)(g)(ii) the same way, per exposure.
+A guarantee takes parameter substitution only when all three hold: the borrower is
+F-IRB or A-IRB, the guarantor has an internal PD, and the run would treat a direct
+exposure to the guarantor under F-IRB or A-IRB (PS1/26 Appendix 1 Part 3). That last
+test reads the two permission sources the calculator routes a direct loan by:
+
+- **With a model permissions table** (in either permission mode): the guarantor's own
+  internal rating must carry a `model_id` that a permission row grants F-IRB or A-IRB
+  for the guarantor's IRB exposure class, passing the row's country and book-code
+  filters (the guaranteed exposure's book code), with no `standardised` row for the
+  same model and class.
+- **Without one**: the firm-wide `irb_permissions` map must grant F-IRB or A-IRB for
+  the guarantor's IRB exposure class.
+
+The calculator then applies the same approach restrictions to that answer as it applies
+to a direct loan:
+
+- a direct exposure to a central counterparty (`entity_type` `ccp`) is always
+  Standardised, in both regimes, so a CCP's guarantee never takes parameter
+  substitution: a qualifying CCP is substituted at its SA risk weight, and a
+  non-qualifying one needs an ECAI assessment;
+- under Basel 3.1, an institution, a financial sector entity (`is_financial_sector_entity`,
+  or `apply_fi_scalar` on a non-retail counterparty) or a large corporate (group revenue
+  above GBP 440m, or no revenue or total-assets figure at all) cannot be on A-IRB
+  (PS1/26 Art. 147A(1)(b) and (e)). Where the only row for its class is A-IRB, a direct
+  loan to it is Standardised, and so is the guarantee's route.
+
+The IRB exposure class is the one the calculator would give a direct loan to the
+guarantor, not its SA class:
+
+- a corporate (or a non-qualifying CCP) that passes the SME size test on its group's
+  turnover (and, under CRR only, balance-sheet total) is `corporate_sme`; any other
+  is `corporate`;
+- under CRR, an institution-treated regional government or PSE and an MDB without a
+  0% weight are `institution`; other regional governments and PSEs, 0% MDBs and
+  international organisations are `central_govt_central_bank` (Art. 147(3)-(4));
+- under Basel 3.1, every regional government, PSE, MDB and international
+  organisation is `central_govt_central_bank`, and a central government, central
+  bank, regional government, PSE, MDB or international organisation guarantor is
+  never on parameter substitution, since a direct exposure to it is Standardised
+  (PS1/26 Art. 147A(1)(a)).
+
+The class tests that depend on the exposure itself — the ADC carve-out from
+`corporate_sme`, retail-pool reclassification and the retail amount test, QRRE and
+specialised lending — are not applied to the guarantor, because a guarantee has no
+comparable product, amount or collateral of its own.
+
+So a corporate rated only internally is declined with CRM013 on an SA or slotting
+borrower, and on an F-IRB or A-IRB borrower when the run would not treat it under IRB —
+for example, its rating has no `model_id`, or no model permission row covers that
+model for its IRB class. To keep a guarantee on parameter substitution, give the
+guarantor's internal rating the `model_id` of a model approved for the class a direct
+loan to the guarantor would take: `corporate_sme` for an SME-sized corporate
+guarantor, `corporate` for any other. Put simply, the guarantee takes parameter
+substitution exactly where a direct loan to the guarantor in the same run would be
+F-IRB or A-IRB: the same permission row and the same restrictions decide both, in a
+standardised-mode run with model permissions as in an IRB-mode one. A direct loan also
+needs its own LGD estimate to be A-IRB; a guarantee does not, because either IRB
+approach gives parameter substitution.
+
+**CRM033 — a model-permission miss.** Where the run has a model permissions table and
+an F-IRB or A-IRB exposure's guarantor has an internal PD but no permission row covers
+its rating, the miss — not the rules — takes parameter substitution away. A guarantor
+with an ECAI assessment is then substituted at its SA risk weight, which can raise or
+lower the result; one rated only internally is declined (CRM013). Either way a CRM033
+warning says why, like CLS006 does for a direct loan: the rating has no `model_id`, the
+`model_id` is in no permission row, or every row for it is for another class, outside
+its country or book-code scope, or overridden by a `standardised` row. One warning per
+cause, model and class, with the count and up to five guarantor and exposure pairs. No
+CRM033 is raised where the rules make the route Standardised whatever the rows say
+(a CCP; under Basel 3.1 a sovereign-like guarantor, or an A-IRB row for a restricted
+class).
+
+!!! note "A-IRB beneficiaries: CRR keeps a natural person's guarantee, Basel 3.1 declines it"
     Under CRR an exposure for which the firm uses its own LGD estimates takes credit
     risk mitigation under Chapter 3, not Chapter 4 (CRR Art. 108(2)). Recognition is
     then governed by Art. 161(3), 164(2) and 183, under which the firm sets the types of
     guarantor it recognises. The Art. 201 list does not apply. The engine therefore
     keeps parameter substitution for a natural person's guarantee of an A-IRB exposure.
-    It does the same under Basel 3.1 for now. Whether PS1/26 Art. 194(A1), which binds
-    the Parameter Substitution Method to Art. 201, should decline it is an open
-    question. The PS1/26 method that admits retail guarantors, the LGD Adjustment Method
-    (Art. 183(1)(c)), is not implemented.
 
-### Qualifying CCP (QCCP) Guarantor Override (CRR Art. 306)
+    Basel 3.1 has no such route. PS1/26 Credit Risk: General Provisions Art. 108(1)
+    sends all credit risk mitigation through CRM Part Art. 191A, and its Appendix 1
+    Part 3 decision tree gives an A-IRB exposure the Risk-Weight Substitution Method,
+    the Parameter Substitution Method or the LGD Adjustment Method. Both substitution
+    methods need a provider on the Art. 201 list (Art. 194 para A1 and (6)(c)), and a
+    natural person is not on it. So under Basel 3.1 the guarantee is declined on an
+    A-IRB exposure too, with CRM013, whether or not the guarantor has an internal PD.
+    The LGD Adjustment Method, which admits retail guarantors (Art. 183(1)(c)), is
+    available only where the firm would apply A-IRB to a comparable direct exposure to
+    the guarantor (Appendix 1 Part 3). Where it would apply the Standardised Approach,
+    the only method is risk-weight substitution, so the guarantee cannot be
+    recognised under any Art. 191A method. The LGD Adjustment Method works through the
+    firm's own LGD estimate. Separately, a firm may reflect the guarantee in an
+    adjusted obligor grade (Art. 172(1)(e)(ii)), floored at a comparable direct
+    exposure to the guarantor (Art. 160(4)(b)); that reaches the engine through the
+    `pd` the firm supplies. The engine applies no such adjustment, so a firm that is entitled to it
+    and uses it reflects the guarantee in the `lgd` it supplies. The CRM013 message
+    mentions the method only where the firm holds A-IRB permission for a direct loan to
+    the guarantor, read as for the route above: its rating model's A-IRB permission row
+    for its IRB exposure class with a model permissions table, the firm-wide
+    `irb_permissions` map without one. The switch is the rulepack feature `airb_ucp_outside_art_201`:
+    on for CRR, off for Basel 3.1.
 
-When the guarantor is a **qualifying central counterparty** (QCCP), the substituted
-risk weight on the guaranteed portion is overridden by the Art. 306 trade-exposure
-weights. This bypasses the normal institution CQS-keyed lookup and applies under
-both CRR and Basel 3.1 (Art. 306 is carried forward unchanged by PRA PS1/26):
+    A declined guarantee leaves the covered undrawn amount on the firm's own conversion
+    factor (Art. 166D(1)(a)), which is correct for the IRB exposure value. The
+    output-floor SA-equivalent does not use it: PS1/26 Art. 92(3A)(b)(ii) computes
+    S-TREA as if the firm had no IRB permission, which means on the Art. 111 SA factor,
+    and since P1.474 the engine prices every A-IRB, F-IRB and slotting leg's S-TREA on
+    that factor (its Art. 111 exposure value, `ead_sa_equivalent`), whatever the own
+    estimate — the natural person's declined covered leg included. See
+    [Output Floor — the S-TREA exposure value](../../specifications/basel31/output-floor.md#the-s-trea-exposure-value-of-irb-and-slotting-rows).
 
-| Trade Type | RW | Trigger | Reference |
-|------------|----|---------|-----------|
-| Proprietary trade exposure (own / clearing-member trades) | **2%** | `guarantor_entity_type == "ccp"` and `guarantor_is_ccp_client_cleared` is `False` / null | CRR Art. 306(1)(a); BCBS CRE54.14 |
-| Client-cleared trade exposure | **4%** | `guarantor_entity_type == "ccp"` and `guarantor_is_ccp_client_cleared = True` | CRR Art. 306(1)(b); BCBS CRE54.15 |
+### Central Counterparty (CCP) Guarantors (Art. 107(2), Art. 235)
 
-The override fires inside the IRB guarantee SA-RW substitution path
-(`_compute_guarantor_rw_sa` in
-[`engine/irb/guarantee.py`](https://github.com/OpenAfterHours/rwa_calculator/blob/master/src/rwa_calc/engine/irb/guarantee.py))
-and the parallel SA path. It takes precedence over the institution
-CQS-driven RW that would otherwise apply to a `guarantor_exposure_class` of
-`institution`, and the guarantee-beneficiality test (guarantor RW < borrower
-IRB RW) is then evaluated against the 2%/4% weight rather than the institution
-CQS weight.
+A guarantee from a central counterparty is not a trade exposure, so the CCR
+trade-exposure weights of 2% / 4% (CCR (CRR) Part Art. 306(1), 305(3)) do not apply to
+it. Art. 107(2), the same in CRR and PRA PS1/26, sends only trade exposures and
+default-fund contributions to the CCR treatment and treats every other exposure to a
+CCP *"(a) as exposures to an institution for other types of exposures to a qualifying
+CCP; (b) as exposures to a corporate for other types of exposures to a non-qualifying
+CCP"*. Art. 235(1) gives the guaranteed portion the SA risk weight of an exposure to the
+guarantor, so:
 
-!!! info "Scope: trade exposures only"
-    Art. 306 covers **trade exposures** (initial margin, mark-to-market, cleared
-    derivative positions). Default-fund contributions to a QCCP follow the
-    separate Art. 308 / CRE54.16 risk-sensitive calculation and are not part
-    of the guarantee substitution path. See the COREP CR-SA template mapping
-    at [Output Reporting Specification — Row 0150 / 0160](../../specifications/output-reporting.md)
-    for how each is tagged.
+| Guarantor | Class | Guaranteed-portion RW | Eligible (Art. 201) |
+|-----------|-------|-----------------------|---------------------|
+| Qualifying CCP (`entity_type = "ccp"`, `is_qccp = True`) | Institution (Art. 107(2)(a)) | Institution RW by CQS: CRR Art. 120 / 121; Basel 3.1 ECRA, or SCRA when unrated | Always, (1)(h) |
+| Non-qualifying CCP (`is_qccp` False, null or not supplied) | Corporate (Art. 107(2)(b)) | Corporate RW by CQS: CRR Art. 122 Table 5; Basel 3.1 Table 6 | Only with an ECAI rating, or an internal rating where the guarantee takes parameter substitution. Otherwise not recognised (CRM013) |
 
-!!! warning "Non-QCCPs do not get the override"
-    If the guarantor is a CCP that is **not** qualifying (i.e. `is_qccp = False`),
-    Art. 306 does not apply: the guarantor falls back to the bilateral institution
-    treatment (CQS-keyed institution RW) for trade exposures, and default-fund
-    contributions attract the punitive 1250% / deduction treatment. The calculator
-    only fires the 2%/4% override when the entity is flagged as a CCP at the input
-    layer; QCCP qualification is a precondition the user data must already reflect.
+The CCP's `is_ccp_client_cleared` flag describes a trade, not a guarantor, and has no
+effect on a guarantee. The guaranteed portion is reported in COREP under the
+guarantor's class: institution for a qualifying CCP, corporate for any other.
 
-#### Worked Example — QCCP-Guaranteed Bank Exposure
+!!! warning "Set `is_qccp` on CCP counterparties"
+    An unreported qualification is not assumed: a `ccp` counterparty whose `is_qccp`
+    is not supplied is treated as non-qualifying, so its guarantee is priced as a
+    corporate guarantee, or not recognised at all when the CCP has no rating.
 
-**Exposure:**
+#### Worked Example — QCCP-Guaranteed Corporate Exposure
 
-- Corporate loan, £10m, IRB obligor
-- Pre-CRM IRB RW: 80%
+**Exposure:** SA corporate loan, £1m, borrower CQS 5 (150% RW in both regimes).
 
-**Guarantee:**
-
-- Qualifying CCP, proprietary trade exposure
-- `guarantor_entity_type = "ccp"`, `guarantor_is_ccp_client_cleared = False`
-- Guaranteed amount: £6m
-
-**Calculation:**
+**Guarantee:** a qualifying CCP with a CQS 2 rating guarantees the whole loan.
 
 ```python
-# Guarantor RW from Art. 306(1)(a) override -- not the institution CQS table
-guarantor_rw = 0.02  # 2% QCCP proprietary
+# Institution weight for CQS 2 (Art. 107(2)(a) + Art. 235(1))
+guarantor_rw_crr = 0.50  # CRR Art. 120 Table 3
+guarantor_rw_b31 = 0.30  # PS1/26 ECRA Table 3
 
-# Beneficiality check: 2% < 80% -> guarantee is beneficial, applied
-RWA_guaranteed   = 6_000_000 * 0.02 = 120_000
-RWA_unguaranteed = 4_000_000 * 0.80 = 3_200_000
-
-RWA = 120_000 + 3_200_000 = 3_320_000
-
-# vs. pre-CRM RWA = 10,000,000 * 0.80 = 8,000,000
-# Benefit: 58.5% reduction
+RWA_crr = 1_000_000 * 0.50 = 500_000
+RWA_b31 = 1_000_000 * 0.30 = 300_000
 ```
 
-If the same guarantee had been a client-cleared trade exposure instead, the
-override would yield 4% on the guaranteed portion (`6_000_000 × 0.04 =
-£240,000`) — still substantially below any institution CQS RW.
+Had the same CCP been non-qualifying, the guarantee would be priced at the CQS 2
+corporate weight. Had it been non-qualifying and unrated, it would not be recognised and
+the loan would stay at £1.5m.
 
 > **See also:** [Institution Exposure Class — Central Counterparties](../exposure-classes/institution.md#central-counterparties-ccps)
-> for the SA direct-exposure side of the same Art. 306 mechanic.
+> for direct exposures to a CCP, where the 2% / 4% trade-exposure weights do apply.
 
 ### Guarantee Requirements
 
@@ -317,7 +402,7 @@ keeps the obligor's risk weight and a warning names the guarantee:
 
 | Input | Rule | Warning |
 |---|---|---|
-| `is_unilaterally_cancellable` (both regimes) or `is_unilaterally_changeable` (Basel 3.1) is True | Art. 213(1)(c)(i) | `CRM012` |
+| `is_unilaterally_cancellable` (both regimes) or `is_unilaterally_changeable` (Basel 3.1) is True. On reporting dates 1 Jan 2027 – 30 Jun 2028 the changeable limb does not apply to protection whose `protection_inception_date` is before 1 Jan 2027 (PS1/26 rule 4.11) | Art. 213(1)(c)(i) | `CRM012` |
 | `guarantee_type` is a letter of comfort or a keepwell | Art. 215(1)(b): "an explicitly documented obligation assumed by the guarantor" | `CRM029` |
 | `attachment_amount` above zero, or any `detachment_amount` — the protection covers a band of the loss | Art. 234 (tranched transfer → securitisation framework) and Art. 235(2) (substitution only for equal seniority) | `CRM027` |
 
@@ -373,10 +458,24 @@ for investment-grade guarantors, providing meaningful capital relief.
 - Export credit agency protection must not benefit from any explicit central government
   counter-guarantee
 
+!!! note "What the calculator checks"
+    Only guarantors with entity type `institution` or `bank` (and the institution
+    exposure class) are treated as double-default providers. Sovereigns, central banks,
+    MDBs, international organisations, RGLAs, PSEs, CCPs, generic financial
+    institutions and corporates never get double default, whatever their rating.
+    The input data cannot identify an insurer among corporates, an investment firm
+    among generic financial institutions, or an export credit agency. Conditions
+    (b)–(d) above are not checked, because they need a regulatory-equivalence
+    attestation and the firm's own PD for corporate CQS 2 and 3. See
+    [Double Default Overlay](../../specifications/basel31/credit-risk-mitigation.md#double-default-overlay-crr-only-art-1533).
+
 **Eligibility — exposure & operational (Art. 153(3), Art. 154(2), Art. 217):**
 
-- Underlying exposure must be corporate, institution, central government/central bank, or
-  retail SME (the latter via Art. 154(2) cross-reference to Art. 153(3))
+- Underlying exposure must be (Art. 217(1)(a)) a corporate exposure other than to an
+  insurance or reinsurance undertaking, an exposure to a regional government, local
+  authority or PSE that is not treated as a central government exposure, or an SME
+  exposure classed as retail (Art. 154(2) cross-refers to Art. 153(3)). The calculator
+  applies double default to corporate underlyings only
 - Obligor and protection provider must not be in the same group
 - Risk weight on the underlying exposure must not already factor in any aspect of the
   credit protection
@@ -387,8 +486,11 @@ for investment-grade guarantors, providing meaningful capital relief.
   formula and must fall back to Art. 235 risk weight substitution or Art. 236 parameter
   substitution.
 
-The general Art. 161(3) floor still applies: the adjusted risk weight from the double-default
-treatment must not be lower than that of a comparable direct exposure to the guarantor.
+Art. 161(3) stops an *adjusted PD or LGD* from giving a risk weight below that of a
+comparable, direct exposure to the guarantor. The double-default formula is not a PD or LGD
+adjustment: it is set by Art. 153(3), which has no such floor. The calculator therefore
+applies the double-default risk weight unfloored, wherever it is below the substitution
+risk weight.
 
 > Formal definition and full eligibility text:
 > [CRR Credit Risk Mitigation Specification](../../specifications/crr/credit-risk-mitigation.md).
@@ -542,14 +644,7 @@ Disabled, a deposit nets only loans owed by the same counterparty, and any cross
 
 Enabling the perimeter is **RWA-reducing** on the own-funds side: an SA row's post-CRM exposure `E*` falls by the netted deposit, and an F-IRB row's `LGD*` falls as the synthetic cash collateral enters the weighted-LGD blend. Both effects reach the risk-weighted amount computed on the firm's own approach.
 
-The Basel 3.1 **output-floor basis is not reduced with it**. The standardised-equivalent amount (S-TREA) that the floor is measured against is computed for an IRB row on the *unreduced* exposure, so it is unchanged by the perimeter. The consequence runs the opposite way to the intuition: the own-funds amount falls while the floor basis stays put, so the output floor becomes **more likely to bind**, not less.
-
-!!! example "Illustration only — synthetic book"
-    On a synthetic two-counterparty book built for this change, enabling the
-    perimeter moved U-TREA from 8,770,039 to 7,600,701 while S-TREA stayed at
-    10,000,000 in both states. Those figures characterise that book, not any real
-    portfolio, and are quoted here only to show the two quantities moving
-    independently.
+Whether the Basel 3.1 **output-floor basis** falls with it depends on one firm election. The standardised-equivalent amount (S-TREA) that the floor is measured against prices an IRB row on its Standardised Approach exposure value (PS1/26 Art. 92(3A)(b)(ii), Art. 111), and on-balance-sheet netting is cash collateral there (Art. 219) — so it reduces that value exactly when the firm recognises SA funded credit risk mitigation in S-TREA (`OutputFloorConfig.recognise_sa_funded_crm`, on by default, the owner's decision; Art. 108(1), 191A). With the election on, S-TREA falls with the netted deposit too. With it off, the own-funds amount falls while the floor basis stays put, so the output floor becomes **more likely to bind**, not less. See [Output Floor — the S-TREA exposure value](../../specifications/basel31/output-floor.md#the-s-trea-exposure-value-of-irb-and-slotting-rows).
 
 #### CRM016 — Cross-Counterparty Netting Record
 
@@ -626,7 +721,7 @@ Under CRR, a deposit pool whose currency **no** loan within its netting perimete
 
 ### Counterparty-Credit-Risk Rows Take No Loan-Table Collateral
 
-The rows the CCR engines add to the exposure frame — SA-CCR derivative and FCCM SFT netting sets, failed trades and CCP default-fund contributions — already carry an exposure value that reflects their own collateral (CRR Art. 223(5A): OTC derivative collateral is taken into account "in accordance with the provisions laid down in Sections 3, 4 and 5 of Chapter 3 of the Counterparty Credit Risk (CRR) Part"; PS1/26 Art. 191A(4) applies the CRM articles to funded protection on a derivative only where another provision cross-refers to them). So the loan collateral table never reaches them: such a row is left out of every counterparty and facility pool, every pro-rata denominator, every direct pledge and every collateral link — under the Comprehensive Method and the Simple Method alike, and for life-insurance policies (Art. 232(3)) and third-party deposits (Art. 232(2)) too. A counterparty-level pledge at a counterparty with both loans and derivatives goes wholly to the loans; a pledge whose only beneficiaries are CCR rows mitigates nothing and raises a `CRM025` warning. Supply derivative and SFT collateral in `ccr_collateral` / `sft_collateral`. Guarantees are unaffected.
+The rows the CCR engines add to the exposure frame — SA-CCR derivative and FCCM SFT netting sets, failed trades and CCP default-fund contributions — already carry an exposure value that reflects their own collateral (CRR Art. 223(5A): OTC derivative collateral is taken into account "in accordance with the provisions laid down in Sections 3, 4 and 5 of Chapter 3 of the Counterparty Credit Risk (CRR) Part"; PS1/26 Art. 191A(4) applies the CRM articles to funded protection on a derivative only where another provision cross-refers to them). So the loan collateral table never reaches them: such a row is left out of every counterparty and facility pool, every pro-rata denominator, every direct pledge and every collateral link — under the Comprehensive Method and the Simple Method alike, and for life-insurance policies (Art. 232(3)) and third-party deposits (Art. 232(1)) too. A counterparty-level pledge at a counterparty with both loans and derivatives goes wholly to the loans; a pledge whose only beneficiaries are CCR rows mitigates nothing and raises a `CRM025` warning. Supply derivative and SFT collateral in `ccr_collateral` / `sft_collateral`. Guarantees are unaffected.
 
 ### Input Data
 
@@ -678,8 +773,14 @@ Cross-approach CCF substitution triggers when:
 
 1. The exposure is under **F-IRB or A-IRB**
 2. The guarantor's approach is determined to be **SA** — either because:
-   - The firm does not have IRB permission for the guarantor's exposure class, OR
+   - The run would not treat a direct exposure to the guarantor under IRB (its
+     rating's model holds no F-IRB / A-IRB model permission for its IRB exposure
+     class; without a model permissions table, the firm-wide `irb_permissions` map
+     grants none), OR
    - The guarantor only has an external rating (no internal PD estimate)
+3. The guarantor is an eligible provider on that route. A corporate rated only
+   internally is not: where the run would not treat it under IRB it is declined
+   (CRM013), so there is no SA leg and no CCF swap
 
 ### Guarantor Approach Determination
 
@@ -687,8 +788,9 @@ The guarantor's approach depends on three factors:
 
 | Condition | Guarantor Approach |
 |-----------|-------------------|
-| Firm has IRB permission for guarantor's class AND guarantor has internal rating (PD) | IRB |
-| Firm lacks IRB permission for guarantor's class | SA |
+| Run would treat a direct exposure to the guarantor under IRB AND guarantor has internal rating (PD) | IRB |
+| Run would not treat it under IRB, guarantor not a corporate rated only internally | SA |
+| Run would not treat it under IRB, guarantor a corporate with an internal rating and no ECAI assessment | None: not an eligible provider (Art. 201(2)), CRM013 |
 | Guarantor has external rating only (no PD) | SA |
 
 For example, a sovereign guarantor rated CQS 1 with no internal PD will always be treated as SA, even if the firm has F-IRB permission for sovereign exposures.
@@ -708,6 +810,22 @@ ead_guaranteed = guarantee_ratio × (drawn + undrawn × ccf_sa)
 ead_unguaranteed = (1 - guarantee_ratio) × (drawn + undrawn × ccf_irb)
 ```
 
+### Only When the Guarantee Is Recognised
+
+The split above is provisional. The IRB stage decides afterwards whether the guarantee
+is recognised (the guarantor's risk weight must be below the borrower's IRB risk
+weight). If it is **declined** — or double default applies (CRR only) — the covered
+leg goes back to the borrower's own IRB exposure value, `drawn + undrawn × ccf_irb`
+(or the A-IRB own EAD), and its RWEA and expected loss are computed on that value.
+Only a guarantee that ends as SA risk-weight substitution keeps the SA conversion
+factor on its covered part, and that leg is unchanged by the check (CRR Art. 166(8)-(10)
+and 193; PS1/26 Art. 166A-166D and 193(2A)).
+
+For example, an F-IRB loan of 500,000 drawn under an 800,000 commitment, 60%
+guaranteed by a CQS 3 corporate whose 100% weight is above the borrower's IRB weight,
+keeps an exposure value of 500,000 + 75% × 300,000 = 725,000 under CRR — not the
+680,000 the provisional split gives.
+
 ### Output Columns
 
 The cross-approach CCF process adds these columns:
@@ -715,11 +833,12 @@ The cross-approach CCF process adds these columns:
 | Column | Description |
 |--------|-------------|
 | `ccf_original` | Original IRB CCF |
-| `ccf_guaranteed` | CCF for guaranteed portion (SA if cross-approach) |
+| `ccf_guaranteed` | CCF for guaranteed portion (SA if cross-approach; back to `ccf_original` on a declined or double-default leg) |
 | `ccf_unguaranteed` | CCF for unguaranteed portion (IRB) |
 | `guarantee_ratio` | Proportion guaranteed |
 | `guarantor_approach` | "sa" or "irb" |
 | `guarantor_rating_type` | "internal" or "external" |
+| `ead_pre_cross_approach_ccf` | CRM exit only: the covered leg's own IRB exposure value before the split (null where no split) |
 
 ### Regulatory Reference
 
@@ -729,14 +848,19 @@ CRR Article 153(3) and CRE31.4 — when a guarantee provides credit protection, 
 
 ### SA Treatment (Art. 111(1)(a)-(b) Compliant)
 
-Provisions are resolved **before** CCF application using a drawn-first deduction approach:
+Provisions are resolved **before** CCF application using a drawn-first deduction approach.
+Only **specific** credit risk adjustments are deducted — provision rows whose `provision_type` is
+`SCRA` (any case) or left blank. A `GCRA` row never reduces an SA exposure value: CRR / PS1/26
+Art. 110(1) treat SA general credit risk adjustments as Tier 2 under Art. 62(c). The same specific
+amount is the numerator of the Art. 127(1) 20% default test, so a GCRA cannot move a defaulted
+exposure from 150% to 100% either.
 
 ```python
-# Step 1: Drawn-first deduction
-provision_on_drawn = min(provision_allocated, max(0, drawn_amount))
+# Step 1: Drawn-first deduction (specific CRA only)
+provision_on_drawn = min(provision_specific_allocated, max(0, drawn_amount))
 
 # Step 2: Remainder reduces nominal before CCF
-provision_on_nominal = provision_allocated - provision_on_drawn
+provision_on_nominal = min(provision_specific_allocated - provision_on_drawn, nominal_amount)
 nominal_after_provision = nominal_amount - provision_on_nominal
 
 # Step 3: CCF applied to adjusted nominal

@@ -1,5 +1,5 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":90907315.80140433}
-{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":90907315.80140433}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":90917875.537633}
+{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":90917875.537633}
 {"row_ref":"0050","row_name":"Standardised approach (SA)","0010":0.0}
 {"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":0.0}
 {"row_ref":"0070","row_name":"Central governments or central banks","0010":0.0}
@@ -18,21 +18,21 @@
 {"row_ref":"0200","row_name":"Collective investments undertakings (CIU)","0010":0.0}
 {"row_ref":"0210","row_name":"Equity","0010":0.0}
 {"row_ref":"0211","row_name":"Other items","0010":0.0}
-{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":90907315.80140436}
+{"row_ref":"0240","row_name":"Internal ratings based Approach (IRB)","0010":90917875.53763302}
 {"row_ref":"0250","row_name":"IRB approaches when neither own estimates of LGD nor Conversion Factors are used","0010":90836481.76302357}
 {"row_ref":"0260","row_name":"Central governments and central banks","0010":6558017.671978241}
 {"row_ref":"0270","row_name":"Institutions","0010":5276510.127757676}
 {"row_ref":"0280","row_name":"Corporates - SME","0010":0.0}
 {"row_ref":"0290","row_name":"Corporates - Specialised Lending","0010":0.0}
 {"row_ref":"0300","row_name":"Corporates - Other","0010":79001953.96328765}
-{"row_ref":"0310","row_name":"IRB approaches when own estimates of LGD and/or Conversion Factors are used","0010":70834.0383807797}
+{"row_ref":"0310","row_name":"IRB approaches when own estimates of LGD and/or Conversion Factors are used","0010":81393.77460944728}
 {"row_ref":"0320","row_name":"Central governments and central banks","0010":0.0}
 {"row_ref":"0330","row_name":"Institutions","0010":0.0}
 {"row_ref":"0340","row_name":"Corporates - SME","0010":0.0}
 {"row_ref":"0350","row_name":"Corporates - Specialised Lending","0010":0.0}
 {"row_ref":"0360","row_name":"Corporates - Other","0010":0.0}
 {"row_ref":"0370","row_name":"Retail - Secured by real estate SME","0010":0.0}
-{"row_ref":"0380","row_name":"Retail - Secured by real estate non-SME","0010":53971.9851687454}
+{"row_ref":"0380","row_name":"Retail - Secured by real estate non-SME","0010":64531.721397412985}
 {"row_ref":"0390","row_name":"Retail - Qualifying revolving","0010":16862.0532120343}
 {"row_ref":"0400","row_name":"Retail - Other SME","0010":0.0}
 {"row_ref":"0410","row_name":"Retail - Other non-SME","0010":0.0}

@@ -5,15 +5,21 @@ Pipeline position:
     Loader -> HierarchyResolver (engine/hierarchy) -> Classifier
     Sub-module of the hierarchy stage package; consumed by ``unify``
     (QRRE propagation + rating attach) and ``resolver`` (short-term
-    override, property coverage, LTV, lending group).
+    override, property coverage, LTV). The lending-group aggregates live in
+    ``lending_groups``.
 
 Key responsibilities:
 - Coalesce QRRE-relevant facility-level columns onto every exposure row
-  (Site B of the ``_FACILITY_QRRE_COUPLED_COLUMNS`` coupling).
+  (Site B of the ``_FACILITY_QRRE_COUPLED_COLUMNS`` coupling), and attach each
+  row's root (umbrella) facility limit, and what the row draws against it in
+  the root's currency, for the QRRE aggregate cap.
 - Attach counterparty rating fields (cqs / pd / internal_pd / model_id).
 - Apply the per-exposure short-term ECAI rating override.
-- Add property-collateral coverage, LTV metadata, and lending-group totals
-  to the unified frame via ``.over()`` window allocation.
+- Add property-collateral coverage and LTV metadata to the unified frame via
+  ``.over()`` window allocation (``exposure_for_retail_threshold`` is the
+  per-row amount ``lending_groups`` aggregates for the retail threshold).
+- Flag every exposure residential real estate may secure, along every route
+  the CRM allocates collateral on (``re_collateral_may_be_residential``).
 - Carry the counterparty's country onto the equity exposures, which travel
   beside the unified frame and miss the classifier's attribute join.
 
@@ -22,13 +28,17 @@ References:
 - CRR Art. 135 / 136 / 138 / 139 / 140: ECAI rating use and mapping
 - CRR Art. 123(c): retail threshold exclusion (residential property)
 - CRR Art. 126: income-producing CRE risk-weight gate
-- CRR Art. 4(1)(39): group of connected clients (lending group totals)
+- CRR Art. 154(4)(c) / PS1/26 Art. 147(5A)(c): the root facility limit that
+  caps the QRRE per-individual aggregate under a multi-option facility
 - PRA PS1/26 Art. 120(2B) Table 4A / Art. 122(3) Table 6A: short-term tables
 - PRA PS1/26 Art. 121(4): SCRA short-term trade-finance LC window (the
   trade-LC flag is inherited from the loan's parent facility only)
 - PRA PS1/26 Art. 124(4) / Art. 124A / Art. 124J: non-qualifying RE gate
 - PRA PS1/26 Art. 124C: LTV for a property supplied without one (``re_ltv``)
 - PRA PS1/26 Art. 124K: collateral-level ADC / pre-sold flags
+- PRA PS1/26 Art. 124E(1)(a) / (4): the single primary-residence property flag
+- PRA PS1/26 Art. 147(5B)/(5C): residential-security flag for the Basel 3.1
+  retail IRB floors (``enrich_with_residential_security``)
 """
 
 from __future__ import annotations
@@ -43,7 +53,15 @@ from rwa_calc.contracts.errors import (
     misscoped_short_term_rating_warning,
     unsolicited_rating_not_filtered_warning,
 )
-from rwa_calc.engine.entity_class_maps import ENTITY_TYPES_BY_SA_CLASS
+from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
+from rwa_calc.data.schemas import (
+    REAL_ESTATE_COLLATERAL_TYPES,
+    RESIDENTIAL_REAL_ESTATE_COLLATERAL_TYPES,
+)
+from rwa_calc.domain.enums import ExposureClass, PropertyType
+from rwa_calc.engine.entity_class_maps import entity_types_by_sa_class
+from rwa_calc.engine.hierarchy.facility_fx import build_facility_fx, with_facility_currency_factor
+from rwa_calc.engine.hierarchy.ratings import applicable_external_assessments
 from rwa_calc.engine.hierarchy.re_ltv import derive_missing_ltv
 from rwa_calc.engine.kernels.allocation import (
     NO_DEFAULT,
@@ -53,18 +71,35 @@ from rwa_calc.engine.kernels.allocation import (
     coalesce_attribute_levels,
     level_attribute_lookup,
 )
-from rwa_calc.engine.utils import has_required_columns, partition_by_nullable
+from rwa_calc.engine.utils import (
+    has_required_columns,
+    partition_by_nullable,
+)
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import CounterpartyLookup
     from rwa_calc.contracts.errors import CalculationError
+    from rwa_calc.engine.hierarchy.facility_fx import FacilityFx
+    from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
+
+
+#: Scratch on the real-estate collateral rows: the allocation level each row is
+#: linked at. The allocation kernel ORs a flag across the direct / facility /
+#: counterparty levels, which alone cannot tell one linked property from two at
+#: different levels; the PS1/26 Art. 124E(1)(a) single-property test counts the
+#: levels a property is linked at from this column.
+_RE_LINK_LEVEL = "_re_link_level"
+#: Prefix of the per-level "a property is linked here" scratch flags.
+_RE_PR_AT_PREFIX = "_re_pr_at_"
 
 
 def propagate_facility_qrre_columns(
     exposures: pl.LazyFrame,
     facilities: pl.LazyFrame | None,
+    *,
+    fx: FacilityFx | None = None,
 ) -> pl.LazyFrame:
     """Coalesce QRRE-relevant facility-level columns onto every exposure row.
 
@@ -78,6 +113,21 @@ def propagate_facility_qrre_columns(
     present, ``is_short_term_trade_lc`` is also inherited from the parent
     facility (and only from it — PS1/26 Art. 121(4) / CRR Art. 162(3)(b) are
     transaction-level conditions; review TR-01).
+
+    Also attaches the two inputs of the umbrella cap on the Art. 154(4)(c) /
+    Art. 147(5A)(c) QRRE per-individual aggregate (P1.355), both keyed on the
+    row's ROOT facility (``root_facility_reference``):
+
+    - ``root_facility_limit`` — the root's ``limit``. ``facility_limit`` cannot
+      serve: a drawn leg under a multi-option facility carries its immediate
+      sub-facility's limit, and a fully drawn umbrella emits no root-keyed leg.
+    - ``root_facility_utilisation`` — what the row draws against that limit, in
+      the root's currency (see ``_join_root_facility_limit``).
+
+    Runs inside ``unify``, before ``engine/fx`` rebases the frame, so every
+    amount is still in its own currency. ``fx`` is the run's
+    :func:`facility_fx.build_facility_fx`; without it amounts are compared as
+    stated, as when the run's conversion is off.
     """
     # Site B of the two-site QRRE coupling pinned by
     # `_FACILITY_QRRE_COUPLED_COLUMNS` (engine/hierarchy/__init__.py). Site A
@@ -98,7 +148,9 @@ def propagate_facility_qrre_columns(
     # (or check fresh if we skipped the branch entirely).
     exposures = _apply_qrre_defaults(exposures, qrre_schema)
 
-    return exposures
+    return _join_root_facility_limit(
+        exposures, facilities, fx if fx is not None else build_facility_fx(None, None)
+    )
 
 
 @cites("CRR Art. 135")
@@ -165,6 +217,8 @@ def apply_short_term_rating_override(
     ratings: pl.LazyFrame | None,
     counterparty_lookup: CounterpartyLookup | None = None,
     errors: list[CalculationError] | None = None,
+    *,
+    pack: ResolvedRulepack | None = None,
 ) -> pl.LazyFrame:
     """Apply per-exposure short-term rating override.
 
@@ -186,10 +240,16 @@ def apply_short_term_rating_override(
     - ``scope_type='contingent'`` -> matches the contingent exposure with the
       same ``exposure_reference`` and ``exposure_type='contingent'``.
 
-    Ties (multiple short-term ratings for the same exposure) are resolved by
-    picking the row with the lowest CQS, breaking ties by latest
-    ``rating_date``. This mirrors the external best-rating selection in
-    ``ratings.build_rating_inheritance_lazy``.
+    Each agency contributes its most recent assessment of the same item.
+    Article 138 selects the worse of the two lowest risk weights across agencies.
+
+    Art. 140(1) obligor-class gate (only when ``counterparty_lookup`` is
+    given): a match is used only where the obligor's ``entity_type`` maps to the
+    ``institution`` or ``corporate`` SA class under ``pack``'s
+    ``entity_type_to_sa_class`` — the run's resolved pack, so the gate reads the
+    same map the classifier later reads (P1.370).
+    ``pack=None`` falls back to the module default binding in
+    ``engine/entity_class_maps.py``; pipeline runs always pass the run's pack.
 
     Always returns ``exposures`` augmented with a ``has_short_term_ecai``
     boolean column (False when no override matched).
@@ -235,6 +295,8 @@ def apply_short_term_rating_override(
     # be used ONLY for institution / corporate obligors. Join the raw entity_type
     # (from the counterparty lookup — no class column exists on the frame yet;
     # the classifier derives it later) and disqualify a match on any other class.
+    # The class is read through the RUN's pack (P1.370), so the gate reads the
+    # same entity_type_to_sa_class map the classifier reads.
     # A mis-scoped match is ignored: has_short_term_ecai stays False, cqs keeps
     # its counterparty-level value and _st_assessment_cqs stays null, so the row
     # AND the Art. 120(3)(c) spillover / Art. 140(2) contamination helpers that
@@ -243,9 +305,11 @@ def apply_short_term_rating_override(
     #   (4) contamination flags.
     has_gate = counterparty_lookup is not None
     if has_gate:
-        eligible = list(ENTITY_TYPES_BY_SA_CLASS["institution"]) + list(
-            ENTITY_TYPES_BY_SA_CLASS["corporate"]
-        )
+        by_class = entity_types_by_sa_class(pack)
+        eligible = [
+            *by_class.get(ExposureClass.INSTITUTION.value, ()),
+            *by_class.get(ExposureClass.CORPORATE.value, ()),
+        ]
         gate_lookup = counterparty_lookup.counterparties.select(
             pl.col("counterparty_reference"),
             pl.col("entity_type").str.to_lowercase().alias("_st_gate_entity_type"),
@@ -304,7 +368,7 @@ def apply_short_term_rating_override(
 
 
 def _record_unsolicited_ratings(
-    unsolicited: int,
+    counts: pl.DataFrame,
     errors: list[CalculationError],
 ) -> None:
     """Append one DQ015 warning per run if any assessment is flagged unsolicited.
@@ -320,13 +384,15 @@ def _record_unsolicited_ratings(
     the condition is a portfolio-level governance fact about which ECAI
     permissions the firm holds, not a defect in any individual rating.
 
-    ``unsolicited`` is the count of rows carrying an explicit ``False`` — the
+    ``counts`` gives eligible external rows and their supplied agencies. Only
+    rows carrying an explicit ``False`` count — the
     column is nullable with a ``True`` default — taken by
     :func:`_prepare_short_term_lookup` in the same ``collect_all`` as the
     short-term lookup, so the count never pays a materialisation of its own.
     """
-    if unsolicited:
-        errors.append(unsolicited_rating_not_filtered_warning(n=unsolicited))
+    count, agencies = counts.row(0)
+    if count:
+        errors.append(unsolicited_rating_not_filtered_warning(n=count, agencies=agencies))
 
 
 def _record_misscoped_st_ratings(
@@ -377,7 +443,7 @@ def enrich_with_property_coverage(
         Exposures with columns added: residential_collateral_value,
         property_collateral_value, has_facility_property_collateral,
         re_collateral_is_adc, re_collateral_is_presold,
-        exposure_for_retail_threshold
+        re_collateral_is_primary_residence, exposure_for_retail_threshold
     """
     # Per CRR Article 147, "total amount owed" = drawn amount only (not undrawn)
     exposures = exposures.with_columns(
@@ -401,6 +467,7 @@ def enrich_with_property_coverage(
                 pl.lit(False).alias("re_collateral_non_qualifying"),
                 pl.lit(False).alias("re_collateral_is_adc"),
                 pl.lit(False).alias("re_collateral_is_presold"),
+                pl.lit(False).alias("re_collateral_is_primary_residence"),
                 pl.col("total_exposure_amount").alias("exposure_for_retail_threshold"),
             ]
         )
@@ -414,8 +481,8 @@ def enrich_with_property_coverage(
     # exposure to Art. 124J. Track per-beneficiary whether any RE collateral
     # row fails the qualifying test so the classifier can fire the gate.
     # ``is_qualifying_re`` has no schema default — null means "unreported"
-    # and is treated as qualifying here (fill_null(True) is a value fill).
-    is_non_qualifying_re = pl.col("is_qualifying_re").fill_null(True) == False  # noqa: E712
+    # and cannot establish the PRA qualifying conditions for a mixed pledge.
+    is_non_qualifying_re = ~pl.col("is_qualifying_re").eq_missing(True)
 
     # Multi-level linking with .over() allocation weights
     exposures = _join_property_collateral_multi_level(
@@ -467,91 +534,81 @@ def enrich_with_property_coverage(
     return exposures
 
 
-def enrich_with_lending_group(
+@cites("PS1/26, paragraph 147")
+def enrich_with_residential_security(
     exposures: pl.LazyFrame,
-    lending_mappings: pl.LazyFrame | None,
+    collateral: pl.LazyFrame | None,
+    collateral_links: pl.LazyFrame | None,
 ) -> pl.LazyFrame:
     """
-    Add lending group reference and exposure totals to each exposure.
+    Flag every exposure that residential real estate may secure.
 
-    Uses .over() window functions to compute group totals inline instead of
-    group_by + join-back, avoiding plan tree branching.
+    PS1/26 Art. 147(5B) assigns "retail exposures secured by residential
+    immovable property" to the (d)(ii) subclass and Art. 147(5C) sends every
+    other retail exposure to (d)(iii) other retail; the Basel 3.1 IRB floors
+    PS1/26 ties to residential security (Art. 154(4A)(b), 163(1)(b),
+    164(4)(a)) read this flag, through
+    ``engine/irb/formulas.py::commercial_only_property_security_expr``, to keep
+    a ``retail_mortgage`` row on them unless it is secured on commercial
+    property ALONE (P1.324).
 
-    Per CRR Art. 123(c), the adjusted_exposure (excluding residential property)
-    is used for retail threshold testing. When a counterparty is not part of
-    an explicit lending group, it is treated as a group-of-one per CRR Art.
-    4(1)(39) ("group of connected clients") — totals are aggregated across
-    the counterparty's own exposures rather than leaving the per-row value.
+    ``re_collateral_may_be_residential`` is True where a collateral row that is,
+    or may be, residential property reaches the exposure:
+
+    - a row is residential when ``property_type`` is ``residential``, or its
+      ``collateral_type`` is a residential synonym
+      (``RESIDENTIAL_REAL_ESTATE_COLLATERAL_TYPES``); and it MAY be residential
+      when it is real estate of any recognised spelling
+      (``REAL_ESTATE_COLLATERAL_TYPES``) not reported as ``commercial`` — an
+      ADC or unreported property type is not evidence that it is not a house;
+    - it reaches the exposure along every route the CRM allocates collateral
+      on: pledged directly (exposure / loan / contingent, or an unrecognised
+      beneficiary type, as the CRM reads it), at the parent facility or ANY
+      ancestor facility (the CRM's Art. 230-231 cascade over the facility
+      tree), at the obligor, and at each ``collateral_links`` beneficiary at
+      its own level. The collateral row's own beneficiary counts too, even
+      where the links table re-routes the item.
+
+    It records presence, not recognition: a house that the CRM does not credit
+    (ineligible, or a zero link slice) still counts, because the floors ask
+    what secures the exposure, and a wrongly residential row only keeps the
+    treatment it had before P1.324. It is never weighted and never depends on
+    input row order, unlike ``residential_collateral_value`` (drawn-basis, 0
+    on an undrawn row) and ``property_type`` (keep-first).
+
+    It reads only the ``collateral`` and ``collateral_links`` tables; with no
+    usable collateral table it is False everywhere.
 
     Args:
-        exposures: Exposures with property coverage columns already added
-        lending_mappings: Lending group parent-child mappings, or None when
-            no lending-group table was supplied — every counterparty is
-            then a group-of-one (identical to an empty mappings table)
+        exposures: Unified exposures with ``exposure_reference``,
+            ``parent_facility_reference``, ``counterparty_reference`` and the
+            ``ancestor_facilities`` closure (parent + every ancestor to root;
+            absent -> the immediate parent only)
+        collateral: Collateral with beneficiary, ``collateral_type`` and
+            ``property_type`` columns
+        collateral_links: The optional M:N collateral -> beneficiary table
 
     Returns:
-        Exposures with lending_group_reference, lending_group_total_exposure,
-        and lending_group_adjusted_exposure columns added
+        Exposures with ``re_collateral_may_be_residential`` added (Boolean,
+        never null)
     """
-    if lending_mappings is None:
-        # No lending-group table: every row's group reference is null, so
-        # the null-partition fallback below aggregates per counterparty —
-        # exactly the empty-mappings behaviour.
-        exposures = exposures.with_columns(
-            pl.lit(None).cast(pl.String).alias("lending_group_reference")
-        )
-    else:
-        # Build lending group membership
-        lending_groups = lending_mappings.select(
-            [
-                pl.col("parent_counterparty_reference").alias("lending_group_reference"),
-                pl.col("child_counterparty_reference").alias("member_counterparty_reference"),
-            ]
-        )
+    items = _residential_security_items(collateral, collateral_links)
+    if items is None:
+        return exposures.with_columns(pl.lit(False).alias("re_collateral_may_be_residential"))
 
-        parent_as_member = lending_mappings.select(
-            [
-                pl.col("parent_counterparty_reference").alias("lending_group_reference"),
-                pl.col("parent_counterparty_reference").alias("member_counterparty_reference"),
-            ]
-        ).unique()
-
-        all_members = pl.concat(
-            [lending_groups, parent_as_member],
-            how="vertical",
-        ).unique(subset=["member_counterparty_reference"], keep="first")
-
-        # Join to get lending group reference
-        exposures = exposures.join(
-            all_members,
-            left_on="counterparty_reference",
-            right_on="member_counterparty_reference",
-            how="left",
-        )
-
-    # .over() window functions for group totals (no self-join!).
-    # When no lending group, aggregate over counterparty_reference so the
-    # retail threshold test sees the obligor's full exposure, not a single
-    # line. lending_group_reference is left-join nullable, so the null-
-    # partition guard prevents pooling unrelated unmapped rows.
-    exposures = exposures.with_columns(
-        [
-            partition_by_nullable(
-                pl.col("drawn_amount").clip(lower_bound=0.0).sum().over("lending_group_reference")
-                + pl.col("nominal_amount").sum().over("lending_group_reference"),
-                "lending_group_reference",
-                pl.col("drawn_amount").clip(lower_bound=0.0).sum().over("counterparty_reference")
-                + pl.col("nominal_amount").sum().over("counterparty_reference"),
-            ).alias("lending_group_total_exposure"),
-            partition_by_nullable(
-                pl.col("exposure_for_retail_threshold").sum().over("lending_group_reference"),
-                "lending_group_reference",
-                pl.col("exposure_for_retail_threshold").sum().over("counterparty_reference"),
-            ).alias("lending_group_adjusted_exposure"),
-        ]
+    return allocate_multi_level(
+        exposures,
+        items,
+        values={},
+        basis=pl.lit(0.0),
+        level_of=beneficiary_level_expr(unknown="direct"),
+        levels=(
+            LevelSpec("direct", "exposure_reference", pro_rata=False),
+            LevelSpec("facility", "parent_facility_reference", cascade=True),
+            LevelSpec("counterparty", "counterparty_reference", pro_rata=False),
+        ),
+        flag_values={"re_collateral_may_be_residential": pl.col("_rs_present").any()},
     )
-
-    return exposures
 
 
 def attach_obligor_country_to_equity(
@@ -616,6 +673,14 @@ def add_collateral_ltv(
     commercial type with it — and any collateral file at all discarded the
     loan-level ``ltv`` (review RE-10 / CL-08).
 
+    ``property_type`` leaves here lowercased on both paths (collateral or
+    loan-level) — the same normalisation the input contract's DQ006 check
+    applies — so a downstream reader may compare it exactly to ``"commercial"``
+    / ``"residential"`` (:func:`_lowercase_property_type`, P1.362). Lowercasing
+    is all it does: a value DQ006 rejects (``"Comercial"``, ``" commercial"``)
+    comes out lowercased but still matches no limb, and loan-level
+    ``property_type`` is not value-checked at all.
+
     Args:
         exposures: Unified exposures with exposure_reference
         collateral: Collateral data with beneficiary_reference and property_ltv (optional)
@@ -628,7 +693,9 @@ def add_collateral_ltv(
     # Requires beneficiary_reference and property_ltv columns
     required_cols = {"beneficiary_reference", "property_ltv"}
     if not has_required_columns(collateral, required_cols):
-        return _add_ltv_defaults_for_missing_collateral(exposures)
+        return _add_ltv_defaults_for_missing_collateral(exposures).with_columns(
+            _lowercase_property_type()
+        )
 
     # Rows with LTV data, plus real-estate rows without it (their property
     # attributes still describe the security). A stable sort puts LTV-bearing
@@ -640,6 +707,8 @@ def add_collateral_ltv(
     ).sort(pl.col("property_ltv").is_null(), maintain_order=True)
     exposures = exposures.with_columns(
         pl.col("ltv").alias("_loan_ltv"),
+        pl.col("has_income_cover").alias("_loan_income_cover"),
+        pl.col("property_type").alias("_loan_property_type"),
         pl.col("is_qualifying_re").alias("_loan_qualifying_re"),
     )
 
@@ -647,12 +716,21 @@ def add_collateral_ltv(
     # coalesce direct -> facility -> counterparty so the most specific
     # collateral wins (the allocation kernel's attribute-precedence sibling).
     # The collateral frame is sealed at the loader edge, so the four property
-    # columns always exist; ``is_income_producing`` is loader-defaulted
-    # (schema default False), so no null fill needed. NOTE the preserved
+    # columns always exist. A missing income-dependence assessment stays
+    # null until the classifier applies the regime's rule. NOTE the preserved
     # LTV-copy drift: the direct filter is ``["exposure", "loan"]`` with no
     # otherwise — contingent-beneficiary collateral is silently excluded here
     # (unlike the property-coverage copy's unknown->direct fallback).
+    charge_columns = (
+        "external_prior_charge_ltv",
+        "own_prior_charge_ltv",
+        "external_pari_passu_ltv",
+    )
+    ltv_collateral = ensure_columns(
+        ltv_collateral, {name: ColumnSpec(pl.Float64, required=False) for name in charge_columns}
+    )
     attributes = (
+        *((name, pl.col(name)) for name in charge_columns),
         ("ltv", pl.col("property_ltv")),
         ("property_type", pl.col("property_type")),
         ("income_cover", pl.col("is_income_producing")),
@@ -700,23 +778,27 @@ def add_collateral_ltv(
         )
     )
 
-    # Earliest-prefix non-null wins; has_income_cover defaults to False when
-    # no level provided a value.
+    # Prefer the nearest reported collateral assessment, then the exposure input.
     exposures = coalesce_attribute_levels(
         exposures,
         prefixes=("direct", "facility", "cp"),
         specs=(
             ("ltv", "ltv", NO_DEFAULT),
             ("property_type", "property_type", NO_DEFAULT),
-            ("income_cover", "has_income_cover", False),
+            ("income_cover", "has_income_cover", NO_DEFAULT),
             ("qualifying_re", "is_qualifying_re", NO_DEFAULT),
             ("prior_charge_ltv", "prior_charge_ltv", NO_DEFAULT),
+            *((name, name, NO_DEFAULT) for name in charge_columns),
         ),
     )
     exposures = exposures.with_columns(
         pl.coalesce("ltv", "_loan_ltv").alias("ltv"),
         pl.coalesce("is_qualifying_re", "_loan_qualifying_re").alias("is_qualifying_re"),
-    ).drop("_loan_ltv", "_loan_qualifying_re")
+        pl.coalesce("has_income_cover", "_loan_income_cover").alias("has_income_cover"),
+        pl.coalesce("property_type", "_loan_property_type")
+        .str.to_lowercase()
+        .alias("property_type"),
+    ).drop("_loan_ltv", "_loan_income_cover", "_loan_property_type", "_loan_qualifying_re")
     return derive_missing_ltv(exposures, collateral)
 
 
@@ -784,6 +866,92 @@ def _join_facility_qrre_columns(
     return exposures, exp_schema
 
 
+@cites("CRR Art. 154(4)")
+@cites("PS1/26, paragraph 147")
+def _join_root_facility_limit(
+    exposures: pl.LazyFrame,
+    facilities: pl.LazyFrame | None,
+    fx: FacilityFx,
+) -> pl.LazyFrame:
+    """Attach ``root_facility_limit`` and ``root_facility_utilisation``.
+
+    Both are keyed on ``root_facility_reference`` (set by
+    ``unify._join_facility_metadata`` for every leg — the multi-level root, the
+    parent itself for a single-level facility, null for a row with no facility),
+    so a loan drawn under a sub-facility and the root's own waterfall / residual
+    legs carry the SAME umbrella terms.
+
+    - ``root_facility_limit``: the root's limit as supplied, in the root's
+      currency, never fabricated — null when the root has no limit, and a typed
+      null with no facilities frame. The facilities table may repeat a
+      reference (DQ004; the run continues), so the join reads ONE row per
+      reference (``_root_facility_terms``) and can never copy a leg.
+    - ``root_facility_utilisation``: what the row draws against the root's
+      limit, in the ROOT's currency — the amounts headroom netting reads
+      (``facility_undrawn.facility_utilisation_rows``): a loan's drawn balance
+      and a contingent's amount, which the unified frame holds in
+      ``drawn_amount`` when on-balance-sheet and ``nominal_amount`` when off.
+      Each is floored at zero, so a credit balance never understates the
+      drawings. A headroom row (undrawn, waterfall, residual, facility share)
+      draws nothing. Null where the run holds no rate to put a non-zero drawing
+      in the root's currency: unmeasurable, never zero.
+    """
+    if facilities is None:
+        return exposures.with_columns(
+            pl.lit(None, dtype=pl.Float64).alias("root_facility_limit"),
+            pl.lit(None, dtype=pl.Float64).alias("root_facility_utilisation"),
+        )
+    with_root = with_facility_currency_factor(
+        exposures.join(
+            _root_facility_terms(facilities),
+            left_on="root_facility_reference",
+            right_on="_root_fac_ref",
+            how="left",
+            maintain_order="left",
+        ),
+        fx,
+        amount_currency="currency",
+        facility_currency="_root_currency",
+        factor="_root_fx_factor",
+    )
+    drawing = (
+        pl.when(pl.col("exposure_type").is_in(["loan", "contingent"]))
+        .then(
+            pl.max_horizontal(pl.col("drawn_amount"), pl.lit(0.0))
+            + pl.max_horizontal(pl.col("nominal_amount"), pl.lit(0.0))
+        )
+        .otherwise(pl.lit(0.0))
+    )
+    return with_root.with_columns(
+        pl.when(drawing.eq(0.0))
+        .then(pl.lit(0.0))
+        .otherwise(drawing * pl.col("_root_fx_factor"))
+        .alias("root_facility_utilisation")
+    ).drop("_root_currency", "_root_fx_factor")
+
+
+def _root_facility_terms(facilities: pl.LazyFrame) -> pl.LazyFrame:
+    """One ``(_root_fac_ref, root_facility_limit, _root_currency)`` row per facility.
+
+    Where the facilities table repeats a reference and the copies disagree, the
+    limit is the one that caps LEAST: null (no cap) if any copy's limit is null
+    or the copies disagree on currency, else the largest limit. Identical copies
+    give their common limit.
+    """
+    limit = pl.col("limit")
+    return (
+        facilities.group_by("facility_reference")
+        .agg(
+            pl.when((limit.null_count() > 0) | (pl.col("currency").n_unique() > 1))
+            .then(pl.lit(None, dtype=pl.Float64))
+            .otherwise(limit.max())
+            .alias("root_facility_limit"),
+            pl.col("currency").first().alias("_root_currency"),
+        )
+        .rename({"facility_reference": "_root_fac_ref"})
+    )
+
+
 def _join_property_collateral_multi_level(
     exposures: pl.LazyFrame,
     all_property_collateral: pl.LazyFrame,
@@ -814,32 +982,38 @@ def _join_property_collateral_multi_level(
             residential rows are filtered inline via ``filter(is_residential)``
             within the conditional ``group_by`` aggregate.
         is_non_qualifying_re: Per-collateral-row predicate flagging RE that
-            fails Art. 124A (``is_qualifying_re == False``); aggregated to a
+            lacks an effective affirmative Art. 124A assessment under Basel 3.1; aggregated to a
             per-beneficiary ``re_collateral_non_qualifying`` flag for the
             PRA PS1/26 Art. 124(4) all-or-nothing gate.
 
     Returns:
         Exposures with residential_collateral_value, property_collateral_value,
-        has_facility_property_collateral, re_collateral_non_qualifying and the
+        has_facility_property_collateral, re_collateral_non_qualifying, the
         collateral ADC flags re_collateral_is_adc / re_collateral_is_presold
-        (PS1/26 Art. 124K) added
+        (PS1/26 Art. 124K) and re_collateral_is_primary_residence (PS1/26
+        Art. 124E(1)(a), see :func:`_single_primary_residence_expr`) added
     """
     is_residential = pl.col("property_type").str.to_lowercase() == "residential"
+    level_of = beneficiary_level_expr(unknown="direct")
+    levels = (
+        LevelSpec("direct", "exposure_reference", pro_rata=False),
+        LevelSpec("facility", "parent_facility_reference", weights="window"),
+        LevelSpec("counterparty", "counterparty_reference", weights="window"),
+    )
+    primary_residence_flags = _primary_residence_flag_values(
+        is_residential, [lv.name for lv in levels]
+    )
 
     allocated = allocate_multi_level(
         exposures,
-        all_property_collateral,
+        all_property_collateral.with_columns(level_of.alias(_RE_LINK_LEVEL)),
         values={
             "residential_collateral_value": pl.col("market_value").filter(is_residential).sum(),
             "property_collateral_value": pl.col("market_value").sum(),
         },
         basis=pl.col("total_exposure_amount"),
-        level_of=beneficiary_level_expr(unknown="direct"),
-        levels=(
-            LevelSpec("direct", "exposure_reference", pro_rata=False),
-            LevelSpec("facility", "parent_facility_reference", weights="window"),
-            LevelSpec("counterparty", "counterparty_reference", weights="window"),
-        ),
+        level_of=level_of,
+        levels=levels,
         any_positive={"has_facility_property_collateral": "property_collateral_value"},
         # Review RE-01 / RE-02: the collateral-level ADC flags, any-True per
         # beneficiary and OR-ed across levels (``is_adc`` / ``is_presold`` are
@@ -849,6 +1023,7 @@ def _join_property_collateral_multi_level(
             "re_collateral_is_adc": pl.col("is_adc").any(),
             "re_collateral_is_presold": pl.col("is_presold").any(),
             "_re_collateral_non_residential": (~is_residential.fill_null(False)).any(),
+            **primary_residence_flags,
         },
     )
     # Art. 124K(2)'s 100% is for ADC financing residential development only, so
@@ -858,8 +1033,110 @@ def _join_property_collateral_multi_level(
     return allocated.with_columns(
         (pl.col("re_collateral_is_presold") & ~pl.col("_re_collateral_non_residential")).alias(
             "re_collateral_is_presold"
+        ),
+        _single_primary_residence_expr(),
+    ).drop("_re_collateral_non_residential", *primary_residence_flags)
+
+
+def _primary_residence_flag_values(
+    is_residential: pl.Expr, level_names: list[str]
+) -> dict[str, pl.Expr]:
+    """Per-beneficiary scratch flags for the Art. 124E(1)(a) single-property test.
+
+    Evaluated by the allocation kernel per (level, beneficiary) and OR-ed across
+    levels: whether any linked property is NOT an attested residential primary
+    residence, whether one beneficiary carries two or more properties, and, per
+    allocation level in ``level_names``, whether a property is linked at that
+    level.
+
+    A row attests limb (a) only when ``is_primary_residence`` is True AND its
+    ``property_type`` is residential (``is_residential``): Art. 124E(1)(a) is a
+    limb of the RESIDENTIAL materiality test, while a commercial property is
+    decided by Art. 124E(6) (materially dependent unless "predominantly used by
+    the borrower for its own business purpose" — a home is not). Null in either
+    column is not an attestation. This is the same residential gate the sibling
+    ``re_collateral_is_presold`` applies for Art. 124K(2).
+    """
+    attested = pl.col("is_primary_residence").eq_missing(True) & is_residential.eq_missing(True)
+    flags: dict[str, pl.Expr] = {
+        "_re_pr_unattested": (~attested).any(),
+        "_re_pr_several": pl.len() > 1,
+    }
+    flags |= {
+        f"{_RE_PR_AT_PREFIX}{name}": (pl.col(_RE_LINK_LEVEL) == name).any() for name in level_names
+    }
+    return flags
+
+
+@cites("PS1/26, paragraph 124E")
+def _single_primary_residence_expr() -> pl.Expr:
+    """``re_collateral_is_primary_residence``: the PS1/26 Art. 124E(1)(a) security test.
+
+    Art. 124E(1)(a): an exposure "to one or more natural persons ... secured by a
+    single property that is the obligor's primary residence" is not materially
+    dependent on the property's cash flows; Art. 124E(4): "each separate housing
+    unit shall count as an individual property". True only where the exposure's
+    real-estate security is exactly ONE linked collateral row — one level, one row
+    there — and that row is a residential property whose ``is_primary_residence``
+    is True (the collateral flag attests the single housing unit; a commercial row
+    is Art. 124E(6)'s to decide, never limb (a)'s). A home pledged beside a buy-to-let, two
+    flagged properties, or a property at the loan level plus one at the
+    counterparty level is not "a single property". Never null. The natural-person
+    half of the limb is the classifier's to test.
+    """
+    levels_linked = pl.sum_horizontal(pl.col(f"^{_RE_PR_AT_PREFIX}.*$").cast(pl.Int8))
+    return (~pl.col("_re_pr_unattested") & ~pl.col("_re_pr_several") & (levels_linked == 1)).alias(
+        "re_collateral_is_primary_residence"
+    )
+
+
+def _residential_security_items(
+    collateral: pl.LazyFrame | None,
+    collateral_links: pl.LazyFrame | None,
+) -> pl.LazyFrame | None:
+    """The (beneficiary_type, beneficiary_reference) pairs residential RE may secure.
+
+    One item per collateral row that is, or may be, residential property (see
+    :func:`enrich_with_residential_security`) at its own beneficiary, plus one
+    per ``collateral_links`` row naming such an item at the link's beneficiary.
+    Returns ``None`` when the collateral table cannot be read, so the caller
+    writes a definite False.
+    """
+    required = {"beneficiary_reference", "beneficiary_type", "collateral_type", "property_type"}
+    if not has_required_columns(collateral, required):
+        return None
+
+    kind = pl.col("property_type").str.to_lowercase()
+    coll_type = pl.col("collateral_type").str.to_lowercase()
+    # A null term (no collateral_type) drops out of the filter, so no null fill.
+    may_be_residential = (
+        kind.eq_missing(PropertyType.RESIDENTIAL.value)
+        | coll_type.is_in(RESIDENTIAL_REAL_ESTATE_COLLATERAL_TYPES)
+        | (
+            coll_type.is_in(REAL_ESTATE_COLLATERAL_TYPES)
+            & kind.eq_missing(PropertyType.COMMERCIAL.value).not_()
         )
-    ).drop("_re_collateral_non_residential")
+    )
+    residential = collateral.filter(may_be_residential)
+    pair = (
+        pl.col("beneficiary_type").cast(pl.String),
+        pl.col("beneficiary_reference").cast(pl.String),
+    )
+    items = residential.select(*pair)
+
+    link_columns = {"collateral_reference", "beneficiary_type", "beneficiary_reference"}
+    if has_required_columns(collateral_links, link_columns) and has_required_columns(
+        collateral, {"collateral_reference"}
+    ):
+        linked = collateral_links.join(
+            residential.select(pl.col("collateral_reference").cast(pl.String)).unique(),
+            left_on=pl.col("collateral_reference").cast(pl.String),
+            right_on="collateral_reference",
+            how="semi",
+        ).select(*pair)
+        items = pl.concat([items, linked], how="vertical")
+
+    return items.with_columns(pl.lit(True).alias("_rs_present"))
 
 
 def _add_ltv_defaults_for_missing_collateral(exposures: pl.LazyFrame) -> pl.LazyFrame:
@@ -877,12 +1154,31 @@ def _add_ltv_defaults_for_missing_collateral(exposures: pl.LazyFrame) -> pl.Lazy
     default_specs: tuple[tuple[str, pl.Expr], ...] = (
         ("ltv", pl.lit(None).cast(pl.Float64).alias("ltv")),
         ("property_type", pl.lit(None).cast(pl.Utf8).alias("property_type")),
-        ("has_income_cover", pl.lit(False).alias("has_income_cover")),
+        ("has_income_cover", pl.lit(None, dtype=pl.Boolean).alias("has_income_cover")),
         ("is_qualifying_re", pl.lit(None).cast(pl.Boolean).alias("is_qualifying_re")),
         ("prior_charge_ltv", pl.lit(None).cast(pl.Float64).alias("prior_charge_ltv")),
     )
     defaults = [expr for col, expr in default_specs if col not in existing]
     return exposures.with_columns(defaults) if defaults else exposures
+
+
+def _lowercase_property_type() -> pl.Expr:
+    """``property_type`` lowercased (P1.362).
+
+    The input contract validates ``property_type`` case-insensitively
+    (``contracts/validation.py`` lowercases before its DQ006 membership test), so
+    ``"Commercial"`` is a valid input, while the readers downstream — the SA
+    real-estate routing (``sa/re_class.is_commercial_re_class``, the Basel 3.1
+    ``b31_real_estate_route``), the CRR Art. 164(4) LGD-floor bucket and the
+    COREP / Pillar 3 property-kind rows — compare it to the lowercase value.
+    This applies exactly the contract's normalisation and nothing more: it does
+    not strip whitespace or map a misspelling onto a ``PropertyType`` member.
+    Before this, a retail-mortgage row secured on commercial property spelt
+    ``"Commercial"`` missed the commercial limb and was priced on the residential
+    ladder through its class string (CRR Art. 125 instead of Art. 126; PS1/26
+    Art. 124F instead of Art. 124H), with no error raised. Null stays null.
+    """
+    return pl.col("property_type").str.to_lowercase().alias("property_type")
 
 
 def _prepare_short_term_lookup(
@@ -909,30 +1205,18 @@ def _prepare_short_term_lookup(
     # errors; here we silently ignore them so the pipeline keeps running.
     # ``is_short_term`` is loader-defaulted to False (Boolean schema default),
     # so no null fill is needed.
-    st_ratings = ratings.filter(
+    scoped = ratings.filter(
         pl.col("is_short_term")
         & pl.col("scope_type").is_not_null()
         & pl.col("scope_id").is_not_null()
-        & pl.col("counterparty_reference").is_not_null()
-    ).select(
-        [
-            pl.col("counterparty_reference").alias("_st_cp"),
-            pl.col("scope_type").alias("_st_scope_type"),
-            pl.col("scope_id").alias("_st_scope_id"),
-            pl.col("cqs").alias("_st_cqs"),
-            pl.col("rating_date").alias("_st_rating_date"),
-        ]
     )
-
-    # Per-scope best-rating selection: lowest CQS, then latest date.
-    st_ratings = (
-        st_ratings.sort(
-            ["_st_cqs", "_st_rating_date"],
-            descending=[False, True],
-            nulls_last=True,
-        )
-        .group_by(["_st_cp", "_st_scope_type", "_st_scope_id"])
-        .first()
+    st_ratings = applicable_external_assessments(
+        scoped, ["counterparty_reference", "scope_type", "scope_id"]
+    ).select(
+        pl.col("counterparty_reference").alias("_st_cp"),
+        pl.col("scope_type").alias("_st_scope_type"),
+        pl.col("scope_id").alias("_st_scope_id"),
+        pl.col("cqs").alias("_st_cqs"),
     )
 
     # Materialise the small short-term lookup eagerly so the three scope-
@@ -943,12 +1227,19 @@ def _prepare_short_term_lookup(
     # stopped being true (arch_check ``engine_presence_guard_sites``).
     plans = [st_ratings]
     if errors is not None:
+        # Standalone callers can supply a thin rating view without an agency.
+        # An optional selector resolves from the same plan as the warning count.
+        agency = pl.coalesce(
+            pl.selectors.by_name("rating_agency", require_all=False), pl.lit(None, pl.String)
+        )
         plans.append(
-            ratings.filter(pl.col("is_solicited").eq_missing(other=False)).select(pl.len())
+            ratings.filter(
+                (pl.col("rating_type") == "external") & pl.col("is_solicited").eq_missing(False)
+            ).select(pl.len(), agency.drop_nulls().unique().sort().str.join(", ").alias("agencies"))
         )
     frames = pl.collect_all(plans)
     if errors is not None:
-        _record_unsolicited_ratings(int(frames[1].item()), errors)
+        _record_unsolicited_ratings(frames[1], errors)
     st_ratings_df = frames[0]
     if st_ratings_df.height == 0:
         return None

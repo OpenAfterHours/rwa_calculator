@@ -81,7 +81,7 @@ GET /api/lineage?run_id=…&template=c07_00&sheet=corporate&row=0010&col=0220
   "is_source_backed": true,
   "filter_terms": [],
   "scope": [
-    "Standardised-approach legs, plus BOTH counterparty-credit-risk populations — FCCM SFT rows and SA-CCR derivative netting sets. The CCR rows are admitted by risk type (not by the approach label, which the output floor relabels), and Annex II breaks them out in rows 0090-0130",
+    "Standardised-approach legs, plus BOTH counterparty-credit-risk populations — FCCM SFT rows and SA-CCR derivative netting sets. The CCR rows are admitted by risk type (not by the approach label, which the output floor relabels), and Annex II breaks them out in rows 0090-0130. A CCR row whose ORIGIN approach is IRB is an IRB exposure and is not admitted that way; only its part substituted onto an SA guarantor enters, on the post-substitution basis",
     "Specialised lending is merged into corporate (Art. 112(1)(g): under the standardised approach SL is a corporate sub-type)",
     "Sheet: obligor class = corporate"
   ],

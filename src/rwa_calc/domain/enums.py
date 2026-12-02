@@ -620,25 +620,25 @@ class EquityType(StrEnum):
     """Central bank equity - 0% CRR SA (sovereign treatment)"""
 
     LISTED = "listed"
-    """Listed equity on recognised exchange - 100% CRR SA / 250% B31 SA / 290% IRB Simple"""
+    """Listed equity on recognised exchange - 100% CRR SA / 250% B31 SA (never higher risk) / 290% IRB Simple"""
 
     EXCHANGE_TRADED = "exchange_traded"
-    """Explicitly exchange-traded - 100% CRR SA / 250% B31 SA / 290% IRB Simple"""
+    """Explicitly exchange-traded - 100% CRR SA / 250% B31 SA (never higher risk) / 290% IRB Simple"""
 
     GOVERNMENT_SUPPORTED = "government_supported"
-    """Government programme equity - 100% CRR SA / 250% B31 SA (Art. 133(3)) / 190% IRB Simple"""
+    """Government programme equity - 100% CRR SA / 250% B31 SA (Art. 133(3); 400% if unlisted with business age < 5y, Art. 133(4)) / 190% IRB Simple"""
 
     UNLISTED = "unlisted"
     """Unlisted equity - 100% CRR SA (Art. 133(2)) / 250% B31 SA / 370% IRB Simple"""
 
     SPECULATIVE = "speculative"
-    """Speculative unlisted - 100% CRR SA (Art. 133(2)) / 400% B31 SA / 370% IRB Simple"""
+    """Asserted higher-risk equity - 100% CRR SA (Art. 133(2)) / 400% B31 SA (Art. 133(4), unless listed or business age >= 5y, then 250%) / 370% IRB Simple"""
 
     PRIVATE_EQUITY = "private_equity"
-    """Private equity holdings - 100% CRR SA (Art. 133(2)) / 400% B31 SA (Art. 133(5)) / 370% IRB Simple"""
+    """Private equity holdings - 100% CRR SA (Art. 133(2)) / 400% B31 SA (Art. 133(4), unlisted and business age < 5y or unknown) / 370% IRB Simple"""
 
     PRIVATE_EQUITY_DIVERSIFIED = "private_equity_diversified"
-    """PE in diversified portfolio - 100% CRR SA / 400% B31 SA (Art. 133(5)) / 190% IRB Simple"""
+    """PE in diversified portfolio - 100% CRR SA / 400% B31 SA (Art. 133(4), unlisted and business age < 5y or unknown) / 190% IRB Simple"""
 
     SUBORDINATED_DEBT = "subordinated_debt"
     """Subordinated debt / non-equity own funds - 100% CRR SA / 150% B31 SA (Art. 133(1))"""
@@ -666,7 +666,8 @@ class EquityApproach(StrEnum):
     """
     Article 133 Standardised Approach:
     - CRR: 0% central bank, 100% all other equity (Art. 133(2) flat)
-    - B31: 0% central bank, 100% govt-supported, 250% standard, 400% higher-risk
+    - B31: 0% central bank, 150% subordinated debt, 250% standard (incl.
+      govt-supported and Art. 133(6)(c) significant investments), 400% higher-risk
     """
 
     IRB_SIMPLE = "irb_simple"
@@ -814,6 +815,16 @@ class PpuReason(StrEnum):
       ("of which: Exposures under sequential IRB implementation")
     - null / no-match (SA fallback, no permission)          -> neither (row 0010 only)
 
+    Regime status of the Art. 150(1) points the ``ART_150_1_*`` members name:
+
+    - UK CRR (to 31 Dec 2026): points (a)-(j) are all in the text, but point (f)
+      cross-refers to a paragraph the UK omitted (see ``ART_150_1_F``).
+    - Basel 3.1 (PS1/26, from 1 Jan 2027): points (a)-(d) and (f)-(j) are
+      "[Note: Provision left blank]", i.e. deleted. Of these members only point (e)
+      survives; the new points (k) (roll-out classes) and (l) (types of exposures)
+      have no member yet. The deleted codes are still accepted on Basel 3.1 runs —
+      the value is provenance only and moves no risk weight.
+
     References:
     - CRR Art. 150(1)(a)-(j): permanent partial use (PPU) conditions
     - CRR Art. 148: sequential IRB roll-out
@@ -835,7 +846,19 @@ class PpuReason(StrEnum):
     """Art. 150(1)(e): intra-group exposures to parent / subsidiary / sister entities."""
 
     ART_150_1_F = "art_150_1_f"
-    """Art. 150(1)(f): inter-institution exposures meeting Art. 113(7) (IPS)."""
+    """Art. 150(1)(f): inter-institution exposures meeting Art. 113(7) — inoperative in the UK.
+
+    UK CRR (to 31 Dec 2026): point (f) is unamended and still cross-refers to
+    Art. 113(7), but that paragraph (the institutional protection scheme provision)
+    was omitted on 31.12.2020 by S.I. 2018/1401 reg. 111(3). The cross-reference is
+    left dangling, so no UK exposure can meet point (f).
+
+    Basel 3.1 (PS1/26, from 1 Jan 2027): point (f) is
+    "[Note: Provision left blank]", i.e. deleted. PS1/26 reuses the number
+    Art. 113(7) for an unrelated rule — the conditions a firm holding the
+    Art. 113(6) intragroup 0% permission must keep meeting — so point (f) must not
+    be read as pointing there. Intragroup PPU is point (e) (``ART_150_1_E``), not (f).
+    """
 
     ART_150_1_G = "art_150_1_g"
     """Art. 150(1)(g): equity exposures to 0% RW entities under Chapter 2."""

@@ -15,6 +15,13 @@
 # suite xfails it STRICTLY, so the liability is visible and a later fix forces the
 # entry out rather than silently passing.
 #
+# The `known_difference` cells are a parked-findings register:
+# `scripts/check_parked_registers.py --check` (run on every dev-loop pytest by
+# `tests/contracts/test_parked_register_ratchet.py`) requires each one to carry an
+# `OWNER: P<n>.<n>` token naming the plan bullet that owns it, and the set of cell
+# ids may only SHRINK against `scripts/parked_registers_baseline.json` — a new
+# known_difference is a hand-edit of that baseline, made where review sees it.
+#
 # ---------------------------------------------------------------------------
 # Semantics
 # ---------------------------------------------------------------------------
@@ -180,6 +187,27 @@ over-read:
    generator's own classification held to the taxonomy's members, not a second
    opinion. Nor do the three Total-sheet cells settle what a Total reports in a
    NON-additive column (limits 6).
+
+9. IRB-METHOD EQUITY IN OV1 (recorded 2026-11-24, P1.343). This portfolio's
+   only equity leg (LN011, `entity_type="equity"` on the LOANS table) never
+   passes the equity calculator, so no leg seals an `equity_method` and no IRB
+   equity exists here. Two OV1 re-derivations below are therefore NARROWER than
+   the rule and pass only because of that:
+   - `ov1-2-a` / `ov1-2-c` put every `equity`-origin leg in row 2. Stale since
+     P1.332: an Art. 155(2) `irb_simple` leg is row UK 4a, and row 2 is
+     "Chapter 2 of Title II of Part Three CRR" only.
+   - `ov1-3-a` / `ov1-3-c` re-derive row 3 as `foundation_irb` only. Since
+     P1.343, Art. 155(3) `pd_lgd` and an IRB firm's Art. 48(4) `irb_fixed_rw`
+     equity are disclosed in row 3 as well (Chapter 3, not UK 4a; prescribed
+     LGD/M under Art. 165(2)/(3), hence F-IRB, not A-IRB).
+   A future IRB-equity leg in PORTFOLIO will turn all four red. Re-derive them
+   from the UK OV1 instructions (rows 2 / 3 / UK 4a / 5) when that happens. Do
+   NOT copy `pillar3/ov1.py`'s predicate into them: a second opinion written
+   from the code's own sentence proves nothing (.claude/LESSONS.md B3). Until
+   then, the CRR IRB-equity split is held by
+   `tests/acceptance/reporting/test_p1_343_ov1_irb_method_equity.py` and
+   `test_p1_332_ov1_equity_partition.py`, against hand-derived values and
+   C 02.00.
 """
 
 # ===========================================================================
@@ -1684,10 +1712,10 @@ B31 c0282 one. Dropping the coalesce reddens this cell at 28,000.00.
 # ===========================================================================
 
 [[cell]]
-id = "c0802-corporate-pd025-0110"
+id = "c0802-corporate-grade-a-0110"
 template = "C0802"
 member = "corporate"
-row = "0.25% - 0.50%"
+row = "A"
 column = "0110"
 regimes = ["CRR"]
 metric = "sum"
@@ -1696,41 +1724,20 @@ scale = 1.0
 where = [
   { column = "reporting_approach", op = "in", values = ["foundation_irb", "advanced_irb"] },
   { column = "reporting_class", op = "equals", value = "corporate" },
-  { column = "pd_floored", op = "ge", value = "0.0025" },
-  { column = "pd_floored", op = "lt", value = "0.005" },
+  { column = "cp_internal_rating_grade", op = "equals", value = "A" },
 ]
 citation = "CRR Annex II C 08.02 rows/columns (p.108) referring to C 08.01 c0110 (p.100); CRR Art. 180"
 basis = """
-Two bands are populated on this sheet, so the band boundary is load-bearing: a
-cell that took the whole class would break here. Slotting is excluded because
-C 08.02 is a grade breakdown and a slotting leg has no obligor grade.
-
-WEAKEST CELL IN THE FILE ON THE INDEPENDENCE AXIS, corrected 2026-08-09. This
-basis used to say "the boundaries are the published COREP scale". They are NOT
-published anywhere. C 08.01 r0070 (p.107) is explicit in the other direction: "A
-supervisory master scale is not used. Instead, institutions shall determine the
-scale to be used themselves." C 08.02's published row axis is the institution's OWN
-grades in ascending PD order, so ANY banding of them is a reporting choice, and the
-0.25/0.50/0.75/2.50 boundaries used here are the engine's own
-`reporting/corep/templates.py::PD_BANDS` constant, as is the label string. That
-makes the whole ROW AXIS of these two cells engine-derived rather than
-independently sourced — a second copy, not a second opinion, on that axis.
-(.claude/LESSONS.md E4 says the same thing from the other side: band labels live
-only in the template workbook, not the instruction PDFs.)
-
-They still earn their place, on a narrower claim: given the engine's own band
-edges, these cells independently assert WHICH LEGS fall in each band and WHICH
-CARRIER the cell sums, so a band swap, a carrier swap or a widened interval is
-detected — that was demonstrated by mutation (widening this band to 0.025 produced
-a 8,750,000.00 delta). What they cannot detect is a wrong band edge, because both
-sides would move together.
+The rating tank assigns the obligor grade independently of the exposure amount and PD.
+Annex II C 08.02 uses the institution's scale. The fixture has two corporate grades,
+so a sheet total or a grade swap disagrees with the leg-level EAD rederivation.
 """
 
 [[cell]]
-id = "c0802-corporate-pd075-0110"
+id = "c0802-corporate-grade-b-0110"
 template = "C0802"
 member = "corporate"
-row = "0.75% - 2.50%"
+row = "B"
 column = "0110"
 regimes = ["CRR"]
 metric = "sum"
@@ -1739,14 +1746,13 @@ scale = 1.0
 where = [
   { column = "reporting_approach", op = "in", values = ["foundation_irb", "advanced_irb"] },
   { column = "reporting_class", op = "equals", value = "corporate" },
-  { column = "pd_floored", op = "ge", value = "0.0075" },
-  { column = "pd_floored", op = "lt", value = "0.025" },
+  { column = "cp_internal_rating_grade", op = "equals", value = "B" },
 ]
 citation = "CRR Annex II C 08.02 rows/columns (p.108) referring to C 08.01 c0110 (p.100); CRR Art. 180"
 basis = """
-As c0802-corporate-pd025-0110, including its recorded weakness: the band edges and
-the label are the engine's `PD_BANDS`, not a published scale, so this cell's row
-axis is not independently sourced.
+The rating tank assigns the obligor grade independently of the exposure amount and PD.
+Annex II C 08.02 uses the institution's scale. The fixture has two corporate grades,
+so a sheet total or a grade swap disagrees with the leg-level EAD rederivation.
 """
 
 # ===========================================================================
@@ -2116,10 +2122,10 @@ by approach as well as class (section note above).
 """
 
 [[cell]]
-id = "c0802-corporate-pd025-0110-b31"
+id = "c0802-corporate-grade-a-0110-b31"
 template = "C0802"
 member = "corporate_non_sme_firb"
-row = "0.25% - 0.50%"
+row = '{"model":"TEST_FULL_IRB","grade":"A"}'
 column = "0110"
 regimes = ["B31"]
 metric = "sum"
@@ -2129,22 +2135,20 @@ where = [
   { column = "reporting_approach", op = "equals", value = "foundation_irb" },
   { column = "reporting_class", op = "equals", value = "corporate" },
   { column = "exposure_subclass", op = "equals", value = "corporate_other" },
-  { column = "pd_floored", op = "ge", value = "0.0025" },
-  { column = "pd_floored", op = "lt", value = "0.005" },
+  { column = "cp_internal_rating_grade", op = "equals", value = "A" },
 ]
 citation = "CRR Annex II C 08.02 rows/columns (p.108) referring to C 08.01 c0110 (p.100); CRR Art. 180; PS1/26 Annex II §3.3.2 ¶76 item 3.4 (p.99); BoE Banking Taxonomy v4.1.1 OF08.02.01.01 sheet 0012"
 basis = """
-Basel 3.1 twin of `c0802-corporate-pd025-0110`, on published sheet 0012 —
-"Corporates - Other general corporates - non-SME (FIRB approach)". The cell,
-carrier and basis are that cell's; what differs is the SHEET, which under Basel
-3.1 is cut by approach as well as class (section note above).
+The rating tank assigns the obligor grade independently of the exposure amount and PD.
+Annex II C 08.02 uses the institution's scale. The fixture has two corporate grades,
+so a sheet total or a grade swap disagrees with the leg-level EAD rederivation.
 """
 
 [[cell]]
-id = "c0802-corporate-pd075-0110-b31"
+id = "c0802-corporate-grade-b-0110-b31"
 template = "C0802"
 member = "corporate_non_sme_firb"
-row = "0.75% - 2.50%"
+row = '{"model":"TEST_FULL_IRB","grade":"B"}'
 column = "0110"
 regimes = ["B31"]
 metric = "sum"
@@ -2154,15 +2158,13 @@ where = [
   { column = "reporting_approach", op = "equals", value = "foundation_irb" },
   { column = "reporting_class", op = "equals", value = "corporate" },
   { column = "exposure_subclass", op = "equals", value = "corporate_other" },
-  { column = "pd_floored", op = "ge", value = "0.0075" },
-  { column = "pd_floored", op = "lt", value = "0.025" },
+  { column = "cp_internal_rating_grade", op = "equals", value = "B" },
 ]
 citation = "CRR Annex II C 08.02 rows/columns (p.108) referring to C 08.01 c0110 (p.100); CRR Art. 180; PS1/26 Annex II §3.3.2 ¶76 item 3.4 (p.99); BoE Banking Taxonomy v4.1.1 OF08.02.01.01 sheet 0012"
 basis = """
-Basel 3.1 twin of `c0802-corporate-pd075-0110`, on published sheet 0012 —
-"Corporates - Other general corporates - non-SME (FIRB approach)". The cell,
-carrier and basis are that cell's; what differs is the SHEET, which under Basel
-3.1 is cut by approach as well as class (section note above).
+The rating tank assigns the obligor grade independently of the exposure amount and PD.
+Annex II C 08.02 uses the institution's scale. The fixture has two corporate grades,
+so a sheet total or a grade swap disagrees with the leg-level EAD rederivation.
 """
 
 # ===========================================================================
@@ -2395,6 +2397,7 @@ and r0290-r0297.
 """
 basis = "Post-substitution basis untested (limits 1)."
 known_difference = """
+OWNER: P2.83.
 REWRITTEN 2026-11-13. The difference first registered here — the engine published
 F-IRB INSTITUTIONS in r0250 — is resolved: r0250 is now the F-IRB total, and under
 Basel 3.1 the two sides agree at 14,164,293.72.

@@ -745,13 +745,36 @@ assumption: without it Art. 122(5) would give 100%, which ORC-058 pins.
 
 **Inputs:** EAD £1,000,000; class `corporate_sme`; unrated; does not qualify as
 a retail exposure.
-**Regulation:** Art. 122(11) — 85%.
-**Arithmetic:** `RW = 0.85`.
+**Regulation:** Art. 122(11) — 85%. No SME supporting factor applies to the
+RWEA: CRR Art. 501 is revoked from 1 January 2027 (see below).
+**Arithmetic:**
 
-> **Not asserted:** the RWEA. It would also depend on whether the CRR Art. 501
-> SME supporting factor survives Basel 3.1. Art. 501 sits in Part Ten, which is
-> in neither `ps126app1.pdf` nor the comparison document, so that could not be
-> sourced. The published figure of £850,000 assumes no supporting factor.
+```
+RW  = 0.85                                   (Art. 122(11))
+SF  = 1                                      (no Art. 501 factor under Basel 3.1)
+RWA = 1,000,000 × 0.85 × 1 = 850,000.00
+```
+
+> **Why there is no supporting factor.** PS1/26 is silent on CRR Art. 501:
+> `ps126app1.pdf` and the comparison document never mention Article 501, 501a
+> or a supporting factor. The silence is not an open question. The revocation is
+> made by HM Treasury, not the PRA. S.I. 2026/45 (the Financial Services and
+> Markets Act 2023 (Commencement No. 12 and Saving Provisions) Regulations 2026,
+> made 13 January 2026), reg. 3: "The following provisions of FSMA 2023 come
+> into force on 1st January 2027— … (b) in Part 1 (assimilated direct principal
+> legislation) of Schedule 1, the revocation of the provisions of the Capital
+> Requirements Regulation specified in Part 1 of the Schedule to these
+> Regulations". The Schedule, Part 1 "The Capital Requirements Regulation",
+> lists "Article 501 (adjustment of risk-weighted non-defaulted SME exposures).
+> Article 501a (adjustment to own funds requirements for credit risk for
+> exposures to entities that operate or finance physical structures or
+> facilities, systems and networks that provide or support essential public
+> services)." None of the saving provisions in regs. 4 to 8 keeps either
+> article. The Basel 3.1 reporting basis agrees: PS1/26 Annex II defines
+> OF 07.00 col 0220 as "Paragraphs 1 to 5 of Article 113 of the Credit Risk:
+> Standardised Approach (CRR) Part", with no supporting-factor column beside it.
+> Both the RWEA and `SF = 1` are asserted, so a Basel 3.1 run that re-applied the
+> CRR factor fails here. ORC-038 is the CRR counterpart, where it still applies.
 
 ### Retail (Art. 123)
 
@@ -1265,12 +1288,17 @@ adjustment  = 0.04 × (1 − (22.0 − 4.4)/39.6)
             = 0.0222222…
 R           = 0.192783679165516 − 0.0222222… = 0.1705614569
 RW          = 0.7209125549
+SF          = 1                          (no Art. 501 factor under Basel 3.1)
+RWA         = 10,000,000 × 0.7209125549 × 1 = 7,209,125.55
 ```
 
-> **Not asserted:** the RWEA. Whether the CRR Art. 501 SME supporting factor
-> survives Basel 3.1 could not be sourced — Art. 501 sits in Part Ten, which is
-> in neither `ps126app1.pdf` nor the comparison document. The published figure
-> of £7,209,125.55 assumes no supporting factor.
+> **No supporting factor.** CRR Art. 501 and Art. 501a are revoked from
+> 1 January 2027 by S.I. 2026/45 reg. 3(b) and Schedule Part 1, and no saving
+> provision keeps them. ORC-060 quotes the instrument. The Basel 3.1 IRB
+> reporting basis agrees: PS1/26 Annex II OF 08.01 col 0260 is col 0251
+> "adjust[ed] for values reported in columns 0252 to 0254", and none of those
+> columns is a supporting factor. Both the RWEA and `SF = 1` are asserted.
+> ORC-087 is the CRR counterpart, where the 0.7619 factor still applies.
 
 ## ORC-098 — A-IRB other retail (PS1/26)
 
@@ -1374,17 +1402,22 @@ its risk weight.
 > out of scope and the engine agrees at 0.00.
 >
 > That equality is the engine's closest available PROXY for the Art. 147(5B)(d)(ii)
-> subclass, not the subclass itself, and it is over-inclusive in one direction the
-> oracles do not currently sample: a *retail* exposure secured only on *commercial*
-> property is classified `retail_mortgage` upstream — `hierarchy/enrich.py`
-> computes `property_collateral_value` over both property kinds by design — and
-> still takes the floor. That residual is conservative (the floor can only raise
-> RWEA) and is tracked as its own item.
+> subclass, not the subclass itself. A *retail* exposure secured only on
+> *commercial* property is classified `retail_mortgage` upstream —
+> `hierarchy/enrich.py` computes `property_collateral_value` over both property
+> kinds by design — but since P1.324 the floor gate also requires NOT
+> `commercial_only_property_security_expr`, so such a row no longer takes the floor.
+> The residual (OWNER: P1.484): a commercial-only security reached only through
+> collateral links, a non-parent ancestor facility, a contingent beneficiary or a
+> commercial collateral-type synonym leaves `property_type` null and keeps the
+> residential limbs, which understates capital above a PD of about 0.24%.
 
 ## ORC-142 — Residential mortgage on non-UK property (PS1/26)
 
 **Inputs:** identical to ORC-100 — EAD £10,000,000; class `retail_mortgage`;
-PD 1%; own LGD 2% floored to 5% — but the property is outside the UK.
+PD 1%; own LGD 2% floored to 5% — but the residential property securing it is
+outside the UK. The obligor is a UK resident: the article locates the
+*property*, so the obligor's country must not decide the outcome.
 **Regulation:** Art. 154(3) for the correlation, Art. 164(4)(a) for the LGD
 floor, and Art. 154(4A)(b) **not** applying, because the property is not UK
 residential immovable property.
@@ -1398,13 +1431,20 @@ RWA                      = 10,000,000 × 0.06266547285 = 626,654.73
 floor adjustment (4A(b)) = 0.00   -- out of scope, property is not in the UK
 ```
 
-> **Known disagreement, and worse than a mis-gate.** The engine applies the
-> floor regardless, giving £1,000,000. This limb is not merely un-implemented
-> but **unrepresentable**: no module under `engine/irb/` reads any obligor or
-> property country column at all — the only country carrier there is
-> `guarantor_country_code`, for the guarantee substitution path — so no input
-> could switch the floor off. The oracle supplies `cp_country_code = "US"`,
-> which the IRB branch ignores. See `test_oracle.py::KNOWN_DISAGREEMENTS`.
+> **Was a known disagreement; resolved by P1.337.** The engine used to apply
+> the floor regardless, giving £1,000,000: the limb was unrepresentable, because
+> no input said where a property was and nothing under `engine/irb/` read any
+> location. The collateral input now carries `property_country_code`; the
+> hierarchy stage reduces it to the per-exposure carrier
+> `re_collateral_residential_non_uk_only` (True only where a possibly
+> residential property securing the exposure is positively located outside the
+> UK and no possibly residential property in the UK or unlocated reaches it by
+> any route the CRM attaches real estate by — an unknown location keeps the
+> floor), and the Art. 154(4A)(b) gate reads it. The oracle supplies that carrier directly as
+> `residential_property_outside_uk`, because its driver bypasses the hierarchy;
+> the derivation from collateral rows is pinned through the production
+> orchestrator in `tests/integration/test_p1_337_mortgage_floor_property_location.py`.
+> The engine now agrees at 0.00 and £626,654.73.
 
 ## ORC-101 — A-IRB non-transactor QRRE at both floors (PS1/26)
 
@@ -1588,8 +1628,12 @@ maturity rows.
 
 ## ORC-117 — Slotting, strong project finance, < 2.5 years (PS1/26)
 
-**Inputs:** EAD £1,000,000; project finance; category `strong`; short maturity.
-**Regulation:** Art. 153(5)(d)(i) with Table A column A → 50%.
+**Inputs:** EAD £1,000,000; project finance; category `strong`; short maturity;
+the institution has made the Art. 153(5)(d) election
+(`slotting_short_maturity_election`).
+**Regulation:** Art. 153(5)(d)(i) with Table A column A → 50%. Point (d) is an
+institution "may" against the point (c) "shall" (column B, 70%): without the
+election the same exposure takes 70%, whatever its maturity.
 **Arithmetic:** `RW = 0.50`; `RWA = 500,000.00`.
 
 ## ORC-118 — Slotting, good project finance, ≥ 2.5 years (PS1/26)
@@ -2363,6 +2407,13 @@ eligible; Art. 115(1) weights it as an institution, so CQS 1 → 20%.
 
 **Regulation:** Art. 201(1)(e) makes a public sector entity treated under
 Art. 116 eligible; Art. 116(2) weights it as an institution, so CQS 1 → 20%.
+The guarantor is a **UK** PSE (`country_code = "GB"`). A third-country PSE is
+weighted that way only where its jurisdiction has an equivalence determination:
+"Otherwise the institutions shall apply a risk weight of 100 %" (Art. 116(5)), and
+Art. 235(1) takes "the risk weight of exposures to the protection provider as
+specified under Chapter 2". The input was a guarantor with no country, which
+cannot be shown to be UK; it was corrected (P1.298) because the case means to
+pin Table 2A, not Art. 116(5). The derived value is unchanged.
 **Arithmetic:** `RWEA = 980,000.00`; `RW = 0.98`.
 
 ## ORC-266 — Art. 235(1), named multilateral development bank guarantor (CRR)

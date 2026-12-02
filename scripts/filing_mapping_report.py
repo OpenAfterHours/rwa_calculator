@@ -68,8 +68,21 @@ Usage:
 Bank a deliberate move with ``--update-baseline`` — re-measure it, never type
 the numbers — and say why in the baseline's ``_note`` and the commit message.
 
+``--check`` also names every total and every breakdown cell that moved the GOOD
+way, as an ``[IMPROVED]`` line, and still passes: the ratchet forbids moving the
+wrong way, not the right way. It prints ``[OK] no metric moved`` only when
+nothing moved in either direction.
+
+An ``[IMPROVED]`` line is a lead, not a verdict. Confirm each one is a real gain
+before banking it. ``placed_cells`` counts a placed zero like any other cell, so
+a rise can be a zero where none belongs (the Bank's Filing Manual, rule 2.19:
+uninteresting zeros should not be reported). Banking that rise makes the defect
+a floor, and its fix then fails the ratchet. A real gain left unbanked is slack,
+which a later regression can use up without failing anything.
+
 Exit codes:
-    0 = measured (and, with --check, nothing moved the wrong way)
+    0 = measured (and, with --check, nothing moved the wrong way; improvements
+        are reported as [IMPROVED] and do not fail)
     1 = a ratcheted number moved the wrong way, or the matrix changed
 
 References:
@@ -88,16 +101,15 @@ import time
 from datetime import date
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from tests.acceptance.reporting.test_supervisory_validations import RUNS  # noqa: E402
+from tests.fixtures.reporting_outputs import ReportingOutputs  # noqa: E402
 
-from rwa_calc.engine.pipeline import PipelineOrchestrator  # noqa: E402
-from rwa_calc.reporting.corep.generator import COREPGenerator  # noqa: E402
 from rwa_calc.reporting.filing.canonical import (  # noqa: E402
     FILING_MODULE,
     FILING_TAXONOMY,
@@ -111,6 +123,8 @@ from rwa_filer.rules.catalogue import FRAMEWORK_BASEL_3_1  # noqa: E402
 from rwa_filer.validate.returns import validate_return  # noqa: E402
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from rwa_calc.reporting.corep.generator import COREPTemplateBundle
     from rwa_calc.reporting.filing.canonical import CanonicalMapping
     from rwa_filer.taxonomy.pack import TaxonomyPack
@@ -145,6 +159,14 @@ BASELINE_COMMENT = (
     "type the numbers."
 )
 UNEXPLAINED_NOTE = "unexplained — say why this baseline was re-banked"
+#: Printed after the [IMPROVED] lines when nothing moved the wrong way. Not "bank
+#: it": placed_cells counts zeros, so a rise can be a zero where none belongs.
+REBANK_IMPROVEMENT = (
+    "\n  Confirm each improvement above is a real gain before banking it. A newly placed\n"
+    "  cell can be a zero where none belongs (Filing Manual rule 2.19), and banking it\n"
+    "  would make that defect a floor. Bank only real gains, and say why in _note:\n"
+    "    uv run python scripts/filing_mapping_report.py --update-baseline"
+)
 
 #: Unplaced breakdown rows printed. The whole breakdown always goes to the baseline.
 PRINTED_ROWS = 30
@@ -174,12 +196,24 @@ def main() -> int:
         print(f"\nWrote {BASELINE_PATH.relative_to(_REPO_ROOT).as_posix()}")
         return 0
     if args.check:
-        problems = check_against_baseline(measured, load_baseline())
-        print("\nFiling-mapping ratchet")
-        if problems:
-            for problem in problems:
-                print(f"  [FAIL] {problem}")
-            return 1
+        return check_measurement(measured)
+    return 0
+
+
+def check_measurement(measured: dict[str, Any]) -> int:
+    baseline = load_baseline()
+    problems = check_against_baseline(measured, baseline)
+    improvements = improvements_over_baseline(measured, baseline)
+    print("\nFiling-mapping ratchet")
+    for improvement in improvements:
+        print(f"  [IMPROVED] {improvement}")
+    if problems:
+        for problem in problems:
+            print(f"  [FAIL] {problem}")
+        return 1
+    if improvements:
+        print(REBANK_IMPROVEMENT)
+    else:
         print("  [OK] no metric moved")
     return 0
 
@@ -196,46 +230,61 @@ def measure() -> dict[str, Any]:
     populate counts once: the numbers are properties of the estate's layout, not
     of how many portfolios happen to exercise it.
     """
-    pack = filing_pack()
-    runs = filed_runs()
-    placed: set[tuple[str, str | None, str | None, str, str]] = set()
+
+    def measurements():
+        runs = filed_runs()
+        for index, run in enumerate(runs, start=1):
+            print(f"  [{index}/{len(runs)}] {run.regime}/{run.portfolio} ...", flush=True)
+            yield observe_filing(ReportingOutputs(run).corep(prior=False))
+            gc.collect()
+
+    return combine_filings(measurements())
+
+
+class FilingObservation(NamedTuple):
+    placed: set[tuple[str, str | None, str | None, str, str]]
+    unplaced: dict[tuple[str, str], set[tuple[str | None, str, str]]]
+    structure: dict[str, int]
+    failed_rules: set[str]
+
+
+def observe_filing(corep: COREPTemplateBundle) -> FilingObservation:
+    mapping, validation = file_on_gateway(corep)
+    placed = set(
+        mapping.canonical.facts.select("table", "sheet", "open_key", "row", "column").iter_rows()
+    )
+    unplaced: dict[tuple[str, str], set[tuple[str | None, str, str]]] = {}
+    for template, sheet, row, column, reason in mapping.unplaced_figures.select(
+        "template", "sheet", "row", "column", "reason"
+    ).iter_rows():
+        unplaced.setdefault((template, reason), set()).add((sheet, row, column))
+    structure = {}
+    for finding in validation.structure:
+        key = f"{finding.code}|{finding.subject}"
+        structure[key] = max(structure.get(key, 0), _offending_facts(finding.actual))
+    if validation.report is None:
+        raise SystemExit(f"no rule book is packaged for module {FILING_MODULE}")
+    failed = {
+        x.rule_id
+        for x in validation.report.results
+        if x.status == STATUS_FAIL and x.severity == SEVERITY_ERROR
+    }
+    return FilingObservation(placed, unplaced, structure, failed)
+
+
+def combine_filings(observations: Iterable[FilingObservation]) -> dict[str, Any]:
+    placed = set()
     unplaced: dict[tuple[str, str], set[tuple[str | None, str, str]]] = {}
     structure: dict[str, int] = {}
     rule_breaks: dict[str, int] = {}
-
-    for index, run in enumerate(runs, start=1):
-        print(f"  [{index}/{len(runs)}] {run.regime}/{run.portfolio} ...", flush=True)
-        result = PipelineOrchestrator().run_with_data(run.build_bundle(), run.build_config())
-        # With the run's own floor summary, as ``export_filing_package`` files it:
-        # without one OF 02.00 cannot state the output floor (OF-ADJ is not on the
-        # ledger), and the measured return would not be the filed one.
-        corep = COREPGenerator().generate_from_lazyframe(
-            result.results,
-            framework=run.framework,
-            output_floor_summary=result.output_floor_summary,
-        )
-        mapping, validation = file_on_gateway(corep, pack)
-
-        placed.update(
-            mapping.canonical.facts.select(
-                "table", "sheet", "open_key", "row", "column"
-            ).iter_rows()
-        )
-        for template, sheet, row, column, reason in mapping.unplaced_figures.select(
-            "template", "sheet", "row", "column", "reason"
-        ).iter_rows():
-            unplaced.setdefault((template, reason), set()).add((sheet, row, column))
-        for finding in validation.structure:
-            key = f"{finding.code}|{finding.subject}"
-            structure[key] = max(structure.get(key, 0), _offending_facts(finding.actual))
-        if validation.report is None:
-            raise SystemExit(f"no rule book is packaged for module {FILING_MODULE}")
-        for outcome in validation.report.results:
-            if outcome.status == STATUS_FAIL and outcome.severity == SEVERITY_ERROR:
-                rule_breaks[outcome.rule_id] = rule_breaks.get(outcome.rule_id, 0) + 1
-
-        del result, corep, mapping, validation
-        gc.collect()
+    for obs in observations:
+        placed.update(obs.placed)
+        for key, values in obs.unplaced.items():
+            unplaced.setdefault(key, set()).update(values)
+        for key, count in obs.structure.items():
+            structure[key] = max(structure.get(key, 0), count)
+        for rule in obs.failed_rules:
+            rule_breaks[rule] = rule_breaks.get(rule, 0) + 1
 
     breakdown = {
         f"{template}|{reason}": len(cells) for (template, reason), cells in sorted(unplaced.items())
@@ -388,6 +437,45 @@ def check_against_baseline(measured: dict[str, Any], baseline: dict[str, Any]) -
     return problems
 
 
+def improvements_over_baseline(measured: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
+    """Every total and breakdown cell that moved the good way against ``baseline``.
+
+    Kept apart from ``check_against_baseline`` on purpose: that function also
+    judges a working-tree baseline against ``HEAD``, where an improvement is a
+    legitimate tightening, not a problem. Reported, never failed — the ratchet
+    forbids moving the wrong way. Good by the metric is not proof of a gain: a
+    placed zero counts in ``placed_cells`` like any other cell. So each line is
+    something to confirm before banking it, not an instruction to re-bank.
+
+    A breakdown cell fixed to zero is a key MISSING from the measurement (a zero
+    is never written), so each breakdown is read over the union of both sides'
+    keys. Nothing is claimed where ``check_against_baseline`` finds the two not
+    comparable: a delta across two matrices is not a delta in either direction.
+    """
+    if measured["provenance"] != baseline.get("provenance"):
+        return []
+    if any(name not in baseline for name in (*RATCHET_MIN, *RATCHET_MAX)):
+        return []
+
+    improvements = [
+        f"{name} rose: {baseline[name]} -> {measured[name]}"
+        for name in RATCHET_MIN
+        if measured[name] > baseline[name]
+    ]
+    improvements += [
+        f"{name} fell: {baseline[name]} -> {measured[name]}"
+        for name in RATCHET_MAX
+        if measured[name] < baseline[name]
+    ]
+    for breakdown in BREAKDOWNS.values():
+        banked, now = baseline.get(breakdown, {}), measured[breakdown]
+        for key in sorted(banked.keys() | now.keys()):
+            before, after = banked.get(key, 0), now.get(key, 0)
+            if after < before:
+                improvements.append(_fallen_cell(breakdown, key, before, after))
+    return improvements
+
+
 # =============================================================================
 # Reporting
 # =============================================================================
@@ -420,6 +508,16 @@ def print_report(measured: dict[str, Any], seconds: float) -> None:
         ):
             print(f"  {count:>6}  {rule}")
     print(f"\nMeasured {measured['provenance']['runs']} runs in {seconds:.1f}s")
+
+
+def _fallen_cell(breakdown: str, key: str, before: int, after: int) -> str:
+    """One breakdown cell that fell, named as ``check_against_baseline`` names a risen one."""
+    if breakdown == "error_rules_by_rule":
+        return f"Error-severity rule {key} is broken on fewer portfolios: {before} -> {after}"
+    first, second = key.split("|", 1)
+    if breakdown == "structure_by_table":
+        return f"structure findings {first} in {second} fell: {before} -> {after}"
+    return f"unplaced figures in {first} ({second}) fell: {before} -> {after}"
 
 
 if __name__ == "__main__":

@@ -28,7 +28,12 @@ from typing import TYPE_CHECKING, Any, Final
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from rwa_filer.dash.breakdown import breaks_csv, investigate_page, pick_dimension
+from rwa_filer.dash.breakdown import (
+    breaks_csv,
+    investigate_page,
+    pick_dimension,
+)
+from rwa_filer.dash.context import review_of
 from rwa_filer.dash.task_pages import follow
 from rwa_filer.progress import PHASE_BREAKDOWN, PHASE_READING, PHASE_RULES, PHASE_STRUCTURE
 from rwa_filer.readers import DetailSpec
@@ -77,6 +82,7 @@ class InvestigatePages:
         kept = self.context.workspace.kept_attribution(working, dimension)
         if kept is not None:
             picked = _index(request.query_params.get("m"))
+            kept = kept.reviewed(working.current.validation, review_of(request))
             return self._render(
                 request, working, view=investigate_page(working.current, kept, picked)
             )
@@ -112,6 +118,7 @@ class InvestigatePages:
             return RedirectResponse(f"/returns/{working.opened.return_id}/investigate", 303)
         dimension = pick_dimension(detail, request.query_params.get("by", ""))
         attribution = self.context.workspace.attribution(working, dimension)
+        attribution = attribution.reviewed(working.current.validation, review_of(request))
         picked = _index(request.query_params.get("m"))
         name = f"{working.opened.path.stem}.breaks-by-{_safe(dimension)}.csv"
         return Response(
@@ -128,7 +135,12 @@ class InvestigatePages:
         line_ref = str(form.get("line_ref") or "").strip() or None
         on_repeat = str(form.get("on_repeat") or "").strip() or None
         try:
-            spec = DetailSpec.from_text(",".join(chosen), line_ref, on_repeat)
+            spec = DetailSpec.from_text(
+                ",".join(chosen),
+                line_ref,
+                on_repeat,
+                str(form.get("group_code") or "").strip() or None,
+            )
         except ValueError as exc:
             return self._refuse(request, str(exc), 400)
         if not spec.active:

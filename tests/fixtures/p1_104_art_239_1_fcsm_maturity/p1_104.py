@@ -86,7 +86,9 @@ COLLATERAL_REF_SHORT = "COLL_P1104_SHORT"
 VALUE_DATE = date(2026, 1, 1)
 MATURITY_DATE = date(2031, 1, 1)  # residual ≈ 5.0 years from VALUE_DATE
 
-# Exposure residual maturity in years (approximate — used in hand-calc only)
+# Exposure ORIGINAL term in years (approximate — used in hand-calc printouts only).
+# The Art. 239(1) gate reads the residual at the test's 2026-06-01 reporting date
+# instead: 1,675 days / 365.25 = 4.59y (P1.462); every outcome is the same on both.
 EXPOSURE_RESIDUAL_MATURITY_YEARS: float = (MATURITY_DATE - VALUE_DATE).days / 365.0  # ≈ 5.0
 
 DRAWN_AMOUNT = 1_000_000.0

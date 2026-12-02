@@ -93,28 +93,6 @@
       "0235": "Float64",
       "0240": "Float64"
     },
-    "corep__c08_07": {
-      "row_ref": "String",
-      "row_name": "String",
-      "0010": "Float64",
-      "0020": "Float64",
-      "0030": "Float64",
-      "0040": "Float64",
-      "0050": "Float64",
-      "0060": "Float64",
-      "0070": "Float64",
-      "0080": "Float64",
-      "0090": "Float64",
-      "0100": "Float64",
-      "0110": "Float64",
-      "0120": "Float64",
-      "0130": "Float64",
-      "0140": "Float64",
-      "0150": "Float64",
-      "0160": "Float64",
-      "0170": "Float64",
-      "0180": "Float64"
-    },
     "corep__c09_01__GB": {
       "row_ref": "String",
       "row_name": "String",
@@ -143,23 +121,46 @@
       "0075": "Float64",
       "0090": "Float64"
     },
-    "corep__c34_01": {
+    "corep__c34_02__all": {
       "row_ref": "String",
       "row_name": "String",
       "0010": "Float64",
-      "0020": "Float64"
+      "0020": "Float64",
+      "0030": "Float64",
+      "0040": "Float64",
+      "0050": "Float64",
+      "0100": "Float64",
+      "0110": "Float64",
+      "0170": "Float64",
+      "0180": "Float64",
+      "0200": "Float64",
+      "0210": "Float64"
     },
-    "corep__c34_02__NS_CCR_BILAT": {
+    "corep__c34_02__excluding_ccps": {
       "row_ref": "String",
       "row_name": "String",
-      "0010": "Float64"
+      "0010": "Float64",
+      "0020": "Float64",
+      "0030": "Float64",
+      "0040": "Float64",
+      "0050": "Float64",
+      "0100": "Float64",
+      "0110": "Float64",
+      "0170": "Float64",
+      "0180": "Float64",
+      "0200": "Float64",
+      "0210": "Float64"
     },
-    "corep__c34_02__NS_CCR_QCCP": {
+    "corep__c34_03__sa_ccr": {
       "row_ref": "String",
       "row_name": "String",
-      "0010": "Float64"
+      "0030": "Float64",
+      "0040": "Float64",
+      "0050": "Float64",
+      "0060": "Float64",
+      "0070": "Float64"
     },
-    "corep__c34_08": {
+    "corep__c34_10": {
       "row_ref": "String",
       "row_name": "String",
       "0010": "Float64",
@@ -172,7 +173,23 @@
       "0020": "Float64",
       "0030": "Float64"
     },
-    "corep__of_02_01": {
+    "corep__of25_methods": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0010": "Float64"
+    },
+    "corep__of25_notional": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0010": "Float64"
+    },
+    "corep__of25_reduced": {
+      "row_ref": "String",
+      "row_name": "String",
+      "0010": "Float64",
+      "0020": "Float64"
+    },
+    "corep__of25_summary": {
       "row_ref": "String",
       "row_name": "String",
       "0010": "Float64",
@@ -186,6 +203,11 @@
       "a": "Float64",
       "b": "Float64"
     },
+    "pillar3__ccr2": {
+      "row_ref": "String",
+      "row_name": "String",
+      "a": "Float64"
+    },
     "pillar3__ccr3": {
       "row_ref": "String",
       "row_name": "String",
@@ -196,22 +218,6 @@
       "row_name": "String",
       "a": "Float64",
       "b": "Float64"
-    },
-    "pillar3__cms1": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "Float64",
-      "b": "Float64",
-      "c": "Float64",
-      "d": "Float64"
-    },
-    "pillar3__cms2": {
-      "row_ref": "String",
-      "row_name": "String",
-      "a": "Float64",
-      "b": "Float64",
-      "c": "Float64",
-      "d": "Float64"
     },
     "pillar3__cr4": {
       "row_ref": "String",
@@ -251,7 +257,6 @@
       "w": "Float64",
       "x": "Float64",
       "y": "Float64",
-      "z": "Float64",
       "aa": "Float64",
       "ab": "Float64",
       "ac": "Float64",
@@ -324,6 +329,7 @@
         "kind": "dict",
         "keys": []
       },
+      "of_02_01": null,
       "c09_01": {
         "kind": "dict",
         "keys": [
@@ -335,18 +341,42 @@
         "kind": "dict",
         "keys": []
       },
+      "c34_01": null,
       "c34_02": {
         "kind": "dict",
         "keys": [
-          "NS_CCR_BILAT",
-          "NS_CCR_QCCP"
+          "all",
+          "excluding_ccps"
         ]
       },
       "c34_04": null,
+      "c34_08": null,
+      "c34_03": {
+        "kind": "dict",
+        "keys": [
+          "sa_ccr"
+        ]
+      },
+      "of34_07": {
+        "kind": "dict",
+        "keys": []
+      },
+      "missing_reporting_inputs": [
+        "C 34.02: supply signed netting-set CMV, agreement-level VM and NICA, pre/post-CRM exposure before CVA deductions and specific wrong-way risk controls",
+        "C 34.03: source-confirmed material risk mappings, hedging sets and ranked breakdowns",
+        "C 34.10: CCP trade venue and initial-margin exposure/RWEA reconciliation",
+        "C 34.01: three month-end derivative-size and accounting asset controls",
+        "C 34.08: collateral fair values by regulatory category, direction and segregation, or an evidenced nil book"
+      ],
+      "of25_full": null,
       "framework": "BASEL_3_1",
       "reporting_basis": null,
       "institution_type": null,
-      "errors": []
+      "errors": [
+        "OF 02: signed external risk contributions or explicit nil unavailable",
+        "OF 09: applicable quarterly geographic movement ledger unavailable"
+      ],
+      "c08_07": null
     },
     "pillar3": {
       "cr6": {
@@ -369,7 +399,8 @@
         "kind": "dict",
         "keys": []
       },
-      "ccr2": null,
+      "cms1": null,
+      "cms2": null,
       "framework": "BASEL_3_1",
       "errors": []
     }

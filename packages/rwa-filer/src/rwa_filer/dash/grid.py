@@ -38,6 +38,8 @@ import polars as pl
 from rwa_filer.boe.catalogue import SEVERITY_ERROR
 from rwa_filer.boe.engine import STATUS_FAIL
 from rwa_filer.dash.views import rule_detail, title_case
+from rwa_filer.model import COORDINATE_COLUMNS, FACT_SCHEMA
+from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -152,6 +154,11 @@ class CellDetail:
     override: Adjustment | None = None
     rules: tuple[CellRule, ...] = ()
 
+    @property
+    def draft_text(self) -> str | None:
+        """The drafted value in the same units and format as the worksheet."""
+        return _override_text(self.override, self.data_type)
+
 
 @dataclass(frozen=True)
 class TemplateGrid:
@@ -167,6 +174,9 @@ class TemplateGrid:
     cell: CellDetail | None
     focus: str
     values: int
+    total_rows: int
+    row_query: str
+    flagged_only: bool
 
 
 def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
@@ -178,6 +188,9 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
     row: str = "",
     column: str = "",
     focus: str = "",
+    row_query: str = "",
+    flagged_only: bool = False,
+    review: ReviewFilter = SHOW_ALL,
 ) -> TemplateGrid | None:
     """The grid for ``table`` (default: the first with a broken rule), or ``None``.
 
@@ -189,7 +202,13 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
     opened = working.opened
     drafts: Sequence[Adjustment] = working.drafts
     pack = opened.pack
-    marks = failure_marks(working.current.validation)
+    marks = failure_marks(working.current.validation, review)
+    if (
+        focus
+        and review.active
+        and not any(m.rule_id == focus for group in marks.values() for m in group)
+    ):
+        focus = ""
     facts = opened.ret.facts.filter(pl.col("table").is_in(list(pack.tables)))
     codes = sorted(set(facts["table"].to_list()))
     if not codes:
@@ -199,6 +218,7 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
         TableChoice(code=code, title=title_case(pack.tables[code].title), marks=marked[code])
         for code in codes
     )
+    requested_table = table
     if table not in codes:
         table = next((code for code in codes if marked[code]), codes[0])
     definition = pack.tables[table]
@@ -213,7 +233,20 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
         if place[0] == page.sheet and place[1] == page.open_key
     }
     columns = definition.entry_columns if definition.open_rows else definition.columns
-    rows = _row_labels(definition, page_facts)
+    all_rows = _row_labels(definition, page_facts)
+    highlighted = {
+        place
+        for place, found in page_marks.items()
+        if not focus or any(m.rule_id == focus for m in found)
+    }
+    flagged_rows = {code for code, _ in highlighted}
+    row_query = row_query.strip()
+    query = row_query.casefold()
+    rows = tuple(
+        (code, label)
+        for code, label in all_rows
+        if (not flagged_only or code in flagged_rows) and query in f"r{code} {label}".casefold()
+    )
     types = _data_types(pack, table, page.sheet)
     reportable = (
         {(code, column_code) for code, _ in rows for column_code, _ in columns}
@@ -231,12 +264,32 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
         for item in drafts
         if (item.table, item.sheet, item.open_key) == (table, page.sheet, page.open_key)
     }
-    picked = (row, column) if (row, column) in reportable | set(values) else None
-    if picked is None and page_marks:
-        picked = min(page_marks, key=lambda place: _order(rows, columns, place))
+    # A direct address can identify a genuine fact outside the taxonomy's axes.
+    # Never attach a correction form to a substitute cell when an address was supplied.
+    picked = None
+    if row or column:
+        exact_page = (page.sheet, page.open_key) == (sheet or None, key or None)
+        visible_row = row in dict(rows)
+        in_grid = visible_row and column in dict(columns)
+        visible_fact = (row, column) in values and (visible_row or not (row_query or flagged_only))
+        if (
+            (not requested_table or requested_table == table)
+            and exact_page
+            and (in_grid or visible_fact)
+        ):
+            picked = (row, column)
+    else:
+        # Use the first highlighted cell in the filtered sheet's taxonomy order.
+        if highlighted:
+            picked = next(
+                ((r, c) for r, _ in rows for c, _ in columns if (r, c) in highlighted),
+                None,
+            )
+        if picked is None and rows and columns and row_query:
+            picked = (rows[0][0], columns[0][0])
     picked_rules = (
         _cell_rules(
-            working.current, (table, page.sheet, page.open_key, *picked), page_marks[picked]
+            working.current, (table, page.sheet, page.open_key, *picked), page_marks[picked], review
         )
         if picked in page_marks
         else ()
@@ -278,11 +331,15 @@ def template_grid(  # noqa: PLR0913 - one keyword per coordinate the page takes
         ),
         focus=focus,
         values=page_facts.height,
+        total_rows=len(all_rows),
+        row_query=row_query,
+        flagged_only=flagged_only,
     )
 
 
 def failure_marks(
     validation: ReturnValidation,
+    review: ReviewFilter = SHOW_ALL,
 ) -> dict[tuple[str, str | None, str | None, str, str], tuple[Mark, ...]]:
     """Every cell a broken rule read, with the rules that read it.
 
@@ -294,7 +351,7 @@ def failure_marks(
     for result in report.results if report else ():
         if result.status != STATUS_FAIL:
             continue
-        for failure in result.failures:
+        for failure in review.visible(result):
             for address in failure.addresses:
                 place = (
                     address.table,
@@ -308,6 +365,60 @@ def failure_marks(
                 reported = address.reported or (known is not None and known.reported)
                 marks[result.rule_id] = Mark(result.rule_id, result.severity, reported)
     return {place: tuple(marks.values()) for place, marks in found.items()}
+
+
+@dataclass(frozen=True)
+class EvidenceCell:
+    """One exact source cell read by a failed evaluation on the working return."""
+
+    address: CellAddress
+    label: str
+    value: str
+    data_type: str
+
+
+def evidence_cells(opened: OpenedReturn, addresses: Sequence[CellAddress]) -> list[EvidenceCell]:
+    """Resolve all recorded addresses together, including cells read at their default."""
+    if not addresses:
+        return []
+    coordinates = pl.DataFrame(
+        [_address(address) for address in addresses],
+        schema={name: FACT_SCHEMA[name] for name in COORDINATE_COLUMNS},
+        orient="row",
+    )
+    # Keep both joins proportional in memory to this evaluation's short address list.
+    facts = opened.ret.facts.join(coordinates, on=COORDINATE_COLUMNS, how="semi", nulls_equal=True)
+    type_keys = ["table", "sheet", "row", "column"]
+    points = opened.pack.cells.join(
+        coordinates.select(type_keys), on=type_keys, how="semi", nulls_equal=True
+    )
+    types = {}
+    for table, sheet, row, column, point in points.select(*type_keys, "datapoint").iter_rows():
+        metric = opened.pack.metrics.get(opened.pack.datapoints[point].metric)
+        if metric:
+            types[(table, sheet, row, column)] = metric.data_type
+    values = {
+        (table, sheet, key, row, column): display_value(
+            value, text, types.get((table, sheet, row, column), "")
+        )
+        for table, sheet, key, row, column, value, text in facts.select(
+            *COORDINATE_COLUMNS, "value", "text_value"
+        ).iter_rows()
+    }
+    labels = {
+        code: dict(table.entry_columns)
+        for code in {address.table for address in addresses}
+        if (table := opened.pack.table(code)) is not None
+    }
+    return [
+        EvidenceCell(
+            address,
+            labels.get(address.table, {}).get(address.column, ""),
+            values.get(_address(address), ""),
+            types.get((address.table, address.sheet, address.row, address.column), ""),
+        )
+        for address in addresses
+    ]
 
 
 def display_value(value: float | None, text: str | None, data_type: str) -> str:
@@ -413,14 +524,6 @@ def _data_types(pack: TaxonomyPack, table: str, sheet: str | None) -> dict[tuple
     return types
 
 
-def _order(
-    rows: tuple[tuple[str, str], ...], columns: tuple[tuple[str, str], ...], place: tuple[str, str]
-) -> tuple[int, int]:
-    row_index = {code: index for index, (code, _) in enumerate(rows)}
-    column_index = {code: index for index, (code, _) in enumerate(columns)}
-    return row_index.get(place[0], len(row_index)), column_index.get(place[1], len(column_index))
-
-
 def _override_text(adjustment: Adjustment | None, data_type: str) -> str | None:
     """What a drafted override will make a cell show, or ``None`` for no override."""
     if adjustment is None:
@@ -431,7 +534,7 @@ def _override_text(adjustment: Adjustment | None, data_type: str) -> str | None:
 
 
 def _cell_rules(
-    checked: OpenedReturn, place: _Address, marks: tuple[Mark, ...]
+    checked: OpenedReturn, place: _Address, marks: tuple[Mark, ...], review: ReviewFilter
 ) -> tuple[CellRule, ...]:
     """Each rule marking the cell at ``place``, with only the breaks that read it.
 
@@ -440,7 +543,7 @@ def _cell_rules(
     """
     explained = []
     for mark in marks:
-        detail = rule_detail(checked, mark.rule_id)
+        detail = rule_detail(checked, mark.rule_id, review)
         if detail is None:
             continue
         reading = tuple(

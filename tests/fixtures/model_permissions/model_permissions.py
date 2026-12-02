@@ -199,13 +199,14 @@ def save_model_permissions(output_dir: Path | None = None) -> Path:
 
     Args:
         output_dir: Directory to save the parquet file.
-                    Defaults to fixtures/model_permissions directory.
+                    Defaults to the registered fixtures/config directory.
 
     Returns:
         Path: Path to the saved parquet file.
     """
     if output_dir is None:
-        output_dir = Path(__file__).parent
+        output_dir = Path(__file__).resolve().parents[1] / "config"
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     df = create_model_permissions()
     output_path = output_dir / "model_permissions.parquet"

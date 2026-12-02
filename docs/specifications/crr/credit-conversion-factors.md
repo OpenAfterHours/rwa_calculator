@@ -260,11 +260,11 @@ Where:
 
 ### Provision-Adjusted EAD (Art. 111(1)(a)-(b))
 
-When provisions are present (SA only), they are resolved **before** CCF application using a drawn-first deduction:
+When provisions are present (SA only), the specific credit risk adjustments (`provision_type` `scra` or blank) are resolved **before** CCF application using a drawn-first deduction. General adjustments (`gcra`) are not deducted (Art. 110(1)):
 
 ```
-provision_on_drawn = min(provision_allocated, max(0, Drawn Amount))
-provision_on_nominal = min(provision_allocated - provision_on_drawn, Undrawn Amount)
+provision_on_drawn = min(provision_specific_allocated, max(0, Drawn Amount))
+provision_on_nominal = min(provision_specific_allocated - provision_on_drawn, Undrawn Amount)
 nominal_after_provision = Undrawn Amount - provision_on_nominal
 
 EAD = (max(0, Drawn Amount) - provision_on_drawn) + Accrued Interest
@@ -438,9 +438,11 @@ to a conversion factor of 10% or 100%"; Row 5 gives "any other commitment" 40%.
 Before RE-14 the flag defaulted to `False` and was never derived, so the undrawn
 limb of an ordinary UK mortgage facility took Row 5's 40% (limit 300,000, drawn
 200,000: CCF 40%, EAD 40,000, RWA 8,000 at 20%; Row 4(b) gives 50% / 50,000 /
-10,000). **"UK" is a proxy**: the data model carries no property location
-(IMPLEMENTATION_PLAN P1.337), so a row is derived only when both the obligor
-country and the denomination point to the UK; nothing else moves. Set the flag
+10,000). **"UK" is a proxy**: a row is derived only when both the obligor
+country and the denomination point to the UK; nothing else moves. The collateral
+`property_country_code` (P1.337) now states where a property is, but only the
+Art. 154(4A)(b) IRB mortgage floor reads it; moving Row 4(b) onto it changes the
+CCF in both directions and is a separate follow-up. Set the flag
 `True` for a UK mortgage to a non-GB obligor, and `False` for a GB obligor's
 mortgage on non-UK property. A contingent is an issued item by default and is
 never derived. The derivation is applied to the SA and IRB carriers alike

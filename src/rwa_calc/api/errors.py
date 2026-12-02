@@ -42,6 +42,7 @@ ERROR_MESSAGE_OVERRIDES: dict[str, str] = {
     "HIE004": "Uncommitted facility priced as unconditionally cancellable (LR)",
     "HIE005": "Facility drawing could not be converted into the facility currency",
     "HIE006": "Facility has no limit, so no undrawn commitment was generated",
+    "HIE007": "Lending mappings put a counterparty in several groups, or form a cycle",
     "CLS001": "Unable to determine exposure class",
     "CLS002": "Approach not permitted for exposure class",
     "CLS003": "Missing credit rating for exposure",

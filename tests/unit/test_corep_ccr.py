@@ -900,219 +900,25 @@ class TestP850C3401SaCcrRollUp:
 # ---------------------------------------------------------------------------
 
 
-class TestP850C3404CvaRwea:
-    """
-    P8.50 / CVA-A1: C 34.04 reports CVA RWEA under Basel 3.1.
+class TestBaCvaPublishedReturns:
+    """Compare the published OF 25 figures with the independent one-swap calculation."""
 
-    Invariants (Basel 3.1, BA-CVA reduced):
-      1. c34_04 is present (not None) when cva_rwa is populated.
-      2. c34_04 RWEA_CVA == approx(result.cva_rwa, rel=1e-9).
-      3. c34_04 RWEA_CVA == approx(compute_cva_a1_golden(ead_ccr)["rwea_cva"], rel=1e-9).
-
-    ALL FAIL TODAY: c34_04 does not exist on COREPTemplateBundle.
-
-    References:
-        - PS1/26 App.1 CVA Part 4.2-4.4: BA-CVA reduced formula, DSBA-CVA=0.65.
-        - PS1/26 App.1 Own Funds Part 4(b): RWEA = OFR_CVA * 12.5.
-    """
-
-    def test_p850_cva_a1_c3404_not_none_when_cva_rwa_present(
-        self,
-        cva_a1_result: AggregatedResultBundle,
-        cva_a1_corep: COREPTemplateBundle,
-    ) -> None:
-        """
-        c34_04 must be present (not None) when cva_rwa is populated.
-
-        Arrange:
-            COREPTemplateBundle from CVA-A1 Basel 3.1 pipeline result.
-        Act:
-            Check result.cva_rwa; access c34_04 via getattr.
-        Assert:
-            If cva_rwa is present and not None: c34_04 is not None.
-            If cva_rwa is not yet on bundle: skip (P8.60 prerequisite).
-
-        FAILS TODAY: c34_04 not yet on COREPTemplateBundle.
-        Engine-implementer: add 'c34_04: pl.DataFrame | None = None' to
-        COREPTemplateBundle and implement _generate_c34_04.
-
-        References:
-            PS1/26 App.1 CVA Part 4.2: BA-CVA is the CVA method from 1 Jan 2027.
-        """
-        # Arrange — guard on cva_rwa existence (P8.60 prerequisite)
-        cva_rwa = getattr(cva_a1_result, "cva_rwa", _MISSING)
-        if cva_rwa is _MISSING or cva_rwa is None:
-            pytest.skip(
-                "cva_rwa not yet on AggregatedResultBundle or is None "
-                "(P8.60/P8.63 prerequisite — must be implemented before P8.50 C 34.04)."
-            )
-
-        # Act
-        c34_04 = _get_c34_field(cva_a1_corep, "c34_04")
-
-        # Assert
-        assert c34_04 is not None, (
-            "C 34.04 not generated yet (P8.50 not implemented). "
-            "Engine-implementer: add 'c34_04: pl.DataFrame | None = None' to "
-            "COREPTemplateBundle and implement COREPGenerator._generate_c34_04. "
-            "C 34.04 reports CVA RWEA; populated for Basel 3.1 runs when cva_rwa is present. "
-            "PS1/26 App.1 CVA Part 4.2: BA-CVA own-funds requirement -> RWEA."
+    def test_cva_methods_summary_and_reduced_components(self, cva_a1_result, cva_a1_corep):
+        ead = _materialise_ead_ccr(cva_a1_result, CVA_A1_NETTING_SET_ID)
+        expected = compute_cva_a1_golden(ead)["rwea_cva"]
+        assert cva_a1_corep.c34_04 is None
+        assert _cell(cva_a1_corep.of25_methods, "0010", "0010") == 1
+        for row in ("0010", "0040"):
+            assert _cell(cva_a1_corep.of25_summary, row, "0010") == pytest.approx(expected)
+            assert _cell(cva_a1_corep.of25_summary, row, "0030") == pytest.approx(expected / 12.5)
+        reduced = cva_a1_corep.of25_reduced
+        assert _cell(reduced, "0010", "0010") ** 2 == pytest.approx(
+            _cell(reduced, "0020", "0020") + _cell(reduced, "0030", "0020")
         )
-
-    def test_p850_cva_a1_c3404_rwea_equals_cva_rwa(
-        self,
-        cva_a1_result: AggregatedResultBundle,
-        cva_a1_corep: COREPTemplateBundle,
-    ) -> None:
-        """
-        C 34.04 RWEA_CVA == approx(result.cva_rwa, rel=1e-9).
-
-        Arrange:
-            CVA-A1 result: cva_rwa from AggregatedResultBundle.
-            COREPTemplateBundle c34_04.
-        Act:
-            Read cva_rwa; read RWEA cell from c34_04.
-        Assert:
-            c34_04 RWEA == approx(cva_rwa, rel=1e-9).
-
-        FAILS TODAY: c34_04 not yet on bundle.
-
-        References:
-            PS1/26 App.1 Own Funds Part 4(b): RWEA_CVA = OFR_CVA * 12.5.
-        """
-        # Arrange
-        cva_rwa = getattr(cva_a1_result, "cva_rwa", _MISSING)
-        if cva_rwa is _MISSING or cva_rwa is None:
-            pytest.skip("cva_rwa not yet on AggregatedResultBundle (P8.60/P8.63 prerequisite).")
-
-        c34_04 = _get_c34_field(cva_a1_corep, "c34_04")
-        assert c34_04 is not None, "C 34.04 not generated yet (P8.50 not implemented)."
-
-        assert isinstance(c34_04, pl.DataFrame), (
-            f"c34_04 must be a pl.DataFrame, got {type(c34_04).__name__}."
-        )
-        numeric_cols = [c for c in c34_04.columns if c not in ("row_ref", "row_name")]
-        assert len(numeric_cols) >= 1, (
-            f"c34_04 must have at least one data column (RWEA). Found: {c34_04.columns}."
-        )
-
-        # RWEA is the primary (and possibly only) numeric column in C 34.04
-        rwea_col_candidates = [c for c in numeric_cols if "rwea" in c.lower() or c == "0010"]
-        if not rwea_col_candidates:
-            rwea_col_candidates = [numeric_cols[0]]
-        rwea_col = rwea_col_candidates[0]
-        c34_04_rwea = float(c34_04[rwea_col].fill_null(0.0).sum())
-
-        assert c34_04_rwea == pytest.approx(float(cast("float", cva_rwa)), rel=1e-9), (
-            f"C 34.04 RWEA_CVA ({c34_04_rwea:,.6f}) must equal "
-            f"result.cva_rwa ({cva_rwa:,.6f}). "
-            "PS1/26 App.1 Own Funds Part 4(b): RWEA_CVA = OFR_CVA * 12.5."
-        )
-
-    def test_p850_cva_a1_c3404_rwea_equals_golden_computation(
-        self,
-        cva_a1_result: AggregatedResultBundle,
-        cva_a1_corep: COREPTemplateBundle,
-    ) -> None:
-        """
-        C 34.04 RWEA_CVA == approx(compute_cva_a1_golden(ead_ccr)["rwea_cva"], rel=1e-9).
-
-        Cross-check: the C 34.04 cell must also match the hand-formula applied to
-        the ACTUAL ead_final emitted by the pipeline for NS_CVA_001.
-
-        Arrange:
-            CVA-A1 result: materialise ead_ccr from the CCR synthetic row.
-            Compute golden = compute_cva_a1_golden(ead_ccr)["rwea_cva"].
-            COREPTemplateBundle c34_04.
-        Act:
-            Read RWEA from c34_04.
-        Assert:
-            c34_04 RWEA == approx(golden, rel=1e-9).
-
-        FAILS TODAY: c34_04 not yet on bundle.
-
-        References:
-            PS1/26 App.1 CVA Part 4.2-4.4: DSBA-CVA=0.65, rho=50%, RW_c 5% IG Financials.
-            PS1/26 App.1 Own Funds Part 4(b): RWEA = OFR_CVA * 12.5.
-        """
-        # Arrange — materialise ead_ccr from the actual pipeline result
-        cva_rwa = getattr(cva_a1_result, "cva_rwa", _MISSING)
-        if cva_rwa is _MISSING or cva_rwa is None:
-            pytest.skip("cva_rwa not yet on AggregatedResultBundle (P8.60/P8.63 prerequisite).")
-
-        # Materialise ead_ccr from the pipeline result's CCR synthetic row
-        ead_ccr = _materialise_ead_ccr(cva_a1_result, CVA_A1_NETTING_SET_ID)
-        golden = compute_cva_a1_golden(ead_ccr)["rwea_cva"]
-
-        c34_04 = _get_c34_field(cva_a1_corep, "c34_04")
-        assert c34_04 is not None, "C 34.04 not generated yet (P8.50 not implemented)."
-
-        assert isinstance(c34_04, pl.DataFrame)
-        numeric_cols = [c for c in c34_04.columns if c not in ("row_ref", "row_name")]
-        rwea_col_candidates = [c for c in numeric_cols if "rwea" in c.lower() or c == "0010"]
-        if not rwea_col_candidates:
-            rwea_col_candidates = [numeric_cols[0]] if numeric_cols else []
-        assert len(rwea_col_candidates) >= 1, (
-            f"c34_04 has no RWEA column. Columns: {c34_04.columns}"
-        )
-
-        c34_04_rwea = float(c34_04[rwea_col_candidates[0]].fill_null(0.0).sum())
-
-        assert c34_04_rwea == pytest.approx(golden, rel=1e-9), (
-            f"C 34.04 RWEA_CVA ({c34_04_rwea:,.6f}) must equal the hand-formula "
-            f"compute_cva_a1_golden(ead_ccr={ead_ccr:,.6f})['rwea_cva'] = {golden:,.6f}. "
-            "PS1/26 App.1 CVA Part 4.2-4.4: "
-            "SCVA_c = (1/alpha) * RW_c * M * EAD * DF_NS; "
-            "OFR_CVA = 0.65 * K_reduced; RWEA = OFR_CVA * 12.5."
-        )
-
-    def test_p850_cva_a1_c3404_grid_shape(
-        self,
-        cva_a1_result: AggregatedResultBundle,
-        cva_a1_corep: COREPTemplateBundle,
-    ) -> None:
-        """
-        c34_04 grid must have row_ref/row_name columns and >=1 numeric column.
-
-        Structural assertion: once c34_04 is present, the grid must conform to
-        the COREP row_ref/column_ref convention.
-
-        Arrange:
-            COREPTemplateBundle from CVA-A1 Basel 3.1 run.
-        Act:
-            Check c34_04 schema.
-        Assert:
-            row_ref: String, row_name: String, >=1 Float64 data column.
-
-        FAILS TODAY: c34_04 not yet on bundle.
-        """
-        # Arrange
-        cva_rwa = getattr(cva_a1_result, "cva_rwa", _MISSING)
-        if cva_rwa is _MISSING or cva_rwa is None:
-            pytest.skip("cva_rwa not yet on AggregatedResultBundle (P8.60/P8.63 prerequisite).")
-
-        # Act
-        c34_04 = _get_c34_field(cva_a1_corep, "c34_04")
-        assert c34_04 is not None, "C 34.04 not generated yet (P8.50 not implemented)."
-
-        # Assert grid shape
-        assert isinstance(c34_04, pl.DataFrame), (
-            f"c34_04 must be a pl.DataFrame, got {type(c34_04).__name__}."
-        )
-        assert "row_ref" in c34_04.columns, "c34_04 must have a 'row_ref' column."
-        assert "row_name" in c34_04.columns, "c34_04 must have a 'row_name' column."
-        numeric_cols = [c for c in c34_04.columns if c not in ("row_ref", "row_name")]
-        assert len(numeric_cols) >= 1, (
-            f"c34_04 must have at least one data column (RWEA_CVA). "
-            f"Found columns: {c34_04.columns}."
-        )
-        assert len(c34_04) >= 1, (
-            "c34_04 must have at least one row. "
-            "C 34.04 reports BA-CVA RWEA as a non-empty template."
-        )
+        assert _cell(reduced, "0040", "0010") == pytest.approx(expected / 12.5)
+        assert cva_a1_corep.of25_full is None
 
 
-# ---------------------------------------------------------------------------
 # Case 5: R5 — C 34.08 CCP-exposure scoping (synthetic-frame grain)
 # ---------------------------------------------------------------------------
 

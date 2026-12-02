@@ -54,15 +54,19 @@ from tests.acceptance.reporting.test_reporting_golden import (
     _frame_diffs,
     _read_golden,
 )
+from tests.fixtures.reporting_historical_portfolio import reporting_scope
 from tests.fixtures.reporting_irb_classes_portfolio import (
     CORP_MASTERSCALE,
     DRAWN_RRE_DEF,
+    DRAWN_RRE_FLOOR,
+    DRAWN_RRE_NON_UK,
     IRB_CLASS_EXPECTED_APPROACH,
     IRB_CLASS_EXPECTED_SHEET_B31,
     IRB_CLASS_EXPECTED_SHEET_CRR,
     LN_RRE,
     LN_RRE_DEF,
     LN_RRE_FLOOR,
+    LN_RRE_NON_UK,
     build_reporting_irb_classes_bundle,
 )
 
@@ -124,6 +128,7 @@ def _run(regime_key: str) -> tuple[pl.DataFrame, COREPTemplateBundle]:
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=framework,
+        reporting_evidence=reporting_scope(_config(regime_key)),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
     )
@@ -140,10 +145,13 @@ def _generate_frames(regime_key: str) -> tuple[dict[str, pl.DataFrame], dict]:
     corep = COREPGenerator().generate_from_lazyframe(
         result.results,
         framework=framework,
+        reporting_evidence=reporting_scope(_config(regime_key)),
         # As production generates it: OF 02.00 takes OF-ADJ from the run's summary.
         output_floor_summary=result.output_floor_summary,
     )
-    pillar3 = Pillar3Generator().generate_from_lazyframe(result.results, framework=framework)
+    pillar3 = Pillar3Generator().generate_from_lazyframe(
+        result.results, framework=framework, reporting_evidence=reporting_scope(_config(regime_key))
+    )
 
     corep_frames, corep_meta = _flatten_bundle("corep", corep)
     p3_frames, p3_meta = _flatten_bundle("pillar3", pillar3)
@@ -227,7 +235,7 @@ def test_every_irb_exposure_class_sheet_is_emitted(regime_key: str) -> None:
     for template, sheets in (
         ("C 08.01", corep.c08_01),
         ("C 08.03", corep.c08_03),
-        ("C 08.05", corep.c08_05),
+        *([("C 08.05", corep.c08_05)] if regime_key == "crr" else []),
     ):
         missing = sorted(expected_sheets - set(sheets))
         assert not missing, (
@@ -323,7 +331,8 @@ def test_the_masterscale_grades_are_distinct_and_ordered() -> None:
 #: pre-P1.319 engine with the ``LN_RRE_FLOOR`` / ``LN_RRE_DEF`` pair in place
 #: (batch 20260808-1624, Wave 2, reproduced by two reviewers). Full precision on
 #: purpose: the live-cell control's contribution is a model output and must not be
-#: re-typed at reduced significance. Col 0260 is the sheet's total RWEA.
+#: re-typed at reduced significance. Col 0260 is the sheet's total RWEA. Both
+#: predate ``LN_RRE_NON_UK`` (P1.337), whose own RWEA the assertions add back.
 _R0253_PRE_P1319: float = 33_931.09409992916
 _R0260_PRE_P1319: float = 84_848.06124025502
 
@@ -335,6 +344,17 @@ _C08_01_RWEA_COMPONENTS: tuple[str, ...] = ("0251", "0252", "0253", "0254")
 def _b31_mortgage_rw_floor() -> float:
     """The Basel 3.1 ``mortgage_rw_floor`` pack scalar (PS1/26 Art. 154(4A)(b))."""
     return float(resolve("b31", date(2027, 6, 1)).scalar("mortgage_rw_floor"))
+
+
+def _own_rwea(results: pl.DataFrame, reference: str) -> float:
+    """One IRB leg's own-approach RWEA: the modelled base plus all three Art. 154(4A) limbs."""
+    row = results.filter(pl.col("exposure_reference") == reference).row(0, named=True)
+    return float(
+        row["rwa_pre_adjustments"]
+        + row["post_model_adjustment_rwa"]
+        + row["mortgage_rw_floor_adjustment"]
+        + row["unrecognised_exposure_adjustment"]
+    )
 
 
 def test_c08_01_r0253_drops_the_defaulted_retail_mortgage_but_keeps_the_live_leg() -> None:
@@ -390,6 +410,10 @@ def test_c08_01_r0253_drops_the_defaulted_retail_mortgage_but_keeps_the_live_leg
     add_ons = dict(
         results.select("exposure_reference", "mortgage_rw_floor_adjustment").iter_rows()  # type: ignore[arg-type]
     )
+    #: The RWEA ``LN_RRE_NON_UK`` (added after these constants were measured)
+    #: brings to col 0260 — its own-approach amount, every Art. 154(4A) limb
+    #: included. Its col 0253 contribution is asserted to be 0.00 below.
+    non_uk_rwea = _own_rwea(results, LN_RRE_NON_UK)
 
     # Assert — the cell is published at all, and carries money rather than a null
     for ref, value in cells.items():
@@ -405,7 +429,7 @@ def test_c08_01_r0253_drops_the_defaulted_retail_mortgage_but_keeps_the_live_leg
     # Assert — the movement is exactly the defaulted leg, and nothing else
     assert defaulted_leg == pytest.approx(20_000.00)
     assert cells["0253"] == pytest.approx(_R0253_PRE_P1319 - defaulted_leg, rel=1e-9)
-    assert cells["0260"] == pytest.approx(_R0260_PRE_P1319 - defaulted_leg, rel=1e-9)
+    assert cells["0260"] == pytest.approx(_R0260_PRE_P1319 - defaulted_leg + non_uk_rwea, rel=1e-9)
 
     # Assert — per row: only the defaulted leg moved
     assert add_ons[LN_RRE_DEF] == pytest.approx(0.0), (
@@ -422,8 +446,69 @@ def test_c08_01_r0253_drops_the_defaulted_retail_mortgage_but_keeps_the_live_leg
         cells["0260"], rel=1e-9
     )
     assert cells["0253"] == pytest.approx(
-        add_ons[LN_RRE] + add_ons[LN_RRE_FLOOR] + add_ons[LN_RRE_DEF], rel=1e-9
+        add_ons[LN_RRE] + add_ons[LN_RRE_FLOOR] + add_ons[LN_RRE_DEF] + add_ons[LN_RRE_NON_UK],
+        rel=1e-9,
     )
+
+
+def test_c08_01_r0253_excludes_the_non_uk_property_but_keeps_the_unlocated_live_leg() -> None:
+    """PS1/26 Art. 154(4A)(b): col 0253 reaches UK residential property only (P1.337).
+
+    Verbatim: "any amount needed to ensure that risk-weighted exposure amounts for
+    non-defaulted exposures which are retail exposures secured by UK residential
+    immovable property are greater than or equal to 10% of the exposure value".
+
+    Two legs, identical in every modelled input (PD, own LGD, LTV), both
+    non-defaulted A-IRB retail mortgages modelling BELOW the floor:
+
+    - ``LN_RRE_NON_UK``'s property is in the United States (collateral
+      ``property_country_code="US"``) and its obligor is a UK resident. It is not
+      secured by UK residential property, so its add-on is 0.00. Pre-fix it took
+      ``0.10 x 225,000 - modelled RWEA``: the location never reached the gate.
+    - ``LN_RRE_FLOOR``'s property states NO location. Unknown is not evidence of a
+      non-UK property, so it must KEEP the floor — and with it col 0253 stays
+      live. A narrowing that read null as non-UK would zero the cell; one leg
+      alone could not tell that from a working gate.
+
+    Arrange: the IRB class portfolio under Basel 3.1.
+    Act:     run the pipeline and generate COREP.
+    Assert:  both legs would be floored on modelled RW alone; the non-UK leg's
+             add-on is 0.00 and the unlocated leg's is its full shortfall; col
+             0253 is exactly the unlocated leg's add-on and strictly positive.
+    """
+    # Arrange / Act
+    results, corep = _run("b31")
+    sheet = corep.c08_01[IRB_CLASS_EXPECTED_SHEET_B31[LN_RRE_NON_UK]]
+    row = sheet.filter(pl.col("row_ref") == "0010")
+    floor = _b31_mortgage_rw_floor()
+    legs = {
+        record["exposure_reference"]: record
+        for record in results.filter(
+            pl.col("exposure_reference").is_in([LN_RRE_NON_UK, LN_RRE_FLOOR])
+        ).to_dicts()
+    }
+
+    # Assert — adequacy: both legs model below the floor, so a zero is about scope
+    for ref, drawn in ((LN_RRE_NON_UK, DRAWN_RRE_NON_UK), (LN_RRE_FLOOR, DRAWN_RRE_FLOOR)):
+        assert legs[ref]["ead_final"] == pytest.approx(drawn), ref
+        assert legs[ref]["is_defaulted"] is False, ref
+        assert legs[ref]["rwa_pre_adjustments"] < floor * drawn, (
+            f"{ref} models at or above the {floor:.0%} floor — its add-on would be "
+            "zero for a reason other than its property's location"
+        )
+
+    # Assert — the location decides it
+    assert legs[LN_RRE_NON_UK]["mortgage_rw_floor_adjustment"] == pytest.approx(0.0), (
+        f"{LN_RRE_NON_UK} is secured only by residential property outside the UK"
+    )
+    unlocated_shortfall = floor * DRAWN_RRE_FLOOR - legs[LN_RRE_FLOOR]["rwa_pre_adjustments"]
+    assert legs[LN_RRE_FLOOR]["mortgage_rw_floor_adjustment"] == pytest.approx(
+        unlocated_shortfall, rel=1e-9
+    ), "an unlocated property must keep the floor"
+
+    # Assert — col 0253 is live and is exactly the unlocated leg
+    assert row["0253"][0] > 0.0
+    assert row["0253"][0] == pytest.approx(unlocated_shortfall, rel=1e-9)
 
 
 def test_c08_01_carries_no_pma_columns_under_crr() -> None:

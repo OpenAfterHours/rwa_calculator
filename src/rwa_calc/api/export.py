@@ -45,7 +45,9 @@ if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import OutputFloorSummary
     from rwa_calc.contracts.config import OutputFloorConfig
     from rwa_calc.contracts.errors import CalculationError
+    from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
     from rwa_calc.reporting.corep.generator import COREPTemplateBundle
+    from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
     from rwa_calc.reporting.facts import FilingMetadata
     from rwa_calc.reporting.filing import FilingOutcome
     from rwa_calc.reporting.pillar3.generator import Pillar3TemplateBundle
@@ -268,8 +270,10 @@ class ResultExporter:
         output_path: Path,
         *,
         output_floor_config: OutputFloorConfig | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
         metadata: FilingMetadata | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
     ) -> ExportResult:
         """
         Export results as COREP regulatory reporting templates.
@@ -303,6 +307,10 @@ class ResultExporter:
         Raises:
             ModuleNotFoundError: If xlsxwriter is not installed
         """
+        if movement_bridge:
+            movement_bridge.validate_scope(
+                response.reporting_date, response.reporting_entity, response.reporting_basis
+            )
         from rwa_calc.reporting.corep.generator import COREPGenerator
 
         generator = COREPGenerator()
@@ -312,7 +320,9 @@ class ResultExporter:
             # without OF-ADJ cannot state the output floor at all.
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
+            ccr_reporting_inputs=ccr_reporting_inputs,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
         return generator.export_to_excel(bundle, output_path, metadata=metadata)
 
@@ -340,6 +350,7 @@ class ResultExporter:
         bundle = generator.generate_from_lazyframe(
             response.scan_results(),
             framework=response.framework,
+            reporting_evidence=response.reporting_evidence,
             output_floor_summary=output_floor_summary,
             previous_period_results=previous_period_results,
         )
@@ -354,8 +365,10 @@ class ResultExporter:
         *,
         fmt: Literal["parquet", "ndjson"] = "parquet",
         output_floor_config: OutputFloorConfig | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
         metadata: FilingMetadata | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
     ) -> ExportResult:
         """Export COREP as a flat, keyed cell-fact feed (parquet or ndjson).
 
@@ -377,6 +390,10 @@ class ResultExporter:
         Returns:
             ExportResult with the written file path and fact-row count
         """
+        if movement_bridge:
+            movement_bridge.validate_scope(
+                response.reporting_date, response.reporting_entity, response.reporting_basis
+            )
         from rwa_calc.reporting.corep.generator import COREPGenerator
         from rwa_calc.reporting.facts import build_fact_frame
 
@@ -387,7 +404,9 @@ class ResultExporter:
             # without OF-ADJ cannot state the output floor at all.
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
+            ccr_reporting_inputs=ccr_reporting_inputs,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
         frame = build_fact_frame(bundle, None, metadata=metadata)
         return _write_fact_frame(frame, output_path, fmt, "corep_facts")
@@ -416,6 +435,7 @@ class ResultExporter:
         bundle = generator.generate_from_lazyframe(
             response.scan_results(),
             framework=response.framework,
+            reporting_evidence=response.reporting_evidence,
             output_floor_summary=output_floor_summary,
             previous_period_results=previous_period_results,
         )
@@ -430,6 +450,7 @@ class ResultExporter:
         *,
         output_floor_config: OutputFloorConfig | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
         output_floor_summary: OutputFloorSummary | None = None,
     ) -> SubmissionValidationResult:
         """Run the supervisors' own validation rules over this run's estate.
@@ -463,6 +484,10 @@ class ResultExporter:
             A ``SubmissionValidationResult``: counts by outcome, the blocking
             (Error) breaks, the warnings, and the not-evaluated set with reasons.
         """
+        if movement_bridge:
+            movement_bridge.validate_scope(
+                response.reporting_date, response.reporting_entity, response.reporting_basis
+            )
         from rwa_calc.reporting.corep.generator import COREPGenerator
         from rwa_calc.reporting.kernel import materialise_results
         from rwa_calc.reporting.pillar3.generator import Pillar3Generator
@@ -475,6 +500,7 @@ class ResultExporter:
         corep = COREPGenerator().generate_from_lazyframe(
             results,
             framework=response.framework,
+            reporting_evidence=response.reporting_evidence,
             # OF 02.00 takes OF-ADJ from the floor summary: the caller's if one
             # was supplied, otherwise the run's own.
             output_floor_summary=(
@@ -484,10 +510,12 @@ class ResultExporter:
             ),
             output_floor_config=output_floor_config,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
         pillar3 = Pillar3Generator().generate_from_lazyframe(
             results,
             framework=response.framework,
+            reporting_evidence=response.reporting_evidence,
             output_floor_summary=output_floor_summary,
             previous_period_results=previous_period_results,
         )
@@ -503,7 +531,9 @@ class ResultExporter:
         currency: str = "GBP",
         entity_scheme: str | None = None,
         output_floor_config: OutputFloorConfig | None = None,
+        ccr_reporting_inputs: CCRReportingInputs | None = None,
         previous_period_results: pl.LazyFrame | None = None,
+        movement_bridge: IRBMovementBridge | None = None,
         monetary_decimals: int = -3,
         allow_incomplete: bool = False,
         allow_rule_breaks: bool = False,
@@ -520,7 +550,8 @@ class ResultExporter:
 
         Nothing is written while something stands in the way, and the outcome
         says what: a non-zero figure the taxonomy has no cell for
-        (``"unplaced_figures"``), a fact the taxonomy cannot express
+        (``"unplaced_figures"``), a mandatory period input that has no amount
+        (``"missing_sources"``), a fact the taxonomy cannot express
         (``"structure"``), or a rule check that does not pass (``"rules"``).
         None of these raises: each is an expected business outcome.
 
@@ -549,7 +580,7 @@ class ResultExporter:
             ``rwa-filer``'s filing package (validation, and the written files).
 
         Raises:
-            ValueError: the run is not a Basel 3.1 run.
+            ValueError: the calculation failed or the run uses another framework.
             ReleaseNotFoundError: rwa-filer does not ship the taxonomy release
                 the estate is laid out for (``FILING_TAXONOMY``).
 
@@ -557,16 +588,38 @@ class ResultExporter:
             - Bank of England Banking Taxonomy v4.1.1 (PRA001)
             - BoE XBRL Filing Manual v1.0.1
         """
+        if movement_bridge:
+            movement_bridge.validate_scope(
+                reference_date,
+                response.reporting_entity or entity_identifier,
+                response.reporting_basis,
+            )
+            movement_bridge.validate_scope(
+                response.reporting_date, response.reporting_entity, response.reporting_basis
+            )
         from rwa_calc.reporting.corep.generator import COREPGenerator
         from rwa_calc.reporting.filing import FILING_MODULE, build_filing_package
         from rwa_filer.model import LEI_SCHEME, ReturnHeader
         from rwa_filer.rules.catalogue import FRAMEWORK_BASEL_3_1
         from rwa_filer.xbrl.writer import InstanceOptions
 
+        if not response.success:
+            raise ValueError(
+                "A filing package requires a successful calculation. Resolve calculation errors and rerun."
+            )
         if response.framework != FRAMEWORK_BASEL_3_1:
             raise ValueError(
                 f"A filing package is written for a Basel 3.1 run ({FILING_MODULE}); this run "
                 f"is {response.framework}"
+            )
+        unresolved = [
+            error
+            for error in response.errors
+            if error.code in {"DQ001", "DQ005"} and error.severity in {"error", "critical"}
+        ]
+        if unresolved:
+            raise ValueError(
+                f"Missing required input or unresolved reference prevents filing: {unresolved[0].message}"
             )
         corep = COREPGenerator().generate(
             response,
@@ -574,7 +627,9 @@ class ResultExporter:
             # without OF-ADJ cannot state the output floor at all.
             output_floor_summary=response.output_floor_summary,
             output_floor_config=output_floor_config,
+            ccr_reporting_inputs=ccr_reporting_inputs,
             previous_period_results=previous_period_results,
+            movement_bridge=movement_bridge,
         )
         header = ReturnHeader(
             entity_identifier=entity_identifier,

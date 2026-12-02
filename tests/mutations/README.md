@@ -425,6 +425,129 @@ form `print(module.__file__)` cannot detect — the right file was patched, just
 late — so **any plugin run against a suite with module- or session-scoped fixtures
 must be session-scoped, and must count its applications.**
 
+## The facility-share QRRE demotion set
+
+Written for P5.62 (2026-11-23) — the measurement of decision D4 on the QRRE
+aggregate: a facility-share candidate counts toward its own member's
+Art. 147(5A)(c) / Art. 154(4)(c) aggregate, so the shared facility's OWNER (the
+one member with no leg of its own under it) is pushed over the limit and its own
+card is demoted, even though its candidate loses the share and is dropped. The
+tests pin current behaviour and were green on arrival, so this plugin is their
+only red. Baseline for `tests/acceptance/test_p5_62_facility_share_qrre_demotion.py`
+is **39 passed**.
+
+| plugin | what it changes | red / green | reddens |
+|---|---|---|---|
+| `mutate_qrre_aggregate_counts_no_share_candidate` | rows with `is_facility_share_candidate` masked out of the candidate set and candidate limit `qrre_obligor_aggregate_limit_expr` sums — nothing else | **16 / 23** | the card-flip, hand-calc (`cancellable` state only), direction and unshared-equivalence tests — **4 each, 2 per regime**, so each regime is red on its own (LESSONS C7) |
+
+- **The green 23 are the right 23.** The `not_cancellable` and `unshared` states
+  carry no qualifying candidate (the first fails the Art. 147(5A)(b) gate, the
+  second has none), so their hand-calcs cannot move; the sizing, input-shape and
+  winner tests describe the fixture, and the member still wins every share under
+  the mutation — which is the evidence that the card's delta is not confounded by
+  a winner change.
+- **The Basel 3.1 LGD-floor channel has its own red, without a plugin.** Pointing
+  the `retail_qrre` arm of `engine/irb/formulas.py`'s retail LGD-floor ladder at
+  `retail_other_unsecured` (applied on disk in a private worktree, then
+  reverted) scores **2 / 37**: the `BASEL_3_1-low_lgd-not_cancellable` hand-calc
+  and the `BASEL_3_1-low_lgd` direction. That is the only cell whose direction
+  the LGD floor decides — under CRR the same owner's demotion RAISES RWA.
+
+## The SA-CCR notional-limb set
+
+Written for P1.406 (2026-11-24): the Art. 279b(1)(c) notional limb an equity or
+commodity trade with no market price x units is priced on. The design chain
+cited the other-risks shape `|notional| x max(1, SD(S, E))` as precedent, and at
+one year `SD` is about 0.93, so that shape equals `|notional|` on every 1-year
+guard. Baseline for the 44 guards below (`tests/unit/ccr/test_adjusted_notional_{equity,commodity}.py`,
+`tests/unit/ccr/test_p1_406_notional_limb_gate.py` and the five notional-limb
+functions of `tests/acceptance/ccr/test_p1_406_incomplete_notional_inputs.py`)
+is **44 passed**.
+
+| plugin | what it changes | red / green | reddens |
+|---|---|---|---|
+| `mutate_notional_limb_scaled_by_duration` | `notional` scaled by `max(1, SD)` on rows with no price x units, before the original equity / commodity functions run | **6 / 38** | the two 5-year tests only, each regime on its own: notional-only equity 98,190,203.84 against 22,400,000, commodity 11,046,397.93 against 2,520,000, and the hedged book EAD **0.00** against 75,790,203.84 (CRR) — capital understated in full |
+
+- **The green 38 are blind by construction, not by accident.** The unit tests
+  call the functions with no `years_to_maturity` (the mutant's `SD` is null, so
+  `max(1, null) = 1`), and every acceptance guard before the 5-year tests used a
+  1-year trade. The plugin prints how many dated frames it changed (36 on this
+  set) and fails the session at zero.
+
+## The QRRE per-individual aggregate set
+
+Written for P5.54 (2026-11-24) — the reporting-tier guard for P1.320's
+one-limit-per-facility dedupe in `qrre_obligor_aggregate_limit_expr`. Each plugin
+runs the original and replaces exactly one part of what it returns. Baseline for
+`tests/acceptance/reporting/test_qrre_headroom_reporting.py` is **12 passed**,
+with the QRRE sheet's col 0020 at 90,000 and the retail-other sheet's at 340,000
+in both regimes.
+
+| plugin | what it changes | red / green | reddens |
+|---|---|---|---|
+| `mutate_qrre_aggregate_sums_every_leg` | the returned aggregate becomes `candidate_limit.sum()` per individual — the pre-P1.320 leg multiplication | **6 / 6** | the class test and both sheet tests, **per regime**: MOVER's two legs leave QRRE (QRRE sheet col 0020 90,000 -> 30,000; retail-other 340,000 -> 400,000) |
+| `mutate_qrre_aggregate_takes_obligor_max` | the per-individual `sum` over the dedupe column becomes a `max` | **6 / 6** | the same six: PAST_CAP's two facilities are admitted (QRRE 90,000 -> 190,000; retail-other 340,000 -> 240,000) |
+| `mutate_qrre_aggregate_divides_by_line_count` | the dedupe column becomes `candidate_limit / pl.len()` over (obligor, facility) — the `attributes.py` sibling's shape | **6 / 6** | the same six: MIXED's drawn leg and MOF's `LR` leg are admitted (QRRE 90,000 -> 200,000; retail-other 340,000 -> 230,000) |
+| `mutate_qrre_aggregate_takes_first_row` | the intra-facility ordinal becomes `pl.int_range(pl.len()).over(...) == 0` (the first ROW of the group) in place of the `cum_sum` of the candidate mask | **6 / 6** | the same six: MOF's `LR` leg is admitted (QRRE 90,000 -> 160,000; retail-other 340,000 -> 270,000). Also **4 red** in `tests/unit/classifier/test_p1_320_qrre_leg_multiplication.py` (`TestLegVIMixedCandidateGroup`, both regimes) |
+
+- **The green 6 are the right 6**: the two adequacy tests, the two two-leg
+  tests and the two MOF-order tests describe the fixture, and no aggregate's
+  output reads into any of them (the order test spies on the aggregate's INPUT,
+  which every plugin leaves alone).
+- **Each regime is red on its own** (LESSONS C7): every red test is parametrised
+  over `crr` / `b31`, and both ids fail under every plugin.
+- **Why two mixed-candidacy obligors.** A row-count ordinal agrees with the
+  candidate-count one wherever a facility's FIRST leg is a candidate. On a
+  single-level facility it always is: `engine/hierarchy/unify.py` concatenates
+  loans and contingents before the `_UNDRAWN` row, and only the `_UNDRAWN` row
+  can fail the cancellability limb (a drawn or contingent leg carries
+  `undrawn_amount` 0). So `MIXED` reddens the line-count divide and NOT the
+  row-count ordinal — measured: on the portfolio with `MOF` filtered out,
+  `takes_first_row` moves no leg's class in either regime (seven legs each);
+  with it, exactly `MOF`'s `LR` leg moves, in both. `MOF` is a multi-option root whose waterfall sorts its sub-line
+  rows by descending SA CCF, so the non-cancellable `MR` row reaches the
+  classifier first and the row-count ordinal gives the candidate `LR` row zero.
+  The order is the waterfall's sort, not an accident of a join — but it is an
+  order, so `test_mof_non_candidate_leg_reaches_the_aggregate_first` asserts it
+  on the frame `qrre_obligor_aggregate_limit_expr` is handed (a spy around
+  whichever aggregate is installed). A change that reorders that frame fails
+  there, loudly, rather than silently blinding this plugin's guard: handing the
+  aggregate its input in reversed row order (a scratch plugin, not committed)
+  reddens exactly that test's two ids, **2 / 10**. Then make a non-candidate
+  leg lead again, and re-run this plugin.
+- **The gap they close was measured, not asserted.** Each of the four was
+  applied to every other run of `RUNS` (thirty-six, on the tree this portfolio
+  was rebased onto on 2026-11-24) and the exposure class of every row compared
+  with the unmutated run: **zero rows moved** under any of the four, on any
+  portfolio — so no reporting output in the register could move. On
+  `qrre-headroom` itself every plugin moves rows in both regimes (2, 2, 2 and 1
+  legs respectively), the probe's positive control. The SURVIVOR row keeps the QRRE sheet non-zero under all four, so
+  each red is "the wrong legs are on the sheet", never "the sheet is empty".
+
+## The connected-clients shared-member set
+
+Written for P1.465 (2026-11-24): a counterparty in two groups of connected
+clients (`P1 -> Y`, `P2 -> Y`) counts toward each and is tested against the
+LARGEST group containing it, and on a solo run the largest is taken AFTER each
+group's whole-group increment is added. Every shared-member test before these
+used equal amounts, so all three mutations below survived them. Baseline for
+`tests/unit/engine/test_lending_group_closure.py`,
+`tests/integration/test_scope_group_obligor_aggregates.py`,
+`tests/unit/engine/test_group_obligor_increments.py` and
+`tests/unit/test_hierarchy.py` is **199 passed, 1 skipped**.
+
+| plugin | what it changes | red / green | reddens |
+|---|---|---|---|
+| `mutate_shared_member_takes_smallest_group` | the threshold ranking in `enrich_with_lending_group` prefers the smallest group | **8 / 191** | the largest-group test and the solo-run largest-after-increments test, 2 regimes x 2 row orders each |
+| `mutate_shared_member_takes_lowest_keyed_group` | the same ranking made equal on every group, so the lowest group reference wins | **4 / 195** | the largest-group test only (the larger group sits under the higher-sorted lead): L_Y 400,000, 75% retail, RWA 225,000 against 1,000,000, 100%, 300,000 |
+| `mutate_scoped_increment_keyed_on_representative` | `attach_out_of_scope_threshold` called with `memberships=None`, so the carrier takes the increment of the row's own-books representative group | **4 / 195** | the solo-run largest-after-increments test only: L_Y 600,000, retail, RWA 75,000 against 1,000,000, 100%, 100,000 |
+
+- **Each regime is red on its own** (LESSONS C7): every red set holds a CRR and
+  a Basel 3.1 parametrisation of each test.
+- **The lowest-keyed plugin is the deterministic form of the pre-fix
+  `keep="first"`.** On the unfixed tree the largest-group test is red only for
+  `p1_row_first`; the plugin is red in both orders.
+
 ## Writing another
 
 Five rules, all learned the expensive way in the batch that produced these:

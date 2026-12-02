@@ -466,31 +466,14 @@ def test_c07_corporate_sheet_is_untouched(
 
 
 @pytest.mark.parametrize("regime_key", list(_REGIMES))
-def test_c34_01_is_untouched_by_the_c07_fix(
+def test_ccr_approach_reports_the_derivative_ead_and_rwea(
     regime_key: str, ccr_frames: dict[str, dict[str, pl.DataFrame]]
 ) -> None:
-    """C 34.01 keeps the full SA-CCR EAD and RWEA — C 07.00 is not an alternative.
-
-    C 34 analyses CCR by approach; C 07.00 risk-weights those same exposures under
-    SA. A derivative belongs in BOTH, and no roll-up sums the two templates
-    together, so admitting them to C 07.00 must move nothing in C 34.
-
-    Arrange: the CCR portfolio.
-    Act:     run the pipeline -> COREP C 34.01.
-    Assert:  the SA-CCR row still carries the full EAD (col 0010) and RWEA (0020).
-    """
-    # Arrange + Act
+    """The derivative method row retains both amounts also reported in C 07.00."""
     expected = _EXPECTED[regime_key]
-    c34_01 = ccr_frames[regime_key]["corep__c34_01"]
-    row = _row(c34_01, "0010")
-
-    # Assert
-    assert row["0010"] == pytest.approx(expected.total_ead, rel=_REL), (
-        f"C 34.01 SA-CCR EAD must be unchanged at {expected.total_ead:,.6f} (got {row['0010']})."
-    )
-    assert row["0020"] == pytest.approx(expected.total_rwea, rel=_REL), (
-        f"C 34.01 SA-CCR RWEA must be unchanged at {expected.total_rwea:,.6f} (got {row['0020']})."
-    )
+    ead, rwa = _derivative_method_amounts(regime_key, ccr_frames[regime_key])
+    assert ead == pytest.approx(expected.total_ead, rel=_REL)
+    assert rwa == pytest.approx(expected.total_rwea, rel=_REL)
 
 
 # =============================================================================
@@ -539,30 +522,16 @@ def test_tieout_c07_total_equals_c02_standardised_row(
 def test_tieout_c34_derivative_rwea_is_conserved_in_c07_row_0110(
     regime_key: str, ccr_frames: dict[str, dict[str, pl.DataFrame]]
 ) -> None:
-    """TIE-OUT: C 34.01 RWEA (col 0020) == sum(C 07.00 row 0110 col 0220).
-
-    A CONSERVATION check, not an exclusivity one: a derivative belongs in BOTH
-    templates. C 34 analyses CCR by approach; C 07.00 risk-weights those same
-    exposures under SA. Every pound of SA-CCR RWEA reported in C 34.01 must
-    therefore also appear in C 07.00's derivative row — no loss, no invention.
-
-    (The mirror of tests/acceptance/reporting/test_reporting_sft_c07_0090.py,
-    which makes the same check for FCCM SFTs — those are EXCLUSIVE to C 07.00
-    row 0090, which is why that test asserts C 34 is empty and this one does not.)
-
-    Arrange: the CCR portfolio (two SA-CCR derivative netting sets).
-    Act:     run the pipeline -> COREP C 34.01 + C 07.00.
-    Assert:  the two templates report the same derivative RWEA.
-    """
+    """The CCR derivative method row and the all-class C 07.00 derivative row reconcile."""
     # Arrange + Act
     frames = ccr_frames[regime_key]
-    c34_rwea = float(frames["corep__c34_01"]["0020"].fill_null(0.0).sum())
+    _, c34_rwea = _derivative_method_amounts(regime_key, frames)
     c07_0110_rwea = sum(float(_row(sheet, "0110")["0220"] or 0.0) for sheet in _c07_sheets(frames))
 
     # Assert
-    assert c34_rwea > 0.0, "Precondition: C 34.01 must report the SA-CCR derivatives."
+    assert c34_rwea > 0.0, "The CCR method row must report the SA-CCR derivatives."
     assert c07_0110_rwea == pytest.approx(c34_rwea, rel=_REL), (
-        f"[{regime_key}] CONSERVATION BROKEN: C 34.01 reports {c34_rwea:,.6f} of "
+        f"[{regime_key}] CONSERVATION BROKEN: the CCR method return reports {c34_rwea:,.6f} of "
         f"SA-CCR derivative RWEA, but C 07.00 row 0110 reports {c07_0110_rwea:,.6f} "
         "across its sheets. A derivative belongs in both templates — C 07.00 and "
         "C 34 are not alternatives."
@@ -613,6 +582,17 @@ def test_tieout_c07_section_2_foots_to_the_total_row(
 # =============================================================================
 # Helpers
 # =============================================================================
+
+
+def _derivative_method_amounts(
+    regime_key: str, frames: dict[str, pl.DataFrame]
+) -> tuple[float, float]:
+    """Use each regime's published SA-CCR method row and EAD/RWEA columns."""
+    if regime_key == "b31":
+        row = _row(frames["corep__c34_02__all"], "0030")
+        return _num(row, "0170"), _num(row, "0200")
+    row = _row(frames["corep__c34_01"], "0010")
+    return _num(row, "0010"), _num(row, "0020")
 
 
 def _c07_sheets(frames: dict[str, pl.DataFrame]) -> list[pl.DataFrame]:

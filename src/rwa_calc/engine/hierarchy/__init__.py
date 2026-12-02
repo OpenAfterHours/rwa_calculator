@@ -26,6 +26,10 @@ Layout:
   spread over several beneficiaries by ``collateral_links``
 - ``property_location`` — PS1/26 Art. 154(4A)(b) property-location carrier
   (``re_collateral_residential_non_uk_only``), read on every CRM security route
+- ``re_income_flag``   — which property rows the material-dependence flag is
+  read from per collateral level (Basel 3.1), and how they combine by kind of
+  security: residential first reported, commercial each property (PS1/26
+  Art. 124E(6)), mixed the most specific level (Art. 124(4); P1.262)
 
 The ``run(ctx, rulepack, run_config)`` adapter that wires this domain into the
 fold lives at ``engine/stages/hierarchy.py``, not here: ``engine/stages/`` is

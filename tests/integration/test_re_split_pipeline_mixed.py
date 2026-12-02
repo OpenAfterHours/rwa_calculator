@@ -219,7 +219,8 @@ class TestB31MixedCollateralEndToEnd:
         Hand-calc RWA (SME counterparty, so Art. 124H(1)/(2) for CRE):
             RRE @ Art. 124F (LTV = £330K / £600K = 55% → 20%): £66,000
             CRE @ Art. 124H(1) SME (LTV = £220K / £400K = 55% → 60%): £132,000
-            Residual @ unrated SME corporate (Art. 122 SME = 85%): £382,500
+            Residual @ Art. 124L(1)(c), an SME outside a retail pool (85%, also
+            its unrated corporate_sme class weight): £382,500
             Total: £580,500
         """
         bundle = _build_mixed_collateral_bundle(
@@ -247,7 +248,7 @@ class TestB31MixedCollateralEndToEnd:
         assert cre["ead_final"] == pytest.approx(220_000.0, rel=1e-6)
         assert cre["risk_weight"] == pytest.approx(0.60, rel=1e-6)
 
-        # Residual: SME unrated corporate → Art. 122 SME = 85%.
+        # Residual: Art. 124L(1)(c), an SME not managed as retail = 85% (P1.496).
         assert residual["ead_final"] == pytest.approx(450_000.0, rel=1e-6)
         assert residual["risk_weight"] == pytest.approx(0.85, rel=1e-6)
 

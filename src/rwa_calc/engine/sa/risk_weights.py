@@ -85,6 +85,7 @@ from rwa_calc.engine.sa.b31_risk_weight_tables import (
     b31_sa_sl_rw_expr,
     get_b31_combined_cqs_risk_weights,
     with_b31_loan_split_parts,
+    with_b31_re_split_residual_rw,
 )
 from rwa_calc.engine.sa.ccp_exposures import qccp_trade_exposure_expr, qccp_trade_risk_weight_expr
 from rwa_calc.engine.sa.central_bank import ecb_rw_expr, is_ecb_expr, lift_central_bank_cqs
@@ -1371,6 +1372,9 @@ def _apply_b31_risk_weight_overrides(
         .otherwise(_base_join_rw(tk.B31_BASE_JOIN_SITES))
         .aliased("risk_weight", tk.SA_RW_TABLE_KEY)
     )
+    # PS1/26 Art. 124F(1)(b) / 124H(1)(b) / 124J: a split's _res leg, priced above
+    # in its obligor's class, takes the Art. 124L counterparty weight (P1.496).
+    exposures = with_b31_re_split_residual_rw(exposures, uc)
     # PS1/26 Art. 124F(1) / 124H(1): record the two parts of a loan-split weight
     # for OF 07.00 (Annex II p.94) — while ``_cqs_risk_weight`` is still here.
     return with_b31_loan_split_parts(exposures, uc)

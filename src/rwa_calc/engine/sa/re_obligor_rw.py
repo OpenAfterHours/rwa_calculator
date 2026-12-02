@@ -33,10 +33,10 @@ Art. 124J SA-equivalent for the output floor is weighted in their own class -
 carry null and are unmoved. The carrier is null on every other row too, and the
 Art. 124J weight then reads the row's own CQS weight as before.
 
-Not covered here (filed from the P5.13 review): the ``_res`` leg of a split is
-weighted in the obligor's own class, not at the Art. 124L weight, so Art. 124L
-limbs (b)-(d) are short on it (``docs/specifications/basel31/sa-risk-weights.md``,
-Other Real Estate, "Known residuals").
+Not covered here: the ``_res`` leg of a split keeps its obligor's class, so its
+chain weight already is the obligor's unsecured weight and it needs no carrier;
+``b31_risk_weight_tables.py::with_b31_re_split_residual_rw`` turns that weight
+into the Art. 124L one (P1.496).
 
 References:
 - PS1/26 Art. 124J(2)/(3): the counterparty weight "in accordance with Article 124L"

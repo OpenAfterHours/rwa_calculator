@@ -34,7 +34,8 @@ Rule text relied on (verbatim, ``ps126app1.pdf``):
 - Art. 124L(1)(a): "for an exposure to a natural person or persons that is not an
   exposure to an SME, 75%"; (b): "for an exposure to an SME that would meet the
   qualifying conditions for a retail exposure if Article 123(2) was disapplied,
-  75%"; (d): "for residential real
+  75%"; (c): "for an exposure to an SME that does not satisfy the criteria in point
+  (b) of this paragraph, 85%"; (d): "for residential real
   estate exposures that are social housing exposures ... the higher of: (i) 75%;
   and (ii) the risk weight that would be assigned to an unsecured exposure to that
   counterparty ..."; (e): "for exposures to other counterparties, the risk weight
@@ -68,8 +69,10 @@ corporate, where the default happens to equal the true weight. The two social
 housing rows show limb (d) is the one applied: (ii) binds at CQS 5, (i) at CQS 1.
 The institution rows separate the fix from a corporate-table approximation, which would read 50%
 (CQS 2), 100% (SCRA A) and 100% (SCRA C). Natural persons (75%), an SME that
-would qualify as retail (Art. 124L(1)(b), 75%) and income-dependent property
-(150%) do not read the counterparty weight and are controls; so are the CRR
+would qualify as retail (Art. 124L(1)(b), 75%: inside the Art. 123(1)(b)(ii) limit
+and, (iii), in a retail pool), an SME outside a pool (Art. 124L(1)(c), 85%) and
+income-dependent property (150%) do not read the counterparty weight and are
+controls; so are the CRR
 run (Art. 124(1) 100%, no Art. 124L) and an F-IRB run, whose rows are never
 re-classed and whose Art. 124J SA-equivalent already reads the obligor's own
 CQS weight.
@@ -113,6 +116,7 @@ _INCOME_DEPENDENT = float(_B31.scalar("b31_other_re_income_dependent_rw"))
 #: Art. 124L(1)(a) / (b) / (d)(i).
 _NATURAL_PERSON = float(_B31.scalar("b31_rre_residual_rw_natural_person"))
 _RETAIL_SME = float(_B31.scalar("b31_rre_residual_rw_retail_sme"))
+_OTHER_SME = float(_B31.scalar("b31_rre_residual_rw_other_sme"))
 _SOCIAL_HOUSING_FLOOR = float(_B31.scalar("b31_rre_residual_rw_social_housing_floor"))
 
 _DRAWN = 400_000.0
@@ -134,6 +138,7 @@ class _Obligor:
     is_natural_person: bool = False
     is_social_housing: bool = False
     is_income_producing: bool = False
+    in_retail_pool: bool = False
 
 
 #: obligor -> its Art. 124L counterparty weight (the unsecured loan's weight).
@@ -160,9 +165,14 @@ _CONTROLS: dict[_Obligor, float] = {
     _Obligor("NP_C", "commercial", **_PERSON): max(_CRE_FLOOR, _NATURAL_PERSON),
     # Art. 124J(2) with Art. 124L(1)(a).
     _Obligor("NP_R", "residential", **_PERSON): _NATURAL_PERSON,
-    # Art. 124J(2) with Art. 124L(1)(b): an SME owing 800,000 in all, so it would
-    # meet the retail conditions "if Article 123(2) was disapplied".
-    _Obligor("SME_R", "residential", cqs=1, annual_revenue=10_000_000.0): _RETAIL_SME,
+    # Art. 124J(2) with Art. 124L(1)(b): an SME owing 800,000 in all, in a retail
+    # pool, so it would meet the retail conditions "if Article 123(2) was disapplied".
+    _Obligor(
+        "SME_R", "residential", cqs=1, annual_revenue=10_000_000.0, in_retail_pool=True
+    ): _RETAIL_SME,
+    # Art. 124J(2) with Art. 124L(1)(c): the same SME outside a retail pool fails
+    # Art. 123(1)(b)(iii) (P1.496; limb (b) used to read the limit alone).
+    _Obligor("SMEC_R", "residential", cqs=1, annual_revenue=10_000_000.0): _OTHER_SME,
     # Art. 124J(1): materially dependent -> 150% whatever the obligor.
     _Obligor("CORP1_INC", "commercial", cqs=1, is_income_producing=True): _INCOME_DEPENDENT,
     _Obligor("NP_INC", "residential", is_income_producing=True, **_PERSON): _INCOME_DEPENDENT,
@@ -179,7 +189,7 @@ def _counterparty(ob: _Obligor) -> dict[str, Any]:
         "total_assets": None,
         "default_status": False,
         "is_natural_person": ob.is_natural_person,
-        "is_managed_as_retail": ob.is_natural_person,
+        "is_managed_as_retail": ob.is_natural_person or ob.in_retail_pool,
         "is_social_housing": ob.is_social_housing,
         "scra_grade": ob.scra_grade,
     }

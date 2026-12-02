@@ -202,9 +202,6 @@
     "CRR Art. 123",
     "PS1/26, paragraph 123A"
   ],
-  "rwa_calc.engine.classify.attributes::_property_dependence_exprs": [
-    "PS1/26, paragraph 124E"
-  ],
   "rwa_calc.engine.classify.attributes::derive_independent_flags": [
     "CRR Art. 147",
     "PS1/26, paragraph 147"
@@ -249,6 +246,15 @@
     "CRR Art. 143",
     "CRR Art. 148",
     "CRR Art. 150"
+  ],
+  "rwa_calc.engine.classify.re_dependence::_build_has_income_cover_expr": [
+    "PS1/26, paragraph 124E"
+  ],
+  "rwa_calc.engine.classify.re_dependence::_three_property_breach_expr": [
+    "PS1/26, paragraph 124E"
+  ],
+  "rwa_calc.engine.classify.re_dependence::resolve_material_dependence": [
+    "PS1/26, paragraph 124E"
   ],
   "rwa_calc.engine.classify.re_evidence::re_evidence_expr": [
     "CRR Art. 125",
@@ -753,6 +759,16 @@
   "rwa_calc.engine.hierarchy.ratings::disregard_implicit_support_ratings": [
     "PS1/26, paragraph 138"
   ],
+  "rwa_calc.engine.hierarchy.re_income_flag::add_income_flag_scratch": [
+    "PS1/26, paragraph 124E"
+  ],
+  "rwa_calc.engine.hierarchy.re_income_flag::income_flag_level_lookups": [
+    "PS1/26, paragraph 124E"
+  ],
+  "rwa_calc.engine.hierarchy.re_income_flag::settle_income_flag_by_security": [
+    "PS1/26, paragraph 124.4",
+    "PS1/26, paragraph 124E"
+  ],
   "rwa_calc.engine.hierarchy.re_links::expand_real_estate_links": [
     "CRR Art. 124",
     "PS1/26, paragraph 124C"
@@ -914,6 +930,12 @@
   "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_loan_split_parts": [
     "PS1/26, paragraph 124F",
     "PS1/26, paragraph 124H"
+  ],
+  "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_re_split_residual_rw": [
+    "PS1/26, paragraph 124F",
+    "PS1/26, paragraph 124H",
+    "PS1/26, paragraph 124J",
+    "PS1/26, paragraph 124L"
   ],
   "rwa_calc.engine.sa.calculator::_with_sa_equivalent_exposure_value": [
     "PS1/26, paragraph 92"
@@ -1398,6 +1420,11 @@
   ],
   "rwa_calc.reporting.corep.re_limbs::re_limb_exprs": [
     "PS1/26, paragraph 124"
+  ],
+  "rwa_calc.reporting.kernel.art147::with_art147_class": [
+    "CRR Art. 147(7)",
+    "PS1/26, paragraph 147",
+    "PS1/26, paragraph 147B"
   ],
   "rwa_calc.reporting.kernel.bases::origin_risk_weight": [
     "CRR Art. 235"

@@ -21,7 +21,8 @@ Key responsibilities:
   the exposure is treated as being in (``resolve_sl_project_phase``).
 - Derive every flag that depends only on raw input columns
   (``derive_independent_flags``): exposure classes, is_mortgage,
-  is_defaulted, is_adc, qualifies_as_retail, has_income_cover, …
+  is_defaulted, is_adc, qualifies_as_retail, … (``has_income_cover`` is
+  resolved by the sibling ``re_dependence`` module)
 - Host the shared SME size-test expression (``is_sme_by_size_expr``)
   consumed by every SME classification gate (here and in ``subtypes``).
 
@@ -45,8 +46,6 @@ References:
 - CRR Art. 123: retail threshold; PS1/26, paragraph 123A: retail criteria
 - CRR Art. 178 / Art. 153: default detection (counterparty + row-level)
 - PRA PS1/26 Art. 124(3) / Art. 124K: ADC classification
-- PRA PS1/26 Art. 124E(1)(a)/(b), (2): three-property re-route to the
-  materially-dependent track, sparing a single primary residence
 - CRR Art. 128 (UK-omitted by SI 2021/1078) / PS1/26 Art. 128: high-risk class
 - PRA PS1/26 Art. 122B(2)(c)-(5): project-finance phase weights
 """
@@ -81,13 +80,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# PRA PS1/26 Art. 124E(1)(b) three-property limit resolved from the b31 pack once
-# at module load (Basel-3.1-only; the consumer is gated on the
-# ``b31_art_124e_three_property_limit_applies`` Feature). Integer count compared
-# int-to-int against ``cp_qualifying_property_count`` (no float coercion).
 _B31_PACK = resolve("b31", date(2027, 1, 1))
-RE_DEPENDENCE_DEFAULTED_COLUMN = "_re_dependence_defaulted"
-_RRE_THREE_PROPERTY_LIMIT = _B31_PACK.int_param("b31_rre_three_property_limit").value
 # Optional 0.2% retail-granularity test (BCBS CRE20.66) a firm may elect to evidence
 # PS1/26 Art. 123A(1)(b)(iii) — NOT a PS1/26 limb (RE-04). Decimal, float()-ed at the
 # call site below; read direct from the b31 pack.
@@ -547,22 +540,6 @@ def derive_independent_flags(
         ]
     ).drop(["_sa_class", "_irb_class", "_pt_upper"])
 
-    # PRA PS1/26 Art. 124E(1)(b)/(2) — Basel 3.1 only: re-route natural-person
-    # residential exposures to the materially-dependent track (Art. 124G) when
-    # the borrower breaches the three-property limit, unless the exposure is
-    # secured by a single property that is the obligor's primary residence
-    # (Art. 124E(1)(a), P1.473). An explicit upstream income flag still wins.
-    # CRR routing is untouched.
-    if resolved_pack.feature("b31_art_124e_three_property_limit_applies"):
-        exposures = exposures.with_columns(
-            *_property_dependence_exprs(),
-        )
-    else:
-        exposures = exposures.with_columns(
-            pl.col("has_income_cover").eq_missing(True),
-            pl.lit(False).alias(RE_DEPENDENCE_DEFAULTED_COLUMN),
-        )
-
     return exposures
 
 
@@ -782,37 +759,6 @@ def _build_is_adc_expr(schema_names: set[str]) -> pl.Expr:
     if "is_adc" in schema_names:
         return pl.coalesce(pl.col("is_adc"), derived).fill_null(False).alias("is_adc")
     return derived.alias("is_adc")
-
-
-@cites("PS1/26, paragraph 124E")
-def _property_dependence_exprs() -> tuple[pl.Expr, pl.Expr]:
-    """Resolve the Art. 124E assessment for residential and commercial property.
-
-    A recorded non-dependent assessment evidences the applicable exception
-    (including an SPV, housing cooperative or CRE own-business use).
-    Without an assessment, presume dependence unless the available facts
-    establish a residential exception. A known breach of the natural-person
-    three-property limit still requires the separate primary-residence test.
-    """
-    person = pl.col("cp_is_natural_person").fill_null(False)
-    count = pl.col("cp_qualifying_property_count")
-    home = pl.col("re_collateral_is_primary_residence").eq_missing(True)
-    commercial = pl.col("property_type").eq_missing("commercial")
-    residential = ~commercial & (
-        pl.col("property_type").eq_missing("residential")
-        | (pl.col("residential_collateral_value_uncapped") > 0).eq_missing(True)
-        | (pl.col("is_mortgage") & pl.col("ltv").is_not_null())
-    )
-    exception = (person & (home | (count <= _RRE_THREE_PROPERTY_LIMIT).eq_missing(True))) | pl.col(
-        "cp_is_social_housing"
-    ).eq_missing(True)
-    default_dependent = commercial | (residential & ~exception)
-    breach = residential & person & (count > _RRE_THREE_PROPERTY_LIMIT).eq_missing(True) & ~home
-    assessment = pl.col("has_income_cover")
-    return (
-        (assessment.fill_null(default_dependent) | breach).alias("has_income_cover"),
-        (assessment.is_null() & default_dependent & ~breach).alias(RE_DEPENDENCE_DEFAULTED_COLUMN),
-    )
 
 
 @cites("CRR Art. 178")

@@ -224,8 +224,13 @@ class TestCollateralAdcFlagReachesExposure:
         self, regime: str, expected_rwa: float
     ) -> None:
         """Control: ``is_adc=False`` leaves the regulatory-RE split untouched."""
-        # Arrange
-        collateral = [_property(1_000_000.0, "residential", 0.5, is_adc=False)]
+        # Arrange — ``is_income_producing=False`` is explicit: under Basel 3.1 a
+        # corporate's UNASSESSED residential exposure is materially dependent
+        # (PS1/26 Art. 124E(1), P1.262) and would take Art. 124G whole, so the
+        # control attests "not dependent" to keep pinning the Art. 124F split.
+        collateral = [
+            _property(1_000_000.0, "residential", 0.5, is_adc=False, is_income_producing=False)
+        ]
 
         # Act
         df, _codes = _run(regime, _DEVELOPER, _loan(500_000.0, "term_loan"), collateral)
@@ -508,8 +513,10 @@ class TestMortgageWithoutPropertyEvidence:
         exposure secured. Pre-repair the row was reclassified on its label
         (Basel 3.1 with the granularity limb on: ``corporate``) with ``RE005``.
         """
-        # Arrange
-        collateral = [_property(None, property_type, None)]
+        # Arrange — not materially dependent, attested: an UNASSESSED commercial
+        # property is dependent under Basel 3.1 (PS1/26 Art. 124E(6), P1.262) and
+        # would take Art. 124J(1) 150% rather than the 124J(3) limb pinned here.
+        collateral = [_property(None, property_type, None, is_income_producing=False)]
 
         # Act
         df, codes = _run(regime, _INDIVIDUAL, _loan(80_000.0, "mortgage"), collateral)

@@ -1467,6 +1467,103 @@ filer guides each use their own published version. [Documentation releases](../d
   weight applied to the whole exposure. With no provisions, a loan at 80% LTV
   moves from 150% to 118.75%, and one at 40% LTV to 100%. PS1/26 Art. 127 has no
   commercial limb, so Basel 3.1 is unchanged (P1.315).
+- **Basel 3.1: real estate is materially dependent on the property's cash flows
+  unless a PS1/26 Art. 124E exception can apply** (P1.262). Basel 3.1 only;
+  RWA moves either way; CRR is unchanged.
+  - The collateral `is_income_producing` flag and the loan / contingent
+    `has_income_cover` flag no longer default to `False` when loaded: an unset
+    flag now means *not assessed*.
+  - An unset flag is treated as materially dependent, with warning `RE007`,
+    for commercial security (Art. 124E(6) has no obligor exception),
+    residential security to an obligor that is neither a natural person nor
+    social housing, and property with no `property_type` to such an obligor
+    (weighted whole by Art. 124I); and residential security to a natural
+    person with neither `qualifying_property_count` nor `is_primary_residence`
+    reported (exceptions (a) / (b) not shown). Dependent residential exposures take
+    Art. 124G Table 6B, multiplied by 1.25 behind charges held by others
+    (Art. 124G(2)); non-qualifying residential property takes Art. 124J(1)
+    150%.
+  - These stay not dependent, with warning `RE008`: unassessed mixed
+    residential and commercial security; unassessed untyped property to
+    a natural person or social housing; an explicit `False` on residential
+    property that no exception supports.
+  - A natural person identified only by `entity_type` (`individual`,
+    `natural_person`, `retail`) now counts for every Art. 124E exception. The
+    three-property limit applies to residential security only; a natural
+    person's commercial property attested not dependent stays not dependent
+    whatever the count (Art. 124E(6)).
+  - On commercial security every linked property row is read: one `True`
+    makes the exposure dependent, one unset row leaves it unassessed. An unset
+    flag on one row no longer hides a flag reported on another row, at a less
+    specific level, on the loan row or on a contingent's own pledge. A loan
+    row's own `property_type` and `has_income_cover` are kept when the
+    collateral file does not describe that loan.
+  - RWA mostly goes up: 20% -> 30% for an unrated corporate's residential loan
+    at LTV 0.4, and Art. 124H -> Art. 124I on commercial lending. It goes down
+    where the rule requires (EAD 400,000): a corporate's residential loan
+    flagged dependent is weighted whole by Art. 124G in the real-estate class
+    (400,000 -> 120,000); a junior charge behind 50% of the value at LTV 0.8
+    (346,666.67 -> 250,000); a CQS 5 corporate's loan-row commercial property
+    (600,000 -> 400,000); a natural person above the three-property limit on
+    commercial property attested not dependent, Art. 124H(1) 60% instead of
+    Art. 124I 100% (400,000 -> 240,000).
+  - IRB rows' SA-equivalent (the S-TREA input) moves the same way. On five
+    A-IRB retail-mortgage loans S-TREA falls 1,542,476.19 -> 1,240,000 and,
+    where the floor binds, the post-floor total 875,485.71 -> 694,000. Of the
+    registered runs, b31/row-scope's IPRE loan moves from the corporate class
+    to residential mortgage (RWEA 2,330,000 -> 1,430,000), and b31/retail-cre's
+    binding post-floor total rises 347,887.50 -> 493,687.50.
+- **Basel 3.1 SA: the unsecured part of a split real-estate loan takes the
+  PS1/26 Art. 124L counterparty weight** (P1.496, closes P1.483). Basel 3.1
+  only; RWA moves either way; CRR is unchanged (CRR Art. 124(1) keeps the
+  class weight).
+  - The part of a property-secured loan above 55% of the property value (the
+    `_res` leg of the Art. 124F split) kept its obligor's own class weight. It
+    now takes Art. 124L(1), and the Art. 124J non-qualifying route reads the
+    same limbs: (a) a natural person that is not an SME 75%; (b) an SME in a
+    retail pool within the GBP 880,000 limit (Art. 123(1)(b)(i)-(iii)) 75%;
+    (c) any other SME 85%, whatever its rating; (d) residential social housing,
+    the higher of 75% and its unsecured weight; (e) otherwise the unsecured
+    weight. Limb (b) needs the retail pool; SMEs are tested before natural
+    persons; a social housing SME takes the higher of its SME limb and limb (d)
+    where its unsecured weight is known.
+  - Increases, for example (900,000 on a 1,000,000 property): a CQS 1 social
+    housing body 180,000 -> 372,500, whether it is booked as a corporate or in
+    the PSE class (Art. 124L(1)(d)(i) 75% over its Art. 116 20%); a CQS 1 SME
+    outside a pool 180,000 -> 407,500; the F-IRB SA-equivalent (`sa_rwa`, the
+    S-TREA input) of a non-qualifying CQS 5 social housing SME loan 675,000 ->
+    1,350,000 per loan.
+  - Decreases, each required by Art. 124L(1): a sole trader booked corporate
+    460,000 -> 372,500; a CQS 4-6 SME outside a pool from 100% / 150% to 85%;
+    a specialised-lending SME from its Art. 122B weight to 85%, or to 75% in a
+    retail pool. These SA reductions lower S-TREA as well as U-TREA, because
+    S-TREA includes the SA book.
+  - Known residual, capital-understating (OWNER: P7.46): the Art. 123B
+    currency-mismatch multiplier still reaches only the secured leg, so a sole
+    trader with unhedged foreign-currency income reads 427,500 against the
+    rule's 558,750, and a CQS 5 SME sole trader 462,500 against 611,250.
+  - Known residual, capital-understating (OWNER: P1.533): a loan on mixed
+    residential and commercial security whose dependence flag is not reported
+    is kept not dependent and split (P1.262 has no per-part dependent route),
+    so its `_res` leg now takes the lower Art. 124L limb. For example, a CQS 5
+    SME, 900,000 on 600,000 residential and 400,000 commercial property, reads
+    495,500 (723,000 before) against about 720,000 on the rule's per-part
+    reading. Disclosed and pinned, not fixed.
+- **REPORTING: an SA real-estate exposure is reported on its obligor's roll-out
+  class in C 08.07 / OF 08.07, Pillar 3 CR6-A and CMS2** (P1.532). Both regimes;
+  no RWA, exposure value or capital figure moves. These templates break the book
+  down by Art. 147 exposure class (Basel 3.1: the Art. 147B roll-out classes), and
+  none of their rows claimed the SA real-estate classes, so a property-secured SA
+  exposure fell out of every class row, out of the OF 08.07 Total and out of the
+  CMS2 class rows. Such an exposure now reports in the class its obligor's
+  IRB-eligible exposures take: a corporate's in Corporates (CRR Art. 147(7); PS1/26
+  Art. 147B(1)(d)), a retail obligor's in the retail rows by security type
+  (residential in retail mortgages in both regimes; commercial in retail mortgages
+  under CRR and in other retail under Basel 3.1, Art. 147(5B) being residential
+  only). On the registered re-split portfolio OF 08.07 rows 0210 / 0260 now carry
+  the whole 9,500,000 book (4,625,000 before) and CMS2 Corporates 7,143,750
+  (4,598,750); CRR C 08.07 row 0050 8,500,000 (4,800,000). CMS2 still leaves
+  `high_risk` and `international_organisation` exposures off its class rows (P3.10).
 - **Payroll and pension loans: the 35% retail weight needs the 10-year maturity
   limb, and under Basel 3.1 it overrides the transactor 45%.**
   - Both regimes; RWA up (P1.365; CRR Art. 123 final subparagraph point (d),

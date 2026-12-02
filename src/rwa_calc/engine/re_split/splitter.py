@@ -59,6 +59,8 @@ constants — engine code declares no regulatory scalars):
 | B3.1 Art. 124F (RRE)            | 55% × prop val  | 20%        |
 | B3.1 Art. 124H(1)-(2) (CRE)     | 55% × prop val  | 60%        |
 | B3.1 Art. 124H(3) (CRE other)   | whole-loan      | n/a        |
+| B3.1 Art. 124G (RRE dependent)  | whole-loan      | n/a        |
+| B3.1 Art. 124I (untyped, dep.)  | whole-loan      | n/a        |
 
 The actual risk weight is *not* set by the splitter — each secured row
 is labelled ``RESIDENTIAL_MORTGAGE`` / ``COMMERCIAL_MORTGAGE`` with its
@@ -67,7 +69,12 @@ own ``property_type`` / ``ltv`` and the existing
 CRR ``_apply_residential_mortgage_rw`` paths in the SA calculator compute
 the correct RW from those columns. The residual row keeps its original
 ``exposure_class`` so the SA calculator's normal corporate / retail path
-applies.
+prices it as an unsecured exposure to the obligor: under CRR that weight
+stands (Art. 124(1)); under Basel 3.1 the SA calculator then re-weights the
+row at its PS1/26 Art. 124L counterparty weight
+(``engine/sa/b31_risk_weight_tables.py::with_b31_re_split_residual_rw``,
+P1.496), reading this stage's ``re_split_role`` and
+``re_split_property_type``.
 
 Output ``re_split_role`` semantics (consumed by ``CRMAdjustedBundle``
 audit and COREP reconciliation):
@@ -75,7 +82,12 @@ audit and COREP reconciliation):
 - ``secured`` — single-component preferential row (pure RRE or pure CRE)
 - ``secured_rre`` / ``secured_cre`` — emitted as a pair for mixed exposures
 - ``residual`` — uncollateralised remainder at counterparty RW
-- ``whole`` — B3.1 Art. 124H(3) non-NP/SME corporate CRE-only path
+- ``whole`` — B3.1 Art. 124H(3) non-NP/SME corporate CRE-only path, and the
+  B3.1 Art. 124G(1) path for a materially dependent pure-RRE exposure in a
+  non-real-estate class (reclassified to RESIDENTIAL_MORTGAGE, keeping its
+  ``has_income_cover = True``; P1.262), and the B3.1 Art. 124I path for a
+  materially dependent exposure whose property has no ``property_type``
+  (reclassified to COMMERCIAL_MORTGAGE, typed "commercial"; review round 9)
 
 Carrier-allocation contract (``carriers.py``):
 
@@ -322,7 +334,10 @@ def _split_unified_frame(
         )
     )
 
-    # Whole-loan reclassification (B3.1 CRE Art. 124H(3) corporate path).
+    # Whole-loan reclassification (B3.1 CRE Art. 124H(3) corporate path, and the
+    # Art. 124G(1) / Art. 124I materially dependent paths). ``has_income_cover`` is
+    # NOT overridden: an Art. 124G / 124I row keeps its True, an Art. 124H(3) row
+    # its False.
     whole_rows = (
         annotated.filter(is_whole_mode)
         .with_columns(
@@ -874,9 +889,12 @@ def _residual_columns(*, ead_col: str, schema_names: set[str]) -> list[pl.Expr]:
 def _new_ltv_for_whole_expr(ead_col: str) -> pl.Expr:
     """LTV for whole-mode rows: the row's own Art. 124C LTV, else EAD / value.
 
-    Whole mode serves dependent residential security (Art. 124G) and general
-    commercial security for other counterparties (Art. 124H(3)). The
-    row is 1:1 with its parent, so the LTV the
+    Whole mode serves dependent residential security (Art. 124G(1)), general
+    commercial security for an obligor that is not a natural person or SME
+    (Art. 124H(3)) and materially dependent rows whose property has no
+    ``property_type`` (Art. 124I); each has exactly one non-zero component value,
+    so the property value is their sum (``re_split_property_value``). The row is
+    1:1 with its parent, so the LTV the
     hierarchy supplied (the firm's ``property_ltv``, or the one derived from
     the loan and the property value) still describes it — and only that one
     carries PS1/26 Art. 124C(3): "The amount of the loan which is used for the

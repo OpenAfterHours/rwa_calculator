@@ -2110,6 +2110,33 @@ by reason for SA use and materiality thresholds.
     | **RWEA detail** | No RWEA columns | Full RWEA decomposition (cols 0060–0150) |
     | **Materiality** | Not reported | Cols 0160–0180 report materiality thresholds for SA permissions |
 
+### Which row a Standardised real-estate leg reports on
+
+Both layouts row by the **Art. 147 class** (Basel 3.1: the Art. 147B(1) roll-out
+class built on it), and column 0020 includes the Standardised exposures (PS1/26
+Annex II ¶83; COREP Annex II §3.3.6). There is no "secured by real estate" class
+in Article 147, so a leg the SA loan-splitter labels `residential_mortgage` /
+`commercial_mortgage` reports in its **obligor's** Art. 147 class — the class the
+classifier derived (`exposure_class_irb`):
+
+| Obligor's Art. 147 class | Real-estate leg | CRR (C 08.07) row | Basel 3.1 (OF 08.07) row |
+|---|---|---|---|
+| Corporate / large or financial corporate (147(4C)-(4D)) | either | 0050 | 0210 |
+| Corporate SME | either | 0080 | 0210 |
+| Specialised lending (147(4B) / CRR 147(8)) | either | 0070 | 0190 |
+| Institution | either | 0040 | 0180 |
+| Retail | residential | 0110 (in 0090) | 0230 |
+| Retail | commercial | 0110 (in 0090) — CRR retail RE rows cover any immovable property | 0250 — PS1/26 Art. 147(5B) names residential property only |
+| Central government | either | 0010 | no roll-out class (outside 0260) |
+
+Every other leg keeps its raw `exposure_class`. A real-estate leg whose obligor
+class is unknown stays on its raw class (no row) and is logged, never guessed.
+Before this rule (P1.532) every SA real-estate leg was on no class row: it left the
+OF 08.07 Total (the sum of rows 0180-0250) and CRR row 0050 while staying in the
+book — on the registered `b31/re-split` run OF 08.07 r0260 c0020 read 4,625,000
+against a 9,500,000 book. The derivation is `reporting/kernel/art147.py`, shared
+with Pillar 3 CR6-A and CMS2.
+
 ---
 
 ## C 09.01 / OF 09.01 — CR GB 1 (Geographical Breakdown SA)

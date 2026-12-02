@@ -18,6 +18,25 @@ and overridable elections those branches read stay in ``config`` → S11):
 - ``b31_quasi_sovereign_irb_class_central_government`` (P1.303) gates the PS1/26
   Art. 147(3)(c)-(e) central-government IRB class of institution-treated RGLAs /
   PSEs.
+- ``re_unassessed_material_dependence_is_dependent`` (P1.262) gates the PS1/26
+  Art. 124E(1)/(6) default: an unassessed real-estate exposure is materially
+  dependent unless an exception can apply.
+- ``sa_re_split_income_rre_whole_loan_path_applies`` (P1.262) gates the PS1/26
+  Art. 124G(1) whole-loan route for a dependent residential exposure.
+- ``sa_re_split_income_untyped_cre_whole_loan_path_applies`` (P1.262 review
+  round 9) gates the PS1/26 Art. 124I(1)/(2) whole-loan route for a dependent
+  exposure whose property has no ``property_type`` (commercial by value alone).
+- ``re_unassessed_income_flag_defers_to_other_sources`` (P1.262, hierarchy
+  stage) gates the Basel 3.1 level precedence: an unreported flag on a linked
+  property row defers to one reported at a less specific level or on the loan
+  row. Off under CRR — the owner's "CRR unchanged" sign-off, NOT a regulatory
+  difference: CRR has no route yet for a dependent residential exposure outside
+  the mortgage class (a P1.262 residual).
+- ``re_commercial_dependence_reads_each_property`` (P1.262 review round 8,
+  hierarchy stage) gates the PS1/26 Art. 124E(6) reading of pure commercial
+  security: dependent if any linked property row reports True, not assessed if
+  any reports nothing, not dependent only where every row reports False. Off
+  under CRR, again the "CRR unchanged" sign-off.
 
 Each S8 Feature's value mirrors ``config.is_basel_3_1`` per regime (CRR False /
 Basel 3.1 True), so this pin is the byte-identical-parity contract. The two
@@ -57,6 +76,15 @@ _FEATURE_MATRIX = [
     # P1.348: PS1/26 Art. 161(1)(g) binds the F-IRB dilution LGD to PD = the dilution EL
     # estimate; CRR Art. 161(1)(g) has no PD condition.
     ("purchased_dilution_supervisory_lgd_requires_el_pd", False, True),
+    # P1.262: PS1/26 Art. 124E(1)/(6) unassessed-is-dependent default, and the
+    # Art. 124G(1) whole-loan route the RE-split flagging gives a dependent RRE row.
+    ("re_unassessed_material_dependence_is_dependent", False, True),
+    ("sa_re_split_income_rre_whole_loan_path_applies", False, True),
+    # P1.262 review round 9: the Art. 124I whole-loan route for an untyped property.
+    ("sa_re_split_income_untyped_cre_whole_loan_path_applies", False, True),
+    ("re_unassessed_income_flag_defers_to_other_sources", False, True),
+    # P1.262 review round 8: PS1/26 Art. 124E(6) "each property" on commercial security.
+    ("re_commercial_dependence_reads_each_property", False, True),
 ]
 
 

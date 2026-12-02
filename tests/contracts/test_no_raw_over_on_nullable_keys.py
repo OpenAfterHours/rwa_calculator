@@ -49,8 +49,11 @@ LINE_ALLOWLIST: dict[str, frozenset[int]] = {
     # _leg_property_share_expr (P1.492): the key is
     # `coalesce(parent_exposure_reference, exposure_reference)`, which is never
     # null because exposure_reference is a required non-null key. A row that is
-    # not a leg is its own parent.
-    "src/rwa_calc/engine/re_split/splitter.py": frozenset({652}),
+    # not a leg is its own parent. (Re-keyed 640 -> 655 when P1.262 extended the
+    # module docstring and the whole-loan reclassification comment above it, and
+    # P1.496 the docstring's residual-row paragraph; -> 667 with master's ranked
+    # charges, 2026-12-01.)
+    "src/rwa_calc/engine/re_split/splitter.py": frozenset({667}),
 }
 
 

@@ -16,9 +16,11 @@ Layout:
 - ``approach``       — approach decision ladder + B31 Art. 147A
   restrictions
 - ``audit``          — audit trail + input / row-count (BEEL, RE005,
-  RE006) data-quality warnings
+  RE006, RE007, RE008) data-quality warnings
 - ``re_evidence``    — evidence of real-estate security; withholds a
   product-label-only mortgage class on Standardised-Approach rows
+- ``re_dependence``  — PS1/26 Art. 124E material dependence on the
+  property's cash flows: resolves the tri-state income flag per regime
 
 RE loan-split candidate flagging is co-located with the splitter in
 ``engine/re_split/flagging.py`` (Slice 4) and invoked from ``classifier``.

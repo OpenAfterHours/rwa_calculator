@@ -1,11 +1,11 @@
 {
   "_comment": "Architecture-debt ratchet baseline (arch_check check 11). Counts may not increase (cites_decorators may not decrease). Regenerate after an improvement with: python scripts/arch_check.py --update-baseline",
-  "engine_fill_null_sites": 413,
+  "engine_fill_null_sites": 412,
   "engine_presence_guard_sites": 316,
   "engine_collect_schema_sites": 150,
   "engine_eager_collect_sites": 49,
   "max_engine_module_loc": 1660,
-  "cites_decorators": 698,
+  "cites_decorators": 713,
   "max_reporting_module_loc": 2110,
   "reporting_multi_candidate_picks": 18,
   "max_reporting_test_file_loc": 1431

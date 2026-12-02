@@ -7,16 +7,22 @@ Pipeline position:
 
 Cell semantics (recorded keying decision, this slice):
 
-- Rows key on the ORIGINATION class (the sealed raw ``exposure_class``
-  column, via tolerant per-value limbs) — deliberately NOT the applied
-  Art. 112 basis (``reporting_class_origin``): the CR6-A row axis is
-  Art. 147-shaped (central governments / institutions / corporates /
-  retail splits / equity) with no defaulted sink row, so the applied basis
-  would silently drop defaulted-SA EAD out of every class row while the
-  Total row (whole population) kept it. An SA-treated defaulted corporate
-  belongs to the "Corporates" scope row — Art. 452(b) discloses the extent
-  of IRB use across the obligor population, not the Art. 112 treatment
-  assignment. Recorded in the plan §6 alongside F3.
+- Rows key on the ORIGINATION class's Art. 147 reading
+  (``kernel.art147.ART147_CLASS_COL``, via tolerant per-value limbs): the
+  sealed raw ``exposure_class`` — deliberately NOT the applied Art. 112 basis
+  (``reporting_class_origin``): the CR6-A row axis is Art. 147-shaped (central
+  governments / institutions / corporates / retail splits / equity) with no
+  defaulted sink row, so the applied basis would silently drop defaulted-SA EAD
+  out of every class row while the Total row (whole population) kept it. An
+  SA-treated defaulted corporate belongs to the "Corporates" scope row —
+  Art. 452(b) discloses the extent of IRB use across the obligor population,
+  not the Art. 112 treatment assignment. Recorded in the plan §6 alongside F3.
+  The one exception is an SA real-estate leg (``residential_mortgage`` /
+  ``commercial_mortgage``, classes Art. 147 does not have): it reports in its
+  OBLIGOR's Art. 147 class, a corporate's secured loan on row 3 (P1.532; UKB
+  CR6-A ¶4 assigns exposures to Art. 147B roll-out classes, column b covers
+  the SA exposures). Keyed on the raw class it was claimed by no row while the
+  Total kept it.
 - Column a = EAD on the IRB-family origin approaches (foundation_irb /
   advanced_irb / slotting); column b = EAD across all approaches; c/d are
   the SA/IRB percentage pair derived from a and b (the SA share is exactly
@@ -48,6 +54,7 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
+from rwa_calc.reporting.kernel.art147 import ART147_CLASS_COL, with_art147_class
 from rwa_calc.reporting.metadata import ReportingContext
 from rwa_calc.reporting.pillar3.templates import CR6A_COLUMNS, get_cr6a_rows
 from rwa_calc.reporting.plans import SheetPlan
@@ -90,14 +97,15 @@ def _rollout_percentage(_cells: Mapping[str, float | None], _prior: bool) -> flo
 
 
 def _membership(row: P3Row) -> RowPredicate | None:
-    """Row membership on the ORIGINATION class (tolerant per-value limbs
-    over the sealed raw ``exposure_class`` column — see module docstring)."""
+    """Row membership on the Art. 147 class (tolerant per-value limbs over the
+    derived ``ART147_CLASS_COL`` — the raw origination class, save an SA
+    real-estate leg's obligor class; see module docstring)."""
     if row.is_total:
         return RowPredicate()
     if not row.exposure_classes:
         return None
     limbs = tuple(
-        RowPredicate(equals=(("exposure_class", value),)) for value in row.exposure_classes
+        RowPredicate(equals=((ART147_CLASS_COL, value),)) for value in row.exposure_classes
     )
     return limbs[0] if len(limbs) == 1 else RowPredicate(any_of=limbs)
 
@@ -150,9 +158,10 @@ def cr6a_plans(
 ) -> dict[str, SheetPlan]:
     """Build the single CR6-A execution plan (the lineage seam).
 
-    CR6-A has no sheet axis and runs over the FULL sealed ledger (its rows key
-    on the raw origination ``exposure_class``), so the one plan keys under the
-    single-frame canonical key. Preserves the imperative generator's error
+    CR6-A has no sheet axis and runs over the FULL sealed ledger plus the one
+    derived row key (``with_art147_class``: the raw origination
+    ``exposure_class``, save an SA real-estate leg's obligor class), so the one
+    plan keys under the single-frame canonical key. Preserves the imperative generator's error
     contract: missing EAD, class or approach columns record the CR6-A error and
     yield no plan. There is no post-execute pass, so ``negative_cols`` is empty.
     """
@@ -167,7 +176,7 @@ def cr6a_plans(
     return {
         _SHEET_KEY: SheetPlan(
             spec=spec,
-            frame=results.collect(),
+            frame=with_art147_class(results.collect(), framework),
             ctx=ReportingContext(),
             negative_cols=frozenset(),
         )

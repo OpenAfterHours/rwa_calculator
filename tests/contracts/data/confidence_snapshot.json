@@ -1476,6 +1476,7 @@
         "data/schemas.py",
         "domain/table_keys.py",
         "engine/classify/re_evidence.py",
+        "engine/hierarchy/enrich.py",
         "engine/hierarchy/re_links.py",
         "engine/re_split/__init__.py",
         "engine/re_split/carriers.py",
@@ -1494,6 +1495,7 @@
         "tests/acceptance/reporting/test_c07_row_scope.py",
         "tests/acceptance/reporting/test_of07_re_sme_rows.py",
         "tests/acceptance/reporting/test_re_split_template_coverage.py",
+        "tests/acceptance/test_p1_262_re_material_dependence_default.py",
         "tests/acceptance/test_p1_458_multi_guarantor_declined_leg_pipeline.py",
         "tests/acceptance/test_p1_492_re_split_guarantee_legs_pipeline.py",
         "tests/fixtures/p1_181/p1_181.py",
@@ -1506,6 +1508,7 @@
         "tests/integration/test_re_qualification_pipeline.py",
         "tests/integration/test_re_split_carrier_conservation.py",
         "tests/integration/test_re_split_pipeline_mixed.py",
+        "tests/integration/test_re_split_residual_art_124l_pipeline.py",
         "tests/oracle/derivations/sa_crr.py",
         "tests/unit/crr/test_crr_re_qualification.py",
         "tests/unit/reporting/corep/test_c07.py",
@@ -1536,7 +1539,9 @@
       ],
       "pack_entries": [
         "re_split_rre_secured_ltv_cap@crr",
+        "re_unassessed_income_flag_defers_to_other_sources@crr",
         "residential_mortgage_params@crr",
+        "sa_re_split_income_rre_whole_loan_path_applies@crr",
         "sa_re_split_revised_parameters@crr"
       ],
       "source_files": [
@@ -1546,6 +1551,7 @@
         "data/schemas.py",
         "domain/enums.py",
         "engine/classify/audit.py",
+        "engine/classify/re_dependence.py",
         "engine/classify/re_evidence.py",
         "engine/crm/guarantees.py",
         "engine/hierarchy/enrich.py",
@@ -1571,10 +1577,12 @@
         "tests/acceptance/crr/test_scenario_crr_a_sa.py",
         "tests/acceptance/reporting/test_of07_re_sme_rows.py",
         "tests/acceptance/reporting/test_re_split_template_coverage.py",
+        "tests/acceptance/test_p1_262_re_material_dependence_default.py",
         "tests/acceptance/test_p1_458_multi_guarantor_declined_leg_pipeline.py",
         "tests/acceptance/test_p1_492_re_split_guarantee_legs_pipeline.py",
         "tests/contracts/test_collapse_additivity.py",
         "tests/fixtures/collateral/collateral.py",
+        "tests/fixtures/p1_262/p1_262.py",
         "tests/fixtures/reporting_re_split_portfolio.py",
         "tests/fixtures/reporting_row_scope_portfolio.py",
         "tests/fixtures/reporting_rw_ladder_portfolio.py",
@@ -1626,8 +1634,11 @@
       ],
       "pack_entries": [
         "commercial_re_params@crr",
+        "re_commercial_dependence_reads_each_property@crr",
         "re_split_cre_secured_ltv_cap@crr",
+        "re_unassessed_material_dependence_is_dependent@crr",
         "sa_re_split_cre_rental_coverage_required@crr",
+        "sa_re_split_income_untyped_cre_whole_loan_path_applies@crr",
         "sa_re_split_whole_loan_path_applies@crr"
       ],
       "source_files": [
@@ -2216,7 +2227,8 @@
         "rwa_calc.engine.classify.attributes::natural_person_expr",
         "rwa_calc.engine.classify.classifier::ExposureClassifier.classify",
         "rwa_calc.engine.classify.subtypes::sync_irb_exposure_class",
-        "rwa_calc.engine.crm.guarantor_eligibility::derive_guarantor_irb_class"
+        "rwa_calc.engine.crm.guarantor_eligibility::derive_guarantor_irb_class",
+        "rwa_calc.reporting.kernel.art147::with_art147_class"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
@@ -2253,6 +2265,7 @@
         "reporting/corep/c02_rows.py",
         "reporting/corep/templates.py",
         "reporting/filing/sheet_maps.py",
+        "reporting/kernel/art147.py",
         "reporting/tieouts.py",
         "rulebook/packs/b31.py",
         "rulebook/packs/crr.py"
@@ -2265,6 +2278,7 @@
         "tests/acceptance/reporting/test_p1_303_crr_irb_quasi_sovereign_rows.py",
         "tests/acceptance/reporting/test_p1_366_crr_irb_mdb_institution_rows.py",
         "tests/acceptance/reporting/test_reporting_irb_classes_golden.py",
+        "tests/acceptance/reporting/test_scope_of_use_re_legs.py",
         "tests/acceptance/reporting/test_supervisory_validations.py",
         "tests/acceptance/test_p1_348_airb_rule_set_lgd_route.py",
         "tests/conformance/portfolios.py",
@@ -2291,6 +2305,8 @@
         "tests/unit/irb/test_p1_277_art_160_1_cgcb_pd_floor.py",
         "tests/unit/reporting/corep/test_c02_00_published_rows.py",
         "tests/unit/reporting/filing/test_sheet_index_map.py",
+        "tests/unit/reporting/kernel/test_art147_class.py",
+        "tests/unit/reporting/test_scope_of_use_re_legs.py",
         "tests/unit/rulebook/test_classifier_features.py",
         "tests/unit/test_b31_approach_restrictions.py",
         "tests/unit/test_classifier_qrre_warnings.py",
@@ -2608,7 +2624,8 @@
         "engine/classify/subtypes.py",
         "engine/hierarchy/__init__.py",
         "engine/hierarchy/enrich.py",
-        "engine/irb/formulas.py"
+        "engine/irb/formulas.py",
+        "reporting/kernel/art147.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_157_psm_no_better_than_direct.py",
@@ -6936,6 +6953,7 @@
         "tests/acceptance/stress/test_stress_pipeline.py",
         "tests/acceptance/test_fs1_facility_share_fanout.py",
         "tests/acceptance/test_mof_sub_ccf_modifiers_pipeline.py",
+        "tests/acceptance/test_p1_262_re_material_dependence_default.py",
         "tests/acceptance/test_p1_355_qrre_umbrella_cap_pipeline.py",
         "tests/acceptance/test_p1_358_ecb_guarantor_pipeline.py",
         "tests/acceptance/test_p1_368_due_diligence_override.py",
@@ -7212,6 +7230,7 @@
       ],
       "test_files": [
         "tests/acceptance/reporting/test_c07_defaulted_row_scope.py",
+        "tests/acceptance/reporting/test_c07_row_scope.py",
         "tests/acceptance/reporting/test_default_population_coverage.py",
         "tests/acceptance/reporting/test_of07_default_memorandum_rows.py",
         "tests/acceptance/reporting/test_of07_loan_split_two_parts.py",
@@ -7220,6 +7239,7 @@
         "tests/acceptance/test_rc12_null_entity_type_warning.py",
         "tests/contracts/test_high_risk_sheet_addressability.py",
         "tests/fixtures/reporting_default_populations_portfolio.py",
+        "tests/fixtures/reporting_row_scope_portfolio.py",
         "tests/unit/test_b31_equity_weight_chain.py",
         "tests/unit/test_b31_sa_risk_weights.py",
         "tests/unit/test_covered_bonds.py",
@@ -7917,12 +7937,14 @@
         "tests/integration/test_payroll_transactor_precedence_pipeline.py",
         "tests/integration/test_re_collateral_links_pipeline.py",
         "tests/integration/test_re_evidence_pipeline.py",
+        "tests/integration/test_re_split_residual_art_124l_pipeline.py",
         "tests/integration/test_scope_group_obligor_aggregates.py",
         "tests/oracle/derivations/branch_sa.py",
         "tests/oracle/derivations/sa_b31.py",
         "tests/oracle/drivers.py",
         "tests/unit/classifier/test_facility_share_granularity_denominator.py",
         "tests/unit/engine/test_lending_group_closure.py",
+        "tests/unit/sa/test_b31_re_split_residual_rw.py",
         "tests/unit/sa/test_payroll_maturity_limb.py",
         "tests/unit/sa/test_payroll_transactor_precedence.py",
         "tests/unit/sa/test_re05_currency_mismatch_unknown_income.py",
@@ -8031,6 +8053,7 @@
         "tests/fixtures/p1_94b/p1_94b.py",
         "tests/fixtures/p1_94d/p1_94d.py",
         "tests/fixtures/p1_94f/p1_94f.py",
+        "tests/integration/test_re_split_residual_art_124l_pipeline.py",
         "tests/properties/test_regime_deltas.py",
         "tests/unit/reporting/kernel/test_rw_parts.py",
         "tests/unit/rulebook/test_sa_risk_weight_features.py",
@@ -8043,6 +8066,7 @@
       "article": "124",
       "code_functions": [
         "rwa_calc.engine.classify.re_evidence::withhold_unevidenced_re_class",
+        "rwa_calc.engine.hierarchy.re_income_flag::settle_income_flag_by_security",
         "rwa_calc.engine.re_split.flagging::_re_split_per_component_eligibility",
         "rwa_calc.engine.sa.risk_weights::_b31_append_real_estate_branches",
         "rwa_calc.reporting.corep.re_limbs::re_limb_exprs"
@@ -8063,6 +8087,7 @@
         "engine/classify/subtypes.py",
         "engine/hierarchy/enrich.py",
         "engine/hierarchy/facility_undrawn.py",
+        "engine/hierarchy/re_income_flag.py",
         "engine/hierarchy/re_links.py",
         "engine/hierarchy/unify.py",
         "engine/re_split/flagging.py",
@@ -8074,15 +8099,20 @@
       "test_files": [
         "tests/acceptance/basel31/test_p1_140_adc_classification_derivation.py",
         "tests/acceptance/basel31/test_p1_141_art_124_4_all_or_nothing_gate.py",
+        "tests/acceptance/reporting/test_c07_row_scope.py",
         "tests/acceptance/reporting/test_re_split_template_coverage.py",
+        "tests/acceptance/test_p1_262_re_material_dependence_default.py",
         "tests/contracts/test_class_row_ref_binding.py",
         "tests/fixtures/p1_140/p1_140.py",
         "tests/fixtures/p1_141/p1_141.py",
+        "tests/fixtures/p1_262/p1_262.py",
         "tests/fixtures/reporting_re_split_portfolio.py",
+        "tests/fixtures/reporting_row_scope_portfolio.py",
         "tests/integration/test_re_collateral_links_pipeline.py",
         "tests/integration/test_re_evidence_pipeline.py",
         "tests/integration/test_re_limb_partition_pipeline.py",
         "tests/integration/test_re_split_pipeline_mixed.py",
+        "tests/integration/test_re_split_residual_art_124l_pipeline.py",
         "tests/unit/reporting/corep/test_re_limb_partition.py",
         "tests/unit/test_p1_492_re_split_guarantee_leg_shares.py",
         "tests/unit/test_re_collateral_links_hierarchy.py",
@@ -8101,17 +8131,23 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
-        "engine/classify/re_evidence.py"
+        "engine/classify/re_evidence.py",
+        "engine/hierarchy/re_income_flag.py",
+        "engine/re_split/flagging.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_141_art_124_4_all_or_nothing_gate.py",
+        "tests/acceptance/test_p1_262_re_material_dependence_default.py",
         "tests/fixtures/p1_141/p1_141.py",
+        "tests/fixtures/p1_262/p1_262.py",
         "tests/fixtures/single_exposure.py",
         "tests/integration/test_re_limb_partition_pipeline.py",
         "tests/oracle/drivers.py",
         "tests/properties/test_regime_deltas.py",
+        "tests/unit/classifier/test_p1_262_re_dependence.py",
         "tests/unit/reporting/corep/test_c07_real_estate_rows.py",
-        "tests/unit/sa/test_re_ltv_evidence_gate.py"
+        "tests/unit/sa/test_re_ltv_evidence_gate.py",
+        "tests/unit/test_re_ltv_and_adc_hierarchy.py"
       ],
       "watchfire_index_gap": false
     },
@@ -8155,8 +8191,13 @@
     {
       "article": "124E",
       "code_functions": [
-        "rwa_calc.engine.classify.attributes::_property_dependence_exprs",
-        "rwa_calc.engine.hierarchy.enrich::_single_primary_residence_expr"
+        "rwa_calc.engine.classify.re_dependence::_build_has_income_cover_expr",
+        "rwa_calc.engine.classify.re_dependence::_three_property_breach_expr",
+        "rwa_calc.engine.classify.re_dependence::resolve_material_dependence",
+        "rwa_calc.engine.hierarchy.enrich::_single_primary_residence_expr",
+        "rwa_calc.engine.hierarchy.re_income_flag::add_income_flag_scratch",
+        "rwa_calc.engine.hierarchy.re_income_flag::income_flag_level_lookups",
+        "rwa_calc.engine.hierarchy.re_income_flag::settle_income_flag_by_security"
       ],
       "confidence": "MEDIUM",
       "framework": "PS1/26",
@@ -8164,21 +8205,41 @@
       "oracle_cases": [],
       "pack_entries": [
         "b31_art_124e_three_property_limit_applies@b31",
-        "b31_rre_three_property_limit@b31"
+        "b31_rre_three_property_limit@b31",
+        "re_commercial_dependence_reads_each_property@b31",
+        "re_unassessed_income_flag_defers_to_other_sources@b31",
+        "re_unassessed_material_dependence_is_dependent@b31"
       ],
       "source_files": [
         "contracts/edges.py",
+        "contracts/errors.py",
         "data/schemas.py",
+        "engine/classify/__init__.py",
         "engine/classify/attributes.py",
         "engine/classify/audit.py",
-        "engine/hierarchy/enrich.py"
+        "engine/classify/classifier.py",
+        "engine/classify/re_dependence.py",
+        "engine/hierarchy/__init__.py",
+        "engine/hierarchy/enrich.py",
+        "engine/hierarchy/re_income_flag.py",
+        "rulebook/packs/b31.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_142_three_property_income_dependent.py",
         "tests/acceptance/basel31/test_p1_473_primary_residence_exception.py",
         "tests/acceptance/p1_473_pipeline_helpers.py",
+        "tests/acceptance/reporting/test_of07_re_sme_rows.py",
+        "tests/acceptance/test_p1_262_re_material_dependence_default.py",
         "tests/fixtures/p1_142/p1_142.py",
-        "tests/unit/classifier/test_p1_473_primary_residence.py"
+        "tests/fixtures/p1_262/__init__.py",
+        "tests/fixtures/p1_262/p1_262.py",
+        "tests/integration/test_re_evidence_pipeline.py",
+        "tests/unit/classifier/test_p1_262_re_dependence.py",
+        "tests/unit/classifier/test_p1_473_primary_residence.py",
+        "tests/unit/rulebook/test_classifier_features.py",
+        "tests/unit/test_b31_other_re.py",
+        "tests/unit/test_b31_sa_risk_weights.py",
+        "tests/unit/test_re_ltv_and_adc_hierarchy.py"
       ],
       "watchfire_index_gap": false
     },
@@ -8187,7 +8248,8 @@
       "code_functions": [
         "rwa_calc.engine.re_split.splitter::RealEstateSplitter.split",
         "rwa_calc.engine.re_split.splitter::_leg_property_share_expr",
-        "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_loan_split_parts"
+        "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_loan_split_parts",
+        "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_re_split_residual_rw"
       ],
       "confidence": "HIGH",
       "framework": "PS1/26",
@@ -8206,6 +8268,7 @@
         "contracts/edges.py",
         "contracts/protocols.py",
         "domain/enums.py",
+        "engine/classify/re_dependence.py",
         "engine/crm/guarantees.py",
         "engine/hierarchy/enrich.py",
         "engine/re_split/carriers.py",
@@ -8241,6 +8304,7 @@
         "tests/integration/test_re_split_carrier_conservation.py",
         "tests/integration/test_re_split_pipeline.py",
         "tests/integration/test_re_split_pipeline_mixed.py",
+        "tests/integration/test_re_split_residual_art_124l_pipeline.py",
         "tests/oracle/derivations/branch_sa.py",
         "tests/oracle/derivations/formulas.py",
         "tests/oracle/derivations/sa_b31.py",
@@ -8274,17 +8338,25 @@
       "pack_entries": [
         "b31_residential_income_junior_ltv_threshold@b31",
         "b31_residential_income_junior_multiplier@b31",
-        "b31_residential_income_ltv_bands@b31"
+        "b31_residential_income_ltv_bands@b31",
+        "sa_re_split_income_rre_whole_loan_path_applies@b31"
       ],
       "source_files": [
-        "engine/sa/b31_risk_weight_tables.py"
+        "data/schemas.py",
+        "engine/re_split/flagging.py",
+        "engine/sa/b31_risk_weight_tables.py",
+        "rulebook/packs/b31.py",
+        "rulebook/packs/crr.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_142_three_property_income_dependent.py",
+        "tests/acceptance/test_p1_262_re_material_dependence_default.py",
         "tests/fixtures/p1_142/p1_142.py",
+        "tests/fixtures/p1_262/p1_262.py",
         "tests/fixtures/reporting_re_split_portfolio.py",
         "tests/oracle/derivations/branch_sa.py",
         "tests/oracle/derivations/sa_b31.py",
+        "tests/unit/rulebook/test_classifier_features.py",
         "tests/unit/test_b31_re_junior_charges.py"
       ],
       "watchfire_index_gap": false
@@ -8292,7 +8364,8 @@
     {
       "article": "124H",
       "code_functions": [
-        "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_loan_split_parts"
+        "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_loan_split_parts",
+        "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_re_split_residual_rw"
       ],
       "confidence": "HIGH",
       "framework": "PS1/26",
@@ -8342,16 +8415,20 @@
         "b31_commercial_income_ltv_bands@b31",
         "b31_cre_income_junior_rw_high@b31",
         "b31_cre_income_junior_rw_low@b31",
-        "b31_cre_income_junior_rw_mid@b31"
+        "b31_cre_income_junior_rw_mid@b31",
+        "sa_re_split_income_untyped_cre_whole_loan_path_applies@b31"
       ],
       "source_files": [
+        "engine/re_split/flagging.py",
         "engine/sa/b31_risk_weight_tables.py",
-        "rulebook/packs/b31.py"
+        "rulebook/packs/b31.py",
+        "rulebook/packs/crr.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_scenario_b31_a_sa.py",
         "tests/integration/test_re_qualification_pipeline.py",
         "tests/oracle/derivations/sa_b31.py",
+        "tests/unit/rulebook/test_classifier_features.py",
         "tests/unit/test_b31_re_junior_charges.py"
       ],
       "watchfire_index_gap": false
@@ -8359,6 +8436,7 @@
     {
       "article": "124J",
       "code_functions": [
+        "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_re_split_residual_rw",
         "rwa_calc.engine.sa.re_class::is_residential_property"
       ],
       "confidence": "MEDIUM",
@@ -8406,6 +8484,7 @@
       "test_files": [
         "tests/acceptance/basel31/test_p1_140_adc_classification_derivation.py",
         "tests/fixtures/p1_140/p1_140.py",
+        "tests/fixtures/p1_262/p1_262.py",
         "tests/fixtures/reporting_re_split_portfolio.py",
         "tests/integration/test_re_collateral_links_pipeline.py",
         "tests/integration/test_re_evidence_pipeline.py",
@@ -8417,6 +8496,7 @@
     {
       "article": "124L",
       "code_functions": [
+        "rwa_calc.engine.sa.b31_risk_weight_tables::with_b31_re_split_residual_rw",
         "rwa_calc.engine.sa.re_obligor_rw::with_re_obligor_unsecured_rw"
       ],
       "confidence": "HIGH",
@@ -8434,6 +8514,7 @@
       "source_files": [
         "engine/re_split/carriers.py",
         "engine/re_split/splitter.py",
+        "engine/sa/b31_risk_weight_tables.py",
         "engine/sa/re_obligor_rw.py",
         "engine/sa/re_residual_rw.py"
       ],
@@ -8444,6 +8525,7 @@
         "tests/fixtures/p1_142/p1_142.py",
         "tests/fixtures/reporting_re_split_portfolio.py",
         "tests/integration/test_re_split_carrier_conservation.py",
+        "tests/integration/test_re_split_residual_art_124l_pipeline.py",
         "tests/unit/test_b31_re_junior_charges.py"
       ],
       "watchfire_index_gap": false
@@ -8907,6 +8989,7 @@
         "rwa_calc.engine.hierarchy.enrich::enrich_with_residential_security",
         "rwa_calc.engine.hierarchy.graph::with_group_size_figures",
         "rwa_calc.engine.irb.formulas::commercial_only_property_security_expr",
+        "rwa_calc.reporting.kernel.art147::with_art147_class",
         "rwa_calc.reporting.pillar3.cr9::generate_cr9",
         "rwa_calc.reporting.pillar3.cr9::generate_cr9_1",
         "rwa_calc.reporting.pillar3.generator::Pillar3Generator._generate_all_cr9",
@@ -8944,6 +9027,7 @@
         "engine/thresholds.py",
         "reporting/corep/c09.py",
         "reporting/corep/irb_sheets.py",
+        "reporting/kernel/art147.py",
         "reporting/pillar3/cr9.py",
         "reporting/pillar3/generator.py",
         "rulebook/packs/b31.py",
@@ -8964,6 +9048,7 @@
         "tests/acceptance/reporting/test_qrre_headroom_reporting.py",
         "tests/acceptance/reporting/test_qrre_mof_portfolio.py",
         "tests/acceptance/reporting/test_reporting_irb_classes_golden.py",
+        "tests/acceptance/reporting/test_scope_of_use_re_legs.py",
         "tests/acceptance/reporting/test_supervisory_validations.py",
         "tests/acceptance/test_p1_320_qrre_leg_multiplication_pipeline.py",
         "tests/acceptance/test_p1_348_airb_rule_set_lgd_route.py",
@@ -9012,6 +9097,8 @@
         "tests/unit/crm/test_p1_397_art_201_internal_rating_psm_only.py",
         "tests/unit/engine/aggregator/test_p1_366_mdb_reporting_class.py",
         "tests/unit/irb/test_p1_324_commercial_only_retail_floors.py",
+        "tests/unit/reporting/kernel/test_art147_class.py",
+        "tests/unit/reporting/test_scope_of_use_re_legs.py",
         "tests/unit/rulebook/test_classifier_features.py",
         "tests/unit/rulebook/test_thresholds_features.py",
         "tests/unit/test_art123a_retail_criteria.py",
@@ -9126,15 +9213,18 @@
     },
     {
       "article": "147B",
-      "code_functions": [],
-      "confidence": "UNCITED",
+      "code_functions": [
+        "rwa_calc.reporting.kernel.art147::with_art147_class"
+      ],
+      "confidence": "MEDIUM",
       "framework": "PS1/26",
-      "layer_count": 2,
+      "layer_count": 3,
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
         "reporting/corep/c08_07.py",
-        "reporting/corep/templates.py"
+        "reporting/corep/templates.py",
+        "reporting/kernel/art147.py"
       ],
       "test_files": [
         "tests/unit/reporting/corep/test_c08_dpm_conformance.py"
@@ -11132,17 +11222,21 @@
         "rwa_calc.reporting.pillar3.cms1::build_cms1_spec",
         "rwa_calc.reporting.pillar3.cms2::build_cms2_spec"
       ],
-      "confidence": "LOW",
+      "confidence": "MEDIUM",
       "framework": "PS1/26",
-      "layer_count": 2,
+      "layer_count": 3,
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
+        "reporting/kernel/art147.py",
         "reporting/pillar3/cms1.py",
         "reporting/pillar3/cms2.py",
         "reporting/pillar3/generator.py"
       ],
-      "test_files": [],
+      "test_files": [
+        "tests/acceptance/reporting/test_scope_of_use_re_legs.py",
+        "tests/unit/reporting/test_scope_of_use_re_legs.py"
+      ],
       "watchfire_index_gap": false
     },
     {
@@ -11162,8 +11256,8 @@
     }
   ],
   "pack_content_hashes": {
-    "b31": "b690034bf82c639dcf4ffd0addf20837f60019e6b033f5de1bb63d925650041c",
-    "crr": "dd4326f27bf70d9bb30963d43820f3aa50f214881c8229aa94b622ba68783937"
+    "b31": "738b5a20fbb9ef684c0d8b71ac4cec5de08a26a6d59ee3185ffaeeab203ea441",
+    "crr": "ab915aab5875fc83376b45e4b3412be08002f054c99b4f31c94e075e5a4e56c2"
   },
   "package_version": "0.3.34",
   "scoring_rule": {

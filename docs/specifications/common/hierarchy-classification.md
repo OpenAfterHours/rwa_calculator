@@ -1008,11 +1008,27 @@ cannot see, so it is an input.
    property ... is predominantly used by the borrower for its own business
    purpose", which a home is not (the same residential gate the sibling
    `re_collateral_is_presold` applies for Art. 124K(2)).
-2. The classifier (`engine/classify/attributes.py::_build_has_income_cover_expr`)
+2. The classifier (`engine/classify/re_dependence.py::_three_property_breach_expr`)
    sets `has_income_cover = explicit OR (natural person AND count > 3 AND NOT
-   re_collateral_is_primary_residence)`. An explicit `is_income_producing =
-   True` is the institution's own assessment and stands; only the derived
-   re-route is spared. The flag is never null.
+   re_collateral_is_primary_residence AND NOT commercial-only security)`. An
+   explicit `is_income_producing = True` is the institution's own assessment and
+   stands; only the derived re-route is spared. The flag is never null. The
+   breach is part of the **residential** test (Art. 124E(1)): pure commercial
+   security that a `property_type` names commercial is decided by Art. 124E(6)
+   alone, so an attested `False` there stands (P1.262 review round 13; before it
+   the breach overrode the attestation, and a flagged natural person's commercial
+   loan at LTV 0.5 took Art. 124I 100%, 400,000, instead of Art. 124H(1) 60%,
+   240,000). Mixed security keeps the breach for its residential part, and so does
+   property with no `property_type`. "Natural person" is `natural_person_expr()` —
+   the `is_natural_person` flag OR an `individual` / `natural_person` / `retail`
+   entity type — as for every Art. 124E exception. Before P1.262 the breach read
+   the flag alone, and `is_natural_person` is loader-defaulted `False`, so an
+   `individual` with the flag unset kept the Art. 124F split above the limit. It
+   now takes its flagged twin's Art. 124G weight (P1.262 review round 12): mostly
+   up — mortgage, residential LTV 0.75, count 4, EAD 400,000: 165,333.33 to 200,000
+   — and down behind charges ranking ahead, where the Art. 124F split was above
+   Art. 124G(2): LTV 0.70 behind prior charges of 0.50 of the value, 377,142.86 to
+   200,000.
 
 Measured (P1.473 acceptance test, 500,000 property, LTV 0.60, count 4). Every
 consumer of `has_income_cover` moves with the flag, so the exception reaches

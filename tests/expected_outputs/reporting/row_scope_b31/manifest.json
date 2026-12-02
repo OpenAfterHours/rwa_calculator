@@ -238,6 +238,7 @@
         "kind": "dict",
         "keys": []
       },
+      "c08_07": null,
       "of_02_01": null,
       "c09_01": {
         "kind": "dict",
@@ -278,8 +279,7 @@
       "errors": [
         "OF 02: signed external risk contributions or explicit nil unavailable",
         "OF 09: applicable quarterly geographic movement ledger unavailable"
-      ],
-      "c08_07": null
+      ]
     },
     "pillar3": {
       "cr6": {

@@ -96,6 +96,12 @@ consolidated accounts (see [SME Detection](#sme-detection)).
   group whose totals it carries — the largest by the threshold amount, ties to
   the lowest reference; null for a counterparty in no group, which aggregates
   its own exposures.
+- Every group sum is taken in an order set by the values, not by the rows
+  (`engine.utils.order_free_sum`): the same exposures in any row order give the
+  same figures to the bit. A plain floating-point sum adds a group's rows in the
+  order they arrive, and `spill_edges=True` re-reads a spilled stage edge in a
+  different order, so the two modes reported totals one ulp apart (escape log
+  2026-12-02).
 - Residential property exposures are excluded from retail aggregation per CRR Art. 123(c)
 - `org_mappings` control edges are **not** unioned into these groups: the
   Art. 4(1)(39)(a) presumption ("unless it is shown otherwise") is a firm
@@ -1148,6 +1154,7 @@ All monetary values are converted to the base currency (GBP) using provided FX r
 | HIER-5 | Shared membership, chains and cycles — a counterparty in two lending groups counts in each and is tested against the largest; a chain or cycle is one group; `HIE007` names overlaps and cycles (`tests/unit/engine/test_lending_group_closure.py`) |
 | HIER-6 | Negative drawn amount clamping — negative balances do not increase undrawn headroom |
 | HIER-7 | Multi-rating resolution — CRR Art. 138 applied when ≥ 2 external ratings present |
+| HIER-8 | Group sums do not depend on row order — the threshold amount, E\*, the scoped-run increments and `lending_group_totals`, bit-identical in forward, reversed and shuffled order (`tests/unit/engine/test_lending_group_sum_order.py`) |
 
 ### Exposure Classification (CLASS)
 

@@ -26,6 +26,9 @@ Key responsibilities:
   collapsed back): the frame is never joined back to itself, so the stage
   edge's plan depth does not multiply. ``group_key_sums`` gives the per-group
   totals themselves (the scoped-run increments).
+- Every sum over a group is order-free (``engine.utils.order_free_sum``): the
+  same rows in any order give the same bits, so a spilled stage edge, re-read in
+  a different order, reports the in-memory figures (escape log 2026-12-02).
 - ``enrich_with_lending_group`` / ``lending_group_totals``: the hierarchy
   stage's carriers (``lending_group_reference``, ``lending_group_total_exposure``,
   ``lending_group_adjusted_exposure``) and the bundle's per-group totals.
@@ -73,7 +76,7 @@ from rwa_calc.contracts.errors import (
     lending_group_warning_summary,
 )
 from rwa_calc.engine.hierarchy.graph import collect_distinct_edges
-from rwa_calc.engine.utils import partition_by_nullable
+from rwa_calc.engine.utils import order_free_sum, partition_by_nullable
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -237,7 +240,7 @@ def attach_group_figures(
     expanded = expanded.with_columns(
         [
             partition_by_nullable(
-                expr.sum().over(OBLIGOR_GROUP_KEY), OBLIGOR_GROUP_KEY, expr
+                order_free_sum(expr).over(OBLIGOR_GROUP_KEY), OBLIGOR_GROUP_KEY, expr
             ).alias(name)
             for name, expr in measures.items()
         ]
@@ -297,7 +300,9 @@ def group_key_sums(
             .agg([expr.alias(name) for name, expr in aggregations.items()])
         )
     keyed = _keyed_counterparty_sums(frame, aggregations, memberships)
-    return keyed.group_by(OBLIGOR_GROUP_KEY).agg([pl.col(name).sum() for name in aggregations])
+    return keyed.group_by(OBLIGOR_GROUP_KEY).agg(
+        [order_free_sum(pl.col(name)) for name in aggregations]
+    )
 
 
 # =============================================================================
@@ -361,11 +366,11 @@ def lending_group_totals(
     """
     drawn = pl.col("drawn_amount").clip(lower_bound=0.0)
     aggregations = {
-        "total_drawn": drawn.sum(),
-        "total_nominal": pl.col("nominal_amount").sum(),
-        "total_exposure": (drawn + pl.col("nominal_amount")).sum(),
-        "adjusted_exposure": pl.col("exposure_for_retail_threshold").sum(),
-        "total_residential_coverage": pl.col("residential_collateral_value").sum(),
+        "total_drawn": order_free_sum(drawn),
+        "total_nominal": order_free_sum(pl.col("nominal_amount")),
+        "total_exposure": order_free_sum(drawn + pl.col("nominal_amount")),
+        "adjusted_exposure": order_free_sum(pl.col("exposure_for_retail_threshold")),
+        "total_residential_coverage": order_free_sum(pl.col("residential_collateral_value")),
         "exposure_count": pl.len(),
     }
     pairs = memberships if memberships is not None else pl.LazyFrame(schema=_MEMBERSHIP_SCHEMA)
@@ -373,7 +378,7 @@ def lending_group_totals(
     return (
         keyed.filter(pl.col(GROUP_REFERENCE).is_not_null())
         .group_by(GROUP_REFERENCE)
-        .agg([pl.col(name).sum() for name in aggregations])
+        .agg([order_free_sum(pl.col(name)) for name in aggregations])
         .with_columns(pl.col("exposure_count").cast(pl.UInt32))
     )
 

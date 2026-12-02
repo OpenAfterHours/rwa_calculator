@@ -2105,6 +2105,20 @@ filer guides each use their own published version. [Documentation releases](../d
   `max(1e-6, 1e-11 x the facility's limit or running sum)` — one penny on a
   GBP 1bn line; both modes now produce 777,086 rows. RWA moves by about 2e-6
   in total. (`engine/hierarchy/facility_undrawn.py`; escape log 2026-11-24.)
+- **Group totals over connected clients no longer depend on row order.** The
+  retail-threshold amount (`lending_group_total_exposure`,
+  `lending_group_adjusted_exposure`), CRR Art. 501 E* (`e_star_group_drawn`),
+  the scoped-run group increments and the `lending_group_totals` frame each
+  added a group's rows in the order they arrived. A floating-point sum is not
+  associative, so the same exposures in another order could land one ulp apart,
+  and `spill_edges=True` (which re-reads a spilled stage edge in a different
+  order) reported 24,564,064.229999997 where the in-memory run reported
+  24,564,064.23. Every group sum is now taken in an order set by the values
+  (`engine.utils.order_free_sum`), so any row order gives the same figures to
+  the bit. The figures change only in their last bits. A classification could
+  only move where a group total sat within one ulp of the threshold.
+  (`engine/hierarchy/lending_groups.py`, `engine/hierarchy/group_obligor.py`;
+  escape log 2026-12-02.)
 - **COREP books a guarantee's substitution flows before conversion factors when
   the covered part includes an undrawn or issued amount.** C 07.00 / OF 07.00
   cols 0050, 0060, 0090 and 0100 and C 08.01 / C 08.02 / OF 08.01 / OF 08.02

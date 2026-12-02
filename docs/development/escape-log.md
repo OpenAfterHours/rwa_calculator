@@ -5954,3 +5954,90 @@ The IRB-shapes snapshot reported an opening obligor, a new default, a one-year r
 A structural address and a live numeric cell allowed the wrong economic measure to pass the reporting checks. A quarterly CCR exposure or a CVA charge could land in a monthly derivative position, collateral, or OEM transaction-count cell. Model comparisons could also pick up the post-floor allocation. The four capital feeds had worked in constructed bundles while file-backed calculations omitted them.
 
 The acceptance case `test_capital_reporting_controls.py` writes the standard files in CSV and Parquet and reconciles their capital to the same in-memory portfolio. It compares reporting-date market values and signed margin, transaction counts, gross notionals and netting set totals to the specific published facts. It checks the fixed all/excluding-CCP sheets, qualified currency enumeration members, independent CVA component/scope amounts, and the CMS1/CMS2 permission and pre-floor bases. Missing independently required source controls block an ordinary filing. The structural coverage test compares the supported address sets to PRA001 4.1.1.
+
+## 2026-12-02 — Group totals over connected clients moved by an ulp with the order the rows arrived in, so spill mode and the in-memory run disagreed
+
+- **Defect**: every sum over a group of connected clients in
+  `engine/hierarchy/lending_groups.py` (and `group_obligor._measures`) added the
+  group's rows in the order they arrived. A floating-point sum is not
+  associative, so the same exposures in another order can land one ulp apart:
+  `lending_group_total_exposure` and `lending_group_adjusted_exposure` (the retail
+  threshold, CRR Art. 123(c) / PS1/26 Art. 123(1)(b)(ii)), `e_star_group_drawn`
+  (CRR Art. 501(1) E*), the scoped-run group increments and the
+  `lending_group_totals` frame. `spill_edges=True` re-reads a spilled stage edge
+  in a different order, so on the spill-parity dust bundle the two modes reported
+  24,564,064.229999997 and 24,564,064.23. Measured on the 10K stress book with
+  every input table reversed (pre-fix): CRR SA moved `lending_group_total_exposure`
+  on 4,243 of 43,335 rows, E* on 4,165, `supporting_factor` on 31 and `rwa_final`
+  on 23 (largest 2.3e-10 against a 3.0e13 total); Basel 3.1 IRB moved the two
+  threshold figures on 4,226 and 4,082 rows. Every move was at most 3.5e-16
+  relative. Sign: either way, immaterial in amount. A classification could flip
+  only where a group total sat within one ulp of the threshold. The harm is that
+  the same inputs gave different output bits by execution mode and by input row
+  order, which breaks the spill-parity contract.
+- **Rule**: not a regulatory escape. The amount owed "by the obligor client or
+  group of connected clients" is a property of the set of exposures, not of
+  their order.
+- **Origin**: older than this clone's history (shallow, from 2026-11-15). At
+  PR #567's merge-base `1b7642c` the hierarchy summed the same two figures as
+  `sum().over()` windows in `engine/hierarchy/enrich.py`. Measured there on the
+  unit test's 300-counterparty book, forward against reversed: 103 of 1,349 rows
+  differ in the total and 181 in the adjusted figure. `1e816d4` (P1.465,
+  2026-11-30) moved the sums to `lending_groups.py` and changed the total from
+  `sum(drawn) + sum(nominal)` to `sum(drawn + nominal)`. That did not create the
+  order dependence, but it moved it onto the dust bundle's amounts, which had
+  happened to sum exactly in both modes before.
+- **Escape class**: `path-never-exercised`.
+- **Why every gate missed it**: the spill-parity job asserts bit-identical
+  results, but until PR #567 its only bundle's group sums were exact in every
+  order. The 10K stress book reaches it on thousands of rows, but its one
+  repeat-run test (`TestDeterminism`) runs the same row order twice and compares
+  the RWA total at `rel=1e-10`, so it could see neither. No unit test
+  permuted rows; the closure tests use 400,000-per-counterparty amounts, which
+  sum exactly in any order. The gate that finally fired was PR #567's dust bundle
+  (`test_spill_run_matches_in_memory_on_float_dust_headroom`), once master's
+  P1.465 change was merged into it.
+- **Gate change**: three, all in this change-set.
+  `tests/unit/engine/test_lending_group_sum_order.py`: each carrier (the two
+  threshold figures, `lending_group_totals`, the scoped-run increments, E*) in
+  forward, reversed and shuffled order, with and without connected-client
+  groups, compared bit-exact. It also pins the helper against the lazy
+  optimiser and pins `.sum()`'s null rule. A module fixture asserts the book's
+  own sums are order-sensitive. In the stress suite (CI runs it),
+  `tests/acceptance/stress/test_stress_pipeline.py::TestInputRowOrderInvariance`
+  runs the 10K book with every input table reversed, CRR SA and Basel 3.1 IRB,
+  bit-exact, with its own adequacy assertion. That is the pipeline-wide form
+  of the property, so it also catches the next order-dependent sum, wherever it
+  is. In the CI `Spill-Edge Parity` job, the dust bundle from PR #567 is the
+  observed-red gate.
+- **Verified red**: the merged tree before the fix:
+  `pytest tests/integration/test_spill_edges_parity.py` -> `1 failed`,
+  `value mismatch for column "lending_group_total_exposure"`. The new unit file
+  on the unfixed tree -> `7 failed` (all value mismatches). Pre-fix worktree with
+  only the new stress test copied in ->
+  `TestInputRowOrderInvariance` red in both regimes (`e_star_group_drawn`,
+  `lending_group_adjusted_exposure`). Isolating mutants on the fixed helper:
+  `expr.sum()` -> `9 failed` (8 unit, plus the dust parity test);
+  `expr.sort().sum()` -> the same 9; dropping the `fill_null(0)` -> only
+  `test_order_free_sum_keeps_the_null_rule_of_sum`.
+- **Fix**: `engine.utils.order_free_sum` sums a group's values in ascending
+  order, `expr.sort().cum_sum().last().fill_null(0)`, and every group sum in
+  `lending_groups.py` and `group_obligor._measures` uses it. The obvious
+  `sort().sum()` does not work. Polars' lazy optimiser drops a `sort` (or
+  `sort_by`) in front of an order-insensitive aggregation, so it collects to the
+  plain row-order sum (measured on Polars 1.42, in `group_by` and under `.over`).
+  A running sum is order-sensitive, so the sort survives. It costs about 3x a
+  plain sum under `.over` (0.5 s against 0.15 s on 2M rows in 600k groups).
+  `engine_fill_null_sites` rose from 413 to 414 for the `fill_null(0)`, banked in
+  `scripts/arch_metrics.json`. It is not a defensive fill: it keeps `.sum()`'s
+  rule that an all-null group sums to 0, where a running sum's last value is
+  null.
+- **Not covered**: other plain `.sum()` aggregations in the engine are still taken
+  in row order. On the 10K stress book and both parity bundles, reversing every
+  input now changes no output bit, but a sum those books reach only with exact
+  amounts would not show. The stress gate reverses whole tables and does not
+  shuffle, and the facility-headroom sums of 2026-11-24 are guarded by tolerance
+  at the row gate, not made order-free.
+- **Lesson**: graduated (ledger, 2026-12-02). The second summation-order escape
+  in eight days. The gate is the property itself, results bit-identical under a
+  reordering of the inputs, rather than a test per sum site.

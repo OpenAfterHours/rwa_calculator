@@ -197,6 +197,7 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     "original_maturity_years": ColumnSpec(pl.Float64, required=False),
     "value_date": ColumnSpec(pl.Date, required=False),
     "maturity_date": ColumnSpec(pl.Date, required=False),
+    "ccr_contractual_start_date": ColumnSpec(pl.Date, required=False),
     "is_adc": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_presold": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_qualifying_re": ColumnSpec(pl.Boolean, required=False),
@@ -724,8 +725,12 @@ def _b31_institution_short_maturity_window() -> pl.Expr:
     Act 1978 Schedule 1). Read the raw tenor here, before days/365 backfill
     discards which source drove it. Neither dates nor tenor means ineligible.
     """
-    given = pl.col("original_maturity_years")
-    start, end = pl.col("value_date"), pl.col("maturity_date")
+    # FCCM SFT value_date is the reporting date, not contractual inception.
+    # No validated common period means no short-term preference for the set.
+    sft = pl.col("risk_type").eq_missing("CCR_SFT")
+    given = pl.when(~sft).then(pl.col("original_maturity_years"))
+    start = pl.when(sft).then(pl.col("ccr_contractual_start_date")).otherwise(pl.col("value_date"))
+    end = pl.col("maturity_date")
     at_most_three = pl.coalesce(
         given.is_between(0.0, 0.25), end.is_between(start, start.dt.offset_by("3mo")), pl.lit(False)
     )

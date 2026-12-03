@@ -7522,6 +7522,7 @@
         "institution_short_term_rw_b31_ecra@b31"
       ],
       "source_files": [
+        "contracts/edges.py",
         "contracts/validation.py",
         "data/schemas.py",
         "domain/table_keys.py",

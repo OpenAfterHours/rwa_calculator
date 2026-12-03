@@ -19,11 +19,12 @@ import polars as pl
 #
 # This set is the single source of truth for the AST contract test at
 # ``tests/contracts/test_no_raw_over_on_nullable_keys.py`` — keep both in sync.
-# Membership is derived from ``ColumnSpec(required=False)`` columns and
-# left-join nullable inputs in ``data/schemas.py``.
+# Membership includes optional source columns and derived engine keys that
+# remain nullable for unlinked rows.
 NULLABLE_PARTITION_KEYS: frozenset[str] = frozenset(
     {
         "parent_facility_reference",
+        "root_facility_reference",
         "lending_group_reference",
         "counterparty_reference",
         "guarantee_reference",
@@ -43,7 +44,8 @@ def partition_by_nullable(
     aggregates unrelated rows together — typically producing wrong pro-rata
     weights downstream. This helper wraps an ``agg_expr`` (which already
     contains ``.over(key)``) in a ``pl.when(key.is_not_null())`` conditional,
-    falling back to ``else_expr`` for null-keyed rows.
+    falling back to ``else_expr`` for null-keyed rows. For example,
+    ``root_facility_reference`` is null for unlinked exposures.
 
     The shape is intentionally a thin ``pl.when`` shim, not an ``.over``
     injector: call sites with compound additive aggregates (e.g.

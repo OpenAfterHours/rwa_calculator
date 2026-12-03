@@ -85,7 +85,7 @@ from watchfire import cites
 from rwa_calc.data.schemas import OBS_PRODUCT_SYNONYMS, RISK_TYPE_SYNONYMS
 from rwa_calc.domain.enums import ApproachType, ExposureClass
 from rwa_calc.engine.eu_sovereign import denomination_currency_expr
-from rwa_calc.engine.utils import order_free_sum
+from rwa_calc.engine.utils import order_free_sum, partition_by_nullable
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import lookup_float_map, scalar_value
 from rwa_calc.rulebook.resolve import resolve
@@ -1121,7 +1121,7 @@ class CCFCalculator:
         if not required <= columns:
             return exposures
 
-        root = pl.col("root_facility_reference")
+        root = "root_facility_reference"
         drawn_loan = pl.col("exposure_type") == "loan"
         modelled_obs = (
             (pl.col("exposure_type") == "facility_undrawn")
@@ -1137,17 +1137,21 @@ class CCFCalculator:
             & pl.col("counterparty_reference").is_not_null()
             & (drawn_loan | modelled_obs)
         )
-        whole_facility = (
-            root.is_not_null()
-            & modelled_obs
-            & member.eq_missing(True).all().over(root)
+        whole_facility = modelled_obs & partition_by_nullable(
+            member.eq_missing(True).all().over(root)
             & (modelled_obs.eq_missing(True).sum().over(root) == 1)
             & drawn_loan.any().over(root)
-            & (pl.col("counterparty_reference").n_unique().over(root) == 1)
+            & (pl.col("counterparty_reference").n_unique().over(root) == 1),
+            root,
+            pl.lit(False),
         )
-        on_balance = order_free_sum(
-            pl.when(root.is_not_null() & drawn_loan).then(pl.col("on_bs_for_ead"))
-        ).over(root)
+        on_balance = partition_by_nullable(
+            order_free_sum(
+                pl.when(pl.col(root).is_not_null() & drawn_loan).then(pl.col("on_bs_for_ead"))
+            ).over(root),
+            root,
+            pl.lit(0.0),
+        )
         residual = pl.max_horizontal(
             pl.col("ead_modelled") - on_balance, off_balance_floor, pl.lit(0.0)
         )

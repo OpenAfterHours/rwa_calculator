@@ -56,9 +56,13 @@ References:
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date as _date
 
+import polars as pl
+
 from rwa_calc.contracts.bundles import RawDataBundle
+from rwa_calc.contracts.edges import SFT_TABLE_EDGES, seal_lenient
 from tests.fixtures.ccr.golden_ccr_a11_a12 import (
     _build_cp_inst_001_counterparty,
     _build_cp_inst_001_rating,
@@ -99,15 +103,17 @@ CCR_FLOOR2_GOLDEN_U_TREA: float = CCR_FLOOR2_GOLDEN_SFT_RWA
 CCR_FLOOR2_GOLDEN_TOTAL_RWA_POST_FLOOR: float = CCR_FLOOR2_GOLDEN_SFT_RWA
 
 
-def build_raw_data_bundle_ccr_floor2_sft() -> RawDataBundle:
+def build_raw_data_bundle_ccr_floor2_sft(
+    *, trade_start: _date | None = _date(2029, 12, 1)
+) -> RawDataBundle:
     """
     Assemble a complete RawDataBundle for the B31-CCR-FLOOR-2 SFT scenario.
 
     Reuses the CCR-A11 portfolio stubs (CP_INST_001 institution counterparty +
     external rating) and the CCR-A11 SFT bundle (one uncollateralised GBP 60.7m
-    corp-bond SFT via ``raw.sft``). The only difference from CCR-A11 is the run
-    config: Basel 3.1 at reporting_date 2030-01-01 (72.5% output floor), which
-    exercises the FCCM SFT floor-tag path added in Phase 7a.
+    corp-bond SFT via ``raw.sft``). The trade is live at the Basel 3.1 reporting date 2030-01-01 (72.5%
+    output floor), with a three-calendar-month original term; the pledged
+    security keeps its separate seven-year remaining maturity.
 
     No IRB model permission is supplied, so the U-TREA leg also routes through
     SA — S-TREA == U-TREA for this pure-SA SFT portfolio.
@@ -116,6 +122,13 @@ def build_raw_data_bundle_ccr_floor2_sft() -> RawDataBundle:
         - PS1/26 Art. 92(2A)/(3A) (output floor; SFTs not on S-TREA exclusion).
         - CRR Art. 271(2), 223(5) (FCCM SFT EAD).
     """
+    sft = build_sft_bundle_ccr_a11()
+    dated = sft.trades.sft_trades.with_columns(
+        pl.lit(trade_start, dtype=pl.Date).alias("start_date"),
+        pl.lit(_date(2030, 3, 1)).alias("maturity_date"),
+    )
+    trades, _, _ = seal_lenient(dated, SFT_TABLE_EDGES["sft_trades"])
+    sft = replace(sft, trades=replace(sft.trades, sft_trades=trades))
     return make_raw_bundle(
         counterparties=_build_cp_inst_001_counterparty(),
         facilities=_build_empty_facilities(),
@@ -123,5 +136,5 @@ def build_raw_data_bundle_ccr_floor2_sft() -> RawDataBundle:
         facility_mappings=_build_empty_facility_mappings(),
         lending_mappings=_build_empty_lending_mappings(),
         ratings=_build_cp_inst_001_rating(),
-        sft=build_sft_bundle_ccr_a11(),
+        sft=sft,
     )

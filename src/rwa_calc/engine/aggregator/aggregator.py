@@ -74,6 +74,7 @@ from rwa_calc.engine.aggregator._summaries import (
 from rwa_calc.engine.aggregator._supporting_factors import generate_supporting_factor_impact
 from rwa_calc.engine.aggregator._utils import collect_views, resolve_own_approach_rwa_col
 from rwa_calc.engine.sa.re_class import is_commercial_re_class
+from rwa_calc.engine.sa.subordinated_debt import is_b31_subordinated_debt
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -272,7 +273,10 @@ class OutputAggregator:
         # post-guarantee twin (guaranteed slice under the guarantor's class) that
         # the reconciliation ties out on; ``approach_post_crm`` is the matching
         # post-guarantee approach, so the two partition the same money the same way.
-        combined_unmultiplied = _add_exposure_class_applied(combined_unmultiplied)
+        combined_unmultiplied = _add_exposure_class_applied(
+            combined_unmultiplied,
+            report_subordinated_debt=resolved_pack.feature("sa_revised_risk_weight_overrides"),
+        )
         combined_unmultiplied = _add_post_crm_reporting_class(combined_unmultiplied)
         combined_unmultiplied = _add_post_crm_reporting_approach(combined_unmultiplied)
 
@@ -669,7 +673,10 @@ def _facility_share_trea(
 @cites("CRR Art. 112")
 @cites("CRR Art. 123")
 @cites("CRR Art. 126")
-def _add_exposure_class_applied(lf: pl.LazyFrame) -> pl.LazyFrame:
+@cites("PS1/26, paragraph 112")
+def _add_exposure_class_applied(
+    lf: pl.LazyFrame, *, report_subordinated_debt: bool = False
+) -> pl.LazyFrame:
     """Add ``exposure_class_applied`` — the approach-agnostic applied class — and
     ``reporting_class_pre_default``, the class it would be were it not in default.
 
@@ -736,6 +743,9 @@ def _add_exposure_class_applied(lf: pl.LazyFrame) -> pl.LazyFrame:
     outflow. Gating the overlay on ``~is_guaranteed`` would wrongly drop the
     guaranteed portion out of that class and understate it.
 
+    Under Basel 3.1, Art. 112(2) Table A2 assigns subordinated debt instruments
+    in this population to class (p) before the default or obligor class.
+
     THE CLASS BEFORE DEFAULT. ``reporting_class_pre_default`` is the same overlay
     with the default limb left out, and ``exposure_class_applied`` is derived from
     it, so the two cannot drift: they differ only on a defaulted SA row that is not
@@ -781,9 +791,15 @@ def _add_exposure_class_applied(lf: pl.LazyFrame) -> pl.LazyFrame:
     commercial_real_estate = (
         is_commercial_re_class(upper_class) & ~outranks_real_estate & ~already_real_estate
     )
+    # Table A2 places class (p) above both default and the obligor class.
+    subordinated = (
+        is_b31_subordinated_debt(upper_class) if report_subordinated_debt else pl.lit(False)
+    )
     pre_default = (
         pl.when(~is_sa)
         .then(pl.col("exposure_class"))
+        .when(subordinated)
+        .then(pl.lit(ExposureClass.EQUITY.value))
         # Art. 112(1)(i) outranks corporates and retail in both frameworks, so
         # this limb must precede the retail one below.
         .when(commercial_real_estate)
@@ -797,7 +813,7 @@ def _add_exposure_class_applied(lf: pl.LazyFrame) -> pl.LazyFrame:
         .then(pl.col(REPORTING_CLASS_PRE_DEFAULT_COL))
         # A null is_defaulted falls through the when() (treated as not defaulted),
         # so no fill_null is needed — keep the applied class off origination.
-        .when((pl.col("is_defaulted") == True) & ~is_high_risk)  # noqa: E712
+        .when(pl.col("is_defaulted") & ~is_high_risk & ~subordinated)
         .then(pl.lit(ExposureClass.DEFAULTED.value))
         .otherwise(pl.col(REPORTING_CLASS_PRE_DEFAULT_COL))
         .alias("exposure_class_applied")

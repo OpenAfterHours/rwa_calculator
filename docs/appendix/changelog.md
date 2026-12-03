@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Guarantee legs now conserve provisions in the expected-loss comparison, and Basel default weights use whole-item coverage. Subordinated debt reports in the Basel instrument class. The off-balance-sheet memo includes guarantee inflows before conversion. Report previews and restored runs use the approved reporting evidence. [Regulatory review and examples](../plans/rwa-input-return-review-2026-12-03.md)
+
 Loan balances and lending-group data are now required before the calculator can produce a return. Repeated identical currency quotes count once, conflicting quotes stop the run, and the provision feed uses the latest observation per ID as of the reporting date. DQ024 identifies each excluded future provision ID and date. [Input schemas](../data-model/input-schemas.md)
 
 Basel 3.1 SA now applies Table 6A to short-term rated corporate SMEs and combines

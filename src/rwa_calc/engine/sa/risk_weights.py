@@ -237,6 +237,7 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     # test (``engine/crm/sa_equivalent.py``); null on a CRR frame, an SA-branch
     # row and a frame that bypassed the CRM stage, where the row's own
     # ``ead_gross + provision_deducted`` is read instead.
+    "specific_provision_before_guarantee": ColumnSpec(pl.Float64, required=False),
     SA_EQUIVALENT_OUTSTANDING: ColumnSpec(pl.Float64, required=False),
     "risk_type": ColumnSpec(pl.String, required=False),  # CCR failed-trade tag (P8.43)
     # A frame with no ``approach`` reaches here only from ``calculate_branch`` on

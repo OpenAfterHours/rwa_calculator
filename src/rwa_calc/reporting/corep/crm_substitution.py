@@ -231,6 +231,7 @@ class InflowBreakdown:
     # conversion-factor row of the leg it came from (``corep/ccf_buckets.py``), so
     # it sums to ``off_bs``. Empty unless the caller supplied a row expression.
     off_bs_by_ccf_row: dict[str, float] = field(default_factory=dict)
+    off_bs_graded: float = 0.0
 
 
 # C 08.01 rows whose col 0090 waterfall EXCLUDES the B31 col 0035 on-balance-sheet
@@ -396,6 +397,7 @@ def irb_origin_inflows(
             covered.filter(_off_bs(cols)).sum().alias("off_bs"),
             covered.filter(_slotting(cols)).sum().alias("slotting"),
             covered.filter(_slotting(cols).not_()).sum().alias("graded"),
+            covered.filter(_off_bs(cols) & ~_slotting(cols)).sum().alias("off_bs_graded"),
         )
         .collect()
     )
@@ -405,6 +407,7 @@ def irb_origin_inflows(
             on_bs=float(row["on_bs"] or 0.0),
             off_bs=float(row["off_bs"] or 0.0),
             graded=float(row["graded"] or 0.0),
+            off_bs_graded=float(row["off_bs_graded"] or 0.0),
             slotting=float(row["slotting"] or 0.0),
             by_rw_band=bands.get(row[_DESTINATION_CLASS_COL], {}),
             off_bs_by_ccf_row=ccf_rows.get(row[_DESTINATION_CLASS_COL], {}),

@@ -620,3 +620,31 @@ def test_disclosure_observed_average_uses_the_available_series_while_h_keeps_fiv
     assert total["e"] == pytest.approx(50) and total["h"] == pytest.approx(40)
     fixed, _, _ = backtesting_tables(six)
     assert fixed[LEAF].filter(pl.col("row_ref") == "0090")["0050"].item() == pytest.approx(0.4)
+
+
+def test_template_viewer_uses_the_signed_sources_for_both_reports(tmp_path):
+    from rwa_calc.api import rest
+    from rwa_calc.reporting.corep.generator import COREPGenerator
+    from rwa_calc.reporting.pillar3.generator import Pillar3Generator
+
+    response = _test_book(tmp_path, history())
+    templates = rest.get_template_bundles(rest.register_run(response))
+    default_count = templates.corep.c08_05[LEAF].filter(pl.col("row_ref") == "0090")
+    assert default_count.item(0, "0030") == 4
+    assert default_count.equals(
+        COREPGenerator().generate(response).c08_05[LEAF].filter(pl.col("row_ref") == "0090")
+    )
+    expected = Pillar3Generator().generate(response).cr9_1
+    assert expected and templates.pillar3.cr9_1.keys() == expected.keys()
+    for key, frame in expected.items():
+        assert templates.pillar3.cr9_1[key].equals(frame)
+
+
+def test_template_viewer_checks_the_approved_entity(tmp_path):
+    from dataclasses import replace
+
+    from rwa_calc.api import rest
+
+    response = replace(_test_book(tmp_path, history()), reporting_entity="DIFFERENT-BANK")
+    with pytest.raises(ValueError, match="share reference date, entity and consolidation basis"):
+        rest.get_template_bundles(rest.register_run(response))

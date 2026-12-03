@@ -202,8 +202,8 @@ Cell semantics (recorded decisions, this slice):
   ``ReportingContext.substitution_inflow``, the two "of which: off balance
   sheet" memo columns on their RECORDED bases (R11): 0100 (POST-CRM PRE-CCF
   group) = the off-BS slice of the 0090 waterfall, derived per row in
-  ``_c08_off_bs_pre_ccf`` over ``c08_bs == "off"`` legs (the 0080 inflow is
-  excluded — a total-row cross-sheet scalar with no leg-level BS attribution);
+  ``_c08_off_bs_pre_ccf`` over off-balance-sheet origins plus the share of 0080
+  attributable to off-balance-sheet arrivals;
   0120 (EXPOSURE VALUE post-CCF group) = Sum(ead_final) over the off-BS legs,
   the after-all-CRM total 0104 (= 0090 + 0101 + 0102 on the REPORTED signs,
   ``_c08_after_all_crm``; another post-execute pass because the executor refuses a
@@ -1089,7 +1089,7 @@ def generate_c08_01(
         origin_preds = _origin_preds(row_preds)
         data_cols = set(plan.frame.columns)
         frame = execute(plan.spec, plan.frame, plan.ctx)
-        frame = c08_off_bs_pre_ccf(frame, plan.frame, origin_preds)
+        frame = c08_off_bs_pre_ccf(frame, plan.frame, origin_preds, plan.ctx.off_bs_memo_inflows)
         frame = c08_after_all_crm(frame)
         frame = null_empty_rows(frame, plan.frame, row_preds, plan.inflow_rows)
         frame = provisions_postfix(frame, plan.frame, origin_preds, data_cols, ref="0290")
@@ -1242,7 +1242,12 @@ def c08_02_plans(
         plans[ec] = SheetPlan(
             spec=_c08_02_spec(labels, data_cols, ead_col, rwa_col, value_refs),
             frame=keyed,
-            ctx=ReportingContext(substitution_inflow_graded=graded.get(ec, 0.0)),
+            ctx=ReportingContext(
+                substitution_inflow_graded=graded.get(ec, 0.0),
+                off_bs_memo_inflows=(
+                    {_C08_02_INFLOW_ROW: inflow_map[ec].off_bs_graded} if ec in inflow_map else None
+                ),
+            ),
             negative_cols=_NEGATIVE_COLS,
         )
     return sheet_plans("C08.02", plans, framework)
@@ -1279,7 +1284,7 @@ def generate_c08_02(
         data_cols = set(plan.frame.columns)
         frame = execute(plan.spec, plan.frame, plan.ctx)
         if framework != "BASEL_3_1":
-            frame = c08_off_bs_pre_ccf(frame, plan.frame, row_preds)
+            frame = c08_off_bs_pre_ccf(frame, plan.frame, row_preds, plan.ctx.off_bs_memo_inflows)
             frame = c08_after_all_crm(frame)
         frame = provisions_postfix(frame, plan.frame, row_preds, data_cols, ref="0290")
         deductions = (

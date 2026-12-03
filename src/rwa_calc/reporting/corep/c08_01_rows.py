@@ -239,6 +239,13 @@ def inflow_context(inflow: InflowBreakdown | None) -> ReportingContext:
         substitution_inflow_graded=inflow.graded,
         substitution_inflow_slotting=inflow.slotting,
         substitution_inflow_by_ccf=inflow.off_bs_by_ccf_row,
+        off_bs_memo_inflows={
+            "0010": inflow.off_bs,
+            "0030": inflow.off_bs,
+            "0070": inflow.off_bs_graded,
+            "0080": inflow.off_bs - inflow.off_bs_graded,
+            **inflow.off_bs_by_ccf_row,
+        },
     )
 
 

@@ -41,14 +41,19 @@ import json
 import logging
 import os
 import shutil
+import tempfile
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
-from rwa_calc.api.models import CalculationResponse, SummaryStatistics
+from polars.exceptions import PolarsError
+
+from rwa_calc.api.models import APIError, CalculationResponse, SummaryStatistics
 from rwa_calc.contracts.bundles import OutputFloorSummary
+from rwa_calc.reporting.evidence import ReportingEvidence
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +137,9 @@ def compute_fingerprint(
         data_format=data_format,
         base_currency=base_currency,
         eur_gbp_rate=str(eur_gbp_rate),
-        data_signature=_data_signature(root, data_format),
+        data_signature=_data_signature(
+            root, data_format, include_perimeter=framework == "BASEL_3_1"
+        ),
         reporting_entity=reporting_entity,
         reporting_basis=reporting_basis,
         uses_non_credit_internal_models=uses_non_credit_internal_models,
@@ -151,6 +158,7 @@ class ReusableRun:
     run_id: str
     response: CalculationResponse
     completed_at: datetime
+    evidence_directory: Path | None = None
 
 
 _INDEX: dict[CalculationFingerprint, ReusableRun] = {}
@@ -176,7 +184,21 @@ def register_calculation(
     if not response.success:
         return
     completed_at = response.performance.completed_at if response.performance else datetime.now()
-    _INDEX[fingerprint] = ReusableRun(run_id=run_id, response=response, completed_at=completed_at)
+    evidence_directory = None
+    if _STATE_DIR is not None and response.reporting_evidence is not None:
+        try:
+            evidence_directory = Path(
+                tempfile.mkdtemp(
+                    prefix="reporting-evidence-", dir=Path(response.results_path).parent
+                )
+            )
+            response.reporting_evidence.write_snapshot(evidence_directory)
+        except (OSError, ValueError, TypeError, PolarsError):
+            logger.warning("could not persist reporting evidence for %s", run_id, exc_info=True)
+            if evidence_directory is not None:
+                shutil.rmtree(evidence_directory, ignore_errors=True)
+            evidence_directory = None
+    _INDEX[fingerprint] = ReusableRun(run_id, response, completed_at, evidence_directory)
     while len(_INDEX) > MAX_INDEXED_RUNS:
         oldest = min(_INDEX, key=lambda fp: _INDEX[fp].completed_at)
         evicted = _INDEX.pop(oldest)
@@ -292,7 +314,9 @@ def _params_key(fp: CalculationFingerprint) -> tuple[str | None, ...]:
     )
 
 
-def _data_signature(root: Path, data_format: str) -> tuple[tuple[str, int, int], ...]:
+def _data_signature(
+    root: Path, data_format: str, *, include_perimeter: bool
+) -> tuple[tuple[str, int, int], ...]:
     """Stat every loader-relevant file under *root*: (relpath, size, mtime_ns).
 
     Stat-only by design — content-hashing a multi-GB portfolio to save one
@@ -304,7 +328,8 @@ def _data_signature(root: Path, data_format: str) -> tuple[tuple[str, int, int],
     if not root.is_dir():
         return ()
     entries: list[tuple[str, int, int]] = []
-    for path in root.rglob(f"*{extension}"):
+    perimeter = (root / "reporting" / "perimeter.json",) if include_perimeter else ()
+    for path in chain(root.rglob(f"*{extension}"), perimeter):
         if not path.is_file():
             continue
         try:
@@ -345,12 +370,16 @@ def _save() -> None:
         return
     path = _STATE_DIR / _PERSIST_FILENAME
     raw = {
-        "entries": [_entry_to_raw(fp, entry) for fp, entry in _INDEX.items()],
+        "entries": [
+            _entry_to_raw(fp, entry)
+            for fp, entry in _INDEX.items()
+            if entry.response.reporting_evidence is None or entry.evidence_directory is not None
+        ],
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{path.name}.tmp")
-        tmp.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+        tmp.write_text(json.dumps(raw, indent=2, default=str), encoding="utf-8")
         os.replace(tmp, path)
     except OSError:
         logger.warning("could not persist the run index", exc_info=True)
@@ -374,7 +403,7 @@ def _load(path: Path) -> list[tuple[CalculationFingerprint, ReusableRun]]:
     for entry_raw in raw.get("entries", []) if isinstance(raw, dict) else []:
         try:
             loaded.append(_entry_from_raw(entry_raw))
-        except (KeyError, TypeError, ValueError, ArithmeticError):
+        except (KeyError, TypeError, ValueError, ArithmeticError, OSError, PolarsError):
             logger.warning("skipping malformed run-index entry", exc_info=True)
     return loaded
 
@@ -390,6 +419,8 @@ def _entry_to_raw(fingerprint: CalculationFingerprint, entry: ReusableRun) -> di
             "framework": response.framework,
             "reporting_date": response.reporting_date.isoformat(),
             "results_path": str(response.results_path),
+            "errors": [dataclasses.asdict(error) for error in response.errors],
+            "evidence_directory": _opt_str(entry.evidence_directory),
             "summary_by_class_path": _opt_str(response.summary_by_class_path),
             "summary_by_approach_path": _opt_str(response.summary_by_approach_path),
             "summary_by_class_method_path": _opt_str(response.summary_by_class_method_path),
@@ -411,9 +442,9 @@ def _entry_to_raw(fingerprint: CalculationFingerprint, entry: ReusableRun) -> di
 def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
     """Reconstruct one persisted entry; raises on any malformed field.
 
-    The response comes back without errors/performance — only successful runs
-    are ever persisted, and the completion time lives on the entry itself. All
-    string values in the persisted summary are Decimals by construction
+    Recompute old entries lacking an error record: a successful calculation
+    can still have findings that block a filing. The completion time lives on
+    the entry itself. All string values in the persisted summary are Decimals by construction
     (``SummaryStatistics`` has no string fields).
     """
     fp_raw = raw["fingerprint"]
@@ -448,7 +479,11 @@ def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
     # (not a KeyError), same as a run whose floor never applied.
     floor_raw = resp_raw.get("output_floor_summary")
     output_floor_summary = OutputFloorSummary(**floor_raw) if floor_raw is not None else None
+    evidence_directory = _opt_path(resp_raw.get("evidence_directory"))
+    evidence = ReportingEvidence.from_directory(evidence_directory) if evidence_directory else None
     response = CalculationResponse(
+        errors=[APIError(**error) for error in resp_raw["errors"]],
+        reporting_evidence=evidence,
         success=True,
         framework=resp_raw["framework"],
         reporting_date=date.fromisoformat(resp_raw["reporting_date"]),
@@ -466,6 +501,7 @@ def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
         run_id=raw["run_id"],
         response=response,
         completed_at=datetime.fromisoformat(raw["completed_at"]),
+        evidence_directory=evidence_directory,
     )
     return fingerprint, entry
 

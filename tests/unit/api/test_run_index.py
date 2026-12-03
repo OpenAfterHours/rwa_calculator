@@ -435,3 +435,51 @@ class TestPersistence:
         assert hit.response.output_floor_summary is None
         run_index.clear()
         assert run_index.run_cache_dir("abc") is None  # unconfigured -> caller falls back
+
+
+def test_perimeter_manifest_changes_the_basel_run_fingerprint(data_dir):
+    first = _fingerprint(data_dir, framework="BASEL_3_1")
+    directory = data_dir / "reporting"
+    directory.mkdir()
+    manifest = directory / "perimeter.json"
+    manifest.write_text('{"irb_permission":true}')
+    second = _fingerprint(data_dir, framework="BASEL_3_1")
+    assert second != first
+    manifest.write_text('{"irb_permission":false}')
+    assert _fingerprint(data_dir, framework="BASEL_3_1") != second
+
+
+def test_restart_preserves_the_original_reporting_evidence_and_findings(tmp_path, data_dir):
+    from dataclasses import replace
+
+    from tests.integration.test_historical_reporting_evidence import _test_book, history
+
+    from rwa_calc.api.models import APIError
+
+    state = tmp_path / "state"
+    run_index.configure_persistence(state)
+    approved = history()
+    approved = replace(approved, defaults=approved.defaults.clear())
+    response = replace(
+        _test_book(tmp_path, approved),
+        errors=[APIError("DQ005", "Unresolved obligor", "error", "data_quality")],
+    )
+    fp = _fingerprint(data_dir, framework="BASEL_3_1", reporting_date=response.reporting_date)
+    run_index.register_calculation(fp, "signed-run", response)
+    run_index.clear()
+    run_index.configure_persistence(state)
+    restored = run_index.find_reusable(fp).response
+    assert restored.errors == response.errors
+    evidence = restored.reporting_evidence
+    assert evidence is not None
+    assert evidence.reference_date == response.reporting_date
+    assert evidence.cohorts.equals(response.reporting_evidence.cohorts)
+    assert evidence.defaults.equals(response.reporting_evidence.defaults)
+    assert evidence.movements is None
+    # A signed zero-event ledger must never become an unknown ledger on reload.
+    snapshot = run_index.find_reusable(fp).evidence_directory
+    assert snapshot is not None
+    (snapshot / "defaults.parquet").unlink()
+    run_index.clear()
+    run_index.configure_persistence(state)
+    assert run_index.find_reusable(fp) is None

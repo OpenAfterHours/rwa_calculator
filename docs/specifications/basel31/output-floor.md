@@ -250,10 +250,11 @@ facility" that no D1 / D2 shape can tell apart from the S-TREA exposure value pl
 
 D3 is what an SA-only run gives (570,000 in both). D4's guaranteed leg takes the guarantor's 50%
 (243,000 x 50% = 121,500), so its book's S-TREA is 972,000 (1,200,000 before P1.474, priced on the
-gross IRB EAD); it is not compared with an SA-only run, for the two reasons in Known residuals. D4
-runs on its own book (`build_p1_474_guarantee_split_bundle`), not the registered one, because of a
-third, unrelated residual there: the EL comparison counts a split item's provision on every leg.
-A row the carrier does not cover (an SA-branch or counterparty-credit-risk row, or a frame that
+gross IRB EAD). On the same separate book, the SA-only run recognises £300,000 of
+cover, weights the remaining £510,000 at 150% and gives £915,000. The £57,000
+difference is due to the guarantee split described under Known residuals.
+Both runs conserve the original £190,000 provision. An unsplit SA or
+counterparty-credit-risk row (or a frame that
 bypassed the CRM stage) keeps its own `ead_gross + provision_deducted`, and CRR, which has no
 S-TREA, never mints it.
 
@@ -331,26 +332,6 @@ CRR run.
   (of the gross 1,000,000) and an SA run 37% (of the net 810,000): legs of 243,000 and 567,000
   against 300,000 and 510,000. With the remainder weighted 150% in both, as Art. 127(1) reads,
   S-TREA is 972,000 against 915,000 (conservative by 57,000).
-- **The SA engine tests a guarantee-split SA leg's Art. 127(1) coverage on a mixed amount.** The
-  S-TREA leg of a modelled row reads the whole item's outstanding amount (above). An SA row reads
-  its own `ead_gross + provision_deducted`, and on a guarantee-split SA leg `ead_gross` is the
-  item's (unsplit) while `provision_deducted` is the leg's pro-rata share. Measured on D4's book
-  run with no IRB permission (2026-12-01, identical on main): the remainder leg's denominator is
-  810,000 + 119,629.63 = 929,629.63, so the item's 190,000 provision covers 20.4% and the leg is
-  weighted 100%, where the item's outstanding amount (1,000,000, 19%) gives 150%. The remainder's
-  510,000 therefore carries 255,000 less SA RWA than Art. 127(1) reads (capital-reducing, in the
-  SA book and in an SA-only S-TREA: 660,000 against 915,000). The IRB run's S-TREA leg is not
-  affected: it reads `sa_equivalent_outstanding`. Pre-existing; not fixed by P1.474 (to be filed
-  as its own plan item: the SA row's Art. 127(1) denominator should be the item's, not a mix).
-- **A guarantee-split item's specific provision is counted on every leg.** Each leg of a split
-  item carries the item's whole `provision_allocated` (the Art. 127(1) numerator rightly reads
-  it so), and the Art. 159 EL comparison (`engine/aggregator/_el_summary.py`) and C 08.03 col
-  0110 sum it per row. On D4's book the comparison counts 380,000 of provisions against the
-  190,000 held: the EL shortfall is 20,000 instead of 210,000, so OF-ADJ is −250,000 instead of
-  −2,625,000 (capital-reducing). CRR is affected the same way (the same loan at a CRR date: CET1
-  deduction 70,000 instead of 260,000). Pre-existing in both regimes and unrelated to S-TREA's
-  basis; not fixed by P1.474 (to be filed). This is why D4 runs on its own book rather than in
-  the registered `s-trea-basis` book.
 - The Art. 124F / 124H real-estate loan split still passes IRB rows through unsplit.
 - **Pooled collateral keeps the IRB run's allocation.** Where a facility or counterparty pool mixes
   a modelled A-IRB row with other rows (an SA, F-IRB or slotting row, or an A-IRB row on the

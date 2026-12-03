@@ -40,8 +40,8 @@ Key responsibilities:
 The value is ``ead_sa_equivalent``: set on every non-SA-branch row and NULL on an
 SA-branch row (standardised / equity), whose SA exposure value is its own
 ``ead_final``. ``sa_equivalent_outstanding`` is set on the same loan-book rows and
-NULL on an SA-branch or counterparty-credit-risk row, whose Art. 127(1)
-denominator is its own. Neither is minted where the ``output_floor`` pack Feature
+also retained for a guaranteed SA item. Unsplit SA and counterparty-credit-risk
+rows reconstruct their own Art. 127(1) denominator. Neither is minted where the ``output_floor`` pack Feature
 is off (CRR Art. 92(3) has no S-TREA).
 
 References:
@@ -59,6 +59,7 @@ import logging
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
@@ -84,8 +85,8 @@ SA_EQUIVALENT_EAD = "ead_sa_equivalent"
 #: loan-book row on the S-TREA basis: its pre-CRM Art. 111 value plus the SA split
 #: of its specific credit risk adjustments. Taken BEFORE collateral and the
 #: guarantee split and not divided by the split, so — like the
-#: ``provision_specific_allocated`` it is compared with — it is the whole item's on
-#: every leg of a split item. Null on an SA-branch
+#: ``specific_provision_before_guarantee`` it is compared with — it is the whole item's on
+#: every guarantee leg. Null on an unsplit SA-branch
 #: or counterparty-credit-risk row, whose own ``ead_gross + provision_deducted`` the
 #: Art. 127 weight reads (``engine/sa/defaulted_rw.py``).
 SA_EQUIVALENT_OUTSTANDING = "sa_equivalent_outstanding"
@@ -188,8 +189,8 @@ def finalise_sa_equivalent(
     - Otherwise (not elected, or the Simple Method, which does not reduce the
       exposure value): the pre-CRM Art. 111(1) value.
 
-    ``SA_EQUIVALENT_OUTSTANDING`` is nulled on the SA-branch and
-    counterparty-credit-risk rows, whose Art. 127(1) denominator is their own.
+    Unsplit SA and counterparty-credit-risk rows reconstruct their own
+    Art. 127(1) denominator. A guaranteed loan keeps the original item's basis.
 
     ``present`` is the frame's column names where the caller already holds them
     (``ensure_columns``); the CRM processor passes the set it resolved after the
@@ -214,7 +215,13 @@ def finalise_sa_equivalent(
         value = (e_prime - pl.col(SA_EQUIVALENT_COLLATERAL)).clip(lower_bound=0.0) * effective_ccf
     else:
         value = pre_crm
-    own_basis = is_sa_branch_approach() | ccr_engine_row_expr()
+    # A guarantee divides the provision deducted from each SA leg. Its coverage
+    # test still needs the same whole-item amount as its pre-guarantee numerator.
+    has_item_provision = pl.any_horizontal(
+        cs.by_name("specific_provision_before_guarantee", require_all=False).is_not_null(),
+        pl.lit(False),
+    )
+    own_basis = (is_sa_branch_approach() & ~has_item_provision) | ccr_engine_row_expr()
     return exposures.with_columns(
         pl.when(is_sa_branch_approach())
         .then(pl.lit(None, dtype=pl.Float64))

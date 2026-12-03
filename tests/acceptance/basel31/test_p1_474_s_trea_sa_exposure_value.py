@@ -976,10 +976,8 @@ def test_art_127_tests_a_collateralised_defaulted_leg_before_crm(
 
 def test_the_guarantee_split_defaulted_leg_tells_item_and_leg_apart() -> None:
     """Adequacy for D4: defaulted and F-IRB, split by the guarantee into a guaranteed
-    leg and a remainder; the remainder carries the WHOLE item's specific provision
-    (the Art. 127(1) numerator), and that provision clears 20% of the leg's own
-    amount but not 20% of the item's — so a denominator taken on the leg alone
-    gives the remainder a different Art. 127 weight and cannot pass."""
+    leg and a remainder. Their provisions sum to the item's specific adjustment.
+    This adjustment covers 20% of the leg alone but falls below 20% of the item."""
     # Act
     guaranteed, remainder = _row(_run_d4(), _D4_GUARANTEED), _row(_run_d4(), _D4_REMAINDER)
     # Assert
@@ -988,7 +986,9 @@ def test_the_guarantee_split_defaulted_leg_tells_item_and_leg_apart() -> None:
     assert guaranteed["guarantor_reference"] == CP_D4_GUARANTOR, "no guaranteed leg"
     assert D4_GUARANTOR_CQS == 2, "Art. 122(1) Table 6 weights a CQS 2 corporate 50%"
     assert remainder["ead_final"] == pytest.approx(D4_DRAWN - D4_GUARANTEE)
-    assert remainder["provision_allocated"] == pytest.approx(D4_PROVISION)
+    assert remainder["provision_allocated"] + guaranteed["provision_allocated"] == pytest.approx(
+        D4_PROVISION
+    )
     assert D4_PROVISION >= _ART_127_COVERAGE * _D4_LEG_ALONE_DENOMINATOR, "100% on the leg"
     assert D4_PROVISION < _ART_127_COVERAGE * _D4_OUTSTANDING, "150% on the item"
 
@@ -1054,11 +1054,9 @@ def test_s_trea_is_priced_as_if_irb_permission_had_not_been_granted(
     D4 (its own book) is not an as-if-no-IRB leg. The IRB run splits the guaranteed
     item on its IRB basis (gross of the provision) and an SA run on its net
     exposure value, so the legs' values differ (a residual of the guarantee split,
-    "Known residuals" in ``docs/specifications/basel31/output-floor.md``); and an SA
-    run tests the remainder's Art. 127(1) coverage on an amount that mixes the
-    item's unsplit ``ead_gross`` with the leg's split ``provision_deducted`` (20.4%
-    -> 100%), which is the SA engine's own residual, not the Art. 127(1) reading —
-    the item's 19% -> 150%. D4 is pinned at its own figures instead
+    "Known residuals" in ``docs/specifications/basel31/output-floor.md``). Both
+    runs use the item's 19% coverage and give the remainder 150%. The separate
+    D4 assertions show the effect of the different covered amounts
     (``test_art_127_tests_a_guarantee_split_defaulted_leg_on_the_whole_item``)."""
     # Arrange
     bundle = build_p1_474_raw_bundle()

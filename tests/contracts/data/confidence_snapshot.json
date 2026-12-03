@@ -7176,6 +7176,7 @@
         "tests/acceptance/test_p1_368_due_diligence_override.py",
         "tests/acceptance/test_p1_458_multi_guarantor_declined_leg_pipeline.py",
         "tests/acceptance/test_p1_459_sa_collateral_and_guarantee_pipeline.py",
+        "tests/conformance/test_pra001_sa_article_evidence.py",
         "tests/contracts/test_ccf_tables.py",
         "tests/contracts/test_of08_01_published_rows.py",
         "tests/fixtures/facility_share_portfolio.py",

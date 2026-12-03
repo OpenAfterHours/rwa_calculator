@@ -46,7 +46,7 @@ GBP and no unrelated mitigants. Facts below are from **OF07.00.01.01 z0008**
 | 111(1)(c) | `contingents.underlying_risk_type`, holding the other commitment facts constant | min(40%, 20%) × £2,500 = £500; min(40%, 100%) × £2,500 = £1,000 | r0080 c0170 or c0171; c0200 |
 | 122(2), Table 6; 122(5) | `ratings.cqs` on a nominated external long-term assessment, or no assessment and no paragraph 6 permission | £900 × 20%, 50%, 75%, 100%, 150%, 150% for CQS 1–6; £900 × 100% without a rating | r0070 c0220 equals pre-floor RWEA |
 
-### Open discrepancy: pre-conversion CCF bucket uses gross nominal
+### Open discrepancy P2.115: pre-conversion CCF bucket uses gross nominal
 
 `test_off_balance_ccf_bucket_is_net_of_specific_adjustment` was observed
 failing before it was registered. The calculator gives **£475**, matching

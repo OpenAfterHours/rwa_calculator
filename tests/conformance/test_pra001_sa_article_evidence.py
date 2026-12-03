@@ -190,7 +190,7 @@ class _KnownGrossNominalInCcfBucket(AssertionError):
 @pytest.mark.xfail(
     strict=True,
     raises=_KnownGrossNominalInCcfBucket,
-    reason="PRA001 OF 07.00 r0080 c0170: use adjusted exposure, not gross nominal (Annex II §3.2.5)",
+    reason="OWNER: P2.115 | PRA001 OF 07.00 r0080 c0170: adjusted exposure, not gross nominal",
 )
 def test_off_balance_ccf_bucket_is_net_of_specific_adjustment() -> None:
     """Art. 111(1)(b)(i) / Annex II §3.2.5: 2,500 - 125 = 2,375 before the CCF."""

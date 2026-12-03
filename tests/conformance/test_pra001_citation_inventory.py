@@ -26,9 +26,8 @@ def test_appendix_inventory_covers_each_published_pra001_table_once() -> None:
     assert {"111", "111(1)(a)", "218-239"} <= set(references)
 
 
-def test_scanner_keeps_sibling_sections_separate(tmp_path: Path) -> None:
+def test_scanner_keeps_sibling_sections_separate() -> None:
     """A heading switch ends the previous scope even when both share one page."""
-    source = tmp_path / "synthetic-annex.pdf"
     with pymupdf.open() as document:
         for _ in range(8):
             document.new_page()
@@ -47,7 +46,7 @@ def test_scanner_keeps_sibling_sections_separate(tmp_path: Path) -> None:
             1,
         ):
             page.insert_text((60, 22 * index), line)
-        document.save(source)
+        source = document.tobytes()
 
     assert _direct_refs(source) == (
         {"OF07.00": {"111(1)(a)", "218-239"}, "C08.04": {"438(h)"}},

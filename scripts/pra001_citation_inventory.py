@@ -1,7 +1,7 @@
 """Index direct article-reference leads in the PRA001 Annex II reporting guidance.
 
 Run from the repository root with the published PDF:
-    uv run python scripts/pra001_citation_inventory.py annex-ii.pdf > inventory.md
+    uv run python scripts/pra001_citation_inventory.py < annex-ii.pdf > inventory.md
 
 The taxonomy is the denominator; Annex II headings are a discovery aid. This
 does not infer applicability, qualify the legal instrument, expand ranges,
@@ -15,7 +15,6 @@ import hashlib
 import re
 import sys
 from collections import defaultdict
-from pathlib import Path
 
 import pymupdf
 
@@ -50,7 +49,7 @@ def _line_text(page: pymupdf.Page) -> list[str]:
     ]
 
 
-def _direct_refs(path: Path) -> tuple[dict[str, set[str]], dict[str, set[int]]]:
+def _direct_refs(pdf: bytes) -> tuple[dict[str, set[str]], dict[str, set[int]]]:
     refs: dict[str, set[str]] = defaultdict(set)
     pages: dict[str, set[int]] = defaultdict(set)
     text: list[str] = []
@@ -64,7 +63,7 @@ def _direct_refs(path: Path) -> tuple[dict[str, set[str]], dict[str, set[int]]]:
                     refs[active[1]].add(re.sub(r"\s+", "", reference).replace("–", "-"))
         text.clear()
 
-    with pymupdf.open(path) as document:
+    with pymupdf.open(stream=pdf, filetype="pdf") as document:
         for index in range(BODY_START - 1, len(document)):
             for line in _line_text(document[index]):
                 heading = HEADING.match(line)
@@ -101,13 +100,13 @@ def _template_family(code: str) -> str:
     return ".".join(code.split(".")[:2])
 
 
-def render(path: Path) -> str:
+def render(pdf: bytes) -> str:
     """Return a review inventory including all published taxonomy table variants."""
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256(pdf).hexdigest()
     if digest != GUIDANCE_SHA256:
         msg = f"Unexpected Annex II SHA-256 {digest}; review the source and section anchors first"
         raise ValueError(msg)
-    refs, pages = _direct_refs(path)
+    refs, pages = _direct_refs(pdf)
     if "111" not in refs.get("OF07.00", set()):
         msg = "OF 07.00 / Article 111 anchor missing; investigate PDF extraction"
         raise ValueError(msg)
@@ -150,8 +149,8 @@ def _article_key(article: str) -> tuple[int, str]:
 def main() -> None:
     """Write the reproducible inventory to standard output."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("annex_pdf", type=Path)
-    sys.stdout.write(render(parser.parse_args().annex_pdf))
+    parser.parse_args()
+    sys.stdout.write(render(sys.stdin.buffer.read()))
 
 
 if __name__ == "__main__":

@@ -1175,6 +1175,14 @@ CCR_EXIT_EDGE: EdgeContract = EdgeContract(
         "ccr_method": EdgeColumn(dtype=pl.String),
         "cp_is_ccp_client_cleared": EdgeColumn(dtype=pl.Boolean),
         "wwr_lgd_override": EdgeColumn(dtype=pl.Float64),
+        # FCCM SFT contractual start, only where the full set has one live period.
+        # Synthetic value_date retains its reporting-date semantics.
+        "ccr_contractual_start_date": EdgeColumn(
+            dtype=pl.Date,
+            required=False,
+            citation="PS1/26 Art. 120(2), Art. 121(3)",
+            null_meaning="null = no common live SFT period established",
+        ),
         # IRB effective-maturity carrier for CCR/SFT synthetic rows (Art. 162).
         # Producer-computed M (years) for the FCCM-SFT / SA-CCR-derivative rows
         # that route to FIRB/AIRB; null on lending rows and off-carve-out CCR

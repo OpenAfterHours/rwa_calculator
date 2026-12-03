@@ -72,6 +72,7 @@ References:
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Final
 
 import polars as pl
@@ -82,6 +83,8 @@ from rwa_calc.reporting.kernel import pick
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+logger = logging.getLogger(__name__)
 
 #: Applied-conversion-factor carriers, in preference order. ``ccf`` is what the
 #: aggregator exit seals; ``ccf_applied`` is the synthetic COREP / Pillar 3
@@ -122,6 +125,33 @@ _REVOLVING: Final = "is_revolving"
 _COMMITMENT: Final = "is_obs_commitment"
 _PURCHASED_RECEIVABLE: Final = "is_purchased_receivable_commitment"
 _FULL_CONVERSION: Final = 1.0
+
+
+def warn_if_sa_ccf_buckets_unreportable(data: pl.DataFrame, gross_col: str) -> None:
+    """WARN when C 07.00 will publish null CCF buckets despite off-BS exposure.
+
+    Cols 0160-0190 need an applied-CCF carrier. When none is present the cells
+    render structurally null and ``boe_b0471`` / ``v6364_m`` / ``v1659_m`` /
+    ``v1661_m`` cannot be evaluated on the submission. That is legitimate for a
+    book with no off-balance-sheet items, so the warning is gated on there being
+    something to break down — otherwise every on-balance-only frame would warn.
+
+    This exists because the carrier-name defect (C 07.00 read ``ccf_applied``,
+    which no pipeline run produces) failed silently for the life of the template.
+    """
+    cols = set(data.columns)
+    if pick(cols, *CCF_CARRIERS) is not None or gross_col not in cols:
+        return
+    off_bs_total = float(data[gross_col].fill_null(0.0).sum())
+    if off_bs_total <= 0.0:
+        return
+    logger.warning(
+        "C 07.00: no applied-CCF carrier (tried %s) but %.0f of off-balance-sheet "
+        "gross exposure is in scope — columns 0160-0190 will report null and the "
+        "CCF-breakdown validation rules cannot be evaluated",
+        ", ".join(CCF_CARRIERS),
+        off_bs_total,
+    )
 
 
 def ccf_bucket_expr(ccf: str | pl.Expr, refs: Mapping[float, str]) -> pl.Expr:

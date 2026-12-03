@@ -174,6 +174,7 @@ logger = logging.getLogger(__name__)
 type _RWChain = TracedChain
 _SETTLEMENT_FAILED_TRADE_RISK_TYPE: str = "SETTLEMENT_FAILED_TRADE"  # CCR routing tag
 _CCR_DEFAULT_FUND_RISK_TYPE: str = "CCR_DEFAULT_FUND"  # CCP default-fund routing tag (P8.49)
+_B31_INSTITUTION_SHORT_MATURITY = "_b31_institution_short_maturity"
 
 
 # =============================================================================
@@ -196,6 +197,7 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     "original_maturity_years": ColumnSpec(pl.Float64, required=False),
     "value_date": ColumnSpec(pl.Date, required=False),
     "maturity_date": ColumnSpec(pl.Date, required=False),
+    "ccr_contractual_start_date": ColumnSpec(pl.Date, required=False),
     "is_adc": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_presold": ColumnSpec(pl.Boolean, default=False, required=False),
     "is_qualifying_re": ColumnSpec(pl.Boolean, required=False),
@@ -434,6 +436,7 @@ def apply_risk_weights(
         "_sovereign_rw",
         "risk_weight_rw",
         PAYROLL_MATURITY_OVER_CAP_COL,
+        _B31_INSTITUTION_SHORT_MATURITY,
     ]
     return weighted.drop([c for c in temp_cols if c in weighted_names])
 
@@ -712,16 +715,39 @@ def _b31_append_real_estate_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     )
 
 
+@cites("PS1/26, paragraph 120")
+@cites("PS1/26, paragraph 121")
+def _b31_institution_short_maturity_window() -> pl.Expr:
+    """Compare original tenor with three months, or six for qualifying trade.
+
+    Use a supplied original tenor when present, as for Art. 116(3).
+    Otherwise compare the contractual maturity date with the inception date
+    plus the calendar-month limit (PRA Interpretation 2.3 and Interpretation
+    Act 1978 Schedule 1). Read the raw tenor here, before days/365 backfill
+    discards which source drove it. Neither dates nor tenor means ineligible.
+    """
+    # FCCM SFT value_date is the reporting date, not contractual inception.
+    # No validated common period means no short-term preference for the set.
+    sft = pl.col("risk_type").eq_missing("CCR_SFT")
+    given = pl.when(~sft).then(pl.col("original_maturity_years"))
+    start = pl.when(sft).then(pl.col("ccr_contractual_start_date")).otherwise(pl.col("value_date"))
+    end = pl.col("maturity_date")
+    at_most_three = pl.coalesce(
+        given.is_between(0.0, 0.25), end.is_between(start, start.dt.offset_by("3mo")), pl.lit(False)
+    )
+    at_most_six = pl.coalesce(
+        given.is_between(0.0, 0.5), end.is_between(start, start.dt.offset_by("6mo")), pl.lit(False)
+    )
+    return at_most_three | (pl.col("is_short_term_trade_lc").fill_null(False) & at_most_six)
+
+
 def _b31_append_institution_maturity_branches(chain: _RWChain, uc: pl.Expr) -> _RWChain:
     """Append Basel 3.1 ECRA / SCRA institution maturity branches."""
     is_institution = uc.str.contains("INSTITUTION", literal=True)
     is_rated = pl.col("cqs").is_not_null() & (pl.col("cqs") > 0)
     is_unrated = pl.col("cqs").is_null() | (pl.col("cqs") <= 0)
-    original_mty = pl.col("original_maturity_years").fill_null(1.0)
     has_st_ecai = pl.col("has_short_term_ecai").fill_null(False)
-    in_st_window = (original_mty <= 0.25) | (
-        pl.col("is_short_term_trade_lc").fill_null(False) & (original_mty <= 0.5)
-    )
+    in_st_window = pl.col(_B31_INSTITUTION_SHORT_MATURITY)
     return (
         # ECRA short-term rated institutions with a dedicated short-term ECAI
         # assessment (Table 4A, PRA PS1/26 Art. 120(2B)).
@@ -1042,10 +1068,10 @@ def _prepare_risk_weight_lookup(
       RGLAs fall through to the Art. 115(1) rating tables.
     """
     # Derive original_maturity_years from (maturity_date - value_date) when
-    # not supplied directly. Required by Art. 116(3) PSE short-term,
-    # Art. 120(2)/(2A) B31 rated institution short-term, Art. 121(3) unrated
-    # institution short-term, and Art. 121(6) trade-goods sovereign floor
-    # exception — all of which key off "original" maturity, not residual.
+    # not supplied directly. The calendar-month windows for Art. 116(3) and
+    # Basel 3.1 Arts. 120(2)/(2A), 121(3)/(4) must see the explicit tenor
+    # BEFORE that fallback. Other consumers (e.g. the Art. 121(6) sovereign
+    # floor exception) continue to receive the original numeric maturity.
     derived_original = (
         pl.col("maturity_date").cast(pl.Int32) - pl.col("value_date").cast(pl.Int32)
     ).cast(pl.Float64) / 365.0
@@ -1059,6 +1085,11 @@ def _prepare_risk_weight_lookup(
         .alias("original_maturity_years"),
         # Art. 123 payroll condition (d), read from the PRE-back-fill columns.
         payroll_maturity_over_cap_expr(pack),
+        *(
+            [_b31_institution_short_maturity_window().alias(_B31_INSTITUTION_SHORT_MATURITY)]
+            if pack.feature("sa_revised_risk_weight_overrides")
+            else []
+        ),
     )
 
     # CRR Art. 114(4)/(7): Domestic CGCB exposures -> 0% RW. Must compare

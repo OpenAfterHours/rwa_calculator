@@ -48,6 +48,8 @@ available here and not there.
 
 from __future__ import annotations
 
+import polars as pl
+
 from rwa_calc.reporting.cellspec import (
     CellSpec,
     Count,
@@ -58,7 +60,44 @@ from rwa_calc.reporting.cellspec import (
     WeightedAvg,
 )
 from rwa_calc.reporting.corep.c08_sheets import no_figure
+from rwa_calc.reporting.corep.ccf_buckets import OWN_ESTIMATE_ROW, of08_01_ccf_row_expr
 from rwa_calc.reporting.corep.irb_sheets import place_of
+
+OF08_03_CCF = "of08_03_ccf"
+
+
+def of08_03_conversion_factor(cols: set[str]) -> pl.Expr | None:
+    """Derive Annex II §3.3.5.2 c0030 on directly estimated off-BS legs.
+
+    The weighted average uses the conversion factor of the exposure used for
+    capital, after any Article 166D floor. A direct facility estimate has no
+    model CCF; the ordinary `ccf` field still carries the supervisory factor.
+    For a pure off-BS ledger leg, `ead_pre_crm` already excludes the facility's
+    drawn component and is on the origin basis, even after an UFCP split.
+    An indivisible mixed ledger row remains outside this derivation.
+    """
+    needed = {
+        "ccf",
+        "ead_modelled",
+        "ead_pre_crm",
+        "reporting_gross_off_bs",
+        "reporting_gross_on_bs",
+    }
+    if not needed <= cols or (cf_row := of08_01_ccf_row_expr(cols)) is None:
+        return None
+    off_bs = pl.col("reporting_gross_off_bs")
+    direct_ead = (
+        (cf_row == OWN_ESTIMATE_ROW)
+        & pl.col("ead_modelled").is_not_null()
+        & (pl.col("reporting_gross_on_bs") == 0)
+        & (off_bs > 0)
+    )
+    return (
+        pl.when(direct_ead)
+        .then(pl.col("ead_pre_crm") / off_bs)
+        .otherwise(pl.col("ccf"))
+        .alias(OF08_03_CCF)
+    )
 
 
 def build_c08_03_cells(  # noqa: PLR0913 - the complete C 08.03 column surface
@@ -93,7 +132,9 @@ def build_c08_03_cells(  # noqa: PLR0913 - the complete C 08.03 column surface
         cells[(ref, "0010")] = CellSpec(Sum("reporting_gross_on_bs"), predicate=origin_member)
         cells[(ref, "0020")] = CellSpec(Sum("reporting_gross_off_bs"), predicate=origin_member)
         cells[(ref, "0030")] = CellSpec(
-            WeightedAvg("ccf", weight="reporting_gross_off_bs"),
+            WeightedAvg(
+                OF08_03_CCF if OF08_03_CCF in cols else "ccf", weight="reporting_gross_off_bs"
+            ),
             predicate=origin_member,
             empty_cell="null",
         )

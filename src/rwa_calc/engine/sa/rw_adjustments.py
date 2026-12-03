@@ -1283,6 +1283,7 @@ def _ensure_guarantee_substitution_columns(
     return ensure_guarantor_rw_columns(exposures, schema_names)
 
 
+@cites("PS1/26, paragraph 235")
 def _with_guarantor_rw(
     exposures: pl.LazyFrame, pack: ResolvedRulepack, *, reporting_date: date, alias: str
 ) -> pl.LazyFrame:
@@ -1299,15 +1300,17 @@ def _with_guarantor_rw(
     # Art. 114(4)/(7) domestic CGCB-guarantor currency check.
     is_domestic_guarantor = _build_domestic_guarantor_expr(names)
 
-    # CRR/PS1/26 Art. 120(2) Table 4 short-term institution guarantor flag.
-    # The substituted exposure's original maturity (≤ 3 months / 0.25y)
-    # drives the short-term carve-out — same convention as the direct
-    # institution short-term branches in ``risk_weights.py`` (Art. 120(2),
-    # Art. 121(3)). ``original_maturity_years`` is derived earlier in
-    # ``apply_risk_weights`` from (maturity_date - value_date) when absent,
-    # so it is always populated here.
+    # Art. 235(1)(a) asks for a comparable DIRECT exposure to the provider.
+    # This is the protected claim's ORIGINAL maturity, not the residual
+    # protection tenor used separately for eligibility / mismatch (Art. 237/239).
+    # In Basel 3.1 preserve the three-calendar-month predicate from the SA
+    # preparation step, before its days/365 fallback overwrites the raw tenor.
+    sovereign = guarantor_sovereign_terms(names, reporting_date=reporting_date, pack=pack)
+    revised = pack.feature("sa_revised_risk_weight_tables")
     short_term_flag_col = "_inst_guarantor_short_term"
-    if "original_maturity_years" in names:
+    if revised:
+        short_term_expr = sovereign.short_original_maturity
+    elif "original_maturity_years" in names:
         short_term_expr = pl.col("original_maturity_years").is_not_null() & (
             pl.col("original_maturity_years") <= 0.25
         )
@@ -1317,15 +1320,13 @@ def _with_guarantor_rw(
         short_term_expr.fill_null(False).alias(short_term_flag_col),
     )
 
-    sovereign = guarantor_sovereign_terms(names, reporting_date=reporting_date, pack=pack)
-
     # Look up guarantor's RW based on exposure class + CQS. The short-term
     # flag is calculator scratch consumed only by this expression — drop it
     # immediately so it never leaks into the branch/aggregator frames.
     return exposures.with_columns(
         _build_guarantor_rw_expr(
             is_domestic_guarantor,
-            pack.feature("sa_revised_risk_weight_tables"),
+            revised,
             institution_short_term_flag_col=short_term_flag_col,
             sovereign=sovereign,
         ).alias(alias),

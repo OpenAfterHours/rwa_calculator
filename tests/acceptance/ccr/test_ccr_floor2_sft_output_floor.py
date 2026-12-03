@@ -37,6 +37,8 @@ References:
 
 from __future__ import annotations
 
+from datetime import date
+
 import polars as pl
 import pytest
 
@@ -47,6 +49,7 @@ from rwa_calc.engine.aggregator._schemas import SA_CCR_APPROACH
 from rwa_calc.engine.pipeline import PipelineOrchestrator
 from tests.fixtures.ccr.golden_ccr_floor2_sft import (
     CCR_FLOOR2_EXPOSURE_REFERENCE,
+    CCR_FLOOR2_GOLDEN_EAD,
     CCR_FLOOR2_GOLDEN_SFT_RWA,
     CCR_FLOOR2_GOLDEN_TOTAL_RWA_POST_FLOOR,
     CCR_FLOOR2_REPORTING_DATE,
@@ -248,3 +251,29 @@ class TestCCRFloor2SFTOutputFloor:
             f"u_trea={summary.u_trea:,.2f}, s_trea={summary.s_trea:,.2f}, "
             f"floor_threshold={summary.floor_threshold:,.2f}."
         )
+
+
+@pytest.mark.parametrize(
+    ("start", "weight"),
+    [
+        pytest.param(date(2029, 12, 1), 0.20, id="three-calendar-months"),
+        pytest.param(date(2029, 11, 30), 0.30, id="over-three-months"),
+        pytest.param(date(2029, 9, 1), 0.30, id="six-calendar-months"),
+        pytest.param(None, 0.30, id="unknown-original-tenor"),
+    ],
+)
+def test_fccm_institution_risk_weight_uses_original_trade_tenor(
+    start: date | None, weight: float
+) -> None:
+    """Art. 120: identical remaining tenor/EAD must not determine preferential RW."""
+    config = CalculationConfig.basel_3_1(
+        reporting_date=CCR_FLOOR2_REPORTING_DATE,
+        permission_mode=PermissionMode.STANDARDISED,
+    )
+    result = PipelineOrchestrator().run_with_data(
+        build_raw_data_bundle_ccr_floor2_sft(trade_start=start), config
+    )
+    row = _sft_row(result)
+    assert row["ead_final"] == pytest.approx(CCR_FLOOR2_GOLDEN_EAD)
+    assert row["risk_weight"] == pytest.approx(weight)
+    assert row["rwa_final"] == pytest.approx(CCR_FLOOR2_GOLDEN_EAD * weight)

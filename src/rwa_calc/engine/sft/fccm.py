@@ -184,7 +184,7 @@ def sft_bundle_to_exposures(
     Args:
         raw_sft: The SFT (FCCM) input bundle — every trade row is an SFT with the
             denormalised netting-set counterparty; collateral optional.
-        reporting_date: As-of date; written to ``value_date``.
+        reporting_date: As-of date for EAD and maturity calculations.
         rulepack: The resolved RUN rulepack supplying the Art. 224 haircut table
             selector (``collateral_haircut_maturity_bands_revised``) and the
             Art. 162 effective-maturity floors / regime gate. ``None`` (direct
@@ -229,6 +229,7 @@ def sft_bundle_to_exposures(
         "cva_risk_material",
         "cva_covered_ead",
         "cva_effective_maturity_years",
+        "start_date",
     )
     trades_df = ensure_columns(
         sft_trades_lf, {name: SFT_TRADE_SCHEMA[name] for name in cva_terms}
@@ -415,7 +416,7 @@ def _build_sft_exposure_rows(
             Art. 223(5) HE columns.
         collateral_df: Post-netting-gate netting-set-keyed collateral feeding the
             ``CVA·(1−HC−HFX)`` term, or ``None`` for an uncollateralised book.
-        reporting_date: As-of date; written to ``value_date``.
+        reporting_date: As-of date for EAD and maturity calculations.
         pack: The resolved run rulepack supplying the Art. 224 table selector and
             the Art. 162 effective-maturity floors / regime gate.
 
@@ -534,6 +535,14 @@ def _build_sft_exposure_rows(
                 pl.col("notional").abs().sum().alias("ccr_gross_notional"),
                 pl.col("currency").first().alias("_trade_currency"),
                 pl.col("maturity_date").max().alias("_trade_max_maturity"),
+                # Only a single common contractual period is representable
+                # on this aggregate row. Nulls count as distinct values.
+                pl.when(
+                    (pl.col("start_date").n_unique() == 1)
+                    & (pl.col("maturity_date").n_unique() == 1)
+                )
+                .then(pl.col("start_date").first())
+                .alias("_trade_common_start"),
                 # Exact: after the netting gate every set names one counterparty.
                 pl.col("counterparty_reference").first(),
                 # CRR / PS1/26 Art. 113(6): a set is 0%-eligible only when every
@@ -641,6 +650,14 @@ def _build_sft_exposure_rows(
     )
 
     # ---- 5) Shape into synthetic exposure rows -------------------------------
+    # PS1/26 Arts. 120/121 read the ORIGINAL contractual term. Do not start
+    # a trade on the reporting date, or construct a mixed set's term from
+    # different trades' endpoints. Keep value_date as the reporting date;
+    # the dated tenor evidence is independent of the synthetic dates.
+    contractual_start = pl.when(
+        (pl.col("_trade_common_start") <= reporting_date)
+        & (pl.col("_trade_max_maturity") > reporting_date)
+    ).then(pl.col("_trade_common_start"))
     select_exprs = [
         pl.concat_str([pl.lit("ccr__"), pl.col("netting_set_id")]).alias("exposure_reference"),
         # Reconciliation base: keep the ``ccr__`` namespace (an SFT netting set
@@ -652,6 +669,7 @@ def _build_sft_exposure_rows(
         pl.lit("ccr_netting_set").alias("exposure_type"),
         pl.col("counterparty_reference"),
         pl.lit(reporting_date).alias("value_date"),
+        contractual_start.alias("ccr_contractual_start_date"),
         pl.col("_trade_max_maturity").alias("maturity_date"),
         pl.col("_trade_currency").alias("currency"),
         # Denomination currency — see the twin in ``engine/ccr/pipeline_adapter``.

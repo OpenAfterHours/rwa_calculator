@@ -7125,6 +7125,7 @@
         "rwa_calc.engine.hierarchy.facility_undrawn::_sub_ranking_sa_ccf",
         "rwa_calc.engine.hierarchy.facility_undrawn::_sub_residential_flag",
         "rwa_calc.engine.hierarchy.facility_undrawn::_undrawn_select_expressions",
+        "rwa_calc.reporting.corep.c07::_off_balance_pre_conversion",
         "rwa_calc.reporting.corep.ccf_buckets::of08_01_ccf_row_expr",
         "rwa_calc.reporting.corep.ccf_buckets::sa_ccf_bucket_expr"
       ],
@@ -7177,6 +7178,7 @@
         "tests/acceptance/test_p1_368_due_diligence_override.py",
         "tests/acceptance/test_p1_458_multi_guarantor_declined_leg_pipeline.py",
         "tests/acceptance/test_p1_459_sa_collateral_and_guarantee_pipeline.py",
+        "tests/conformance/test_pra001_sa_article_evidence.py",
         "tests/contracts/test_ccf_tables.py",
         "tests/contracts/test_of08_01_published_rows.py",
         "tests/fixtures/facility_share_portfolio.py",
@@ -7505,6 +7507,7 @@
     {
       "article": "120",
       "code_functions": [
+        "rwa_calc.engine.sa.risk_weights::_b31_institution_short_maturity_window",
         "rwa_calc.engine.sa.rw_adjustments::apply_due_diligence_override"
       ],
       "confidence": "HIGH",
@@ -7521,6 +7524,7 @@
         "institution_short_term_rw_b31_ecra@b31"
       ],
       "source_files": [
+        "contracts/edges.py",
         "contracts/validation.py",
         "data/schemas.py",
         "domain/table_keys.py",
@@ -7619,6 +7623,7 @@
         "rwa_calc.engine.sa.guarantor_rw::build_guarantor_rw_expr",
         "rwa_calc.engine.sa.guarantor_sovereign::floor_unrated_institution_guarantor_rw_expr",
         "rwa_calc.engine.sa.guarantor_sovereign::guarantor_sovereign_terms",
+        "rwa_calc.engine.sa.risk_weights::_b31_institution_short_maturity_window",
         "rwa_calc.engine.sa.sovereign_floor::apply_sovereign_floor_for_institutions"
       ],
       "confidence": "HIGH",
@@ -7931,6 +7936,7 @@
         "tests/acceptance/basel31/test_p5_15_art_123a_granularity.py",
         "tests/acceptance/basel31/test_re03_non_regulatory_retail_class.py",
         "tests/acceptance/test_p1_307_facility_share_zero_rw_member_cannot_win.py",
+        "tests/conformance/test_pra001_complex_groups.py",
         "tests/fixtures/p1_94a/p1_94a.py",
         "tests/fixtures/p1_94b/p1_94b.py",
         "tests/fixtures/p1_94d/p1_94d.py",
@@ -9357,6 +9363,8 @@
         "tests/acceptance/test_p1_368_due_diligence_override.py",
         "tests/acceptance/test_p1_400_fi_scalar_obligor_is_fse_pipeline.py",
         "tests/acceptance/test_p1_458_multi_guarantor_declined_leg_pipeline.py",
+        "tests/conformance/test_pra001_complex_receivables.py",
+        "tests/conformance/test_pra001_of08_rules.py",
         "tests/fixtures/lfse_fi_scalar/lfse_fi_scalar.py",
         "tests/fixtures/p1_117/p1_117.py",
         "tests/fixtures/p1_159/p1_159.py",
@@ -9967,6 +9975,7 @@
     {
       "article": "166D",
       "code_functions": [
+        "rwa_calc.engine.ccf::CCFCalculator._reconcile_linked_facility_ead",
         "rwa_calc.engine.ccf::_is_revolving_loan_commitment",
         "rwa_calc.engine.irb.adjustments::apply_post_model_adjustments",
         "rwa_calc.engine.irb.guarantee::restore_own_irb_exposure_value",
@@ -10915,6 +10924,7 @@
         "rwa_calc.engine.eu_sovereign::guarantee_currency_expr",
         "rwa_calc.engine.sa.guarantor_rw::build_guarantor_rw_expr",
         "rwa_calc.engine.sa.rw_adjustments::_whole_exposure_unprotected_rw",
+        "rwa_calc.engine.sa.rw_adjustments::_with_guarantor_rw",
         "rwa_calc.engine.sa.rw_adjustments::apply_guarantee_substitution",
         "rwa_calc.engine.slotting.transforms::apply_guarantee_substitution",
         "rwa_calc.engine.slotting.transforms::zero_covered_expected_loss",

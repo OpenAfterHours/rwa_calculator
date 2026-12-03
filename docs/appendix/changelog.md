@@ -1029,6 +1029,30 @@ filer guides each use their own published version. [Documentation releases](../d
   reports no metric moved.
 
 ### Fixed
+
+- **PRA001 OF 07.00 conversion buckets now report adjusted amounts before
+  conversion**, deducting off-balance specific credit risk adjustments and
+  capped comprehensive-method financial collateral. Gross original exposure
+  and final exposure value are unchanged (P2.115).
+- **PRA001 OF 09.02 purchased-receivables rows 0049 and 0105 now report
+  eligible source legs.** The same legs stay in their parent totals but no
+  longer also enter the other sibling breakdowns (P2.114). This does not
+  override the documented publisher-rule conflict PI-15.
+- **Basel 3.1 institution risk weights respect the three- and six-calendar-month
+  boundaries** when contractual dates are supplied without an explicit
+  original tenor. The three-month comparable SA guarantor uses the same
+  calendar basis. The legacy CRR flags and the separate IRB guarantee route
+  are unchanged.
+- **A flat, single-obligor A-IRB revolving facility's modelled total EAD is no
+  longer counted again alongside its drawn balance.** The original-currency
+  path retains drawn EAD and allocates only the residual, subject to the
+  Article 166D floor, to the undrawn leg. Shared, nested, foreign-currency and
+  fully drawn routes are not changed by this patch.
+- **OF 08.03 now derives the implied CCF for direct A-IRB EAD on pure
+  off-balance-sheet rows**, instead of retaining the supervisory factor.
+  OF 08.01 also reports the overlapping r0175 memo for tested corporate
+  and retail purchased credit exposures without adding them again to totals.
+  The memo's cross-class protection inflows and r0180 dilution remain separate.
 - **Plan validation (2026-11-23): regulatory fixes across credit risk mitigation
   and guarantees, real estate, SA risk weights, IRB and classification, the
   output floor, counterparty credit risk, COREP and Pillar 3 reporting, data

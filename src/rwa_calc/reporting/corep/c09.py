@@ -319,11 +319,6 @@ _C09_02_DIRECT_EC: frozenset[str] = frozenset(
     }
 )
 
-# C 09.02 row keys that always report empty (flags not yet in the pipeline).
-_C09_02_EMPTY_KEYS: frozenset[str] = frozenset(
-    {"corporate_purchased_receivables", "retail_purchased_receivables"}
-)
-
 # The four B31 retail-RE rows: (secured by COMMERCIAL property, is the SME split),
 # read through ``irb_sheets.is_commercial_expr`` / ``is_sme_expr`` (module docstring).
 _C09_02_RE_ROWS: dict[str, tuple[bool, bool]] = {
@@ -350,6 +345,11 @@ type _Basis = Literal["origin", "post"]
 _SHEET_BASES: tuple[_Basis, _Basis] = ("origin", "post")
 
 _CORPORATE_FAMILY: tuple[str, ...] = ("corporate", "corporate_sme")
+_RETAIL_FAMILY: tuple[str, ...] = ("retail_mortgage", "retail_qrre", "retail_other")
+# OF 09.02 r0049/r0105 partition their parent classes with the other
+# sub-rows; the OF 08.01 sheet cross-checks conflict with this (PI-15).
+_C09_PURCHASED = "c09_purchased_receivable"
+
 
 # B31 real-estate reporting classes (Art. 124A-124L: under Basel 3.1 real
 # estate is a standalone SA exposure class). The SA loan-splitter
@@ -1003,6 +1003,11 @@ def _of09_02_classification_exprs(frame_cols: set[str]) -> list[pl.Expr]:
         sme.alias("c09_sme"),
         sme.not_().alias("c09_non_sme"),
         irb_sheets.is_commercial_expr(frame_cols).alias("c09_commercial"),
+        (
+            pl.col("purchased_receivables_subtype").is_not_null()
+            if "purchased_receivables_subtype" in frame_cols
+            else pl.lit(value=False)
+        ).alias(_C09_PURCHASED),
     ]
     if _ORIGIN_CLASS_COL not in frame_cols:
         return exprs
@@ -1031,7 +1036,7 @@ def _c09_02_row_pred(  # noqa: PLR0911 - the retired branch cascade, one return 
     if row_def.ref == "0150":
         return RowPredicate()
     key = row_def.exposure_class_value
-    if key is None or key in _C09_02_EMPTY_KEYS:
+    if key is None:
         return None
     if framework == c02_rows.FRAMEWORK_BASEL_3_1:
         sub_class = _of09_02_sub_class_pred(key, basis_col, basis)
@@ -1053,7 +1058,7 @@ def _c09_02_row_pred(  # noqa: PLR0911 - the retired branch cascade, one return 
     if key == "corporate_sme":
         return _conjoin(_class_union(*_CORPORATE_FAMILY, col=basis_col), ("c09_sme", True))
     if key == "retail":
-        return _class_union("retail_mortgage", "retail_qrre", "retail_other", col=basis_col)
+        return _class_union(*_RETAIL_FAMILY, col=basis_col)
     if key in ("retail_mortgage_sme", "retail_mortgage_non_sme"):
         flag = "c09_sme" if key == "retail_mortgage_sme" else "c09_non_sme"
         return RowPredicate(equals=((basis_col, "retail_mortgage"), (flag, True)))
@@ -1077,9 +1082,13 @@ def _of09_02_sub_class_pred(key: str, basis_col: str, basis: _Basis) -> RowPredi
     flags, not the sheet key, so that same leg stays in the retail sub-row its
     parent row 0060 counts it in (``boe_b0783``; module docstring).
     """
+    if key == "corporate_purchased_receivables":
+        return _conjoin(_class_union(*_CORPORATE_FAMILY, col=basis_col), (_C09_PURCHASED, True))
+    if key == "retail_purchased_receivables":
+        return _conjoin(_class_union(*_RETAIL_FAMILY, col=basis_col), (_C09_PURCHASED, True))
     if key in _OF09_02_ROW_SHEET_CODES:
         corporate = _class_union(*_CORPORATE_FAMILY, col=basis_col)
-        return _conjoin(corporate, (_sheet_flag(key, basis), True))
+        return _narrow(corporate, (_sheet_flag(key, basis), True), (_C09_PURCHASED, False))
     if key in _C09_02_RE_ROWS:
         commercial, is_sme = _C09_02_RE_ROWS[key]
         return RowPredicate(
@@ -1087,8 +1096,16 @@ def _of09_02_sub_class_pred(key: str, basis_col: str, basis: _Basis) -> RowPredi
                 (basis_col, "retail_mortgage"),
                 ("c09_sme" if is_sme else "c09_non_sme", True),
                 ("c09_commercial", commercial),
+                (_C09_PURCHASED, False),
             )
         )
+    if key in ("retail_other_sme", "retail_other_non_sme"):
+        flag = "c09_sme" if key == "retail_other_sme" else "c09_non_sme"
+        return RowPredicate(
+            equals=((basis_col, "retail_other"), (flag, True), (_C09_PURCHASED, False))
+        )
+    if key == "retail_qrre":
+        return RowPredicate(equals=((basis_col, key), (_C09_PURCHASED, False)))
     return None
 
 

@@ -20,6 +20,7 @@
       "tests/acceptance/reporting/test_irb_shapes_template_coverage.py::TestLargeCompanyIsFoundationIrbOnly::test_the_large_company_reports_on_the_cr9_financial_and_large_leaf": "P2.92",
       "tests/acceptance/reporting/test_re_split_template_coverage.py::TestKnownEngineGaps::test_crr_commercial_collateral_splits_when_rental_coverage_is_attested": "P1.528",
       "tests/conformance/test_classification_conformance.py::test_irb_class_stays_inside_the_article_147_codomain": "P1.322",
+      "tests/conformance/test_pra001_complex_receivables.py::test_pra001_separates_dilution_from_grades_and_purchased_credit": "P2.116",
       "tests/properties/test_template_row_axis.py::test_high_risk_leg_reaches_a_pillar3_class_row": "P3.7",
       "tests/properties/test_template_row_axis.py::test_sa_specialised_lending_leg_reaches_a_pillar3_class_row": "P3.7",
       "tests/unit/crr/test_p1_375_art_501a_seniority.py::TestP1375C0700::test_p1_375_a_subordinated_sme_leg_is_reported_as_sme_relief": "P2.56",

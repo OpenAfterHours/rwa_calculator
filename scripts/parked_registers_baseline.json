@@ -13,10 +13,6 @@
     "rwa_filer_arelle_known_disagreements": {},
     "test_tree_parked_markers": {
       "tests/acceptance/reporting/test_c08_interbank_netting.py::test_runs_registers_an_firb_loan_netted_against_a_sub_three_month_deposit[b31]": "P2.75",
-      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_grade_breakdown_memo_counts_the_inflow[CRR-institution]": "P1.491",
-      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_off_balance_sheet_memo_counts_the_inflow[BASEL_3_1-institution_firb]": "P1.491",
-      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_off_balance_sheet_memo_counts_the_inflow[BASEL_3_1-total_firb_slotting]": "P1.491",
-      "tests/acceptance/reporting/test_irb_coverage_legs.py::test_the_off_balance_sheet_memo_counts_the_inflow[CRR-institution]": "P1.491",
       "tests/acceptance/reporting/test_irb_shapes_template_coverage.py::TestLargeCompanyIsFoundationIrbOnly::test_the_large_company_reports_on_the_cr9_financial_and_large_leaf": "P2.92",
       "tests/acceptance/reporting/test_re_split_template_coverage.py::TestKnownEngineGaps::test_crr_commercial_collateral_splits_when_rental_coverage_is_attested": "P1.528",
       "tests/conformance/test_classification_conformance.py::test_irb_class_stays_inside_the_article_147_codomain": "P1.322",

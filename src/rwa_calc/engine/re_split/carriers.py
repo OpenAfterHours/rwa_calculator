@@ -250,6 +250,8 @@ _PRORATA_CARRIERS: tuple[str, ...] = (
     "ead_after_guarantee",
     # Provisions (``provision_allocated`` is written by scale_provision_expr).
     "provision_specific_allocated",
+    "specific_provision_before_guarantee",
+    "sa_equivalent_outstanding",
     "provision_deducted",
     "provision_on_drawn",
     "provision_on_nominal",

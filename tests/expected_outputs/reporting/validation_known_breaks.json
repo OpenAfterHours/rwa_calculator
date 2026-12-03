@@ -511,12 +511,12 @@
       "templates_covered": 5
     },
     "b31/intragroup": {
-      "PASS": 69,
+      "PASS": 71,
       "FAIL": 1,
-      "VACUOUS": 130,
-      "NOT_EVALUATED": 595,
+      "VACUOUS": 132,
+      "NOT_EVALUATED": 591,
       "rules_enforced": 795,
-      "rules_executed": 200,
+      "rules_executed": 204,
       "templates_emitted": 5,
       "templates_covered": 4
     },
@@ -551,8 +551,8 @@
       "templates_covered": 8
     },
     "b31/irb-coverage": {
-      "PASS": 177,
-      "FAIL": 8,
+      "PASS": 178,
+      "FAIL": 7,
       "VACUOUS": 59,
       "NOT_EVALUATED": 551,
       "rules_enforced": 795,
@@ -692,21 +692,6 @@
     }
   },
   "known_broken_rules": [
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0307",
-      "severity": "WARNING",
-      "reason": "our defect, OWNER: P1.491: OF 08.01 column 0100 ('of which: off balance sheet items', an of-which of column 0090, so post-substitution and pre-conversion factors; PS1/26 Annex II p.104) leaves the off-balance-sheet substitution inflow out while column 0090 carries it - corep/postpass.py::c08_off_bs_pre_ccf drops column 0080 on a recorded decision that the inflow lands only on the total row, which this portfolio refutes. The rule ties OF08.01.01.01 r0030 c0090 to OF08.01.01.02 r0010 c0100. Measured on irb-coverage: institution_firb (sheet 0006), which holds only the covered part of the SME's institution-guaranteed 20% trade item substituted in from sheet 0024, 480,000 against 0; total_firb_slotting (sheet 0002) 2,700,000 against 2,220,000 - the same 480,000 missing. No publisher issue names the rule. Putting the inflow in column 0100 closes both places; the inflow is the 480,000 covered part before the 20% conversion factor, as Annex II asks, since P1.490 (master 46f4d8d2; 96,000 after it before), which moved both operands together. WARNING. The gateway breaks it too (known_gateway_breaks), and the filed return carries two values for the one PRA001 data point these cells share (STR007, ERROR, on sheets 0002 and 0006).",
-      "portfolios": [
-        "irb-coverage"
-      ],
-      "failing_coordinates": 2,
-      "coordinates": [
-        "OF08.01.01.01[total_firb_slotting]",
-        "OF08.01.01.01[institution_firb]"
-      ],
-      "expression": "{t: OF08.01.01.01, r: 0030, c: 0090} = {t: OF08.01.01.02, r: 0010, c: 0100}"
-    },
     {
       "regime": "b31",
       "rule_id": "boe_b0346",
@@ -1053,7 +1038,7 @@
       "portfolio": "intragroup",
       "template": "c34_03",
       "reason": "The active template-level rule inventory produced no verdict for the SA-CCR risk-category and ranked hedge-set breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 200
+      "rules_executed_on_this_run": 204
     },
     {
       "regime": "b31",
@@ -1151,6 +1136,7 @@
       "reason": "P1.371 ADMISSION, not a defect: NOT_EVALUATED until Art. 112(1)(p) equity reached OF 07.00, because z0016 had no emitted sheet and resolve_sheet_codes skipped it silently - a coverage hole that looked like a clean run. It now evaluates, and holds vacuously only because the estate has no DEFAULTED equity leg. The rule ties defaulted equity on the exposure-class sheet to the OF 09.01 subordinated-debt/equity row: measured OF07.00.01.01[equity] r0015 c0010 = null (r0015 is 'of which: Defaulted exposures'; the leg is performing) against OF09.01.01.01[TOTAL] r0150 c0020 = 0.0. Both sides agree there is no defaulted equity, and vacuity policy counts 0 = 0 as no evidence. The non-vacuous half of the same pairing IS asserted: boe_b0252 ties r0010 c0010 to OF 09.01 r0150 c0010 and PASSes at 1,000,000 on this run, so the equity cross-template tie-out is genuinely checked. Becomes a real PASS the moment a fixture carries a defaulted equity holding; no output change is wanted for it.",
       "portfolios": [
         "equity-transitional",
+        "intragroup",
         "rich",
         "rw-ladder"
       ],
@@ -4723,24 +4709,6 @@
   "known_gateway_breaks": [
     {
       "regime": "b31",
-      "rule_id": "boe_b0307",
-      "severity": "WARNING",
-      "reason": "our defect, OWNER: P1.491: OF 08.01 column 0100 ('of which: off balance sheet items', an of-which of column 0090, so post-substitution and pre-conversion factors; PS1/26 Annex II p.104) leaves the off-balance-sheet substitution inflow out while column 0090 carries it - corep/postpass.py::c08_off_bs_pre_ccf drops column 0080 on a recorded decision that the inflow lands only on the total row, which this portfolio refutes. The rule ties OF08.01.01.01 r0030 c0090 to OF08.01.01.02 r0010 c0100, which PRA001 makes one data point, so the filed return also carries two values for it at both places (STR007, ERROR). Measured on irb-coverage: sheet 0006 (institutions), which holds only the covered part of the SME's institution-guaranteed 20% trade item substituted in from sheet 0024, 480,000 against 0; the FIRB-and-slotting Total sheet 0002, 2,700,000 against 2,220,000 - the same 480,000 missing. No publisher issue names the rule. Putting the inflow in column 0100 closes both places; the inflow is the 480,000 covered part before the 20% conversion factor, as Annex II asks, since P1.490 (master 46f4d8d2; 96,000 after it before), which moved both operands together. WARNING. The template-level engine breaks it too.",
-      "portfolios": [
-        "irb-coverage"
-      ],
-      "by_portfolio": {
-        "irb-coverage": {
-          "satisfied": 9,
-          "unsatisfied": 2,
-          "template_level": "FAIL (2 failing coordinate(s))",
-          "place": "sheet 0002"
-        }
-      },
-      "example": "irb-coverage: sheet 0002 :: OF08.01.01.01 r0030 c0090 = 2,700,000 | OF08.01.01.02 r0010 c0100 = 2,220,000"
-    },
-    {
-      "regime": "b31",
       "rule_id": "boe_b0346",
       "severity": "WARNING",
       "reason": "publisher issue PI-26: the rule asks the exposure-weighted average LGD of all exposures (OF 09.02 c0090) to be at least that of the defaulted ones (c0100), which an average over a population and one over its subset do not obey. Measured 0.4323 against 0.4500 on row 0150 of the GB and all-countries sheets (0.4299 before this batch's IRB reclassifications of irb-shapes): the defaulted subset is the single A-IRB retail leg at its own LGD estimate of 0.45, and F-IRB corporates at the supervisory 0.40 pull the whole population below it. Both figures are right on their own definitions. WARNING: explained on submission, citing PI-26. The template-level engine breaks it too (known_broken_rules).",
@@ -4806,42 +4774,8 @@
       "severity": "WARNING",
       "reason": "publisher issue PI-29: a row holding only slotting exposure has no PD, so a correct return leaves c0010 empty there and the rule, reading the empty PD as 0, fails wherever c0110 is positive. On sheet 0010: rich rows 0010 and 0020 (2 places), s-trea-basis rows 0010 and 0020 (2 places; its one slotted exposure, T1, an object-finance loan drawn 1,000,000), irb-shapes rows 0010, 0020, 0030 and 0034 (4 places; row 0034 is the 100% conversion-factor row, holding a slotted off-balance-sheet item, design record O-11). Where the whole FIRB-and-slotting population is slotted, the Total sheet 0002 is the same case: irb-specialised-lending (4,800,000 slotted; its PD-rated specialised lending is A-IRB, on sheet 0009), slotting-maturity and slotting-maturity-elected (28,000,000 slotted each) break rows 0010 and 0020 of sheets 0002 and 0010 (4 places each; the slotting row 0080 is outside the rule's scope). Every other place on these returns holds since column 0010 is produced (design record O-09). The template-level engine cannot see it (it refuses if/then). WARNING.",
       "portfolios": [
-        "irb-coverage"
-      ],
-      "by_portfolio": {
-        "irb-coverage": {
-          "satisfied": 49,
-          "unsatisfied": 5,
-          "template_level": "NOT_EVALUATED (unsupported_grammar)",
-          "place": "row 0010, sheet 0006"
-        }
-      },
-      "example": "irb-coverage: row 0010, sheet 0006 :: OF08.01.01.01 c0110 = 96,000 | OF08.01.01.01 c0010 not reported"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0356",
-      "severity": "WARNING",
-      "reason": "publisher issue PI-29: a row holding only slotting exposure has no PD, so a correct return leaves c0010 empty there and the rule, reading the empty PD as 0, fails wherever c0110 is positive. On sheet 0010: rich rows 0010 and 0020 (2 places), s-trea-basis rows 0010 and 0020 (2 places; its one slotted exposure, T1, an object-finance loan drawn 1,000,000), irb-shapes rows 0010, 0020, 0030 and 0034 (4 places; row 0034 is the 100% conversion-factor row, holding a slotted off-balance-sheet item, design record O-11). Where the whole FIRB-and-slotting population is slotted, the Total sheet 0002 is the same case: irb-specialised-lending (4,800,000 slotted; its PD-rated specialised lending is A-IRB, on sheet 0009), slotting-maturity and slotting-maturity-elected (28,000,000 slotted each) break rows 0010 and 0020 of sheets 0002 and 0010 (4 places each; the slotting row 0080 is outside the rule's scope). Every other place on these returns holds since column 0010 is produced (design record O-09). The template-level engine cannot see it (it refuses if/then). WARNING.",
-      "portfolios": [
-        "crm-substitution"
-      ],
-      "by_portfolio": {
-        "crm-substitution": {
-          "satisfied": 15,
-          "unsatisfied": 3,
-          "template_level": "NOT_EVALUATED (unsupported_grammar)",
-          "place": "row 0010, sheet 0010"
-        }
-      },
-      "example": "crm-substitution: row 0010, sheet 0010 :: OF08.01.01.01 c0110 = 20,700,000 | OF08.01.01.01 c0010 not reported"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0356",
-      "severity": "WARNING",
-      "reason": "publisher issue PI-29: a row holding only slotting exposure has no PD, so a correct return leaves c0010 empty there and the rule, reading the empty PD as 0, fails wherever c0110 is positive. On sheet 0010: rich rows 0010 and 0020 (2 places), s-trea-basis rows 0010 and 0020 (2 places; its one slotted exposure, T1, an object-finance loan drawn 1,000,000), irb-shapes rows 0010, 0020, 0030 and 0034 (4 places; row 0034 is the 100% conversion-factor row, holding a slotted off-balance-sheet item, design record O-11). Where the whole FIRB-and-slotting population is slotted, the Total sheet 0002 is the same case: irb-specialised-lending (4,800,000 slotted; its PD-rated specialised lending is A-IRB, on sheet 0009), slotting-maturity and slotting-maturity-elected (28,000,000 slotted each) break rows 0010 and 0020 of sheets 0002 and 0010 (4 places each; the slotting row 0080 is outside the rule's scope). Every other place on these returns holds since column 0010 is produced (design record O-09). The template-level engine cannot see it (it refuses if/then). WARNING.",
-      "portfolios": [
+        "crm-substitution",
+        "irb-coverage",
         "irb-shapes",
         "irb-specialised-lending",
         "rich",
@@ -4850,6 +4784,18 @@
         "slotting-maturity-elected"
       ],
       "by_portfolio": {
+        "crm-substitution": {
+          "satisfied": 15,
+          "unsatisfied": 3,
+          "template_level": "NOT_EVALUATED (unsupported_grammar)",
+          "place": "row 0010, sheet 0010"
+        },
+        "irb-coverage": {
+          "satisfied": 49,
+          "unsatisfied": 5,
+          "template_level": "NOT_EVALUATED (unsupported_grammar)",
+          "place": "row 0010, sheet 0006"
+        },
         "irb-shapes": {
           "satisfied": 27,
           "unsatisfied": 4,
@@ -4887,7 +4833,7 @@
           "place": "row 0010, sheet 0002"
         }
       },
-      "example": "irb-shapes: row 0010, sheet 0010 :: OF08.01.01.01 c0110 = 18,100,000 | OF08.01.01.01 c0010 not reported"
+      "example": "crm-substitution: row 0010, sheet 0010 :: OF08.01.01.01 c0110 = 20,700,000 | OF08.01.01.01 c0010 not reported"
     },
     {
       "regime": "b31",
@@ -5211,25 +5157,9 @@
       "severity": "ERROR",
       "reason": "publisher issue PI-24: the rule reconciles the off-balance-sheet amount before conversion factors (OF08.01.01.02 c0100) with OF 08.03. OF 08.01 row 0010 on the FIRB-and-slotting sheets 0002 and 0010 includes slotting (row 0080) and Annex II para 77 keeps slotting out of OF 08.03, so the two differ by the slotting figure in the rule's column on both sheets (plan item P2.65 measured the gap as exactly OF 08.01 row 0080). Our figures follow the instructions on both templates. Measured on irb-shapes sheet 0002: 11,400,000 against 6,000,000. The template-level engine cannot see it (row_not_emitted).",
       "portfolios": [
-        "irb-coverage"
-      ],
-      "by_portfolio": {
-        "irb-coverage": {
-          "satisfied": 9,
-          "unsatisfied": 2,
-          "template_level": "NOT_EVALUATED (row_not_emitted)",
-          "place": "sheet 0002"
-        }
-      },
-      "example": "irb-coverage: sheet 0002 :: OF08.01.01.02 r0010 c0100 = 2,220,000 | OF08.03.01.01 r0010;0040;0050;.. c0020 = 2 cell(s), sum 2,700,000"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0735",
-      "severity": "ERROR",
-      "reason": "publisher issue PI-24: the rule reconciles the off-balance-sheet amount before conversion factors (OF08.01.01.02 c0100) with OF 08.03. OF 08.01 row 0010 on the FIRB-and-slotting sheets 0002 and 0010 includes slotting (row 0080) and Annex II para 77 keeps slotting out of OF 08.03, so the two differ by the slotting figure in the rule's column on both sheets (plan item P2.65 measured the gap as exactly OF 08.01 row 0080). Our figures follow the instructions on both templates. Measured on irb-shapes sheet 0002: 11,400,000 against 6,000,000. The template-level engine cannot see it (row_not_emitted).",
-      "portfolios": [
-        "declined-guarantee"
+        "declined-guarantee",
+        "irb-coverage",
+        "irb-shapes"
       ],
       "by_portfolio": {
         "declined-guarantee": {
@@ -5237,19 +5167,13 @@
           "unsatisfied": 2,
           "template_level": "NOT_EVALUATED (row_not_emitted)",
           "place": "sheet 0002"
-        }
-      },
-      "example": "declined-guarantee: sheet 0002 :: OF08.01.01.02 r0010 c0100 = 670,000 | OF08.03.01.01 r0010;0040;0050;.. c0020 = 1 cell(s), sum 950,000"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0735",
-      "severity": "ERROR",
-      "reason": "publisher issue PI-24: the rule reconciles the off-balance-sheet amount before conversion factors (OF08.01.01.02 c0100) with OF 08.03. OF 08.01 row 0010 on the FIRB-and-slotting sheets 0002 and 0010 includes slotting (row 0080) and Annex II para 77 keeps slotting out of OF 08.03, so the two differ by the slotting figure in the rule's column on both sheets (plan item P2.65 measured the gap as exactly OF 08.01 row 0080). Our figures follow the instructions on both templates. Measured on irb-shapes sheet 0002: 11,400,000 against 6,000,000. The template-level engine cannot see it (row_not_emitted).",
-      "portfolios": [
-        "irb-shapes"
-      ],
-      "by_portfolio": {
+        },
+        "irb-coverage": {
+          "satisfied": 9,
+          "unsatisfied": 2,
+          "template_level": "NOT_EVALUATED (row_not_emitted)",
+          "place": "sheet 0006"
+        },
         "irb-shapes": {
           "satisfied": 4,
           "unsatisfied": 2,
@@ -5257,7 +5181,7 @@
           "place": "sheet 0002"
         }
       },
-      "example": "irb-shapes: sheet 0002 :: OF08.01.01.02 r0010 c0100 = 11,400,000 | OF08.03.01.01 r0010;0040;0050;.. c0020 = 3 cell(s), sum 6,000,000"
+      "example": "declined-guarantee: sheet 0002 :: OF08.01.01.02 r0010 c0100 = 670,000 | OF08.03.01.01 r0010;0040;0050;.. c0020 = 1 cell(s), sum 950,000"
     },
     {
       "regime": "b31",

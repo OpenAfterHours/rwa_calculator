@@ -12,7 +12,7 @@ Key responsibilities:
 - Account for EVERY input exposure row in the output, and report the ones that
   are neither soundly computed nor named by an error.
 
-The invariant, and why it has four clauses rather than two
+The invariant, and why it has five clauses rather than two
 ----------------------------------------------------------
 ``docs/plans/test-space-correctness-proposal.md`` Phase 2 states it as a
 dichotomy — *for every input row, exactly one of: (a) it carries a finite,
@@ -55,7 +55,19 @@ least one of these holds:
     and output rows except ``tests/acceptance/stress/test_stress_pipeline.py``
     ``::TestRowCountPreservation``, which counts a clean portfolio only.
 
-A fifth outcome exists and is reported separately as ``collapsed``: duplicate
+(e) **Refused run.** The run published NO result rows at all and carries a
+    ``critical`` error, with no ``PIPELINE_*`` stage crash among its errors.
+    The reporting-intake controls (``contracts/reporting_intake.py``, PR 579)
+    refuse the whole ledger when a loan has no sourced principal or the
+    ``lending_mappings`` feed is absent, so no figure exists to be silently
+    wrong and no filing package can be produced. That is a loud stop, not a
+    loss. It is deliberately narrow: a partial result is never excused this
+    way, and a crash is not a refusal even if a critical finding preceded it
+    (``convert_pipeline_error`` mints crashes at ``error`` severity, so a
+    crashed run with no critical finding is not excused either). Reported as
+    :attr:`TriageReport.refused` so a test can assert the refusal itself.
+
+A sixth outcome exists and is reported separately as ``collapsed``: duplicate
 input rows sharing one reference. The join is on the reference, so k input rows
 collapsing to one output row is invisible to a per-reference identity — the
 reference IS present. It is nonetheless silent data loss, so
@@ -94,6 +106,7 @@ from typing import TYPE_CHECKING, Literal
 import polars as pl
 
 from rwa_calc.contracts.bundles import RawDataBundle
+from rwa_calc.domain.enums import ErrorSeverity
 from rwa_calc.engine.pipeline import PipelineOrchestrator
 from tests.fixtures.raw_bundle import make_raw_bundle
 from tests.properties.portfolios import config_for
@@ -187,6 +200,8 @@ class TriageReport:
     input_rows: int
     output_rows: int
     errors: tuple[CalculationError, ...]
+    #: Clause (e): the run published nothing and was stopped by a critical finding.
+    refused: bool = False
 
     @property
     def ok(self) -> bool:
@@ -199,6 +214,7 @@ class TriageReport:
             f"{len(self.violations)} input row(s) unaccounted for "
             f"({self.input_rows} input rows -> {self.output_rows} output rows)",
             f"injections: {[str(i) for i in injections] or '<none>'}",
+            f"refused run: {self.refused}",
             f"accumulated error codes: {codes}",
         ]
         lines.extend(f"  {violation}" for violation in self.violations[:20])
@@ -318,6 +334,17 @@ def triage(
     inputs = _input_rows(bundle)
     outputs = _output_rows(result)
 
+    # Clause (e): a refused run publishes nothing, so there is no number to be
+    # silently wrong. Every row is accounted for by the refusal itself.
+    if outputs.height == 0 and _is_refusal(result.errors):
+        return TriageReport(
+            violations=(),
+            input_rows=inputs.height,
+            output_rows=0,
+            errors=tuple(result.errors),
+            refused=True,
+        )
+
     per_reference = _join_input_to_output(inputs, outputs)
     suspects = per_reference.filter(
         pl.col("n_out").is_null() | (pl.col("n_bad") > 0) | (pl.col("n_in") > 1)
@@ -376,6 +403,14 @@ def assert_accounted(
 # ---------------------------------------------------------------------------
 # Private helpers
 # ---------------------------------------------------------------------------
+
+
+def _is_refusal(errors: Iterable[CalculationError]) -> bool:
+    """A critical finding stopped the run, and no stage crashed (clause (e))."""
+    findings = list(errors)
+    crashed = any(error.code.startswith("PIPELINE_") for error in findings)
+    critical = any(error.severity == ErrorSeverity.CRITICAL for error in findings)
+    return critical and not crashed
 
 
 def _input_rows(bundle: RawDataBundle) -> pl.DataFrame:

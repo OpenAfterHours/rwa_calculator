@@ -169,7 +169,8 @@ class TestZeroPercentRow:
         row, weight = _SUBORDINATED_ROW[run.entry.framework]
 
         # Act
-        cells = _row(run.corep, "institution", row)
+        sheet = "equity" if run.entry.framework == "BASEL_3_1" else "institution"
+        cells = _row(run.corep, sheet, row)
 
         # Assert
         assert cells[_EXPOSURE_VALUE] == pytest.approx(LOAN_AMOUNT)
@@ -251,3 +252,22 @@ def _row(corep: COREPTemplateBundle, sheet: str, row_ref: str) -> dict[str, floa
     missing = [column for column, value in cells.items() if value is None]
     assert not missing, f"{sheet} sheet row {row_ref}: no figure in column(s) {missing}"
     return cells
+
+
+@pytest.mark.parametrize("regime", ["crr", "b31"])
+def test_subordinated_intragroup_loan_keeps_own_funds_exclusion(regime):
+    from dataclasses import replace
+
+    from tests.fixtures.raw_bundle import seal_raw_table
+
+    entry = _registered(regime)
+    book = entry.build_bundle()
+    titled = book.loans.with_columns(pl.col("seniority").str.to_titlecase())
+    result = PipelineOrchestrator().run_with_data(
+        replace(book, loans=seal_raw_table(titled, "loans")), entry.build_config()
+    )
+    loan = result.results.filter(pl.col("exposure_reference") == "LN_IG_BANK_SUB")
+    assert (
+        loan.select("rwa_final").collect().item()
+        == LOAN_AMOUNT * _SUBORDINATED_ROW[entry.framework][1]
+    )

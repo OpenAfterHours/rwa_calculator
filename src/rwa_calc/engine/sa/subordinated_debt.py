@@ -31,6 +31,7 @@ from __future__ import annotations
 import logging
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
 logger = logging.getLogger(__name__)
@@ -40,10 +41,7 @@ logger = logging.getLogger(__name__)
 def is_b31_subordinated_debt(upper_class: pl.Expr) -> pl.Expr:
     """B31 subordinated-debt predicate — Art. 112 Table A2 priority 3.
 
-    Shared by the risk-weight chain and the defaulted override so the two
-    cannot drift; the seniority half is ``is_subordinated``, so the single
-    ``seniority.fill_null`` site is not duplicated (check-11 ratchets
-    ``engine_fill_null_sites``).
+    Pricing and reporting use this predicate to assign the same instrument class.
 
     Scoped to institution / corporate deliberately: the Art. 133 150% is not a
     universal subordinated weight, and widening it would re-price subordinated
@@ -82,4 +80,7 @@ def is_subordinated() -> pl.Expr:
     ``is_b31_subordinated_debt``'s class limbs. A null ``seniority`` is senior,
     matching the SA input contract default.
     """
-    return pl.col("seniority").fill_null("senior") == "subordinated"
+    seniority = pl.coalesce(
+        cs.by_name("seniority", require_all=False), pl.lit(None, dtype=pl.String)
+    )
+    return seniority.str.to_lowercase().eq_missing("subordinated")

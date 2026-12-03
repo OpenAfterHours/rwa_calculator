@@ -1888,17 +1888,9 @@ RUNS: tuple[GateInput, ...] = (
     #   pre-conversion factors" (480,000). So the institution sheet filed an inflow
     #   of 96,000, and the SME's sheet kept 704,000 where 320,000 remains. Fixed
     #   since by master's 46f4d8d2 (``crm_substitution.covered_pre_ccf``).
-    # - R1 (P1.491): c0100 ("of which: off balance sheet items", an of-which of
-    #   c0090) of C 08.01 and C 08.02, both regimes, leaves the inflow out while
-    #   c0090 carries it. Under Basel 3.1 OF 08.01 r0010 c0100 and row 0030 c0090
-    #   are one PRA001 data point (STR007), so ``boe_b0307`` fails on sheet 0002
-    #   (2,604,000 against 2,700,000) and 0006 (0 against 96,000); under CRR the
-    #   institution sheet's r0010 c0100 is 0 against r0030 c0090 96,000, the pair
-    #   the EBA's live ``v3354_i``-``v3370_i`` hold equal (the published C 08.01.b
-    #   carries c0100 on rows 0010 / 0015 / 0016 / 0070 / 0080 / 0160 / 0170, per
-    #   ``v0333_m``: not on row 0030). On Annex II's basis the inflow cells are
-    #   480,000 and sheet 0002 2,700,000; adding today's 96,000 to c0100 fixes 0002
-    #   and not the inflow sheets.
+    # - R1 (P1.491), fixed: the off-balance-sheet memo now receives the £480,000
+    #   pre-conversion inflow on its destination sheet in both regimes. The two
+    #   coordinates of each shared PRA001 data point agree.
     # - R2 (INVESTIGATE; an open reading, not a defect of ours): ``boe_b0735`` ties
     #   OF 08.01 r0010 c0100 (post-substitution) to the sum of OF 08.03 c0020, which
     #   reads the obligor's pre-substitution population by recorded decision

@@ -14,7 +14,8 @@ What each shape is for
 - **Optional tables absent, one at a time.** ``RawDataBundle`` allows ``None``
   for every optional frame, and the loader returns ``None`` for a file it was
   not configured with. Each absent table is a different set of joins the engine
-  must not need.
+  must not need. ``lending_mappings`` is the exception: its absence must refuse
+  the run, not be priced around.
 - **1M rows** (``slow``). The scale at which a silent join fan-out or a
   ``group_by`` collapse costs real capital and at which the triage invariant is
   the only affordable check. Marked ``slow`` so it is excluded even from the
@@ -40,6 +41,7 @@ import polars as pl
 import pytest
 
 from rwa_calc.contracts.bundles import RawDataBundle
+from rwa_calc.domain.enums import ErrorSeverity
 from tests.acceptance.stress.conftest import build_stress_dataset, create_raw_bundle
 from tests.fixtures.raw_bundle import make_raw_bundle
 from tests.properties.portfolios import ExposureSpec, build_bundle, config_for
@@ -52,6 +54,10 @@ if TYPE_CHECKING:
 #: ``loans`` / ``counterparties`` / ``facilities`` / ``facility_mappings`` are
 #: excluded: ``make_raw_bundle`` substitutes an empty sealed frame for those
 #: rather than ``None``, so "absent" is already the empty-table case above.
+#: ``lending_mappings`` is excluded because it is no longer optional: the
+#: reporting-intake controls refuse a run without it (Art. 123 / 123A group
+#: retail thresholds), which
+#: :func:`test_dropping_the_lending_group_feed_refuses_the_run` pins.
 _OPTIONAL_TABLES: tuple[str, ...] = (
     "contingents",
     "collateral",
@@ -61,7 +67,6 @@ _OPTIONAL_TABLES: tuple[str, ...] = (
     "ratings",
     "specialised_lending",
     "org_mappings",
-    "lending_mappings",
     "model_permissions",
     "fx_rates",
 )
@@ -137,7 +142,7 @@ def test_dropping_one_optional_table_accounts_for_every_row(table: str) -> None:
 
 
 def test_dropping_every_optional_table_at_once_accounts_for_every_row() -> None:
-    """The minimal viable feed: loans and counterparties, nothing else."""
+    """The minimal viable feed: loans, counterparties and the lending-group feed."""
     # Arrange
     bundle = build_bundle(_FULL)
     stripped = bundle
@@ -146,6 +151,34 @@ def test_dropping_every_optional_table_at_once_accounts_for_every_row() -> None:
 
     # Act / Assert
     assert_accounted(stripped, run(stripped))
+
+
+def test_dropping_the_lending_group_feed_refuses_the_run() -> None:
+    """An absent ``lending_mappings`` feed stops the run rather than pricing it.
+
+    The group feed decides the Art. 123 / 123A retail aggregation thresholds, so
+    ``contracts/reporting_intake.py`` treats a missing feed as a critical input
+    failure and returns no ledger. An explicitly empty table is still valid; only
+    absence is refused. Asserted here so that a later change that quietly
+    prices without the feed shows up in the nightly, not in a return.
+    """
+    # Arrange
+    bundle = build_bundle(_FULL)
+    assert bundle.lending_mappings is not None, "the full portfolio no longer builds the feed"
+    without = _drop_table(bundle, "lending_mappings")
+
+    # Act
+    result = run(without)
+    report = triage(without, result)
+
+    # Assert
+    blocking = [
+        error
+        for error in result.errors
+        if error.severity == ErrorSeverity.CRITICAL and error.field_name == "lending_mappings"
+    ]
+    assert blocking, report.describe()
+    assert report.refused, report.describe()
 
 
 def test_an_empty_loans_table_with_populated_dependants_is_accounted_for() -> None:

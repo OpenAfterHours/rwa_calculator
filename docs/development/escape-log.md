@@ -49,6 +49,10 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-03 — provisions, guarantee transfers, seniority and reporting evidence
+
+The test portfolios reproduced a duplicated provision and inconsistent reporting of the same guarantee. Some checks had used values derived from the same calculation, while four off-balance-sheet assertions were marked as expected failures. The calculate-to-return checks now start with one provision, a known guarantee, the instrument terms and the dated reporting evidence. They assert the Article 159 deduction, the Article 127 threshold on both sides of 20%, the Article 133 instrument class, the two published off-balance-sheet coordinates and the signed default count. Restoring a persisted run must also preserve its data-quality findings. [Measured examples](../plans/rwa-input-return-review-2026-12-03.md)
+
 ## 2026-12-01 — quarterly loan, FX, provision and group inputs (D01/D02/D06/D08)
 
 **Escape class** — `path-never-exercised`. The golden ledgers supplied a balance, a unique FX quote, current provisions and an explicit lending-group feed.

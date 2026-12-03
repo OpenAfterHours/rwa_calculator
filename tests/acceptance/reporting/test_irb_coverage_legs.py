@@ -180,14 +180,9 @@ OFF_BS_NOMINAL_FIRB = LIMIT_LARGE_UCC + NOMINAL_SME_TRADE
 #:   part of the original exposure pre-conversion factors: 480,000. Master's
 #:   46f4d8d2 (``reporting/corep/crm_substitution.py::covered_pre_ccf``) books it, so
 #:   the R0 cases below are plain assertions now; C 07.00 reads the same carrier.
-#: - **R1 — OWNER P1.491.** C 08.01 / OF 08.01 and C 08.02 / OF 08.02 c0100 ("of
-#:   which: off balance sheet items", an of-which of c0090, so post-substitution and
-#:   pre-conversion factors; CRR Annex II p.100, PS1/26 p.104) leave the
-#:   off-balance-sheet substitution INFLOW out in both regimes
-#:   (``corep/postpass.py::c08_off_bs_pre_ccf``, recorded decision) while c0090 carries
-#:   it. PRA001 makes OF08.01.01.02 r0010 c0100 and OF08.01.01.01 r0030 c0090 ONE data
-#:   point, so the Basel 3.1 return files two values (STR007) and ``boe_b0307`` fails
-#:   on sheets 0002 and 0006. Every sheet waits on R1 alone since R0 landed.
+#: - **R1 — P1.491, fixed.** C/OF 08.01 and 08.02 c0100 includes the
+#:   off-balance-sheet inflow before conversion. OF 08.01 r0010 c0100 and
+#:   r0030 c0090 share a PRA001 data point and reconcile on both affected sheets.
 
 #: The registered portfolio that lights each published class sheet with original
 #: exposure, and that exposure where this item wrote it by hand. ``None`` marks a
@@ -536,33 +531,18 @@ def test_the_substitution_columns_split_the_trade_item_before_conversion_factors
             B31,
             B31_FIRB_TOTAL,
             OFF_BS_NOMINAL_FIRB,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
-            ),
             id="BASEL_3_1-total_firb_slotting",
         ),
         pytest.param(
             B31,
             INFLOW_SHEET[B31],
             COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
-            ),
             id="BASEL_3_1-institution_firb",
         ),
         pytest.param(
             CRR,
             INFLOW_SHEET[CRR],
             COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
-            ),
             id="CRR-institution",
         ),
     ],
@@ -579,8 +559,7 @@ def test_the_off_balance_sheet_memo_counts_the_inflow(
     c0100 on rows 0010 / 0015 / 0016 / 0070 / 0080 / 0160 / 0170 (EBA ``v0333_m``),
     not on row 0030 (LESSONS B4). Pinned to Annex II's AMOUNT rather than to row
     0030's c0090 alone: a c0100 that matched today's c0090 on the inflow sheet
-    (96,000, the R0 basis before P1.490) would be wrong. Every sheet waits on R1
-    alone."""
+    (96,000 on the R0 basis before P1.490) would be wrong."""
     # Arrange
     sheet = _generated(framework, IRB_COVERAGE).corep.c08_01[key]
 
@@ -611,11 +590,6 @@ def test_the_off_balance_sheet_memo_counts_the_inflow(
             CRR,
             INFLOW_SHEET[CRR],
             COVERED_PRE_CCF,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="OWNER: P1.491 (R1) - c0100 leaves the substitution inflow out",
-            ),
             id="CRR-institution",
         ),
     ],

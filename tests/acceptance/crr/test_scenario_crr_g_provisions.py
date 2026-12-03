@@ -228,14 +228,14 @@ class TestCRRGroupG_PortfolioELSummary:
         non-defaulted rows and is in 'B' either way):
 
             Non-defaulted (80 rows): A = 807,797.0316109825
-                                     B = 1,669,071.4285714286
+                                     B = 1,165,500.00
             Defaulted (1 row, LOAN_DF_RTL_001 — LOAN_PROV_G2/G3 are both
             non-defaulted): C = 12,500.0, D = 11,250.0
 
             'A' > 'B' is false, so Art. 159(3) is NOT the two-branch case ->
             "in all other cases" one net figure:
-            (B + D) - (A + C) = 1,680,321.4285714286 - 820,297.0316109825
-                              = +860,024.3969604461 -> (d) excess, no shortfall.
+            (B + D) - (A + C) = 1,176,750.00 - 820,297.0316109825
+                              = +356,452.9683890175 -> (d) excess, no shortfall.
 
         P1.210 re-pinned this from 1,250.00, which was the defaulted pool's gross
         'C' - 'D' reported beside a separate non-defaulted excess (no net).
@@ -254,21 +254,24 @@ class TestCRRGroupG_PortfolioELSummary:
 
         Derivation (same aggregate ingredients as ``test_el_shortfall_nets_to_zero``):
 
-            (B + D) - (A + C) = (1,669,071.4285714286 + 11,250.0)
+            (B + D) - (A + C) = (1,165,500.00 + 11,250.0)
                               - (807,797.0316109825 + 12,500.0)
-                              = 860,024.3969604461
+                              = 356,452.9683890175
 
         The non-defaulted surplus covers the defaulted pool's 1,250 gap: only
         defaulted SPECIFIC adjustments are ring-fenced, and only in the case
-        'A' > 'B' and 'D' > 'C'. P1.210 re-pinned this from 861,274.3969604461
-        ('B' - 'A' alone, reported beside a separate 1,250 shortfall).
+        'A' > 'B' and 'D' > 'C'. The £1,165,500 performing pool comprises
+        £1,165,000 of shared performing provisions plus £500 on the IRB mortgage.
+        Each guaranteed loan and the drawn facility share contribute once.
         """
         el = irb_pipeline_results.el_summary
         if el is None:
             pytest.skip("el_summary not available")
-        assert float(el.total_el_excess) == pytest.approx(860_024.3969604461, rel=1e-6), (
-            "Portfolio el_excess should be the Art. 159(3)(d) net "
-            f"860,024.40 ((B + D) - (A + C)), got {el.total_el_excess:,.2f}"
+        expected_provisions = 1_165_500.0 + 11_250.0
+        expected_loss = 807_797.0316109825 + 12_500.0
+        assert float(el.total_provisions_allocated) == pytest.approx(expected_provisions)
+        assert float(el.total_el_excess) == pytest.approx(
+            expected_provisions - expected_loss, rel=1e-6
         )
 
     def test_t2_credit_cap_is_point_six_pct(self, irb_pipeline_results) -> None:

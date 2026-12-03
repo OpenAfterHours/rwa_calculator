@@ -68,7 +68,7 @@ def had_irb_permission_at_2026_year_end(config: CalculationConfig) -> bool:
     if stated is not None:
         return stated
     # irb_permissions is derived non-None in CalculationConfig.__post_init__.
-    permissions = config.irb_permissions.permissions  # ty: ignore[unresolved-attribute]
+    permissions = config.irb_permissions.permissions  # ty: ignore[missing-union-attribute]
     return any(not _IRB_APPROACHES.isdisjoint(approaches) for approaches in permissions.values())
 
 

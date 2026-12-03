@@ -130,7 +130,7 @@ def _ccps(
         & pl.col("risk_type").is_in(["CCR_DERIVATIVE", "CCR_SFT"])
     )
     funds = book.filter(pl.col("risk_type") == "CCR_DEFAULT_FUND")
-    values = {}
+    values: dict[str, Mapping[str, float | None]] = {}
     if inputs is not None and inputs.ccp_positions is not None:
         values.update(
             ccp_breakdown(
@@ -162,11 +162,9 @@ def _ccps(
             values[f"{offset + k:04}"] for k in (20, 80, 90, 100) if f"{offset + k:04}" in values
         ]
         if children:
+            parts = [r["0020"] for r in children]
             values[f"{offset + 10:04}"] = {
-                col: sum(r[col] for r in children)
-                if all(r[col] is not None for r in children)
-                else None
-                for col in ("0020",)
+                "0020": None if None in parts else sum(p for p in parts if p is not None)
             }
     return grid(layout.C34_10_ROWS, values) if values else None
 

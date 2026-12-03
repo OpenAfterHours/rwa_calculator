@@ -25,7 +25,12 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "polars>=1.0.0",
+    # >=1.25: the first release that accepts collect(engine="in-memory")
+    # (contracts/polars_engine.py). <1.44: on one thread, 1.44.x fails the SA-CCR
+    # maturity factor (a max/min_horizontal over a literal no longer broadcasts),
+    # and the 2.x in-memory engine deadlocks on the pipeline's plans. Lifting the
+    # cap needs both re-checked: docs/architecture/pipeline-collect-barriers.md.
+    "polars>=1.25.0,<1.44",
     "polars-normal-stats>=0.2.0",  # Required for IRB statistical functions
     "fastexcel>=0.19.0",
     "xlsxwriter>=3.1.0",

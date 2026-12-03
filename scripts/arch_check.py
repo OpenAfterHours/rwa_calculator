@@ -170,8 +170,12 @@ import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-# The abstraction layer itself is allowed to use raw collect patterns
-COLLECT_ALLOWLIST = {"materialise.py"}
+# The abstraction layer itself is allowed to use raw collect patterns.
+# ``polars_engine.py`` (contracts/) names the Polars engine the materialising
+# collects run on: from Polars 2.0 the default engine is streaming, which runs
+# the pipeline's deep plans several times slower. It lives in contracts/ so the
+# input gate (contracts/validation.py) can use it as well as engine/materialise.py.
+COLLECT_ALLOWLIST = {"materialise.py", "polars_engine.py"}
 
 _PATH_AGGREGATOR_SCHEMAS = "engine/aggregator/_schemas.py"
 _PATH_UTILS = "engine/utils.py"

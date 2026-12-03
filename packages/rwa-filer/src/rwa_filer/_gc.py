@@ -60,11 +60,11 @@ from typing import TYPE_CHECKING
 from rwa_filer.entry import collector_switched_off
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 
 @contextmanager
-def collector_paused() -> Iterator[None]:
+def collector_paused() -> Generator[None]:
     """Run a block, or a whole function, with the cyclic collector switched off.
 
     As a context manager (``with collector_paused():``) or, called, as a
@@ -102,7 +102,7 @@ def collector_paused() -> Iterator[None]:
 
 
 @contextmanager
-def collector_running() -> Iterator[None]:
+def collector_running() -> Generator[None]:
     """Run a block, or a whole function, collected — in a one-shot command that runs without.
 
     As a context manager (``with collector_running():``) or, called, as a

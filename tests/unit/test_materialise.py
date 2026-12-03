@@ -29,6 +29,7 @@ from rwa_calc.engine.materialise import (
     end_edge_capture,
     materialise_branches,
     materialise_edge,
+    materialise_frame,
     materialise_sealed_edge,
     plan_node_count,
 )
@@ -275,6 +276,68 @@ class TestMaterialiseBranches:
 
         assert (first.height, second.height) == (1, 2)
         assert all(e.spilled for e in events)
+
+
+# ---------------------------------------------------------------------------
+# The engine every materialising collect runs on
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def collect_engines(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    """The ``engine`` each ``LazyFrame.collect`` / ``pl.collect_all`` call names, in order.
+
+    A call that names none records ``"auto"`` — Polars' own default, which is the
+    streaming engine from Polars 2.0 unless a process-wide affinity overrides it.
+    """
+    seen: list[object] = []
+    collect = pl.LazyFrame.collect
+    collect_all = pl.collect_all
+
+    def spy_collect(self: pl.LazyFrame, *args: object, **kwargs: object) -> object:
+        seen.append(kwargs.get("engine", "auto"))
+        return collect(self, *args, **kwargs)  # ty: ignore[invalid-argument-type]
+
+    def spy_collect_all(lfs: object, *args: object, **kwargs: object) -> object:
+        seen.append(kwargs.get("engine", "auto"))
+        return collect_all(lfs, *args, **kwargs)  # ty: ignore[invalid-argument-type]
+
+    monkeypatch.setattr(pl.LazyFrame, "collect", spy_collect)
+    monkeypatch.setattr(pl, "collect_all", spy_collect_all)
+    return seen
+
+
+class TestMaterialisationRunsOnTheInMemoryEngine:
+    """Each in-memory materialisation names the in-memory engine, never Polars' default.
+
+    From Polars 2.0 a bare ``collect()`` runs on the streaming engine, which ran
+    the pipeline's deep edge plans ~3x slower (the hierarchy exit edge: 5.7 s
+    against 1.9 s at 10K counterparties on Polars 2.2.0). The spill path is
+    unaffected: it sinks to parquet by design.
+    """
+
+    def test_an_edge_collects_in_memory(
+        self, cpu_config: CalculationConfig, collect_engines: list[object]
+    ) -> None:
+        materialise_edge(_sample_lf(), cpu_config, "edge")
+
+        assert collect_engines == ["in-memory"]
+
+    def test_a_frame_collects_in_memory(self, collect_engines: list[object]) -> None:
+        materialise_frame(_sample_lf())
+
+        assert collect_engines == ["in-memory"]
+
+    def test_the_calculator_branches_collect_together_in_memory(
+        self, cpu_config: CalculationConfig, collect_engines: list[object]
+    ) -> None:
+        lf = _sample_lf()
+
+        materialise_branches(
+            [lf.filter(pl.col("id") == 1), lf.filter(pl.col("id") > 1)], cpu_config, ["a", "b"]
+        )
+
+        assert collect_engines == ["in-memory"]
 
 
 # ---------------------------------------------------------------------------

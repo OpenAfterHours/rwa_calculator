@@ -113,6 +113,7 @@ from rwa_calc.contracts.errors import (
     unresolved_obs_risk_type_warning,
     unsupported_ciu_holding_class_warning,
 )
+from rwa_calc.contracts.polars_engine import collect_in_memory
 from rwa_calc.contracts.reporting_scope import analyse_mapping, analyse_registry, membership
 from rwa_calc.data.column_spec import PolymorphicForeignKey
 from rwa_calc.domain.branch_reasons import (
@@ -1397,11 +1398,12 @@ def validate_referential_integrity(
     anti-join finds the values that resolve to nothing (``DQ005``) and a null
     filter finds the rows that assert no link at all (``DQ001``). Both are
     expressed lazily and unioned, so the whole registry costs ONE ``.collect()``
-    however many links are declared. Two small reads come before it where
+    however many links are declared. Three reads come before it where
     needed: the facility-to-facility edges a facility's undrawn rows are
     resolved on (``forest``, which :func:`validate_bundle_values` collects in
-    its batch and passes in), and, on a run with a reporting scope, the
-    registry and book mapping (:func:`_run_scope`).
+    its batch and passes in), the undrawn rows themselves (collected once per
+    target by :func:`_reference_universe`), and, on a run with a reporting
+    scope, the registry and book mapping (:func:`_run_scope`).
 
     A :class:`~rwa_calc.data.column_spec.PolymorphicForeignKey` (the
     ``beneficiary_type`` / ``beneficiary_reference`` pairs) resolves each row
@@ -2045,8 +2047,12 @@ def _reference_universe(
     Shared by the DQ005 gate and CRM010 (:func:`validate_collateral_links`);
     ``data/schemas.py`` holds one declaration per table it serves. ``undrawn``
     memoises the undrawn rows per target across the declarations of one
-    collect: the plan is built once and cached (``LazyFrame.cache``), so the
-    facility-forest walk runs once however many tables point at undrawn rows.
+    collect: they are collected once, on the in-memory engine
+    (``contracts/polars_engine.py``), so the facility-forest walk runs once
+    however many tables point at undrawn rows. A ``LazyFrame.cache`` node in
+    the union did the same on Polars 1.x; on Polars 2.x the union's default
+    (streaming) engine re-derived it in every branch — 13.0 s against 1.7 s at
+    10K counterparties.
     """
     undrawn = {} if undrawn is None else undrawn
     parts: list[pl.LazyFrame] = []
@@ -2059,15 +2065,19 @@ def _reference_universe(
             checkable |= level.values
             if target.requires_headroom:
                 if target not in undrawn:
-                    undrawn[target] = _facility_undrawn_rows(
-                        frames,
-                        names,
-                        target,
-                        known.config,
-                        known.scope,
-                        known.facility_forest(frames, names),
-                        collided,
-                    ).cache()
+                    # Collected here, once, rather than cached into the union:
+                    # Polars 2.x re-derived a cached copy in every branch.
+                    undrawn[target] = collect_in_memory(
+                        _facility_undrawn_rows(
+                            frames,
+                            names,
+                            target,
+                            known.config,
+                            known.scope,
+                            known.facility_forest(frames, names),
+                            collided,
+                        )
+                    ).lazy()
                 keys = undrawn[target]
             else:
                 key = pl.col(target.column).cast(pl.String)

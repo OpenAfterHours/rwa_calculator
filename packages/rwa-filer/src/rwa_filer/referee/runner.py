@@ -100,7 +100,7 @@ from rwa_filer.referee.plan import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -530,7 +530,7 @@ def resolve_jobs(jobs: int | None, max_rss_gb: float) -> int:
 
 
 @contextlib.contextmanager
-def interrupt_on_sigterm() -> Iterator[None]:
+def interrupt_on_sigterm() -> Generator[None]:
     """While inside, SIGTERM ends a run as an interrupt does: its workers are killed.
 
     A worker runs in a session of its own, so no signal to the run reaches it,

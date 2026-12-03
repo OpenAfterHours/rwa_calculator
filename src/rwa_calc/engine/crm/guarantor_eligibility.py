@@ -800,7 +800,7 @@ def _join_guarantor_irb_permission(
     )
     if model_permissions is None:
         # irb_permissions is derived non-None in CalculationConfig.__post_init__.
-        permissions = config.irb_permissions.permissions.items()  # ty: ignore[unresolved-attribute]
+        permissions = config.irb_permissions.permissions.items()  # ty: ignore[missing-union-attribute]
         irb_class = pl.col(GUARANTOR_IRB_CLASS)
         exposures = exposures.with_columns(
             irb_class.is_in(

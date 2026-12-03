@@ -448,13 +448,13 @@ def build_permission_exprs(
     # Org-wide SL permissions from config
     # irb_permissions is derived non-None in CalculationConfig.__post_init__.
     sl_airb = pl.lit(
-        config.irb_permissions.is_permitted(  # ty: ignore[unresolved-attribute]
+        config.irb_permissions.is_permitted(  # ty: ignore[missing-union-attribute]
             ExposureClass.SPECIALISED_LENDING,
             ApproachType.AIRB,
         )
     )
     sl_slotting = pl.lit(
-        config.irb_permissions.is_permitted(  # ty: ignore[unresolved-attribute]
+        config.irb_permissions.is_permitted(  # ty: ignore[missing-union-attribute]
             ExposureClass.SPECIALISED_LENDING,
             ApproachType.SLOTTING,
         )
@@ -511,7 +511,7 @@ def build_sl_irb_permission_expr(
     permissions = config.irb_permissions
     return pl.lit(
         any(
-            permissions.is_permitted(ExposureClass.SPECIALISED_LENDING, approach)  # ty: ignore[unresolved-attribute]
+            permissions.is_permitted(ExposureClass.SPECIALISED_LENDING, approach)  # ty: ignore[missing-union-attribute]
             for approach in (ApproachType.SLOTTING, ApproachType.FIRB, ApproachType.AIRB)
         )
     )
@@ -529,7 +529,7 @@ def _build_orgwide_permission_exprs(
     counterfactual).
     """
     # irb_permissions is derived non-None in CalculationConfig.__post_init__.
-    perms = config.irb_permissions.permissions  # ty: ignore[unresolved-attribute]
+    perms = config.irb_permissions.permissions  # ty: ignore[missing-union-attribute]
     airb_classes = [ec.value for ec, approaches in perms.items() if ApproachType.AIRB in approaches]
     firb_classes = [ec.value for ec, approaches in perms.items() if ApproachType.FIRB in approaches]
     firb_only_classes = [

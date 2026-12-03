@@ -861,7 +861,7 @@ def _psm_lgd_expr(config: CalculationConfig, guarantor_supervisory_lgd_expr: pl.
     historical engine default.
     """
     # irb_permissions is derived non-None in CalculationConfig.__post_init__.
-    if config.irb_permissions.psm_lgd_source == "option_i":  # ty: ignore[unresolved-attribute]
+    if config.irb_permissions.psm_lgd_source == "option_i":  # ty: ignore[missing-union-attribute]
         return pl.col("lgd")
     return guarantor_supervisory_lgd_expr
 
@@ -1189,7 +1189,7 @@ def _adjust_expected_loss(
         # See note in _apply_parameter_substitution on column choice — ``lgd``
         # carries the seniority-correct borrower supervisory LGD by this stage.
         # irb_permissions is derived non-None in CalculationConfig.__post_init__.
-        if config.irb_permissions.psm_lgd_source == "option_i":  # ty: ignore[unresolved-attribute]
+        if config.irb_permissions.psm_lgd_source == "option_i":  # ty: ignore[missing-union-attribute]
             guarantor_lgd_el = pl.col("lgd")
         else:
             guarantor_lgd_el = guarantor_supervisory_lgd_el

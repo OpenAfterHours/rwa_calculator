@@ -1265,7 +1265,7 @@ def _equity_transitional_rw(
 def _has_irb_model_permission(config: CalculationConfig) -> bool:
     """True when the firm holds F-IRB or A-IRB permission for any exposure class."""
     # irb_permissions is derived non-None in CalculationConfig.__post_init__.
-    permissions = config.irb_permissions.permissions  # ty: ignore[unresolved-attribute]
+    permissions = config.irb_permissions.permissions  # ty: ignore[missing-union-attribute]
     return any(
         ApproachType.FIRB in approaches or ApproachType.AIRB in approaches
         for approaches in permissions.values()

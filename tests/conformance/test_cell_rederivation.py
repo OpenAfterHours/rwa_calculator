@@ -457,7 +457,7 @@ def test_output_floor_column_is_the_floor_amount(templates, floor_summaries) -> 
     assert summary is not None, "no output floor summary — the cell cannot be judged"
     frame = templates["B31"]["C0200"]
     published = _published(frame, "0010", "0030")
-    expected = float(summary.floor_threshold)  # ty: ignore[unresolved-attribute]
+    expected = float(summary.floor_threshold)  # ty: ignore[missing-attribute]
     logger.info("C4b OF 02.00 r0010 c0030 published=%.2f floor_threshold=%.2f", published, expected)
     assert abs(published - expected) <= MONEY_TOLERANCE, (
         f"OF 02.00 r0010/c0030 published {published:,.2f} but Art. 92(2a) "

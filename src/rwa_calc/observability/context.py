@@ -27,7 +27,7 @@ from contextvars import ContextVar, Token
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 _run_id_var: ContextVar[str | None] = ContextVar("rwa_run_id", default=None)
 
@@ -70,7 +70,7 @@ def stage_timer(
     logger: logging.Logger,
     stage: str,
     **extra: Any,
-) -> Iterator[None]:
+) -> Generator[None]:
     """Emit DEBUG entry / INFO exit records bracketing a pipeline stage.
 
     Entry record (DEBUG): ``"<stage> started"``.

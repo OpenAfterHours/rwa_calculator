@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Every locked dependency is upgraded to its latest release, including ruff 0.17, ty 1.0, pytest 9.2, FastAPI 0.165 and zensical 0.1, except Polars, which stays at 1.42.1 and is now capped at `>=1.25,<1.44`. Polars 2.x's in-memory engine deadlocks on the calculator's plans and its default streaming engine runs them several times slower, and on a single thread Polars 1.44 fails the SA-CCR maturity factor. The stage-edge, calculator-branch and reporting materialisations now name the in-memory engine, and the input gate derives each facility's undrawn rows once instead of once per beneficiary table, which makes a 100K-counterparty run 6-17% faster. Results are unchanged. [Collect barriers](../architecture/pipeline-collect-barriers.md)
+
 Loan balances and lending-group data are now required before the calculator can produce a return. Repeated identical currency quotes count once, conflicting quotes stop the run, and the provision feed uses the latest observation per ID as of the reporting date. DQ024 identifies each excluded future provision ID and date. [Input schemas](../data-model/input-schemas.md)
 
 Basel 3.1 SA now applies Table 6A to short-term rated corporate SMEs and combines

@@ -77,7 +77,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from typing import Any, NoReturn, TextIO
 
 # =============================================================================
@@ -285,7 +285,7 @@ def summarise(records: list[_Record], instance: str, max_examples: int) -> dict[
 
 
 @contextlib.contextmanager
-def _result_stream() -> Iterator[TextIO]:
+def _result_stream() -> Generator[TextIO]:
     """Standard output for the result alone, for as long as the session runs.
 
     Arelle and its plug-ins may print. While the session runs, both Python's

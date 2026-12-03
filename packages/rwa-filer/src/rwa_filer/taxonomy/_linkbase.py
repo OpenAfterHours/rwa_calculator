@@ -45,7 +45,7 @@ from rwa_filer.inputs import open_zip
 
 if TYPE_CHECKING:
     import zipfile
-    from collections.abc import Collection, Iterator, Mapping
+    from collections.abc import Collection, Generator, Mapping
     from pathlib import Path
 
 #: One closed hypercube: dimension -> allowed members, or ``None`` for a typed dimension.
@@ -136,7 +136,7 @@ class TaxonomyPackage:
             return ET.fromstring(self.read(name))
 
     @contextmanager
-    def well_formed(self, name: str) -> Iterator[None]:
+    def well_formed(self, name: str) -> Generator[None]:
         """Report XML that ``name`` fails to parse as a ``ValueError`` naming the member.
 
         For a member read as a stream (``stream``), where ``parse`` cannot be used.

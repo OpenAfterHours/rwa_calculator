@@ -64,7 +64,21 @@ one `EdgeEvent` per branch; the calc stage invokes it through the sealing wrappe
   `reporting/kernel/columns.py::materialise_results`.
 - Never call `pl.collect_all()` for pipeline branches — use `materialise_branches`.
 - Never pass `engine=` to any collect call — execution mode is config-driven
-  (arch_check check 4).
+  (arch_check check 4). The one engine the materialising collects run on is named in
+  `contracts/polars_engine.py` (`collect_in_memory` / `collect_all_in_memory`), the only
+  module besides `materialise.py` the check allows: from Polars 2.0 a bare `collect()`
+  runs on the **streaming** engine, which ran the deep edge plans several times slower
+  (Polars 2.2.0, 10K counterparties: the hierarchy exit edge 5.7 s streaming against
+  1.9 s in-memory). The input gate's facility undrawn rows are collected the same way
+  (`contracts/validation.py::_reference_universe`).
+- Polars is held at `>=1.25,<1.44` in `pyproject.toml`. Before raising the cap, re-check
+  both reasons for it: the 2.x in-memory engine deadlocked on the pipeline's plans
+  (Polars 2.1.0 and 2.2.0: the B31 IRB run over `tests/fixtures` hangs at the hierarchy
+  exit edge with one to three worker threads; the input gate's old findings union hung
+  on half of all runs with four), and on one thread Polars 1.44 fails the SA-CCR
+  maturity factor (`engine/ccr/maturity_factor.py`: a `max_horizontal` /
+  `min_horizontal` over a literal no longer broadcasts). The plan-node ceilings below
+  are also a property of the installed Polars and must be re-measured.
 - Raw eager collects in `engine/**` outside `materialise.py` are a ratcheted census
   (`engine_eager_collect_sites`, arch_check check 11) — the small-lookup allowlist may
   not grow.

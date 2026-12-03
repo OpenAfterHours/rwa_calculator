@@ -189,7 +189,7 @@ def _config(regime: str, class_map: str = "without_corporates") -> CalculationCo
         return config
     permissions = {
         exposure_class: approaches
-        for exposure_class, approaches in config.irb_permissions.permissions.items()  # ty: ignore[unresolved-attribute]
+        for exposure_class, approaches in config.irb_permissions.permissions.items()  # ty: ignore[missing-union-attribute]
         if exposure_class not in (ExposureClass.CORPORATE, ExposureClass.CORPORATE_SME)
     }
     return dataclasses.replace(config, irb_permissions=IRBPermissions(permissions=permissions))

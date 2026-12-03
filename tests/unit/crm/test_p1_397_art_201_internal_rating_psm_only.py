@@ -116,7 +116,7 @@ def _with_corporate_approaches(
 ) -> CalculationConfig:
     """The factory config with the corporate classes' permission replaced (None = SA only)."""
     config = _config(regime)
-    permissions = dict(config.irb_permissions.permissions)  # ty: ignore[unresolved-attribute]
+    permissions = dict(config.irb_permissions.permissions)  # ty: ignore[missing-union-attribute]
     for exposure_class in (ExposureClass.CORPORATE, ExposureClass.CORPORATE_SME):
         if corporate is None:
             permissions.pop(exposure_class, None)
@@ -902,7 +902,7 @@ class TestGuarantorRoutedOnItsIRBClass:
         """
         # Arrange
         config = _no_corporate_irb(regime)
-        permissions = dict(config.irb_permissions.permissions)  # ty: ignore[unresolved-attribute]
+        permissions = dict(config.irb_permissions.permissions)  # ty: ignore[missing-union-attribute]
         permissions[ExposureClass.CORPORATE_SME] = {ApproachType.SA, ApproachType.FIRB}
         config = dataclasses.replace(
             config, irb_permissions=IRBPermissions(permissions=permissions)
@@ -1091,7 +1091,7 @@ class TestBasel31AirbRestrictionMirrorsTheClassifier:
         """
         # Arrange
         config = _config(regime)
-        permissions = dict(config.irb_permissions.permissions)  # ty: ignore[unresolved-attribute]
+        permissions = dict(config.irb_permissions.permissions)  # ty: ignore[missing-union-attribute]
         permissions[ExposureClass.INSTITUTION] = {ApproachType.SA, ApproachType.AIRB}
         config = dataclasses.replace(
             config, irb_permissions=IRBPermissions(permissions=permissions)

@@ -345,7 +345,7 @@ def _without_retail_airb(regime: str) -> CalculationConfig:
     natural person, booked ``retail_other``) would take.
     """
     config = _config(regime)
-    full = config.irb_permissions.permissions  # ty: ignore[unresolved-attribute]
+    full = config.irb_permissions.permissions  # ty: ignore[missing-union-attribute]
     permissions = {
         ec: ({ApproachType.SA} if ec == ExposureClass.RETAIL_OTHER else approaches)
         for ec, approaches in full.items()

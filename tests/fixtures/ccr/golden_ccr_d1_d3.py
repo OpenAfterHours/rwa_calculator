@@ -767,7 +767,7 @@ def save_ccr_d1_d3_fixtures() -> list[tuple[str, int]]:
     )
 
     # CCR-D2 specific: trade must have notional_leg2 populated.
-    d2_trades = bundle_d2.ccr.trades.trades.collect()  # ty: ignore[unresolved-attribute]
+    d2_trades = bundle_d2.ccr.trades.trades.collect()  # ty: ignore[missing-union-attribute]
     if d2_trades["notional_leg2"][0] is None:
         raise AssertionError("CCR-D2: notional_leg2 must be non-null (FX two-leg trade)")
     if d2_trades["notional_leg2"][0] != CCR_D2_NOTIONAL_LEG2:
@@ -777,7 +777,7 @@ def save_ccr_d1_d3_fixtures() -> list[tuple[str, int]]:
         )
 
     # CCR-D3 specific: margin row must have correct agreement ID and MPOR.
-    d3_margin = bundle_d3.ccr.margin_agreements.margin_agreements.collect()  # ty: ignore[unresolved-attribute]
+    d3_margin = bundle_d3.ccr.margin_agreements.margin_agreements.collect()  # ty: ignore[missing-union-attribute]
     if d3_margin["margin_agreement_id"][0] != CCR_D3_MARGIN_AGREEMENT_ID:
         raise AssertionError(
             f"CCR-D3: margin_agreement_id must be {CCR_D3_MARGIN_AGREEMENT_ID!r} "

@@ -283,6 +283,6 @@ def workbook(report: FailureReport) -> bytes:
                         values.append("Breakdown unavailable")
                 append(failures, values)
         for ws in (rules, failures, members):
-            if ws is not None:
+            if ws is not None and ws.dim_rowmax is not None and ws.dim_colmax is not None:
                 ws.autofilter(0, 0, ws.dim_rowmax, ws.dim_colmax)
     return output.getvalue()

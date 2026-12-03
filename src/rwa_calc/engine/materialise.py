@@ -60,6 +60,7 @@ from typing import TYPE_CHECKING, cast
 import polars as pl
 
 from rwa_calc.contracts.edges import brand
+from rwa_calc.contracts.polars_engine import collect_all_in_memory, collect_in_memory
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
@@ -197,7 +198,7 @@ def materialise_frame(lf: pl.LazyFrame) -> pl.LazyFrame:
     multiplier. See ``reporting/kernel/columns.py::materialise_results`` for the
     worked split and the full measurement record.
     """
-    return lf.collect().lazy()
+    return collect_in_memory(lf).lazy()
 
 
 def materialise_edge(
@@ -207,7 +208,8 @@ def materialise_edge(
 ) -> pl.LazyFrame:
     """Materialise a stage's output plan once, at its exit.
 
-    In-memory by default (``lf.collect()`` then a cheap ``.lazy()`` wrap).
+    In-memory by default (collected on the in-memory engine —
+    ``contracts/polars_engine.py`` — then a cheap ``.lazy()`` wrap).
     With ``config.spill_edges`` (or the deprecated
     ``collect_engine="streaming"``) the frame is sunk to parquet and scanned
     back, capping peak memory at roughly one column batch; a sink failure
@@ -229,7 +231,7 @@ def materialise_edge(
         spilled = True
         result = out
     else:
-        df = lf.collect()
+        df = collect_in_memory(lf)
         rows = df.height
         columns = df.width
         estimated_bytes = cast("int", df.estimated_size())
@@ -312,7 +314,8 @@ def materialise_branches(
 ) -> list[pl.DataFrame]:
     """Materialise the calculator branches, replacing ``pl.collect_all()``.
 
-    In-memory mode collects all branches in one ``pl.collect_all`` call;
+    In-memory mode collects all branches in one ``pl.collect_all`` call on the
+    in-memory engine (``contracts/polars_engine.py``);
     spill mode sinks each branch sequentially (peak memory = one branch).
     Each branch records an :class:`EdgeEvent`.
     """
@@ -331,7 +334,7 @@ def materialise_branches(
             results.append(pl.read_parquet(spill_path))
         spilled = True
     else:
-        results = list(pl.collect_all(branches))
+        results = collect_all_in_memory(branches)
         spilled = False
     wall_ms = round((time.perf_counter() - started) * 1000.0, 2)
 

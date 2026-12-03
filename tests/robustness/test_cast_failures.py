@@ -33,6 +33,12 @@ present in the results frame carrying ``ead_final = 0.00`` and
 ``rwa_final = 0.00``. A 100% understatement of that exposure's capital, and the
 reviewer reading the output sees a populated row.
 
+Status (December 2026): closed twice over. DQ014 reports the unreadable column
+at the seal (escape log, 2026-08-12), and since the reporting-intake controls
+(PR 579, ``contracts/reporting_intake.py``) a loan whose principal is null —
+however it became null — refuses the whole run with a critical per-loan DQ001,
+so no zero is published at all. The table above is the pre-fix measurement.
+
 ``CSVLoader`` (``engine/loader.py``) reads with ``pl.scan_csv``, which infers a
 column containing ``1,000,000.00`` as ``String``; the seal then nulls it. So the
 shape above is not contrived — it is what a CSV feed with a locale-formatted
@@ -64,7 +70,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from rwa_calc.contracts.errors import ERROR_MISSING_FIELD
+from rwa_calc.contracts.errors import ERROR_MISSING_FIELD, ERROR_UNREADABLE_INPUT_DTYPE
 from tests.properties.portfolios import ExposureSpec, build_bundle
 from tests.robustness.harness import Injection, assert_accounted, run, triage, with_columns
 from tests.robustness.strategies import SEARCH_SETTINGS, base_portfolios
@@ -87,11 +93,14 @@ UNCASTABLE_NUMERICS: tuple[str, ...] = (
 
 
 def test_an_uncastable_amount_zeroes_an_exposure_silently() -> None:
-    """EXPECTED TO FAIL: GBP 1m of exposure becomes GBP 0 with no signal.
+    """GBP 1m of exposure must not become GBP 0 with no signal.
 
-    Asserts what ought to be true — a value that could not be read is reported —
-    rather than pinning the zero. The two measured values are asserted first so a
-    failure is unambiguously about the missing signal.
+    Was red until DQ014 (escape log, 2026-08-12). Asserts what ought to be true —
+    a value that could not be read is reported, as unreadable — rather than
+    pinning what the run then does with the row. Since the reporting-intake
+    controls (PR 579) a null principal refuses the whole run, so the result frame
+    may be empty; the measured values are asserted first so a failure is
+    unambiguously about the missing signal.
     """
     # Arrange
     clean_bundle = build_bundle((_CQS1_CORPORATE,))
@@ -102,7 +111,12 @@ def test_an_uncastable_amount_zeroes_an_exposure_silently() -> None:
     # Act
     sealed_values = poisoned.loans.select("drawn_amount").collect().to_series().to_list()
     result = run(poisoned)
-    row = result.results.collect().to_dicts()[0]
+    published = result.results.select("ead_final", "rwa_final").collect().to_dicts()
+    unreadable = [
+        error
+        for error in result.errors
+        if error.code == ERROR_UNREADABLE_INPUT_DTYPE and error.field_name == "drawn_amount"
+    ]
 
     # Assert
     assert clean_rwa == pytest.approx(_MEASURED_RWA_CORRECT), (
@@ -112,12 +126,13 @@ def test_an_uncastable_amount_zeroes_an_exposure_silently() -> None:
         f"the seal no longer nulls an uncastable amount (got {sealed_values}); "
         "re-measure this module's docstring table before reading on"
     )
-    assert result.errors, (
+    assert unreadable, (
         "a GBP 1,000,000 exposure whose drawn_amount arrived as the string "
-        f"'1,000,000.00' produced ead_final={row['ead_final']}, "
-        f"rwa_final={row['rwa_final']} against a correct GBP {clean_rwa:,.2f}, and "
-        "the run raised NO error at all. conform_lenient casts with strict=False, "
-        "so an unreadable value is indistinguishable from an absent one."
+        f"'1,000,000.00' published {published or 'no rows'} against a correct "
+        f"GBP {clean_rwa:,.2f}, and the run raised no DQ014 for loans.drawn_amount "
+        f"(errors: {sorted({e.code for e in result.errors}) or 'none'}). "
+        "conform_lenient casts with strict=False, so without DQ014 an unreadable "
+        "value is indistinguishable from an absent one."
     )
 
 
@@ -154,12 +169,13 @@ def test_an_uncastable_amount_still_accounts_for_every_row(
 ) -> None:
     """The triage invariant over the same pathology.
 
-    Passes today, and that is the point worth stating: the row IS accounted for
-    — it carries a finite, in-bounds ``rwa_final`` of ``0.00``. Zero is in
-    bounds. No structural invariant over the output frame can distinguish a
-    genuine zero-capital exposure from an unreadable one; only a signal at the
-    seal can. This test exists so that a future change which turns the silent
-    null into a DROPPED row is caught immediately.
+    Before the reporting-intake controls the row was accounted for by carrying a
+    finite, in-bounds ``rwa_final`` of ``0.00`` — and zero is in bounds, so no
+    structural invariant could tell it from a genuine zero; only DQ014 at the
+    seal could. Since PR 579 a null principal refuses the run (harness clause
+    (e)), which accounts for every row, contingents included. This test exists so
+    that a future change which turns the null into a DROPPED row inside a
+    published ledger is caught immediately.
     """
     # Arrange
     bundle = build_bundle(portfolio)
@@ -188,7 +204,16 @@ def test_an_uncastable_value_is_not_reported_as_a_missing_column() -> None:
     injections = [Injection("loans", "drawn_amount", "uncastable")]
     result = run(poisoned)
     report = triage(poisoned, result, injections)
-    missing_column_errors = [error for error in result.errors if error.code == ERROR_MISSING_FIELD]
+    # The column-level DQ001 carries no exposure reference. The reporting-intake
+    # control's per-loan DQ001 ("no sourced drawn balance") names the loan whose
+    # principal is now null, which is a statement about the value, not the column;
+    # DQ014 alongside it carries the re-send remedy.
+    missing_column_errors = [
+        error
+        for error in result.errors
+        if error.code == ERROR_MISSING_FIELD and error.exposure_reference is None
+    ]
+    unreadable = [e for e in result.errors if e.code == ERROR_UNREADABLE_INPUT_DTYPE]
 
     # Assert
     assert report.ok, report.describe(injections)
@@ -196,3 +221,4 @@ def test_an_uncastable_value_is_not_reported_as_a_missing_column() -> None:
         "an uncastable value was reported as a MISSING COLUMN; the column is "
         f"present and unreadable: {[e.message for e in missing_column_errors]}"
     )
+    assert unreadable, "an uncastable value raised no DQ014; the re-send remedy is lost"

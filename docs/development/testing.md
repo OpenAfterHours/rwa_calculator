@@ -815,8 +815,9 @@ when at least one of these does:
 | (b) | Named error | A `CalculationError` names the row — by its input reference, by an output reference derived from it, or by its counterparty. |
 | (c) | Aggregate error | An error with `exposure_reference=None` whose (table, column) matches an injected field. The input gate samples at most five row-named errors per column and summarises the rest, and `DQ001` / `DQ010` name no row at all — without this clause the suite reports false failures on correct behaviour. |
 | (d) | **Nothing** | The failure. The row produced no output and no error mentions it: filtered out, lost in a join, or collapsed by a `group_by`, with its capital missing from the portfolio total and no signal. |
+| (e) | Refused run | The run published no rows at all, carries a `critical` error and no `PIPELINE_*` crash. The reporting-intake controls refuse the whole ledger when a loan has no sourced principal or `lending_mappings` is absent, so nothing can be silently wrong. A partial result is never excused this way. `TriageReport.refused` lets a test assert the refusal. |
 
-A fifth outcome, `collapsed`, is reported separately: duplicate input rows
+A sixth outcome, `collapsed`, is reported separately: duplicate input rows
 sharing one reference are invisible to a per-reference identity, so the harness
 counts input **rows** as well as references.
 

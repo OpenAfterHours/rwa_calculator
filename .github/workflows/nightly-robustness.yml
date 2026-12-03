@@ -16,27 +16,14 @@ name: Nightly Robustness Fuzz
 # `not robustness` for that reason; the marker filter in both is an EXCLUSION
 # list, so removing either line silently puts this suite back in the dev loop.
 #
-# EXPECTED TO BE RED ON ARRIVAL, and that is the deliverable rather than a
-# defect in this workflow. The suite found three real silent-wrong-number defects
-# while it was being written. One is already fixed; two are open and fail a named
-# test here.
-#
-# OPEN — 4 failing tests, both in test_referential_integrity.py:
-#   * DQ005 ERROR_ORPHAN_REFERENCE is declared and emitted nowhere, so a loan
-#     whose counterparty_reference matches no counterparty (or is null)
-#     classifies to `other` at 100% — a 33.3% UNDERSTATEMENT on a CQS 6
-#     corporate, silently.
-#   * duplicate input rows collapse on the model-permission dedupe with no error;
-#     a file delivered twice loses every duplicate.
-#
-# CLOSED — conform_lenient cast with strict=False, so an unreadable numeric
-# became null and a GBP 1m exposure reported GBP 0.00 of capital, silently. Fixed
-# by DQ014 ERROR_UNREADABLE_INPUT_DTYPE; the eight tests in test_cast_failures.py
-# were written red against the pre-fix behaviour and went green under the fix
-# with no edit. Recorded in docs/development/escape-log.md, 2026-08-12.
-#
-# A green run here means the remaining two were fixed, not that the search found
-# nothing. Do not "fix" this workflow by narrowing the suite.
+# A RED RUN IS A FINDING TO READ. The suite found three real silent-wrong-number
+# defects while it was being written (an orphan reference priced at 100%,
+# duplicate rows collapsing, an uncastable amount nulled to GBP 0); all three are
+# now closed and recorded in docs/development/escape-log.md, and the run was green
+# from 15 to 30 November 2026. It also goes red when a deliberate control changes
+# what a pathological input should produce (1 December 2026: the reporting-intake
+# controls began refusing runs with no loan principal or no lending_mappings).
+# Fix that in the harness's invariant, not by narrowing the suite.
 
 on:
   # 03:41 UTC daily — after nightly-injection's 02:17 campaign has claimed its

@@ -71,6 +71,17 @@ logger = logging.getLogger(__name__)
 
 #: The derived column holding each leg's conversion-factor row (Basel 3.1).
 CCF_ROW: Final = "c08_ccf_row"
+_PURCHASED_CREDIT: Final = "c08_purchased_credit"
+_PURCHASED_SUBTYPE: Final = "purchased_receivables_subtype"
+_PURCHASED_SOURCE_CLASS: Final = "reporting_class_origin"
+_PURCHASED_ELIGIBLE_CLASSES: Final = (
+    "corporate",
+    "corporate_sme",
+    "specialised_lending",
+    "retail_mortgage",
+    "retail_qrre",
+    "retail_other",
+)
 
 _BS_SIDE: Final = "c08_bs"
 _OFF: Final = "off"
@@ -117,8 +128,7 @@ def row_terms(framework: str, cols: set[str]) -> dict[str, RowTerms | None]:
     hardwired null; section 2 splits on/off-BS, and Basel 3.1's off-BS rows by
     conversion factor (module docstring) — its netting-set rows are inert;
     section 3 splits the origin approach (F-IRB/A-IRB vs slotting) plus the B31
-    unrated-corporate memo rows. ``cols`` is accepted for the plan builders'
-    shared signature.
+    purchased-credit and unrated-corporate memo rows.
     """
     terms: dict[str, RowTerms | None] = {}
     for section_index, section in enumerate(get_irb_row_sections(framework)):
@@ -132,6 +142,10 @@ def row_terms(framework: str, cols: set[str]) -> dict[str, RowTerms | None]:
                 terms[ref] = None  # composed via any_of below
             elif ref == "0080":
                 terms[ref] = (("reporting_approach_origin", "slotting"),)
+            elif ref == "0175":
+                terms[ref] = (
+                    ((_PURCHASED_CREDIT, True),) if _has_purchased_credit_inputs(cols) else None
+                )
             elif ref == "0190":
                 terms[ref] = (("c08_unrated_corp", True),)
             elif ref == "0200":
@@ -187,6 +201,29 @@ def ccf_row_exprs(cols: set[str], framework: str) -> list[pl.Expr]:
     """The derived ``CCF_ROW`` column, where ``ccf_row_expr`` gives one."""
     expr = ccf_row_expr(cols, framework)
     return [] if expr is None else [expr.alias(CCF_ROW)]
+
+
+def _has_purchased_credit_inputs(cols: set[str]) -> bool:
+    return {_PURCHASED_SUBTYPE, _PURCHASED_SOURCE_CLASS}.issubset(cols)
+
+
+def purchased_credit_exprs(cols: set[str], framework: str) -> list[pl.Expr]:
+    """Mark OF 08.01 r0175 purchased credit, not r0180 dilution.
+
+    Annex II §3.3.3.1 restricts r0175 to the corporate/retail families in
+    Article 147(2)(c)/(d). Purchased credit stays in the grade/pool and
+    exposure totals: r0175 is a memorandum, not a component of those totals.
+    """
+    if framework != c02_rows.FRAMEWORK_BASEL_3_1 or not _has_purchased_credit_inputs(cols):
+        return []
+    return [
+        (
+            pl.col(_PURCHASED_SUBTYPE).is_in(("senior", "subordinated"))
+            & pl.col(_PURCHASED_SOURCE_CLASS).is_in(_PURCHASED_ELIGIBLE_CLASSES)
+        )
+        .fill_null(value=False)
+        .alias(_PURCHASED_CREDIT)
+    ]
 
 
 def warn_if_unbucketed(frame: pl.DataFrame, framework: str) -> None:

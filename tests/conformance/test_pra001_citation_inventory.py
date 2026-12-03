@@ -52,3 +52,14 @@ def test_scanner_keeps_sibling_sections_separate() -> None:
         {"OF07.00": {"111(1)(a)", "218-239"}, "C08.04": {"438(h)"}},
         {"OF07.00": {9}, "C08.04": {9}},
     )
+
+
+def test_review_perimeter_covers_every_of07_of08_of09_variant() -> None:
+    """A variant cannot disappear merely because it lacks an implemented feed."""
+    pack = resolve_release("PRA001", "4.1.1").pack
+    scope = INVENTORY.with_name("pra001-of07-of08-of09-evidence.md").read_text(encoding="utf-8")
+    documented = re.findall(r"^\| `(\w+\.\d{2}\.\d{2}\.\d{2})` \|", scope, re.M)
+    expected = [
+        code for code in pack.tables if code.startswith(("OF07.", "OF08.", "OF09.", "C08.", "C09."))
+    ]
+    assert sorted(documented) == sorted(expected)

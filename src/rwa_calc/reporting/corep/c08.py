@@ -382,7 +382,11 @@ from rwa_calc.reporting.cellspec import (
     subset_rows,
 )
 from rwa_calc.reporting.corep import c08_01_rows, c08_grades
-from rwa_calc.reporting.corep.c08_03_cells import build_c08_03_cells
+from rwa_calc.reporting.corep.c08_03_cells import (
+    OF08_03_CCF,
+    build_c08_03_cells,
+    of08_03_conversion_factor,
+)
 from rwa_calc.reporting.corep.c08_06_cells import (
     c08_06_empty_row_override,
     c08_06_risk_weight_cell,
@@ -1045,7 +1049,8 @@ def c08_01_plans(
     irb_df = irb_df.with_columns(sheet_keys(set(irb_df.columns), ec_col, framework))
     data_cols = set(irb_df.columns)
     irb_df = _prepare(irb_df, data_cols).with_columns(
-        c08_01_rows.ccf_row_exprs(data_cols, framework)
+        *c08_01_rows.ccf_row_exprs(data_cols, framework),
+        *c08_01_rows.purchased_credit_exprs(data_cols, framework),
     )
     c08_01_rows.warn_if_unbucketed(irb_df, framework)
     spec = _c08_01_spec(framework, data_cols, ead_col, rwa_col)
@@ -1423,6 +1428,9 @@ def c08_03_plans(
     irb_df = irb_df.with_columns(sheet_keys(set(irb_df.columns), ec_col, framework))
     data_cols = set(irb_df.columns)
     irb_df = _prepare(irb_df, data_cols)
+    if framework == "BASEL_3_1" and (factor := of08_03_conversion_factor(data_cols)) is not None:
+        irb_df = irb_df.with_columns(factor)
+        data_cols.add(OF08_03_CCF)
     column_refs = tuple(col.ref for col in get_c08_03_columns(framework))
     lgd_col = pick(data_cols, "reporting_lgd_post_crm", "lgd_floored", "lgd_input")
     pd_report_col = report_pd_col or alloc_pd_col

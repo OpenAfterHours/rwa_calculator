@@ -44,6 +44,7 @@ class Case:
     commitment: bool = False
     underlying: str | None = None
     scra: int = 0
+    cash_collateral: int = 0
 
 
 CASES = (
@@ -62,6 +63,22 @@ CASES = (
     Case("111-1b-A1-6d-shipping-guarantee", 20, "0170", product="SHIPPING_GUARANTEE"),
     Case("111-1b-A1-7-cancellable-commitment", 10, "0160", risk="LR", commitment=True),
     Case("111-1b-adjust-before-conversion", 20, "0170", product="PERFORMANCE_BOND", scra=125),
+    Case("111-3-223-cash-fccm", 20, "0170", product="PERFORMANCE_BOND", cash_collateral=500),
+    Case(
+        "111-3-223-cash-fccm-and-scra",
+        20,
+        "0170",
+        product="PERFORMANCE_BOND",
+        scra=125,
+        cash_collateral=500,
+    ),
+    Case(
+        "111-3-223-oversecured-cash-fccm",
+        20,
+        "0170",
+        product="PERFORMANCE_BOND",
+        cash_collateral=3_000,
+    ),
     Case("111-1c-underlying-is-lower", 20, "0170", risk="OC", commitment=True, underlying="MLR"),
     Case("111-1c-commitment-is-lower", 40, "0171", risk="OC", commitment=True, underlying="FR"),
 )
@@ -80,12 +97,19 @@ def _run(case: Case | None, cqs: int | None = 3) -> tuple[pl.DataFrame, pl.DataF
                 provision_amount=120,
                 annual_revenue=200_000_000,
                 off_bs_nominal=NOMINAL if case else 0,
+                financial_collateral_value=case.cash_collateral if case else 0,
             ),
         )
     )
     loans = inputs.loans.with_columns(pl.lit(True).alias("due_diligence_performed"))
     contingents = inputs.contingents
     provisions = inputs.provisions
+    collateral = inputs.collateral
+    if collateral is not None:
+        collateral = collateral.with_columns(
+            pl.lit("contingent").alias("beneficiary_type"),
+            pl.lit("CT000").alias("beneficiary_reference"),
+        )
     if case is not None:
         assert contingents is not None
         contingents = contingents.with_columns(
@@ -115,6 +139,7 @@ def _run(case: Case | None, cqs: int | None = 3) -> tuple[pl.DataFrame, pl.DataF
             contingents=contingents,
             ratings=inputs.ratings,
             provisions=provisions,
+            collateral=collateral,
         ),
         CalculationConfig.basel_3_1(reporting_date=REPORTING_DATE),
     )
@@ -158,7 +183,7 @@ def test_on_balance_accounting_value_less_specific_adjustment() -> None:
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.id)
 def test_off_balance_conversion_from_input_to_pra001(case: Case) -> None:
     """111(1)(b)/(c): adjust nominal first, then use the applicable factor."""
-    adjusted = NOMINAL - case.scra
+    adjusted = max(0, NOMINAL - case.scra - case.cash_collateral)
     factor = Decimal(case.percent) / 100
     expected = adjusted * factor
     ledger, facts = _run(case)
@@ -168,8 +193,8 @@ def test_off_balance_conversion_from_input_to_pra001(case: Case) -> None:
     assert exposure["ead_final"] == pytest.approx(float(expected), rel=0, abs=1e-8)
     assert _fact(facts, ON_BALANCE, "0200") == 900
     assert _fact(facts, OFF_BALANCE, "0010") == NOMINAL
-    if not case.scra:
-        assert _fact(facts, OFF_BALANCE, case.bucket_column) == adjusted
+    assert _fact(facts, OFF_BALANCE, "0150") == adjusted
+    assert _fact(facts, OFF_BALANCE, case.bucket_column) == adjusted
     assert _fact(facts, OFF_BALANCE, "0200") == pytest.approx(float(expected), rel=0, abs=1e-8)
 
     # A second non-zero bucket for this only OBS leg would be double-reporting.
@@ -180,30 +205,17 @@ def test_off_balance_conversion_from_input_to_pra001(case: Case) -> None:
         & pl.col("column").is_in(("0160", "0170", "0171", "0180", "0190"))
         & (pl.col("value") != 0)
     )
-    assert buckets["column"].to_list() == [case.bucket_column]
+    assert buckets["column"].to_list() == ([case.bucket_column] if adjusted else [])
 
 
-class _KnownGrossNominalInCcfBucket(AssertionError):
-    """The precise observed filing discrepancy, not an arbitrary failure."""
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=_KnownGrossNominalInCcfBucket,
-    reason="OWNER: P2.115 | PRA001 OF 07.00 r0080 c0170: adjusted exposure, not gross nominal",
-)
 def test_off_balance_ccf_bucket_is_net_of_specific_adjustment() -> None:
     """Art. 111(1)(b)(i) / Annex II §3.2.5: 2,500 - 125 = 2,375 before the CCF."""
-    (case,) = (case for case in CASES if case.scra)
+    (case,) = (case for case in CASES if case.scra and not case.cash_collateral)
     _, facts = _run(case)
     # c0150 and the CCF bucket must carry the same pre-conversion basis when
     # this bond is the only OBS leg and no other mitigants apply.
     assert _fact(facts, OFF_BALANCE, "0150") == NOMINAL - case.scra
-    actual = _fact(facts, OFF_BALANCE, case.bucket_column)
-    expected = NOMINAL - case.scra
-    if actual == NOMINAL:
-        raise _KnownGrossNominalInCcfBucket(f"Expected GBP {expected}; filed GBP {actual}")
-    assert actual == expected
+    assert _fact(facts, OFF_BALANCE, case.bucket_column) == NOMINAL - case.scra
 
 
 @pytest.mark.parametrize(

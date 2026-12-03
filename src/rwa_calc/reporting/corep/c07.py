@@ -260,7 +260,11 @@ from rwa_calc.reporting.corep.c07_sheet_scope import (
     publish_sheets,
     sheet_unreported,
 )
-from rwa_calc.reporting.corep.ccf_buckets import CCF_CARRIERS, sa_ccf_bucket_expr
+from rwa_calc.reporting.corep.ccf_buckets import (
+    CCF_CARRIERS,
+    sa_ccf_bucket_expr,
+    warn_if_sa_ccf_buckets_unreportable,
+)
 from rwa_calc.reporting.corep.crm_substitution import covered_pre_ccf, irb_origin_inflows
 from rwa_calc.reporting.corep.postpass import negate_deduction_cols
 from rwa_calc.reporting.corep.re_limbs import RE_LIMB_SOURCES, ReRow, re_limb_exprs, re_limb_terms
@@ -366,10 +370,10 @@ _CCF_MAP_B31: dict[float, str] = {0.1: "0160", 0.2: "0170", 0.4: "0171", 0.5: "0
 _CCF_REFS: tuple[str, ...] = ("0160", "0170", "0171", "0180", "0190")
 
 
-# Pre-conversion off-balance-sheet gross: what the CCF buckets break down, and
-# the same carrier col 0010 sums on the off-side (so 0150 decomposes into the
-# buckets by construction — see the module docstring on boe_b0471 / v6364_m).
+# Pre-conversion off-balance-sheet gross: col 0010's off-side carrier.
 _OFF_BS_GROSS_COL: str = "reporting_gross_off_bs"
+_OFF_BS_PROVISION_COL: str = "provision_on_nominal"
+_OFF_BS_ADJUSTED_COL: str = "c07_off_bs_pre_conversion"
 
 # Col 0080 "(-) Other funded credit protection, Article 232 CRR": the SA
 # carriers for the protection Art. 232 recognises, which is exactly the
@@ -649,7 +653,7 @@ def c07_plans(
     sa_df = sa_df.with_columns(keys + memo_key_exprs(framework, present, _art112_sheet_key_expr))
     data_cols = set(sa_df.columns)
     sa_df = _prepare(sa_df, data_cols, framework)
-    _warn_if_ccf_buckets_unreportable(sa_df, data_cols)
+    warn_if_sa_ccf_buckets_unreportable(sa_df, _OFF_BS_GROSS_COL)
     # The SA-origin half joins the cross-template half only now: it is measured on
     # THIS template's capped carrier, which _prepare has just derived.
     inflows = _add_sa_origin_inflows(inflows, sa_df)
@@ -905,32 +909,6 @@ def _has_bs_side(cols: set[str]) -> bool:
     return "bs_type" in cols or "exposure_type" in cols
 
 
-def _warn_if_ccf_buckets_unreportable(data: pl.DataFrame, cols: set[str]) -> None:
-    """WARN when C 07.00 will publish null CCF buckets despite off-BS exposure.
-
-    Cols 0160-0190 need an applied-CCF carrier. When none is present the cells
-    render structurally null and ``boe_b0471`` / ``v6364_m`` / ``v1659_m`` /
-    ``v1661_m`` cannot be evaluated on the submission. That is legitimate for a
-    book with no off-balance-sheet items, so the warning is gated on there being
-    something to break down — otherwise every on-balance-only frame would warn.
-
-    This exists because the carrier-name defect (C 07.00 read ``ccf_applied``,
-    which no pipeline run produces) failed silently for the life of the template.
-    """
-    if pick(cols, *CCF_CARRIERS) is not None or _OFF_BS_GROSS_COL not in cols:
-        return
-    off_bs_total = float(data[_OFF_BS_GROSS_COL].fill_null(0.0).sum())
-    if off_bs_total <= 0.0:
-        return
-    logger.warning(
-        "C 07.00: no applied-CCF carrier (tried %s) but %.0f of off-balance-sheet "
-        "gross exposure is in scope — columns 0160-0190 will report null and the "
-        "CCF-breakdown validation rules cannot be evaluated",
-        ", ".join(CCF_CARRIERS),
-        off_bs_total,
-    )
-
-
 def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame:
     """Add the module-derived discriminator columns (each only when its
     sources exist — an underived column makes its tolerant terms match
@@ -1177,7 +1155,27 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
     # Third pass: col 0130's cap is what the exposure has LEFT after col 0035 and
     # the substitution block, both derived by the second pass.
     collateral_cap = _collateral_cap_expr(set(prepared.columns), netting_apart=netting_apart)
-    return prepared if collateral_cap is None else prepared.with_columns(collateral_cap)
+    if collateral_cap is not None:
+        prepared = prepared.with_columns(collateral_cap)
+    if framework == "BASEL_3_1" and _OFF_BS_GROSS_COL in cols:
+        prepared = prepared.with_columns(_off_balance_pre_conversion(set(prepared.columns)))
+    return prepared
+
+
+@cites("PS1/26 Art. 111")
+def _off_balance_pre_conversion(cols: set[str]) -> pl.Expr:
+    """OF 07.00 c0160–0190: adjusted off-balance exposure before conversion.
+
+    Start from the post-substitution leg's nominal stock. The guarantee
+    split has already apportioned nominal and its SCRA; deduct the nominal
+    (not drawn) SCRA and capped FCCM collateral for that leg once. The same
+    capped collateral contributes to c0130. c0010 remains gross.
+    """
+    adjusted = pl.col(_OFF_BS_GROSS_COL)
+    for column in (_OFF_BS_PROVISION_COL, _FIN_COLLATERAL_COL):
+        if column in cols:
+            adjusted = adjusted - pl.col(column).fill_null(0.0)
+    return adjusted.clip(lower_bound=0.0).alias(_OFF_BS_ADJUSTED_COL)
 
 
 def _reports_netting_apart(cols: set[str], *, is_b31: bool) -> bool:
@@ -2047,10 +2045,8 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
             post_terms, cols, "infrastructure_factor_applied", "is_infrastructure"
         )
 
-    # CCF buckets (0160-0190): the PRE-conversion off-balance-sheet gross per
-    # bucket, not the post-conversion EAD — Annex II heads the block "fully
-    # adjusted exposure value of off-balance sheet items", and col 0200 is what
-    # survives conversion (see the module docstring on boe_b0471 / v6364_m).
+    # CCF buckets (0160-0190) precede conversion, unlike c0200. On OF 07.00
+    # use the adjusted amount, not the original gross nominal.
     #
     # The off-side narrowing is load-bearing, not cosmetic: a drawn loan carries
     # ccf = 0.0, which is a REAL bucket under CRR (Art. 111 / Annex I LR 0% ->
@@ -2062,19 +2058,20 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
     # reports blank, not 0.0 — the template's recorded empty-subset contract
     # (the retired _null_row semantics these cells replaced).
     #
-    # POST basis, with col 0200 rather than with the gross col 0010 they read the
-    # carrier of: they break down col 0150, which is ALREADY post-substitution
+    # POST basis, with col 0200 rather than with the gross col 0010:
+    # they break down col 0150, which is ALREADY post-substitution
     # (it nets the col 0090 outflow and adds the col 0100 inflow), and
     # ``v0308_m`` / ``boe_b0471`` test col 0200 AGAINST them. Leaving them on the
     # origin basis while col 0200 moved would break that identity the other way.
     ccf_refs = [ref for ref in _CCF_REFS if ref in column_refs]
+    off_bs_carrier = _OFF_BS_ADJUSTED_COL if is_b31 else _OFF_BS_GROSS_COL
     for ref in ccf_refs:
         if pick(cols, *CCF_CARRIERS) is not None and _OFF_BS_GROSS_COL in cols:
             bucket_terms: _Terms = (*post_terms, ("c07_ccf_bucket", ref))
             if _has_bs_side(cols):
                 bucket_terms = (*bucket_terms, ("c07_bs", "off"))
             cells[ref] = CellSpec(
-                Sum(_OFF_BS_GROSS_COL),
+                Sum(off_bs_carrier),
                 predicate=RowPredicate(equals=bucket_terms),
                 empty_cell="null",
             )

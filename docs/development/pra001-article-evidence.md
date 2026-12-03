@@ -42,31 +42,30 @@ GBP and no unrelated mitigants. Facts below are from **OF07.00.01.01 z0008**
 | --- | --- | --- | --- |
 | 111(1)(a) | `loans.drawn_amount`, `loans.interest`, and `provisions` linked to the loan | £1,000 + £20 − £120 specific credit risk adjustment = £900 | r0070 c0010 = £1,020; c0200 = £900 |
 | 111(1)(b), Table A1 | `contingents.nominal_amount`, `obs_product` or `risk_type`, and `is_obs_commitment` | £2,500 at 100%, 50%, 40%, 20%, and 10% gives £2,500, £1,250, £1,000, £500, and £250. Representative items exercise both the product-derived and input-bucket paths. | r0080 c0010 = £2,500; exactly one populated CCF bucket; c0200 = converted exposure |
-| 111(1)(b)(i), OBS SCRA | `provisions` linked to the same contingent as the £2,500 performance bond | (£2,500 − £125) × 20% = £475; the pre-conversion basis is £2,375 | r0080 c0150 and c0200 correct; **known discrepancy** in c0170 below |
+| 111(1)(b)(i), OBS SCRA | `provisions` linked to the same contingent as the £2,500 performance bond | (£2,500 − £125) × 20% = £475; the pre-conversion basis is £2,375 | r0080 c0150 and c0170 = £2,375; c0200 = £475 after the P2.115 fix |
+| 111(3) and CRM 223, FCCM cash | GBP cash collateral of £500 linked to the performing contingent, with and without £125 SCRA | (£2,500 − £500) × 20% = £400; with SCRA (£2,500 − £125 − £500) × 20% = £375 | r0080 c0150 and c0170 are £2,000 or £1,875; c0200 reconciles |
 | 111(1)(c) | `contingents.underlying_risk_type`, holding the other commitment facts constant | min(40%, 20%) × £2,500 = £500; min(40%, 100%) × £2,500 = £1,000 | r0080 c0170 or c0171; c0200 |
 | 122(2), Table 6; 122(5) | `ratings.cqs` on a nominated external long-term assessment, or no assessment and no paragraph 6 permission | £900 × 20%, 50%, 75%, 100%, 150%, 150% for CQS 1–6; £900 × 100% without a rating | r0070 c0220 equals pre-floor RWEA |
 
-### Open discrepancy P2.115: pre-conversion CCF bucket uses gross nominal
+### Fixed P2.115: the pre-conversion CCF bucket must not use gross nominal
 
-`test_off_balance_ccf_bucket_is_net_of_specific_adjustment` was observed
-failing before it was registered. The calculator gives **£475**, matching
-c0200, and c0150 is **£2,375**, but canonical r0080 c0170 reports **£2,500**.
-Annex II §3.2.5 defines the conversion buckets on the fully adjusted
-exposure before conversion; the adjustment is not an output rounding issue.
-The strict expected failure accepts only this exact mismatch. An unexpected
-amount, missing fact or unrelated failure stays red. A fix produces an
-unexpected pass, requiring the exception to be removed.
+Before the fix, the independently worked £2,375 pre-conversion amount
+appeared correctly in c0150 but the 20% bucket c0170 showed £2,500.
+Both funded cases failed on the same cell: before the FCCM change it
+carried £2,500 or £2,375 instead of £2,000 or £1,875. The regression now
+requires a real numeric fact at the exact coordinates, equality to the
+independently worked adjusted amount, no duplicate bucket, and correct EAD.
 
-This is a synthetic reproduction, not evidence that a particular firm's
-filed return contains the discrepancy. Calculation and reporting code are
-unchanged by this test batch.
+The engine exposure value and original exposure c0010 were correct and are
+unchanged. This is a fix to OF 07.00's breakdown, not evidence that a
+particular firm's filed return contained the defect.
 
 ## What is not yet demonstrated
 
 - **Article 111:** additional valuation adjustments and own-funds reductions
   under (1)(a); the remaining product subtypes and the UK residential
   commitment carve-outs in Table A1; SFTs/long settlements in (1A) and (2A),
-  derivatives in (2), and funded protection in (3). The tests that supply an
+  derivatives in (2), and funded protection in (3) beyond the same-currency FCCM cash cases. The tests that supply an
   input bucket do not establish that the bank assigns that bucket correctly.
 - **Article 122:** short-term ratings, due-diligence uplift, permissions and
   unrated exceptions. The test starts from CQS, not a raw rating-to-CQS lookup.

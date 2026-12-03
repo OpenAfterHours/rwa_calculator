@@ -85,6 +85,7 @@ from watchfire import cites
 from rwa_calc.data.schemas import OBS_PRODUCT_SYNONYMS, RISK_TYPE_SYNONYMS
 from rwa_calc.domain.enums import ApproachType, ExposureClass
 from rwa_calc.engine.eu_sovereign import denomination_currency_expr
+from rwa_calc.engine.utils import order_free_sum
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import lookup_float_map, scalar_value
 from rwa_calc.rulebook.resolve import resolve
@@ -529,7 +530,7 @@ class CCFCalculator:
         exposures = self._compute_ccf(
             exposures, config, pack=pack, denomination_ccy=denomination_ccy
         )
-        exposures = self._compute_ead(exposures, has_provision_cols, config, pack=pack)
+        exposures = self._compute_ead(exposures, has_provision_cols, config, set(names), pack=pack)
         exposures = self._build_audit_trail(
             exposures, original_has_risk_type, original_has_underlying, original_has_interest
         )
@@ -1000,6 +1001,7 @@ class CCFCalculator:
         exposures: pl.LazyFrame,
         has_provision_cols: bool,
         config: CalculationConfig,
+        columns: set[str],
         *,
         pack: ResolvedRulepack | None = None,
     ) -> pl.LazyFrame:
@@ -1081,8 +1083,80 @@ class CCFCalculator:
                 .otherwise(pl.col("ead_pre_crm"))
                 .alias("ead_pre_crm"),
             )
+            exposures = self._reconcile_linked_facility_ead(
+                exposures, is_airb, has_modelled_ead, floor_b, config.base_currency, columns
+            )
 
         return exposures
+
+    @cites("PS1/26, paragraph 166D")
+    def _reconcile_linked_facility_ead(
+        self,
+        exposures: pl.LazyFrame,
+        is_airb: pl.Expr,
+        has_modelled_ead: pl.Expr,
+        off_balance_floor: pl.Expr,
+        reporting_currency: str,
+        columns: set[str],
+    ) -> pl.LazyFrame:
+        """Allocate one facility EAD over its drawn loans and undrawn remainder.
+
+        For a flat, same-obligor facility in reporting currency with directly
+        mapped A-IRB loans and one synthetic undrawn leg, its modelled EAD is
+        the WHOLE facility amount.
+        The drawn legs retain their Art. 166A(2) amounts. Annex II OF 08.01
+        r0030 assigns the difference between total EAD and those amounts to OBS.
+        Leave the single-row entry point and unresolved shared, multi-option
+        or nested facility allocation and FX policy unchanged.
+        """
+        required = {
+            "counterparty_reference",
+            "exposure_type",
+            "facility_hierarchy_depth",
+            "is_facility_share_candidate",
+            "mof_risk_type_source",
+            "original_currency",
+            "root_facility_reference",
+        }
+        if not required <= columns:
+            return exposures
+
+        root = pl.col("root_facility_reference")
+        drawn_loan = pl.col("exposure_type") == "loan"
+        modelled_obs = (
+            (pl.col("exposure_type") == "facility_undrawn")
+            & (pl.col("nominal_after_provision") > 0)
+            & has_modelled_ead
+            & pl.col("mof_risk_type_source").is_null()
+            & ~pl.col("is_facility_share_candidate").eq_missing(True)
+        )
+        member = (
+            is_airb
+            & (pl.col("facility_hierarchy_depth") == 1)
+            & (pl.col("original_currency") == reporting_currency)
+            & pl.col("counterparty_reference").is_not_null()
+            & (drawn_loan | modelled_obs)
+        )
+        whole_facility = (
+            root.is_not_null()
+            & modelled_obs
+            & member.eq_missing(True).all().over(root)
+            & (modelled_obs.eq_missing(True).sum().over(root) == 1)
+            & drawn_loan.any().over(root)
+            & (pl.col("counterparty_reference").n_unique().over(root) == 1)
+        )
+        on_balance = order_free_sum(
+            pl.when(root.is_not_null() & drawn_loan).then(pl.col("on_bs_for_ead"))
+        ).over(root)
+        residual = pl.max_horizontal(
+            pl.col("ead_modelled") - on_balance, off_balance_floor, pl.lit(0.0)
+        )
+        return exposures.with_columns(
+            pl.when(whole_facility)
+            .then(residual)
+            .otherwise(pl.col("ead_pre_crm"))
+            .alias("ead_pre_crm")
+        )
 
     def _build_audit_trail(
         self,

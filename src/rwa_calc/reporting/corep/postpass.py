@@ -174,6 +174,7 @@ def c08_off_bs_pre_ccf(
     frame: pl.DataFrame,
     class_df: pl.DataFrame,
     row_preds: Mapping[str, RowPredicate | None],
+    inflows: Mapping[str, float] | None = None,
 ) -> pl.DataFrame:
     """Fill C 08.01/02 col 0100 with the off-BS slice of the 0090 waterfall.
 
@@ -188,6 +189,7 @@ def c08_off_bs_pre_ccf(
         0100 = off-BS gross (0020: the sealed reporting_gross_off_bs carrier)
              - off-BS substitution outflow (0070: the ``c08_prot_block``
                subtotal cols 0040/0050/0060 break down)
+             + off-BS substitution inflow (0080) attributed to this destination row
 
     It carries the waterfall's OWN correction: reading the breakdown columns AND
     the outflow subtotal — as this did before — deducts the same covered part
@@ -205,12 +207,10 @@ def c08_off_bs_pre_ccf(
     to be its slice. Do not "restore" it for symmetry with the on-BS rows.
 
     It is computed on POSITIVE magnitudes read from the raw ``class_df`` (so
-    the result is independent of the later ``_negate`` sign pass). The 0080
-    substitution INFLOW is EXCLUDED: it is a total-row cross-sheet scalar
-    (``ReportingContext.substitution_inflow``, a per-destination-class
-    aggregate with no leg-level on/off-BS attribution), so an off-BS memo
-    cannot claim a share of it — recorded decision, matching 0090's own
-    convention that the inflow only lands on the (constraint-free) total row.
+    the result is independent of the later ``_negate`` sign pass). The destination
+    sheet receives the covered off-balance-sheet nominal before conversion. Its
+    own borrowers supply the gross and outflow, and the source legs supply the
+    inflow split by approach and conversion-factor bucket.
 
     Every leg is either on- or off-BS (``c08_bs``) and the outflow carrier is a
     leg-level amount pro-rated across the two-leg guarantee split, so summing it
@@ -226,11 +226,12 @@ def c08_off_bs_pre_ccf(
     if not active:
         return frame
     fixes: dict[str, float] = {}
+    arrivals = inflows or {}
     for row_ref, subset in subset_rows(class_df, active).items():
         off = subset.filter(pl.col("c08_bs") == "off")
         off_cols = set(off.columns)
         gross = safe_sum(off, off_cols, "reporting_gross_off_bs")
-        fixes[row_ref] = gross - safe_sum(off, off_cols, IRB_BLOCK_COL)
+        fixes[row_ref] = gross - safe_sum(off, off_cols, IRB_BLOCK_COL) + arrivals.get(row_ref, 0.0)
     expr: pl.Expr = pl.col("0100")
     for row_ref, value in fixes.items():
         expr = (

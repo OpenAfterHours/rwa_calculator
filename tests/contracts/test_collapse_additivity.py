@@ -80,7 +80,11 @@ RECONCILED_COLUMNS: frozenset[str] = frozenset(
 #: Decided latent: it is the SA Art. 127(1) coverage numerator, read inside the
 #: SA calculator and stripped at the ``sa_branch`` seal (it is on no branch or
 #: aggregator exit contract), so it never reaches ``_collapse.py``.
-KNOWN_LATENT_NON_ADDITIVE_COUNT = 46
+#: The two Article 127 item-basis carriers are allocated together on RE splits
+#: and used only to price the row. Both leave the pipeline before parent collapse.
+#: They repeat the item basis across guarantee legs, so summing them there would
+#: overstate it. Only the booked provision is additive across those legs.
+KNOWN_LATENT_NON_ADDITIVE_COUNT = 48
 
 #: Measured on a split parent (one corporate loan, drawn 1,000,000 / interest
 #: 40,000, one 1,000,000 residential pledge, CRR). Each was allocated across the

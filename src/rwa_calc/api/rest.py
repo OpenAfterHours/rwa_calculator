@@ -51,6 +51,7 @@ from rwa_calc.domain.enums import ReportingBasis
 from rwa_calc.reporting import catalog, lineage
 from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
 from rwa_calc.reporting.corep.irb_movements import IRBMovementBridge
+from rwa_calc.reporting.evidence import ReportingEvidence
 from rwa_calc.reporting.facts import FilingMetadata
 
 if TYPE_CHECKING:
@@ -987,16 +988,19 @@ def get_template_bundles(run_id: str, *, prior_run_id: str | None = None) -> Tem
         _registered_run_key(run_id),
         prior_run_id is not None,
     )
+    evidence = ReportingEvidence.from_source(response, None)
     bundles = TemplateBundles(
         corep=COREPGenerator().generate_from_lazyframe(
             results,
             framework=response.framework,
+            reporting_evidence=evidence,
             output_floor_summary=response.output_floor_summary,
             previous_period_results=previous_period_results,
         ),
         pillar3=Pillar3Generator().generate_from_lazyframe(
             results,
             framework=response.framework,
+            reporting_evidence=evidence,
             output_floor_summary=response.output_floor_summary,
             previous_period_results=previous_period_results,
         ),

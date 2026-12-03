@@ -1738,6 +1738,9 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             citation="PS1/26 Art. 92(3A)",
             null_meaning="null = an SA-branch row, whose SA exposure value is ead_final",
         ),
+        "specific_provision_before_guarantee": EdgeColumn(
+            dtype=pl.Float64, required=False, inject=False, citation="CRR Art. 127(1)"
+        ),
         # The PS1/26 Art. 127(1) "outstanding amount of the item or facility" of an
         # IRB / slotting loan-book row on that same S-TREA basis (its pre-CRM Art.
         # 111 value plus the SA split of its specific credit risk adjustments),
@@ -1748,7 +1751,7 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             required=False,
             inject=False,
             citation="PS1/26 Art. 127(1)",
-            null_meaning="null = an SA-branch or CCR row: its Art. 127(1) denominator is "
+            null_meaning="null = an unsplit SA-branch or CCR row: its Art. 127(1) denominator is "
             "its own ead_gross + provision_deducted",
         ),
     }

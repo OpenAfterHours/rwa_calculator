@@ -65,7 +65,6 @@ from rwa_calc.domain.enums import (
     CRMCollateralMethod,
     ExposureClass,
     ReportingBasis,
-    Seniority,
 )
 from rwa_calc.domain.table_keys import SA_RW_TABLE_KEY
 from rwa_calc.engine.branch_split import is_sa_branch_approach
@@ -82,6 +81,7 @@ from rwa_calc.engine.sa.guarantor_sovereign import (
     guarantor_sovereign_terms,
 )
 from rwa_calc.engine.sa.risk_weights import _SA_B31_RW
+from rwa_calc.engine.sa.subordinated_debt import is_subordinated
 from rwa_calc.engine.sa.table_key_provenance import supersede_key
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import scalar_value
@@ -1208,7 +1208,7 @@ def apply_intragroup_zero_rw(
     # Art. 113(6) opening words: an exposure giving rise to an own-funds item is
     # never eligible. ``eq_missing`` keeps a null seniority (= senior) False here
     # without a fill_null site.
-    gives_rise_to_own_funds_item = pl.col("seniority").eq_missing(Seniority.SUBORDINATED.value)
+    gives_rise_to_own_funds_item = is_subordinated()
     eligible = pl.col("intragroup_zero_rw_eligible") & ~gives_rise_to_own_funds_item
     # SA-routed rows only (Art. 150(1)(e) PPU is the IRB route to SA treatment).
     # On the output-floor path the SA pipe runs over the full unified frame, so

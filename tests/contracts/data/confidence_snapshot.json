@@ -1701,6 +1701,7 @@
         "sa_revised_defaulted_treatment@crr"
       ],
       "source_files": [
+        "contracts/edges.py",
         "engine/crm/provisions.py",
         "engine/sa/calculator.py",
         "engine/sa/crr_real_estate.py",
@@ -7209,6 +7210,7 @@
     {
       "article": "112",
       "code_functions": [
+        "rwa_calc.engine.aggregator.aggregator::_add_exposure_class_applied",
         "rwa_calc.engine.classify.audit::_null_entity_type_warnings",
         "rwa_calc.reporting.corep.c07_sheet_scope::memo_key_exprs"
       ],

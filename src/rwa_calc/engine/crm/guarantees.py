@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
 from rwa_calc.contracts.edges import CROSS_APPROACH_CCF_OWN_EAD_COL, FUNDED_FIRST_COVER_SCALE_COL
@@ -109,6 +110,10 @@ def _stock_split_cols() -> tuple[str, ...]:
         "interest",
         "ead_pre_crm",
         "ead_from_ccf",
+        "provision_allocated",
+        "provision_specific_allocated",
+        "ava_amount",
+        "other_own_funds_reductions",
         "provision_deducted",
         "provision_on_drawn",
         "provision_on_nominal",
@@ -765,7 +770,14 @@ def _join_multi_guarantees(
     # valued protection GA (Art. 233 in protection_value, valued on the gross
     # basis; Art. 237-239 maturity scaling in this module).
     join_names = multi_joined.collect_schema().names()
+    # Article 127 compares provisions at the item level. Keep its numerator
+    # before allocating the accounting balances across the guarantee legs.
     multi_joined = multi_joined.with_columns(
+        pl.coalesce(
+            cs.by_name("provision_specific_allocated", require_all=False),
+            cs.by_name("provision_allocated", require_all=False),
+            pl.lit(None, dtype=pl.Float64),
+        ).alias("specific_provision_before_guarantee"),
         crm_basis_expr(join_names),
         pl.col("amount_covered").alias("_guar_amount"),
     ).with_columns(_post_collateral_split_exprs(join_names))

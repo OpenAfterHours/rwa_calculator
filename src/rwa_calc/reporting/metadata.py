@@ -166,6 +166,7 @@ class ReportingContext:
     substitution_inflow_slotting: float | None = None
     substitution_inflow_by_rw: Mapping[str, float] | None = None
     substitution_inflow_by_ccf: Mapping[str, float] | None = None
+    off_bs_memo_inflows: Mapping[str, float] | None = None
 
     def side_value(self, key: str) -> float | None:
         """Resolve a named out-of-frame scalar for a ``SideContext`` binding.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import calendar
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date
 from math import isfinite
 from pathlib import Path
@@ -236,6 +236,21 @@ class ReportingEvidence:
             )
         return evidence
 
+    def write_snapshot(self, directory: Path) -> None:
+        """Write a self-contained copy of the evidence used by this run."""
+        manifest = {}
+        ledgers = []
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if field.name in LEDGER_SCHEMAS:
+                if value is not None:
+                    value.write_parquet(directory / f"{field.name}.parquet")
+                    ledgers.append(field.name)
+            else:
+                manifest[field.name] = value.isoformat() if isinstance(value, date) else value
+        manifest["snapshot_ledgers"] = ledgers
+        (directory / "perimeter.json").write_text(json.dumps(manifest), encoding="utf-8")
+
     @classmethod
     def from_directory(
         cls, directory: str | Path, *, data_format: str = "parquet"
@@ -248,6 +263,9 @@ class ReportingEvidence:
             values = json.load(manifest)
         for key in ("reference_date", "previous_submission", "effective_from", "effective_to"):
             values[key] = date.fromisoformat(values[key])
+        if values.get("mapped_models") is not None:
+            values["mapped_models"] = tuple(values["mapped_models"])
+        required_ledgers = set(values.pop("snapshot_ledgers", ()))
         for table, schema in LEDGER_SCHEMAS.items():
             file = directory / f"{table}.{data_format}"
             if file.exists():
@@ -261,6 +279,9 @@ class ReportingEvidence:
                         f"{table}: missing reporting evidence columns {sorted(missing)}"
                     )
                 values[table] = ledger.cast(pl.Schema(schema))
+                required_ledgers.discard(table)
+        if required_ledgers:
+            raise ValueError(f"Missing reporting snapshot ledgers: {sorted(required_ledgers)}")
         return cls(**values)
 
 

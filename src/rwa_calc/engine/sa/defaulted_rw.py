@@ -106,7 +106,7 @@ def apply_defaulted_risk_weight(
     takes 100% and the rest keeps the Art. 127(1) provision weight
     (``crr_real_estate.py::crr_defaulted_re_secured_share_expr``).
 
-    The coverage numerator is ``provision_specific_allocated``: both
+    The coverage numerator uses the specific provision for the original item: both
     regimes' Art. 127(1) count "specific credit risk adjustments" only, so a
     general CRA (Tier 2 under Art. 110(1)) cannot buy the 100% weight. This
     runs on every row of the unified frame, so it also sets the SA-equivalent
@@ -115,7 +115,7 @@ def apply_defaulted_risk_weight(
     (``sa_equivalent_outstanding``, ``engine/crm/sa_equivalent.py``): S-TREA is
     calculated as if IRB permission had not been granted (Art. 92(3A)(b)(ii)), so
     the coverage test must not read the IRB EAD's own CCF or gross nominal. A row
-    without it (SA-branch, CCR, CRR, or a frame that bypassed the CRM stage)
+    without it (unsplit SA, CCR, CRR, or a frame that bypassed the CRM stage)
     keeps its own ``ead_gross + provision_deducted``.
 
     References:
@@ -138,7 +138,9 @@ def apply_defaulted_risk_weight(
     # Both regimes test SPECIFIC credit risk adjustments only (general CRA go
     # to Tier 2, Art. 110(1)). Null only on a frame that bypassed the CRM stage
     # (SA_INPUT_CONTRACT injects it), which has no split: its total is used.
-    specific_cra = pl.coalesce("provision_specific_allocated", "provision_allocated")
+    specific_cra = pl.coalesce(
+        "specific_provision_before_guarantee", "provision_specific_allocated", "provision_allocated"
+    )
 
     if resolved_pack.feature("sa_revised_defaulted_treatment"):
         # B31 RESI RE non-income-dependent: 100% flat (Art. 127(3) / CRE20.88).

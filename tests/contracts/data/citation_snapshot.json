@@ -23,7 +23,8 @@
   "rwa_calc.engine.aggregator.aggregator::_add_exposure_class_applied": [
     "CRR Art. 112",
     "CRR Art. 123",
-    "CRR Art. 126"
+    "CRR Art. 126",
+    "PS1/26, paragraph 112"
   ],
   "rwa_calc.engine.aggregator.aggregator::_add_post_crm_reporting_approach": [
     "CRR Art. 235"

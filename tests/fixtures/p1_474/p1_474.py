@@ -148,21 +148,11 @@ Art. 122(2), or the regulatory retail 75% of Art. 123(3) for the QRRE leg):
         150% -> sa_rwa 567,000 x 150% = 850,500; the guaranteed leg takes the
         guarantor's 50% -> 121,500. A denominator taken on the leg alone (567,000
         + 190,000 = 757,000 -> 25.1% -> 100%) would give 567,000. Not an
-        as-if-no-IRB leg: an SA-only run splits the item on its net 810,000 and
-        tests the remainder on an amount that mixes the unsplit ``ead_gross`` with
-        the split ``provision_deducted`` (20.4% -> 100%; "Known residuals" in
-        ``docs/specifications/basel31/output-floor.md``).          (RWA-increasing)
+        as-if-no-IRB leg: an SA-only run covers 300,000 of the net 810,000.
+        At 150% on the 510,000 remainder its total RWA is 915,000.
 
-D4 is kept out of ``build_p1_474_raw_bundle``, the registered ``s-trea-basis``
-book, on purpose. A guarantee split leaves the item's whole specific provision on
-EVERY leg (``provision_allocated`` 190,000 on the guaranteed leg and on the
-remainder), and the Art. 159 EL comparison (``engine/aggregator/_el_summary.py``)
-and C 08.03 col 0110 sum it per row, so the item's provision is counted twice
-(measured 2026-12-01 on main and on this change alike). In the registered book that
-pre-existing double count would turn its IRB Tier 2 credit (OF-ADJ +919,853.90)
-into a figure the defect decides, and bank it into the new goldens and the
-register. D4 therefore runs on its own two-leg book, where the floor numbers it is
-pinned on (its legs' S-TREA) do not read the EL comparison.
+D4 has a separate two-leg book for reconciling the provision, expected loss,
+floor and return cells to a single source loan.
 
 References:
 - PRA PS1/26 Art. 92(3A)(b)(ii) (ps126app1.pdf p.15)
@@ -399,9 +389,7 @@ def build_p1_474_raw_bundle() -> RawDataBundle:
 def build_p1_474_guarantee_split_bundle() -> RawDataBundle:
     """Return leg D4 alone: a defaulted, provisioned F-IRB loan split by a guarantee.
 
-    Its own book, not ``build_p1_474_raw_bundle``'s (module docstring: the
-    guarantee split's per-leg provision would otherwise be counted twice in the
-    registered book's EL comparison). Run it on ``p1_474_config``.
+    Run it on ``p1_474_config`` to obtain the F-IRB comparison.
     """
     counterparties = [
         _corporate(CP_D4, 1_000_000_000.0),

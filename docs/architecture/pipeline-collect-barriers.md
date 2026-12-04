@@ -64,7 +64,8 @@ one `EdgeEvent` per branch; the calc stage invokes it through the sealing wrappe
   `reporting/kernel/columns.py::materialise_results`.
 - Never call `pl.collect_all()` for pipeline branches — use `materialise_branches`.
 - Never pass `engine=` to any collect call — execution mode is config-driven
-  (arch_check check 4).
+  (arch_check check 4), and the engine itself is one process-wide choice (see
+  [Execution Engine](#execution-engine)).
 - Raw eager collects in `engine/**` outside `materialise.py` are a ratcheted census
   (`engine_eager_collect_sites`, arch_check check 11) — the small-lookup allowlist may
   not grow.
@@ -78,7 +79,14 @@ executor capacity. On very deep plans Polars hard-crashes (SIGSEGV) during plan
 construction, the optimizer pass inside `collect()`, or Rust `Drop` teardown of the nested
 plan nodes — all **before any executor runs**, so the streaming engine does not avoid it.
 Measured on Polars 1.37: the crash threshold is ≈25,000 plan nodes for trivial
-`with_columns` chains, and far lower for heavy `when/then` + join expressions. Unbounded
+`with_columns` chains, and far lower for heavy `when/then` + join expressions.
+Re-measured 2026-12-03 for the Polars 2 upgrade: 1.42.1 still collects a 25,001-node
+trivial chain and dies with SIGSEGV at 30,001; 2.2.0 collects 60,001 trivial nodes and a
+65,001-node `when/then` + join chain, and past that its first failure is a
+`PanicException: Formatting argument out of range` raised by the plan renderer
+(`explain`, at 80,001 trivial / 78,001 heavy nodes) — no SIGSEGV was observed on 2.2.
+The headroom is larger; the argument for eager edges is unchanged, because it rests on
+construction time as much as on the crash. Unbounded
 depth also bounds plan-construction **time**: without materialisation, plan construction
 and optimizer passes re-walk the full upstream per consumer (~100x slowdown measured on a
 150-row fixture, where execution cost is trivial). `.cache()` dedups execution but does
@@ -96,6 +104,120 @@ The accepted tradeoff: eager edges forfeit cross-stage predicate/projection push
 which the previous architecture never actually achieved (it segfaulted) — and pin one
 frame per edge in memory. A measured-memory gate at 10M rows decides eager vs
 parquet-handle edge defaults as a dated recorded decision (migration plan, Phase 1).
+
+---
+
+## Execution Engine
+
+Every `collect()` in the process runs on Polars' **in-memory engine**. Polars 2.0 made
+the streaming engine the default for `collect()`; importing `rwa_calc` puts the default
+back (`rwa_calc/__init__.py::_select_polars_engine`). It sets
+`POLARS_ENGINE_AFFINITY=in-memory` and, where Polars is already imported, calls
+`pl.Config.set_engine_affinity("in-memory")` as well — Polars reads the variable once, at
+its own import, so setting it afterwards changes nothing by itself.
+`tests/contracts/test_polars_engine.py` pins both import orders in fresh interpreters,
+and pins that the suite itself runs on the in-memory engine.
+
+The choice is measured. A run is about ninety small and medium collects over eager
+stage edges (the per-run budget in `tests/contracts/test_pipeline_collect_budget.py`),
+not one scan-to-sink query, and the streaming engine's set-up cost is paid on every one
+of them (4 cores, minimum of 3 runs after a warm-up, `scan_parquet` inputs, seconds):
+
+| Portfolio | Run | 1.42.1 | 2.2.0, in-memory (pinned) | 2.2.0, streaming |
+|---|---|---:|---:|---:|
+| 10k benchmark | CRR SA | 6.83 | 3.86 | 8.87 |
+| 10k benchmark | CRR IRB | 6.45 | 3.45 | 8.14 |
+| 10k benchmark | Basel 3.1 SA | 8.29 | 4.69 | 8.72 |
+| 10k benchmark | Basel 3.1 IRB | 8.78 | 5.02 | 8.17 |
+| 100k benchmark | CRR SA | 39.25 | 20.75 | 29.66 |
+| 100k benchmark | CRR IRB | 38.59 | 21.55 | |
+| 100k benchmark | Basel 3.1 SA | 45.70 | 27.02 | |
+| 100k benchmark | Basel 3.1 IRB | 44.20 | 23.92 | |
+
+The 1.42.1 column is the commit before the upgrade; both 2.2.0 columns are this code,
+which reads its input tables once ([Raw Inputs](#raw-inputs)). The code before the
+upgrade, run unchanged on 2.2.0, took 21.0 s for the 10k CRR SA run on the streaming
+default and did not finish on the in-memory engine. On the 10k stress portfolio, whose
+inputs are built in memory, the four runs went from 1.56 / 1.48 / 2.96 / 2.95 s to
+1.22 / 1.35 / 1.80 / 2.14 s. The 100k streaming figure is the minimum of 2 runs.
+
+Absolute times move with the machine and the day; the ratio is what carries. Measured
+again on the finished change, both versions back to back in one sitting, the eight
+benchmark runs took 4.73 / 4.94 / 6.55 / 6.71 s and 29.4 / 28.5 / 36.4 / 35.0 s on 1.42.1
+against 2.91 / 2.75 / 4.06 / 4.13 s and 17.7 / 18.1 / 20.6 / 19.4 s on 2.2.0: 0.55–0.63
+of the 1.42.1 time, where the rows of the table are 0.53–0.59. The four stress runs took
+0.93 / 1.13 / 1.96 / 2.19 s against 0.80 / 0.99 / 1.53 / 1.74 s.
+
+- **An explicit choice wins.** If `POLARS_ENGINE_AFFINITY` is already set when `rwa_calc`
+  is imported — in the environment, or by an earlier `pl.Config.set_engine_affinity` —
+  it is left alone. That is how the streaming column above was measured, and how to
+  re-measure it after a Polars upgrade.
+- **The engine is not a per-call decision.** No collect passes `engine=` (arch_check
+  check 4); a stage that needs different execution asks for it through the config
+  (`spill_edges`), not at the call site.
+- **Spill mode still streams where it must.** Polars 2 runs a `sink_parquet` on the
+  streaming engine whatever the affinity; the affinity decides only what a plain
+  `collect()` does.
+- **Worker processes inherit it.** A spawned worker imports `rwa_calc.worker_bootstrap`,
+  which imports `rwa_calc` before Polars, so the variable is in place when Polars reads
+  it.
+
+---
+
+## Raw Inputs
+
+The input tables are collected **once, before the first stage**, by
+`materialise_raw_inputs(bundle)` (`engine/materialise.py`): one `pl.collect_all` over
+every `LazyFrame` in the `RawDataBundle` — the nested CCR, SFT and securitisation
+bundles included — after which each table travels as an eager-backed lazy handle that
+still carries its loader seal. It is called from two places:
+
+- **the file loaders** (`engine/loader.py::_build_bundle`), before validation. A table
+  that passed its schema probe but cannot be read in full raises `DataLoadError` there,
+  and not as a raw Polars error from whichever stage first touched it;
+- **`PipelineOrchestrator.run_with_data`**, first thing, because a caller may hand over a
+  bundle of `scan_parquet` frames it built itself. On a bundle that is already
+  eager-backed the call is one `collect_all` over in-memory frames.
+
+It records no `EdgeEvent` — the materialisation map is the stage edges — and it shows in
+the per-run collect budget as one `collect_all`.
+
+**Why.** A scan handle is not data: every plan that references it reads the file again,
+and every reference is its own scan leaf. On the 10k benchmark the hierarchy-exit plan
+reaches the input files through 1,299 scan leaves and the referential-integrity
+validation through 1,048. Two things follow, both measured:
+
+- **On Polars 2 the run does not finish.** The in-memory engine prints
+  `POLARS_MAX_BLOCKING_THREAD_COUNT reached (512), this may indicate a deadlock` and the
+  collect never returns. It reproduces without this codebase — a frame read with
+  `scan_parquet`, then eleven levels that each use the level below twice (2,048 scan
+  leaves):
+
+    ```python
+    lf = pl.scan_parquet(path)  # columns k, v
+    for level in range(11):
+        left = lf.with_columns((pl.col("v") + level).alias("v"))
+        right = lf.group_by("k").agg(pl.col("v").max().alias("m"))
+        lf = left.join(right, on="k", how="left").select("k", (pl.col("v") + pl.col("m")).alias("v"))
+    lf.collect(engine="in-memory")
+    ```
+
+    Polars 1.42.1 collects that in 0.7 s. Polars 2.2.0 does not return within 60 s; with
+    ten levels (1,024 leaves) it returns in 0.6 s after the same warning, and with
+    `.collect().lazy()` on the first line it collects thirteen levels (8,192 leaves) in
+    2.2 s. The streaming engine does finish such a plan, slowly — see the table above.
+- **On Polars 1.x the run finished and paid for it.** On 1.42.1 the four 10k benchmark
+  runs took 6.5–8.8 s from scans and 4.6–7.4 s with the same tables collected first. With
+  `spill_edges=True` the CRR SA run took 178 s from scans and 88 s from memory, because
+  each spilled edge was a streaming sink planned over those scans; on 2.2.0 with the
+  inputs collected it takes 5.3 s.
+
+**What it costs.** The raw tables are held in memory for the whole run instead of being
+re-read on demand. On the 100k benchmark (CRR SA) that raised peak resident memory on
+1.42.1 from 5.47 GiB to 5.63 GiB. The upgraded run peaks at 6.04 GiB, so about 0.4 GiB
+of the rise is Polars 2 and not this change (one run of each; peak memory varies a
+little between runs). A process that runs all twelve benchmark and stress cases one after
+another peaks lower on the upgrade: 6.36 GiB against 7.58 GiB on 1.42.1.
 
 ---
 
@@ -248,6 +370,14 @@ Measured 2026-06-11 on Polars 1.37 (10k-row fixture, both CRM checkpoints in pla
 `re_split_exit` 100, branches 28–85. Ceilings are pinned at roughly 2–4x measured; the
 SIGSEGV threshold is ≈25,000.
 
+Re-measured 2026-12-03 on Polars 2.2.0, with 1.42.1 alongside on the same commit:
+`hierarchy_exit` 1,573 (1,819 on 1.42.1), `classifier_exit` 134 (152), and — identical
+on both versions — `crm_post_ead` 26, `crm_pre_guarantee_unified` 583, `crm_exit` 587
+(820 with guarantees), `re_split_exit` 131, `sa_branch` 55 (113 guaranteed),
+`irb_branch` 51 (100), `slotting_branch` 35 (59). Ceilings re-pinned at roughly 2x; the
+crash threshold on 2.2.0 is above 60,000 nodes (see
+[Why Eager Edges](#why-eager-edges-verified-mechanism-not-folklore)).
+
 **Recalibration procedure (required on every Polars upgrade):**
 
 1. The version-pin test (`test_pipeline_polars_version_pin_reminder`) fails on a Polars
@@ -258,6 +388,119 @@ SIGSEGV threshold is ≈25,000.
    string in the pin test.
 4. Never trust a stale ceiling: the standing warning is the ">500 nodes" comment that
    survived in `materialise.py` for months while the measured threshold was ≈25,000.
+
+---
+
+## Polars Upgrades
+
+`rwa-calc` declares **one Polars major** (`polars>=2.2.0,<3`), and
+`tests/contracts/test_polars_requirement.py` fails if the range admits a major the suite
+is not running on. The bound exists because of what happened without it: `polars>=1.0.0`
+was the declared range on the day Polars 2.0 was released, so every fresh install from
+then on ran this code on an engine no gate here had executed (escape log, 2026-12-03).
+A new major is adopted on purpose:
+
+1. Move the lock (`uv lock --upgrade-package polars`) and widen the range in
+   `pyproject.toml` in the same change.
+2. Run the suite. The version-pin test fails by design; follow the recalibration
+   procedure above.
+3. Run the benchmarks on both versions from the same commit and compare **every output
+   frame bit for bit, row order included**, before comparing timings. A faster run that
+   moved a number is not an upgrade.
+4. Re-measure the engine choice ([Execution Engine](#execution-engine)) by running with
+   `POLARS_ENGINE_AFFINITY=streaming`. The in-memory engine is pinned because it
+   measured faster here, not on principle; when that stops being true, change the pin.
+5. Re-run the scan-leaf snippet under [Raw Inputs](#raw-inputs).
+
+### Polars 2 (1.42.1 → 2.2.0, 2026-12-03)
+
+What changed underneath the pipeline, and what was done about each:
+
+| Polars 2 change | Effect here | Resolution |
+|---|---|---|
+| `collect()` defaults to the streaming engine | 10k benchmark 6.8 s → 21.0 s on `scan_parquet` inputs | In-memory engine pinned at import ([Execution Engine](#execution-engine)) |
+| The in-memory engine does not finish a plan that reaches a file scan through about a thousand leaves | A file-fed run hangs in the loader's validation or at `hierarchy_exit` | Raw inputs collected once at the entry ([Raw Inputs](#raw-inputs)) |
+| `String → Date` casts removed (`InvalidOperationError: casting from string to date is not supported`, raised at collect) | A date column supplied as text — a parquet feed written with its dates as strings, a hand-built frame, a reporting evidence file — stopped the load | `data/column_spec.py::cast_to_declared` parses with `str.to_date("%Y -%m -%d ")`, the format that reproduces the removed cast on all 64 strings of `tests/unit/test_cast_to_declared.py`, leading and trailing whitespace included |
+| Eager `DataFrame` operations collect through the private `LazyFrame._collect_eager`, not `LazyFrame.collect` | The collect-budget recorder saw 40 collects where 83 happen | The recorder counts both paths (`tests/contracts/test_pipeline_collect_budget.py`) |
+| `explode` drops a row whose list is empty, where 1.x emitted a null row; a lazy horizontal concat requires equal heights | None: every `explode` left on the default either filters the null rows afterwards or never sees an empty list, and the one horizontal concat joins two one-row aggregates | Sites reviewed, none changed |
+| A `when/then/otherwise` returns a compact column (one value and a length) when its inputs are compact, or when its branches are literals and every row takes the same branch; 1.x returned a full column | A full column divided by a compact one is computed as `x * (1 / value)`, one ulp from the quotient for some pairs. Three ratios therefore moved by one ulp in small or uniform books: the Art. 235 covered share of the only guaranteed exposure, the Art. 153 maturity adjustment of a one-obligor book, the Art. 230 secured amount of an all-property book | `engine/utils.py::ieee_quotient` at those divisions ([Division and compact columns](#division-and-compact-columns)) |
+| `with_columns` on a frame that has no columns returns no rows, where 1.x returned one row of the added values | An absent table handed in as `pl.LazyFrame()` used to reach validation as one all-null row and be reported as `DQ001 ... is null`. That finding no longer appears | None needed: the 1.x row was the defect. Pinned by `tests/unit/test_column_spec.py::TestEnsureColumns::test_a_table_with_no_columns_gains_columns_and_no_row` |
+| Building a `List` column from a Python list of lists constructs one Series per row in Python, and that path is dearer than in 1.x | `engine/hierarchy/graph.py::_resolve_graph_eager` spent about 150 ms of a 250 ms walk at 60,000 entities on the ancestor lists, and the counterparty lookup was the one benchmark case slower on 2.2.0: 268 ms against 250 ms | The lists are folded from a flat column by a `group_by(..., maintain_order=True)`: 104 ms. `tests/unit/test_hierarchy_graph_walk.py` pins the rows, and that the number of Python calls into Polars does not grow with the number of entities |
+
+**Benchmark suite.** `tests/benchmarks` (`-m "benchmark and not slow"`, 4 cores, best round)
+on both versions, end-to-end figures aside ([Execution Engine](#execution-engine)): the ten
+pipeline and approach cases take 0.52–0.73 of their 1.42.1 time, the classifier and the SA
+calculator at 100k 0.43, and the seven hierarchy cases 0.37–0.90. The 10k full resolve is
+level: 351–406 ms against 391–399 ms over three runs each. The two data-generation cases
+build test inputs and run no engine code; they are 3–6% slower.
+
+**Outputs.** Compared between 1.42.1 and 2.2.0 on two sets of runs.
+
+- *The 10k and 100k benchmark portfolios and the 10k stress portfolio, CRR and Basel 3.1,
+  SA and IRB (12 runs).* Every row-level frame is bit-identical, row order included:
+  `results`, the per-approach results, `floor_impact`, `supporting_factor_impact`. The
+  three summary frames agree to 8.3e-15 relative, and with them the output-floor totals
+  of the Basel 3.1 runs and the totals quoted in a `DQ020` message
+  (13,556,128,634,507.72 against …507.73).
+- *Every pipeline run of the acceptance, conformance, oracle and integration suites
+  (2,394 runs, about 21,500 frames).* After the fixes in the table above, no figure
+  differs except ones derived from a sum over rows: the summary totals, the output-floor
+  totals and the add-on allocated from them (14 runs), one SA-CCR add-on, and, in two
+  comparisons of three, the real-estate split legs of one scenario. The largest
+  difference seen is 2.75e-15 relative. Output row order differs in about 860 runs, and
+  the order of one scenario's securitisation allocation list in one.
+
+None of what still differs is reproducible on 1.42.1 itself. Two runs of the same commit
+on 1.42.1 differ in output row order in 865 of 2,396 runs and in the split legs of that
+same scenario; the SA-CCR add-on takes the 2.2.0 value on 1.42.1 when Polars is given two
+threads; and the summary and floor totals change with the thread count. A float sum
+depends on the order and grouping of its terms, and neither version fixes those for a
+plain `.sum()` (escape log, 2026-12-02; `engine.utils.order_free_sum` is the remedy
+where a total must be reproducible).
+
+One finding no longer appears: the `DQ001` raised for a table handed in with no columns
+(last row of the table above).
+
+#### Division and compact columns
+
+Polars holds a column whose rows all carry one value as that value and a length. `a / b`
+is a true division, rounded once, except when a full `a` is divided by a compact `b`: the
+in-memory engine computes that as `a * (1 / b)`, which rounds twice and is one ulp from
+the quotient for some pairs (800,000 / 1,000,000 gives 0.7999999999999999). The mirror
+case exists as well: a compact `a` over a literal is divided once, where a full `a` over
+the same literal goes through the reciprocal. The streaming engine divides row by row in
+every case.
+
+Which form a column has depends on the rest of the book, not on the row:
+
+- a join hands over the columns of a side that has one row in compact form, on both
+  Polars versions, and the form survives `collect()`;
+- on Polars 2 a `when/then/otherwise` stays compact when its inputs are compact, and
+  when its branches are literals and every row takes the same branch. Polars 1.x
+  returned a full column.
+
+So a ratio can differ in its last digit between a uniform book and a mixed one, and
+between the default run and `spill_edges=True`, whose edges are written by the streaming
+engine. `engine/utils.py::ieee_quotient(numerator, denominator)` removes the dependence
+at one division by handing Polars a full divisor (`denominator.shift(0)`, free on a
+column that is already full). It is applied at the four divisions the scenario suites
+showed moving between 1.42.1 and 2.2.0:
+
+| Division | Compact when | Gate |
+|---|---|---|
+| Art. 235 covered share, `Eg / E` (two divisions in `engine/crm/guarantees.py`) | one exposure in the book is guaranteed | `tests/unit/crm/test_guarantee_split_book_independence.py` |
+| Art. 153(1)(iii) maturity adjustment (`engine/irb/formulas.py`) | every exposure has the same obligor | `tests/unit/irb/test_maturity_adjustment_book_independence.py` |
+| Art. 230 secured amount, `C / ratio` (`engine/crm/collateral.py`) | every pledge is of one type | `tests/unit/crm/test_overcollateralisation_book_independence.py` |
+
+`tests/unit/engine/test_ieee_quotient.py` pins the helper on both shapes and asserts
+that the plain `/` still rounds twice on them, so a Polars release that changes either
+fact is reported there.
+
+**Not swept.** About eighty other divisions in `engine/` have a column as their divisor
+and still use `/`. None of them moved in the scenario suites, and the effect is bounded
+by one ulp of the quotient, but a book that makes one of those divisors uniform will see
+the same last-digit dependence. A new ratio whose divisor comes from the other side of
+a join, or from a conditional, should use the helper.
 
 ---
 

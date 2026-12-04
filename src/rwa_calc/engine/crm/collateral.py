@@ -78,6 +78,7 @@ from rwa_calc.engine.crm.min_collateralisation import (
 )
 from rwa_calc.engine.crm.sa_equivalent import SA_EQUIVALENT_COLLATERAL
 from rwa_calc.engine.materialise import materialise_frame
+from rwa_calc.engine.utils import ieee_quotient
 from rwa_calc.observability.audit_cache import sink_audit
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import lookup_float_map
@@ -933,11 +934,10 @@ def _apply_collateral_unified(
             ).alias("adjusted_value"),
         ]
     )
-    annotated = annotated.with_columns(
-        (pl.col("adjusted_value") / pl.col("overcollateralisation_ratio")).alias(
-            "effectively_secured"
-        ),
-    )
+    # The ratio is the same value on every row of a one-type collateral book: a
+    # plain ``/`` then moves the secured amount by an ulp.
+    secured = ieee_quotient(pl.col("adjusted_value"), pl.col("overcollateralisation_ratio"))
+    annotated = annotated.with_columns(secured.alias("effectively_secured"))
 
     # CRR/PS1-26 Art. 199(2)/(5)/(6): FIRB Foundation Collateral Method non-
     # financial collateral (real estate, receivables, other physical) is

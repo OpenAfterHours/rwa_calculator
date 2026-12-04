@@ -18,7 +18,7 @@ from rwa_calc.engine.crm.processor import CRMProcessor
 from rwa_calc.engine.hierarchy import HierarchyResolver
 from rwa_calc.engine.utils import has_required_columns
 from tests.benchmarks.data_generators import get_or_create_dataset
-from tests.benchmarks.test_pipeline_benchmark import create_raw_data_bundle
+from tests.benchmarks.test_pipeline_benchmark import create_stage_input_bundle
 
 REPORTING_DATE = date(2026, 1, 1)
 
@@ -81,7 +81,7 @@ def measure_plan(label: str, lf: pl.LazyFrame) -> None:
 
 def inspect_plans(dataset: dict[str, pl.LazyFrame]) -> None:
     """Inspect query plan at each CRM stage."""
-    raw_data = create_raw_data_bundle(dataset)
+    raw_data = create_stage_input_bundle(dataset)
     config = CalculationConfig.crr(REPORTING_DATE)
 
     hierarchy_resolver = HierarchyResolver()
@@ -186,7 +186,7 @@ def inspect_plans(dataset: dict[str, pl.LazyFrame]) -> None:
 
 def dump_full_plan(dataset: dict[str, pl.LazyFrame]) -> None:
     """Dump the full optimized plan to understand structure."""
-    raw_data = create_raw_data_bundle(dataset)
+    raw_data = create_stage_input_bundle(dataset)
     config = CalculationConfig.crr(REPORTING_DATE)
 
     hierarchy_resolver = HierarchyResolver()

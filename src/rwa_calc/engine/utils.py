@@ -103,6 +103,57 @@ def order_free_sum(expr: pl.Expr) -> pl.Expr:
     return expr.sort().cum_sum().last().fill_null(0)
 
 
+def ieee_quotient(numerator: pl.Expr, denominator: pl.Expr) -> pl.Expr:
+    """``numerator / denominator`` rounded once, whatever form Polars holds the divisor in.
+
+    Polars keeps a column whose rows all carry one value as that value and a
+    length, and the in-memory engine divides a full column by it as
+    ``numerator * (1 / value)``. That rounds twice and can land one ulp from the
+    quotient: 800,000 / 1,000,000 is 0.8, and through the reciprocal it is
+    0.7999999999999999. The streaming engine, which ``spill_edges`` sinks
+    through, divides row by row and reports the quotient.
+
+    Two things produce the compact form. Both depend on the rest of the book, so
+    a row reports one figure in one book and another in the next:
+
+    - A join, for the columns of a side that has one row. The form survives
+      ``collect()``.
+    - On Polars 2, a ``when/then/otherwise`` whose branches are literals when
+      every row takes the same branch, and one whose inputs are themselves
+      compact. Polars 1.x returned a full column from both.
+
+    On 2.2 that moved, each by one ulp, the Art. 235 covered share of the only
+    guaranteed exposure in a book, the Art. 153 maturity adjustment of a book
+    with one obligor and the Art. 230 secured amount of an all-property book
+    (docs/architecture/pipeline-collect-barriers.md, "Polars 2").
+
+    ``shift(0)`` returns the same values as a full column, nulls, NaN and the sign
+    of zero included, so the division is taken row by row. It costs nothing on a
+    column that is already full (10M rows: 16.9 ms against 16.8 ms for the plain
+    division) and the streaming engine runs it natively. Masking the divisor on
+    the numerator (``when(numerator.is_not_null()).then(denominator)``) does not
+    work: Polars answers ``is_not_null`` on a column without nulls in compact
+    form too. ``tests/unit/engine/test_ieee_quotient.py`` collects through the
+    optimiser on both shapes, so a Polars upgrade that folds the shift away
+    fails there.
+
+    Use it where a per-row amount is divided by a column that can carry one
+    value for every row of a small or uniform book: an attribute of the other
+    side of a join, or a ratio chosen by a conditional. It does not cover the
+    mirror case, a compact numerator over a literal, which Polars 2 divides once
+    where a full numerator goes through the reciprocal.
+
+    Args:
+        numerator: The per-row amount.
+        denominator: The divisor, in whatever form the plan delivers it.
+
+    Returns:
+        The correctly rounded quotient; null, zero and non-finite operands divide
+        as they do under ``/``.
+    """
+    return numerator / denominator.shift(0)
+
+
 def effective_property_qualification(reporting_date: date) -> pl.Expr:
     """An affirmative undated snapshot or dated assessment by the reporting date is effective."""
     return (

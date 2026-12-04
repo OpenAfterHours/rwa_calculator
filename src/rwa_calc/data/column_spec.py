@@ -11,6 +11,8 @@ Key responsibilities:
 - Fill missing optional columns on a LazyFrame with declared defaults
 - Project a ColumnSpec schema down to a plain dtype dict for
   Polars constructors that require {name: dtype}
+- Cast a supplied column to its declared dtype (``cast_to_declared``),
+  including the text -> Date conversion Polars 2.0 took out of ``cast``
 - Express a column's admissible input domain — a numeric interval or an
   enumerated string set — as data a generic validator can read
 
@@ -611,6 +613,55 @@ def dtypes_of(schema: Mapping[str, ColumnSpec]) -> dict[str, PolarsDataType]:
     accept a plain dtype dict; this helper is the bridge for those call sites.
     """
     return {name: spec.dtype for name, spec in schema.items()}
+
+
+#: The date text :func:`cast_to_declared` reads, as a ``chrono`` format.
+#:
+#: This is what ``pl.col(c).cast(pl.Date)`` accepted from a String column until
+#: Polars 2.0 removed that cast: an ISO ``YYYY-MM-DD`` date, with unpadded
+#: fields (``2026-1-5``) and with whitespace tolerated at either end and before
+#: each separator. A space in a ``chrono`` format matches any run of whitespace,
+#: including none — which is why the format carries spaces the canonical text
+#: does not. Measured against Polars 1.42.1's cast on the 64 well- and
+#: ill-formed strings of ``tests/unit/test_cast_to_declared.py``: identical on
+#: every one, where the tidier ``"%Y-%m-%d"`` rejects the trailing-whitespace
+#: forms the old cast took (a date read out of a fixed-width or
+#: newline-terminated field).
+DATE_TEXT_FORMAT = "%Y -%m -%d "
+
+
+def cast_to_declared(
+    column: str,
+    supplied: PolarsDataType,
+    declared: PolarsDataType,
+    *,
+    strict: bool = False,
+) -> pl.Expr:
+    """Cast one supplied column to its declared dtype.
+
+    The single place a feed's own dtype is converted to the declared one — the
+    loader seal, the standalone-table loader and the reporting control readers
+    all come through here, so they agree on what a readable value is.
+
+    Everything except date text is a plain ``cast``. Polars 2.0 removed the
+    String -> Date / Datetime / Time casts in favour of the ``str.to_*``
+    parsers, and a date column that arrives as text is not a corner case: it
+    is every CSV whose dates the reader did not infer (an all-empty column is
+    read as String), and every parquet written by a tool that stores dates as
+    strings. Left as a ``cast``, such a column no longer degrades to nulls — it
+    fails the whole load. ``DATE_TEXT_FORMAT`` reproduces the removed cast.
+
+    ``strict=False`` (the loader's lenient boundary) nulls a value that cannot
+    be converted; ``strict=True`` raises ``pl.exceptions.InvalidOperationError``,
+    as the cast did.
+
+    ``Date`` is the only temporal dtype an input contract declares. A String
+    column into a declared Datetime or Time falls through to ``cast`` and
+    Polars refuses it by name — add the parser here before declaring one.
+    """
+    if supplied == pl.String and declared == pl.Date:
+        return pl.col(column).str.to_date(DATE_TEXT_FORMAT, strict=strict)
+    return pl.col(column).cast(declared, strict=strict)
 
 
 def apply_boolean_column_defaults(

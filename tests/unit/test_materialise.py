@@ -3,6 +3,11 @@
 Migration Phase 1 (docs/plans/target-architecture-migration.md): stages
 exchange materialised frames; spill failure raises (never a silent in-memory
 fallback); every edge records an EdgeEvent into the run capture.
+
+Also the input side of the same discipline: ``materialise_raw_inputs`` reads
+every raw table once at the pipeline's entry, so no downstream plan carries a
+file scan (Polars 2.x's in-memory engine never returns from a plan that reaches
+a file through a thousand of them).
 """
 
 from __future__ import annotations
@@ -15,23 +20,37 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from rwa_calc.contracts.bundles import (
+    RawDataBundle,
+    RawSFTBundle,
+    SftCollateralBundle,
+    SftTradeBundle,
+)
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.contracts.edges import (
+    SFT_TABLE_EDGES,
     EdgeColumn,
     EdgeContract,
     EdgeContractViolation,
+    seal_lenient,
     sealed_edge_of,
 )
+from rwa_calc.data.column_spec import dtypes_of
+from rwa_calc.data.schemas import SFT_COLLATERAL_SCHEMA, SFT_TRADE_SCHEMA
 from rwa_calc.engine.materialise import (
     SpillError,
+    _lazy_leaves,
     begin_edge_capture,
     current_edge_events,
     end_edge_capture,
     materialise_branches,
     materialise_edge,
+    materialise_raw_inputs,
     materialise_sealed_edge,
     plan_node_count,
 )
+from tests.fixtures.ccr.golden_ccr_a6 import build_ccr_a6_bundle
+from tests.fixtures.raw_bundle import make_raw_bundle
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -351,3 +370,196 @@ class TestMaterialiseSealedEdge:
 
         assert sealed_edge_of(out) == "test_sealed_edge"
         assert events[0].spilled is True
+
+
+# ---------------------------------------------------------------------------
+# materialise_raw_inputs (the pipeline's input edge)
+# ---------------------------------------------------------------------------
+
+#: How a file scan renders in a Polars plan: ``Parquet SCAN [path]`` /
+#: ``Csv SCAN [path]``. A collected frame renders as ``DF [...]``.
+_SCAN = " SCAN ["
+
+
+def _scans(lf: pl.LazyFrame) -> int:
+    """Number of file-scan leaves in ``lf``'s unoptimised plan."""
+    return lf.explain(optimized=False).count(_SCAN)
+
+
+def _scan_backed_bundle(directory: Path) -> RawDataBundle:
+    """A bundle whose tables are lazy parquet scans, as a caller's own may be.
+
+    Rows are written deliberately out of key order, so "row order survives" is
+    a claim about the function and not about data that was sorted anyway.
+    """
+    tables = {
+        "counterparties": pl.DataFrame(
+            {
+                "counterparty_reference": ["CP_C", "CP_A", "CP_B"],
+                "entity_type": ["corporate", "corporate", "institution"],
+                "country_code": ["GB", "FR", "GB"],
+            }
+        ),
+        "facilities": pl.DataFrame(
+            {
+                "facility_reference": ["FAC_2", "FAC_1"],
+                "counterparty_reference": ["CP_A", "CP_C"],
+            }
+        ),
+        "loans": pl.DataFrame(
+            {
+                "loan_reference": ["LN_3", "LN_1", "LN_2"],
+                "counterparty_reference": ["CP_B", "CP_C", "CP_A"],
+                "drawn_amount": [3.0, 1.0, 2.0],
+            }
+        ),
+        "facility_mappings": pl.DataFrame(
+            {
+                "parent_facility_reference": ["FAC_2", "FAC_1"],
+                "child_reference": ["LN_2", "LN_1"],
+            }
+        ),
+    }
+    scans: dict[str, pl.LazyFrame] = {}
+    for name, frame in tables.items():
+        path = directory / f"{name}.parquet"
+        frame.write_parquet(path)
+        scans[name] = pl.scan_parquet(path)
+    return make_raw_bundle(**scans)
+
+
+def _sft_bundle() -> RawSFTBundle:
+    """A sealed one-trade SFT bundle, for the nested-leaf walk."""
+    trades = pl.DataFrame(
+        [{"sft_trade_id": "SFT_1", "netting_set_id": "NS_1", "counterparty_reference": "CP_A"}],
+        schema=dtypes_of(SFT_TRADE_SCHEMA),
+    )
+    collateral = pl.DataFrame(
+        [{"sft_collateral_reference": "COLL_1", "netting_set_id": "NS_1"}],
+        schema=dtypes_of(SFT_COLLATERAL_SCHEMA),
+    )
+    sealed_trades, *_ = seal_lenient(trades.lazy(), SFT_TABLE_EDGES["sft_trades"])
+    sealed_collateral, *_ = seal_lenient(collateral.lazy(), SFT_TABLE_EDGES["sft_collateral"])
+    return RawSFTBundle(
+        trades=SftTradeBundle(sft_trades=sealed_trades),
+        collateral=SftCollateralBundle(sft_collateral=sealed_collateral),
+    )
+
+
+class TestMaterialiseRawInputs:
+    """Every raw table is read once at the entry; nothing downstream scans a file."""
+
+    def test_no_frame_carries_a_file_scan_afterwards(self, tmp_path: Path) -> None:
+        # Arrange - the four supplied tables really are scans going in
+        bundle = _scan_backed_bundle(tmp_path)
+        scans_before = sum(_scans(lf) for lf in _lazy_leaves(bundle))
+
+        # Act
+        out = materialise_raw_inputs(bundle)
+
+        # Assert
+        assert scans_before == 4
+        assert [_scans(lf) for lf in _lazy_leaves(out)] == [0] * len(list(_lazy_leaves(out)))
+
+    def test_every_frame_is_a_single_collected_leaf(self, tmp_path: Path) -> None:
+        out = materialise_raw_inputs(_scan_backed_bundle(tmp_path))
+
+        assert {plan_node_count(lf) for lf in _lazy_leaves(out)} == {1}
+
+    def test_values_schema_and_row_order_are_unchanged(self, tmp_path: Path) -> None:
+        # Arrange
+        bundle = _scan_backed_bundle(tmp_path)
+        before = [lf.collect() for lf in _lazy_leaves(bundle)]
+
+        # Act
+        after = [lf.collect() for lf in _lazy_leaves(materialise_raw_inputs(bundle))]
+
+        # Assert - equals() is order-sensitive; the loan rows went in as 3, 1, 2
+        assert len(after) == len(before)
+        for was, now in zip(before, after, strict=True):
+            assert now.schema == was.schema
+            assert now.equals(was, null_equal=True)
+        assert materialise_raw_inputs(bundle).loans.collect()["loan_reference"].to_list() == [
+            "LN_3",
+            "LN_1",
+            "LN_2",
+        ]
+
+    def test_edge_brands_are_carried_over(self, tmp_path: Path) -> None:
+        """A brand does not survive a collect; the rebuilt frames must be re-branded."""
+        # Arrange
+        bundle = _scan_backed_bundle(tmp_path)
+        brands_before = [sealed_edge_of(lf) for lf in _lazy_leaves(bundle)]
+
+        # Act
+        out = materialise_raw_inputs(bundle)
+
+        # Assert
+        assert [sealed_edge_of(lf) for lf in _lazy_leaves(out)] == brands_before
+        assert sealed_edge_of(out.loans) == "raw_loans"
+        assert None not in brands_before
+
+    def test_nested_ccr_and_sft_tables_are_reached(self) -> None:
+        """The walk follows the composite bundles; it does not stop at the top level."""
+        # Arrange - a derivative book and an SFT book, each behind a real plan
+        bundle = replace(build_ccr_a6_bundle(), sft=_sft_bundle())
+        assert bundle.ccr is not None
+        assert bundle.sft is not None
+        nested = [
+            bundle.ccr.trades.trades,
+            bundle.ccr.netting_sets.netting_sets,
+            bundle.sft.trades.sft_trades,
+            bundle.sft.collateral.sft_collateral,  # type: ignore[union-attr]
+        ]
+        leaves = list(_lazy_leaves(bundle))
+        assert all(any(leaf is lf for leaf in leaves) for lf in nested)
+        assert max(plan_node_count(lf) for lf in nested) > 1
+
+        # Act
+        out = materialise_raw_inputs(bundle)
+
+        # Assert
+        assert out.ccr is not None
+        assert out.sft is not None
+        assert out.sft.collateral is not None
+        rebuilt = [
+            out.ccr.trades.trades,
+            out.ccr.netting_sets.netting_sets,
+            out.sft.trades.sft_trades,
+            out.sft.collateral.sft_collateral,
+        ]
+        assert [plan_node_count(lf) for lf in rebuilt] == [1, 1, 1, 1]
+        assert [sealed_edge_of(lf) for lf in rebuilt] == [sealed_edge_of(lf) for lf in nested]
+        for was, now in zip(nested, rebuilt, strict=True):
+            assert now.collect().equals(was.collect(), null_equal=True)
+
+    def test_absent_optional_tables_stay_absent(self, tmp_path: Path) -> None:
+        out = materialise_raw_inputs(_scan_backed_bundle(tmp_path))
+
+        assert out.collateral is None
+        assert out.ccr is None
+        assert out.sft is None
+
+    def test_errors_already_on_the_bundle_are_kept(self, tmp_path: Path) -> None:
+        bundle = _scan_backed_bundle(tmp_path)
+
+        out = materialise_raw_inputs(bundle)
+
+        assert out.errors == bundle.errors
+
+    def test_a_second_call_changes_nothing(self, tmp_path: Path) -> None:
+        once = materialise_raw_inputs(_scan_backed_bundle(tmp_path))
+
+        twice = materialise_raw_inputs(once)
+
+        for first, second in zip(_lazy_leaves(once), _lazy_leaves(twice), strict=True):
+            assert second.collect().equals(first.collect(), null_equal=True)
+            assert sealed_edge_of(second) == sealed_edge_of(first)
+
+    def test_records_no_edge_event(self, tmp_path: Path) -> None:
+        """The materialisation map describes stage exits; an input table is not one."""
+        token = begin_edge_capture()
+        materialise_raw_inputs(_scan_backed_bundle(tmp_path))
+        events = end_edge_capture(token)
+
+        assert events == []

@@ -71,7 +71,7 @@ from rwa_calc.engine.kernels.allocation import (
     expand_items_pro_rata,
     explode_facility_membership,
 )
-from rwa_calc.engine.utils import exact_fractional_years_expr
+from rwa_calc.engine.utils import exact_fractional_years_expr, ieee_quotient
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -801,8 +801,10 @@ def _join_multi_guarantees(
             _funded_first_amount_expr(join_names),
             # Coverage fraction of the split basis. Guard against a null/zero
             # basis (rows with no exposure value) to avoid division-by-zero.
+            # The basis is the exposure side of the join above: a plain ``/``
+            # moves the share by an ulp when one exposure is guaranteed.
             pl.when(pl.col("_split_basis") > 0)
-            .then(pl.col("_effective_amount") / pl.col("_split_basis"))
+            .then(ieee_quotient(pl.col("_effective_amount"), pl.col("_split_basis")))
             .otherwise(pl.lit(0.0))
             .alias("_guar_ratio"),
         )
@@ -814,7 +816,7 @@ def _join_multi_guarantees(
             # post-collateral row (so the leg's own E* is exactly Eg), else the
             # same fraction as the EAD.
             pl.when(pl.col("_post_collateral") & (pl.col("_stock_basis") > 0))
-            .then(pl.col("_effective_amount") / pl.col("_stock_basis"))
+            .then(ieee_quotient(pl.col("_effective_amount"), pl.col("_stock_basis")))
             .when(pl.col("_post_collateral"))
             .then(pl.lit(0.0))
             .otherwise(pl.col("_guar_ratio"))

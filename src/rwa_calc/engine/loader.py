@@ -62,6 +62,7 @@ from rwa_calc.contracts.protocols import LoaderProtocol
 from rwa_calc.data.column_spec import (
     ColumnSpec,
     apply_boolean_column_defaults,
+    cast_to_declared,
     dtypes_of,
     ensure_columns,
 )
@@ -75,6 +76,7 @@ from rwa_calc.data.schemas import (
     NETTING_SET_SCHEMA,
     TRADE_SCHEMA,
 )
+from rwa_calc.engine.materialise import materialise_raw_inputs
 from rwa_calc.engine.utils import has_rows
 
 if TYPE_CHECKING:
@@ -145,7 +147,9 @@ def enforce_schema(
     current_cols = set(current_schema.names())
 
     cast_exprs = [
-        pl.col(col_name).cast(_dtype(entry), strict=strict).alias(col_name)
+        cast_to_declared(col_name, current_schema[col_name], _dtype(entry), strict=strict).alias(
+            col_name
+        )
         for col_name, entry in schema.items()
         if col_name in current_cols and current_schema[col_name] != _dtype(entry)
     ]
@@ -903,6 +907,17 @@ def _build_bundle(
         ccr=ccr_bundle,
         sft=sft_bundle,
     )
+    # Read every table once, here, before anything validates it. The scans
+    # above are lazy, and the validators below reference each table hundreds of
+    # times over; left as scans those references are a thousand scan leaves in
+    # one plan, which Polars 2.x's in-memory engine never returns from (see
+    # ``materialise_raw_inputs``). A table that passed its schema probe but
+    # cannot be read in full fails here, as a load error, rather than as a raw
+    # Polars error somewhere inside the first stage that happens to touch it.
+    try:
+        bundle = materialise_raw_inputs(bundle)
+    except Exception as e:
+        raise DataLoadError(f"Failed to read input tables: {e}", source=base_path) from e
     # Scrub BEFORE validating, not after. Two reasons, both measured:
     #
     # 1. NaN is not a domain violation, it is a non-finite input. Polars

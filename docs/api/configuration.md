@@ -12,8 +12,15 @@ methods for self-documenting creation.
 PolarsEngine = Literal["cpu", "gpu", "streaming"]
 ```
 
-Type alias controlling the Polars collection engine. `"streaming"` (default) processes
-in batches for lower memory usage; `"cpu"` loads everything into memory.
+Legacy selector for how stage edges are stored, read through `collect_engine`. `"cpu"`
+(the default) collects each stage edge in memory. `"streaming"` is the deprecated
+spelling of `spill_edges=True` — the edge is written to parquet and read back — and logs
+a warning once per run. `"gpu"` is accepted and behaves as `"cpu"`.
+
+It does not choose Polars' own execution engine. Every `collect()` runs on Polars'
+in-memory engine, which `rwa_calc` selects when it is imported; set
+`POLARS_ENGINE_AFFINITY` before importing `rwa_calc` to override that. See
+[Stage-Edge Materialisation — Execution Engine](../architecture/pipeline-collect-barriers.md#execution-engine).
 
 ### `CalculationConfig`
 

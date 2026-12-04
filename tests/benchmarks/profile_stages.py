@@ -83,7 +83,7 @@ def _load_from_parquet(path: str) -> RawDataBundle:
 def _load_synthetic_100k() -> RawDataBundle:
     """Load synthetic 100K benchmark dataset."""
     from tests.benchmarks.data_generators import get_or_create_dataset
-    from tests.benchmarks.test_pipeline_benchmark import create_raw_data_bundle
+    from tests.benchmarks.test_pipeline_benchmark import create_stage_input_bundle
 
     print("Generating/loading synthetic 100K dataset...")
     dataset = get_or_create_dataset(
@@ -92,7 +92,7 @@ def _load_synthetic_100k() -> RawDataBundle:
         hierarchy_depth=3,
         seed=42,
     )
-    return create_raw_data_bundle(dataset)
+    return create_stage_input_bundle(dataset)
 
 
 # ---------------------------------------------------------------------------

@@ -71,6 +71,7 @@ from rwa_calc.engine.materialise import (
     begin_edge_capture,
     current_edge_events,
     end_edge_capture,
+    materialise_raw_inputs,
 )
 from rwa_calc.engine.orchestrator import (
     BRANCH_ERRORS,
@@ -274,6 +275,14 @@ class PipelineOrchestrator:
                     "run_id": run_id,
                 },
             )
+            # Read the raw input tables once, before any consumer. A bundle
+            # handed to run_with_data may hold lazy file scans (the file loaders
+            # have already collected theirs; a caller's own bundle may not
+            # have), and every stage below references each table many times
+            # over — see materialise_raw_inputs for what that costs on Polars
+            # 1.x and why the run never finishes on 2.x.
+            data = materialise_raw_inputs(data)
+
             # Non-finite input gate (DQ011): null NaN/±inf in the raw float
             # columns before ANY consumer — including the fx-rate sync below —
             # sees them. A NaN survives every downstream arithmetic step and

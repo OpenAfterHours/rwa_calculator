@@ -88,13 +88,14 @@ def compare_cell(case_id: str, cell: Cell, facts: pl.DataFrame):
     }
 
 
-def run(case_id: str, case: Case, fingerprint: str, instances: Path | None = None):
-    frames = {
-        name: pl.from_dicts(rows, infer_schema_length=None)
-        for name, rows in case.book.items()
-        if rows
-    }
-    raw = make_raw_bundle(**frames)
+def run(case_id: str, case: Case, fingerprint: str, instances: Path | None = None, *, raw=None):
+    if raw is None:
+        frames = {
+            name: pl.from_dicts(rows, infer_schema_length=None)
+            for name, rows in case.book.items()
+            if rows
+        }
+        raw = make_raw_bundle(**frames)
     config = CalculationConfig.basel_3_1(
         reporting_date=AS_OF,
         permission_mode=PermissionMode.STANDARDISED if case.scheme == "SA" else PermissionMode.IRB,

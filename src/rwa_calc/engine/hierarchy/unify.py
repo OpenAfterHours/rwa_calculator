@@ -178,9 +178,7 @@ def unify_exposures(
         and pack is not None
         and pack.feature("airb_ead_floor_applies")
     ):
-        exposures = _attach_fully_drawn_revolver_ead(
-            exposures, facilities, facility_mappings, config.base_currency
-        )
+        exposures = _attach_fully_drawn_revolver_ead(exposures, facilities, facility_mappings)
     # The QRRE umbrella cap's drawings are put in each root facility's currency
     # at the same rates headroom netting reads (P1.355).
     exposures = propagate_facility_qrre_columns(
@@ -195,12 +193,11 @@ def _attach_fully_drawn_revolver_ead(
     exposures: pl.LazyFrame,
     facilities: pl.LazyFrame,
     mappings: pl.LazyFrame,
-    reporting_currency: str,
 ) -> pl.LazyFrame:
     """Carry Art. 166D(4) EAD onto a fully used, single-loan commitment.
 
     No synthetic undrawn leg survives zero headroom. Attach the model value
-    only for a same-borrower, reporting-currency root with exactly one directly
+    only for a same-borrower, same-currency root with exactly one directly
     mapped loan and no other mapped utilisation or sublimit. The CCF stage
     checks the sealed A-IRB approach and floors the model amount before CRM.
     """
@@ -216,13 +213,13 @@ def _attach_fully_drawn_revolver_ead(
             & pl.col("is_revolving")
             & pl.col("is_obs_commitment")
             & ~pl.col("is_purchased_receivable_commitment").eq_missing(True)
-            & (pl.col("currency") == reporting_currency)
             & (pl.col("limit") > 0)
             & pl.col("ead_modelled").is_finite()
         )
         .select(
             "facility_reference",
             pl.col("limit").alias("_fully_drawn_limit"),
+            pl.col("currency").alias("_fully_drawn_currency"),
             pl.col("counterparty_reference").alias("_fully_drawn_obligor"),
             pl.col("ead_modelled").alias("_fully_drawn_ead"),
         )
@@ -238,7 +235,7 @@ def _attach_fully_drawn_revolver_ead(
         & ~pl.col("is_sft").eq_missing(True)
         & pl.col("purchased_receivables_subtype").is_null()
         & (pl.col("facility_hierarchy_depth") == 1)
-        & (pl.col("currency") == reporting_currency)
+        & (pl.col("currency") == pl.col("_fully_drawn_currency"))
         & (pl.col("counterparty_reference") == pl.col("_fully_drawn_obligor"))
         & (pl.col("drawn_amount") == pl.col("_fully_drawn_limit"))
     )
@@ -255,7 +252,12 @@ def _attach_fully_drawn_revolver_ead(
             .otherwise(pl.col("ead_modelled"))
             .alias("ead_modelled")
         )
-        .drop("_fully_drawn_limit", "_fully_drawn_obligor", "_fully_drawn_ead")
+        .drop(
+            "_fully_drawn_limit",
+            "_fully_drawn_currency",
+            "_fully_drawn_obligor",
+            "_fully_drawn_ead",
+        )
     )
 
 

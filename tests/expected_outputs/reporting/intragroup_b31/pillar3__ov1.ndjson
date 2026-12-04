@@ -3,8 +3,8 @@
 {"row_ref":"3","row_name":"Of which: foundation IRB approach","a":0.0,"b":null,"c":0.0}
 {"row_ref":"4","row_name":"Of which: slotting approach","a":0.0,"b":null,"c":0.0}
 {"row_ref":"5","row_name":"Of which: advanced IRB approach","a":0.0,"b":null,"c":0.0}
-{"row_ref":"6","row_name":"Counterparty credit risk - CCR","a":11706695.114841292,"b":null,"c":936535.6091873033}
-{"row_ref":"7","row_name":"CCR - Of which the standardised approach","a":1706695.114841292,"b":null,"c":136535.60918730334}
+{"row_ref":"6","row_name":"Counterparty credit risk - CCR","a":11709492.316707026,"b":null,"c":936759.3853365621}
+{"row_ref":"7","row_name":"CCR - Of which the standardised approach","a":1709492.3167070257,"b":null,"c":136759.38533656206}
 {"row_ref":"8","row_name":"CCR - Of which internal model method (IMM)","a":null,"b":null,"c":null}
 {"row_ref":"UK8a","row_name":"CCR - Of which exposures to a central counterparty (CCP)","a":0.0,"b":null,"c":0.0}
 {"row_ref":"9","row_name":"CCR - Of which other CCR","a":10000000.0,"b":null,"c":800000.0}
@@ -15,4 +15,4 @@
 {"row_ref":"24","row_name":"Amounts below deduction thresholds (250% RW)","a":null,"b":null,"c":null}
 {"row_ref":"26","row_name":"Output floor multiplier","a":0.6,"b":null,"c":null}
 {"row_ref":"27","row_name":"Output floor adjustment","a":0.0,"b":null,"c":null}
-{"row_ref":"29","row_name":"Total","a":14206695.114841292,"b":null,"c":1136535.6091873033}
+{"row_ref":"29","row_name":"Total","a":14209492.316707026,"b":null,"c":1136759.385336562}

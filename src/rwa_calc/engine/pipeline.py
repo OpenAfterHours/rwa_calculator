@@ -311,7 +311,9 @@ class PipelineOrchestrator:
             # are already on the bundle and _new_input_domain_errors keeps only
             # what is not there yet. Appended to the BUNDLE (not the result) so
             # they flow through the existing loader-error merge below.
-            if loaded.provisions is not data.provisions and loaded.errors:
+            if loaded.errors and (
+                loaded.provisions is not data.provisions or loaded.guarantees is not data.guarantees
+            ):
                 # The file loader has already validated the unfiltered feed.
                 # Revalidate domain findings against the actual reporting snapshot.
                 original_domains = set(validate_bundle_values(loaded))

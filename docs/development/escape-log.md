@@ -53,6 +53,14 @@ permanent capability.
 
 The test portfolios reproduced a duplicated provision and inconsistent reporting of the same guarantee. Some checks had used values derived from the same calculation, while four off-balance-sheet assertions were marked as expected failures. The calculate-to-return checks now start with one provision, a known guarantee, the instrument terms and the dated reporting evidence. They assert the Article 159 deduction, the Article 127 threshold on both sides of 20%, the Article 133 instrument class, the two published off-balance-sheet coordinates and the signed default count. Restoring a persisted run must also preserve its data-quality findings. [Measured examples](../plans/rwa-input-return-review-2026-12-03.md)
 
+## 2026-12-04 — a guarantee took effect after the return date
+
+**Escape class** — `test-shared-the-assumption`. The date tests focused on the change-clause transition and expected future contracts to protect a current CRR loan.
+
+**Gate change** — `tests/conformance/test_pra001_complex_guarantees.py` checks a £1m export performance bond with £800k of Crown protection and a separately dated €200k bank guarantee. It moves the bank contract across the reporting date and checks OF07 substitution and RWEA, OF09 country totals and the excluded beneficiary. Annex II §§3.2 and 3.4.1 govern the reported cells. Article 213(1)(d) requires an enforceable contract at the reporting date.
+
+**Verified red** — on `a712d815`, the next-day contract reduced RWEA to £23,200. The expected £60,000 is the retained £200,000 × 20% CCF × 150% borrower risk weight. The preceding-day and same-day controls passed at £23,200.
+
 ## 2026-12-01 — quarterly loan, FX, provision and group inputs (D01/D02/D06/D08)
 
 **Escape class** — `path-never-exercised`. The golden ledgers supplied a balance, a unique FX quote, current provisions and an explicit lending-group feed.

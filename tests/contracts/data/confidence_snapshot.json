@@ -10467,6 +10467,7 @@
       ],
       "source_files": [
         "contracts/errors.py",
+        "contracts/reporting_intake.py",
         "data/schemas.py",
         "engine/crm/protection_screen.py",
         "engine/crm/protection_value.py",

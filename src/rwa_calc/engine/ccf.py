@@ -1055,7 +1055,8 @@ class CCFCalculator:
             fully_drawn_modelled = (
                 (pl.col("exposure_type") == "loan")
                 & pl.col("ead_modelled").is_not_null()
-                & (pl.col("nominal_after_provision") == 0.0)
+                # Structural zero: do not suppress a real undrawn exposure.
+                & pl.col("nominal_after_provision").is_close(0.0, rel_tol=0.0, abs_tol=0.0)
             )
             has_modelled_ead = pl.col("ead_modelled").is_not_null() & own_ead_population
 

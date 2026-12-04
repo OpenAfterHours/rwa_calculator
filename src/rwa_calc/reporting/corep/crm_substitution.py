@@ -367,26 +367,8 @@ def irb_origin_inflows(
     sits in the obligor's own class (Annex II "Inflows and outflows within the
     same exposure classes ... shall also be considered").
     """
-    if not {_COVERED_COL, _DESTINATION_CLASS_COL} <= cols:
-        return {}
-    migrated = results.with_columns(irb_protection_exprs(cols)).filter(
-        (pl.col(IRB_UNFUNDED_COL) > 0) & pl.col(_DESTINATION_CLASS_COL).is_not_null()
-    )
-    if destination_key is not None:
-        migrated = migrated.with_columns(
-            destination_key(_DESTINATION_CLASS_COL).alias(_DESTINATION_CLASS_COL)
-        ).filter(pl.col(_DESTINATION_CLASS_COL).is_not_null())
-    if _ORIGIN_APPROACH_COL in cols:
-        migrated = migrated.filter(_is_irb(_ORIGIN_APPROACH_COL))
-    if _DESTINATION_APPROACH_COL in cols:
-        is_irb = _is_irb(_DESTINATION_APPROACH_COL)
-        migrated = migrated.filter(is_irb if destination == "irb" else ~is_irb)
-    elif destination == "standardised":
-        # No sealed destination approach (synthetic unit frames): route nothing to
-        # the FOREIGN template. Offering the same map to both callers would have
-        # each materialise the destination sheet and book the inflow twice, now
-        # that the sheet axis unions in the inflow keys — a double count is worse
-        # than the pre-routing behaviour it would be imitating.
+    migrated = _irb_inflow_population(results, cols, destination, destination_key)
+    if migrated is None:
         return {}
     covered = pl.col(IRB_UNFUNDED_COL)
     bands = _band_split(migrated, covered, band_expr)
@@ -427,6 +409,37 @@ def irb_origin_inflows(
         )
         for row in grouped.iter_rows(named=True)
     }
+
+
+def _irb_inflow_population(
+    results: pl.LazyFrame,
+    cols: set[str],
+    destination: Destination,
+    destination_key: Callable[[str], pl.Expr] | None,
+) -> pl.LazyFrame | None:
+    """Select positively substituted IRB-origin legs for a single destination."""
+    if not {_COVERED_COL, _DESTINATION_CLASS_COL} <= cols:
+        return None
+    migrated = results.with_columns(irb_protection_exprs(cols)).filter(
+        (pl.col(IRB_UNFUNDED_COL) > 0) & pl.col(_DESTINATION_CLASS_COL).is_not_null()
+    )
+    if destination_key is not None:
+        migrated = migrated.with_columns(
+            destination_key(_DESTINATION_CLASS_COL).alias(_DESTINATION_CLASS_COL)
+        ).filter(pl.col(_DESTINATION_CLASS_COL).is_not_null())
+    if _ORIGIN_APPROACH_COL in cols:
+        migrated = migrated.filter(_is_irb(_ORIGIN_APPROACH_COL))
+    if _DESTINATION_APPROACH_COL in cols:
+        is_irb = _is_irb(_DESTINATION_APPROACH_COL)
+        migrated = migrated.filter(is_irb if destination == "irb" else ~is_irb)
+    elif destination == "standardised":
+        # No sealed destination approach (synthetic unit frames): route nothing to
+        # the FOREIGN template. Offering the same map to both callers would have
+        # each materialise the destination sheet and book the inflow twice, now
+        # that the sheet axis unions in the inflow keys — a double count is worse
+        # than the pre-routing behaviour it would be imitating.
+        return None
+    return migrated
 
 
 def _band_split(

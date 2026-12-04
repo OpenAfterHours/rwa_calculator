@@ -673,7 +673,8 @@ def test_identified_deposit_portions_keep_their_value_through_public_filing(
 
     assert outcome.mapping.placed_cells > 0
     assert outcome.written
-    assert outcome.package and outcome.package.instance_path
+    assert outcome.package is not None
+    assert outcome.package.instance_path is not None
     reading = read_instance(outcome.package.instance_path)
     assert not reading.findings
     corporate_total = reading.ret.facts.filter(

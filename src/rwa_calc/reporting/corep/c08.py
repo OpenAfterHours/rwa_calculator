@@ -1238,24 +1238,9 @@ def c08_02_plans(
     plans: dict[str, SheetPlan] = {}
     for ec in sorted(sheet_axis(BASIS, irb_df) | set(graded)):
         class_df = sheet_frame(BASIS, irb_df, ec)
-        if framework == "BASEL_3_1":
-            labels, keyed = c08_grades.assigned_grades(class_df)
-        else:
-            labels, keyed = _c08_02_keyed(class_df, pd_col, grade_col)
-        arrived = bool(
-            len(keyed.filter(pl.col(BASIS.basis_post) & pl.col(BASIS.basis_origin).not_()))
+        labels, keyed = _c08_02_sheet_grades(
+            class_df, framework, pd_col, grade_col, has_graded_inflow=bool(graded.get(ec))
         )
-        if (
-            framework != "BASEL_3_1"
-            and (graded.get(ec) or arrived)
-            and _C08_02_INFLOW_ROW not in labels
-        ):
-            # A destination class whose own book has no unassigned-grade legs (or no
-            # legs at all) still needs the row the inflow lands on, or the C 08.01
-            # r0070 tie-out has nothing to sum against. ``arrived`` is the
-            # belt-and-braces limb: a leg whose inflow the Annex II block cap shed
-            # to zero still brings its exposure value and RWEA onto this sheet.
-            labels = [*labels, _C08_02_INFLOW_ROW]
         plans[ec] = SheetPlan(
             spec=_c08_02_spec(labels, data_cols, ead_col, rwa_col, value_refs),
             frame=keyed,
@@ -1268,6 +1253,28 @@ def c08_02_plans(
             negative_cols=_NEGATIVE_COLS,
         )
     return sheet_plans("C08.02", plans, framework)
+
+
+def _c08_02_sheet_grades(
+    class_df: pl.DataFrame,
+    framework: str,
+    pd_col: str,
+    grade_col: str | None,
+    *,
+    has_graded_inflow: bool,
+) -> tuple[list[str], pl.DataFrame]:
+    """Choose the grade axis and give legacy substitution inflows a row."""
+    if framework == "BASEL_3_1":
+        return c08_grades.assigned_grades(class_df)
+
+    labels, keyed = _c08_02_keyed(class_df, pd_col, grade_col)
+    # Even a leg whose inflow is capped to zero can bring exposure and RWEA.
+    arrived = not keyed.filter(
+        pl.col(BASIS.basis_post) & pl.col(BASIS.basis_origin).not_()
+    ).is_empty()
+    if (has_graded_inflow or arrived) and _C08_02_INFLOW_ROW not in labels:
+        labels = [*labels, _C08_02_INFLOW_ROW]
+    return labels, keyed
 
 
 @cites("PS1/26, paragraph 1.3")

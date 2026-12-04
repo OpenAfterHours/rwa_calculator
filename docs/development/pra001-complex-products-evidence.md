@@ -5,6 +5,8 @@ in lending. Use the effective PRA rules to decide the expected treatment.
 The examples below are synthetic, not reconstructions of the named deals and
 not a statement that any particular guarantee or exposure is eligible.
 
+[100 additional scenarios with cell-level comparisons and filing validation](pra001-100-scenarios/README.md)
+
 ## Why these cases
 
 | Product structure | What it can break | Test design |

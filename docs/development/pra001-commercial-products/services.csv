@@ -1,0 +1,7 @@
+service,agency_only_id,obligation_id,when_agency_only,when_credit_arises
+Documentary collections,COM-167,COM-168,Bank presents documents purely as collection agent,Bank adds an aval covering the bill
+Merchant acquiring,COM-167,COM-169,All payments settled and no outstanding merchant liability,Bank carries an established funded chargeback receivable
+Payments and cash management,COM-167,COM-170,Prefunded payment completed by the reporting cut-off,Customer still owes an unsecured daylight overdraft at cut-off
+Securities custody,COM-167,COM-171,Client assets held as custodian without financing or indemnity,Bank advances cash to finance settlement
+Capital markets arranging,COM-167,COM-172,Advisory or best-efforts mandate with no underwriting obligation,Bank signs a binding revolving underwriting facility
+Insurance distribution,COM-167,COM-173,Broker receives fees and retains no credit or underwriting obligation,Bank lends the premium to the corporate policyholder

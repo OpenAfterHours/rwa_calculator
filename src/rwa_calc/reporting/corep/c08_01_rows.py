@@ -71,6 +71,8 @@ logger = logging.getLogger(__name__)
 
 #: The derived column holding each leg's conversion-factor row (Basel 3.1).
 CCF_ROW: Final = "c08_ccf_row"
+DILUTION_ROW: Final = "0180"
+_DILUTION_RISK: Final = "c08_dilution_risk"
 _PURCHASED_CREDIT: Final = "c08_purchased_credit"
 _PURCHASED_SUBTYPE: Final = "purchased_receivables_subtype"
 _PURCHASED_SOURCE_CLASS: Final = "reporting_class_origin"
@@ -117,6 +119,7 @@ INFLOW_KEYS: Final[dict[str, str]] = {
     "0030": "substitution_inflow_off_bs",
     "0070": "substitution_inflow_graded",
     "0080": "substitution_inflow_slotting",
+    DILUTION_ROW: "substitution_inflow_dilution",
     **{ref: f"{SUBSTITUTION_INFLOW_CCF_PREFIX}{ref}" for ref in OF08_01_CCF_ROWS},
 }
 
@@ -131,6 +134,7 @@ def row_terms(framework: str, cols: set[str]) -> dict[str, RowTerms | None]:
     purchased-credit and unrated-corporate memo rows.
     """
     terms: dict[str, RowTerms | None] = {}
+    has_dilution = dilution_risk_expr(cols, framework) is not None
     for section_index, section in enumerate(get_irb_row_sections(framework)):
         for row in section.rows:
             ref = row.ref
@@ -141,11 +145,14 @@ def row_terms(framework: str, cols: set[str]) -> dict[str, RowTerms | None]:
             elif ref == "0070":
                 terms[ref] = None  # composed via any_of below
             elif ref == "0080":
-                terms[ref] = (("reporting_approach_origin", "slotting"),)
+                extra = ((_DILUTION_RISK, False),) if has_dilution else ()
+                terms[ref] = (("reporting_approach_origin", "slotting"), *extra)
             elif ref == "0175":
                 terms[ref] = (
                     ((_PURCHASED_CREDIT, True),) if _has_purchased_credit_inputs(cols) else None
                 )
+            elif ref == DILUTION_ROW and has_dilution:
+                terms[ref] = ((_DILUTION_RISK, True),)
             elif ref == "0190":
                 terms[ref] = (("c08_unrated_corp", True),)
             elif ref == "0200":
@@ -155,17 +162,18 @@ def row_terms(framework: str, cols: set[str]) -> dict[str, RowTerms | None]:
     return terms
 
 
-def grades_pred() -> RowPredicate:
+def grades_pred(*, exclude_dilution: bool = False) -> RowPredicate:
     """Row 0070 (obligor grades/pools) — the F-IRB/A-IRB non-slotting union.
 
     A two-limb ``any_of`` over ``reporting_approach_origin`` (slotting reports on
-    row 0080). Defined once and shared by ``c08._c08_01_spec`` (merges it into
+    row 0080 and Basel 3.1 dilution risk on row 0180). Defined once and shared by ``c08._c08_01_spec`` (merges it into
     every 0070 cell) and ``row_preds`` (rebuilds it for the generate post-passes),
     so the drill-down's spec and the generator's predicate never drift."""
+    extra = ((_DILUTION_RISK, False),) if exclude_dilution else ()
     return RowPredicate(
-        any_of=(
-            RowPredicate(equals=(("reporting_approach_origin", "foundation_irb"),)),
-            RowPredicate(equals=(("reporting_approach_origin", "advanced_irb"),)),
+        any_of=tuple(
+            RowPredicate(equals=(("reporting_approach_origin", approach), *extra))
+            for approach in ("foundation_irb", "advanced_irb")
         )
     )
 
@@ -181,7 +189,7 @@ def row_preds(terms: dict[str, RowTerms | None]) -> dict[str, RowPredicate | Non
     preds: dict[str, RowPredicate | None] = {}
     for ref, row in terms.items():
         if ref == "0070":
-            preds[ref] = grades_pred()
+            preds[ref] = grades_pred(exclude_dilution=terms.get(DILUTION_ROW) is not None)
         elif row is None:
             preds[ref] = None
         else:
@@ -205,6 +213,22 @@ def ccf_row_exprs(cols: set[str], framework: str) -> list[pl.Expr]:
 
 def _has_purchased_credit_inputs(cols: set[str]) -> bool:
     return {_PURCHASED_SUBTYPE, _PURCHASED_SOURCE_CLASS}.issubset(cols)
+
+
+def dilution_risk_expr(cols: set[str], framework: str) -> pl.Expr | None:
+    """Annex II §3.3.3.1: corporate and retail purchased dilution is not graded."""
+    if framework != c02_rows.FRAMEWORK_BASEL_3_1 or not _has_purchased_credit_inputs(cols):
+        return None
+    return (
+        (pl.col(_PURCHASED_SUBTYPE) == "dilution_risk")
+        & pl.col(_PURCHASED_SOURCE_CLASS).is_in(_PURCHASED_ELIGIBLE_CLASSES)
+    ).fill_null(value=False)
+
+
+def risk_axis_exprs(cols: set[str], framework: str) -> list[pl.Expr]:
+    """Materialise the Annex II risk-axis discriminator for OF 08.01."""
+    dilution = dilution_risk_expr(cols, framework)
+    return [] if dilution is None else [dilution.alias(_DILUTION_RISK)]
 
 
 def purchased_credit_exprs(cols: set[str], framework: str) -> list[pl.Expr]:
@@ -268,6 +292,7 @@ def inflow_context(inflow: InflowBreakdown | None) -> ReportingContext:
             substitution_inflow_off_bs=0.0,
             substitution_inflow_graded=0.0,
             substitution_inflow_slotting=0.0,
+            substitution_inflow_dilution=0.0,
         )
     return ReportingContext(
         substitution_inflow=inflow.total,
@@ -275,12 +300,14 @@ def inflow_context(inflow: InflowBreakdown | None) -> ReportingContext:
         substitution_inflow_off_bs=inflow.off_bs,
         substitution_inflow_graded=inflow.graded,
         substitution_inflow_slotting=inflow.slotting,
+        substitution_inflow_dilution=inflow.dilution,
         substitution_inflow_by_ccf=inflow.off_bs_by_ccf_row,
         off_bs_memo_inflows={
             "0010": inflow.off_bs,
             "0030": inflow.off_bs,
             "0070": inflow.off_bs_graded,
-            "0080": inflow.off_bs - inflow.off_bs_graded,
+            "0080": inflow.off_bs - inflow.off_bs_graded - inflow.off_bs_dilution,
+            DILUTION_ROW: inflow.off_bs_dilution,
             **inflow.off_bs_by_ccf_row,
         },
     )
@@ -303,6 +330,7 @@ def inflow_rows(inflow: InflowBreakdown | None) -> frozenset[str]:
         "0030": inflow.off_bs,
         "0070": inflow.graded,
         "0080": inflow.slotting,
+        DILUTION_ROW: inflow.dilution,
         **inflow.off_bs_by_ccf_row,
     }
     # Gated on the bound key set, so a component with no bound row keeps the

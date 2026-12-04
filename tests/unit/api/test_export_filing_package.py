@@ -377,3 +377,32 @@ def test_irb_filing_requires_period_sources_even_when_stocks_are_flat(tmp_path: 
     finally:
         rest._RUNS.pop(current_id, None)
         rest._RUNS.pop(prior_id, None)
+
+
+def test_unrelated_duplicate_key_is_not_a_filing_gate(basel_run, tmp_path) -> None:
+    from dataclasses import replace
+
+    from rwa_calc.api.models import APIError
+
+    response = replace(
+        basel_run,
+        errors=[
+            APIError(
+                code="DQ004",
+                severity="error",
+                category="data_quality",
+                message="Duplicate currency key",
+                details={"field_name": "currency"},
+            )
+        ],
+    )
+    outcome = ResultExporter().export_filing_package(
+        response,
+        tmp_path / "filing",
+        entity_identifier=LEI,
+        reference_date=REFERENCE_DATE,
+        allow_incomplete=True,
+        allow_rule_breaks=True,
+    )
+
+    assert outcome.written

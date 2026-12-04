@@ -200,7 +200,9 @@ class ExposureClassifier:
         # strictly intra-stage (migration Phase 1).
         classified = materialise_edge(classified, config, "classifier_exit")
 
-        classification_errors.extend(collect_classified_frame_warnings(classified))
+        classification_errors.extend(
+            collect_classified_frame_warnings(classified, pack=resolved_pack)
+        )
         classification_errors.extend(
             collect_group_threshold_warnings(classified, config, pack=resolved_pack)
         )

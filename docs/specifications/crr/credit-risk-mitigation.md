@@ -1630,8 +1630,8 @@ unfunded protection is applied to the original exposure (Part 3).
     the order in which items drew against a shared beneficiary (measured for cash collateral in
     `tests/integration/test_duplicate_collateral_reference_pipeline.py`, both regimes).
 
-    The repair is confined to that split. Two consumers read the collateral rows one by one,
-    each by its own `beneficiary_reference`, before the allocator runs and whether or not
+    Two other consumers read the collateral table by its own `beneficiary_reference`,
+    independently of the allocator and whether or not
     `collateral_links` names the item:
 
     - **Real-estate property attributes.** The hierarchy stage reads `property_ltv`,
@@ -1645,8 +1645,10 @@ unfunded protection is applied to the original exposure (Part 3).
       real-estate treatment (P1.450). The correct figure shares the property's value between
       the linked loans, and neither feed produces it today.
     - **Third-party deposits** (Art. 232(1)). They leave the collateral frame before the
-      allocator runs, so they are never split. A deposit is read through its **own**
-      beneficiary pair only; its `collateral_links` rows are not used. The CRM stage drops
+      allocator runs, so they are never split. A uniquely referenced deposit is read
+      through its **own** beneficiary pair only; its `collateral_links` rows are not used.
+      A repeated reference is ambiguous and gives no third-party deposit relief
+      (**CRM034**, Art. 193(2)); the user must correct the feed and rerun before filing. The CRM stage drops
       them before the allocator runs and raises one **CRM032** WARNING per deposit, naming
       the pair that is read (`third_party_deposit.py::drop_third_party_deposit_links`;
       P1.494, owner decision 2026-11-30). Only links whose reference has no row left in the
@@ -1671,9 +1673,9 @@ unfunded protection is applied to the original exposure (Part 3).
     Before P1.494 such a link failed the whole CRM stage and the run returned no results.
 
     With no links table, or with splitting disabled (the allocator then never runs), every
-    row is applied to its own beneficiary as stated — the engine reports the breach but does
-    not re-allocate the firm's rows (P1.444, owner decision). On each of these paths DQ004 is
-    the only control, and the firm must repair the feed. Paragraph 7 is PS1/26 text: the
+    ordinary collateral row is applied to its own beneficiary as stated. The engine
+    reports the breach but does not re-allocate those rows (P1.444, owner decision).
+    The firm must repair the feed. Paragraph 7 is PS1/26 text: the
     onshored CRR Art. 193 (legislation.gov.uk) has paragraphs (1)-(6) only, and the same
     behaviour applies under CRR because it rests on the input contract.
 

@@ -420,6 +420,7 @@ def _entry_to_raw(fingerprint: CalculationFingerprint, entry: ReusableRun) -> di
             "reporting_date": response.reporting_date.isoformat(),
             "results_path": str(response.results_path),
             "errors": [dataclasses.asdict(error) for error in response.errors],
+            "deposit_reference_control_applied": True,
             "evidence_directory": _opt_str(entry.evidence_directory),
             "summary_by_class_path": _opt_str(response.summary_by_class_path),
             "summary_by_approach_path": _opt_str(response.summary_by_approach_path),
@@ -467,6 +468,14 @@ def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
         uses_non_credit_internal_models=fp_raw.get("uses_non_credit_internal_models", False),
     )
     resp_raw = raw["response"]
+    errors = [APIError(**error) for error in resp_raw["errors"]]
+    if not resp_raw.get("deposit_reference_control_applied") and any(
+        error.code == "DQ004" and (error.details or {}).get("field_name") == "collateral_reference"
+        for error in errors
+    ):
+        # Older DQ004 records do not say whether a duplicate was a deposit;
+        # recompute these runs rather than reuse potentially understated results.
+        raise ValueError("Collateral duplicates require recalculation under the deposit control")
     # Decimal fields persist as strings (SummaryStatistics has no string fields,
     # so every string value round-trips back to Decimal); int/bool pass through.
     summary_kwargs: dict[str, Any] = {
@@ -482,7 +491,7 @@ def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
     evidence_directory = _opt_path(resp_raw.get("evidence_directory"))
     evidence = ReportingEvidence.from_directory(evidence_directory) if evidence_directory else None
     response = CalculationResponse(
-        errors=[APIError(**error) for error in resp_raw["errors"]],
+        errors=errors,
         reporting_evidence=evidence,
         success=True,
         framework=resp_raw["framework"],

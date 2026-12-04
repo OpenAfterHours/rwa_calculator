@@ -60,18 +60,26 @@ from __future__ import annotations
 
 from datetime import date
 from functools import cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import polars as pl
 import pytest
 
+from rwa_calc.api import CreditRiskCalc
+from rwa_calc.api.export import ResultExporter
 from rwa_calc.contracts.bundles import RawDataBundle
 from rwa_calc.contracts.config import CalculationConfig, PermissionMode
 from rwa_calc.contracts.errors import CalculationError, ErrorSeverity
 from rwa_calc.domain.enums import CQS
 from rwa_calc.engine.pipeline import PipelineOrchestrator
 from rwa_calc.rulebook.resolve import resolve
+from rwa_filer.xbrl.reader import read_instance
 from tests.fixtures.raw_bundle import make_raw_bundle
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from rwa_calc.api.models import CalculationResponse
 
 _REGIMES: tuple[str, ...] = ("crr", "b31")
 _REPORTING_DATE: dict[str, date] = {"crr": date(2026, 6, 30), "b31": date(2027, 6, 30)}
@@ -504,26 +512,27 @@ def test_a_link_to_a_shared_reference_still_splits_its_own_bank_row(regime: str)
              linked to LN_C, and a 400,000 deposit held by the CQS 2
              institution with its own pair at LN_B.
     Act:     one run per regime.
-    Assert:  the deposit protects LN_B by its own pair (400,000 x g +
-             600,000 x r), the own-bank row is split onto LN_C by the link
-             (E* = 600,000, so 600,000 x r), DQ004 reports the duplicate, and no
+    Assert:  the deposit gives no relief to LN_B (CRM034); the own-bank row
+             still splits onto LN_C by the link (E* = 600,000, so 600,000 x r).
+             DQ004 reports the duplicate, and no
              CRM032 calls X an unused deposit link.
     Guards:  the first revision dropped every link naming a reference that had
              ANY deposit row, so LN_C lost the own-bank cash (1,000,000) and a
              CRM032 was raised; the main tree gives these figures (no crash).
     """
     # Arrange
-    g, r = _HOLDER_RW[regime], _OBLIGOR_RW[regime]
+    r = _OBLIGOR_RW[regime]
 
     # Act
     rwea, errors = _run(regime, "shared_reference")
 
     # Assert
     assert not _pipeline_errors(errors), f"{regime}: {_pipeline_errors(errors)}"
-    assert rwea.get("LN_B") == pytest.approx(_DEPOSIT * g + (_DRAWN - _DEPOSIT) * r, abs=1e-3)
+    assert rwea.get("LN_B") == pytest.approx(_DRAWN * r, abs=1e-3)
     assert rwea.get("LN_C") == pytest.approx((_DRAWN - _DEPOSIT) * r, abs=1e-3)
     codes = {(e.code, e.severity) for e in errors}
     assert ("DQ004", ErrorSeverity.ERROR) in codes, f"{regime}: {sorted(c for c, _ in codes)}"
+    assert ("CRM034", ErrorSeverity.ERROR) in codes
     assert not [e for e in errors if e.code == _CRM032], f"{regime}: unexpected CRM032"
 
 
@@ -551,3 +560,133 @@ def test_a_linked_own_issue_item_is_reported_and_gives_nothing(regime: str) -> N
     named = {(e.code, e.severity.value) for e in errors if "C_OWN" in e.message}
     assert ("CRM015", "warning") in named, f"{regime}: {named}"
     assert (_CRM009, "warning") in named, f"{regime}: {named}"
+
+
+@pytest.fixture
+def calculate_deposit_book(tmp_path: Path):
+    """Write production table paths and calculate through the public service."""
+
+    def calculate(variant: str) -> CalculationResponse:
+        duplicate = variant != "valid_split"
+        refs = ("DEPOSIT_X", "DEPOSIT_X") if duplicate else ("PORTION_1", "PORTION_2")
+        values = (400_000.0, 400_000.0) if duplicate else (250_000.0, 150_000.0)
+        rows = [
+            {**_collateral_row(ref, ("loan", loan), held=True), "market_value": value}
+            for ref, loan, value in zip(refs, _LOANS, values, strict=True)
+        ]
+        if variant == "duplicate_reversed":
+            rows.reverse()
+        links = (
+            _links([("DEPOSIT_X", loan) for loan in _LOANS])
+            if variant == "duplicate_linked"
+            else None
+        )
+        bundle = make_raw_bundle(
+            loans=_loans(),
+            counterparties=_counterparties(),
+            collateral=pl.DataFrame(rows, schema_overrides=_COLLATERAL_SCHEMA),
+            collateral_links=links,
+        )
+        data = tmp_path / variant
+        for frame, name in (
+            (bundle.facilities, "exposures/facilities"),
+            (bundle.loans, "exposures/loans"),
+            (bundle.counterparties, "counterparty/counterparties"),
+            (bundle.facility_mappings, "exposures/facility_mapping"),
+            (bundle.lending_mappings, "mapping/lending_mapping"),
+            (bundle.collateral, "collateral/collateral"),
+            (bundle.collateral_links, "collateral/collateral_links"),
+        ):
+            if frame is not None:
+                path = data / f"{name}.parquet"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                frame.sink_parquet(path)
+        return CreditRiskCalc(
+            data,
+            "BASEL_3_1",
+            _REPORTING_DATE["b31"],
+            cache_dir=tmp_path / "cache" / variant,
+        ).calculate()
+
+    return calculate
+
+
+@pytest.mark.parametrize("variant", ["duplicate", "duplicate_reversed", "duplicate_linked"])
+def test_one_deposit_reference_cannot_reduce_two_loans(
+    calculate_deposit_book, variant: str
+) -> None:
+    """Article 193(2), (7)(b): ambiguous duplicate supply gives neither loan protection."""
+    response = calculate_deposit_book(variant)
+
+    assert response.success
+    ledger = response.collect_results().sort("exposure_reference")
+    assert ledger["exposure_reference"].to_list() == list(_LOANS)
+    assert ledger["rwa_final"].to_list() == pytest.approx([1_000_000, 1_000_000])
+    assert ledger["third_party_deposit_value"].to_list() == pytest.approx([0, 0])
+    assert [e.details["actual_value"] for e in response.errors if e.code == "DQ004"] == [
+        "DEPOSIT_X"
+    ]
+    assert sum(e.code == _CRM032 for e in response.errors) == (variant == "duplicate_linked")
+
+
+@pytest.mark.parametrize("override", [False, True])
+def test_ambiguous_deposit_prevents_public_filing(
+    calculate_deposit_book, tmp_path: Path, override: bool
+) -> None:
+    response = calculate_deposit_book("duplicate")
+    output_dir = tmp_path / "duplicate-filing"
+
+    with pytest.raises(ValueError, match="DEPOSIT_X"):
+        ResultExporter().export_filing_package(
+            response,
+            output_dir,
+            entity_identifier="5493001KJTIIGC8Y1R12",
+            reference_date=_REPORTING_DATE["b31"],
+            allow_incomplete=override,
+            allow_rule_breaks=override,
+        )
+
+    assert not output_dir.exists()
+
+
+def test_identified_deposit_portions_keep_their_value_through_public_filing(
+    calculate_deposit_book, tmp_path: Path
+) -> None:
+    # Article 120 Table 3: 30% for an ordinary CQS 2 institution. Against
+    # 100%-weighted borrowers each £1 of deposit reduces RWA by 70p.
+    response = calculate_deposit_book("valid_split")
+    ledger = response.collect_results().sort("exposure_reference")
+
+    assert response.success
+    assert ledger["rwa_final"].to_list() == pytest.approx([825_000, 895_000])
+    assert ledger["third_party_deposit_value"].to_list() == pytest.approx([250_000, 150_000])
+    assert not [e for e in response.errors if e.code == "DQ004"]
+    outcome = ResultExporter().export_filing_package(
+        response,
+        tmp_path / "split-filing",
+        entity_identifier="5493001KJTIIGC8Y1R12",
+        reference_date=_REPORTING_DATE["b31"],
+        # The synthetic book has no firm-level filing perimeter.
+        allow_incomplete=True,
+        allow_rule_breaks=True,
+    )
+
+    assert outcome.mapping.placed_cells > 0
+    assert outcome.written
+    assert outcome.package and outcome.package.instance_path
+    reading = read_instance(outcome.package.instance_path)
+    assert not reading.findings
+    corporate_total = reading.ret.facts.filter(
+        (pl.col("table") == "OF07.00.01.01")
+        & (pl.col("sheet") == "0008")  # Corporates.
+        & (pl.col("row") == "0010")  # Total exposures.
+    )
+    # The Art. 232 deposit substitution is other funded protection (0080);
+    # its £400k outflow (0090) leaves £1.6m (0110), and RWA is £1.72m (0220).
+    expected = {"0080": -400_000, "0090": -400_000, "0110": 1_600_000, "0220": 1_720_000}
+    observed = dict(
+        corporate_total.filter(pl.col("column").is_in(list(expected)))
+        .select("column", "value")
+        .iter_rows()
+    )
+    assert observed == pytest.approx(expected)

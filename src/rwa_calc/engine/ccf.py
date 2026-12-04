@@ -582,6 +582,7 @@ class CCFCalculator:
             ("interest", pl.lit(0.0).alias("interest")),
             ("is_revolving", pl.lit(False).alias("is_revolving")),
             ("ead_modelled", pl.lit(None).cast(pl.Float64).alias("ead_modelled")),
+            ("exposure_type", pl.lit(None).cast(pl.String).alias("exposure_type")),
             # PRA PS1/26 Art. 111(1) Table A1 Row 4(b): a tri-state flag (null =
             # not stated, derived under Basel 3.1 from the evidence columns
             # below — RE-14). Absent means not stated; with the evidence columns
@@ -1051,6 +1052,11 @@ class CCFCalculator:
                 own_ead_population = (
                     own_ead_population & ~_is_revolving_purchased_receivable_commitment()
                 )
+            fully_drawn_modelled = (
+                (pl.col("exposure_type") == "loan")
+                & pl.col("ead_modelled").is_not_null()
+                & (pl.col("nominal_after_provision") == 0.0)
+            )
             has_modelled_ead = pl.col("ead_modelled").is_not_null() & own_ead_population
 
             # Floor (b): facility-level EAD floor for Art. 166D(3) single-EAD approach
@@ -1074,6 +1080,8 @@ class CCFCalculator:
                         floor_c,
                     )
                 )
+                .when(is_airb & fully_drawn_modelled)
+                .then(pl.max_horizontal(pl.col("ead_modelled"), floor_c))
                 .when(is_airb)
                 .then(
                     # Standard CCF approach: floor (c) as belt-and-suspenders

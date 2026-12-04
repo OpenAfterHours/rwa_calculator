@@ -239,6 +239,8 @@ def collect_input_warnings(
 
 def collect_classified_frame_warnings(
     classified: pl.LazyFrame,
+    *,
+    pack: ResolvedRulepack,
 ) -> list[CalculationError]:
     """Roll the per-row classification warnings up from ONE collect.
 
@@ -291,6 +293,9 @@ def collect_classified_frame_warnings(
     - **CLS020** — a slotted exposure has conflicting default evidence. The audit
       records the initial grade and default flag alongside the effective values.
 
+    - **CRM035** (critical) — one A-IRB umbrella EAD would be repeated on
+      multiple positive MOF legs; the filing cannot use that result.
+
     One collect for the roll-up: ``engine_eager_collect_sites`` is a
     non-increasing ratchet, so a new roll-up joins this select rather than
     adding a materialisation.
@@ -329,6 +334,11 @@ def collect_classified_frame_warnings(
         pl.col(FSE_FROM_FI_SCALAR_COLUMN).sum().alias("fse_from_fi_scalar"),
         pl.col(FI_SCALAR_OUTSIDE_FSE_SCOPE_COLUMN).sum().alias("fi_scalar_outside_fse_scope"),
         *[expr.alias(name) for name, expr in material_dependence_count_exprs().items()],
+        (
+            _ambiguous_umbrella_estimates()
+            if pack.feature("airb_ead_floor_applies")
+            else pl.lit([], dtype=pl.List(pl.String))
+        ).alias("ambiguous_umbrella_estimates"),
     ).collect()
 
     errors: list[CalculationError] = []
@@ -384,7 +394,47 @@ def collect_classified_frame_warnings(
                 n_unverified=re008["unverified"],
             )
         )
+    errors.extend(
+        CalculationError(
+            code="CRM035",
+            severity=ErrorSeverity.CRITICAL,
+            category=ErrorCategory.DATA_QUALITY,
+            message=(
+                "One A-IRB whole-facility EAD would be counted on multiple legs. "
+                "Supply a validated non-overlapping facility/model allocation; "
+                "this calculation cannot be filed."
+            ),
+            exposure_reference=root,
+            field_name="ead_modelled",
+            regulatory_reference="PS1/26 Art. 166D(3), (5)(b)",
+        )
+        for root in counts["ambiguous_umbrella_estimates"].to_list()[0]
+    )
     return errors
+
+
+def _ambiguous_umbrella_estimates() -> pl.Expr:
+    """List roots whose own estimate would be copied onto actual MOF legs.
+
+    The facility-share fan-out produces candidates, not additive exposures.
+    A separate child estimate is not a copy of the root estimate. Leave the
+    diagnostic ledger intact, but mark the public run failed before filing.
+    """
+    root = pl.col("root_facility_reference")
+    candidate = (
+        (pl.col("approach") == ApproachType.AIRB.value)
+        & (pl.col("exposure_type") == "facility_undrawn")
+        & pl.col("is_revolving")
+        & pl.col("is_obs_commitment")
+        & ~pl.col("is_purchased_receivable_commitment").eq_missing(True)
+        & ~pl.col("is_facility_share_candidate").eq_missing(True)
+        & pl.col("ead_modelled").is_not_null()
+        & (pl.col("nominal_amount") > 0)
+        & (pl.col("source_facility_reference") == root)
+    )
+    multiple = candidate.sum().over(root) > 1
+    has_sublimit = (candidate & pl.col("mof_risk_type_source").is_not_null()).any().over(root)
+    return root.filter(candidate & multiple & has_sublimit).unique().sort().implode()
 
 
 @cites("CRR Art. 123")

@@ -172,6 +172,15 @@ def unify_exposures(
     exposures = _join_facility_metadata(
         exposures, facility_mappings, facility_root_lookup, facility_edges
     )
+    if (
+        facilities is not None
+        and config is not None
+        and pack is not None
+        and pack.feature("airb_ead_floor_applies")
+    ):
+        exposures = _attach_fully_drawn_revolver_ead(
+            exposures, facilities, facility_mappings, config.base_currency
+        )
     # The QRRE umbrella cap's drawings are put in each root facility's currency
     # at the same rates headroom netting reads (P1.355).
     exposures = propagate_facility_qrre_columns(
@@ -182,12 +191,80 @@ def unify_exposures(
     return exposures, errors
 
 
+def _attach_fully_drawn_revolver_ead(
+    exposures: pl.LazyFrame,
+    facilities: pl.LazyFrame,
+    mappings: pl.LazyFrame,
+    reporting_currency: str,
+) -> pl.LazyFrame:
+    """Carry Art. 166D(4) EAD onto a fully used, single-loan commitment.
+
+    No synthetic undrawn leg survives zero headroom. Attach the model value
+    only for a same-borrower, reporting-currency root with exactly one directly
+    mapped loan and no other mapped utilisation or sublimit. The CCF stage
+    checks the sealed A-IRB approach and floors the model amount before CRM.
+    """
+    single_child = (
+        mappings.group_by("parent_facility_reference")
+        .agg(pl.len().alias("_child_count"))
+        .filter(pl.col("_child_count") == 1)
+        .select("parent_facility_reference")
+    )
+    modelled_facilities = (
+        facilities.filter(
+            pl.col("facility_reference").is_unique()
+            & pl.col("is_revolving")
+            & pl.col("is_obs_commitment")
+            & ~pl.col("is_purchased_receivable_commitment").eq_missing(True)
+            & (pl.col("currency") == reporting_currency)
+            & (pl.col("limit") > 0)
+            & pl.col("ead_modelled").is_finite()
+        )
+        .select(
+            "facility_reference",
+            pl.col("limit").alias("_fully_drawn_limit"),
+            pl.col("counterparty_reference").alias("_fully_drawn_obligor"),
+            pl.col("ead_modelled").alias("_fully_drawn_ead"),
+        )
+        .join(
+            single_child,
+            left_on="facility_reference",
+            right_on="parent_facility_reference",
+            how="semi",
+        )
+    )
+    eligible = (
+        (pl.col("exposure_type") == "loan")
+        & ~pl.col("is_sft").eq_missing(True)
+        & pl.col("purchased_receivables_subtype").is_null()
+        & (pl.col("facility_hierarchy_depth") == 1)
+        & (pl.col("currency") == reporting_currency)
+        & (pl.col("counterparty_reference") == pl.col("_fully_drawn_obligor"))
+        & (pl.col("drawn_amount") == pl.col("_fully_drawn_limit"))
+    )
+    return (
+        exposures.join(
+            modelled_facilities,
+            left_on="root_facility_reference",
+            right_on="facility_reference",
+            how="left",
+        )
+        .with_columns(
+            pl.when(eligible)
+            .then(pl.col("_fully_drawn_ead"))
+            .otherwise(pl.col("ead_modelled"))
+            .alias("ead_modelled")
+        )
+        .drop("_fully_drawn_limit", "_fully_drawn_obligor", "_fully_drawn_ead")
+    )
+
+
 def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
     """Project the loans frame onto the unified exposure schema.
 
-    Loans are drawn exposures, so CCF fields are N/A — EAD = drawn_amount +
-    interest directly. CCF only applies to off-balance sheet items (undrawn
-    commitments, contingents).
+    Loans are drawn exposures: CCF fields do not apply. The default EAD basis
+    is drawn amount plus interest; a verified Art. 166D(4) facility estimate
+    can be attached later from the mapped facility.
     """
     loan_select_exprs = [
         pl.col("loan_reference").alias("exposure_reference"),
@@ -242,7 +319,9 @@ def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
         # facility_undrawn legs, which do carry it.
         pl.lit(None).cast(pl.String).alias("obs_product"),
         pl.lit(None).cast(pl.Float64).alias("ccf_modelled"),  # N/A for drawn loans
-        pl.lit(None).cast(pl.Float64).alias("ead_modelled"),  # N/A for drawn loans
+        pl.lit(None)
+        .cast(pl.Float64)
+        .alias("ead_modelled"),  # only inherited from a verified facility
         pl.lit(None).cast(pl.Boolean).alias("is_short_term_trade_lc"),  # N/A for drawn loans
         pl.lit(None).cast(pl.Boolean).alias("is_obs_commitment"),  # N/A for drawn loans
         # PRA PS1/26 Art. 111(1) Table A1 Row 4(b) and Art. 166A(5): both

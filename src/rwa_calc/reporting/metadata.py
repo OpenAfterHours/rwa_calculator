@@ -133,15 +133,14 @@ class ReportingContext:
         substitution_inflow_on_bs / _off_bs: That same inflow split by the
             balance-sheet side of the legs it came from, for C 08.01 rows 0020
             and 0030.
-        substitution_inflow_graded / _slotting: That same inflow split by the
-            post-substitution IRB treatment of the legs it came from, for
-            C 08.01 rows 0070 and 0080.
+        substitution_inflow_graded / _slotting / _dilution: That same inflow
+            split by IRB treatment, for C 08.01 rows 0070, 0080 and 0180.
         substitution_inflow_by_ccf: The off-balance-sheet part split by the
             conversion-factor row of the legs it came from, for OF 08.01's
             breakdown of row 0030 (rows 0031-0035 and 0001), so ``boe_b0742``
             (row 0030 = the sum of those rows) holds on columns 0080 / 0090.
 
-    WHY THE INFLOW NEEDS FOUR SPLITS AS WELL AS A TOTAL. C 08.01 decomposes its
+    WHY THE INFLOW NEEDS SPLITS AS WELL AS A TOTAL. C 08.01 decomposes its
     total row TWICE over the same columns, and both decompositions were published
     as ERROR-severity rules in BoE taxonomy v4.0.0 (withdrawn in v4.1.1; EBA
     ``v0338_m`` still states the second): ``boe_b0744`` is
@@ -164,6 +163,7 @@ class ReportingContext:
     substitution_inflow_off_bs: float | None = None
     substitution_inflow_graded: float | None = None
     substitution_inflow_slotting: float | None = None
+    substitution_inflow_dilution: float | None = None
     substitution_inflow_by_rw: Mapping[str, float] | None = None
     substitution_inflow_by_ccf: Mapping[str, float] | None = None
     off_bs_memo_inflows: Mapping[str, float] | None = None
@@ -189,6 +189,8 @@ class ReportingContext:
             return self.substitution_inflow_graded
         if key == "substitution_inflow_slotting":
             return self.substitution_inflow_slotting
+        if key == "substitution_inflow_dilution":
+            return self.substitution_inflow_dilution
         if key.startswith(SUBSTITUTION_INFLOW_RW_PREFIX):
             band = key[len(SUBSTITUTION_INFLOW_RW_PREFIX) :]
             return (self.substitution_inflow_by_rw or {}).get(band, 0.0)

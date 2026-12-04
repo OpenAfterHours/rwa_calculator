@@ -951,7 +951,9 @@ def _c08_01_spec(framework: str, cols: set[str], ead_col: str, rwa_col: str) -> 
         terms = row_terms.get(row.ref)
         netting = row.ref not in C08_01_NETTING_EXEMPT_ROWS
         if row.ref == "0070":
-            pred = c08_01_rows.grades_pred()
+            pred = c08_01_rows.grades_pred(
+                exclude_dilution=row_terms.get(c08_01_rows.DILUTION_ROW) is not None
+            )
             for col_ref, cell in _value_cells(
                 (),
                 cols,
@@ -1041,6 +1043,7 @@ def c08_01_plans(
         destination="irb",
         destination_key=inflow_sheet_key(cols, ec_col, framework),
         ccf_row_expr=c08_01_rows.ccf_row_expr(cols, framework),
+        dilution_expr=c08_01_rows.dilution_risk_expr(cols, framework),
     )
     if len(irb_df) == 0 and not inflow_map:
         return {}
@@ -1051,6 +1054,7 @@ def c08_01_plans(
     irb_df = _prepare(irb_df, data_cols).with_columns(
         *c08_01_rows.ccf_row_exprs(data_cols, framework),
         *c08_01_rows.purchased_credit_exprs(data_cols, framework),
+        *c08_01_rows.risk_axis_exprs(data_cols, framework),
     )
     c08_01_rows.warn_if_unbucketed(irb_df, framework)
     spec = _c08_01_spec(framework, data_cols, ead_col, rwa_col)
@@ -1208,11 +1212,19 @@ def c08_02_plans(
     if pd_col is None:
         errors.append("C08.02: No PD column available — skipping PD grade breakdown")
         return {}
-    irb_df = non_slotting(results, cols, both_bases=True).collect()
+    dilution = c08_01_rows.dilution_risk_expr(cols, framework)
+    grade_population = non_slotting(results, cols, both_bases=True)
+    irb_df = (
+        grade_population if dilution is None else grade_population.filter(~dilution)
+    ).collect()
     # The GRADED component only: C 08.02 excludes slotting, and the tie-out it must
     # satisfy is against C 08.01 row 0070, which is the F-IRB/A-IRB union.
     inflow_map = irb_origin_inflows(
-        results, cols, destination="irb", destination_key=inflow_sheet_key(cols, ec_col, framework)
+        results,
+        cols,
+        destination="irb",
+        destination_key=inflow_sheet_key(cols, ec_col, framework),
+        dilution_expr=dilution,
     )
     graded = {ec: flow.graded for ec, flow in inflow_map.items() if flow.graded}
     if len(irb_df) == 0 and not graded:

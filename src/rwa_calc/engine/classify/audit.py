@@ -120,6 +120,7 @@ from rwa_calc.engine.classify.subtypes import (
 from rwa_calc.engine.entity_class_maps import entity_types_by_sa_class
 from rwa_calc.engine.sa.jurisdiction import pse_equivalence_unasserted_expr
 from rwa_calc.engine.thresholds import regulatory_threshold
+from rwa_calc.engine.utils import partition_by_nullable
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -420,7 +421,8 @@ def _ambiguous_umbrella_estimates() -> pl.Expr:
     A separate child estimate is not a copy of the root estimate. Leave the
     diagnostic ledger intact, but mark the public run failed before filing.
     """
-    root = pl.col("root_facility_reference")
+    root_key = "root_facility_reference"
+    root = pl.col(root_key)
     candidate = (
         (pl.col("approach") == ApproachType.AIRB.value)
         & (pl.col("exposure_type") == "facility_undrawn")
@@ -432,9 +434,13 @@ def _ambiguous_umbrella_estimates() -> pl.Expr:
         & (pl.col("nominal_amount") > 0)
         & (pl.col("source_facility_reference") == root)
     )
-    multiple = candidate.sum().over(root) > 1
-    has_sublimit = (candidate & pl.col("mof_risk_type_source").is_not_null()).any().over(root)
-    return root.filter(candidate & multiple & has_sublimit).unique().sort().implode()
+    is_sublimit = candidate & pl.col("mof_risk_type_source").is_not_null()
+    ambiguous = partition_by_nullable(
+        ((candidate.sum() > 1) & is_sublimit.any()).over(root_key),
+        root_key,
+        pl.lit(False),
+    )
+    return root.filter(candidate & ambiguous).unique().sort().implode()
 
 
 @cites("CRR Art. 123")

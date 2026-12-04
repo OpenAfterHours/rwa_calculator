@@ -19,14 +19,7 @@ from tests.fixtures.raw_bundle import make_raw_bundle
     ("years", "residual_value", "rwea"),
     [
         (1, 480_000.0, 480_000.0),
-        pytest.param(
-            5,
-            4_000_000.0,
-            800_000.0,
-            marks=pytest.mark.xfail(
-                strict=True, raises=AssertionError, reason="P1.360 lease term is lost before SA"
-            ),
-        ),
+        (5, 4_000_000.0, 800_000.0),
     ],
 )
 def test_lease_residual_value_in_of07(years: int, residual_value: float, rwea: float) -> None:

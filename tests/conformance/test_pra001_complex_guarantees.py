@@ -31,7 +31,9 @@ _OF09 = "OF09.01.01.01"
 
 
 @cache
-def _run(*, cancellable: bool, shorter: bool) -> tuple[pl.DataFrame, pl.DataFrame]:
+def _run(
+    *, cancellable: bool, shorter: bool, rated_crown: bool = True
+) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Two mutually exclusive claims: GBP 800k Crown plus EUR 200k at par."""
     cps = pl.DataFrame(
         [
@@ -59,6 +61,7 @@ def _run(*, cancellable: bool, shorter: bool) -> tuple[pl.DataFrame, pl.DataFram
                 "cqs": cqs,
             }
             for party, cqs in [("exporter", 5), ("crown", 1), ("bank", 3)]
+            if party != "crown" or rated_crown
         ]
     )
     contingents = pl.DataFrame(

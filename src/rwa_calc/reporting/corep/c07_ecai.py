@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import polars as pl
 
+from rwa_calc.reporting.kernel.columns import own_rwea
+
 
 def lending_assessments(frame: pl.DataFrame) -> pl.DataFrame:
     """Resolve the post-CRM ECAI split when this book's lending evidence is complete.
@@ -61,5 +63,9 @@ def lending_assessments(frame: pl.DataFrame) -> pl.DataFrame:
     )
     resolved = frame.select(assessment).to_series()
     if resolved.null_count():
-        return frame
+        # An unresolved assessment contributes to neither monetary subtotal when
+        # its reported own-approach RWEA is exactly zero. Keep its flag null.
+        rwa = own_rwea(set(frame.columns), "rwa_final", "rwa_post_factor", "rwa")
+        if rwa is None or (resolved.is_null() & frame[rwa].ne(0).fill_null(True)).any():
+            return frame
     return frame.with_columns(resolved)

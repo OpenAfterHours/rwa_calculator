@@ -56,6 +56,8 @@ The repository documents these formula interpretations under PI-06, PI-07, PI-15
 
 Arelle 2.47.5 independently evaluated six selected rule/scenario combinations on three actual XBRL instances using the Bank ZIP. All six agreed with the native validator on verdict and count. For the mixed retail book (PRA-027), `boe_b0703` had 17 satisfied and six unsatisfied comparisons. For the overlapping guarantees (PRA-051) all 22 comparisons held. For purchased receivables (PRA-071) all 14 comparisons in the OF09 parent breakdown held and each of the three cross-template equations failed once. These are local checks. [Independent results and instance hashes](referee.csv)
 
+The GitHub clean-install check also reproduced the web UI startup failure previously observed on master when FastAPI 0.165.1 resolves with opentelemetry-api 1.46.0. It fails at the telemetry logger call. The locked development environment ran the calculator, filing validator and replay. [Clean-install CI log](https://github.com/OpenAfterHours/rwa_calculator/actions/runs/47414806235/job/145327753972) · [Earlier base-revision reproduction](https://github.com/OpenAfterHours/rwa_calculator/pull/599)
+
 ## Replay the review
 
 Run the same evidence script from each target checkout, with that checkout first on the Python import path. Each fingerprint covers the date, approach and complete raw tables. Duplicate inputs and scenario names fail catalogue validation. A missing or duplicate required fact fails a comparison, as does a difference greater than £0.005. Only explicitly marked zero-amount checks accept an absent fact. The IRB reference formula uses the standard-library normal distribution independently of the calculator. The replay returns a nonzero status for monetary discrepancies or unexpected calculator diagnostics. Filing verdicts are always recorded separately.
@@ -85,7 +87,7 @@ git merge --no-edit 37d4689098de8b22ddc19b8ac6db32b1b342758a
 git merge --no-edit ce2a6e332d86a975cd203b13388a3fe4a3d8f75f
 uv run python "$review_dir/run.py" /tmp/pra001-prior
 git merge --no-edit 2815e43e29b42122e6e71f12bf38e7bfc449d3e4
-git merge --no-edit 8b60b196a98944b5b7ee514391b6edc065fc42c2
+git merge --no-edit 87741edae9d51291422614196e86ad8149140f26
 uv run python "$review_dir/run.py" /tmp/pra001-reviewed --write-inputs /tmp/pra001-inputs.jsonl
 ```
 

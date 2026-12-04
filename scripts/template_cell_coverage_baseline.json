@@ -418,19 +418,19 @@
     "excludes": {
       "tests/fixtures/reporting_funded_protection_portfolio.py": "WITHHELD from RUNS deliberately, not an oversight. Registering it needs a config electing the Art. 222 SIMPLE Method (_fcsm_config); registered against _sa_config, which defaults to comprehensive, the fixture sits in the gate with its own feature silenced - C 07.00 col 0070 reads 0.00 under comprehensive and non-zero under SIMPLE on the identical bundle, and dropping its two runs left this census at 210 live / 129 dead unchanged, so it contributed no liveness. Registered CORRECTLY it exposes two ERROR-severity supervisory breaks (boe_b0471, v0308_m) that predate the carrier fix, so the registration is filed as a Tier 1 item with the Art. 222 defect rather than banked here. Its canonical config lives in tests/acceptance/reporting/test_funded_protection_coverage.py. Registering it should move the Simple Method (C 07.00 col 0070) and Art. 199 (C 08.01/02 cols 0200/0210, CR7-A cols e/f) columns off NO_FIXTURE."
     },
-    "seconds": 296.1
+    "seconds": 225.3
   },
   "counts": {
     "template_column_pairs": 413,
-    "live": 307,
-    "dead": 106,
+    "live": 309,
+    "dead": 104,
     "emitted_pairs": 375,
     "never_emitted_pairs": 38,
     "non_numeric_columns_excluded": 10,
-    "frames": 1887,
-    "numeric_cells": 639911,
-    "non_null_cells": 125922,
-    "non_zero_cells": 34736,
+    "frames": 1888,
+    "numeric_cells": 641855,
+    "non_null_cells": 126218,
+    "non_zero_cells": 34871,
     "cell_fill_pct": 5.43
   },
   "caveats": [
@@ -466,18 +466,6 @@
       "id": "corep/c07_00/0120",
       "reason_code": "ENGINE_CANNOT_PRODUCE",
       "reason": "Volatility adjustment to the exposure - bound to the recorded constant 0.0; the exposure-side He of the comprehensive method is not carried out of the CRM stage.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c07_00/0230",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: with ECAI credit assessment - bound only when sa_cqs is present, and sa_cqs is never sealed onto the aggregator exit (reporting/corep/c07.py); it exists on synthetic unit frames only.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c07_00/0235",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Of which: without ECAI credit assessment (B31) - the sa_cqs twin of col 0230, same never-sealed carrier.",
       "status": "always_zero"
     },
     {
@@ -1106,6 +1094,8 @@
     "corep/c07_00/0216",
     "corep/c07_00/0217",
     "corep/c07_00/0220",
+    "corep/c07_00/0230",
+    "corep/c07_00/0235",
     "corep/c08_01/0010",
     "corep/c08_01/0020",
     "corep/c08_01/0030",

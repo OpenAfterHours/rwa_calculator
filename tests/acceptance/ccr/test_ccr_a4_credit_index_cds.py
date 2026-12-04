@@ -7,8 +7,8 @@ Pipeline position:
 
 Key responsibilities:
 - Validate credit adjusted notional per CRR Art. 279b(1)(a):
-  d = N × SD(S, E), S floored at 0.04y, E = 1826/365.25 ≈ 4.9993155y.
-  d ≈ 100m × 4.3834912427 ≈ 442,345,126.937 GBP.
+  d = N × SD(S, E), S = 0 at inception, E = 1826/365.25 ≈ 4.9993155y.
+  d ≈ 100m × 4.4234512694 ≈ 442,345,126.937 GBP.
 - Validate credit PFE add-on per Art. 277a + 280 Table 2:
   SF_IDX_IG = 0.0038 (NOT SF_SN_IG=0.0046 used in CCR-A3), rho_IDX=0.80.
   Single-entity collapse → AddOn = 1,680,911.482 GBP.
@@ -22,9 +22,9 @@ Scenario:
     no collateral, no margin agreement.
 
 Hand-calculation reference (see golden_ccr_a4.py docstring for full derivation):
-    S = max(0, 0.04) = 0.04
+    S = 0 at inception
     E = 1826 / 365.25 ≈ 4.9993155
-    SD(0.04, 4.9993155) ≈ 4.3834912427
+    SD(0, 4.9993155) ≈ 4.4234512694
     d ≈ 442,345,126.937 GBP
     EN = 1.0 × 442,345,126.937 × 1.0 = 442,345,126.937
     SF_IDX_IG = 0.0038 (credit index, Art. 280 Table 2)
@@ -39,7 +39,7 @@ Hand-calculation reference (see golden_ccr_a4.py docstring for full derivation):
     RWA ≈ 1,176,638.038
 
 Key distinction from CCR-A3 (single-name):
-    CCR-A3 uses is_index=False → SF=0.0046, rho=0.50 → AddOn ≈ 2,016,364.569
+    CCR-A3 uses is_index=False → SF=0.0046, rho=0.50 → AddOn ≈ 2,034,787.584
     CCR-A4 uses is_index=True  → SF=0.0038, rho=0.80 → AddOn ≈ 1,680,911.482
     The is_index flag is the load-bearing difference.
 
@@ -177,7 +177,7 @@ class TestCCR_A4_CreditIndexCDS:
     def test_addon_not_single_name(self, ccr_a4_result: dict) -> None:
         """Credit index add-on must NOT equal the CCR-A3 single-name value (SF=0.0046).
 
-        CCR-A3 single-name add-on ≈ 2,016,364.569 (SF_SN_IG=0.0046).
+        CCR-A3 single-name add-on ≈ 2,034,787.584 (SF_SN_IG=0.0046).
         CCR-A4 credit index add-on ≈ 1,680,911.482 (SF_IDX_IG=0.0038).
         The difference must exceed 100,000 — proving the is_index=True branch was taken.
         """

@@ -106,7 +106,7 @@ def test_mf_floors_residual_maturity_at_10_business_days(
     """M is floored at 10 BD, so MF never drops below sqrt(10/250) = 0.20.
 
     CRR Art. 279c(1) / BCBS CRE52.47-52.48 (footnote 13). Distinct from the
-    Art. 279b start-date floor and the Art. 285 margined MPOR floors.
+    Art. 279b supervisory-duration floor and the Art. 285 margined MPOR floors.
     """
     lf = pl.LazyFrame({"business_days_to_maturity": [business_days]})
 

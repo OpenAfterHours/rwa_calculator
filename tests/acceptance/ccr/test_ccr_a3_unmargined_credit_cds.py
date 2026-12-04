@@ -7,13 +7,13 @@ Pipeline position:
 
 Key responsibilities:
 - Validate credit adjusted notional per CRR Art. 279b(1)(a):
-  d = N × SD(S, E), S floored at 0.04y, E = 1826/365.25 ≈ 4.998630y.
-  d ≈ 100m × 4.383401 ≈ 438,340,123.6 GBP.
+  d = N × SD(S, E), S = 0 at inception, E = 1826/365.25 ≈ 4.999316y.
+  d ≈ 100m × 4.423451 ≈ 442,345,126.9 GBP.
 - Validate credit PFE add-on per Art. 277a + 280 Table 2:
-  SF_SN_IG = 0.0046, rho_SN = 0.50, single-entity collapse → AddOn = 2,016,364.569.
-- Validate EAD = alpha × (RC + PFE) = 1.4 × (0 + 2,016,364.569) ≈ 2,822,910.397.
+  SF_SN_IG = 0.0046, rho_SN = 0.50, single-entity collapse → AddOn = 2,034,787.584.
+- Validate EAD = alpha × (RC + PFE) = 1.4 × (0 + 2,034,787.584) ≈ 2,848,702.617.
 - Validate SA risk weight for CQS-2 institution (50% under CRR Art. 120(1) Table 3).
-- Validate RWA = EAD × RW = 2,822,910.397 × 0.50 ≈ 1,411,455.198.
+- Validate RWA = EAD × RW = 2,848,702.617 × 0.50 ≈ 1,424,351.309.
 
 Scenario:
     Trade T_CR_001 (5y GBP single-name IG CDS, notional=100m, MtM=0, delta=1),
@@ -21,19 +21,19 @@ Scenario:
     no collateral, no margin agreement.
 
 Hand-calculation reference (see golden_ccr_a3.py docstring for full derivation):
-    S = max(0, 0.04) = 0.04
-    E = 1826 / 365.25 ≈ 4.998630
-    SD(0.04, 4.998630) ≈ 4.383401
-    d ≈ 438,340,123.6 GBP
-    EN = 1.0 × 438,340,123.6 × 1.0 = 438,340,123.6
-    AddOn_entity = 0.0046 × 438,340,123.6 = 2,016,364.569
-    AddOn_credit_HS = 2,016,364.569  (single-entity collapse)
+    S = 0 at inception
+    E = 1826 / 365.25 ≈ 4.999316
+    SD(0, 4.999316) ≈ 4.423451
+    d ≈ 442,345,126.9 GBP
+    EN = 1.0 × 442,345,126.9 × 1.0 = 442,345,126.9
+    AddOn_entity = 0.0046 × 442,345,126.9 = 2,034,787.584
+    AddOn_credit_HS = 2,034,787.584  (single-entity collapse)
     RC = 0
     PFE_multiplier = 1.0
-    PFE_addon = 2,016,364.569
-    EAD = 1.4 × 2,016,364.569 ≈ 2,822,910.397
+    PFE_addon = 2,034,787.584
+    EAD = 1.4 × 2,034,787.584 ≈ 2,848,702.617
     RW = 0.50  (institution CQS 2)
-    RWA ≈ 1,411,455.198
+    RWA ≈ 1,424,351.309
 
 References:
     - CRR Art. 274(2): EAD = alpha × (RC + PFE), alpha = 1.4
@@ -124,12 +124,12 @@ class TestCCRA3UnmarginedCreditCDS:
         assert ccr_a3_result["addon_aggregate"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A3: expected addon_aggregate ≈ {expected:,.3f} GBP, "
             f"got {ccr_a3_result['addon_aggregate']:,.3f}. "
-            "SF_SN_IG=0.0046, EN=438,340,123.6, single-entity collapse. "
+            "SF_SN_IG=0.0046, EN=442,345,126.9, single-entity collapse. "
             "CRR Art. 277a(1)(b) + Art. 280 Table 2."
         )
 
     def test_ccr_a3_pfe(self, ccr_a3_result: dict) -> None:
-        """PFE = multiplier(1.0) × AddOn ≈ 2,016,364.569 GBP."""
+        """PFE = multiplier(1.0) × AddOn ≈ 2,034,787.584 GBP."""
         expected = _EXPECTED["pfe_addon"]
         assert ccr_a3_result["pfe_addon"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A3: expected pfe_addon ≈ {expected:,.3f} GBP, "
@@ -138,7 +138,7 @@ class TestCCRA3UnmarginedCreditCDS:
         )
 
     def test_ccr_a3_ead(self, ccr_a3_result: dict) -> None:
-        """EAD = alpha × (RC + PFE) = 1.4 × 2,016,364.569 ≈ 2,822,910.397 GBP."""
+        """EAD = alpha × (RC + PFE) = 1.4 × 2,034,787.584 ≈ 2,848,702.617 GBP."""
         expected = _EXPECTED["ead_final"]
         assert ccr_a3_result["ead_final"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A3: expected ead_final ≈ {expected:,.3f} GBP, "
@@ -154,7 +154,7 @@ class TestCCRA3UnmarginedCreditCDS:
         )
 
     def test_ccr_a3_rwa(self, ccr_a3_result: dict) -> None:
-        """RWA = EAD × RW = 2,822,910.397 × 0.50 ≈ 1,411,455.198 GBP."""
+        """RWA = EAD × RW = 2,848,702.617 × 0.50 ≈ 1,424,351.309 GBP."""
         expected = _EXPECTED["rwa_final"]
         assert ccr_a3_result["rwa_final"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A3: expected rwa_final ≈ {expected:,.3f} GBP, "

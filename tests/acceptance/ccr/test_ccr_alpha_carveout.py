@@ -29,7 +29,7 @@ config expected ead_ccr 3,934,278.241 and alpha_applied 1.0 for the NFC and
 pension scenarios); those assertions are inverted here on the rule text above.
 
 Hand calculation (one 10y GBP 100m payer IRS at inception, MtM 0, unmargined;
-SA-CCR Art. 279b(1)(a) supervisory duration with S floored at 10/250 = 0.04y,
+SA-CCR Art. 279b(1)(a) supervisory duration with supervisory duration floored at 10/250 = 0.04y,
 SF_IR = 0.5%, MF = 1 because BD >= 250, RC = max(0 - 0, 0) = 0):
 
     CRR  (reporting 2026-01-15, maturity 2036-01-15, E = 3652/365.25):

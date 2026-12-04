@@ -17,15 +17,15 @@ Scenario design:
 
 Regulatory hand-calc (CRR Art. 279b(1)(a) + Art. 277a + Art. 280a + Art. 274):
 
-    S = max(0 / 365.25, 0.04) = 0.04             [10-BD floor, Art. 279b(1)(a)]
+    S = 0 at inception
     E = 1826 / 365.25         = 4.9993155373...  [days from 2026-01-15 to 2031-01-15]
 
     SD(S, E) = (exp(-0.05 × S) − exp(-0.05 × E)) / 0.05
-             = (exp(-0.002)    − exp(-0.24996578)) / 0.05
-             ≈ (0.998002       − 0.778716)         / 0.05
-             ≈ 4.3834912427
+             = (1    − exp(-0.24996578)) / 0.05
+             ≈ (1.000000       − 0.778827)         / 0.05
+             ≈ 4.4234512694
 
-    d = 100m × 4.3834912427  = 442,345,126.937 GBP  (Art. 279b(1)(a))
+    d = 100m × 4.4234512694  = 442,345,126.937 GBP  (Art. 279b(1)(a))
 
     supervisory_delta = +1.0
     MF = sqrt(min(E, 1) / 1) = sqrt(1 / 1) = 1.0    (Art. 279c(1), E > 1y)
@@ -134,8 +134,8 @@ CCR_A3_IS_MARGINED: bool = False
 # Hand-calc expected outputs (tolerance rel=1e-6 in acceptance tests).
 # ---------------------------------------------------------------------------
 
-# CRR Art. 279b(1)(a): SD(0.04, 4.9993155373) = (exp(-0.002) - exp(-0.24996578)) / 0.05
-CCR_A3_SUPERVISORY_DURATION: float = 4.3834912427  # full precision; E = 1826/365.25
+# CRR Art. 279b(1)(a): SD(0, 4.9993155373) = (1 - exp(-0.24996578)) / 0.05
+CCR_A3_SUPERVISORY_DURATION: float = 4.4234512694  # full precision; E = 1826/365.25
 CCR_A3_ADJUSTED_NOTIONAL: float = 442_345_126.937  # d = 100m × SD
 
 CCR_A3_SF_SN_IG: float = 0.0046  # CRR Art. 280 Table 2: single-name IG

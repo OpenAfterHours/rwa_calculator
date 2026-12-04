@@ -244,7 +244,7 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
-from rwa_calc.reporting.corep.c07_ecai import lending_assessments
+from rwa_calc.reporting.corep.c07_ecai import ECAI_EXCLUDED_SHEETS, lending_assessments
 from rwa_calc.reporting.corep.c07_rw_bands import (
     RW_BAND_COL,
     origin_band_terms,
@@ -694,11 +694,18 @@ def c07_plans(
             f"C07: exposure class '{ec}' is not an Art. 112(1) exposure class; "
             "reported on a sheet outside the published z-axis"
         )
+    excluded_spec = spec
+    if framework == "BASEL_3_1" and "c07_rated" in data_cols and axis & ECAI_EXCLUDED_SHEETS:
+        # Leave c0230/c0235 empty on classes outside the Annex II population.
+        # The Total and cell lineage both derive from these per-sheet plans.
+        excluded_spec = _build_spec(
+            framework, data_cols - {"c07_rated"}, ead_col, rwa_col, row_terms
+        )
     for ec in sorted(axis):
         sides = inflows.by_side.get(ec, {})
         bands = inflows.by_rw_band.get(ec, {})
         plans[ec] = SheetPlan(
-            spec=spec,
+            spec=excluded_spec if ec in ECAI_EXCLUDED_SHEETS else spec,
             # Tagged with its own sheet key so a row Annex II scopes to one
             # exposure class can say so as a membership term (_SHEET_KEY_COL),
             # and with whether row 0015 may report here (_DEFAULTED_ROW_SHEET_COL).

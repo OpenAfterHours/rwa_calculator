@@ -63,3 +63,17 @@ def test_zero_weight_crown_leg_preserves_other_lending_assessments() -> None:
     _, facts = guarantees._run(cancellable=False, shorter=False, rated_crown=False)
     for sheet, amount in (("0001", 23_200), ("0007", 18_400), ("0008", 4_800)):
         assert groups._fact(facts, sheet, "0010", "0230") == pytest.approx(amount)
+
+
+def test_mixed_retail_and_corporate_smes_report_only_the_scoped_assessment_amount() -> None:
+    """Annex II pp. 86–87 includes corporate and excludes retail from c0230/c0235."""
+    _, facts = groups._run(1_000_000, connected=False)
+    # The GBP 400k retail draw and GBP 100k unused commitment are outside this breakdown.
+    for sheet in ("0008", "0001"):
+        assert groups._fact(facts, sheet, "0010", "0235") == pytest.approx(850_000)
+    retail = facts.filter(
+        (pl.col("table") == "OF07.00.01.01")
+        & (pl.col("sheet") == "0009")
+        & (pl.col("column").is_in(["0230", "0235"]))
+    )
+    assert retail.is_empty()

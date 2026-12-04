@@ -94,11 +94,7 @@ def _result(case: FacilityCase) -> AggregatedResultBundle:
         }
 
     facilities = [facility("ROOT", "A", "GBP", GROUP_LIMIT, case.own_ead)]
-    if case.shared_draw:
-        # One limit available to A and B. Only B has drawn at the return date.
-        loans = [loan("DRAW-B", "B", "GBP", GROUP_DRAWN)]
-        links = [("ROOT", "DRAW-B", "loan")]
-    elif case.nested:
+    if case.nested:
         second = "B" if case.different_borrowers else "A"
         facilities.extend(
             (
@@ -116,6 +112,11 @@ def _result(case: FacilityCase) -> AggregatedResultBundle:
     else:
         loans = [loan("DRAW-A", "A", "GBP", GROUP_LIMIT)]
         links = [("ROOT", "DRAW-A", "loan")]
+
+    if case.shared_draw:
+        # B draws against A's flat shared limit. One source loan and one mapping.
+        loans = [loan("DRAW-B", "B", "GBP", GROUP_DRAWN)]
+        links = [("ROOT", "DRAW-B", "loan")]
 
     raw = make_raw_bundle(
         counterparties=pl.DataFrame(

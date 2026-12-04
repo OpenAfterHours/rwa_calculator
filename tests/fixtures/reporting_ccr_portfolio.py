@@ -39,6 +39,7 @@ References:
 from __future__ import annotations
 
 from datetime import date
+from math import exp
 
 import polars as pl
 
@@ -78,7 +79,14 @@ NS_CLEARED: str = "NS_CCR_QCCP"  # faced to the QCCP
 # The QCCP is exempt. The bilateral set has the A1 counterparty's three-year
 # effective maturity and 5% CVA weight. Apply the independent PS1/26 oracle to
 # its reference SA-CCR EAD (the 10-year at-par swap on 1 June 2027).
-B31_BILATERAL_EAD: float = 4903899.268576184
+# Independently work Art. 279b from the trade dates: elapsed start is zero,
+# expiry is 3,150 days away on the ACT/365.25 basis. The duration exceeds
+# the ten-business-day floor. Both £100m at-par, unmargined swaps have the
+# same EAD: alpha × zero-RC add-on, with a 0.5% IR supervisory factor.
+B31_BILATERAL_EAD: float = 1.4 * 100_000_000 * 0.005 * (1 - exp(-0.05 * 3150 / 365.25)) / 0.05
+B31_BILATERAL_RWEA: float = 0.30 * B31_BILATERAL_EAD  # CQS 2 institution (Basel 3.1).
+B31_QCCP_RWEA: float = 0.02 * B31_BILATERAL_EAD  # Art. 306(1)(a).
+B31_CCR_RWEA: float = B31_BILATERAL_RWEA + B31_QCCP_RWEA
 B31_CVA_RWEA: float = compute_cva_a1_golden(B31_BILATERAL_EAD)["rwea_cva"]
 
 _REPORTING_DATE: date = date(2025, 12, 31)

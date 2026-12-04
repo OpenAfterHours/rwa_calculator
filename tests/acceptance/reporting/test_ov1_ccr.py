@@ -95,7 +95,12 @@ import pytest
 from tests.acceptance.reporting.test_reporting_ccr_golden import _config as _ccr_config
 from tests.acceptance.reporting.test_reporting_golden import _GOLDEN_ROOT
 from tests.acceptance.reporting.test_reporting_golden import _REGIMES as _RICH_REGIMES
-from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
+from tests.fixtures.reporting_ccr_portfolio import (
+    B31_BILATERAL_RWEA,
+    B31_CCR_RWEA,
+    B31_QCCP_RWEA,
+    build_reporting_ccr_bundle,
+)
 from tests.fixtures.reporting_portfolio import build_reporting_bundle
 
 from rwa_calc.engine.pipeline import PipelineOrchestrator
@@ -200,14 +205,14 @@ _EXPECTED: dict[tuple[str, str], dict[str, float | None]] = {
         "3": 0.0,
         "4": 0.0,
         "5": 0.0,
-        _ROW_CCR: 1_560_296.719974031,
-        _ROW_SA_CCR: 1_462_778.174975654,
+        _ROW_CCR: B31_CCR_RWEA,
+        _ROW_SA_CCR: B31_BILATERAL_RWEA,
         _ROW_IMM: None,
-        _ROW_CCP: 97_518.54499837695,
+        _ROW_CCP: B31_QCCP_RWEA,
         _ROW_OTHER_CCR: 0.0,
         "24": None,
         # UNCHANGED.
-        "29": 4_060_296.719974031,
+        "29": 2_500_000.0 + B31_CCR_RWEA,
     },
 }
 

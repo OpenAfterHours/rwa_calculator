@@ -49,7 +49,7 @@ The PI references are the repository's documented interpretations. Arelle 2.47.5
 
 The PS1/26 final instrument supplies the prudential treatment. Annex II specifies the amounts, exposure classes, sheet placement and dimensions. The taxonomy fixes the permissible coordinates and the encoded validation formula. The review used Annex II sections 3.2–3.4 for OF07–OF09 and the release effective for the 2027 test dates. [PRA final policy and instrument](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2026/january/ps126app1.pdf) · [Annex II reporting instructions](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2026/january/annex-ii-reporting-instructions.pdf) · [Banking Taxonomy 4.1.1](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/boe-banking-v411.zip)
 
-From a checkout containing PRs #595, #596, #597 and #598, run the replay from this review against the same revision. The base was `a712d815b4a6d912ec30327856f7773b6ce26a97`. The test oracles derive the expected figures from the synthetic contracts and statutory parameters. The CSV preserves sub-penny precision so boundary behaviour can be reproduced.
+From a checkout containing PRs #595, #596, #597 and #598, run the replay from this review against the same revision. The base was `a712d815b4a6d912ec30327856f7773b6ce26a97`. The test oracles derive the expected figures from the synthetic contracts and statutory parameters. EAD agreed exactly in all 33 comparisons. The largest absolute RWEA difference was £0.0000675988, below one penny. The CSV preserves sub-penny precision so boundary behaviour can be reproduced.
 
 ```sh
 uv sync --frozen

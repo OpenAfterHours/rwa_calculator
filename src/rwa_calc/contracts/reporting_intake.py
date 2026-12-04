@@ -16,6 +16,7 @@ from rwa_calc.contracts.edges import RAW_TABLE_EDGES, brand
 from rwa_calc.contracts.errors import (
     ERROR_DUPLICATE_KEY,
     ERROR_FUTURE_PROVISION,
+    ERROR_INELIGIBLE_UNFUNDED_PROTECTION,
     ERROR_MISSING_FIELD,
     CalculationError,
 )
@@ -76,8 +77,15 @@ def prepare_reporting_inputs(
     provisions = data.provisions
     if provisions is not None:
         provisions = _provision_snapshot(provisions, reporting_date, findings)
+    guarantees = data.guarantees
+    if guarantees is not None:
+        guarantees = _guarantee_snapshot(guarantees, reporting_date, findings)
     prepared = replace(
-        data, fx_rates=fx_rates, provisions=provisions, errors=[*data.errors, *findings]
+        data,
+        fx_rates=fx_rates,
+        provisions=provisions,
+        guarantees=guarantees,
+        errors=[*data.errors, *findings],
     )
     return prepared, any(f.severity == ErrorSeverity.CRITICAL for f in findings)
 
@@ -164,3 +172,36 @@ def _provision_snapshot(
             )
         )
     return brand(latest, RAW_TABLE_EDGES["provisions"].name)
+
+
+def _guarantee_snapshot(
+    frame: pl.LazyFrame, reporting_date: date, findings: list[CalculationError]
+) -> pl.LazyFrame:
+    """Exclude contracts entered after the return date before any CRM or ownership checks."""
+    if "protection_inception_date" not in frame.collect_schema():
+        return frame
+    inception = pl.col("protection_inception_date")
+    future = (
+        frame.filter(inception > reporting_date)
+        .select("guarantee_reference", "beneficiary_reference", "protection_inception_date")
+        .collect()
+    )
+    if future.is_empty():
+        return frame
+    for ref, beneficiary, entered in future.iter_rows():
+        findings.append(
+            CalculationError(
+                code=ERROR_INELIGIBLE_UNFUNDED_PROTECTION,
+                severity=ErrorSeverity.WARNING,
+                category=ErrorCategory.CRM,
+                field_name="protection_inception_date",
+                exposure_reference=beneficiary,
+                actual_value=str(entered),
+                message=f"Guarantee '{ref}' was entered into on {entered}, after the {reporting_date} reporting date.",
+                regulatory_reference="CRR / PS1/26 Art. 213(1)(d)",
+            )
+        )
+    return brand(
+        frame.filter((inception <= reporting_date).fill_null(True)),
+        RAW_TABLE_EDGES["guarantees"].name,
+    )

@@ -50,8 +50,8 @@ Hand calculation (Basel 3.1, SA):
 
     CRR has no "or change" words (CRR Art. 213(1)(c)(i): "would allow the
     protection provider to cancel the protection unilaterally"), so on a CRR
-    run every changeable-only row is recognised (200k) whatever its inception
-    date, and CANCEL is not (1m).
+    run as of 2026-12-31, PRE, EVE and NULL are recognised (200k). CUT and
+    POST are future contracts. These and CANCEL remain at 1m.
 
 References:
 - PS1/26 Credit Risk: General Provisions (CRR) Part, rule 4.11.

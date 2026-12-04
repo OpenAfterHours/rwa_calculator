@@ -11,7 +11,7 @@ Effective PRA2026/1: SA Arts. 111, 114, 120 and 122; CRM Arts. 193, 201, 213,
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from functools import cache
 
 import polars as pl
@@ -31,7 +31,9 @@ _OF09 = "OF09.01.01.01"
 
 
 @cache
-def _run(*, cancellable: bool, shorter: bool) -> tuple[pl.DataFrame, pl.DataFrame]:
+def _run(
+    *, cancellable: bool, shorter: bool, bank_inception: date | None = None
+) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Two mutually exclusive claims: GBP 800k Crown plus EUR 200k at par."""
     cps = pl.DataFrame(
         [
@@ -86,6 +88,7 @@ def _run(*, cancellable: bool, shorter: bool) -> tuple[pl.DataFrame, pl.DataFram
                 "maturity_date": date(2028, 2, 28) if party == "bank" and shorter else _MATURITY,
                 "original_maturity_years": 2.0,
                 "amount_covered": amount,
+                "protection_inception_date": bank_inception if party == "bank" else None,
                 "protection_type": "guarantee",
                 "beneficiary_type": "contingent",
                 "beneficiary_reference": "bond",
@@ -111,6 +114,10 @@ def _run(*, cancellable: bool, shorter: bool) -> tuple[pl.DataFrame, pl.DataFram
         fx_rates=fx,
     )
     result = PipelineOrchestrator().run_with_data(raw, config)
+    future_findings = [
+        e.exposure_reference for e in result.errors if e.field_name == "protection_inception_date"
+    ]
+    assert future_findings == (["bond"] if bank_inception and bank_inception > _DATE else [])
     corep = COREPGenerator().generate_from_lazyframe(
         result.results, framework="BASEL_3_1", output_floor_summary=result.output_floor_summary
     )
@@ -185,3 +192,24 @@ def test_export_bond_partially_guaranteed_by_two_providers(
         assert _fact(facts, _OF09, "FR", "0060", "0090", axis="open_key") == pytest.approx(
             covered / 10, rel=0, abs=1e-8
         )
+
+
+@pytest.mark.parametrize(
+    ("days_from_return", "expected_rwa", "covered"),
+    [(-1, 23_200.0, 184_000.0), (0, 23_200.0, 184_000.0), (1, 60_000.0, 0.0)],
+)
+def test_export_bond_recognises_each_guarantee_from_its_own_inception(
+    days_from_return: int, expected_rwa: float, covered: float
+) -> None:
+    """The Crown contract covers GBP 800k throughout; the bank enters separately."""
+    ledger, facts = _run(
+        cancellable=False, shorter=False, bank_inception=_DATE + timedelta(days=days_from_return)
+    )
+    assert ledger["rwa_pre_floor"].sum() == pytest.approx(expected_rwa)
+    assert _fact(facts, _OF07, "0001", "0080", "0220") == pytest.approx(expected_rwa)
+    assert _fact(facts, _OF07, "0008", "0080", "0090") == pytest.approx(-(800_000 + covered))
+    assert _fact(facts, _OF07, "0002", "0080", "0100") == 800_000
+    assert _fact(facts, _OF09, "GB", "0170", "0075", axis="open_key") == pytest.approx(
+        200_000 - covered * 0.20
+    )
+    assert _fact(facts, _OF09, "x1", "0170", "0090", axis="open_key") == pytest.approx(expected_rwa)

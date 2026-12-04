@@ -15,7 +15,7 @@ Key responsibilities:
 - The cancel limb is never omitted: a pre-2027 guarantee the provider can
   unilaterally cancel stays ineligible inside the window.
 - CRR control: CRR's Art. 213(1)(c)(i) has no "or change" words, so a
-  changeable-only guarantee is recognised whatever its inception date.
+  changeable-only guarantee qualifies once the contract exists.
 - IRB route (PS1/26 Art. 183(1A)(b), the same "or change" words for IRB): on
   the P1.122(a) F-IRB borrower, a pre-2027 changeable-only guarantee is
   substituted in the window (750,000 on the covered leg); with no inception
@@ -89,7 +89,7 @@ _B31_RUNS: list[tuple[str, date, dict[str, bool]]] = [
 ]
 
 _CRR_REPORTING_DATE = date(2026, 12, 31)
-_CRR_EXPECTED = {**dict.fromkeys(_INSIDE, True), "CANCEL": False}
+_CRR_EXPECTED = {**dict.fromkeys(_INSIDE, True), "CANCEL": False, "CUT": False, "POST": False}
 
 _CASES = [
     pytest.param(run_id, reporting_date, key, expected[key], id=f"{run_id}-{key}")
@@ -251,10 +251,10 @@ def test_b31_crm012_for_an_undated_guarantee_in_the_window_names_rule_4_11(
 
 
 @pytest.mark.parametrize("key", list(_CRR_EXPECTED))
-def test_crr_changeable_only_is_recognised_whatever_the_inception_date(
+def test_crr_recognises_existing_changeable_only_protection(
     crr_run: AggregatedResultBundle, key: str
 ) -> None:
-    """CRR Art. 213(1)(c)(i) has only the cancel limb: only CANCEL is dropped."""
+    """CRR Art. 213(1)(c)(i) accepts a change clause once the contract exists. CUT and POST start in 2027."""
     # Arrange
     scenario = SCENARIO_BY_KEY[key]
     expected = RWA_RECOGNISED if _CRR_EXPECTED[key] else RWA_NOT_RECOGNISED

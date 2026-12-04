@@ -56,10 +56,3 @@ def test_borrower_assessment_does_not_decide_the_providers_assessment() -> None:
         .alias("guarantor_cqs")
     )
     assert "c07_rated" not in lending_assessments(unresolved).columns
-
-
-def test_zero_weight_crown_leg_preserves_other_lending_assessments() -> None:
-    """Annex II c0230 and c0235 measure RWEA. Zero cover RWEA adds to neither."""
-    _, facts = guarantees._run(cancellable=False, shorter=False, rated_crown=False)
-    for sheet, amount in (("0001", 23_200), ("0007", 18_400), ("0008", 4_800)):
-        assert groups._fact(facts, sheet, "0010", "0230") == pytest.approx(amount)

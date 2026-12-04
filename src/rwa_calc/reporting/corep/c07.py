@@ -244,6 +244,7 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
+from rwa_calc.reporting.corep.c07_ecai import lending_assessments
 from rwa_calc.reporting.corep.c07_rw_bands import (
     RW_BAND_COL,
     origin_band_terms,
@@ -651,6 +652,8 @@ def c07_plans(
     present = set(sa_df.columns)
     keys = class_keys(_BASIS, present, ec_col, key=_art112_sheet_key_expr)
     sa_df = sa_df.with_columns(keys + memo_key_exprs(framework, present, _art112_sheet_key_expr))
+    if framework == "BASEL_3_1" and "sa_cqs" not in present:
+        sa_df = lending_assessments(sa_df)
     data_cols = set(sa_df.columns)
     sa_df = _prepare(sa_df, data_cols, framework)
     warn_if_sa_ccf_buckets_unreportable(sa_df, _OFF_BS_GROSS_COL)
@@ -2078,9 +2081,8 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
         else:
             cells[ref] = CellSpec(Formula(refs=(), fn=_const(None)))
 
-    # ECAI split (0230/0235): sa_cqs is never sealed — populated on synthetic
-    # frames only.
-    if "sa_cqs" in cols:
+    # The sealed lending split and the legacy explicit-CQS frame share the same cells.
+    if "c07_rated" in cols or "sa_cqs" in cols:
         cells["0230"] = CellSpec(Sum(rwa_col), predicate=narrowed(("c07_rated", True)))
         if "0235" in column_refs:
             cells["0235"] = CellSpec(Sum(rwa_col), predicate=narrowed(("c07_rated", False)))

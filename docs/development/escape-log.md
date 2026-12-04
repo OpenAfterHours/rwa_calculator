@@ -109,6 +109,14 @@ The period-source control now rejects a missing opening book and a flat balance 
 
 The period-change diagnostic uses the filing reconciliation’s absolute £0.01 tolerance. Before the fix a £0.00000000745 floating-point difference on the £48.16m CRM book incorrectly signalled a movement. The regression checks both signs, the unchanged reported stocks and the continuing requirement for a sourced period ledger.
 
+## 2026-12-04 — a shared A-IRB line added its whole estimate to the drawn loan
+
+**Escape class** — `path-never-exercised`. The existing filing-refusal case used an umbrella with multiple sublimits. A single limit available to two borrowers reached a different calculation path.
+
+**Gate change** — `tests/conformance/test_pra001_complex_airb_facilities.py` exercises a £2,000 line shared by borrowers in GB and FR. FR has drawn £1,200. The whole-facility estimate is £1,500 and the Article 166D(5)(b) floor is £1,360. The source supplies no approved attribution of the £300 residual. The test requires CRM035 on the facility and refusal of public filing, including with both export overrides. With supervisory conversion and no estimate the same book reports £1,520 EAD in OF08 and OF09.
+
+**Verified red** — on `a712d815`, the new shared-line test received no critical finding. The diagnostic exposure ledger added £1,200 and £1,500. The shared-line control passed. P2.117 tracks the model attribution needed to produce a return from the affected input.
+
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
 - **Defect**: The four C 07.00 off-balance-sheet defects recorded in

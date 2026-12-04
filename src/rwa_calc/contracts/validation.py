@@ -1576,9 +1576,9 @@ def validate_duplicate_keys(
     Reads ``data/schemas.py``'s ``TABLE_UNIQUE_KEYS`` — the tables where a
     repeated key is silent data loss or silent double-counting rather than a
     visible fan-out (a repeated ``collateral_reference`` credits one item once
-    per row, PS1/26 Art. 193(7)(b), everywhere except the CRM link allocator's
-    value split -- real-estate property attributes and third-party deposits
-    included; its finding names the collateral, not an exposure) — and its
+    per row, PS1/26 Art. 193(7)(b), except where the link allocator limits
+    the value or the CRM gate disregards a duplicate third-party deposit;
+    this finding names the collateral, not an exposure) — and its
     ``EXPOSURE_REFERENCE_NAMESPACES``: uniqueness WITHIN a table is not enough,
     because every input that becomes an exposure row shares one
     ``exposure_reference`` space, and a loan and a contingent (or a user row

@@ -555,6 +555,8 @@ ERROR_THIRD_PARTY_DEPOSIT_LINKS_NOT_USED = "CRM032"
 # weight; one rated only internally is declined by Art. 201(1)(g) (CRM013).
 # Rolled up per cause, model and IRB class, naming up to five legs.
 ERROR_GUARANTOR_MODEL_PERMISSION_UNMATCHED = "CRM033"
+# A duplicate collateral reference makes the third-party deposit portion ambiguous.
+ERROR_DUPLICATE_THIRD_PARTY_DEPOSIT = "CRM034"
 
 # SA-CCR trade-input codes (review CC-06). Raised by the input gate
 # (contracts/ccr_input_checks.py), one row-named ERROR per offending trade, for the
@@ -1368,6 +1370,24 @@ def collateral_link_item_absent_warning(*, references: Sequence[str | None]) -> 
     )
 
 
+def duplicate_third_party_deposit_error(*, collateral_reference: str) -> CalculationError:
+    """Report an ambiguous third-party deposit omitted until its input is corrected."""
+    return CalculationError(
+        code=ERROR_DUPLICATE_THIRD_PARTY_DEPOSIT,
+        message=(
+            f"Third-party deposit '{collateral_reference}' shares a collateral reference with "
+            "another row. Its deposit protection has been disregarded. Correct the source "
+            "and recalculate before filing: give each distinct, documented portion its "
+            "own reference and state its beneficiary and amount once."
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.CRM,
+        regulatory_reference="CRR Art. 193(2); PS1/26 Art. 193(2), Art. 193(7)(b)",
+        field_name="collateral_reference",
+        actual_value=collateral_reference,
+    )
+
+
 def third_party_deposit_links_not_used_warning(
     *,
     collateral_reference: str,
@@ -1409,8 +1429,8 @@ def third_party_deposit_links_not_used_warning(
             f"[collateral_links] Collateral '{collateral_reference}' is a deposit held by "
             f"the third-party institution '{holder}', named in {link_rows} "
             "collateral_links row(s); its collateral_links rows are not used. "
-            f"{decides} To protect a particular exposure, point the deposit's own pair at "
-            "that exposure."
+            f"{decides} A repeated reference gives no deposit relief (CRM034). To protect a "
+            "particular exposure, point a uniquely referenced deposit's own pair at that exposure."
         ),
         severity=ErrorSeverity.WARNING,
         category=ErrorCategory.CRM,
@@ -2483,41 +2503,25 @@ def duplicate_collateral_reference_error(*, value: str, count: int) -> Calculati
     The collateral table's key is the ITEM of collateral: its row states the
     item's finite value once, and a pledge backing several exposures is split
     through ``collateral_links`` (``data/schemas.py::COLLATERAL_LINK_SCHEMA``).
-    A repeated reference therefore means one item supplied twice. Only ONE
-    consumer of the collateral table repairs it:
+    A repeated reference therefore means one item supplied twice. The CRM
+    collateral-link allocator and third-party deposit gate limit this:
 
     - The CRM collateral-link allocator (``engine/crm/link_allocation.py``).
       When collateral-link splitting is enabled
       (``enable_collateral_link_splitting``, the default) and
       ``collateral_links`` names the item, the allocator splits the item's CRM
       collateral value once, at the SMALLEST value its rows state.
-    - Every other consumer reads the rows one by one, each by its own
-      ``beneficiary_reference``, whether or not ``collateral_links`` names the
-      item. Real-estate property attributes (LTV, property type, the qualifying
-      and income flags, property coverage, and the loan split they drive) are
-      read in the hierarchy stage
-      (``engine/hierarchy/enrich.py::add_collateral_ltv`` and the
-      property-coverage lookup, then ``engine/re_split``), which never reads
-      ``collateral_links``, so a duplicated property secures every row's
-      beneficiary. Third-party deposit rows leave the collateral frame before
-      the allocator runs
-      (``engine/crm/third_party_deposit.py::split_third_party_deposits``), so
-      they are never split either: each is applied by its own pair. The links
-      naming a reference go to the rows the allocator still holds - so a
-      reference stated on an own-bank row AND a deposit row has its links
-      split from the own-bank row(s) only - and when every row of the
-      reference is a third-party deposit its links are not used (CRM032). A
-      links row naming an item absent from the allocator's input gives no
-      slice (CRM009 WARNING).
-    - With no links table, a links table that does not name the item, or
-      splitting disabled (the allocator then never runs,
-      ``engine/crm/processor.py``), every row is applied to its own beneficiary
-      as stated, so an item supplied at its full value on two rows protects two
-      exposures in full.
+    - Third-party deposits leave the ordinary collateral frame before the
+      allocator. A repeated reference confers no deposit relief (CRM034).
+      A link to a deposit-only reference is not used (CRM032); a mixed-kind
+      reference keeps its links for the ordinary collateral row only.
+    - Other consumers keep their existing behavior. Real-estate property
+      attributes (LTV, property type, property coverage and loan split) are
+      read by hierarchy and the real-estate splitter without consulting links.
+      Ordinary collateral outside the link allocator is read per beneficiary.
 
     The engine cannot tell a copied row from two assets sharing a name or from
-    a per-row split of one value, so the firm must repair the feed; on every
-    path but the allocator's, this finding is the only control.
+    a per-row split of one value, so the firm must repair the feed.
 
     A sibling of :func:`duplicate_input_key_error`, not a branch of it, because
     the reference names no exposure and no obligor: ``exposure_reference`` and
@@ -2537,17 +2541,15 @@ def duplicate_collateral_reference_error(*, value: str, count: int) -> Calculati
         message=(
             f"[collateral] {count} input rows share 'collateral_reference' = '{value}'. "
             "A collateral reference names one item, whose finite value is stated once; "
-            "pledge one item to several exposures through collateral_links instead. "
+            "For ordinary collateral, pledge one item to several exposures through collateral_links. "
             "When collateral-link splitting is enabled (the default) and collateral_links "
             "names the item, its CRM collateral value is split once, at the smallest "
             "value its rows state. Real-estate property attributes (LTV, property type, "
             "property coverage, loan split) are still applied once per row even when "
-            "collateral_links names the item, and third-party deposit rows are never split: "
-            "each is applied by its own pair, the links are split from the item's other "
-            "rows only, and when every row is a third-party deposit the links are not used "
-            "(CRM032). Otherwise (no links table, the item not in it, or splitting "
-            "disabled) every row is applied to its own beneficiary as stated, so an item "
-            "supplied on several rows at its full value is recognised once per row."
+            "collateral_links names the item. Repeated references give no third-party "
+            "deposit relief (CRM034); links to a deposit-only reference are not used "
+            "(CRM032). With no matching links or with splitting disabled, ordinary "
+            "collateral is read per row."
         ),
         severity=ErrorSeverity.ERROR,
         category=ErrorCategory.DATA_QUALITY,

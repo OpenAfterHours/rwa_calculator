@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 The calculator now runs on Polars 2 (`polars>=2.2.0,<3`; the lock moves from 1.42.1 to 2.2.0), and is faster on it: file-fed runs of the 10k benchmark take 3.4–5.0 s where they took 6.5–8.8 s, the 100k benchmark 21–27 s where it took 39–46 s, and a `spill_edges` run of the 10k portfolio 5 s where it took 178 s. Polars 2 makes the streaming engine the default for `collect()`, which is slower for this pipeline, so importing `rwa_calc` keeps the in-memory engine unless `POLARS_ENGINE_AFFINITY` is already set. Input tables are now read once at the start of a run and held in memory for it (peak memory on the 100k benchmark rose from 5.5 GiB to 6.0 GiB). Date columns supplied as text still load. Row-level results are unchanged; portfolio totals agree to 14 significant figures, as they already did between two runs on Polars 1. An absent table handed in as an empty frame is no longer reported as `DQ001`. [What changed and how it was measured](../architecture/pipeline-collect-barriers.md#polars-upgrades)
 
+A repeated third-party deposit reference no longer reduces RWA. CRM034 identifies
+the affected deposit and prevents PRA001 filing until the source is corrected and
+the calculation rerun. Valid portions identified separately still receive relief.
+
+OF08.01 reports purchased-receivables dilution separately from obligor grades.
+A fully drawn single-loan A-IRB commitment can carry its approved own EAD
+estimate. A repeated nested-facility estimate raises CRM035 and blocks
+PRA001 filing until the allocation is corrected.
+
 Guarantee legs now conserve provisions in the expected-loss comparison, and Basel default weights use whole-item coverage. Subordinated debt reports in the Basel instrument class. The off-balance-sheet memo includes guarantee inflows before conversion. Report previews and restored runs use the approved reporting evidence. [Regulatory review and examples](../plans/rwa-input-return-review-2026-12-03.md)
 
 Loan balances and lending-group data are now required before the calculator can produce a return. Repeated identical currency quotes count once, conflicting quotes stop the run, and the provision feed uses the latest observation per ID as of the reporting date. DQ024 identifies each excluded future provision ID and date. [Input schemas](../data-model/input-schemas.md)

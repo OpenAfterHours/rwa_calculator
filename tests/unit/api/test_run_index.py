@@ -483,3 +483,43 @@ def test_restart_preserves_the_original_reporting_evidence_and_findings(tmp_path
     run_index.clear()
     run_index.configure_persistence(state)
     assert run_index.find_reusable(fp) is None
+
+
+@pytest.mark.parametrize(
+    ("field_name", "legacy", "can_reuse"),
+    [
+        ("collateral_reference", True, False),
+        ("exposure_reference", True, True),
+        ("collateral_reference", False, True),
+    ],
+)
+def test_restart_recalculates_legacy_collateral_duplicates_only(
+    tmp_path, data_dir, response, field_name, legacy, can_reuse
+):
+    from dataclasses import replace
+
+    from rwa_calc.api.models import APIError
+
+    state = tmp_path / "state"
+    run_index.configure_persistence(state)
+    errors = [
+        APIError("DQ004", "Duplicate key", "error", "data_quality", {"field_name": field_name})
+    ]
+    if not legacy:
+        errors.append(APIError("CRM034", "Repeated deposit", "error", "crm"))
+    fingerprint = _fingerprint(data_dir)
+    run_index.register_calculation(fingerprint, "run-duplicate", replace(response, errors=errors))
+    if legacy:
+        index = state / "run_index.json"
+        payload = json.loads(index.read_text(encoding="utf-8"))
+        del payload["entries"][0]["response"]["deposit_reference_control_applied"]
+        index.write_text(json.dumps(payload), encoding="utf-8")
+
+    run_index.clear()
+    run_index.configure_persistence(state)
+    reused = run_index.find_reusable(fingerprint)
+    if can_reuse:
+        assert reused is not None
+        assert reused.response.errors == errors
+    else:
+        assert reused is None

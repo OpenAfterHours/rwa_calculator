@@ -589,6 +589,10 @@
     "PS1/26 Art. 219",
     "PS1/26 Art. 222"
   ],
+  "rwa_calc.engine.crm.third_party_deposit::_ambiguous_deposit_references": [
+    "CRR Art. 193",
+    "PS1/26, paragraph 193"
+  ],
   "rwa_calc.engine.crm.third_party_deposit::compute_third_party_deposit_columns": [
     "CRR Art. 232"
   ],

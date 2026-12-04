@@ -951,7 +951,9 @@ def _c08_01_spec(framework: str, cols: set[str], ead_col: str, rwa_col: str) -> 
         terms = row_terms.get(row.ref)
         netting = row.ref not in C08_01_NETTING_EXEMPT_ROWS
         if row.ref == "0070":
-            pred = c08_01_rows.grades_pred()
+            pred = c08_01_rows.grades_pred(
+                exclude_dilution=row_terms.get(c08_01_rows.DILUTION_ROW) is not None
+            )
             for col_ref, cell in _value_cells(
                 (),
                 cols,
@@ -1041,6 +1043,7 @@ def c08_01_plans(
         destination="irb",
         destination_key=inflow_sheet_key(cols, ec_col, framework),
         ccf_row_expr=c08_01_rows.ccf_row_expr(cols, framework),
+        dilution_expr=c08_01_rows.dilution_risk_expr(cols, framework),
     )
     if len(irb_df) == 0 and not inflow_map:
         return {}
@@ -1051,6 +1054,7 @@ def c08_01_plans(
     irb_df = _prepare(irb_df, data_cols).with_columns(
         *c08_01_rows.ccf_row_exprs(data_cols, framework),
         *c08_01_rows.purchased_credit_exprs(data_cols, framework),
+        *c08_01_rows.risk_axis_exprs(data_cols, framework),
     )
     c08_01_rows.warn_if_unbucketed(irb_df, framework)
     spec = _c08_01_spec(framework, data_cols, ead_col, rwa_col)
@@ -1208,11 +1212,19 @@ def c08_02_plans(
     if pd_col is None:
         errors.append("C08.02: No PD column available — skipping PD grade breakdown")
         return {}
-    irb_df = non_slotting(results, cols, both_bases=True).collect()
+    dilution = c08_01_rows.dilution_risk_expr(cols, framework)
+    grade_population = non_slotting(results, cols, both_bases=True)
+    irb_df = (
+        grade_population if dilution is None else grade_population.filter(~dilution)
+    ).collect()
     # The GRADED component only: C 08.02 excludes slotting, and the tie-out it must
     # satisfy is against C 08.01 row 0070, which is the F-IRB/A-IRB union.
     inflow_map = irb_origin_inflows(
-        results, cols, destination="irb", destination_key=inflow_sheet_key(cols, ec_col, framework)
+        results,
+        cols,
+        destination="irb",
+        destination_key=inflow_sheet_key(cols, ec_col, framework),
+        dilution_expr=dilution,
     )
     graded = {ec: flow.graded for ec, flow in inflow_map.items() if flow.graded}
     if len(irb_df) == 0 and not graded:
@@ -1226,24 +1238,9 @@ def c08_02_plans(
     plans: dict[str, SheetPlan] = {}
     for ec in sorted(sheet_axis(BASIS, irb_df) | set(graded)):
         class_df = sheet_frame(BASIS, irb_df, ec)
-        if framework == "BASEL_3_1":
-            labels, keyed = c08_grades.assigned_grades(class_df)
-        else:
-            labels, keyed = _c08_02_keyed(class_df, pd_col, grade_col)
-        arrived = bool(
-            len(keyed.filter(pl.col(BASIS.basis_post) & pl.col(BASIS.basis_origin).not_()))
+        labels, keyed = _c08_02_sheet_grades(
+            class_df, framework, pd_col, grade_col, has_graded_inflow=bool(graded.get(ec))
         )
-        if (
-            framework != "BASEL_3_1"
-            and (graded.get(ec) or arrived)
-            and _C08_02_INFLOW_ROW not in labels
-        ):
-            # A destination class whose own book has no unassigned-grade legs (or no
-            # legs at all) still needs the row the inflow lands on, or the C 08.01
-            # r0070 tie-out has nothing to sum against. ``arrived`` is the
-            # belt-and-braces limb: a leg whose inflow the Annex II block cap shed
-            # to zero still brings its exposure value and RWEA onto this sheet.
-            labels = [*labels, _C08_02_INFLOW_ROW]
         plans[ec] = SheetPlan(
             spec=_c08_02_spec(labels, data_cols, ead_col, rwa_col, value_refs),
             frame=keyed,
@@ -1256,6 +1253,28 @@ def c08_02_plans(
             negative_cols=_NEGATIVE_COLS,
         )
     return sheet_plans("C08.02", plans, framework)
+
+
+def _c08_02_sheet_grades(
+    class_df: pl.DataFrame,
+    framework: str,
+    pd_col: str,
+    grade_col: str | None,
+    *,
+    has_graded_inflow: bool,
+) -> tuple[list[str], pl.DataFrame]:
+    """Choose the grade axis and give legacy substitution inflows a row."""
+    if framework == "BASEL_3_1":
+        return c08_grades.assigned_grades(class_df)
+
+    labels, keyed = _c08_02_keyed(class_df, pd_col, grade_col)
+    # Even a leg whose inflow is capped to zero can bring exposure and RWEA.
+    arrived = not keyed.filter(
+        pl.col(BASIS.basis_post) & pl.col(BASIS.basis_origin).not_()
+    ).is_empty()
+    if (has_graded_inflow or arrived) and _C08_02_INFLOW_ROW not in labels:
+        labels = [*labels, _C08_02_INFLOW_ROW]
+    return labels, keyed
 
 
 @cites("PS1/26, paragraph 1.3")

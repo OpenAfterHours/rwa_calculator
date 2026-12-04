@@ -1030,11 +1030,14 @@ collateral.
   naming the collateral. When collateral-link splitting is enabled
   (`enable_collateral_link_splitting`, the default) and `collateral_links` names the item, its
   CRM collateral value is split once at the **smallest** value its rows state. That is the
-  only repair: real-estate property attributes (LTV, property type, property coverage, the
-  Art. 124 loan split) and third-party deposits are still applied once per row even when
-  links name the item, and with no links table, or with splitting disabled, every row is
-  applied as stated (P1.444). A third-party deposit is read through its own pair only and
-  its links are not used (**CRM032**, Art. 232(1) read with Art. 193(2A)); a link naming
+  repair for ordinary linked collateral. Real-estate property attributes (LTV, property
+  type, property coverage, the Art. 124 loan split) still read each row even when links
+  name the item. Ordinary collateral outside the link allocator still reads each row
+  as stated (P1.444). A uniquely referenced third-party deposit is read through its own
+  pair only and its links are not used (**CRM032**, Art. 232(1) read with Art. 193(2A)).
+  If that deposit's reference occurs more than once, no deposit protection is recognised
+  (**CRM034**) and PRA001 filing is blocked until the input is corrected and recalculated.
+  Distinct, documented portions can use their own references and beneficiaries. A link naming
   an item the allocator does not hold, or with a null reference, gets no slice (**CRM009**
   WARNING, P1.494) — see the
   [CRR CRM spec, Art. 193](../crr/credit-risk-mitigation.md#art-193-general-principles).

@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 
+from rwa_calc.contracts.errors import ERROR_DUPLICATE_THIRD_PARTY_DEPOSIT
 from rwa_calc.contracts.results import ExportResult
 
 if TYPE_CHECKING:
@@ -621,6 +622,12 @@ class ResultExporter:
             raise ValueError(
                 f"Missing required input or unresolved reference prevents filing: {unresolved[0].message}"
             )
+        ambiguous_deposit = next(
+            (e for e in response.errors if e.code == ERROR_DUPLICATE_THIRD_PARTY_DEPOSIT),
+            None,
+        )
+        if ambiguous_deposit is not None:
+            raise ValueError(f"Ambiguous collateral prevents filing: {ambiguous_deposit.message}")
         corep = COREPGenerator().generate(
             response,
             # The run's own floor summary: OF 02.00 takes OF-ADJ from it, and

@@ -21,7 +21,8 @@ Key responsibilities:
   deposit): the firm may disregard an item of protection (PS1/26 Art.
   193(2A)), and splitting the deposit across its links (PS1/26 Art. 193(7))
   would lower RWA — an owner question (P1.494). A reference that also has an
-  own-bank row (DQ004) keeps its links for that row.
+  own-bank row (DQ004) keeps its links for that row. A repeated reference
+  is ambiguous and contributes no third-party deposit value (CRM034).
 - Under F-IRB the substitution analogue is deferred: a third-party deposit gives
   NO benefit (conservative) and raises CRM017.
 - A counterparty-credit-risk row takes no third-party deposit (CRR Art. 223(5A) /
@@ -51,6 +52,7 @@ from watchfire import cites
 from rwa_calc.contracts.errors import (
     ERROR_THIRD_PARTY_DEPOSIT_FIRB_DEFERRED,
     crm_warning,
+    duplicate_third_party_deposit_error,
     third_party_deposit_links_not_used_warning,
 )
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
@@ -95,6 +97,23 @@ def split_third_party_deposits(
         return collateral, None
     is_tpd = _is_third_party_deposit_expr()
     return collateral.filter(~is_tpd), collateral.filter(is_tpd)
+
+
+@cites("CRR Art. 193")
+@cites("PS1/26, paragraph 193")
+def _ambiguous_deposit_references(deposits: pl.LazyFrame, collateral: pl.LazyFrame) -> pl.LazyFrame:
+    """Find deposits whose source reference is repeated, independently of CRM filtering."""
+    ref = "collateral_reference"
+    return (
+        collateral.select(ref)
+        .filter(pl.col(ref).is_not_null())
+        .group_by(ref)
+        .len()
+        .filter(pl.col("len") > 1)
+        .select(ref)
+        .join(deposits.select(ref).unique(), on=ref, how="semi")
+        .sort(ref)
+    )
 
 
 @cites("CRR Art. 232")
@@ -168,6 +187,7 @@ def compute_third_party_deposit_columns(
     errors: list[CalculationError] | None = None,
     present: Collection[str] | None = None,
     gate_frame: pl.LazyFrame | None = None,
+    source_collateral: pl.LazyFrame | None = None,
 ) -> pl.LazyFrame:
     """Set SA third-party-deposit CRM columns on the exposure frame.
 
@@ -197,6 +217,18 @@ def compute_third_party_deposit_columns(
     """
     if third_party_deposits is None:
         return _add_default_columns(exposures)
+
+    # Use the pre-CRM collateral table: dropping a row earlier in CRM does not
+    # make a shared source reference trustworthy. Only the deposit side is removed.
+    ambiguous = (
+        _ambiguous_deposit_references(third_party_deposits, source_collateral)
+        if source_collateral is not None
+        else None
+    )
+    if ambiguous is not None:
+        third_party_deposits = third_party_deposits.join(
+            ambiguous, on="collateral_reference", how="anti"
+        )
 
     is_inst = pl.col("issuer_type").str.to_lowercase().is_in(INSTITUTION_DEPOSIT_HOLDER_TYPES)
     tpd = third_party_deposits.with_columns(
@@ -245,6 +277,7 @@ def compute_third_party_deposit_columns(
             is_firb,
             exp_ref,
             errors,
+            ambiguous,
         )
 
     exposures = (
@@ -281,8 +314,9 @@ def _record_third_party_deposit_warnings(
     is_firb: pl.Expr,
     exp_ref: str,
     errors: list[CalculationError],
+    ambiguous: pl.LazyFrame | None,
 ) -> None:
-    """Append CRM017 warnings for third-party deposits that yield no benefit.
+    """Append CRM034 for ambiguous deposits and CRM017 for other unsupported deposits.
 
     ``basis`` carries the exposure reference and ``approach`` — the processor's
     materialised ``crm_post_ead`` frame, or ``exposures`` itself for a direct
@@ -293,13 +327,22 @@ def _record_third_party_deposit_warnings(
     - a NON-institution holder: out of Art. 232(1) scope (institution only).
     """
     firb_flag = (is_firb & (inst_value > 0)).alias("_firb")
-    gated = (
+    warnings = (
         basis.select(exp_ref, "approach")
         .join(agg, left_on=exp_ref, right_on="beneficiary_reference", how="left")
         .filter((is_firb & (inst_value > 0)) | has_non_inst)
         .select(pl.col(exp_ref).alias("_ref"), firb_flag, has_non_inst.alias("_non_inst"))
-        .collect()
     )
+    # Batch the two gates at the same eager boundary. Only findings are read;
+    # the lazy exposure calculation also excludes the disputed references.
+    gated, *duplicate_results = pl.collect_all(
+        [warnings, ambiguous] if ambiguous is not None else [warnings]
+    )
+    if duplicate_results:
+        errors.extend(
+            duplicate_third_party_deposit_error(collateral_reference=ref)
+            for ref in duplicate_results[0]["collateral_reference"]
+        )
     for row in gated.iter_rows(named=True):
         ref = row.get("_ref")
         if row.get("_non_inst"):

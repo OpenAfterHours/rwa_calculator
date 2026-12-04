@@ -210,8 +210,8 @@ class InflowBreakdown:
     """One destination class's substitution inflow, on the axes C 08.01 publishes.
 
     ``total`` lands on the Total row 0010; ``on_bs`` / ``off_bs`` on rows 0020 /
-    0030 (BoE v4.0.0 ``boe_b0744``); ``graded`` / ``slotting`` on rows 0070 / 0080
-    (EBA ``v0338_m``; BoE v4.0.0 ``boe_b0745``). Each PAIR sums to ``total`` — they are the
+    0030 (BoE v4.0.0 ``boe_b0744``); ``graded`` / ``slotting`` / ``dilution`` on rows
+    0070 / 0080 / 0180. Each partition sums to ``total`` — they are the
     same money counted along two axes, exactly as a native exposure appears once
     in each decomposition. C 07.00 reads ``total`` only: its own row
     decomposition ``boe_b0717`` is scoped to cols 0200/0220, neither of which the
@@ -232,6 +232,8 @@ class InflowBreakdown:
     # it sums to ``off_bs``. Empty unless the caller supplied a row expression.
     off_bs_by_ccf_row: dict[str, float] = field(default_factory=dict)
     off_bs_graded: float = 0.0
+    dilution: float = 0.0
+    off_bs_dilution: float = 0.0
 
 
 # C 08.01 rows whose col 0090 waterfall EXCLUDES the B31 col 0035 on-balance-sheet
@@ -297,6 +299,7 @@ def irb_origin_inflows(
     band_expr: pl.Expr | None = None,
     destination_key: Callable[[str], pl.Expr] | None = None,
     ccf_row_expr: pl.Expr | None = None,
+    dilution_expr: pl.Expr | None = None,
 ) -> dict[str, InflowBreakdown]:
     """CRM substitution inflows arising from IRB-ORIGIN legs, per destination class.
 
@@ -352,6 +355,9 @@ def irb_origin_inflows(
     factor is a property of the item, which substitution does not change, so the
     covered part arrives in the bucket it left — the ``_off_bs`` reasoning.
 
+    ``dilution_expr`` separates Basel 3.1 purchased dilution from the graded
+    and slotting inflow on OF 08.01/02. Without it the treatment split is unchanged.
+
     Returns ``{guarantor exposure class: covered amount}`` as POSITIVE magnitudes
     measured on the CAPPED carrier (see :data:`IRB_UNFUNDED_COL`), empty when the
     frame carries no substitution carriers. Legs with no destination class are
@@ -361,8 +367,59 @@ def irb_origin_inflows(
     sits in the obligor's own class (Annex II "Inflows and outflows within the
     same exposure classes ... shall also be considered").
     """
-    if not {_COVERED_COL, _DESTINATION_CLASS_COL} <= cols:
+    migrated = _irb_inflow_population(results, cols, destination, destination_key)
+    if migrated is None:
         return {}
+    covered = pl.col(IRB_UNFUNDED_COL)
+    bands = _band_split(migrated, covered, band_expr)
+    ccf_rows = (
+        {}
+        if ccf_row_expr is None
+        else _band_split(migrated.filter(_off_bs(cols)), covered, ccf_row_expr)
+    )
+    dilution = pl.lit(False) if dilution_expr is None else dilution_expr
+    slotting = _slotting(cols) & ~dilution
+    graded = ~(_slotting(cols) | dilution)
+    grouped = (
+        migrated.group_by(_DESTINATION_CLASS_COL)
+        .agg(
+            covered.sum().alias("total"),
+            covered.filter(_off_bs(cols).not_()).sum().alias("on_bs"),
+            covered.filter(_off_bs(cols)).sum().alias("off_bs"),
+            covered.filter(slotting).sum().alias("slotting"),
+            covered.filter(graded).sum().alias("graded"),
+            covered.filter(_off_bs(cols) & graded).sum().alias("off_bs_graded"),
+            covered.filter(dilution).sum().alias("dilution"),
+            covered.filter(_off_bs(cols) & dilution).sum().alias("off_bs_dilution"),
+        )
+        .collect()
+    )
+    return {
+        row[_DESTINATION_CLASS_COL]: InflowBreakdown(
+            total=float(row["total"] or 0.0),
+            on_bs=float(row["on_bs"] or 0.0),
+            off_bs=float(row["off_bs"] or 0.0),
+            graded=float(row["graded"] or 0.0),
+            off_bs_graded=float(row["off_bs_graded"] or 0.0),
+            slotting=float(row["slotting"] or 0.0),
+            dilution=float(row["dilution"] or 0.0),
+            off_bs_dilution=float(row["off_bs_dilution"] or 0.0),
+            by_rw_band=bands.get(row[_DESTINATION_CLASS_COL], {}),
+            off_bs_by_ccf_row=ccf_rows.get(row[_DESTINATION_CLASS_COL], {}),
+        )
+        for row in grouped.iter_rows(named=True)
+    }
+
+
+def _irb_inflow_population(
+    results: pl.LazyFrame,
+    cols: set[str],
+    destination: Destination,
+    destination_key: Callable[[str], pl.Expr] | None,
+) -> pl.LazyFrame | None:
+    """Select positively substituted IRB-origin legs for a single destination."""
+    if not {_COVERED_COL, _DESTINATION_CLASS_COL} <= cols:
+        return None
     migrated = results.with_columns(irb_protection_exprs(cols)).filter(
         (pl.col(IRB_UNFUNDED_COL) > 0) & pl.col(_DESTINATION_CLASS_COL).is_not_null()
     )
@@ -381,39 +438,8 @@ def irb_origin_inflows(
         # each materialise the destination sheet and book the inflow twice, now
         # that the sheet axis unions in the inflow keys — a double count is worse
         # than the pre-routing behaviour it would be imitating.
-        return {}
-    covered = pl.col(IRB_UNFUNDED_COL)
-    bands = _band_split(migrated, covered, band_expr)
-    ccf_rows = (
-        {}
-        if ccf_row_expr is None
-        else _band_split(migrated.filter(_off_bs(cols)), covered, ccf_row_expr)
-    )
-    grouped = (
-        migrated.group_by(_DESTINATION_CLASS_COL)
-        .agg(
-            covered.sum().alias("total"),
-            covered.filter(_off_bs(cols).not_()).sum().alias("on_bs"),
-            covered.filter(_off_bs(cols)).sum().alias("off_bs"),
-            covered.filter(_slotting(cols)).sum().alias("slotting"),
-            covered.filter(_slotting(cols).not_()).sum().alias("graded"),
-            covered.filter(_off_bs(cols) & ~_slotting(cols)).sum().alias("off_bs_graded"),
-        )
-        .collect()
-    )
-    return {
-        row[_DESTINATION_CLASS_COL]: InflowBreakdown(
-            total=float(row["total"] or 0.0),
-            on_bs=float(row["on_bs"] or 0.0),
-            off_bs=float(row["off_bs"] or 0.0),
-            graded=float(row["graded"] or 0.0),
-            off_bs_graded=float(row["off_bs_graded"] or 0.0),
-            slotting=float(row["slotting"] or 0.0),
-            by_rw_band=bands.get(row[_DESTINATION_CLASS_COL], {}),
-            off_bs_by_ccf_row=ccf_rows.get(row[_DESTINATION_CLASS_COL], {}),
-        )
-        for row in grouped.iter_rows(named=True)
-    }
+        return None
+    return migrated
 
 
 def _band_split(
@@ -483,11 +509,9 @@ def _slotting(cols: set[str]) -> pl.Expr:
     """Is the SOURCE leg slotted post-substitution? (row 0080 vs row 0070.)
 
     Read off the POST-substitution approach, so the split matches the treatment
-    the substituted amount is actually reported under. Everything that is not
-    slotting is an exposure assigned to an obligor grade or pool (row 0070), which
-    is where a parameter-substituted amount belongs — it takes the guarantor's
-    grade. With no sealed approach the whole inflow is graded, so
-    ``graded + slotting == total`` regardless.
+    the substituted amount is actually reported under. The caller separates
+    the Basel 3.1 dilution risk first; ordinary non-slotting parameter
+    substitution (row 0070) takes the guarantor's grade.
     """
     if _DESTINATION_APPROACH_COL not in cols:
         return pl.lit(value=False)

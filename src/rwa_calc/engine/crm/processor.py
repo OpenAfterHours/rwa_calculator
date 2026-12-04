@@ -649,9 +649,7 @@ class CRMProcessor:
             collateral, exposures, data.counterparty_lookup, errors
         )
 
-        # Step 3.65: CRR/PS1-26 Art. 200(a)/232(1) — third-party deposits (cash held at another
-        # institution) leave the collateral frame, feeding NO cash-collateral value channel (SA
-        # E*, FIRB LGD*); Step 4c re-introduces them as an SA RW substitution at the holder's RW.
+        # Step 3.65: Art. 200(a)/232(1) deposits leave the ordinary cash path.
         collateral, third_party_deposits = split_third_party_deposits(collateral)
 
         # Step 3.7: split each finite collateral value across its linked beneficiaries (CRR
@@ -705,8 +703,7 @@ class CRMProcessor:
             exposures, collateral, config, errors, present=ofcp_block_columns
         )
 
-        # Step 4c: Art. 200(a)/232(1) third-party-deposit SA RW substitution columns
-        # (holder institution RW on the covered part) + F-IRB deferral warning.
+        # Step 4c: eligible unambiguous deposits substitute at the holder's SA risk weight.
         exposures = self._apply_third_party_deposit_step(
             exposures,
             third_party_deposits,
@@ -715,6 +712,7 @@ class CRMProcessor:
             pack=pack,
             present=ofcp_block_columns,
             gate_frame=post_ead,
+            source_collateral=data.collateral,
         )
 
         # Step 4d: split the Art. 200(1) amounts both preceding steps produced
@@ -1218,6 +1216,7 @@ class CRMProcessor:
         pack: ResolvedRulepack | None = None,
         present: Collection[str] | None = None,
         gate_frame: pl.LazyFrame | None = None,
+        source_collateral: pl.LazyFrame | None = None,
     ) -> pl.LazyFrame:
         """Pre-compute Art. 200(a)/232(1) third-party-deposit SA RW columns.
 
@@ -1238,6 +1237,7 @@ class CRMProcessor:
             errors=errors,
             present=present,
             gate_frame=gate_frame,
+            source_collateral=source_collateral,
         )
 
     def _apply_guarantees_step(

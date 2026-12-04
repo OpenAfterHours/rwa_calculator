@@ -26,6 +26,8 @@ AddOn = A_GBP + r × A_USD.
 Hand calculation: both legs start at the reference date. For each currency,
 the add-on is 0.5% of the notional times (1-exp(-0.05*E))/0.05. The two
 currency contributions add and the financial counterparty takes alpha 1.4.
+
+References: CRR Art. 277a(1)(a), Art. 279b(1)(a), Art. 280a and Art. 274(2).
 """
 
 from __future__ import annotations

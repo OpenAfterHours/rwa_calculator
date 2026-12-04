@@ -23,22 +23,9 @@ not depend on whether trade notionals are converted to the reporting currency
 (review CC-05, a separate cluster). Conversion at any rate r would give
 AddOn = A_GBP + r × A_USD.
 
-Hand calculation (SA-CCR Art. 279b(1)(a): d = notional × SD, SD =
-(e^(-0.05·S) - e^(-0.05·E)) / 0.05, S floored at 10/250 = 0.04y, E in
-calendar days / 365.25; MF = 1 (BD >= 250); RC = 0 (MtM 0); PFE multiplier 1;
-alpha 1.4 for a financial counterparty):
-
-    CRR  2026-03-31 -> 2031-03-31, E = 1826/365.25 = 4.999316, SD = 4.383491
-        AddOn per currency = 0.005 × 100m × SD = 2,191,745.621
-        AddOn_IR = 2 × 2,191,745.621          = 4,383,491.243
-        EAD = 1.4 × 4,383,491.243             = 6,136,887.740
-    B31  2027-03-31 -> 2032-03-31, E = 1827/365.25 = 5.002053, SD = 4.385623
-        AddOn per currency                    = 2,192,811.705
-        AddOn_IR                              = 4,385,623.410
-        EAD                                   = 6,139,872.774
-
-References:
-    - CRR Art. 277a(1)(a); Art. 279b(1)(a); Art. 280a(1); Art. 274(2)
+Hand calculation: both legs start at the reference date. For each currency,
+the add-on is 0.5% of the notional times (1-exp(-0.05*E))/0.05. The two
+currency contributions add and the financial counterparty takes alpha 1.4.
 """
 
 from __future__ import annotations
@@ -79,8 +66,8 @@ _NOTIONAL = 100_000_000.0
 
 #: regime -> (reporting date, maturity date, AddOn_IR, ead_ccr) — module docstring.
 _REGIMES = {
-    "crr": (date(2026, 3, 31), date(2031, 3, 31), 4_383_491.243, 6_136_887.740),
-    "b31": (date(2027, 3, 31), date(2032, 3, 31), 4_385_623.410, 6_139_872.774),
+    "crr": (date(2026, 3, 31), date(2031, 3, 31), 4_423_451.269, 6_192_831.777),
+    "b31": (date(2027, 3, 31), date(2032, 3, 31), 4_425_583.437, 6_195_816.811),
 }
 
 

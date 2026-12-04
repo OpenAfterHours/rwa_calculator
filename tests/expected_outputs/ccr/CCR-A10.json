@@ -7,20 +7,20 @@
   "ccr_method": "sa_ccr",
   "risk_type": "CCR_DERIVATIVE",
   "rc_unmargined": 0.0,
-  "addon_aggregate": 25310704.199375845,
+  "addon_aggregate": 25349065.82496305,
   "addon_breakdown": {
-    "interest_rate": 3914298.228,
+    "interest_rate": 3934278.2410546606,
     "fx": 3200000.0,
-    "credit": 2016405.972,
+    "credit": 2034787.5839083907,
     "equity": 16000000.0,
     "commodity": 180000.0
   },
   "pfe_multiplier": 1.0,
-  "pfe_addon": 25310704.199375845,
-  "ead_ccr": 35434985.87912618,
-  "ead_final": 35434985.87912618,
+  "pfe_addon": 25349065.82496305,
+  "ead_ccr": 35488692.15494827,
+  "ead_final": 35488692.15494827,
   "exposure_class": "institution",
   "approach_applied": "standardised",
-  "risk_weight": 0.50,
-  "rwa_final": 17717492.93956309
+  "risk_weight": 0.5,
+  "rwa_final": 17744346.077474136
 }

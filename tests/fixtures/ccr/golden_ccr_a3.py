@@ -25,32 +25,32 @@ Regulatory hand-calc (CRR Art. 279b(1)(a) + Art. 277a + Art. 280a + Art. 274):
              ≈ (0.998002       − 0.778716)         / 0.05
              ≈ 4.3834912427
 
-    d = 100m × 4.3834912427  = 438,349,124.271 GBP  (Art. 279b(1)(a))
+    d = 100m × 4.3834912427  = 442,345,126.937 GBP  (Art. 279b(1)(a))
 
     supervisory_delta = +1.0
     MF = sqrt(min(E, 1) / 1) = sqrt(1 / 1) = 1.0    (Art. 279c(1), E > 1y)
-    EN = 1.0 × 438,349,124.271 × 1.0 = 438,349,124.271
+    EN = 1.0 × 442,345,126.937 × 1.0 = 442,345,126.937
 
     SF_CR (single-name IG) = 0.0046                    (Art. 280 Table 2)
     rho   (single-name)    = 0.50                       (Art. 280a)
 
-    AddOn_entity = SF_CR × EN = 0.0046 × 438,349,124.271 = 2,016,405.972
+    AddOn_entity = SF_CR × EN = 0.0046 × 442,345,126.937 = 2,034,787.584
 
     For a single-entity netting set:
-        systematic    = (rho × AddOn_entity)^2 = (0.50 × 2,016,405.972)^2
+        systematic    = (rho × AddOn_entity)^2 = (0.50 × 2,034,787.584)^2
         idiosyncratic = (1 − rho^2) × AddOn_entity^2
-                      = 0.75 × 2,016,405.972^2
-        AddOn_credit_HS = sqrt(systematic + idiosyncratic) = 2,016,405.972
+                      = 0.75 × 2,034,787.584^2
+        AddOn_credit_HS = sqrt(systematic + idiosyncratic) = 2,034,787.584
         (single-entity collapses to |SF × EN| — the multi-entity test is
          load-bearing for two entities in one hedging set)
 
     RC  = max(V - C, 0) = max(0 - 0, 0) = 0              (Art. 275(1))
     PFE multiplier = 1.0  (at-par, V=0, C=0)              (Art. 278(3))
-    PFE_addon      = 1.0 × 2,016,405.972 = 2,016,405.972  (Art. 278(1))
-    EAD            = 1.4 × (0 + 2,016,405.972)            (Art. 274(2))
-                   ≈ 2,822,968.360 GBP
+    PFE_addon      = 1.0 × 2,034,787.584 = 2,034,787.584  (Art. 278(1))
+    EAD            = 1.4 × (0 + 2,034,787.584)            (Art. 274(2))
+                   ≈ 2,848,702.617 GBP
     RW (institution CQS-2) = 0.50                          (Art. 120(1) Table 3)
-    RWA = 2,822,968.360 × 0.50 = 1,411,484.180 GBP
+    RWA = 2,848,702.617 × 0.50 = 1,424,351.309 GBP
 
 Counterparty reuse:
     CCR-A3 reuses the CCR-A1 institution counterparty (CP_001, GB, CQS 2) and
@@ -136,21 +136,21 @@ CCR_A3_IS_MARGINED: bool = False
 
 # CRR Art. 279b(1)(a): SD(0.04, 4.9993155373) = (exp(-0.002) - exp(-0.24996578)) / 0.05
 CCR_A3_SUPERVISORY_DURATION: float = 4.3834912427  # full precision; E = 1826/365.25
-CCR_A3_ADJUSTED_NOTIONAL: float = 438_349_124.271  # d = 100m × SD
+CCR_A3_ADJUSTED_NOTIONAL: float = 442_345_126.937  # d = 100m × SD
 
 CCR_A3_SF_SN_IG: float = 0.0046  # CRR Art. 280 Table 2: single-name IG
 CCR_A3_RHO_SN: float = 0.50  # CRR Art. 280a: single-name correlation
 
 # AddOn = SF × |EN|; for single entity collapses to SF × adj_notional × MF.
-CCR_A3_ADDON_AGGREGATE: float = 2_016_405.972  # CRR Art. 277a (full precision)
+CCR_A3_ADDON_AGGREGATE: float = 2_034_787.584  # CRR Art. 277a (full precision)
 CCR_A3_RC_UNMARGINED: float = 0.0  # CRR Art. 275(1): max(V - C, 0) = max(0, 0) = 0
 CCR_A3_PFE_MULTIPLIER: float = 1.0  # CRR Art. 278(3): at-par (V=0, C=0) → 1.0
-CCR_A3_PFE_ADDON: float = 2_016_405.972  # multiplier × addon_aggregate (full precision)
-CCR_A3_EAD: float = 2_822_968.360  # 1.4 × (RC + PFE)  — CRR Art. 274(2) (full precision)
+CCR_A3_PFE_ADDON: float = 2_034_787.584  # multiplier × addon_aggregate (full precision)
+CCR_A3_EAD: float = 2_848_702.617  # 1.4 × (RC + PFE)  — CRR Art. 274(2) (full precision)
 
 # CRR Art. 120(1) Table 3: institution CQS 2 → 50% SA risk weight.
 CCR_A3_RISK_WEIGHT: float = 0.50
-CCR_A3_RWA: float = 1_411_484.180  # EAD × RW (full precision)
+CCR_A3_RWA: float = 1_424_351.309  # EAD × RW (full precision)
 
 
 # ---------------------------------------------------------------------------

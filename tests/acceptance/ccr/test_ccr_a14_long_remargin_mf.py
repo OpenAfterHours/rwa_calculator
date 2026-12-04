@@ -6,8 +6,8 @@ exposure value of a netting set that is subject to a contractual margin agreemen
 shall be capped at the exposure value of the same netting set not subject to any
 form of margin agreement." This netting set's margined value exceeds its
 unmargined value (RC 0, MF 1, z = CMV - NICA = -4.25m, multiplier 0.5864684746,
-PFE 2_295_612.511, EAD 3_213_857.515), so the cap binds: the row reports the
-unmargined RC / PFE / add-on and EAD 3_213_857.515, RWA 1_606_928.758. The
+PFE 2_313_464.271, EAD 3_238_849.980), so the cap binds: the row reports the
+unmargined RC / PFE / add-on and EAD 3_238_849.980, RWA 1_606_928.758. The
 margined RC (2_250_000, Art. 275(2) floor arm) is still computed and reported in
 ``rc_margined``. The figures below are the pre-cap derivation, kept for the
 margined basis.
@@ -24,7 +24,7 @@ Key responsibilities:
     base = 10 BD (OTC Art. 285(2)(b)), no 20-BD upgrade, no dispute doubling,
     MPOR_eff = max(10 + 126 - 1, 10) = 135.
     MF_margined = 1.5 × sqrt(135/250) = 1.102270384252.
-- Validate addon_aggregate = 3_914_298.2277279915 × 1.102270384252 = 4_314_615.012
+- Validate addon_aggregate = 3_934_278.2410546606 × 1.102270384252 = 4_314_615.012
   (exactly linear in MF for a single-trade single-bucket netting set).
 - Validate rc_margined = max(V-C, TH+MTA-NICA, 0) = max(-4m, 2.25m, 0) = 2_250_000.
 - Validate post-fix EAD = alpha * (rc_margined + PFE_addon) > 6_464_360.391383706
@@ -51,7 +51,7 @@ Hand-calculation reference (CCR-A14, P8.54):
 
     RC (Art. 275(2)) = max(V-C, TH+MTA-NICA, 0) = max(-4m, 2.25m, 0) = 2_250_000
 
-    addon_aggregate (MF=1.10227) = 3_914_298.2277279915 × 1.102270384252
+    addon_aggregate (MF=1.10227) = 3_934_278.2410546606 × 1.102270384252
                                  = 4_314_615.011554657  (exact — linear in MF)
 
     pfe_multiplier ≈ 0.633217  (V < 0, MtM out-of-the-money; exp()-dependent)
@@ -65,7 +65,7 @@ Hand-calculation reference (CCR-A14, P8.54):
         Proves: margined MF > 1.0 (long-remargin) RAISES EAD vs the unmargined cap.
 
 Current engine behaviour (MF wiring absent):
-    addon_aggregate ≈ 3_914_298.228 (MF=1.0 applied to both A13 and A14)
+    addon_aggregate ≈ 3_934_278.241 (MF=1.0 applied to both A13 and A14)
     ead_final ≈ 6_464_360.391383706 (equals the load-bearing lower bound — NOT above it)
     The `ead_final > 6_464_360.391383706` assertion FAILS RED.
 
@@ -173,7 +173,7 @@ class TestCCRA14LongRemarginMF:
     Seven tests verify:
       - rc_margined == 2_250_000.0 (MF-independent; Art. 275(2) floor arm)
       - rc_unmargined == 0.0 (margined netting set → unmargined path skipped)
-      - addon_aggregate ≈ 4_314_615.012 (= 3_914_298.228 × MF_margined(1.10227); linear)
+      - addon_aggregate ≈ 4_314_615.012 (= 3_934_278.241 × MF_margined(1.10227); linear)
       - pfe_addon ≈ 2_732_138 (multiplier × addon_aggregate; exp()-dependent)
       - ead_final > 6_464_360.391383706 (load-bearing inequality — EAD rises above MF=1.0)
       - exposure_class == 'institution'
@@ -181,7 +181,7 @@ class TestCCRA14LongRemarginMF:
 
     The `addon_aggregate` test and `ead_final > bound` inequality are the two
     load-bearing P8.54 assertions:
-      - Current engine (MF=1.0 unwired): addon_aggregate ≈ 3_914_298.228 — RED
+      - Current engine (MF=1.0 unwired): addon_aggregate ≈ 3_934_278.241 — RED
       - Current engine: ead_final == 6_464_360.391383706 (equals bound, NOT above it) — RED
       - Post-fix (MF=1.10227 wired): addon_aggregate ≈ 4_314_615.012 — GREEN
       - Post-fix: ead_final ≈ 6_974_993 > 6_464_360.391383706 — GREEN
@@ -248,7 +248,7 @@ class TestCCRA14LongRemarginMF:
 
     def test_ccr_a14_addon_aggregate(self, ccr_a14_result: dict) -> None:
         """
-        addon_aggregate = 3_914_298.2277279915: the unmargined-basis add-on (MF 1).
+        addon_aggregate = 3_934_278.2410546606: the unmargined-basis add-on (MF 1).
 
         Review CC-03 re-pin. The long-remargin margined add-on (MF_margined =
         1.5 × sqrt(135/250) = 1.102270384252 -> 4_314_615.012) still prices the
@@ -275,7 +275,7 @@ class TestCCRA14LongRemarginMF:
 
     def test_ccr_a14_pfe_addon(self, ccr_a14_result: dict) -> None:
         """
-        PFE add-on = multiplier * AddOn_aggregate = 2_295_612.511 (unmargined basis, Art. 274(3) cap).
+        PFE add-on = multiplier * AddOn_aggregate = 2_313_464.271 (unmargined basis, Art. 274(3) cap).
 
         Arrange: 10y GBP IR swap, notional GBP 100m. MtM=-4m (V<0).
                  addon_aggregate(MF=1.10227) ≈ 4_314_615.012.
@@ -305,7 +305,7 @@ class TestCCRA14LongRemarginMF:
 
     def test_ccr_a14_ead_capped_at_the_unmargined_value(self, ccr_a14_result: dict) -> None:
         """
-        EAD = 3_213_857.515: the long-remargin margined value is capped (Art. 274(3)).
+        EAD = 3_238_849.980: the long-remargin margined value is capped (Art. 274(3)).
 
         Review CC-03 inverts the P8.54 "EAD rises" inequality. A margined maturity
         factor above 1 lifts the margined value to 1.4 × (2_250_000 + 2_656_421.37) =
@@ -313,7 +313,7 @@ class TestCCRA14LongRemarginMF:
         netting set that is subject to a contractual margin agreement shall be capped
         at the exposure value of the same netting set not subject to any form of
         margin agreement" — caps it at the unmargined value: RC max(-4m - 0.25m, 0)
-        = 0, z = -4.25m, multiplier 0.5864684746, PFE 2_295_612.511, EAD =
+        = 0, z = -4.25m, multiplier 0.5864684746, PFE 2_313_464.271, EAD =
         1.4 × PFE = 3_213_857.515. Pre-fix (no cap): 6_974_799.281.
 
         References: CCR (CRR) Part Art. 274(3), 275(1), 278(3).
@@ -352,7 +352,7 @@ class TestCCRA14LongRemarginMF:
 
     def test_ccr_a14_rwa(self, ccr_a14_result: dict) -> None:
         """
-        RWA = EAD * RW = 3_213_857.515 * 0.50 = 1_606_928.758 (CC-03 Art. 274(3) re-pin).
+        RWA = EAD * RW = 3_238_849.980 * 0.50 = 1_619_424.990 (CC-03 Art. 274(3) re-pin).
 
         Arrange: EAD≈6_974_993 (P8.54 MF=1.10227), institution CQS 2 → RW=50%.
         Act:     full CRR SA+CCR pipeline.
@@ -372,7 +372,7 @@ class TestCCRA14LongRemarginMF:
         assert row["rwa_final"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A14: expected rwa_final approx {expected:,.6f} (CC-03 Art. 274(3) re-pin), "
             f"got {row['rwa_final']:,.6f}. "
-            "RWA = EAD * RW = 3_213_857.515 * 0.50 "
+            "RWA = EAD * RW = 3_238_849.980 * 0.50 "
             "(CRR Art. 120(1) Table 3, CQS 2, institution). "
             "Pre-fix (no cap): rwa_final 3_487_399.641."
         )

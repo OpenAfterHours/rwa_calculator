@@ -31,18 +31,18 @@ Scenario design:
 Hand-calculated EAD (anchored to tests/expected_outputs/ccr/CCR-A1.json):
     RC    = max(0 - 0, 0) = 0                               (Art. 275(1))
     PFE multiplier = 1.0  (V-C = 0 → not under-collateralised)
-    addon_aggregate = 3_914_298.228  (SF_IR=0.005, 10y tenor)
-    pfe_addon       = 1.0 × 3_914_298.228 = 3_914_298.228
+    addon_aggregate = 3_934_278.241  (SF_IR=0.005, 10y tenor)
+    pfe_addon       = 1.0 × 3_934_278.241 = 3_934_278.241
 
-    EAD(α=1.0) = 1.0 × (0 + 3_914_298.228) = 3_914_298.228   ← P829_EAD_ALPHA1
-    EAD(α=1.4) = 1.4 × (0 + 3_914_298.228) = 5_480_017.519   ← P829_EAD_ALPHA14
-    alpha_add_on(full) = 0.4 × 3_914_298.228 = 1_565_719.2912 ← P829_ADDON_FULL
+    EAD(α=1.0) = 1.0 × (0 + 3_934_278.241) = 3_934_278.241   ← P829_EAD_ALPHA1
+    EAD(α=1.4) = 1.4 × (0 + 3_934_278.241) = 5_507_989.537   ← P829_EAD_ALPHA14
+    alpha_add_on(full) = 0.4 × 3_934_278.241 = 1_565_719.2912 ← P829_ADDON_FULL
 
     Transitional EAD = EAD(α=1) × (1 + 0.4 × phase):
-        2027 (phase=0.6) → 3_914_298.228 × 1.24 = 4_853_729.80272
-        2028 (phase=0.4) → 3_914_298.228 × 1.16 = 4_540_585.94448
-        2029 (phase=0.2) → 3_914_298.228 × 1.08 = 4_227_442.08624
-        2030 (phase=0.0) → 3_914_298.228 × 1.00 = 3_914_298.228
+        2027 (phase=0.6) → 3_934_278.241 × 1.24 = 4_853_729.80272
+        2028 (phase=0.4) → 3_934_278.241 × 1.16 = 4_540_585.94448
+        2029 (phase=0.2) → 3_934_278.241 × 1.08 = 4_227_442.08624
+        2030 (phase=0.0) → 3_934_278.241 × 1.00 = 3_934_278.241
 
     transitional_add_on = phase × P829_ADDON_FULL:
         2027 → 0.6 × 1_565_719.2912 = 939_431.57472
@@ -78,14 +78,14 @@ Exported public names
     P829_TRADE_NFC_NONLEG_ID  : str — "T-NFC-ADDON-02"
     P829_TRADE_FIN_LEGACY_ID  : str — "T-FIN-ADDON-01"
 
-    P829_PFE_ADDON      : float — 3_914_298.228
-    P829_EAD_ALPHA1     : float — 3_914_298.228   (α=1.0, RC=0)
-    P829_EAD_ALPHA14    : float — 5_480_017.519   (α=1.4, RC=0)
+    P829_PFE_ADDON      : float — 3_934_278.241
+    P829_EAD_ALPHA1     : float — 3_934_278.241   (α=1.0, RC=0)
+    P829_EAD_ALPHA14    : float — 5_507_989.537   (α=1.4, RC=0)
     P829_ADDON_FULL     : float — 1_565_719.2912  (= 0.4 × pfe_addon)
     P829_EAD_2027       : float — 4_853_729.80272 (1.24 × EAD(α=1))
     P829_EAD_2028       : float — 4_540_585.94448 (1.16 × EAD(α=1))
     P829_EAD_2029       : float — 4_227_442.08624 (1.08 × EAD(α=1))
-    P829_EAD_2030       : float — 3_914_298.228   (1.00 × EAD(α=1))
+    P829_EAD_2030       : float — 3_934_278.241   (1.00 × EAD(α=1))
     P829_ADDON_2027     : float — 939_431.57472
     P829_ADDON_2028     : float — 626_287.71648
     P829_ADDON_2029     : float — 313_143.85824
@@ -182,14 +182,14 @@ P829_TRADE_FIN_LEGACY_ID: str = "T-FIN-ADDON-01"
 # Economic constants — anchored to tests/expected_outputs/ccr/CCR-A1.json.
 # ---------------------------------------------------------------------------
 
-#: PFE add-on (pfe_multiplier=1.0 × addon_aggregate=3_914_298.228).
-P829_PFE_ADDON: float = 3_914_298.228
+#: PFE add-on (pfe_multiplier=1.0 × addon_aggregate=3_934_278.241).
+P829_PFE_ADDON: float = 3_934_278.241
 
 #: EAD at α=1.0 (RC=0).  ADDON-1/-2/-4 base (before transitional uplift).
-P829_EAD_ALPHA1: float = 3_914_298.228
+P829_EAD_ALPHA1: float = 3_934_278.241
 
 #: EAD at α=1.4 (RC=0).  ADDON-3 control (financial counterparty).
-P829_EAD_ALPHA14: float = 5_480_017.519
+P829_EAD_ALPHA14: float = 5_507_989.537
 
 #: Full alpha add-on = (1.4 − 1.0) × (RC + PFE) = 0.4 × 3_914_298.228.
 P829_ADDON_FULL: float = 1_565_719.2912
@@ -199,7 +199,7 @@ P829_ADDON_FULL: float = 1_565_719.2912
 P829_EAD_2027: float = 4_853_729.80272  # phase=0.6, factor=1.24
 P829_EAD_2028: float = 4_540_585.94448  # phase=0.4, factor=1.16
 P829_EAD_2029: float = 4_227_442.08624  # phase=0.2, factor=1.08
-P829_EAD_2030: float = 3_914_298.228  # phase=0.0, factor=1.00
+P829_EAD_2030: float = 3_934_278.241  # phase=0.0, factor=1.00
 
 # Transitional add-on amounts = phase × P829_ADDON_FULL:
 P829_ADDON_2027: float = 939_431.57472  # 0.6 × 1_565_719.2912

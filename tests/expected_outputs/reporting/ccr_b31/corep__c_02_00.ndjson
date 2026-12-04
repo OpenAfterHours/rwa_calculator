@@ -1,16 +1,16 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":8001953.440862508,"0020":null,"0030":4801172.064517504}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":8033516.82079238,"0020":null,"0030":4820110.092475428}
 {"row_ref":"0034","row_name":"Output floor activated","0010":null,"0020":null,"0030":0.0}
 {"row_ref":"0035","row_name":"Output floor multiplier","0010":null,"0020":null,"0030":0.6}
 {"row_ref":"0036","row_name":"Output floor adjustment (OF-ADJ)","0010":null,"0020":null,"0030":0.0}
-{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":4060296.719974031,"0020":4060296.7199740307,"0030":null}
-{"row_ref":"0050","row_name":"Standardised Approach (SA)","0010":4060296.7199740307,"0020":null,"0030":null}
-{"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":4060296.7199740307,"0020":null,"0030":null}
+{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":4069247.7659443785,"0020":4069247.765944379,"0030":null}
+{"row_ref":"0050","row_name":"Standardised Approach (SA)","0010":4069247.765944379,"0020":null,"0030":null}
+{"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":4069247.765944379,"0020":null,"0030":null}
 {"row_ref":"0070","row_name":"Central governments or central banks","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0080","row_name":"Regional governments or local authorities","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0090","row_name":"Public sector entities","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0100","row_name":"Multilateral Development Banks","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0110","row_name":"International Organisations","0010":0.0,"0020":null,"0030":null}
-{"row_ref":"0120","row_name":"Institutions","0010":1560296.719974031,"0020":null,"0030":null}
+{"row_ref":"0120","row_name":"Institutions","0010":1569247.765944379,"0020":null,"0030":null}
 {"row_ref":"0130","row_name":"Corporates","0010":2500000.0,"0020":null,"0030":null}
 {"row_ref":"0131","row_name":"of which: specialised lending","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0140","row_name":"Retail","0010":0.0,"0020":null,"0030":null}
@@ -53,7 +53,7 @@
 {"row_ref":"5898","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR CAPITAL CHARGE DUE TO SWITCHING POSITIONS BETWEEN TRADING AND NON-TRADING BOOK","0010":null,"0020":null,"0030":null}
 {"row_ref":"0590","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR OPERATIONAL RISK (OpR)","0010":null,"0020":null,"0030":null}
 {"row_ref":"0630","row_name":"ADDITIONAL RISK EXPOSURE AMOUNT DUE TO FIXED OVERHEADS","0010":null,"0020":null,"0030":null}
-{"row_ref":"0640","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR CREDIT VALUATION ADJUSTMENT","0010":3941656.7208884764,"0020":3941656.7208884764,"0030":null}
-{"row_ref":"0642","row_name":"Basic Approach (BA-CVA)","0010":3941656.7208884764,"0020":3941656.7208884764,"0030":null}
+{"row_ref":"0640","row_name":"TOTAL RISK EXPOSURE AMOUNT FOR CREDIT VALUATION ADJUSTMENT","0010":3964269.0548480013,"0020":3964269.0548480013,"0030":null}
+{"row_ref":"0642","row_name":"Basic Approach (BA-CVA)","0010":3964269.0548480013,"0020":3964269.0548480013,"0030":null}
 {"row_ref":"0680","row_name":"TOTAL RISK EXPOSURE AMOUNT RELATED TO LARGE EXPOSURES IN THE TRADING BOOK","0010":null,"0020":null,"0030":null}
 {"row_ref":"0690","row_name":"OTHER RISK EXPOSURE AMOUNTS","0010":null,"0020":null,"0030":null}

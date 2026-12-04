@@ -13,17 +13,17 @@ Scenario design:
 
     | trade_id       | asset_class   | source scenario | per-class add-on      |
     |----------------|---------------|-----------------|-----------------------|
-    | T_MIX_IR_001   | interest_rate | CCR-A1          | 3_914_298.228         |
+    | T_MIX_IR_001   | interest_rate | CCR-A1          | 3_934_278.241         |
     | T_MIX_FX_001   | fx            | CCR-A2          | 3_198_904.672         |
-    | T_MIX_CR_001   | credit        | CCR-A3          | 2_016_405.972         |
+    | T_MIX_CR_001   | credit        | CCR-A3          | 2_034_787.584         |
     | T_MIX_EQ_001   | equity        | CCR-A5          | 15_994_523.295317     |
     | T_MIX_CO_001   | commodity     | CCR-A7          | 180_000.0             |
 
 Load-bearing target (CRR Art. 278(2) — linear sum, no cross-class correlation):
     AddOn_aggregate = Σ AddOn_asset_class
-                    = 3_914_298.228
+                    = 3_934_278.241
                     + 3_198_904.672
-                    + 2_016_405.972
+                    + 2_034_787.584
                     + 15_994_523.295317
                     + 180_000.0
                     = 25_304_132.167317
@@ -187,9 +187,9 @@ CCR_A10_CO_MTM: float = 0.0
 CCR_A10_RC_UNMARGINED: float = 0.0
 
 # Per-class add-ons (cloned from single-asset scenarios — see proposal section 3).
-CCR_A10_ADDON_IR: float = 3_914_298.228  # CCR-A1 golden
+CCR_A10_ADDON_IR: float = 3_934_278.241  # CCR-A1 golden
 CCR_A10_ADDON_FX: float = 3_198_904.672  # CCR-A2 golden
-CCR_A10_ADDON_CREDIT: float = 2_016_405.972  # CCR-A3 golden
+CCR_A10_ADDON_CREDIT: float = 2_034_787.584  # CCR-A3 golden
 CCR_A10_ADDON_EQUITY: float = 15_994_523.295317  # CCR-A5 golden
 CCR_A10_ADDON_COMMODITY: float = 180_000.0  # CCR-A7 golden
 

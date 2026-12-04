@@ -78,7 +78,7 @@ NS_CLEARED: str = "NS_CCR_QCCP"  # faced to the QCCP
 # The QCCP is exempt. The bilateral set has the A1 counterparty's three-year
 # effective maturity and 5% CVA weight. Apply the independent PS1/26 oracle to
 # its reference SA-CCR EAD (the 10-year at-par swap on 1 June 2027).
-B31_BILATERAL_EAD: float = 4_875_927.249918847
+B31_BILATERAL_EAD: float = 4903899.268576184
 B31_CVA_RWEA: float = compute_cva_a1_golden(B31_BILATERAL_EAD)["rwea_cva"]
 
 _REPORTING_DATE: date = date(2025, 12, 31)

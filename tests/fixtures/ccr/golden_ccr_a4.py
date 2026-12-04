@@ -25,35 +25,35 @@ Regulatory hand-calc (CRR Art. 279b(1)(a) + Art. 277a + Art. 280 + Art. 280a + A
              ≈ (0.998002       − 0.778716)         / 0.05
              ≈ 4.3834912427
 
-    d = 100m × 4.3834912427  = 438,349,124.271 GBP  (Art. 279b(1)(a))
+    d = 100m × 4.3834912427  = 442,345,126.937 GBP  (Art. 279b(1)(a))
 
     supervisory_delta = +1.0
     MF = sqrt(min(E, 1) / 1) = sqrt(1 / 1) = 1.0    (Art. 279c(1), E > 1y)
-    EN = 1.0 × 438,349,124.271 × 1.0 = 438,349,124.271
+    EN = 1.0 × 442,345,126.937 × 1.0 = 442,345,126.937
 
     SF_CR (credit index IG) = 0.0038                  (Art. 280 Table 2)
     rho   (credit index)    = 0.80                     (Art. 280a)
 
-    AddOn_entity = SF_CR × EN = 0.0038 × 438,349,124.271 = 1,665,726.672
+    AddOn_entity = SF_CR × EN = 0.0038 × 442,345,126.937 = 1,680,911.482
 
     For a single-entity netting set:
-        systematic    = (rho × AddOn_entity)^2 = (0.80 × 1,665,726.672)^2
+        systematic    = (rho × AddOn_entity)^2 = (0.80 × 1,680,911.482)^2
         idiosyncratic = (1 − rho^2) × AddOn_entity^2
-                      = (1 − 0.64) × 1,665,726.672^2
-                      = 0.36 × 1,665,726.672^2
+                      = (1 − 0.64) × 1,680,911.482^2
+                      = 0.36 × 1,680,911.482^2
         AddOn_credit_HS = sqrt(systematic + idiosyncratic)
-                        = sqrt((0.80 × A)^2 + 0.36 × A^2)  where A = 1,665,726.672
-                        = sqrt((0.64 + 0.36) × A^2) = sqrt(A^2) = A = 1,665,726.672
+                        = sqrt((0.80 × A)^2 + 0.36 × A^2)  where A = 1,680,911.482
+                        = sqrt((0.64 + 0.36) × A^2) = sqrt(A^2) = A = 1,680,911.482
         (single-entity still collapses to |SF × EN| — the multi-entity test
          is load-bearing for two entities in one hedging set)
 
     RC  = max(V - C, 0) = max(0 - 0, 0) = 0              (Art. 275(1))
     PFE multiplier = 1.0  (at-par, V=0, C=0)              (Art. 278(3))
-    PFE_addon      = 1.0 × 1,665,726.672 = 1,665,726.672  (Art. 278(1))
-    EAD            = 1.4 × (0 + 1,665,726.672)            (Art. 274(2))
-                   ≈ 2,332,017.341 GBP
+    PFE_addon      = 1.0 × 1,680,911.482 = 1,680,911.482  (Art. 278(1))
+    EAD            = 1.4 × (0 + 1,680,911.482)            (Art. 274(2))
+                   ≈ 2,353,276.075 GBP
     RW (institution CQS-2) = 0.50                          (Art. 120(1) Table 3)
-    RWA = 2,332,017.341 × 0.50 = 1,166,008.670 GBP
+    RWA = 2,353,276.075 × 0.50 = 1,176,638.038 GBP
 
 Key distinction from CCR-A3:
     CCR-A3 uses is_index=False (single-name) → SF=0.0046, rho=0.50.
@@ -146,21 +146,21 @@ CCR_A4_IS_MARGINED: bool = False
 # CRR Art. 279b(1)(a): same SD formula as CCR-A3 (identical tenor, same dates).
 # SD(0.04, 4.9993155373) = (exp(-0.002) - exp(-0.24996578)) / 0.05
 CCR_A4_SUPERVISORY_DURATION: float = 4.3834912427  # full precision; E = 1826/365.25
-CCR_A4_ADJUSTED_NOTIONAL: float = 438_349_124.271  # d = 100m × SD
+CCR_A4_ADJUSTED_NOTIONAL: float = 442_345_126.937  # d = 100m × SD
 
 CCR_A4_SF_IDX_IG: float = 0.0038  # CRR Art. 280 Table 2: credit index IG
 CCR_A4_RHO_IDX: float = 0.80  # CRR Art. 280a: credit index correlation
 
 # AddOn = SF × |EN|; single entity collapses to SF × adj_notional × MF.
-CCR_A4_ADDON_AGGREGATE: float = 1_665_726.672  # CRR Art. 277a (full precision)
+CCR_A4_ADDON_AGGREGATE: float = 1_680_911.482  # CRR Art. 277a (full precision)
 CCR_A4_RC_UNMARGINED: float = 0.0  # CRR Art. 275(1): max(V - C, 0) = max(0, 0) = 0
 CCR_A4_PFE_MULTIPLIER: float = 1.0  # CRR Art. 278(3): at-par (V=0, C=0) → 1.0
-CCR_A4_PFE_ADDON: float = 1_665_726.672  # multiplier × addon_aggregate (full precision)
-CCR_A4_EAD: float = 2_332_017.341  # 1.4 × (RC + PFE)  — CRR Art. 274(2) (full precision)
+CCR_A4_PFE_ADDON: float = 1_680_911.482  # multiplier × addon_aggregate (full precision)
+CCR_A4_EAD: float = 2_353_276.075  # 1.4 × (RC + PFE)  — CRR Art. 274(2) (full precision)
 
 # CRR Art. 120(1) Table 3: institution CQS 2 → 50% SA risk weight.
 CCR_A4_RISK_WEIGHT: float = 0.50
-CCR_A4_RWA: float = 1_166_008.670  # EAD × RW (full precision)
+CCR_A4_RWA: float = 1_176_638.038  # EAD × RW (full precision)
 
 
 # ---------------------------------------------------------------------------

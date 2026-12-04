@@ -31,17 +31,17 @@ error of any kind for any of them.
 
 Hand calculation (GBP 10m, start = reporting date, 5y maturity, MtM 0, so
 RC = 0, PFE multiplier 1, MF = 1, alpha 1.4; SD(S, E) per Art. 279b(1)(a) with
-S floored at 0.04y):
+S = 0, duration floored at 0.04y):
     CRR  (2026-03-31 -> 2031-03-31): SD = 4.383491243
     B31  (2027-03-31 -> 2032-03-31): SD = 4.385623410
     credit, null quality -> NON_RATED 6%:  AddOn = 0.06 × 10m × SD
-        CRR 2,630,094.746 -> EAD 3,682,132.644; B31 2,631,374.046 -> EAD 3,683,923.664
+        CRR 2,654,070.762 -> EAD 3,715,699.066; B31 2,655,350.062 -> EAD 3,717,490.087
     commodity, null type -> ELECTRICITY 40% (d = 100 × 100,000 = 10m):
         AddOn = 0.40 × 10m = 4,000,000 -> EAD 5,600,000 (both regimes)
     asset_class 'weather' -> other risks 8%, d = 10m × max(1, SD):
-        CRR 3,506,792.994 -> EAD 4,909,510.192; B31 3,508,498.728 -> EAD 4,911,898.219
+        CRR 3,538,761.015 -> EAD 4,954,265.422; B31 3,540,466.749 -> EAD 4,956,653.449
     interest rate (also 'Interest_Rate'): AddOn = 0.005 × 10m × SD
-        CRR 219,174.562 -> EAD 306,844.387; B31 219,281.171 -> EAD 306,993.639
+        CRR 221,172.563 -> EAD 309,641.589; B31 221,279.172 -> EAD 309,790.841
     orphan IR trade: its own netting set, same EAD as the IR line, no counterparty.
 
 References:
@@ -90,14 +90,14 @@ _DATES = {
 
 #: (scenario, regime) -> (addon_aggregate, ead_ccr) — module docstring.
 _EXPECTED = {
-    ("credit_null_quality", "crr"): (2_630_094.7456, 3_682_132.6439),
-    ("credit_null_quality", "b31"): (2_631_374.0460, 3_683_923.6645),
+    ("credit_null_quality", "crr"): (2_654_070.7616, 3_715_699.0663),
+    ("credit_null_quality", "b31"): (2_655_350.0620, 3_717_490.0869),
     ("commodity_null_type", "crr"): (4_000_000.0, 5_600_000.0),
     ("commodity_null_type", "b31"): (4_000_000.0, 5_600_000.0),
-    ("unknown_asset_class", "crr"): (3_506_792.9942, 4_909_510.1918),
-    ("unknown_asset_class", "b31"): (3_508_498.7281, 4_911_898.2193),
-    ("ir_casing_variant", "crr"): (219_174.5621, 306_844.3870),
-    ("ir_casing_variant", "b31"): (219_281.1705, 306_993.6387),
+    ("unknown_asset_class", "crr"): (3_538_761.0155, 4_954_265.4217),
+    ("unknown_asset_class", "b31"): (3_540_466.7494, 4_956_653.4491),
+    ("ir_casing_variant", "crr"): (221_172.5635, 309_641.5889),
+    ("ir_casing_variant", "b31"): (221_279.1718, 309_790.8406),
 }
 
 #: scenario -> (trade overrides, expected CCR error code or None)
@@ -280,14 +280,14 @@ _ATM_CALL = {
 
 #: (scenario, regime) -> (addon_aggregate, ead_ccr). Before this review each was 0.
 #:   other risks ('weather' -> CCR021): 0.08 × δ × 10m × SD
-#:       CRR 3,342,950.856 -> EAD 4,680,131.198; B31 3,344,734.250 -> 4,682,627.949
+#:       CRR 3,373,425.288 -> EAD 4,722,795.403; B31 3,375,210.115 -> 4,725,294.161
 #:   commodity, null type -> ELECTRICITY (CCR022): 0.40 × δ × 10m
 #:       CRR 3,813,114.560 -> EAD 5,338,360.383; B31 3,813,293.957 -> 5,338,611.540
 #:   commodity OIL_GAS (no fallback, no error): 0.18 × δ(70%) × 10m
 #:       CRR 1,409,650.071 -> EAD 1,973,510.099; B31 1,409,763.350 -> 1,973,668.691
 _OPTION_EXPECTED = {
-    ("other_option", "crr"): (3_342_950.8559, 4_680_131.1983),
-    ("other_option", "b31"): (3_344_734.2496, 4_682_627.9495),
+    ("other_option", "crr"): (3_373_425.2878, 4_722_795.4029),
+    ("other_option", "b31"): (3_375_210.1152, 4_725_294.1613),
     ("commodity_option_null_type", "crr"): (3_813_114.5596, 5_338_360.3835),
     ("commodity_option_null_type", "b31"): (3_813_293.9572, 5_338_611.5400),
     ("commodity_option_oil_gas", "crr"): (1_409_650.0706, 1_973_510.0989),

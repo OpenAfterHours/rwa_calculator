@@ -25,7 +25,7 @@ Rule text (quoted verbatim):
 Defect pinned (review CC-01): the α = 1 carve-out was applied with no regime gate,
 so a CRR run gave an NFC netting set α = 1.0 and understated its EAD by
 1 − 1/1.4 = 28.6%. This module previously ASSERTED that CRR behaviour (its CRR
-config expected ead_ccr 3,914,298.228 and alpha_applied 1.0 for the NFC and
+config expected ead_ccr 3,934,278.241 and alpha_applied 1.0 for the NFC and
 pension scenarios); those assertions are inverted here on the rule text above.
 
 Hand calculation (one 10y GBP 100m payer IRS at inception, MtM 0, unmargined;
@@ -34,14 +34,14 @@ SF_IR = 0.5%, MF = 1 because BD >= 250, RC = max(0 - 0, 0) = 0):
 
     CRR  (reporting 2026-01-15, maturity 2036-01-15, E = 3652/365.25):
         SD = (e^(-0.05*0.04) - e^(-0.05*E)) / 0.05 = 7.82860
-        AddOn = 0.005 * 100,000,000 * SD             = 3,914,298.228
-        EAD (every counterparty) = 1.4 * AddOn        = 5,480,017.519
+        AddOn = 0.005 * 100,000,000 * SD             = 3,934,278.241
+        EAD (every counterparty) = 1.4 * AddOn        = 5,507,989.537
 
     B31  (reporting 2027-01-15, maturity 2037-01-15, E = 3653/365.25):
         SD = 7.83026
-        AddOn = 0.005 * 100,000,000 * SD             = 3,915,128.523
-        EAD (non-financial / pension, α = 1)         = 3,915,128.523
-        EAD (financial, α = 1.4)                     = 5,481,179.932
+        AddOn = 0.005 * 100,000,000 * SD             = 3,935,108.536
+        EAD (non-financial / pension, α = 1)         = 3,935,108.536
+        EAD (financial, α = 1.4)                     = 5,509,151.951
 
     The NFC / pension counterparties are unrated corporates (100% SA RW in both
     regimes), so rwa_final == ead_final.
@@ -89,9 +89,9 @@ _B31_REPORTING_DATE = date(2027, 1, 15)
 #: still at inception on the B31 reporting date.
 _B31_SHIFT_YEARS = 1
 
-_B31_PFE_ADDON = 3_915_128.523
-_B31_EAD_CARVE_OUT = 3_915_128.523
-_B31_EAD_FINANCIAL = 5_481_179.932
+_B31_PFE_ADDON = 3_935_108.536
+_B31_EAD_CARVE_OUT = 3_935_108.536
+_B31_EAD_FINANCIAL = 5_509_151.951
 
 _NS_BY_TYPE = {
     P828_CP_TYPE_NON_FINANCIAL: P828_NS_NFC_ID,
@@ -183,7 +183,7 @@ class TestCrrAlphaIsUniform:
     def test_crr_ead_is_one_point_four_times_pfe(
         self, crr_rows: dict[str, dict], cp_type: str
     ) -> None:
-        """CRR EAD = 1.4 × (0 + 3,914,298.228) = 5,480,017.519 for every counterparty type."""
+        """CRR EAD = 1.4 × (0 + 3,934,278.241) = 5,507,989.537 for every counterparty type."""
         # Arrange
         row = crr_rows[cp_type]
 
@@ -219,7 +219,7 @@ class TestB31AlphaCarveOut:
     def test_b31_carve_out_counterparty_takes_alpha_one(
         self, b31_rows: dict[str, dict], cp_type: str
     ) -> None:
-        """NFC / pension: alpha_applied 1.0, ead_ccr = 1.0 × 3,915,128.523."""
+        """NFC / pension: alpha_applied 1.0, ead_ccr = 1.0 × 3,935,108.536."""
         # Arrange
         row = b31_rows[cp_type]
 
@@ -232,7 +232,7 @@ class TestB31AlphaCarveOut:
     def test_b31_financial_counterparty_keeps_alpha_one_point_four(
         self, b31_rows: dict[str, dict]
     ) -> None:
-        """Financial: alpha_applied 1.4, ead_ccr = 1.4 × 3,915,128.523 = 5,481,179.932."""
+        """Financial: alpha_applied 1.4, ead_ccr = 1.4 × 3,935,108.536 = 5,509,151.951."""
         # Arrange
         row = b31_rows[P828_CP_TYPE_FINANCIAL]
 

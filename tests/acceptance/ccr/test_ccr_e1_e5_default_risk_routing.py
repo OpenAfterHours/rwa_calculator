@@ -25,7 +25,7 @@ Scenario matrix (five independent pipeline runs, all sharing identical trade eco
     CCR-E4 (B3.1):  institution,          CQS 2  -> RW 0.30  (PS1/26 Art. 120(2) Table 3, ECRA)
     CCR-E5 (B3.1):  corporate,            CQS 3  -> RW 0.75  (PS1/26 Art. 122(2) Table 6)
 
-    Shared EAD anchor: 5,480,017.519  (alpha=1.4 x (RC=0 + PFE=3,914,298.228))
+    Shared EAD anchor: 5,507,989.537  (alpha=1.4 x (RC=0 + PFE=3,934,278.241))
 
 Load-bearing assertions (P8.45 pin):
     1. Per scenario: risk_weight == CCR_EN_EXPECTED_RW (exact).
@@ -244,7 +244,7 @@ class TestCCRE1CRRInstitution:
 
     Three assertions:
         - risk_weight == 0.50 (CRR Art. 120(1) Table 3, CQS 2).
-        - ead_final ~ E_EAD_ANCHOR = 5,480,017.519 (rel 1e-6).
+        - ead_final ~ E_EAD_ANCHOR = 5,507,989.537 (rel 1e-6).
         - rwa_final ~ ead_final * 0.50 (rel 1e-9, derived from pipeline EAD).
     """
 
@@ -273,16 +273,16 @@ class TestCCRE1CRRInstitution:
 
     def test_ccr_e1_ead_anchor(self, ccr_e1_row: dict) -> None:
         """
-        ead_final must match E_EAD_ANCHOR = 5,480,017.519 (rel 1e-6).
+        ead_final must match E_EAD_ANCHOR = 5,507,989.537 (rel 1e-6).
 
-        Arrange: RC=0, PFE_addon=3,914,298.228, EAD=1.4*(0+PFE)=5,480,017.519.
+        Arrange: RC=0, PFE_addon=3,934,278.241, EAD=1.4*(0+PFE)=5,480,017.519.
         Act:     Full CRR SA pipeline.
-        Assert:  ead_final ~ 5,480,017.519 (rel tol 1e-6).
+        Assert:  ead_final ~ 5,507,989.537 (rel tol 1e-6).
 
         References: CRR Art. 274(2) — EAD = alpha * (RC + PFE).
         """
         # Arrange
-        expected_ead = E_EAD_ANCHOR  # 5_480_017.519
+        expected_ead = E_EAD_ANCHOR  # 5_507_989.537
 
         # Assert
         actual_ead = ccr_e1_row["ead_final"]
@@ -361,9 +361,9 @@ class TestCCRE2CRRCorporate:
 
         Same trade economics as E1: identical EAD, only risk_weight differs.
 
-        Arrange: RC=0, PFE_addon=3,914,298.228, EAD=5,480,017.519.
+        Arrange: RC=0, PFE_addon=3,934,278.241, EAD=5,480,017.519.
         Act:     Full CRR SA pipeline.
-        Assert:  ead_final ~ 5,480,017.519 (rel 1e-6).
+        Assert:  ead_final ~ 5,507,989.537 (rel 1e-6).
 
         References: CRR Art. 274(2) — EAD = alpha * (RC + PFE).
         """
@@ -471,9 +471,9 @@ class TestCCRE3CRRSovereign:
 
         Same trade economics as E1 / E2: identical EAD, only risk_weight differs.
 
-        Arrange: RC=0, PFE_addon=3,914,298.228, EAD=5,480,017.519.
+        Arrange: RC=0, PFE_addon=3,934,278.241, EAD=5,480,017.519.
         Act:     Full CRR SA pipeline.
-        Assert:  ead_final ~ 5,480,017.519 (rel 1e-6).
+        Assert:  ead_final ~ 5,507,989.537 (rel 1e-6).
 
         References: CRR Art. 274(2) — EAD = alpha * (RC + PFE).
         """
@@ -565,7 +565,7 @@ class TestCCRE4B31Institution:
         """
         ead_final must be close to E_EAD_ANCHOR — confirms SA-CCR EAD scale.
 
-        The CCR-A1 anchor (5,480,017.519) was derived from a 2026-01-15 run.
+        The CCR-A1 anchor (5,507,989.537) was derived from a 2026-01-15 run.
         E4 uses a 2027-01-15 reporting date with a 2027-01-15 start, which shifts
         the Si supervisory delta discount by one year relative to the 2026 anchor.
         The resulting EAD is ~5,481,180 — approximately 0.021% above the anchor,

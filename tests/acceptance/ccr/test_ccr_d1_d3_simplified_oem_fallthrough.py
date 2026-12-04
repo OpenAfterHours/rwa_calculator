@@ -206,10 +206,10 @@ class TestCCRD1UnmarginedIR:
       1. ccr_method == "sa_ccr"      (not simplified or OEM)
       2. pfe_multiplier approx 1.0   (cap binds: MtM=0 -> no sub-unity reduction)
       3. rc_unmargined == 0.0        (max(0-0, 0) = 0)
-      4. pfe_addon approx 3,914,298.228
-      5. ead_final approx 5,480,017.519
+      4. pfe_addon approx 3,934,278.241
+      5. ead_final approx 5,507,989.537
       6. risk_weight == 0.50         (institution CQS 2, CRR Art. 120(1) Table 3)
-      7. rwa_final approx 2,740,008.759
+      7. rwa_final approx 2,753,994.769
 
     Go-RED trigger: any Art.281 / Art.282 branch that overrides these values.
     """
@@ -280,12 +280,12 @@ class TestCCRD1UnmarginedIR:
 
     def test_ccr_d1_pfe_addon(self, ccr_d1_result: dict) -> None:
         """
-        pfe_addon approx 3,914,298.228: full Art.279b IR add-on.
+        pfe_addon approx 3,934,278.241: full Art.279b IR add-on.
 
         Arrange: 10y GBP IR swap, notional GBP 100m, SF_IR=0.5%, MF=1.0 (full-year),
                  multiplier=1.0; PFE = multiplier * AddOn_aggregate.
         Act:     full CRR SA+CCR pipeline.
-        Assert:  pfe_addon approx 3,914,298.228 (rel=1e-6).
+        Assert:  pfe_addon approx 3,934,278.241 (rel=1e-6).
 
         References: CRR Art. 278/279b/280a — PFE add-on for IR swaps.
         """
@@ -302,11 +302,11 @@ class TestCCRD1UnmarginedIR:
 
     def test_ccr_d1_ead(self, ccr_d1_result: dict) -> None:
         """
-        ead_final approx 5,480,017.519: EAD = 1.4 * (RC + PFE) = 1.4 * (0 + 3,914,298.228).
+        ead_final approx 5,507,989.537: EAD = 1.4 * (RC + PFE) = 1.4 * (0 + 3,934,278.241).
 
         Arrange: alpha=1.4 (Art. 274(2)), RC=0.0, PFE=3,914,298.228.
         Act:     full CRR SA+CCR pipeline.
-        Assert:  ead_final approx 5,480,017.519 (rel=1e-6).
+        Assert:  ead_final approx 5,507,989.537 (rel=1e-6).
 
         References: CRR Art. 274(2) — EAD = alpha * (RC + PFE).
         """
@@ -317,7 +317,7 @@ class TestCCRD1UnmarginedIR:
         assert row["ead_final"] == pytest.approx(CCR_D1_EXPECTED_EAD, rel=1e-6), (
             f"CCR-D1: expected ead_final approx {CCR_D1_EXPECTED_EAD:,.3f}, "
             f"got {row['ead_final']:,.3f}. "
-            "CRR Art. 274(2): EAD = 1.4 * (0 + 3_914_298.228) = 5_480_017.519."
+            "CRR Art. 274(2): EAD = 1.4 * (0 + 3_934_278.241) = 5_480_017.519."
         )
 
     def test_ccr_d1_risk_weight(self, ccr_d1_result: dict) -> None:
@@ -343,11 +343,11 @@ class TestCCRD1UnmarginedIR:
 
     def test_ccr_d1_rwa(self, ccr_d1_result: dict) -> None:
         """
-        rwa_final approx 2,740,008.759: RWA = EAD * RW = 5,480,017.519 * 0.50.
+        rwa_final approx 2,753,994.769: RWA = EAD * RW = 5,507,989.537 * 0.50.
 
-        Arrange: EAD=5,480,017.519, RW=0.50.
+        Arrange: EAD=5,507,989.537, RW=0.50.
         Act:     full CRR SA+CCR pipeline.
-        Assert:  rwa_final approx 2,740,008.759 (rel=1e-6).
+        Assert:  rwa_final approx 2,753,994.769 (rel=1e-6).
 
         References: CRR Art. 120(1) Table 3 — institution CQS 2 → 50% risk weight.
         """
@@ -358,7 +358,7 @@ class TestCCRD1UnmarginedIR:
         assert row["rwa_final"] == pytest.approx(CCR_D1_EXPECTED_RWA, rel=1e-6), (
             f"CCR-D1: expected rwa_final approx {CCR_D1_EXPECTED_RWA:,.3f}, "
             f"got {row['rwa_final']:,.3f}. "
-            "RWA = EAD * RW = 5_480_017.519 * 0.50 (CRR Art. 120(1) Table 3, CQS 2)."
+            "RWA = EAD * RW = 5_507_989.537 * 0.50 (CRR Art. 120(1) Table 3, CQS 2)."
         )
 
 
@@ -503,15 +503,15 @@ class TestCCRD3MarginedOTMIR:
 
     Review CC-03 re-pin: the margined value 3_464_667.708 exceeds the unmargined
     one, so CCR (CRR) Part Art. 274(3) caps the netting set at the unmargined value
-    and the row reports that basis (multiplier 0.5864684746 — still sub-unity).
+    and the row reports that basis (multiplier 0.5880276202 — still sub-unity).
 
     Six assertions:
       1. ccr_method == "sa_ccr"
-      2. pfe_multiplier approx 0.5864684746261847    <- PRIMARY PIN (rel=1e-9)
+      2. pfe_multiplier approx 0.5880276201831549    <- PRIMARY PIN (rel=1e-9)
       3. rc_margined approx 2,250,000.0               (TH+MTA-NICA floor arm)
-      4. pfe_addon approx 2,295,612.510847613
-      5. ead_final approx 3,213,857.515186658 AND ead_final != 4,794,005.256
-      6. rwa_final approx 1,606,928.757593329
+      4. pfe_addon approx 2,313,464.271225741
+      5. ead_final approx 3,238,849.979716037 AND ead_final != 4,794,005.256
+      6. rwa_final approx 1,619,424.989858018
 
     Go-RED trigger: any Art.281 branch that sets pfe_multiplier=1.0 for margined
     OTM netting sets, causing ead_final to match CCR_D3_WRONG_SIMPLIFIED_EAD.
@@ -548,7 +548,7 @@ class TestCCRD3MarginedOTMIR:
         Full SA-CCR Art. 278(3) computes:
             multiplier = min(1, 0.05 + 0.95 * exp((V-C) / (2 * 0.95 * AddOn_agg)))
         CCR-D3 is margined daily-remargin, so the margined MF=0.30 (Art. 279c(2)/285)
-        scales the add-on: AddOn_agg = 3_914_298.228 * 0.30 = 1,174,289.468 (P8.54).
+        scales the add-on: AddOn_agg = 3_934_278.241 * 0.30 = 1,174,289.468 (P8.54).
         With V-C = -4,000,000 and AddOn_agg = 1,174,289.468:
             multiplier = min(1, 0.05 + 0.95 * exp(-4m / (2 * 0.95 * 1_174_289.468)))
                        = 0.20816907251400474

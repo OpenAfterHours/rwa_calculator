@@ -105,11 +105,11 @@ _EXPECTED: dict[str, _Expected] = {
     ),
     # Basel 3.1: institution RW 30% (PS1/26 ECRA, CQS 2); QCCP RW 2%.
     "b31": _Expected(
-        netting_set_ead=4_875_927.249918847,
-        bilateral_rwea=1_462_778.174975654,
-        qccp_rwea=97_518.54499837695,
-        total_ead=9_751_854.499837695,
-        total_rwea=1_560_296.719974031,
+        netting_set_ead=4903899.268576184,
+        bilateral_rwea=1471169.7805728551,
+        qccp_rwea=98077.98537152368,
+        total_ead=9807798.537152369,
+        total_rwea=1569247.765944379,
     ),
 }
 

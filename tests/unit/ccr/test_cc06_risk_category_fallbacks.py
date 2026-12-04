@@ -237,7 +237,7 @@ def test_other_adjusted_notional_prefers_unit_price_then_duration_scaled_notiona
 
     # Assert
     assert out["U"]["adjusted_notional"] == pytest.approx(50_000.0)
-    assert out["N"]["adjusted_notional"] == pytest.approx(43_834_912.427, rel=1e-9)
+    assert out["N"]["adjusted_notional"] == pytest.approx(44_234_512.694, rel=1e-9)
     assert out["I"]["adjusted_notional"] == 123.0
 
 

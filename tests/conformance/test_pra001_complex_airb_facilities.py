@@ -52,6 +52,7 @@ OF09 = "OF09.02.01.01"
 class FacilityCase:
     """The declared contract, separately from the expected EAD."""
 
+    shared_draw: bool = False
     nested: bool = False
     different_borrowers: bool = False
     own_ead: float | None = None
@@ -114,6 +115,11 @@ def _result(case: FacilityCase) -> AggregatedResultBundle:
     else:
         loans = [loan("DRAW-A", "A", case.root_currency, case.flat_drawn)]
         links = [("ROOT", "DRAW-A", "loan")]
+
+    if case.shared_draw:
+        # B draws against A's flat shared limit. One source loan and one mapping.
+        loans = [loan("DRAW-B", "B", "GBP", GROUP_DRAWN)]
+        links = [("ROOT", "DRAW-B", "loan")]
 
     raw = make_raw_bundle(
         counterparties=pl.DataFrame(
@@ -232,6 +238,15 @@ def test_fully_drawn_airb_controls(revolving: bool, own_ead: float) -> None:
     assert ledger["ead_final"].to_list() == [GROUP_LIMIT]
     _facility_totals(facts, GROUP_LIMIT, *_amounts(GROUP_LIMIT, ATTRIBUTES["A"][1]))
     _facts(facts, OF08, "sheet", AIRB, "0020", {"0020": GROUP_LIMIT, "0110": GROUP_LIMIT})
+
+
+def test_shared_draw_without_a_whole_facility_estimate_uses_the_ccf() -> None:
+    """The ordinary 40% commitment needs no model attribution between borrowers."""
+    ledger, facts = _run(FacilityCase(different_borrowers=True, shared_draw=True))
+    expected = GROUP_DRAWN + (GROUP_LIMIT - GROUP_DRAWN) * STANDARD_CCF
+    assert ledger["ead_final"].sum() == pytest.approx(expected)
+    _facts(facts, OF08, "sheet", AIRB, "0010", {"0110": expected})
+    _facts(facts, OF09, "open_key", "x1", "0055", {"0105": expected})
 
 
 def test_fully_drawn_airb_floor_retains_accrued_interest() -> None:
@@ -356,9 +371,16 @@ def test_nested_airb_facility_does_not_repeat_the_umbrella_ead(
         _facility_totals(facts, expected, *_amounts(expected, ATTRIBUTES["A"][1]))
 
 
-def test_ambiguous_shared_airb_whole_estimate_is_never_fileable(tmp_path: Path) -> None:
+@pytest.mark.parametrize("nested", [True, False], ids=["overlapping-sublimits", "shared-line"])
+def test_ambiguous_shared_airb_whole_estimate_is_never_fileable(
+    tmp_path: Path, nested: bool
+) -> None:
     """The duplicate allocation cannot be filed even using validation overrides."""
-    result = _result(FacilityCase(nested=True, different_borrowers=True, own_ead=ROOT_ESTIMATE))
+    result = _result(
+        FacilityCase(
+            nested=nested, different_borrowers=True, own_ead=ROOT_ESTIMATE, shared_draw=not nested
+        )
+    )
     assert [(e.code, e.severity.value, e.exposure_reference) for e in result.errors] == [
         ("CRM035", "critical", "ROOT"),
     ]

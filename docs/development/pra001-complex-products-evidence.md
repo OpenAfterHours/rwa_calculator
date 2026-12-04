@@ -107,6 +107,12 @@ for diagnosis, not as filing evidence. The portfolio total is not
 permission to invent a borrower, geography or LGD split. More complex fully drawn attribution is tracked
 separately as P2.118.
 
+A flat limit shared by GB and FR borrowers has the same attribution problem
+when FR has drawn £1,200 and the root supplies one £1,500 estimate. The
+calculator previously allowed £2,700 through. The public calculation now
+flags CRM035 before export. With no own estimate the same £2,000 line
+reports £1,520 EAD in OF08 and OF09 (£1,200 drawn plus 40% of £800).
+
 ## Remaining combinations
 
 These are deliberately not counted as coverage:

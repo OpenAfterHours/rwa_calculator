@@ -58,6 +58,9 @@ class FacilityCase:
     revolving: bool = True
     interest: float = 0.0
     purchased_subtype: str | None = None
+    root_currency: str = "GBP"
+    flat_drawn: float = GROUP_LIMIT
+    fx: float = 0.8
 
 
 def _result(case: FacilityCase) -> AggregatedResultBundle:
@@ -92,7 +95,7 @@ def _result(case: FacilityCase) -> AggregatedResultBundle:
             "purchased_receivables_subtype": case.purchased_subtype,
         }
 
-    facilities = [facility("ROOT", "A", "GBP", GROUP_LIMIT, case.own_ead)]
+    facilities = [facility("ROOT", "A", case.root_currency, GROUP_LIMIT, case.own_ead)]
     if case.nested:
         second = "B" if case.different_borrowers else "A"
         facilities.extend(
@@ -109,7 +112,7 @@ def _result(case: FacilityCase) -> AggregatedResultBundle:
             ("SUB-B", "DRAW-B", "loan"),
         ]
     else:
-        loans = [loan("DRAW-A", "A", "GBP", GROUP_LIMIT)]
+        loans = [loan("DRAW-A", "A", case.root_currency, case.flat_drawn)]
         links = [("ROOT", "DRAW-A", "loan")]
 
     raw = make_raw_bundle(
@@ -133,7 +136,9 @@ def _result(case: FacilityCase) -> AggregatedResultBundle:
                 for parent, child, kind in links
             ]
         ),
-        fx_rates=pl.DataFrame({"currency_from": ["EUR"], "currency_to": ["GBP"], "rate": [0.8]}),
+        fx_rates=pl.DataFrame(
+            {"currency_from": ["EUR"], "currency_to": ["GBP"], "rate": [case.fx]}
+        ),
         ratings=pl.DataFrame(
             [
                 {
@@ -272,7 +277,7 @@ def test_ambiguous_facility_reference_cannot_fanout_an_ead_estimate() -> None:
         }
     )
     mappings = pl.LazyFrame({"parent_facility_reference": ["ROOT"]})
-    observed = _attach_fully_drawn_revolver_ead(exposures, facilities, mappings, "GBP").collect()
+    observed = _attach_fully_drawn_revolver_ead(exposures, facilities, mappings).collect()
     assert observed["ead_modelled"].to_list() == [None]
 
 
@@ -376,3 +381,34 @@ def test_ambiguous_shared_airb_whole_estimate_is_never_fileable(tmp_path: Path) 
                 **options,
             )
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("drawn", "estimate", "fx", "ead", "off_bs"),
+    [
+        (1_200.0, 1_500.0, 0.80, 1_200.0, 240.0),
+        (1_200.0, 1_500.0, 1.20, 1_800.0, 360.0),
+        (1_200.0, 1_250.0, 0.80, 1_088.0, 128.0),
+        (2_000.0, 2_500.0, 0.80, 2_000.0, 0.0),
+        (2_000.0, 1_900.0, 1.20, 2_400.0, 0.0),
+    ],
+    ids=["partial", "reverse-rate-direction", "partial-floor", "fully-drawn", "drawn-floor"],
+)
+def test_euro_facility_estimate_and_floor_report_in_sterling(
+    drawn: float, estimate: float, fx: float, ead: float, off_bs: float
+) -> None:
+    """One EUR estimate, one currency translation and one allocation to OBS."""
+    ledger, facts = _run(
+        FacilityCase(own_ead=estimate, root_currency="EUR", flat_drawn=drawn, fx=fx)
+    )
+    # In EUR the partial floor is 1,200 + 50% x 40% x 800 = 1,360.
+    assert ledger["ead_final"].sum() == pytest.approx(ead)
+    assert ledger.filter(pl.col("exposure_type") == "facility_undrawn")[
+        "ead_final"
+    ].sum() == pytest.approx(off_bs)
+    _facility_totals(facts, ead, *_amounts(ead, ATTRIBUTES["A"][1]))
+    _facts(facts, OF08, "sheet", AIRB, "0020", {"0110": ead - off_bs})
+    if off_bs:
+        _facts(facts, OF08, "sheet", AIRB, "0030", {"0110": off_bs})
+        _facts(facts, "OF08.01.01.02", "sheet", AIRB, "0010", {"0120": off_bs})
+    _facts(facts, OF09, "open_key", "GB", "0055", {"0105": ead})

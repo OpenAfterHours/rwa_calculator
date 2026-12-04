@@ -61,6 +61,14 @@ The test portfolios reproduced a duplicated provision and inconsistent reporting
 
 **Verified red** — on `9944ccb4`, `pytest tests/integration/test_reporting_intake_controls.py` produced 27 failures and 9 passes before the fixes. Missing principal still emitted a zero loan, duplicated quotes raised no DQ004, June's provision reduced March EAD from £880,000 to £780,000, and a missing group table still allowed calculation through each file loader.
 
+## 2026-12-04 — foreign-currency A-IRB facility EAD
+
+**Escape class** — `path-never-exercised`. The multicurrency case used supervisory conversion factors, while the flat facility with its own EAD was denominated in sterling.
+
+**Gate change** — `tests/conformance/test_pra001_complex_airb_facilities.py` checks five EUR cases against sterling EAD, corporate RWEA and expected loss in OF08 and OF09. For a partially drawn facility Article 166D(3) permits the institution to “assign a single exposure value to each such facility”. Annex II §3.3.3.1 puts the off-balance difference in OF08.01 r0030 and in the separate c0120 table variant. The controls vary the FX rate, the drawn balance and whether the paragraph 5 floor binds.
+
+**Verified red** — on `a712d815`, four controls failed. At £0.80/€, a €1,500 estimate with €1,200 drawn reported £2,460 total EAD, against £1,200 (£960 drawn and £240 off balance). A fully drawn €2,000 loan with a €2,500 estimate reported £1,600, against £2,000. The fully drawn floor control passed before the change.
+
 ## Related
 
 - `.claude/LESSONS.md` — the working set of traps every agent reads before

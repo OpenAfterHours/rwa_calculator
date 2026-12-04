@@ -64,6 +64,21 @@ that kind fails with its cause named rather than as a count. The thread filter
 is exact only while the engine materialises on the calling thread - true
 today, and the zero-tally test is what says so if it stops being true.
 
+``collect`` counts two Python methods, because Polars has two. An explicit
+``lf.collect()`` goes through ``LazyFrame.collect``. An EAGER operation on a
+collected frame - ``df.sort``, ``df.filter``, ``df.select``, ``df.join`` - is a
+one-step lazy query underneath, and it is a materialisation the run pays for
+just the same: on Polars 1.x it ran through ``LazyFrame.collect`` and was
+counted there, and since Polars 2.0 it runs through the private
+``LazyFrame._collect_eager`` and is not. Counting only the public method on
+Polars 2 read as ``collect`` 83 -> 40 with nothing removed - more than half the
+budget gone dark, and with it the kind of finding the 2026-11-19 entry below
+records (an eager ``sort`` that was "a second lazy collect of its own"). So
+both are patched and both tally as ``collect``. ``_collect_eager`` is private:
+if a Polars release renames it, ``_install_counters`` fails on the missing
+attribute rather than quietly counting half the run. Find where eager
+operations materialise in that release and point the patch there.
+
 ``collect_schema`` is counted at
 the Python method, so a Polars property that calls ``self.collect_schema()``
 internally (``LazyFrame.columns``, ``LazyFrame.schema``) counts once each time
@@ -168,9 +183,20 @@ _METRICS: tuple[str, ...] = ("collect", "collect_schema", "collect_all")
 #: facility-warnings collects. And ``validate_duplicate_keys`` now sorts in its
 #: plan instead of on the collected frame, whose eager ``sort`` was a second
 #: lazy collect of its own.
+#: 2026-12-03 (Polars 1.42.1 -> 2.2.0): ``collect_all`` 8 -> 9 (CRR) and 9 -> 10
+#: (B31) - a deliberate RISE, the one exception to "do not bank a rise", and the
+#: only number the upgrade moved. It is ``materialise_raw_inputs``: the run now
+#: reads every raw input table once at its entry, in one batch. On the one-row
+#: in-memory bundle measured here that batch is pure overhead (sub-millisecond:
+#: each plan is an already-collected frame), which is why it shows up as a cost;
+#: on file-scan inputs it replaces 2,453 per-consumer scan leaves and is the
+#: difference between 3.9 s and a run that never returns on Polars 2.x (6.8 s
+#: on 1.x).
+#: ``collect`` and ``collect_schema`` are unchanged to the integer, counted on
+#: both of Polars 2's collect paths (see "How the counting works").
 _BANKED: dict[str, dict[str, int]] = {
-    "CRR": {"collect": 83, "collect_schema": 111, "collect_all": 8},
-    "B31": {"collect": 80, "collect_schema": 111, "collect_all": 9},
+    "CRR": {"collect": 83, "collect_schema": 111, "collect_all": 9},
+    "B31": {"collect": 80, "collect_schema": 111, "collect_all": 10},
 }
 
 _REGIMES: tuple[str, ...] = tuple(_BANKED)
@@ -222,6 +248,7 @@ def _install_counters(
     counts: dict[str, int] = dict.fromkeys(_METRICS, 0)
     foreign: dict[str, int] = dict.fromkeys(_METRICS, 0) if other_threads is None else other_threads
     original_collect = pl.LazyFrame.collect
+    original_collect_eager = pl.LazyFrame._collect_eager
     original_collect_schema = pl.LazyFrame.collect_schema
     original_collect_all = pl.collect_all
 
@@ -233,6 +260,10 @@ def _install_counters(
         tally("collect")
         return original_collect(self, *args, **kwargs)
 
+    def counting_collect_eager(self: pl.LazyFrame, *args: Any, **kwargs: Any) -> Any:
+        tally("collect")
+        return original_collect_eager(self, *args, **kwargs)
+
     def counting_collect_schema(self: pl.LazyFrame, *args: Any, **kwargs: Any) -> Any:
         tally("collect_schema")
         return original_collect_schema(self, *args, **kwargs)
@@ -242,10 +273,14 @@ def _install_counters(
         return original_collect_all(*args, **kwargs)
 
     monkeypatch.setattr(pl.LazyFrame, "collect", counting_collect)
+    monkeypatch.setattr(pl.LazyFrame, "_collect_eager", counting_collect_eager)
     monkeypatch.setattr(pl.LazyFrame, "collect_schema", counting_collect_schema)
     monkeypatch.setattr(pl, "collect_all", counting_collect_all)
 
     assert pl.LazyFrame.collect is counting_collect, "collect patch did not apply"
+    assert pl.LazyFrame._collect_eager is counting_collect_eager, (
+        "eager-collect patch did not apply"
+    )
     assert pl.LazyFrame.collect_schema is counting_collect_schema, (
         "collect_schema patch did not apply"
     )

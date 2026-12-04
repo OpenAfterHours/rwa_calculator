@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from rwa_calc.data.column_spec import cast_to_declared
 from rwa_calc.reporting.corep import ccr_layouts as layout
 
 if TYPE_CHECKING:
@@ -31,12 +32,23 @@ _COMMODITY_ROWS = {
 _TRADE_KEY = ["netting_set_id", "trade_id"]
 
 
+def as_date(frame: pl.DataFrame, column: str) -> pl.Expr:
+    """Read a control file's date column, which a CSV source supplies as text.
+
+    The control readers load CSV with ``infer_schema=False``, so every column of
+    a CSV source is String, while a parquet source carries real dates. Strict:
+    an unreadable date raises rather than passing as a blank. A column the
+    source does not carry is left for Polars to report by name.
+    """
+    return cast_to_declared(column, frame.schema.get(column, pl.Date), pl.Date, strict=True)
+
+
 def dated_source(frame: pl.DataFrame, end: date, required: tuple[str, ...]) -> pl.DataFrame:
     """The dated source reference is mandatory; blank, stale or absent records fail."""
     required_cols = {"reference_date", "source_ref", *required}
     if absent := required_cols - set(frame.columns):
         raise ValueError(f"Missing reporting source columns: {sorted(absent)}")
-    frame = frame.with_columns(pl.col("reference_date").cast(pl.Date))
+    frame = frame.with_columns(as_date(frame, "reference_date"))
     if frame.filter(
         (pl.col("reference_date") != end).fill_null(True)
         | (pl.col("source_ref").cast(pl.String).str.strip_chars().fill_null("") == "")

@@ -22,6 +22,7 @@ import pytest
 from rwa_calc.contracts.bundles import RawDataBundle
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.domain.enums import ApproachType, PermissionMode
+from rwa_calc.engine.materialise import materialise_raw_inputs
 from rwa_calc.engine.pipeline import PipelineOrchestrator
 from tests.fixtures.raw_bundle import make_raw_bundle
 
@@ -92,6 +93,20 @@ def create_raw_data_bundle(dataset: dict[str, pl.LazyFrame]) -> RawDataBundle:
             }
         ),
     )
+
+
+def create_stage_input_bundle(dataset: dict[str, pl.LazyFrame]) -> RawDataBundle:
+    """The bundle a stage receives: the raw tables read once, as the pipeline hands them on.
+
+    ``PipelineOrchestrator.run_with_data`` reads every input table before the
+    first stage (``materialise_raw_inputs``), so a benchmark that drives a stage
+    directly must do the same. Handed the dataset's parquet scans instead, the
+    stage builds plans that reach the files through about a thousand scan
+    leaves, which no pipeline run does and which Polars 2.x's in-memory engine
+    can fail to return from (docs/architecture/pipeline-collect-barriers.md,
+    "Raw inputs").
+    """
+    return materialise_raw_inputs(create_raw_data_bundle(dataset))
 
 
 # =============================================================================
@@ -293,7 +308,7 @@ class TestComponentBenchmarks100K:
         from rwa_calc.engine.classify import ExposureClassifier
         from rwa_calc.engine.hierarchy import HierarchyResolver
 
-        raw_data = create_raw_data_bundle(dataset_100k)
+        raw_data = create_stage_input_bundle(dataset_100k)
         config = CalculationConfig.crr(BENCHMARK_REPORTING_DATE)
 
         # Setup: resolve hierarchy first
@@ -322,7 +337,7 @@ class TestComponentBenchmarks100K:
         from rwa_calc.engine.hierarchy import HierarchyResolver
         from rwa_calc.engine.sa.calculator import SACalculator
 
-        raw_data = create_raw_data_bundle(dataset_100k)
+        raw_data = create_stage_input_bundle(dataset_100k)
         config = CalculationConfig.crr(BENCHMARK_REPORTING_DATE)
 
         # Setup: resolve hierarchy and classify

@@ -11,6 +11,8 @@ Pipeline position:
     reading a finished results parquet.
 
 Key responsibilities:
+- ``materialise_raw_inputs``: collect every raw input table once, at the
+  pipeline's entry, so that no downstream plan carries a file scan
 - ``materialise_frame``: collect a plan once, in memory, with no config and no
   EdgeEvent — it never touches ``_capture``, so it records nothing wherever it
   is called from
@@ -53,15 +55,20 @@ import os
 import tempfile
 import time
 from contextvars import ContextVar, Token
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import polars as pl
 
-from rwa_calc.contracts.edges import brand
+from rwa_calc.contracts.edges import brand, sealed_edge_of
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from _typeshed import DataclassInstance
+
+    from rwa_calc.contracts.bundles import RawDataBundle
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.edges import EdgeContract
 
@@ -162,6 +169,67 @@ def plan_node_count(lf: pl.LazyFrame) -> int:
     """
     rendered = lf.explain(optimized=False)
     return sum(1 for line in rendered.splitlines() if line.strip())
+
+
+def materialise_raw_inputs(bundle: RawDataBundle) -> RawDataBundle:
+    """Collect every raw input table once, at the pipeline's entry.
+
+    The input-side counterpart of the stage-exit edges below: after this call
+    every frame in the bundle — including the leaves of the nested CCR and SFT
+    bundles — is an eager frame behind a ``.lazy()`` wrap, so no plan built
+    downstream contains a file scan. Called by the file loaders (before they
+    validate what they loaded) and by ``PipelineOrchestrator.run_with_data``
+    (which is handed bundles the loaders never saw).
+
+    Why the inputs may not stay lazy scans. A raw table is not read by one
+    consumer but by hundreds: the hierarchy stage's exit plan referenced the
+    input tables 1,299 times and the referential-integrity check 1,048 times on
+    the 10k benchmark portfolio, each reference a separate scan leaf of the
+    same file.
+
+    - On Polars 2.x's in-memory engine such a plan does not slow down — it
+      **never returns**, with nothing but a ``UserWarning``
+      (``POLARS_MAX_BLOCKING_THREAD_COUNT reached (512), this may indicate a
+      deadlock``) to say why. Measured on 2.2.0: the benchmark portfolio never
+      finished. Nor does a standalone plan that reaches one parquet scan
+      through 2,048 leaves, which 1.42.1 collects in 0.7 s; over a collected
+      frame 2.2.0 collects the same shape at 8,192 leaves in 2.2 s (snippet:
+      docs/architecture/pipeline-collect-barriers.md, "Raw Inputs").
+    - Polars 1.x survived it and paid for it: on 1.42.1 the same portfolio ran
+      in 6.8 s from scans and 4.8 s from memory, and with ``spill_edges`` in
+      178 s against 88 s, the difference being a streaming sink planned over
+      1,299 scans.
+
+    Collecting each table once makes both unrepresentable rather than tuned
+    around. One ``pl.collect_all`` reads the tables together; a bundle that is
+    already eager-backed (an in-memory caller, or a second call on a loaded
+    bundle) is collected again at near-zero cost — see ``materialise_frame`` —
+    so there is no "already done" marker to keep in step.
+
+    Number-neutral: each table keeps its schema, dtypes, values and row order,
+    and its loader edge brand is carried over (a brand does not survive a
+    collect, and ``RawDataBundle`` refuses unbranded frames).
+
+    What it costs: the input tables are held in memory for the run instead of
+    being re-read per consumer — the declared columns only, since the loader
+    seal has already stripped the rest. That holds in spill mode too:
+    ``spill_edges`` bounds the *stage edges*, not the inputs.
+
+    Records no ``EdgeEvent``: the materialisation map describes stage exits,
+    and an input table is not one.
+    """
+    leaves = list(_lazy_leaves(bundle))
+    if not leaves:
+        return bundle
+    started = time.perf_counter()
+    collected = pl.collect_all(leaves)
+    logger.debug(
+        "materialised %d raw input tables (%d rows) in %.1f ms",
+        len(collected),
+        sum(df.height for df in collected),
+        (time.perf_counter() - started) * 1000.0,
+    )
+    return _with_eager_leaves(bundle, iter(collected))
 
 
 def materialise_frame(lf: pl.LazyFrame) -> pl.LazyFrame:
@@ -352,6 +420,43 @@ def materialise_branches(
                 )
             )
     return results
+
+
+def _lazy_leaves(node: DataclassInstance) -> Iterator[pl.LazyFrame]:
+    """Yield every ``LazyFrame`` held by a bundle, depth-first in field order.
+
+    Walks nested bundle dataclasses (``RawDataBundle.ccr`` / ``.sft`` and the
+    single-table bundles inside them) so a table added to any of them is
+    reached without being named here. ``_with_eager_leaves`` walks in the same
+    order — the two must stay in step, which is why both read ``fields()``.
+    """
+    for spec in fields(node):
+        value = getattr(node, spec.name)
+        if isinstance(value, pl.LazyFrame):
+            yield value
+        elif is_dataclass(value) and not isinstance(value, type):
+            yield from _lazy_leaves(value)
+
+
+def _with_eager_leaves[BundleT: DataclassInstance](
+    node: BundleT, collected: Iterator[pl.DataFrame]
+) -> BundleT:
+    """Rebuild a bundle with each ``LazyFrame`` replaced by its collected frame.
+
+    Consumes *collected* in ``_lazy_leaves`` order. Each replacement carries the
+    original frame's edge brand, so the rebuilt bundle passes the same
+    ``__post_init__`` provenance check the original did.
+    """
+    changes: dict[str, object] = {}
+    for spec in fields(node):
+        value = getattr(node, spec.name)
+        if isinstance(value, pl.LazyFrame):
+            eager = next(collected).lazy()
+            edge_name = sealed_edge_of(value)
+            changes[spec.name] = eager if edge_name is None else brand(eager, edge_name)
+        elif is_dataclass(value) and not isinstance(value, type):
+            changes[spec.name] = _with_eager_leaves(value, collected)
+    return replace(node, **changes)
 
 
 def _spill_requested(config: CalculationConfig, cap: _EdgeCapture | None) -> bool:

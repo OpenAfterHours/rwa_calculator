@@ -120,6 +120,25 @@ class TestEnsureColumns:
         assert result["c"].to_list() == [True]
         assert result["d"].to_list() == [0.0]
 
+    def test_a_table_with_no_columns_gains_columns_and_no_row(self) -> None:
+        """An absent table handed over as ``pl.LazyFrame()`` stays empty.
+
+        Polars 1.x answered ``with_columns`` on a zero-column frame with one row
+        of the injected defaults, so an absent ratings table reached validation
+        as a single all-null rating and was reported as ``DQ001 [ratings]
+        'counterparty_reference' is null``. Polars 2 returns no row
+        (docs/architecture/pipeline-collect-barriers.md, "Polars 2").
+        """
+        schema = {
+            "counterparty_reference": ColumnSpec(pl.String, required=False),
+            "cqs": ColumnSpec(pl.Int8, required=False),
+        }
+
+        result = ensure_columns(pl.LazyFrame(), schema).collect()
+
+        assert result.columns == ["counterparty_reference", "cqs"]
+        assert result.height == 0
+
 
 # =============================================================================
 # ensure_columns(present=) — the caller-supplied column set

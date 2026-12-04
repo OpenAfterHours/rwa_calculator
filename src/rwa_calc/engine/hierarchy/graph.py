@@ -176,20 +176,15 @@ def build_ultimate_parent_lazy(
         org_mappings, ["child_counterparty_reference", "parent_counterparty_reference"]
     )
 
-    resolved = _resolve_graph_eager(
+    return _resolve_graph_eager(
         edges,
         child_col="child_counterparty_reference",
         parent_col="parent_counterparty_reference",
         max_depth=max_depth,
-    )
-
-    return resolved.rename(
-        {
-            "entity": "counterparty_reference",
-            "root": "ultimate_parent_reference",
-            "depth": "hierarchy_depth",
-            "ancestors": "ancestor_references",
-        }
+        entity_as="counterparty_reference",
+        root_as="ultimate_parent_reference",
+        depth_as="hierarchy_depth",
+        ancestors_as="ancestor_references",
     ).lazy()
 
 
@@ -381,21 +376,19 @@ def build_facility_root_lookup(
     if facility_edges is None or facility_edges.height == 0:
         return empty_result
 
-    # The HIE003 channel is counterparty-scoped; drop the new ``truncated``
-    # marker column so the facility lookup keeps its established schema.
-    resolved = _resolve_graph_eager(
+    # The HIE003 channel is counterparty-scoped and nothing reads a facility's
+    # ancestors from this lookup, so neither column is asked for and the
+    # facility lookup keeps its established schema.
+    return _resolve_graph_eager(
         facility_edges,
         child_col="child_facility_reference",
         parent_col="parent_facility_reference",
         max_depth=max_depth,
-    ).drop("truncated", "ancestors")
-
-    return resolved.rename(
-        {
-            "entity": "child_facility_reference",
-            "root": "root_facility_reference",
-            "depth": "facility_hierarchy_depth",
-        }
+        entity_as="child_facility_reference",
+        root_as="root_facility_reference",
+        depth_as="facility_hierarchy_depth",
+        ancestors_as=None,
+        truncated_as=None,
     ).lazy()
 
 
@@ -761,6 +754,12 @@ def _resolve_graph_eager(
     child_col: str,
     parent_col: str,
     max_depth: int = 10,
+    *,
+    entity_as: str = "entity",
+    root_as: str = "root",
+    depth_as: str = "depth",
+    ancestors_as: str | None = "ancestors",
+    truncated_as: str | None = "truncated",
 ) -> pl.DataFrame:
     """
     Resolve a parent-child graph eagerly via dict traversal.
@@ -774,6 +773,11 @@ def _resolve_graph_eager(
         child_col: Name of the child column in edges
         parent_col: Name of the parent column in edges
         max_depth: Safety limit to prevent infinite loops on bad data
+        entity_as, root_as, depth_as, ancestors_as, truncated_as: The name to
+            return each column below under; ``None`` for ``ancestors_as`` or
+            ``truncated_as`` leaves that column out. The frame is built with
+            the caller's names because an eager ``rename`` or ``drop``
+            afterwards is one more collect per run.
 
     Returns:
         DataFrame with columns:
@@ -783,7 +787,7 @@ def _resolve_graph_eager(
         - depth (Int32): Number of levels traversed
         - ancestors (List[Utf8]): every node the walk passed, parent first and
           root last, the entity itself excluded (the org graph's group size
-          figures read it; the facility root lookup drops it)
+          figures read it; the facility root lookup does not ask for it)
         - truncated (Boolean): True iff the traversal exited because of the
           ``max_depth`` guard rather than reaching the natural root. Callers
           use this column to synthesise HIE003 WARNINGs.
@@ -799,20 +803,26 @@ def _resolve_graph_eager(
     entities: list[str] = []
     roots: list[str] = []
     depths: list[int] = []
-    paths: list[list[str]] = []
-    truncated: list[bool] = []
+    truncated_flags: list[bool] = []
+    # Every node of every walk, entity first, as one flat column. Polars folds
+    # it into the ancestor lists below: a Python list of lists is built one
+    # Series per entity, which was most of this function's cost.
+    step_walk: list[int] = []
+    step_node: list[str] = []
 
-    for entity in parent_of:
+    for walk, entity in enumerate(parent_of):
         current = entity
         depth = 0
         visited: set[str] = {current}
-        path: list[str] = []
+        step_walk.append(walk)
+        step_node.append(entity)
         while current in parent_of and depth < max_depth:
             next_parent = parent_of[current]
             if next_parent in visited:
                 break  # Cycle detected
             visited.add(next_parent)
-            path.append(next_parent)
+            step_walk.append(walk)
+            step_node.append(next_parent)
             current = next_parent
             depth += 1
         # Truncation: depth limit reached AND chain still has further parents.
@@ -823,25 +833,35 @@ def _resolve_graph_eager(
         entities.append(entity)
         roots.append(current)
         depths.append(depth)
-        paths.append(path)
-        truncated.append(was_truncated)
+        truncated_flags.append(was_truncated)
 
-    return pl.DataFrame(
-        {
-            "entity": entities,
-            "root": roots,
-            "depth": depths,
-            "ancestors": paths,
-            "truncated": truncated,
-        },
-        schema={
-            "entity": pl.String,
-            "root": pl.String,
-            "depth": pl.Int32,
-            "ancestors": pl.List(pl.String),
-            "truncated": pl.Boolean,
-        },
-    )
+    data: dict[str, Sequence[object] | pl.Series] = {
+        entity_as: entities,
+        root_as: roots,
+        depth_as: depths,
+    }
+    schema: dict[str, pl.DataType | type[pl.DataType]] = {
+        entity_as: pl.String,
+        root_as: pl.String,
+        depth_as: pl.Int32,
+    }
+    if ancestors_as is not None:
+        # One group per walk, in walk order, so the lists line up with
+        # ``entities``. Each walk starts at the entity itself, which is not one
+        # of its ancestors. Kept to one eager operation: each one is a collect.
+        steps = pl.DataFrame(
+            {"walk": step_walk, "node": step_node},
+            schema={"walk": pl.UInt32, "node": pl.String},
+        )
+        data[ancestors_as] = (
+            steps.group_by("walk", maintain_order=True).agg(pl.col("node").slice(1)).to_series(1)
+        )
+        schema[ancestors_as] = pl.List(pl.String)
+    if truncated_as is not None:
+        data[truncated_as] = truncated_flags
+        schema[truncated_as] = pl.Boolean
+
+    return pl.DataFrame(data, schema=schema)
 
 
 def _resolve_ancestors_eager(

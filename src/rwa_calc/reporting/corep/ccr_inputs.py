@@ -11,7 +11,7 @@ from pathlib import Path
 import polars as pl
 
 from rwa_calc.reporting.corep import ccr_layouts as layout
-from rwa_calc.reporting.corep.ccr_detail import dated_source
+from rwa_calc.reporting.corep.ccr_detail import as_date, dated_source
 from rwa_calc.reporting.corep.ccr_returns import grid
 
 
@@ -115,7 +115,7 @@ class CCRReportingInputs:
             "total_assets",
         )
         frame = self.monthly.select(
-            pl.col("month_end").cast(pl.Date),
+            as_date(self.monthly, "month_end"),
             "source_ref",
             *[pl.col(a).cast(pl.Float64) for a in amounts],
         ).sort("month_end")
@@ -161,7 +161,7 @@ class CCRReportingInputs:
         seen = set()
         values: dict[str, dict[str, float]] = {}
         for record in self.collateral.with_columns(
-            pl.col("reference_date").cast(pl.Date), pl.col("fair_value").cast(pl.Float64)
+            as_date(self.collateral, "reference_date"), pl.col("fair_value").cast(pl.Float64)
         ).iter_rows(named=True):
             source, amount = record["source_ref"], record["fair_value"]
             if (

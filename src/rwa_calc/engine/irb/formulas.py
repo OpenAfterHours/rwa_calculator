@@ -36,6 +36,7 @@ from rwa_calc.domain.enums import ExposureClass, PropertyType
 from rwa_calc.engine.crm.expressions import lgd_star_exposure_basis_expr
 from rwa_calc.engine.irb.stats_backend import normal_cdf, normal_ppf
 from rwa_calc.engine.thresholds import regulatory_threshold
+from rwa_calc.engine.utils import ieee_quotient
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import formula_float_map, scalar_value
 
@@ -1093,8 +1094,9 @@ def _maturity_adjustment_expr_from_pd(
     # b = (0.11852 - 0.05478 × ln(PD))²
     b = (0.11852 - 0.05478 * pd_safe.log()) ** 2
 
-    # MA = (1 + (M - 2.5) × b) / (1 - 1.5 × b)
-    return (1.0 + (m - 2.5) * b) / (1.0 - 1.5 * b)
+    # MA = (1 + (M - 2.5) × b) / (1 - 1.5 × b). M is the exposure's and b the obligor's: when
+    # every row shares one obligor a plain ``/`` moves the adjustment by an ulp.
+    return ieee_quotient(1.0 + (m - 2.5) * b, 1.0 - 1.5 * b)
 
 
 def _polars_maturity_adjustment_expr(

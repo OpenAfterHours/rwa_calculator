@@ -70,17 +70,30 @@ from .conftest import (
 # threshold ~25,000 (measured on 1.37; not re-characterised on 1.42.1). ccr_exit
 # is not exercised by the recalibration runs (no-CCR fixtures) — its 800 ceiling
 # is carried forward unchanged.
+# Re-measured 2026-12-03 on Polars 2.2.0 (max of plain/guaranteed runs), with the
+# same tree measured on 1.42.1 alongside: hierarchy_exit 1573 (1819 on 1.42.1),
+# classifier_exit 134 (152), crm_post_ead 26, crm_pre_guarantee_unified 583,
+# crm_exit 587 (820 with guarantees), re_split_exit 131, sa_branch 113,
+# irb_branch 100, slotting_branch 59 - the last seven identical on both
+# versions. So Polars 2 changed no plan's size; the two edges that fell did so
+# because the raw input tables now arrive collected (``materialise_raw_inputs``),
+# which turns each reference to a table from its seal's cast-and-select chain
+# into a single leaf. Every ceiling is re-pinned at ~2x the 2.2.0 measurement,
+# which TIGHTENS seven of them: the July ceilings had gone stale-loose as the
+# plans shrank underneath them (crm_pre_guarantee_unified stood at 2100 against
+# 583 measured), and raises sa_branch from 200 to 230 (113 measured - it had
+# drifted to within 1.8x). ccr_exit is still not exercised here.
 _EDGE_NODE_CEILINGS: dict[str, int] = {
-    "hierarchy_exit": 3500,
+    "hierarchy_exit": 3200,
     "ccr_exit": 800,
-    "classifier_exit": 200,
-    "crm_post_ead": 100,
-    "crm_pre_guarantee_unified": 2100,
-    "crm_exit": 2600,
-    "re_split_exit": 300,
-    "sa_branch": 200,
+    "classifier_exit": 270,
+    "crm_post_ead": 60,
+    "crm_pre_guarantee_unified": 1200,
+    "crm_exit": 1650,
+    "re_split_exit": 270,
+    "sa_branch": 230,
     "irb_branch": 200,
-    "slotting_branch": 150,
+    "slotting_branch": 120,
 }
 
 # The orchestrated edge sequence for a plain (no-CCR, no-guarantee) run.
@@ -259,8 +272,8 @@ def test_pipeline_polars_version_pin_reminder() -> None:
     When it fails after a Polars upgrade: re-run with RWA_PRINT_EDGE_NODES=1,
     re-pin _EDGE_NODE_CEILINGS, and update this version string.
     """
-    assert pl.__version__.startswith("1.42"), (
+    assert pl.__version__.startswith("2.2."), (
         f"Polars {pl.__version__}: plan-node ceilings in this module were "
-        "measured on 1.42.1 — recalibrate (see module docstring) before bumping "
+        "measured on 2.2.0 — recalibrate (see module docstring) before bumping "
         "this pin."
     )

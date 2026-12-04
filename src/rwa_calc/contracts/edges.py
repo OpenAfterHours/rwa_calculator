@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from rwa_calc.data.column_spec import cast_to_declared
 from rwa_calc.domain.branch_reasons import BRANCH_REASON_VOCABULARIES, reason_dtype
 from rwa_calc.domain.table_keys import SA_RW_TABLE_KEY, table_key_dtype
 
@@ -378,8 +379,8 @@ class EdgeContract:
         if mismatched:
             lf = lf.with_columns(
                 [
-                    pl.col(col_name).cast(declared, strict=False)
-                    for col_name, _, declared in mismatched
+                    cast_to_declared(col_name, supplied, declared, strict=False)
+                    for col_name, supplied, declared in mismatched
                 ]
             )
         lossy = [

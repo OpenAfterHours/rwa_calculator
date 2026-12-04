@@ -6045,3 +6045,113 @@ The acceptance case `test_capital_reporting_controls.py` writes the standard fil
 - **Lesson**: graduated (ledger, 2026-12-02). The second summation-order escape
   in eight days. The gate is the property itself, results bit-identical under a
   reordering of the inputs, rather than a test per sum site.
+
+## 2026-12-03 — `rwa-calc` declared `polars>=1.0.0` with no upper bound, so every install since Polars 2.0 ran on a major no gate here had executed
+
+- **Defect**: the published `rwa-calc` wheel (0.3.34, 2026-09-05, and every
+  release before it) declares `polars>=1.0.0`. Polars 2.0.0 was published on
+  2026-10-06 (2.2.0 on 2026-11-24) and nothing else in the dependency tree caps
+  the major, so from that day a fresh `pip install rwa-calc` resolved to Polars
+  2. This repository's lock file held every job on 1.42.1. Measured by running
+  the unchanged code on 2.2.0:
+    - a file-fed run did not finish. The in-memory engine printed
+      `POLARS_MAX_BLOCKING_THREAD_COUNT reached (512), this may indicate a deadlock`
+      and never returned from the loader's validation plan (1,048 scan leaves on
+      the 10k benchmark) or the hierarchy-exit plan (1,299);
+    - on its default engine, which Polars 2 made the streaming engine, the 10k
+      benchmark took 21.0 s against 6.8 s;
+    - a date column supplied as text stopped the load
+      (`InvalidOperationError: casting from string to date is not supported`);
+    - three ratios moved by one ulp in small or uniform books, because Polars 2
+      keeps a `when/then/otherwise` in compact form and divides a full column by a
+      compact one through the reciprocal: the Art. 235 covered share of the only
+      guaranteed exposure in a book (799,999.9999999999 covered where 800,000 was
+      guaranteed), the Art. 153(1)(iii) maturity adjustment of a one-obligor book,
+      and the Art. 230 secured amount of an all-property book.
+  Sign: the first three are availability, not capital. The fourth is at most
+  one ulp of a ratio, in either direction.
+- **Rule**: not a regulatory escape. The three ratios are properties of the
+  exposure and its own protection (CRR Art. 235(1), 153(1)(iii), 230), not of
+  what else the book holds.
+- **Origin**: older than this clone's history (shallow, from 2026-11-14). The
+  range became wrong on 2026-10-06 without any commit here.
+- **Escape class**: `no-gate-exists`.
+- **Why every gate missed it**: every job installs from `uv.lock`, so no gate
+  ran on a Polars the lock did not name, and no test compared the declared
+  range with the version under test. The wheel-install gate does resolve from
+  PyPI, so its clean environment has held Polars 2 since 2026-10-06, but it
+  imports modules and resolves console scripts; it runs no pipeline. The
+  one job that deliberately moves Polars (`rwa-filer (Polars floor)`) moves it
+  down, for the other package.
+- **Gate change**: in this change-set.
+  `tests/contracts/test_polars_requirement.py` fails when the declared range
+  admits a Polars major other than the one the suite is running on, or does not
+  admit the installed version; the range is now `polars>=2.2.0,<3`. Each
+  behaviour found on 2.2.0 has its own gate:
+  `tests/contracts/test_polars_engine.py` (the engine pin, both import orders,
+  in fresh interpreters), `tests/integration/test_raw_input_materialisation.py`
+  (no plan reaches a file scan after the entry, in memory and in spill mode),
+  `tests/unit/test_cast_to_declared.py` (64 date strings against the removed
+  cast), `tests/unit/engine/test_ieee_quotient.py` and one book-independence
+  file per ratio (`tests/unit/crm/test_guarantee_split_book_independence.py`,
+  `tests/unit/irb/test_maturity_adjustment_book_independence.py`,
+  `tests/unit/crm/test_overcollateralisation_book_independence.py`).
+- **Verified red**: each fix removed in turn on Polars 2.2.0, the gate run, the
+  fix restored.
+    - `polars>=1.0.0` restored in `pyproject.toml` -> `test_polars_requirement.py`
+      `2 failed, 1 passed`; on the tree before this change, `1 failed, 2 passed`.
+    - no engine pin -> `test_polars_engine.py` `5 failed, 4 passed`.
+    - no `materialise_raw_inputs` in `run_with_data` ->
+      `test_raw_input_materialisation.py` `2 failed, 6 passed`; none in the loader
+      -> `2 failed, 6 passed`.
+    - a plain `cast` for date text -> `71 failed, 16 passed` over the unit and
+      integration files; an ISO-only format -> `10 failed, 69 passed`.
+    - a plain `/` in `ieee_quotient` -> `24 failed, 7 passed` over the helper's
+      file, the three book-independence files and
+      `tests/conformance/test_pra001_complex_guarantees.py`; a plain `/` at the
+      maturity adjustment alone -> `3 failed`; at the secured amount alone ->
+      `4 failed`.
+- **Fix**: the lock moves to Polars 2.2.0 and the range to `>=2.2.0,<3`.
+  `rwa_calc/__init__.py` pins the in-memory engine unless
+  `POLARS_ENGINE_AFFINITY` is already set. `engine/materialise.py::materialise_raw_inputs`
+  collects the input tables once, in the loaders and at
+  `PipelineOrchestrator.run_with_data`. `data/column_spec.py::cast_to_declared`
+  parses date text with the format that reproduces the removed cast.
+  `engine/utils.py::ieee_quotient` divides by a full column at the four
+  divisions behind the three ratios. Measured on 4 cores, file-fed, minimum of
+  3 runs, 1.42.1 against 2.2.0: the 10k benchmark 6.5-8.8 s -> 3.4-5.0 s, the
+  100k benchmark 38.6-45.7 s -> 20.7-27.0 s, and a `spill_edges` run of the 10k
+  CRR SA portfolio 178 s -> 5.3 s. Peak memory on the 100k CRR SA run rose from
+  5.47 GiB to 6.04 GiB. Outputs: on the 10k and 100k benchmark and 10k stress
+  portfolios every row-level frame is bit-identical, row order included; over
+  the 2,394 scenario runs nothing differs except figures derived from a sum
+  over rows (at most 2.75e-15 relative) and row order, neither of which 1.42.1
+  reproduces between two of its own runs
+  (docs/architecture/pipeline-collect-barriers.md, "Polars 2"). One benchmark
+  case was slower on 2.2.0, the counterparty lookup at 100k (268 ms against
+  250 ms): its walk handed Polars a Python list of lists, which is built one
+  Series per row. `engine/hierarchy/graph.py::_resolve_graph_eager` now folds
+  the lists from a flat column (104 ms), and
+  `tests/unit/test_hierarchy_graph_walk.py` fails if the number of Python calls
+  into Polars grows with the number of entities (red before the change:
+  28,186 calls for 2,000 entities against 2,986 for 200).
+- **Not covered**:
+    - `rwa-filer` declares `polars>=1.24.0`, also without an upper bound. Its
+      suite runs on its floor and on the locked version, so both current majors
+      are executed, but a Polars 3 would be admitted untested. Capping it also
+      means changing the floor job's regex in `ci.yml`, which accepts only
+      `polars>=X`.
+    - Minor releases inside `>=2.2.0,<3` are admitted untested until the lock
+      moves to them.
+    - About eighty other divisions in `engine/` have a column as divisor and
+      still use `/`. None moved in the 2,394 scenario runs compared, but a book
+      that makes one of those divisors uniform will see the same one-ulp
+      dependence, and the default run and `spill_edges=True` can then disagree
+      in the last digit (the streaming engine always divides row by row).
+    - Row order and group totals were already not reproducible bit for bit on
+      1.42.1: two runs of the same commit differ in output row order in 865 of
+      2,396 scenario runs, and summary totals differ in the last digit with the
+      thread count.
+- **Lesson**: graduated (ledger, 2026-12-03). An open-ended range on the
+  library every figure is computed with is a gate that was never built: the
+  lock tests one version and the range ships all of them.

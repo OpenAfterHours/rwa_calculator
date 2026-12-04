@@ -37,6 +37,8 @@ The replay validates the actual canonical facts against the packaged Banking Tax
 | boe_b0383 (warning) | 11 | Compares the output-floor indicator with monetary values at the stated fact precision. On the £1,200 A-IRB example the native result changed from FAIL at the default thousand-pound precision to PASS at penny precision with the same economic amounts. |
 | boe_b0355 and boe_b0908 (warnings) | 6 and 2 | The first applies a subset comparison to average maturity (PI-32). The second compares RWEA against exposure value where weights may exceed 100% (PI-27). |
 
+A separate scale check increased the EUR 2,000 line, draw and model estimate by a factor of 1,000, keeping the FX rate, obligor, PD and LGD fixed. The calculated £1,200,000 EAD, £1,101,352.56 RWEA and £5,400 expected loss reconciled across OF08 and OF09. At the standard thousand-pound fact precision boe_b0383 passed. The slotting-row and average-maturity rules still failed. This sensitivity sits outside the 33-row CSV.
+
 The PI references are the repository's documented interpretations. Arelle 2.47.5 independently read the actual XBRL and the Bank's taxonomy ZIP. On the export bond, boe_b0703 moved from **15 satisfied / 7 unsatisfied** to **22 satisfied / 0 unsatisfied**. On the corrected bond, 140 rules held, 196 did not fire and 1,105 concerned unfiled templates. Arelle and the native engine agreed on all 1,441 statuses. On representative A-IRB and F-IRB instances, both engines also agreed on the failing outcomes of the six selected IRB rules above. These tests were local. No return was submitted to the Bank. [Publisher issue evidence](../../rwa-filer/publisher-issues.md)
 
 ## Inputs still needed for a filing decision
@@ -44,6 +46,12 @@ The PI references are the repository's documented interpretations. Arelle 2.47.5
 - **Shared or nested A-IRB model estimates.** P2.117 and P2.118 cover outstanding attribution to multiple borrowers, loans or currencies. A bank-approved allocation must preserve the whole estimate and identify the borrower and grade on each leg. The diagnostic £2,700 ledger is evidence of the defect. It cannot support a geographical allocation or a filing.
 - **Incomplete OF07 assessment evidence.** The calculator still needs evidence to attribute a sovereign-derived assessment, a provider without a clear rating or simple-method collateral. It leaves the split empty on books whose determinants it cannot fully allocate. A mixed portfolio needs the gaps resolved before relying on its Total.
 - **Institution-wide data.** The simulation inputs cover credit products. The population for a live return also depends on the firm's permissions, other risks and reporting perimeter, approved relationships, enforceability, guarantee terms, model inputs and prior-period figures. Those firm-specific facts were outside the synthetic review.
+
+## Verification of the combined changes
+
+- The post-fix conformance suite passed 267 cases and retained seven known expected failures. All 20 supervisory-register checks passed. The OF07 template census moved c0230 and c0235 from empty to live, and the filing-mapping census gained 38 distinct reported cells.
+- The calculator suite, including stress and scale cases, reported 25,963 passed, 402 skipped, 13 expected failures and three wheel-install probe failures. All three probes attempted to create a temporary file in a read-only uv cache. The same error reproduced on base code. With a writable `UV_CACHE_DIR`, all 14 tests in the wheel-install module passed. The independent clean-install gate installed both distribution wheels and loaded their declared entry points.
+- The filing-package suite passed 2,549 tests with 30 skipped. Both packages passed lint, formatting and type checks. A final run from the combined checkout reproduced `results.csv` byte for byte.
 
 ## Sources and reproduction
 

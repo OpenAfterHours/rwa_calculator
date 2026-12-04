@@ -127,7 +127,7 @@ def portfolios():
 
 def main(destination):
     with Path(destination).open("w", newline="") as out:
-        evidence = csv.writer(out)
+        evidence = csv.writer(out, lineterminator="\n")
         evidence.writerow(
             (
                 "scenario",

@@ -7220,6 +7220,7 @@
       "code_functions": [
         "rwa_calc.engine.aggregator.aggregator::_add_exposure_class_applied",
         "rwa_calc.engine.classify.audit::_null_entity_type_warnings",
+        "rwa_calc.reporting.corep.c07_ecai::lending_assessments",
         "rwa_calc.reporting.corep.c07_sheet_scope::memo_key_exprs"
       ],
       "confidence": "MEDIUM",
@@ -7236,6 +7237,7 @@
         "engine/aggregator/aggregator.py",
         "engine/classify/audit.py",
         "engine/sa/subordinated_debt.py",
+        "reporting/corep/c07_ecai.py",
         "reporting/corep/c07_sheet_scope.py",
         "reporting/corep/sheet_labels.py",
         "reporting/filing/sheet_maps.py"

@@ -1,0 +1,3150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?instance-generator id="rwa-filer" version="0.1.12"?>
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:find="http://www.eurofiling.info/xbrl/ext/filing-indicators" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:boe_dim="http://www.bankofengland.co.uk/data/xbrl/dict/dim" xmlns:boe_eba_AP="http://www.bankofengland.co.uk/data/xbrl/dict/dom/eba_AP" xmlns:boe_eba_EC="http://www.bankofengland.co.uk/data/xbrl/dict/dom/eba_EC" xmlns:boe_eba_TA="http://www.bankofengland.co.uk/data/xbrl/dict/dom/eba_TA" xmlns:boe_met="http://www.bankofengland.co.uk/data/xbrl/dict/met" xmlns:eba_AP="http://www.eba.europa.eu/xbrl/crr/dict/dom/AP" xmlns:eba_BA="http://www.eba.europa.eu/xbrl/crr/dict/dom/BA" xmlns:eba_CP="http://www.eba.europa.eu/xbrl/crr/dict/dom/CP" xmlns:eba_CT="http://www.eba.europa.eu/xbrl/crr/dict/dom/CT" xmlns:eba_EC="http://www.eba.europa.eu/xbrl/crr/dict/dom/EC" xmlns:eba_ER="http://www.eba.europa.eu/xbrl/crr/dict/dom/ER" xmlns:eba_GA="http://www.eba.europa.eu/xbrl/crr/dict/dom/GA" xmlns:eba_IM="http://www.eba.europa.eu/xbrl/crr/dict/dom/IM" xmlns:eba_MC="http://www.eba.europa.eu/xbrl/crr/dict/dom/MC" xmlns:eba_PC="http://www.eba.europa.eu/xbrl/crr/dict/dom/PC" xmlns:eba_PL="http://www.eba.europa.eu/xbrl/crr/dict/dom/PL" xmlns:eba_TA="http://www.eba.europa.eu/xbrl/crr/dict/dom/TA" xmlns:eba_TR="http://www.eba.europa.eu/xbrl/crr/dict/dom/TR" xmlns:eba_dim="http://www.eba.europa.eu/xbrl/crr/dict/dim" xmlns:eba_met="http://www.eba.europa.eu/xbrl/crr/dict/met">
+  <link:schemaRef xlink:type="simple" xlink:href="http://www.bankofengland.co.uk/data/xbrl/fws/banking/banking_reporting/2026-08-17/mod/pra001.xsd"/>
+  <xbrli:unit id="uGBP">
+    <xbrli:measure>iso4217:GBP</xbrli:measure>
+  </xbrli:unit>
+  <xbrli:unit id="upure">
+    <xbrli:measure>xbrli:pure</xbrli:measure>
+  </xbrli:unit>
+  <xbrli:context id="c0">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+  </xbrli:context>
+  <xbrli:context id="c1">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x192</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c2">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10032</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x192</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c3">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10032</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x17</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c4">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10032</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x192</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c5">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x45</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x193</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c6">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x45</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x193</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c7">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c8">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c9">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x23</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c10">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c11">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x15</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x21</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c12">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c13">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c14">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c15">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c16">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x26</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c17">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">boe_eba_EC:x10015</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c18">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x12</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c19">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x24</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c20">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c21">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x14</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c22">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">boe_eba_EC:x10016</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c23">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x25</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c24">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c25">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c26">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x67</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c27">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x67</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c28">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x67</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c29">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x67</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c30">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x66</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c31">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x66</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x5</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c32">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c33">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c34">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">eba_TA:x129</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c35">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">eba_TA:x129</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c36">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">eba_TA:x131</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c37">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">eba_TA:x131</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c38">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">eba_TA:x132</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c39">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">eba_TA:x132</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c40">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">boe_eba_TA:x10001</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c41">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">boe_eba_TA:x10001</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c42">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">boe_eba_TA:x10002</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c43">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="boe_dim:AEV">boe_eba_AP:x10031</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x27</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MRW">eba_AP:x20</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TSL">boe_eba_TA:x10002</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c44">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c45">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c46">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c47">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c48">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c49">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c50">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c51">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c52">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c53">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c54">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c55">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c56">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c57">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c58">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c59">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c60">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c61">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c62">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c63">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c64">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c65">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c66">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c67">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c68">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c69">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c70">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c71">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c72">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c73">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c74">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c75">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c76">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c77">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c78">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c79">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c80">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c81">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c82">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c83">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c84">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c85">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c86">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c87">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c88">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c89">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c90">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c91">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c92">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c93">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c94">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c95">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c96">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c97">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c98">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c99">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c100">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c101">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c102">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c103">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c104">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c105">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c106">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c107">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c108">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c109">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c110">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c111">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c112">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c113">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c114">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c115">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c116">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c117">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c118">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c119">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c120">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c121">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c122">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c123">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c124">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c125">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x22</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c126">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c127">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x13</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c128">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c129">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c130">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CRM">eba_CP:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c131">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x246</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x3</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c132">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c133">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CFO">eba_PC:x8</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c134">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x7</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c135">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXT">eba_ER:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c136">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c137">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c138">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c139">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c140">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c141">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c142">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c143">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c144">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c145">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:RWS">eba_PC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x1</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c146">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:FR</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c147">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:FR</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c148">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:FR</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c149">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:FR</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c150">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:GB</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c151">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:GB</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c152">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:GB</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c153">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:GB</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c154">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:GB</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c155">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:GB</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c156">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c157">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x2</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x16</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c158">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c159">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x6</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x19</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c160">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c161">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CPS">eba_CT:x51</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:EXC">eba_EC:x17</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c162">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:context id="c163">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://standards.iso.org/iso/17442">5493001KJTIIGC8Y1R12</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-02-28</xbrli:instant>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="eba_dim:APR">eba_AP:x42</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:BAS">eba_BA:x9</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:CEG">eba_GA:x1</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:IMS">eba_IM:x3</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:MCY">eba_MC:x195</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:PRP">eba_PL:x10</xbrldi:explicitMember>
+      <xbrldi:explicitMember dimension="eba_dim:TRI">eba_TR:x4</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <eba_met:mi237 contextRef="c1" decimals="-3" unitRef="uGBP">23200</eba_met:mi237>
+  <eba_met:mi237 contextRef="c2" decimals="-3" unitRef="uGBP">13920</eba_met:mi237>
+  <boe_met:bi10060 contextRef="c3">false</boe_met:bi10060>
+  <boe_met:pi10061 contextRef="c4" decimals="4" unitRef="upure">0.6</boe_met:pi10061>
+  <boe_met:mi10099 contextRef="c4" decimals="-3" unitRef="uGBP">0</boe_met:mi10099>
+  <eba_met:mi212 contextRef="c5" decimals="-3" unitRef="uGBP">23200</eba_met:mi212>
+  <eba_met:mi212 contextRef="c6" decimals="-3" unitRef="uGBP">23200</eba_met:mi212>
+  <eba_met:mi212 contextRef="c7" decimals="-3" unitRef="uGBP">23200</eba_met:mi212>
+  <eba_met:mi212 contextRef="c8" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c9" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c10" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c11" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c12" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c13" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi212 contextRef="c14" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi212 contextRef="c15" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c16" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c17" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c18" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c19" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c20" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c21" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c22" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c23" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c24" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c25" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c26" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c27" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c28" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c29" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c30" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c31" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c32" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c33" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c34" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c35" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c36" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c37" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c38" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c39" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c40" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c41" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c42" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c43" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c7" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi253 contextRef="c7" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c7" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c7" decimals="-3" unitRef="uGBP">1000000</boe_met:mi10064>
+  <eba_met:mi96 contextRef="c44" decimals="-3" unitRef="uGBP">-984000</eba_met:mi96>
+  <eba_met:mi94 contextRef="c45" decimals="-3" unitRef="uGBP">0</eba_met:mi94>
+  <eba_met:mi95 contextRef="c46" decimals="-3" unitRef="uGBP">0</eba_met:mi95>
+  <eba_met:mi97 contextRef="c47" decimals="-3" unitRef="uGBP">0</eba_met:mi97>
+  <eba_met:mi100 contextRef="c48" decimals="-3" unitRef="uGBP">-984000</eba_met:mi100>
+  <eba_met:mi88 contextRef="c48" decimals="-3" unitRef="uGBP">984000</eba_met:mi88>
+  <eba_met:mi117 contextRef="c7" decimals="-3" unitRef="uGBP">1000000</eba_met:mi117>
+  <eba_met:mi101 contextRef="c49" decimals="-3" unitRef="uGBP">0</eba_met:mi101>
+  <eba_met:mi90 contextRef="c49" decimals="-3" unitRef="uGBP">0</eba_met:mi90>
+  <eba_met:mi102 contextRef="c49" decimals="-3" unitRef="uGBP">0</eba_met:mi102>
+  <eba_met:mi132 contextRef="c7" decimals="-3" unitRef="uGBP">1000000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c50" decimals="-3" unitRef="uGBP">1000000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c7" decimals="-3" unitRef="uGBP">200000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c51" decimals="-3" unitRef="uGBP">23200</eba_met:mi212>
+  <eba_met:mi212 contextRef="c52" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c53" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi253 contextRef="c53" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c53" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c53" decimals="-3" unitRef="uGBP">1000000</boe_met:mi10064>
+  <eba_met:mi96 contextRef="c54" decimals="-3" unitRef="uGBP">-984000</eba_met:mi96>
+  <eba_met:mi94 contextRef="c55" decimals="-3" unitRef="uGBP">0</eba_met:mi94>
+  <eba_met:mi95 contextRef="c56" decimals="-3" unitRef="uGBP">0</eba_met:mi95>
+  <eba_met:mi97 contextRef="c57" decimals="-3" unitRef="uGBP">0</eba_met:mi97>
+  <eba_met:mi100 contextRef="c58" decimals="-3" unitRef="uGBP">-984000</eba_met:mi100>
+  <eba_met:mi88 contextRef="c58" decimals="-3" unitRef="uGBP">984000</eba_met:mi88>
+  <eba_met:mi117 contextRef="c53" decimals="-3" unitRef="uGBP">1000000</eba_met:mi117>
+  <eba_met:mi101 contextRef="c59" decimals="-3" unitRef="uGBP">0</eba_met:mi101>
+  <eba_met:mi90 contextRef="c59" decimals="-3" unitRef="uGBP">0</eba_met:mi90>
+  <eba_met:mi102 contextRef="c59" decimals="-3" unitRef="uGBP">0</eba_met:mi102>
+  <eba_met:mi132 contextRef="c53" decimals="-3" unitRef="uGBP">1000000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c60" decimals="-3" unitRef="uGBP">1000000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c53" decimals="-3" unitRef="uGBP">200000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c53" decimals="-3" unitRef="uGBP">23200</eba_met:mi212>
+  <eba_met:mi180 contextRef="c61" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi253 contextRef="c61" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c61" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c61" decimals="-3" unitRef="uGBP">0</boe_met:mi10064>
+  <eba_met:mi132 contextRef="c61" decimals="-3" unitRef="uGBP">800000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c62" decimals="-3" unitRef="uGBP">800000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c61" decimals="-3" unitRef="uGBP">160000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c61" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c63" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c64" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c65" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi253 contextRef="c65" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c65" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c65" decimals="-3" unitRef="uGBP">0</boe_met:mi10064>
+  <eba_met:mi132 contextRef="c65" decimals="-3" unitRef="uGBP">184000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c66" decimals="-3" unitRef="uGBP">184000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c65" decimals="-3" unitRef="uGBP">36800</eba_met:mi125>
+  <eba_met:mi212 contextRef="c65" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi212 contextRef="c67" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi212 contextRef="c68" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c69" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi253 contextRef="c69" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c69" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c69" decimals="-3" unitRef="uGBP">1000000</boe_met:mi10064>
+  <eba_met:mi132 contextRef="c69" decimals="-3" unitRef="uGBP">16000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c70" decimals="-3" unitRef="uGBP">16000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c69" decimals="-3" unitRef="uGBP">3200</eba_met:mi125>
+  <eba_met:mi212 contextRef="c69" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi212 contextRef="c71" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi212 contextRef="c72" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c8" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi253 contextRef="c8" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c8" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c8" decimals="-3" unitRef="uGBP">0</boe_met:mi10064>
+  <eba_met:mi96 contextRef="c73" decimals="-3" unitRef="uGBP">0</eba_met:mi96>
+  <eba_met:mi94 contextRef="c74" decimals="-3" unitRef="uGBP">0</eba_met:mi94>
+  <eba_met:mi95 contextRef="c75" decimals="-3" unitRef="uGBP">0</eba_met:mi95>
+  <eba_met:mi97 contextRef="c76" decimals="-3" unitRef="uGBP">0</eba_met:mi97>
+  <eba_met:mi100 contextRef="c77" decimals="-3" unitRef="uGBP">0</eba_met:mi100>
+  <eba_met:mi88 contextRef="c77" decimals="-3" unitRef="uGBP">800000</eba_met:mi88>
+  <eba_met:mi117 contextRef="c8" decimals="-3" unitRef="uGBP">800000</eba_met:mi117>
+  <eba_met:mi101 contextRef="c78" decimals="-3" unitRef="uGBP">0</eba_met:mi101>
+  <eba_met:mi90 contextRef="c78" decimals="-3" unitRef="uGBP">0</eba_met:mi90>
+  <eba_met:mi102 contextRef="c78" decimals="-3" unitRef="uGBP">0</eba_met:mi102>
+  <eba_met:mi132 contextRef="c8" decimals="-3" unitRef="uGBP">800000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c79" decimals="-3" unitRef="uGBP">800000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c8" decimals="-3" unitRef="uGBP">160000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c80" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c81" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c82" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi253 contextRef="c82" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c82" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c82" decimals="-3" unitRef="uGBP">0</boe_met:mi10064>
+  <eba_met:mi96 contextRef="c83" decimals="-3" unitRef="uGBP">0</eba_met:mi96>
+  <eba_met:mi94 contextRef="c84" decimals="-3" unitRef="uGBP">0</eba_met:mi94>
+  <eba_met:mi95 contextRef="c85" decimals="-3" unitRef="uGBP">0</eba_met:mi95>
+  <eba_met:mi97 contextRef="c86" decimals="-3" unitRef="uGBP">0</eba_met:mi97>
+  <eba_met:mi100 contextRef="c87" decimals="-3" unitRef="uGBP">0</eba_met:mi100>
+  <eba_met:mi88 contextRef="c87" decimals="-3" unitRef="uGBP">800000</eba_met:mi88>
+  <eba_met:mi117 contextRef="c82" decimals="-3" unitRef="uGBP">800000</eba_met:mi117>
+  <eba_met:mi101 contextRef="c88" decimals="-3" unitRef="uGBP">0</eba_met:mi101>
+  <eba_met:mi90 contextRef="c88" decimals="-3" unitRef="uGBP">0</eba_met:mi90>
+  <eba_met:mi102 contextRef="c88" decimals="-3" unitRef="uGBP">0</eba_met:mi102>
+  <eba_met:mi132 contextRef="c82" decimals="-3" unitRef="uGBP">800000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c89" decimals="-3" unitRef="uGBP">800000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c82" decimals="-3" unitRef="uGBP">160000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c82" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c90" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi253 contextRef="c90" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c90" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c90" decimals="-3" unitRef="uGBP">0</boe_met:mi10064>
+  <eba_met:mi132 contextRef="c90" decimals="-3" unitRef="uGBP">800000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c91" decimals="-3" unitRef="uGBP">800000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c90" decimals="-3" unitRef="uGBP">160000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c90" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c92" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi212 contextRef="c93" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c13" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi253 contextRef="c13" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c13" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c13" decimals="-3" unitRef="uGBP">0</boe_met:mi10064>
+  <eba_met:mi96 contextRef="c94" decimals="-3" unitRef="uGBP">0</eba_met:mi96>
+  <eba_met:mi94 contextRef="c95" decimals="-3" unitRef="uGBP">0</eba_met:mi94>
+  <eba_met:mi95 contextRef="c96" decimals="-3" unitRef="uGBP">0</eba_met:mi95>
+  <eba_met:mi97 contextRef="c97" decimals="-3" unitRef="uGBP">0</eba_met:mi97>
+  <eba_met:mi100 contextRef="c98" decimals="-3" unitRef="uGBP">0</eba_met:mi100>
+  <eba_met:mi88 contextRef="c98" decimals="-3" unitRef="uGBP">184000</eba_met:mi88>
+  <eba_met:mi117 contextRef="c13" decimals="-3" unitRef="uGBP">184000</eba_met:mi117>
+  <eba_met:mi101 contextRef="c99" decimals="-3" unitRef="uGBP">0</eba_met:mi101>
+  <eba_met:mi90 contextRef="c99" decimals="-3" unitRef="uGBP">0</eba_met:mi90>
+  <eba_met:mi102 contextRef="c99" decimals="-3" unitRef="uGBP">0</eba_met:mi102>
+  <eba_met:mi132 contextRef="c13" decimals="-3" unitRef="uGBP">184000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c100" decimals="-3" unitRef="uGBP">184000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c13" decimals="-3" unitRef="uGBP">36800</eba_met:mi125>
+  <eba_met:mi212 contextRef="c101" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi212 contextRef="c102" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c103" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi253 contextRef="c103" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c103" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c103" decimals="-3" unitRef="uGBP">0</boe_met:mi10064>
+  <eba_met:mi96 contextRef="c104" decimals="-3" unitRef="uGBP">0</eba_met:mi96>
+  <eba_met:mi94 contextRef="c105" decimals="-3" unitRef="uGBP">0</eba_met:mi94>
+  <eba_met:mi95 contextRef="c106" decimals="-3" unitRef="uGBP">0</eba_met:mi95>
+  <eba_met:mi97 contextRef="c107" decimals="-3" unitRef="uGBP">0</eba_met:mi97>
+  <eba_met:mi100 contextRef="c108" decimals="-3" unitRef="uGBP">0</eba_met:mi100>
+  <eba_met:mi88 contextRef="c108" decimals="-3" unitRef="uGBP">184000</eba_met:mi88>
+  <eba_met:mi117 contextRef="c103" decimals="-3" unitRef="uGBP">184000</eba_met:mi117>
+  <eba_met:mi101 contextRef="c109" decimals="-3" unitRef="uGBP">0</eba_met:mi101>
+  <eba_met:mi90 contextRef="c109" decimals="-3" unitRef="uGBP">0</eba_met:mi90>
+  <eba_met:mi102 contextRef="c109" decimals="-3" unitRef="uGBP">0</eba_met:mi102>
+  <eba_met:mi132 contextRef="c103" decimals="-3" unitRef="uGBP">184000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c110" decimals="-3" unitRef="uGBP">184000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c103" decimals="-3" unitRef="uGBP">36800</eba_met:mi125>
+  <eba_met:mi212 contextRef="c103" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi180 contextRef="c111" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi253 contextRef="c111" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c111" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c111" decimals="-3" unitRef="uGBP">0</boe_met:mi10064>
+  <eba_met:mi132 contextRef="c111" decimals="-3" unitRef="uGBP">184000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c112" decimals="-3" unitRef="uGBP">184000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c111" decimals="-3" unitRef="uGBP">36800</eba_met:mi125>
+  <eba_met:mi212 contextRef="c111" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi212 contextRef="c113" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi212 contextRef="c114" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c14" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi253 contextRef="c14" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c14" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c14" decimals="-3" unitRef="uGBP">1000000</boe_met:mi10064>
+  <eba_met:mi96 contextRef="c115" decimals="-3" unitRef="uGBP">-984000</eba_met:mi96>
+  <eba_met:mi94 contextRef="c116" decimals="-3" unitRef="uGBP">0</eba_met:mi94>
+  <eba_met:mi95 contextRef="c117" decimals="-3" unitRef="uGBP">0</eba_met:mi95>
+  <eba_met:mi97 contextRef="c118" decimals="-3" unitRef="uGBP">0</eba_met:mi97>
+  <eba_met:mi100 contextRef="c119" decimals="-3" unitRef="uGBP">-984000</eba_met:mi100>
+  <eba_met:mi88 contextRef="c119" decimals="-3" unitRef="uGBP">0</eba_met:mi88>
+  <eba_met:mi117 contextRef="c14" decimals="-3" unitRef="uGBP">16000</eba_met:mi117>
+  <eba_met:mi101 contextRef="c120" decimals="-3" unitRef="uGBP">0</eba_met:mi101>
+  <eba_met:mi90 contextRef="c120" decimals="-3" unitRef="uGBP">0</eba_met:mi90>
+  <eba_met:mi102 contextRef="c120" decimals="-3" unitRef="uGBP">0</eba_met:mi102>
+  <eba_met:mi132 contextRef="c14" decimals="-3" unitRef="uGBP">16000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c121" decimals="-3" unitRef="uGBP">16000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c14" decimals="-3" unitRef="uGBP">3200</eba_met:mi125>
+  <eba_met:mi212 contextRef="c122" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi212 contextRef="c123" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c124" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi253 contextRef="c124" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c124" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c124" decimals="-3" unitRef="uGBP">1000000</boe_met:mi10064>
+  <eba_met:mi96 contextRef="c125" decimals="-3" unitRef="uGBP">-984000</eba_met:mi96>
+  <eba_met:mi94 contextRef="c126" decimals="-3" unitRef="uGBP">0</eba_met:mi94>
+  <eba_met:mi95 contextRef="c127" decimals="-3" unitRef="uGBP">0</eba_met:mi95>
+  <eba_met:mi97 contextRef="c128" decimals="-3" unitRef="uGBP">0</eba_met:mi97>
+  <eba_met:mi100 contextRef="c129" decimals="-3" unitRef="uGBP">-984000</eba_met:mi100>
+  <eba_met:mi88 contextRef="c129" decimals="-3" unitRef="uGBP">0</eba_met:mi88>
+  <eba_met:mi117 contextRef="c124" decimals="-3" unitRef="uGBP">16000</eba_met:mi117>
+  <eba_met:mi101 contextRef="c130" decimals="-3" unitRef="uGBP">0</eba_met:mi101>
+  <eba_met:mi90 contextRef="c130" decimals="-3" unitRef="uGBP">0</eba_met:mi90>
+  <eba_met:mi102 contextRef="c130" decimals="-3" unitRef="uGBP">0</eba_met:mi102>
+  <eba_met:mi132 contextRef="c124" decimals="-3" unitRef="uGBP">16000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c131" decimals="-3" unitRef="uGBP">16000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c124" decimals="-3" unitRef="uGBP">3200</eba_met:mi125>
+  <eba_met:mi212 contextRef="c124" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi180 contextRef="c132" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi253 contextRef="c132" decimals="-3" unitRef="uGBP">0</eba_met:mi253>
+  <boe_met:mi10047 contextRef="c132" decimals="-3" unitRef="uGBP">0</boe_met:mi10047>
+  <boe_met:mi10064 contextRef="c132" decimals="-3" unitRef="uGBP">1000000</boe_met:mi10064>
+  <eba_met:mi132 contextRef="c132" decimals="-3" unitRef="uGBP">16000</eba_met:mi132>
+  <eba_met:mi132 contextRef="c133" decimals="-3" unitRef="uGBP">16000</eba_met:mi132>
+  <eba_met:mi125 contextRef="c132" decimals="-3" unitRef="uGBP">3200</eba_met:mi125>
+  <eba_met:mi212 contextRef="c132" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi212 contextRef="c134" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi212 contextRef="c135" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi125 contextRef="c136" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi125 contextRef="c137" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi487 contextRef="c137" decimals="-3" unitRef="uGBP">0</eba_met:mi487>
+  <eba_met:mi125 contextRef="c138" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi487 contextRef="c138" decimals="-3" unitRef="uGBP">0</eba_met:mi487>
+  <eba_met:mi125 contextRef="c139" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi487 contextRef="c139" decimals="-3" unitRef="uGBP">0</eba_met:mi487>
+  <eba_met:mi125 contextRef="c140" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi125 contextRef="c141" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi487 contextRef="c141" decimals="-3" unitRef="uGBP">0</eba_met:mi487>
+  <eba_met:mi125 contextRef="c142" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi125 contextRef="c143" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi487 contextRef="c143" decimals="-3" unitRef="uGBP">0</eba_met:mi487>
+  <eba_met:mi125 contextRef="c144" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi125 contextRef="c145" decimals="-3" unitRef="uGBP">0</eba_met:mi125>
+  <eba_met:mi487 contextRef="c145" decimals="-3" unitRef="uGBP">0</eba_met:mi487>
+  <eba_met:mi180 contextRef="c146" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi180 contextRef="c147" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c146" decimals="-3" unitRef="uGBP">36800</eba_met:mi125>
+  <eba_met:mi212 contextRef="c146" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi180 contextRef="c148" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi180 contextRef="c149" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c148" decimals="-3" unitRef="uGBP">36800</eba_met:mi125>
+  <eba_met:mi212 contextRef="c148" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi180 contextRef="c150" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi180 contextRef="c151" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c150" decimals="-3" unitRef="uGBP">160000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c150" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c152" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi180 contextRef="c153" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c152" decimals="-3" unitRef="uGBP">3200</eba_met:mi125>
+  <eba_met:mi212 contextRef="c152" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi180 contextRef="c154" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi180 contextRef="c155" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c154" decimals="-3" unitRef="uGBP">163200</eba_met:mi125>
+  <eba_met:mi212 contextRef="c154" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi180 contextRef="c156" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi180 contextRef="c157" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c156" decimals="-3" unitRef="uGBP">160000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c156" decimals="-3" unitRef="uGBP">0</eba_met:mi212>
+  <eba_met:mi180 contextRef="c158" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi180 contextRef="c159" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c158" decimals="-3" unitRef="uGBP">36800</eba_met:mi125>
+  <eba_met:mi212 contextRef="c158" decimals="-3" unitRef="uGBP">18400</eba_met:mi212>
+  <eba_met:mi180 contextRef="c160" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi180 contextRef="c161" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c160" decimals="-3" unitRef="uGBP">3200</eba_met:mi125>
+  <eba_met:mi212 contextRef="c160" decimals="-3" unitRef="uGBP">4800</eba_met:mi212>
+  <eba_met:mi180 contextRef="c162" decimals="-3" unitRef="uGBP">1000000</eba_met:mi180>
+  <eba_met:mi180 contextRef="c163" decimals="-3" unitRef="uGBP">0</eba_met:mi180>
+  <eba_met:mi125 contextRef="c162" decimals="-3" unitRef="uGBP">200000</eba_met:mi125>
+  <eba_met:mi212 contextRef="c162" decimals="-3" unitRef="uGBP">23200</eba_met:mi212>
+  <find:fIndicators>
+    <find:filingIndicator contextRef="c0">OF02.00.01</find:filingIndicator>
+    <find:filingIndicator contextRef="c0">OF07.00.01</find:filingIndicator>
+    <find:filingIndicator contextRef="c0">OF09.01.01</find:filingIndicator>
+  </find:fIndicators>
+</xbrli:xbrl>

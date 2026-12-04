@@ -2,7 +2,7 @@
 
 All 33 simulated portfolios matched the independently calculated exposure at default (EAD) and risk-weighted exposure amount (RWEA) at the specified taxonomy cells after the four changes below. Twelve advanced IRB and two foundation IRB returns had blocking validation findings. The other 19 returns were incomplete. Each simulation represents a synthetic credit portfolio as at 28 February or 31 March 2027. A complete institution-wide return requires further data.
 
-[Scenario ledger with expected and reported values, coordinates and validation findings](results.csv) · [Executable replay](replay.py)
+[Scenario ledger with expected and reported values, coordinates and validation findings](results.csv) · [Executable replay](replay.py) · [Synthetic export-bond XBRL instance checked by Arelle](export-bond.xbrl)
 
 ## Defects reproduced and corrected
 
@@ -56,6 +56,14 @@ uv sync --frozen
 uv run python tests/fixtures/generate_all.py
 uv run pytest tests/conformance
 PYTHONPATH=.:src:packages/rwa-filer/src uv run python docs/development/pra001-review-2026-12-04/replay.py /tmp/pra001-review.csv
+```
+
+To repeat the independent bond check, give the referee the downloaded Bank ZIP and an interpreter with `arelle-release==2.47.5` installed. The command reads the bundled synthetic instance locally.
+
+```sh
+uv run rwa-filer referee docs/development/pra001-review-2026-12-04/export-bond.xbrl \
+  --taxonomy-package /path/to/boe-banking-v411.zip \
+  --arelle-python /path/to/arelle-venv/bin/python --jobs 1
 ```
 
 The Annex II PDF used here has SHA-256 `ecadecbbe77c2ff1714d6128b847a8c4d200081afda57f2d0fa4cac4ea0c01ce`. The Banking Taxonomy ZIP has SHA-256 `b414cf871ad2986f83fdf7495655bab88de38679e8ff6eced61f1033cdac41d0`.

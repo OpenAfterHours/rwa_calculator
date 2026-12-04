@@ -114,6 +114,16 @@ _LABEL_COLS: tuple[str, str] = ("row_ref", "row_name")
 _Terms = tuple[tuple[str, str | bool], ...]
 
 
+@cites("PS1/26 Art. 112")
+def art112_sheet_key_expr(class_col: str) -> pl.Expr:
+    """Map a post- or pre-CRM class to its OF07 Article 112 sheet.
+
+    An unknown class passes through so the planner can flag its unpublished
+    sheet and the assessment breakdown can retain unresolved amounts.
+    """
+    return pl.col(class_col).replace(C07_00_SA_SHEET_MAP)
+
+
 @cites("PS1/26, paragraph 1.3")
 def publish_sheets(
     computed: Mapping[str, pl.DataFrame],
@@ -184,7 +194,7 @@ def memo_key_exprs(framework: str, cols: set[str], key: Callable[[str], pl.Expr]
     """The memorandum key of every leg, or nothing where it does not apply.
 
     ``key`` is the template's Art. 112(1) sheet-key transform (``c07``'s
-    ``_art112_sheet_key_expr``), applied to the class before default: that sheet
+    ``art112_sheet_key_expr``), applied to the class before default: that sheet
     where the template publishes rows 0300 / 0320 on it, else the "in default"
     sheet. Empty where no such sheet is declared (CRR) and on a frame without the
     sealed column.

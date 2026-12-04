@@ -1361,6 +1361,9 @@
   "rwa_calc.reporting.corep.c07_rw_bands::rw_band_expr": [
     "PS1/26 Art. 133"
   ],
+  "rwa_calc.reporting.corep.c07_sheet_scope::art112_sheet_key_expr": [
+    "PS1/26 Art. 112"
+  ],
   "rwa_calc.reporting.corep.c07_sheet_scope::c07_total_sheet": [
     "PS1/26, paragraph 1.3"
   ],

@@ -7221,6 +7221,7 @@
         "rwa_calc.engine.aggregator.aggregator::_add_exposure_class_applied",
         "rwa_calc.engine.classify.audit::_null_entity_type_warnings",
         "rwa_calc.reporting.corep.c07_ecai::lending_assessments",
+        "rwa_calc.reporting.corep.c07_sheet_scope::art112_sheet_key_expr",
         "rwa_calc.reporting.corep.c07_sheet_scope::memo_key_exprs"
       ],
       "confidence": "MEDIUM",

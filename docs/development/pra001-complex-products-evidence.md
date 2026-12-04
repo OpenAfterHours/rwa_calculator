@@ -178,3 +178,5 @@ hand-worked from fixture inputs and policy, not from output totals.
   £100k, r0070 and OF08.02 report £750k, and the £850k total and £450k
   r0175 memo remain unchanged. Also check the separately calculated RWEA
   and expected loss and the published grade tie-outs.
+
+The [4 December 2026 simulation review](pra001-review-2026-12-04/README.md) records four fixes, 33 independent EAD and RWEA comparisons, the underlying taxonomy cells, reproduced validation findings and outstanding filing questions.

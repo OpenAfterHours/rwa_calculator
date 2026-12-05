@@ -25,7 +25,7 @@ Key responsibilities:
 Commands:
     rwa-filer validate FILE [--entity ID --reference-date DATE --module CODE]
                        [--monetary-decimals N] [--evidence FILE] [--require-complete]
-                       [--taxonomy VERSION] [--submission-date DATE]
+                       [--taxonomy VERSION] [--submission-date DATE] [--all-breaks]
                        [--breakdown COLUMNS [--group-code CODE] [--line-ref COLUMN]
                         [--on-repeat stop|keep-one]]
                        [--progress | --no-progress]
@@ -35,6 +35,7 @@ Commands:
         validations deny list switches some off, or makes them warnings). With
         --evidence, also write every rule outcome, evaluation and comparison
         behind the verdict as a JSON Lines file (.jsonl, or .jsonl.gz).
+        --all-breaks lists each visible failed evaluation and its cells in the text report.
         --taxonomy names the release (default: the one live for the module);
         every command that reads a return takes it. --progress says on stderr
         which step the check is on and how many rules are done; it is on by
@@ -48,7 +49,7 @@ Commands:
         same options. With --group-code both commands use the named group's facts
         and keep the other units for investigation. The manifest records the selection.
     rwa-filer build FILE --out DIR [--monetary-decimals N] [--zip] [--force]
-                    [--evidence FILE]
+                    [--evidence FILE] [--all-breaks]
         Validate a return and write its filing package: the .xbrl instance, a
         .zip where required, and a manifest.
         With --adjustments FILE --author NAME, apply cell overrides first and
@@ -324,6 +325,7 @@ def _add_validate_command(commands: argparse._SubParsersAction[argparse.Argument
         "--report", type=Path, metavar="FILE", help="also write the full JSON report here"
     )
     _add_evidence_argument(validate)
+    _add_all_breaks_argument(validate)
     _add_submission_date_argument(validate)
     validate.add_argument(
         "--require-complete",
@@ -479,6 +481,21 @@ def _add_taxonomy_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_all_breaks_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--all-breaks",
+        action="store_true",
+        help="list every visible failing evaluation in the text report, with its cells",
+    )
+
+
+def _validation_failure_limit(args: argparse.Namespace, review: ReviewFilter) -> int | None:
+    """Capture every break for detailed, filtered or machine-readable reports."""
+    if args.all_breaks or review.active or args.report is not None or args.format == "json":
+        return None
+    return MAX_FAILURES
+
+
 def _validate(args: argparse.Namespace) -> int:
     """``rwa-filer validate`` — read, validate, report."""
     if problem := _unwritable(args.report, "--report") or _unwritable(args.evidence, "--evidence"):
@@ -489,11 +506,6 @@ def _validate(args: argparse.Namespace) -> int:
             args.warning_materiality_bps,
             args.hide_zero_null_errors,
             errors_only=args.errors_only,
-        )
-        limit = (
-            None
-            if review.active or args.report is not None or args.format == "json"
-            else MAX_FAILURES
         )
         with _watching(args) as progress:
             source = _load(args, progress=progress)
@@ -519,7 +531,7 @@ def _validate(args: argparse.Namespace) -> int:
                     accuracy=accuracy,
                     source_findings=source.findings,
                     source=identity,
-                    max_failures=limit,
+                    max_failures=_validation_failure_limit(args, review),
                     submission_date=args.submission_date,
                     progress=progress,
                 )
@@ -557,7 +569,7 @@ def _validate(args: argparse.Namespace) -> int:
     _out(
         json.dumps(record, indent=2)
         if args.format == "json"
-        else render_text(source.ret, validation, review=review)
+        else render_text(source.ret, validation, review=review, all_breaks=args.all_breaks)
     )
     if breakdown and args.format != "json":
         if source.detail is not None and source.detail.spec.group_code is not None:
@@ -654,6 +666,7 @@ def _add_build_command(commands: argparse._SubParsersAction[argparse.ArgumentPar
     build.add_argument("--name", metavar="NAME", help="the files' base name")
     _add_accuracy_arguments(build)
     _add_evidence_argument(build)
+    _add_all_breaks_argument(build)
     _add_submission_date_argument(build)
     build.add_argument(
         "--declare-unreported",
@@ -731,12 +744,13 @@ def _build(args: argparse.Namespace) -> int:
                 submission_date=args.submission_date,
                 progress=progress,
                 detail=source.detail,
+                max_failures=None if args.all_breaks else MAX_FAILURES,
             )
     except (ValueError, ReleaseNotFoundError) as exc:
         return _fail(str(exc))
     source = replace(source, ret=ret)
 
-    _out(render_text(source.ret, package.validation))
+    _out(render_text(source.ret, package.validation, all_breaks=args.all_breaks))
     if package.evidence is not None:
         _out(
             f"\nWrote {package.evidence.path}: the evidence behind this verdict "

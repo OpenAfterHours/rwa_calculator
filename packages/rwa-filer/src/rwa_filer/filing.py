@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 from rwa_filer import __version__
-from rwa_filer.boe.engine import Accuracy
+from rwa_filer.boe.engine import MAX_FAILURES, Accuracy
 from rwa_filer.evidence import collect_evidence, write_evidence
 from rwa_filer.progress import PHASE_WRITING, Progress, notify
 from rwa_filer.release import choose_release
@@ -160,6 +160,7 @@ def build_filing(
     submission_date: date | None = None,
     progress: ProgressCallback | None = None,
     detail: ReturnDetail | None = None,
+    max_failures: int | None = MAX_FAILURES,
 ) -> FilingPackage:
     """Validate ``ret`` and, if it may be filed, write its filing package.
 
@@ -197,6 +198,8 @@ def build_filing(
         detail: The rows ``ret`` was summed from, when it was read as a
             detail (``readers.detail``). The manifest records which file, which
             columns and how many rows; it has no ``detail`` entry otherwise.
+        max_failures: Maximum recorded failure details per rule; ``None`` records all.
+            This does not change validation or filing decisions.
 
     Returns:
         A ``FilingPackage``. Nothing is written when ``blocked_by`` is set.
@@ -225,6 +228,7 @@ def build_filing(
             source=source,
             submission_date=submission_date,
             progress=progress,
+            max_failures=max_failures,
         )
         validation = collected.validation
         # The block the evidence header carries is the manifest's too: handed
@@ -240,6 +244,7 @@ def build_filing(
             source=source,
             submission_date=submission_date,
             progress=progress,
+            max_failures=max_failures,
         )
     if validation.structure:
         return FilingPackage(

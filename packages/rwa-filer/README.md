@@ -99,8 +99,8 @@ uvx rwa-filer@latest validate return.parquet --monetary-decimals 0 \
 rwa-filer validate return.xbrl --warning-materiality 10 --warning-materiality-bps 1 \
     --hide-zero-null-errors --report full-report.json
 
-# Show only errors in the working list and any requested breakdown.
-rwa-filer validate return.xbrl --errors-only
+# List every failing evaluation and its cells, showing only errors.
+rwa-filer validate return.xbrl --all-breaks --errors-only
 
 # Validate it and write the XBRL submission file, with a manifest
 uvx rwa-filer@latest build return.parquet --out filing/ \

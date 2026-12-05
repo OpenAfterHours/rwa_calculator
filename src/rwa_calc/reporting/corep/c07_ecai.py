@@ -3,8 +3,26 @@
 from __future__ import annotations
 
 import polars as pl
+from watchfire import cites
+
+from rwa_calc.reporting.corep.c07_sheet_scope import art112_sheet_key_expr
+from rwa_calc.reporting.kernel.columns import own_rwea
+
+# Annex II pp. 86–87 lists Art. 112(1)(a–d, f, g, l, o, q). These are the
+# other represented class sheets. An unknown class still requires investigation.
+ECAI_EXCLUDED_SHEETS = frozenset(
+    {
+        "international_organisation",
+        "retail",
+        "real_estate",
+        "defaulted",
+        "high_risk",
+        "equity",
+    }
+)
 
 
+@cites("PS1/26 Art. 112")
 def lending_assessments(frame: pl.DataFrame) -> pl.DataFrame:
     """Resolve the post-CRM ECAI split when this book's lending evidence is complete.
 
@@ -61,5 +79,17 @@ def lending_assessments(frame: pl.DataFrame) -> pl.DataFrame:
     )
     resolved = frame.select(assessment).to_series()
     if resolved.null_count():
-        return frame
+        outside_scope = frame.select(
+            art112_sheet_key_expr("reporting_class").is_in(ECAI_EXCLUDED_SHEETS).fill_null(False)
+        ).to_series()
+        if outside_scope.all():
+            return frame
+        unresolved = resolved.is_null() & ~outside_scope
+        # An unresolved assessment contributes to neither monetary subtotal when
+        # its reported own-approach RWEA is exactly zero. Keep its flag null.
+        rwa = own_rwea(set(frame.columns), "rwa_final", "rwa_post_factor", "rwa")
+        if rwa is not None:
+            unresolved = unresolved & frame[rwa].ne(0).fill_null(True)
+        if unresolved.any():
+            return frame
     return frame.with_columns(resolved)

@@ -1377,7 +1377,7 @@ extract schema and the two rule grammars.
 ## In this repository
 
 `rwa-filer` lives at `packages/rwa-filer` as a uv workspace member. See
-[Workspace & Packages](../development/workspace.md) for how the two packages
+[Workspace & Packages](https://github.com/OpenAfterHours/rwa_calculator/blob/290856a6084f4caf5371cca624b48e63222f3268/docs/development/workspace.md) for how the two packages
 share one repository and are released separately.
 
 ### Packaging a taxonomy release

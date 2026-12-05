@@ -42,41 +42,41 @@ Rule text (CCR (CRR) Part, in force to 31 Dec 2026 and carried into PS1/26):
 
 Hand calculation (every case: one financial counterparty, alpha 1.4; a long GBP
 10m 5-year interest-rate swap per netting set unless stated; Art. 279b(1)(a)
-SD = (e^(-0.05·0.04) - e^(-0.05·E)) / 0.05 with E in calendar days / 365.25;
+SD = (1 - e^(-0.05·E)) / 0.05 with E in calendar days / 365.25;
 unmargined MF 1; margined MF 1.5 · sqrt(10 / 250) = 0.3 at the 10-BD MPOR):
 
     CRR 2026-03-31 -> 2031-03-31: SD 4.383491243, AddOn 219,174.562136
     B31 2027-03-31 -> 2032-03-31: SD 4.385623410, AddOn 219,281.170504
 
     CC-02 posted 1.5m cash, CMV -1m: C = -1.5m, z = +0.5m, RC 0.5m, mult 1
-        EAD = 1.4 · (500,000 + AddOn)    CRR 1,006,844.387  B31 1,006,993.639
-        pre-fix (C ignored): RC 0, mult 0.1361, EAD 41,750.91 / 41,802.08
+        EAD = 1.4 · (500,000 + AddOn)    CRR 1,009,641.589  B31 1,009,790.841
+        pre-fix (C ignored): RC 0, mult 0.1361, EAD 42,715.93 / 42,767.78
     CC-02 received 1.5m cash, CMV +2m: same z, same EAD (pre-fix RC 2m)
     CC-02 posted 1.5m cash segregated: not in NICA (276(1)(g)), EAD as no
-        collateral at CMV -1m: 41,750.908 / 41,802.081
+        collateral at CMV -1m: 42,715.935 / 42,767.780
     CC-02 margined, received main-index equity VM 1m, CMV 1m, TH = MTA = 0:
         H_equity main index CRR 15% / B31 20% at the 10-BD MPOR (Art. 224)
         VM 850,000 / 800,000; RC_m 150,000 / 200,000; z >= 0
-        EV_m = 1.4 · (RC_m + 0.3 · AddOn)    CRR 302,053.316  B31 372,098.092
+        EV_m = 1.4 · (RC_m + 0.3 · AddOn)    CRR 302,892.477  B31 372,937.252
         unmargined basis (cap): one-business-year horizon, H x 5 -> 75% / 100%
-        EV_u 1,356,844.387 / 1,706,993.639 -> the margined value stands
+        EV_u 1,356,844.387 / 1,709,790.841 -> the margined value stands
     CC-03 terms on the margin agreement only (TH 10m, MTA 0.5m), CMV 1m:
         EV_m = 1.4 · (10.5m + 0.3 · AddOn) = 14,792,053.32 / 14,792,098.09
-        EV_u = 1.4 · (1m + AddOn) = 1,706,844.387 / 1,706,993.639  <- cap
+        EV_u = 1.4 · (1m + AddOn) = 1,709,641.589 / 1,709,790.841  <- cap
         pre-fix (agreement terms unread, no cap): 1,492,053.32 / 1,492,098.09
     CC-03 TH 100k on the agreement only, CMV 0:
-        EV_m = 1.4 · (100,000 + 0.3 · AddOn) = 232,053.316 / 232,098.092
-        EV_u = 1.4 · AddOn = 306,844.387 / 306,993.639 -> margined stands
+        EV_m = 1.4 · (100,000 + 0.3 · AddOn) = 232,892.477 / 232,937.252
+        EV_u = 1.4 · AddOn = 309,641.589 / 309,790.841 -> margined stands
         pre-fix (TH unread): 1.4 · 0.3 · AddOn = 92,053.316 / 92,098.092
     CC-03 two netting sets under one margin agreement (Art. 275(3)): NS-A CMV
         +2m, NS-B CMV -2m, VM 2m cash received (itemised on NS-B):
         RC_MA = max(2m - 2m, 0) + max(-2m - 0, 0) = 0
         PFE_A = AddOn (z = +2m), PFE_B = mult(-2m) · AddOn (VM is not NICA_i)
-        EV_A = 1.4 · AddOn = 306,844.387 / 306,993.639
-        EV_B = 17,734.719 / 17,748.941
+        EV_A = 1.4 · AddOn = 309,641.589 / 309,790.841
+        EV_B = 18,003.442 / 18,017.911
         pre-fix (no shared RC, VM ignored): NS-A 1.4 · (2m + 0.3 · AddOn)
     CC-05 JPY 10bn swap at JPY->GBP 0.005 == GBP 50m swap:
-        EAD = 1.4 · 0.005 · 50m · SD = 1,534,221.935 / 1,534,968.194
+        EAD = 1.4 · 0.005 · 50m · SD = 1,548,207.944 / 1,548,954.203
     CC-05 SFT USD 100m cash lent at USD->GBP 0.8, no collateral: E* = 80m
 
 Skeptic detectors (each pins one claimed behaviour no other case could see):
@@ -84,12 +84,12 @@ Skeptic detectors (each pins one claimed behaviour no other case could see):
         C = 1.2m GBP; Hfx = 8% x sqrt(250 / 10) = 40% (one-business-year
         horizon, Art. 276(3)(a)); C_VA = -1.2m x (1 + 0 + 0.4) = -1.68m
         (Art. 276(2)); RC = max(-1m + 1.68m, 0) = 680,000, z >= 0
-        EAD = 1.4 x (680,000 + AddOn)    CRR 1,258,844.387  B31 1,258,993.639
+        EAD = 1.4 x (680,000 + AddOn)    CRR 1,261,641.589  B31 1,261,790.841
         posted at C x (1 - H) instead: RC 0; unconverted: RC 1.1m
     CC-03 NICA 100k received stated on the CSA, CMV -100k, TH = MTA = 0:
         RC_m = max(-200k, -100k, 0) = 0; z = CMV - VM - NICA = -200k
         mult = 0.05 + 0.95 x exp(-200k / (1.9 x 0.3 x AddOn))
-        EV_m = 1.4 x mult x 0.3 x AddOn    CRR 22,242.713  B31 22,267.274
+        EV_m = 1.4 x mult x 0.3 x AddOn    CRR 22,704.785  B31 22,729.545
         EV_u = 195,670.067 / 195,807.374 -> the margined value stands
         NICA left out of z: 43,879.041 / 43,915.679
     CC-03 Art. 275(3) agreement capped at the unmargined values: NS-A CMV +2m
@@ -97,10 +97,10 @@ Skeptic detectors (each pins one claimed behaviour no other case could see):
         shared: RC_MA 0, PFE_A = AddOn (z_A = CMV_A - NICA_A = +2m) ->
         1.4 x AddOn + EV_B = 348,595.3 (CRR) > unmargined sum
         unmargined: NS-A z = 2m - 3m = -1m, NS-B z = -1m, RC 0 both ->
-        each EV = 1.4 x mult(-1m) x AddOn = 41,750.908 / 41,802.081 <- cap
+        each EV = 1.4 x mult(-1m) x AddOn = 42,715.935 / 42,767.780 <- cap
     CC-03 CSA with no remargining frequency, 6,000 trades stated, CMV 0:
         Art. 285(3)(a) MPOR 20 -> MF = 1.5 x sqrt(20 / 250) = 0.424264
-        EV_m = 1.4 x 0.424264 x AddOn    CRR 130,183.048  B31 130,246.370
+        EV_m = 1.4 x 0.424264 x AddOn    CRR 131,369.800  B31 131,433.122
         unstated frequency nulling the cascade: MPOR 10, 92,053.316 / 92,098.092
     CC-05 SFT USD 100m cash lent against USD 50m cash, USD->GBP 0.8:
         E* = max(0, 80m - 40m) = 40m GBP (collateral left in USD: 30m)
@@ -151,30 +151,30 @@ _DATES = {
 #: Expected values per regime, from the module docstring's hand calculation.
 _EXPECTED: dict[str, dict[str, float]] = {
     "crr": {
-        "cash_z_half_million": 1_006_844.386989891,
-        "no_collateral_cmv_minus_1m": 41_750.908383644826,
-        "margined_equity_vm": 302_053.31609696726,
-        "agreement_terms_capped": 1_706_844.3869898908,
-        "agreement_th_100k": 232_053.3160969673,
-        "shared_a": 306_844.386989891,
-        "shared_b": 17_734.719076504476,
-        "gbp_50m": 1_534_221.9349494553,
-        "posted_usd_cash": 1_258_844.386989891,
-        "stated_nica_in_z": 22_242.713135224603,
-        "large_set_unstated_frequency": 130_183.04808574871,
+        "cash_z_half_million": 1_009_641.588855625,
+        "no_collateral_cmv_minus_1m": 42_715.934517263377,
+        "margined_equity_vm": 302_892.47665668739,
+        "agreement_terms_capped": 1_709_641.5888556244,
+        "agreement_th_100k": 232_892.4766566874,
+        "shared_a": 309_641.588855625,
+        "shared_b": 18_003.442303694119,
+        "gbp_50m": 1_548_207.9442781233,
+        "posted_usd_cash": 1_261_641.588855624,
+        "stated_nica_in_z": 22_704.785498750975,
+        "large_set_unstated_frequency": 131_369.80033031345,
     },
     "b31": {
-        "cash_z_half_million": 1_006_993.6387056451,
-        "no_collateral_cmv_minus_1m": 41_802.08077596011,
-        "margined_equity_vm": 372_098.0916116935,
-        "agreement_terms_capped": 1_706_993.638705645,
-        "agreement_th_100k": 232_098.09161169353,
-        "shared_a": 306_993.63870564516,
-        "shared_b": 17_748.94099134168,
-        "gbp_50m": 1_534_968.193528226,
-        "posted_usd_cash": 1_258_993.6387056452,
-        "stated_nica_in_z": 22_267.273704000883,
-        "large_set_unstated_frequency": 130_246.3702259368,
+        "cash_z_half_million": 1_009_790.8405713787,
+        "no_collateral_cmv_minus_1m": 42_767.78020676572,
+        "margined_equity_vm": 372_937.2521714137,
+        "agreement_terms_capped": 1_709_790.840571379,
+        "agreement_th_100k": 232_937.25217141365,
+        "shared_a": 309_790.84057137882,
+        "shared_b": 18_017.91102249030,
+        "gbp_50m": 1_548_954.202856894,
+        "posted_usd_cash": 1_261_790.8405713786,
+        "stated_nica_in_z": 22_729.545190278797,
+        "large_set_unstated_frequency": 131_433.1224705015,
     },
 }
 

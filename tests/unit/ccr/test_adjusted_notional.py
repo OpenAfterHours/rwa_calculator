@@ -1,23 +1,9 @@
-"""
-Unit tests for compute_adjusted_notional_ir (P8.12).
-
-Pins the expected behaviour of the IR adjusted notional formula per
-CRR Art. 279b:
-
-    d_i = N * (exp(-0.05 * S) - exp(-0.05 * E)) / 0.05
-
-where:
-    S = max(calendar_days(reporting → start) / 365, 10 / 250)  [floor = 0.04y]
-    E = calendar_days(reporting → maturity) / 365
-
-References:
-- CRR Art. 279b: Adjusted notional amount (interest-rate and FX trades)
-- CRR Art. 279b(1)(a): SD = (exp(-0.05*S) - exp(-0.05*E)) / 0.05
-"""
+"""Article 279b adjusted notional and duration for interest_rate trades."""
 
 from __future__ import annotations
 
-from datetime import date
+import math
+from datetime import date, timedelta
 
 import polars as pl
 import pytest
@@ -40,103 +26,35 @@ except (ImportError, ModuleNotFoundError) as _import_err:
 # ===========================================================================
 
 
-def test_adjusted_notional_ir_spot_start_ten_year() -> None:
-    """Spot-start 10y IR trade: adjusted_notional = N * SD where S is floored.
+@pytest.mark.parametrize(
+    ("start_days", "end_days"),
+    [(0, 3652), (-360, 1826), (1, 1096), (0, 1), (360, 363)],
+)
+def test_duration_applies_ten_day_minimum_to_the_factor(start_days: int, end_days: int) -> None:
+    """Cover spot, seasoned, forward-start and short underlying periods under Art. 279b."""
+    from rwa_calc.engine.ccr.adjusted_notional import compute_adjusted_notional_ir
 
-    Arrange:
-        notional = 100_000_000, start = reporting_date (spot), maturity = +10y.
-        S_raw = 0 → clamped to 10BD/250 = 0.04y.
-        E ≈ 3652 / 365 ≈ 10.005479y.
-        SD = (exp(-0.05*0.04) - exp(-0.05*10.005479)) / 0.05 ≈ 7.832750.
-        Expected adjusted_notional ≈ 7.833e8.
-
-    Act: compute_adjusted_notional_ir(lf, reporting_date=date(2026, 1, 15)).collect()
-
-    Assert: adjusted_notional[0] ≈ 7.833e8 (rel=1e-3).
-
-    References: CRR Art. 279b.
-    """
-    # Arrange
-    lf = pl.LazyFrame(
+    as_of = date(2026, 1, 15)
+    notional = 100_000_000
+    trade = pl.LazyFrame(
         {
-            "trade_id": ["T-001"],
             "asset_class": ["interest_rate"],
-            "notional": [100_000_000.0],
-            "start_date": [date(2026, 1, 15)],
-            "maturity_date": [date(2036, 1, 15)],
+            "notional": [notional],
+            "start_date": [as_of + timedelta(days=start_days)],
+            "maturity_date": [as_of + timedelta(days=end_days)],
         }
     )
+    start = max(start_days, 0) / 365.25
+    end = end_days / 365.25
+    expected = notional * max(0.04, (math.exp(-0.05 * start) - math.exp(-0.05 * end)) / 0.05)
 
-    # Act
-    try:
-        result = compute_adjusted_notional_ir(lf, reporting_date=date(2026, 1, 15)).collect()
-    except NotImplementedError as exc:
-        pytest.fail(
-            f"compute_adjusted_notional_ir raised NotImplementedError: {exc}. "
-            "P8.12 body not yet implemented."
-        )
-
-    # Assert
-    actual = result["adjusted_notional"][0]
-    assert actual == pytest.approx(7.832750e8, rel=1e-3), (
-        f"Spot-start 10y trade: expected adjusted_notional ≈ 7.833e8 "
-        f"(N=1e8, S=0.04, E≈10.005y), got {actual!r}. "
-        "CRR Art. 279b: d_i = N * (exp(-0.05*S) - exp(-0.05*E)) / 0.05."
+    actual = (
+        compute_adjusted_notional_ir(trade, reporting_date=as_of)
+        .collect()["adjusted_notional"]
+        .item()
     )
 
-
-# ===========================================================================
-# 2. S-floor clamp — 1-day-forward 5y trade
-# ===========================================================================
-
-
-def test_adjusted_notional_ir_start_floor_applies() -> None:
-    """1-day-forward 5y trade: S_raw < floor so S clamps to 0.04y.
-
-    Arrange:
-        notional = 50_000_000, start = reporting + 1 day, maturity = +5y1d.
-        S_raw = 1/365 ≈ 0.002740y < 0.04 → S = 0.04y.
-        E ≈ 1827 / 365 ≈ 5.005479y.
-        Expected adjusted_notional ≈ 2.194e8.
-
-    Act: compute_adjusted_notional_ir(lf, reporting_date=date(2026, 1, 15)).collect()
-
-    Assert: adjusted_notional[0] ≈ 2.194e8 (rel=1e-3).
-
-    References: CRR Art. 279b.
-    """
-    # Arrange
-    lf = pl.LazyFrame(
-        {
-            "trade_id": ["T-002"],
-            "asset_class": ["interest_rate"],
-            "notional": [50_000_000.0],
-            "start_date": [date(2026, 1, 16)],
-            "maturity_date": [date(2031, 1, 16)],
-        }
-    )
-
-    # Act
-    try:
-        result = compute_adjusted_notional_ir(lf, reporting_date=date(2026, 1, 15)).collect()
-    except NotImplementedError as exc:
-        pytest.fail(
-            f"compute_adjusted_notional_ir raised NotImplementedError: {exc}. "
-            "P8.12 body not yet implemented."
-        )
-
-    # Assert
-    actual = result["adjusted_notional"][0]
-    assert actual == pytest.approx(2.193e8, rel=1e-3), (
-        f"1-day-forward 5y trade: expected adjusted_notional ≈ 2.193e8 "
-        f"(N=5e7, S=0.04 [floored], E≈5.005y), got {actual!r}. "
-        "CRR Art. 279b: S floor = 10BD/250 = 0.04y."
-    )
-
-
-# ===========================================================================
-# 3. Forward-start trade — S_raw above floor, no clamping
-# ===========================================================================
+    assert actual == pytest.approx(expected, abs=1e-6)
 
 
 def test_adjusted_notional_ir_forward_start() -> None:

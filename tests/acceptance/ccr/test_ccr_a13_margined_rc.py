@@ -6,8 +6,8 @@ exposure value of a netting set that is subject to a contractual margin agreemen
 shall be capped at the exposure value of the same netting set not subject to any
 form of margin agreement." This netting set's margined value exceeds its
 unmargined value (RC 0, MF 1, z = CMV - NICA = -4.25m, multiplier 0.5864684746,
-PFE 2_295_612.511, EAD 3_213_857.515), so the cap binds: the row reports the
-unmargined RC / PFE / add-on and EAD 3_213_857.515, RWA 1_606_928.758. The
+PFE 2_313_464.271, EAD 3_238_849.980), so the cap binds: the row reports the
+unmargined RC / PFE / add-on and EAD 3_238_849.980, RWA 1_606_928.758. The
 margined RC (2_250_000, Art. 275(2) floor arm) is still computed and reported in
 ``rc_margined``. The figures below are the pre-cap derivation, kept for the
 margined basis.
@@ -47,7 +47,7 @@ Hand-calculation reference (CCR-A13 golden values from CCR-A13.json, P8.54 re-pi
         MF_margined = 1.5 × sqrt(10/250) = 0.30 (exact)
 
     PFE add-on (MF=0.30, P8.54 re-pin):
-        addon_aggregate (MF=0.30) = 3_914_298.228 × 0.30 = 1_174_289.468
+        addon_aggregate (MF=0.30) = 3_934_278.241 × 0.30 = 1_174_289.468
         exponent = -4_000_000 / (2 * 0.95 * 1_174_289.468) ≈ -1.79279
         pfe_multiplier ≈ 0.208148
         pfe_addon ≈ 244_426
@@ -57,7 +57,7 @@ Hand-calculation reference (CCR-A13 golden values from CCR-A13.json, P8.54 re-pi
     RWA  ≈ 3_492_196 * 0.50 ≈ 1_746_098
 
     Pre-fix MF=1.0 baseline (unmargined path, current engine):
-        addon_aggregate = 3_914_298.228 -> pfe_addon = 2_367_400.280
+        addon_aggregate = 3_934_278.241 -> pfe_addon = 2_367_400.280
         EAD = 6_464_360.391383706  -> RWA = 3_232_180.196
 
     NOTE: pfe_multiplier, pfe_addon, ead_final, rwa_final involve exp() so the
@@ -67,7 +67,7 @@ Hand-calculation reference (CCR-A13 golden values from CCR-A13.json, P8.54 re-pi
 
 This test is expected to FAIL (RED) on the current engine because MF_margined
 is not yet wired — the engine applies unmargined MF=1.0, producing
-addon_aggregate≈3_914_298.228 (vs golden 1_174_289.468).
+addon_aggregate≈3_934_278.241 (vs golden 1_174_289.468).
 It becomes GREEN when P8.54 wires compute_maturity_factor_margined.
 
 References:
@@ -163,14 +163,14 @@ class TestCCRA13MarginedRC:
     Six tests verify (P8.54 re-pin — MF_margined=0.30, daily remargin):
       - rc_margined == 2_250_000.0 (MF-independent; Art. 275(2) floor arm)
       - rc_unmargined == 0.0 (margined netting set → unmargined path skipped)
-      - addon_aggregate ≈ 1_174_289.468 (= 3_914_298.228 × 0.30; exactly linear in MF)
+      - addon_aggregate ≈ 1_174_289.468 (= 3_934_278.241 × 0.30; exactly linear in MF)
       - pfe_addon ≈ 244_426 (multiplier × addon_aggregate; exp()-dependent)
       - ead_final ≈ 3_492_196 (= 1.4 × (2_250_000 + 244_426); exp()-dependent)
       - exposure_class == 'institution'
       - rwa_final ≈ 1_746_098 (= EAD × 0.50; exp()-dependent)
 
     The addon_aggregate test is the load-bearing P8.54 precision assertion:
-      - Current engine (MF=1.0 unwired): addon_aggregate ≈ 3_914_298.228 — RED
+      - Current engine (MF=1.0 unwired): addon_aggregate ≈ 3_934_278.241 — RED
       - Post-fix (MF=0.30 wired): addon_aggregate ≈ 1_174_289.468 — GREEN
 
     All expected values are sourced from tests/expected_outputs/ccr/CCR-A13.json.
@@ -237,11 +237,11 @@ class TestCCRA13MarginedRC:
 
     def test_ccr_a13_addon_aggregate(self, ccr_a13_result: dict) -> None:
         """
-        addon_aggregate = 3_914_298.2277279915: the unmargined-basis add-on (MF 1).
+        addon_aggregate = 3_934_278.2410546606: the unmargined-basis add-on (MF 1).
 
         Review CC-03 re-pin. The margined value — 1.4 × (2_250_000 + PFE on the
         MF 0.30 add-on 1_174_289.468) = 3_464_667.708 — exceeds the unmargined
-        value 3_213_857.515, so CCR (CRR) Part Art. 274(3) ("The exposure value of a
+        value 3_238_849.980, so CCR (CRR) Part Art. 274(3) ("The exposure value of a
         netting set that is subject to a contractual margin agreement shall be
         capped at the exposure value of the same netting set not subject to any
         form of margin agreement") caps it, and the row reports the components of
@@ -264,7 +264,7 @@ class TestCCRA13MarginedRC:
 
     def test_ccr_a13_pfe(self, ccr_a13_result: dict) -> None:
         """
-        PFE add-on = multiplier * AddOn_aggregate = 2_295_612.511 (unmargined basis, Art. 274(3) cap).
+        PFE add-on = multiplier * AddOn_aggregate = 2_313_464.271 (unmargined basis, Art. 274(3) cap).
 
         Arrange: 10y GBP IR swap, notional GBP 100m. MtM=-4m (V<0).
                  addon_aggregate(MF=0.30) ≈ 1_174_289.468.
@@ -293,7 +293,7 @@ class TestCCRA13MarginedRC:
 
     def test_ccr_a13_ead(self, ccr_a13_result: dict) -> None:
         """
-        EAD = min(margined 3_464_667.708, unmargined 1.4 * (0 + 2_295_612.511)) = 3_213_857.515.
+        EAD = min(margined 3_464_667.708, unmargined 1.4 * (0 + 2_313_464.271)) = 3_213_857.515.
 
         Arrange: alpha=1.4 (CRR Art. 274(2)), rc_margined=2_250_000, pfe_addon≈244_426 (MF=0.30).
         Act:     full CRR SA+CCR pipeline.
@@ -339,7 +339,7 @@ class TestCCRA13MarginedRC:
 
     def test_ccr_a13_rwa(self, ccr_a13_result: dict) -> None:
         """
-        RWA = EAD * RW = 3_213_857.515 * 0.50 = 1_606_928.758 (CC-03 Art. 274(3) re-pin).
+        RWA = EAD * RW = 3_238_849.980 * 0.50 = 1_619_424.990 (CC-03 Art. 274(3) re-pin).
 
         Arrange: EAD≈3_492_196 (P8.54 MF=0.30), institution CQS 2 -> RW=50% (CRR Art. 120(1)).
         Act:     full CRR SA+CCR pipeline.
@@ -359,6 +359,6 @@ class TestCCRA13MarginedRC:
         assert row["rwa_final"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A13: expected rwa_final approx {expected:,.6f} (CC-03 Art. 274(3) re-pin), "
             f"got {row['rwa_final']:,.6f}. "
-            "RWA = EAD * RW = 3_213_857.515 * 0.50 (CRR Art. 120(1) Table 3, CQS 2). "
+            "RWA = EAD * RW = 3_238_849.980 * 0.50 (CRR Art. 120(1) Table 3, CQS 2). "
             "Pre-fix (no cap): rwa_final 1_746_115.525."
         )

@@ -1,24 +1,9 @@
-"""
-Unit tests for compute_adjusted_notional_credit (P8.35).
-
-Pins the expected behaviour of the credit adjusted notional formula per
-CRR Art. 279b(1)(a):
-
-    d = N × SD(S, E)
-    SD(S, E) = (exp(-0.05 × S) − exp(-0.05 × E)) / 0.05
-
-where S is the years-to-start floored at 10 business days (10/250 = 0.04y)
-and E is the years-to-maturity. The formula is structurally identical to the
-IR supervisory-duration formula — credit shares the same ``SD(S, E)`` kernel.
-
-References:
-- CRR Art. 279b(1)(a): adjusted notional for IR and credit derivatives.
-- BCBS CRE52.41-43: supervisory duration shared with IR.
-"""
+"""Article 279b adjusted notional and duration for credit trades."""
 
 from __future__ import annotations
 
-from datetime import date
+import math
+from datetime import date, timedelta
 
 import polars as pl
 import pytest
@@ -59,109 +44,35 @@ def _credit_trade_row(
 # ===========================================================================
 
 
-def test_adjusted_notional_credit_spot_start_five_year() -> None:
-    """CCR-A3: spot-start 5y CDS gives adjusted_notional ≈ 438,349,124.271 GBP.
-
-    Arrange:
-        notional = 100m, start = reporting_date = 2026-01-15 (spot),
-        maturity = 2031-01-15 (1826 calendar days away).
-        S_raw = 0 → clamped to 0.04y (10 BD / 250).
-        E = 1826 / 365.25 = 4.9993155373y  (full-precision 365.25 convention).
-        SD(0.04, 4.9993155373)
-            = (exp(-0.002) − exp(-0.24996578)) / 0.05
-            ≈ (0.998002 − 0.778716) / 0.05 ≈ 4.3834912427.
-        d = 100m × 4.3834912427 ≈ 438,349,124.271 GBP.
-
-    Act: compute_adjusted_notional_credit(lf, reporting_date=date(2026, 1, 15))
-
-    Assert: adjusted_notional ≈ 4.383e8 (rel=1e-4 to allow full-precision match).
-
-    References: CRR Art. 279b(1)(a); BCBS CRE52.41.
-    """
-    # Arrange
+@pytest.mark.parametrize(
+    ("start_days", "end_days"),
+    [(0, 3652), (-360, 1826), (1, 1096), (0, 1), (360, 363)],
+)
+def test_duration_applies_ten_day_minimum_to_the_factor(start_days: int, end_days: int) -> None:
+    """Cover spot, seasoned, forward-start and short underlying periods under Art. 279b."""
     from rwa_calc.engine.ccr.adjusted_notional import compute_adjusted_notional_credit
 
-    lf = _credit_trade_row(
-        start_date=date(2026, 1, 15),
-        maturity_date=date(2031, 1, 15),
+    as_of = date(2026, 1, 15)
+    notional = 100_000_000
+    trade = pl.LazyFrame(
+        {
+            "asset_class": ["credit"],
+            "notional": [notional],
+            "start_date": [as_of + timedelta(days=start_days)],
+            "maturity_date": [as_of + timedelta(days=end_days)],
+        }
+    )
+    start = max(start_days, 0) / 365.25
+    end = end_days / 365.25
+    expected = notional * max(0.04, (math.exp(-0.05 * start) - math.exp(-0.05 * end)) / 0.05)
+
+    actual = (
+        compute_adjusted_notional_credit(trade, reporting_date=as_of)
+        .collect()["adjusted_notional"]
+        .item()
     )
 
-    # Act
-    result = compute_adjusted_notional_credit(lf, reporting_date=date(2026, 1, 15)).collect()
-
-    # Assert — CCR-A3 load-bearing number: d = N × SD(S, E).
-    actual = result["adjusted_notional"][0]
-    expected = 438_349_124.271  # full-precision: E = 1826/365.25 = 4.9993155373
-    assert actual == pytest.approx(expected, rel=1e-4), (
-        f"CCR-A3 spot-start 5y: expected adjusted_notional ≈ {expected:,.3f} GBP, "
-        f"got {actual!r}. d = N × SD(0.04, 4.9993155373). CRR Art. 279b(1)(a)."
-    )
-
-
-# ===========================================================================
-# 2. 1-day-fwd start: S_raw < 0.04 → floor applies
-# ===========================================================================
-
-
-def test_adjusted_notional_credit_start_floor_applies() -> None:
-    """1-day-fwd 3y CDS: S_raw ≈ 0.00274 < 0.04 so S is clamped to 0.04.
-
-    Arrange:
-        start_date = reporting_date + 1 calendar day.
-        maturity_date = reporting_date + 3 years.
-        S_raw = 1 / 365.25 ≈ 0.00274 < floor 0.04 → S_used = 0.04.
-
-    Assert: the computed adjusted_notional equals the value computed with S=0.04,
-    not with S=0.00274. We verify this by checking that the result is strictly
-    less than the value that would arise from S=0 (which equals reporting_date start).
-
-    References: CRR Art. 279b(1)(a) (10-BD floor on S).
-    """
-    from rwa_calc.engine.ccr.adjusted_notional import compute_adjusted_notional_credit
-
-    # Arrange — start 1 day after reporting date (sub-floor).
-    reporting = date(2026, 1, 15)
-    lf = _credit_trade_row(
-        start_date=date(2026, 1, 16),  # S_raw = 1/365.25 ≈ 0.00274
-        maturity_date=date(2029, 1, 15),  # E = 3y
-    )
-
-    # Act
-    result = compute_adjusted_notional_credit(lf, reporting_date=reporting).collect()
-    actual = result["adjusted_notional"][0]
-
-    # Assert: S is clamped to 0.04, so SD(0.04, 3y) < SD(0, 3y).
-    # SD(0.04, 3y) = (exp(-0.002) − exp(-0.15)) / 0.05 ≈ (0.998002 − 0.860708) / 0.05 ≈ 2.74587
-    # If floor did NOT apply, SD(0.00274, 3y) would be slightly larger.
-    # The key invariant is: result == SD(0.04, E) × N — the floor clamps S.
-    import math
-
-    s_floored = 0.04
-    e = (date(2029, 1, 15) - reporting).days / 365.25
-    rate = 0.05
-    sd_with_floor = (math.exp(-rate * s_floored) - math.exp(-rate * e)) / rate
-    expected_with_floor = 100_000_000.0 * sd_with_floor
-
-    sd_without_floor = (math.exp(-rate * (1 / 365.25)) - math.exp(-rate * e)) / rate
-    expected_without_floor = 100_000_000.0 * sd_without_floor
-
-    # The computed value must match the floored calculation, not the raw one.
-    assert actual == pytest.approx(expected_with_floor, rel=1e-6), (
-        f"1-day-fwd 3y: expected floor to apply (S=0.04), "
-        f"expected_with_floor={expected_with_floor:,.2f}, "
-        f"expected_without_floor={expected_without_floor:,.2f}, "
-        f"got {actual!r}. CRR Art. 279b(1)(a) floor."
-    )
-    # Sanity: without-floor would give a different answer.
-    assert (
-        pytest.approx(expected_without_floor, rel=1e-6) != actual
-        or abs(expected_with_floor - expected_without_floor) < 1.0
-    ), "Floor and non-floor values are unexpectedly equal — test is not discriminating."
-
-
-# ===========================================================================
-# 3. Forward-start 2y → 5y: S = 2.0 (no clamping)
-# ===========================================================================
+    assert actual == pytest.approx(expected, abs=1e-6)
 
 
 def test_adjusted_notional_credit_forward_start() -> None:
@@ -194,7 +105,7 @@ def test_adjusted_notional_credit_forward_start() -> None:
     # Compute expected using exact same formula.
     e = (date(2031, 1, 15) - reporting).days / 365.25
     s = (date(2028, 1, 15) - reporting).days / 365.25
-    s_used = max(s, 0.04)  # floor — but s ≈ 2.0 so no effect
+    s_used = s  # forward-starting trade
     rate = 0.05
     sd = (math.exp(-rate * s_used) - math.exp(-rate * e)) / rate
     expected = 100_000_000.0 * sd

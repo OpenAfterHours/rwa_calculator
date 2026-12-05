@@ -7,8 +7,8 @@
   "ccr_method": "sa_ccr",
   "risk_type": "CCR_DERIVATIVE",
   "rc_unmargined": 0.0,
-  "ead_ccr": 3068443.8698989097,
-  "ead_final": 3068443.8698989097,
+  "ead_ccr": 3096415.888556247,
+  "ead_final": 3096415.888556247,
   "exposure_class": "corporate",
   "approach_applied": "foundation_irb",
   "pd": 0.015,
@@ -16,5 +16,5 @@
   "irb_maturity_m": 5.0,
   "k": 0.06907799,
   "risk_weight": 1.45929215,
-  "rwa_final": 4477756.045762
+  "rwa_final": 4518575.392950901
 }

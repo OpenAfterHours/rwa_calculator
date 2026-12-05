@@ -44,6 +44,7 @@ from watchfire import cites
 
 from rwa_calc.data.column_spec import ensure_columns
 from rwa_calc.data.schemas import TRADE_SCHEMA, VALID_SA_CCR_ASSET_CLASSES
+from rwa_calc.engine.ccr.adjusted_notional import supervisory_duration
 from rwa_calc.rulebook.compile import lookup_float_map, scalar_value
 from rwa_calc.rulebook.resolve import resolve
 
@@ -53,8 +54,6 @@ logger = logging.getLogger(__name__)
 # the rulepack once at module load.
 _PACK = resolve("crr", date(2026, 1, 1))
 _SF_OTHER = scalar_value(_PACK.scalar_param("sa_ccr_supervisory_factor_other"))
-_SUPERVISORY_DURATION_RATE = scalar_value(_PACK.scalar_param("sa_ccr_supervisory_duration_rate"))
-_START_FLOOR_YEARS = scalar_value(_PACK.scalar_param("sa_ccr_start_floor_years"))
 _SF_CREDIT_SN = lookup_float_map(_PACK.lookup("sa_ccr_supervisory_factors_credit_sn"))
 _SF_CREDIT_IDX = lookup_float_map(_PACK.lookup("sa_ccr_supervisory_factors_credit_idx"))
 _SF_COMMODITY = lookup_float_map(_PACK.lookup("sa_ccr_supervisory_factors_commodity"))
@@ -173,14 +172,10 @@ def compute_adjusted_notional_other(trades: pl.LazyFrame, reporting_date: date) 
         CRR Art. 279b(1)(a), (c), (d).
     """
     trades = ensure_columns(trades, _OPTIONAL_TRADE_COLUMNS)
-    years_to_start = (pl.col("start_date") - pl.lit(reporting_date)).dt.total_days() / 365.25
-    years_to_maturity = (pl.col("maturity_date") - pl.lit(reporting_date)).dt.total_days() / 365.25
-    s_floored = pl.max_horizontal(years_to_start, pl.lit(_START_FLOOR_YEARS))
-    rate = _SUPERVISORY_DURATION_RATE
-    supervisory_duration = ((-rate * s_floored).exp() - (-rate * years_to_maturity).exp()) / rate
-
     unit_priced = (pl.col("market_price") * pl.col("number_of_units")).abs()
-    notional_based = pl.col("notional").abs() * pl.max_horizontal(pl.lit(1.0), supervisory_duration)
+    notional_based = pl.col("notional").abs() * pl.max_horizontal(
+        pl.lit(1.0), supervisory_duration(reporting_date)
+    )
     other_adjusted = pl.coalesce(unit_priced, notional_based)
 
     return trades.with_columns(

@@ -7,14 +7,14 @@ Pipeline position:
 
 Key responsibilities:
 - Validate credit adjusted notional per CRR Art. 279b(1)(a):
-  d = N × SD(S, E), S floored at 0.04y, E = 1826/365.25 ≈ 4.9993155y.
-  d ≈ 100m × 4.3834912427 ≈ 438,349,124.271 GBP.
+  d = N × SD(S, E), S = 0 at inception, E = 1826/365.25 ≈ 4.9993155y.
+  d ≈ 100m × 4.4234512694 ≈ 442,345,126.937 GBP.
 - Validate credit PFE add-on per Art. 277a + 280 Table 2:
   SF_IDX_IG = 0.0038 (NOT SF_SN_IG=0.0046 used in CCR-A3), rho_IDX=0.80.
-  Single-entity collapse → AddOn = 1,665,726.672 GBP.
-- Validate EAD = alpha × (RC + PFE) = 1.4 × (0 + 1,665,726.672) ≈ 2,332,017.341 GBP.
+  Single-entity collapse → AddOn = 1,680,911.482 GBP.
+- Validate EAD = alpha × (RC + PFE) = 1.4 × (0 + 1,680,911.482) ≈ 2,353,276.075 GBP.
 - Validate SA risk weight for CQS-2 institution (50% under CRR Art. 120(1) Table 3).
-- Validate RWA = EAD × RW = 2,332,017.341 × 0.50 ≈ 1,166,008.670 GBP.
+- Validate RWA = EAD × RW = 2,353,276.075 × 0.50 ≈ 1,176,638.038 GBP.
 
 Scenario:
     Trade T_CR_002 (5y GBP credit-index IG CDS, notional=100m, MtM=0, delta=1, is_index=True),
@@ -22,25 +22,25 @@ Scenario:
     no collateral, no margin agreement.
 
 Hand-calculation reference (see golden_ccr_a4.py docstring for full derivation):
-    S = max(0, 0.04) = 0.04
+    S = 0 at inception
     E = 1826 / 365.25 ≈ 4.9993155
-    SD(0.04, 4.9993155) ≈ 4.3834912427
-    d ≈ 438,349,124.271 GBP
-    EN = 1.0 × 438,349,124.271 × 1.0 = 438,349,124.271
+    SD(0, 4.9993155) ≈ 4.4234512694
+    d ≈ 442,345,126.937 GBP
+    EN = 1.0 × 442,345,126.937 × 1.0 = 442,345,126.937
     SF_IDX_IG = 0.0038 (credit index, Art. 280 Table 2)
     rho_IDX   = 0.80   (credit index, Art. 280a)
-    AddOn_entity = 0.0038 × 438,349,124.271 = 1,665,726.672
-    AddOn_credit_HS = 1,665,726.672  (single-entity collapse)
+    AddOn_entity = 0.0038 × 442,345,126.937 = 1,680,911.482
+    AddOn_credit_HS = 1,680,911.482  (single-entity collapse)
     RC = 0
     PFE_multiplier = 1.0
-    PFE_addon = 1,665,726.672
-    EAD = 1.4 × 1,665,726.672 ≈ 2,332,017.341
+    PFE_addon = 1,680,911.482
+    EAD = 1.4 × 1,680,911.482 ≈ 2,353,276.075
     RW = 0.50  (institution CQS 2)
-    RWA ≈ 1,166,008.670
+    RWA ≈ 1,176,638.038
 
 Key distinction from CCR-A3 (single-name):
-    CCR-A3 uses is_index=False → SF=0.0046, rho=0.50 → AddOn ≈ 2,016,364.569
-    CCR-A4 uses is_index=True  → SF=0.0038, rho=0.80 → AddOn ≈ 1,665,726.672
+    CCR-A3 uses is_index=False → SF=0.0046, rho=0.50 → AddOn ≈ 2,034,787.584
+    CCR-A4 uses is_index=True  → SF=0.0038, rho=0.80 → AddOn ≈ 1,680,911.482
     The is_index flag is the load-bearing difference.
 
 References:
@@ -127,7 +127,7 @@ class TestCCR_A4_CreditIndexCDS:
         )
 
     def test_addon_aggregate_index_supervisory_factor(self, ccr_a4_result: dict) -> None:
-        """Credit index add-on = SF_IDX_IG × |EN| = 0.0038 × 438,349,124.271 ≈ 1,665,726.672.
+        """Credit index add-on = SF_IDX_IG × |EN| = 0.0038 × 442,345,126.937 ≈ 1,665,726.672.
 
         Load-bearing pin — proves SF_CR_IDX=0.0038 was used (credit index row of Art. 280
         Table 2), not SF_CR_SN=0.0046 (single-name row used in CCR-A3).
@@ -136,12 +136,12 @@ class TestCCR_A4_CreditIndexCDS:
         assert ccr_a4_result["addon_aggregate"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A4: expected addon_aggregate ≈ {expected:,.3f} GBP, "
             f"got {ccr_a4_result['addon_aggregate']:,.3f}. "
-            "SF_IDX_IG=0.0038 (Art. 280 Table 2 index row), EN=438,349,124.271, "
+            "SF_IDX_IG=0.0038 (Art. 280 Table 2 index row), EN=442,345,126.937, "
             "single-entity collapse. CRR Art. 277a(1)(b) + Art. 280 Table 2."
         )
 
     def test_pfe_addon_equals_aggregate(self, ccr_a4_result: dict) -> None:
-        """PFE = multiplier(1.0) × AddOn ≈ 1,665,726.672 GBP."""
+        """PFE = multiplier(1.0) × AddOn ≈ 1,680,911.482 GBP."""
         expected = _EXPECTED["pfe_addon"]
         assert ccr_a4_result["pfe_addon"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A4: expected pfe_addon ≈ {expected:,.3f} GBP, "
@@ -150,7 +150,7 @@ class TestCCR_A4_CreditIndexCDS:
         )
 
     def test_ead_alpha_times_pfe(self, ccr_a4_result: dict) -> None:
-        """EAD = alpha × (RC + PFE) = 1.4 × 1,665,726.672 ≈ 2,332,017.341 GBP."""
+        """EAD = alpha × (RC + PFE) = 1.4 × 1,680,911.482 ≈ 2,353,276.075 GBP."""
         expected = _EXPECTED["ead_final"]
         assert ccr_a4_result["ead_final"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A4: expected ead_final ≈ {expected:,.3f} GBP, "
@@ -166,7 +166,7 @@ class TestCCR_A4_CreditIndexCDS:
         )
 
     def test_rwa_half_of_ead(self, ccr_a4_result: dict) -> None:
-        """RWA = EAD × RW = 2,332,017.341 × 0.50 ≈ 1,166,008.670 GBP."""
+        """RWA = EAD × RW = 2,353,276.075 × 0.50 ≈ 1,176,638.038 GBP."""
         expected = _EXPECTED["rwa_final"]
         assert ccr_a4_result["rwa_final"] == pytest.approx(expected, rel=1e-6), (
             f"CCR-A4: expected rwa_final ≈ {expected:,.3f} GBP, "
@@ -177,8 +177,8 @@ class TestCCR_A4_CreditIndexCDS:
     def test_addon_not_single_name(self, ccr_a4_result: dict) -> None:
         """Credit index add-on must NOT equal the CCR-A3 single-name value (SF=0.0046).
 
-        CCR-A3 single-name add-on ≈ 2,016,364.569 (SF_SN_IG=0.0046).
-        CCR-A4 credit index add-on ≈ 1,665,726.672 (SF_IDX_IG=0.0038).
+        CCR-A3 single-name add-on ≈ 2,034,787.584 (SF_SN_IG=0.0046).
+        CCR-A4 credit index add-on ≈ 1,680,911.482 (SF_IDX_IG=0.0038).
         The difference must exceed 100,000 — proving the is_index=True branch was taken.
         """
         addon = ccr_a4_result["addon_aggregate"]

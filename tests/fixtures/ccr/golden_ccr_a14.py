@@ -32,8 +32,8 @@ Regulatory hand-calc (MPOR cascade — CRR Art. 285(2)-(5)):
 PFE add-on chain (CRR Art. 277a/280a, identical trade to CCR-A13):
     SF_IR = 0.5% (Art. 280a supervisory factor).
     addon_aggregate = SF_IR × |δ × EN × MF| (linear in MF for a single trade).
-    Baseline addon_aggregate (MF=1.0) = 3_914_298.2277279915 (CCR-A13 unmargined baseline).
-    CCR-A14 addon_aggregate = 3_914_298.2277279915 × 1.102270384252.
+    Baseline addon_aggregate (MF=1.0) = 3_934_278.2410546606 (CCR-A13 unmargined baseline).
+    CCR-A14 addon_aggregate = 3_934_278.2410546606 × 1.102270384252.
 
 Margined RC (CRR Art. 275(2)):
     V = v_net = -4_000_000   (trade MtM, single trade)
@@ -174,10 +174,10 @@ CCR_A14_RATING_DATE: _date = _date(2026, 1, 15)
 # Golden expected values — hand-calc (engine-precise bytes confirmed downstream).
 # ---------------------------------------------------------------------------
 
-# Baseline addon_aggregate (MF=1.0): 3_914_298.2277279915 (same trade as CCR-A13).
+# Baseline addon_aggregate (MF=1.0): 3_934_278.2410546606 (same trade as CCR-A13).
 # CCR-A14 addon_aggregate scales linearly with MF (single trade, single bucket):
-#   addon_aggregate = 3_914_298.2277279915 × 1.102270384252
-CCR_A14_ADDON_AGGREGATE: float = 3_914_298.2277279915 * CCR_A14_MF_MARGINED
+#   addon_aggregate = 3_934_278.2410546606 × 1.102270384252
+CCR_A14_ADDON_AGGREGATE: float = 3_934_278.2410546606 * CCR_A14_MF_MARGINED
 # ≈ 4_314_649.xxx (engine-precise bytes confirmed by engine-implementer)
 
 # Margined RC (CRR Art. 275(2)): max(V-C, TH+MTA-NICA, 0) = max(-4m, 2_250_000, 0) = 2_250_000.
@@ -423,7 +423,7 @@ def build_raw_data_bundle_with_ccr_a14() -> RawDataBundle:
 
     Post-fix assertion approximations (engine-precise bytes from CCR-A14.json golden):
         rc_margined ≈ 2_250_000.0
-        addon_aggregate ≈ 3_914_298.228 × 1.102270
+        addon_aggregate ≈ 3_934_278.241 × 1.102270
         ead_final > 6_464_360.391383706   (load-bearing inequality)
 
     Integration test usage:
@@ -534,7 +534,7 @@ def main() -> None:
         f" = {CCR_A14_RC_MARGINED:,.1f}"
     )
     print(
-        f"  addon_aggregate ≈ 3_914_298.228 × {CCR_A14_MF_MARGINED:.6f} ≈ {CCR_A14_ADDON_AGGREGATE:,.3f}"
+        f"  addon_aggregate ≈ 3_934_278.241 × {CCR_A14_MF_MARGINED:.6f} ≈ {CCR_A14_ADDON_AGGREGATE:,.3f}"
     )
     print(
         f"  pfe_addon   ≈ {CCR_A14_PFE_ADDON:,.0f} (hand-calc; engine bytes confirmed downstream)"

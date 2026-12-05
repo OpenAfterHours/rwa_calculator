@@ -29,7 +29,7 @@ The defect this pins: row 0060 reads ``approach_rwa["standardised"]``, but under
 Basel 3.1 the CCR legs carry ``approach_applied == "standardised_ccr"`` (the
 output-floor relabel, which is load-bearing and must NOT be reverted). So under
 Basel 3.1 the SA row excludes the derivatives and **C 02.00 does not foot**:
-rows 0010/0040 total 4,060,296.72 while row 0060 reports only the 2,500,000 loan.
+rows 0010/0040 total 4,069,247.77 while row 0060 reports only the 2,500,000 loan.
 
 Under CRR the legs already carry ``"standardised"``, so C 02.00 foots today. The
 CRR parametrisations below are therefore the "no cell moves" guard: if a CRR cell
@@ -52,7 +52,7 @@ from dataclasses import dataclass
 import polars as pl
 import pytest
 from tests.acceptance.reporting.test_reporting_ccr_golden import _REGIMES, _generate_frames
-from tests.fixtures.reporting_ccr_portfolio import B31_CVA_RWEA
+from tests.fixtures.reporting_ccr_portfolio import B31_CCR_RWEA, B31_CVA_RWEA
 
 _REL = 1e-9
 
@@ -87,7 +87,7 @@ _EXPECTED: dict[str, _Expected] = {
     # CRR: institution RW 50% (Art. 120(1), CQS 2) + QCCP 2% (Art. 306(1)(a)).
     "crr": _Expected(derivative_rwea=2_858_279.372710047, loan_rwea=2_500_000.0),
     # Basel 3.1: institution RW 30% (PS1/26 ECRA, CQS 2) + QCCP 2%.
-    "b31": _Expected(derivative_rwea=1_560_296.719974031, loan_rwea=2_500_000.0),
+    "b31": _Expected(derivative_rwea=B31_CCR_RWEA, loan_rwea=2_500_000.0),
 }
 
 

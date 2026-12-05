@@ -1,17 +1,17 @@
-{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":14206695.114841292,"0020":null,"0030":8524017.068904774}
+{"row_ref":"0010","row_name":"TOTAL RISK EXPOSURE AMOUNT","0010":14209492.316707026,"0020":null,"0030":8525695.390024215}
 {"row_ref":"0034","row_name":"Output floor activated","0010":null,"0020":null,"0030":0.0}
 {"row_ref":"0035","row_name":"Output floor multiplier","0010":null,"0020":null,"0030":0.6}
 {"row_ref":"0036","row_name":"Output floor adjustment (OF-ADJ)","0010":null,"0020":null,"0030":0.0}
-{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":14206695.114841292,"0020":14206695.114841292,"0030":null}
-{"row_ref":"0050","row_name":"Standardised Approach (SA)","0010":14206695.114841292,"0020":null,"0030":null}
-{"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":14206695.114841292,"0020":null,"0030":null}
+{"row_ref":"0040","row_name":"RISK WEIGHTED EXPOSURE AMOUNTS FOR CREDIT, COUNTERPARTY CREDIT AND DILUTION RISKS AND FREE DELIVERIES","0010":14209492.316707026,"0020":14209492.316707026,"0030":null}
+{"row_ref":"0050","row_name":"Standardised Approach (SA)","0010":14209492.316707026,"0020":null,"0030":null}
+{"row_ref":"0060","row_name":"SA exposure classes excluding securitisation positions","0010":14209492.316707026,"0020":null,"0030":null}
 {"row_ref":"0070","row_name":"Central governments or central banks","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0080","row_name":"Regional governments or local authorities","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0090","row_name":"Public sector entities","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0100","row_name":"Multilateral Development Banks","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0110","row_name":"International Organisations","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0120","row_name":"Institutions","0010":0.0,"0020":null,"0030":null}
-{"row_ref":"0130","row_name":"Corporates","0010":12706695.114841292,"0020":null,"0030":null}
+{"row_ref":"0130","row_name":"Corporates","0010":12709492.316707026,"0020":null,"0030":null}
 {"row_ref":"0131","row_name":"of which: specialised lending","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0140","row_name":"Retail","0010":0.0,"0020":null,"0030":null}
 {"row_ref":"0150","row_name":"Real estate exposures","0010":0.0,"0020":null,"0030":null}

@@ -184,7 +184,7 @@ P1342_RW_QCCP_CLIENT_CLEARED: float = QCCP_RW_CLIENT_CLEARED
 #: both with ``permission_mode=PermissionMode.STANDARDISED`` — the same pair
 #: ``tests/acceptance/reporting/test_reporting_ccr_golden.py`` uses.
 P1342_EAD_CRR: float = 5_496_691.101365475
-P1342_EAD_B31: float = 4_875_927.249918847
+P1342_EAD_B31: float = 4_903_899.268576184
 
 #: Correct RWA for the two QCCP legs — Art. 306 weight x EAD. This is what the
 #: engine produces today (the floor is disarmed by a null ``original_currency``

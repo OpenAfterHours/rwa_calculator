@@ -17,7 +17,7 @@ Scenario design:
 
     Because SA-CCR inputs are identical to CCR-A1, the EAD is also identical.
     The EAD is NOT transcribed as a constant here — it is loaded at test time
-    from tests/expected_outputs/ccr/CCR-A1.json ("ead_final": 5_480_017.519).
+    from tests/expected_outputs/ccr/CCR-A1.json ("ead_final": 5_507_989.537).
     A future SA-CCR recalibration will update CCR-A1.json and automatically
     move both scenarios in lockstep.
 
@@ -59,7 +59,7 @@ References:
     - CRR Art. 274(2) — EAD = alpha*(RC + PFE), alpha=1.4
     - CRR Art. 275(1) — RC = max(V - C, 0) = 0.0 (MtM=0, no collateral)
     - CRR Art. 279b — PFE add-on (IR asset class, SF=0.5%)
-    - tests/expected_outputs/ccr/CCR-A1.json — EAD invariant anchor (ead_final 5,480,017.519)
+    - tests/expected_outputs/ccr/CCR-A1.json — EAD invariant anchor (ead_final 5,507,989.537)
     - tests/fixtures/ccr/golden_ccr_a1.py — CCR-A1 trade economics (dates, notional, MtM)
     - tests/fixtures/ccr/qccp_builder.py::create_qccp_counterparty — is_qccp append pattern
 """
@@ -146,7 +146,7 @@ NONQCCP_B5_IS_QCCP: bool = False
 NONQCCP_B5_EXPECTED_RW: float = 0.20
 
 # EAD is NOT a constant here — test-writer must load it from:
-#   tests/expected_outputs/ccr/CCR-A1.json["ead_final"]  (= 5_480_017.519)
+#   tests/expected_outputs/ccr/CCR-A1.json["ead_final"]  (= 5_507_989.537)
 # and assert the CCR-B5 EAD against that loaded value (rel=1e-6).
 # RWA is then asserted as EAD_loaded * NONQCCP_B5_EXPECTED_RW (rel=1e-9).
 
@@ -299,7 +299,7 @@ def build_nonqccp_b5_bundle() -> RawDataBundle:
         Assert result_ead == pytest.approx(ead_ccr_a1, rel=1e-6)
         Assert rwa_final == pytest.approx(ead_ccr_a1 * NONQCCP_B5_EXPECTED_RW, rel=1e-9)
 
-        Do NOT transcribe 5_480_017.519 as a literal — bind to CCR-A1.json.
+        Do NOT transcribe 5_507_989.537 as a literal — bind to CCR-A1.json.
 
     Anti-degenerate risk-weight guards (for test-writer):
         assert risk_weight == NONQCCP_B5_EXPECTED_RW          # 0.20 — THE NEW PIN

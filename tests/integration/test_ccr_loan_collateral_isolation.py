@@ -67,7 +67,7 @@ from tests.fixtures.raw_bundle import make_raw_bundle
 
 _REPORTING_DATES = {"crr": date(2026, 1, 15), "b31": date(2027, 1, 15)}
 #: The CCR-A1 netting set's SA-CCR exposure value, as the golden banks it.
-_SA_CCR_EAD = {"crr": 5_480_017.518819188, "b31": 5_044_928.350531201}
+_SA_CCR_EAD = {"crr": 5507989.537476525, "b31": 5072900.369188538}
 #: ... and its SA risk weight / RWA with no loan-table collateral at all.
 _SA_CCR_RW = {"crr": 0.5, "b31": 0.3}
 _NETTING_SET_ROW = "ccr__NS_001"

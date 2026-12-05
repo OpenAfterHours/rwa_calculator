@@ -35,15 +35,14 @@ kept out of the netting — see "Hedging set of an FX trade that is not complete
 ## Interest rate — Art. 279b(1)(a)
 
 ```
-SD(S, E) = (exp(-0.05 × S) − exp(-0.05 × E)) / 0.05
+SD(S, E) = max((exp(-0.05 × S) − exp(-0.05 × E)) / 0.05, 10/250)
 d        = notional × SD(S, E)
 ```
 
 where:
 
 - `S` = period in years between the trade's reference period start and the
-  reporting date, floored at `10 business days = 10/250 = 0.04y`. When the
-  reference period has already started, `S` is set to `0` before the floor.
+  reporting date. Once fixing or payments have started, `S` is zero.
 - `E` = period in years between the trade's reference period end and the
   reporting date.
 

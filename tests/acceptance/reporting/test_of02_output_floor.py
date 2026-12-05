@@ -39,7 +39,7 @@ OF 02.01 is Basel-3.1-only (CRR returns ``None``), so this file parametrises ove
 the two Basel 3.1 portfolios — the rich book (IRB + slotting + equity + SA, no CCR)
 and the CCR book (100% standardised: one SA loan + two SA-CCR netting sets) — not
 over regimes. The CCR book is the sharper oracle: a firm with a non-credit model and exclusively standardised credit must report
-**zero** modelled RWA in column 0010. Today's golden claims 4,060,296.72 of it.
+**zero** modelled RWA in column 0010. Today's golden claims 4,069,247.77 of it.
 
 References:
 - PRA PS1/26 Annex II, OF 02.01 columns 0010/0020/0030/0040; Art. 92(3)/(5A)
@@ -56,7 +56,11 @@ import polars as pl
 import pytest
 from tests.acceptance.reporting.test_reporting_ccr_golden import _config as _ccr_config
 from tests.acceptance.reporting.test_reporting_golden import _REGIMES as _RICH_REGIMES
-from tests.fixtures.reporting_ccr_portfolio import B31_CVA_RWEA, build_reporting_ccr_bundle
+from tests.fixtures.reporting_ccr_portfolio import (
+    B31_CCR_RWEA,
+    B31_CVA_RWEA,
+    build_reporting_ccr_bundle,
+)
 from tests.fixtures.reporting_portfolio import build_reporting_bundle
 
 from rwa_calc.domain.enums import RiskType
@@ -141,7 +145,7 @@ class _Run:
 #   28,000,000 because an equity-table leg's sa_rwa IS its rwa (``_equity_prep``),
 #   so the CIU legs are their own standardised equivalent.
 # ccr: one SA corporate loan (2,500,000 RWEA) + two SA-CCR netting sets
-#   (1,560,296.72 RWEA). No models at all -> column 0010 is 0.0 EVERYWHERE.
+#   (1,569,247.77 RWEA). No models at all -> column 0010 is 0.0 EVERYWHERE.
 _EXPECTED: dict[str, dict[str, dict[str, float]]] = {
     "rich": {
         # Credit risk excluding CCR — the whole book (this portfolio has no CCR).
@@ -172,16 +176,16 @@ _EXPECTED: dict[str, dict[str, dict[str, float]]] = {
         # The two SA-CCR netting sets (bilateral institution + QCCP at 2%).
         "0020": {
             "0010": 0.0,
-            "0020": 1_560_296.719974031,
-            "0030": 1_560_296.719974031,
-            "0040": 1_560_296.719974031,
+            "0020": B31_CCR_RWEA,
+            "0030": B31_CCR_RWEA,
+            "0040": B31_CCR_RWEA,
         },
         # Total — a 100%-standardised book: no modelled RWA anywhere.
         "0080": {
             "0010": 0.0,
-            "0020": 4_060_296.719974031 + B31_CVA_RWEA,
-            "0030": 4_060_296.719974031 + B31_CVA_RWEA,
-            "0040": 4_060_296.719974031 + B31_CVA_RWEA,
+            "0020": 2_500_000.0 + B31_CCR_RWEA + B31_CVA_RWEA,
+            "0030": 2_500_000.0 + B31_CCR_RWEA + B31_CVA_RWEA,
+            "0040": 2_500_000.0 + B31_CCR_RWEA + B31_CVA_RWEA,
         },
     },
 }

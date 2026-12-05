@@ -378,7 +378,7 @@ MF_unmargined = sqrt( min(max(2500, 10), 250) / 250 ) = sqrt(1.0) = 1.0
 - CRR Art. 279c(1) — unmargined maturity factor `sqrt(min(M, 1y)/1y)`.
 - BCBS CRE52.47-52.48 (+ footnote 13) — residual maturity `M` floored at
   10 business days for the unmargined maturity factor (so `MF >= sqrt(10/250) =
-  0.20`); distinct from the Art. 279b start-date floor on `S`.
+  0.20`); distinct from the Art. 279b supervisory-duration floor.
 - CRR Art. 279c(2) — margined maturity factor `1.5 × sqrt(MPOR_eff/250)`.
 - CRR Art. 285(2) — base MPOR floors. This derivatives-only engine uses the
   Art. 285(2)(b) 10-BD OTC base; the Art. 285(2)(a) 5-BD SFT/repo base does

@@ -31,7 +31,7 @@ MPOR cascade (CRR Art. 285 — P8.54 re-pin to margined MF):
 
 PFE add-on (P8.54 re-pin — MF_margined = 0.30 replaces unmargined MF = 1.0):
     addon_aggregate (MF=1.0 baseline) = 3_914_298.2277279915.
-    addon_aggregate (MF=0.30) = 3_914_298.2277279915 × 0.30 = 1_174_289.46831839.
+    addon_aggregate (MF=0.30) = 3_934_278.2410546606 × 0.30 = 1_174_289.46831839.
     V = -4_000_000.
     denom = 2 × 0.95 × 1_174_289.468 = 2_231_149.99.
     exponent = -4_000_000 / 2_231_149.99 = -1.792790.
@@ -161,9 +161,9 @@ CCR_A13_RATING_DATE: _date = _date(2026, 1, 15)
 # ---------------------------------------------------------------------------
 
 # P8.54 re-pin: addon_aggregate now uses MF_margined=0.30 (daily remargin, MPOR_eff=10).
-# addon_aggregate (MF=1.0 baseline) = 3_914_298.2277279915 (unmargined baseline).
-# addon_aggregate (MF=0.30) = 3_914_298.2277279915 × 0.30 = 1_174_289.46831839 (exact, linear).
-CCR_A13_ADDON_AGGREGATE: float = 3_914_298.2277279915 * 0.30
+# addon_aggregate (MF=1.0 baseline) = 3_934_278.2410546606 (unmargined baseline).
+# addon_aggregate (MF=0.30) = 3_934_278.2410546606 × 0.30 = 1_174_289.46831839 (exact, linear).
+CCR_A13_ADDON_AGGREGATE: float = 3_934_278.2410546606 * 0.30
 # = 1_174_289.46831839...
 
 # PFE multiplier (hand-calc; exp() in Polars determines final bytes).
@@ -193,7 +193,7 @@ CCR_A13_RISK_WEIGHT: float = 0.50
 CCR_A13_RWA: float = 1_746_098.0  # hand-calc approximation; engine bytes in CCR-A13.json
 
 # Unmargined MF=1.0 baseline values (pre-P8.54, for cross-check only):
-#   addon_aggregate_mf1 = 3_914_298.2277279915
+#   addon_aggregate_mf1 = 3_934_278.2410546606
 #   pfe_multiplier_mf1  = 0.6048083569079303
 #   pfe_addon_mf1       = 2_367_400.27955979
 #   ead_mf1             = 6_464_360.391383706
@@ -504,7 +504,7 @@ def main() -> None:
         f" = {CCR_A13_RC_MARGINED:,.1f}"
     )
     print("  MF_margined     = 1.5 × sqrt(10/250) = 0.30  (daily remargin, MPOR_eff=10)")
-    print(f"  addon_aggregate ≈ 3_914_298.228 × 0.30 = {CCR_A13_ADDON_AGGREGATE:,.5f}")
+    print(f"  addon_aggregate ≈ 3_934_278.241 × 0.30 = {CCR_A13_ADDON_AGGREGATE:,.5f}")
     print(f"  pfe_addon       ≈ {CCR_A13_PFE_ADDON:,.0f} (hand-calc; engine bytes in CCR-A13.json)")
     print(
         f"  EAD             ≈ 1.4 × ({CCR_A13_RC_MARGINED:,.1f} + {CCR_A13_PFE_ADDON:,.0f})"

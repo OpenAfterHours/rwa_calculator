@@ -49,8 +49,10 @@ def _duration_scaled_notional_limb():
             years_to_start = pl.col("years_to_maturity") - (
                 (pl.col("maturity_date") - pl.col("start_date")).dt.total_days() / 365.25
             )
-            s = pl.max_horizontal(years_to_start, pl.lit(module._START_FLOOR_YEARS))
-            sd = ((-rate * s).exp() - (-rate * pl.col("years_to_maturity")).exp()) / rate
+            s = years_to_start.clip(lower_bound=0.0)
+            sd = (((-rate * s).exp() - (-rate * pl.col("years_to_maturity")).exp()) / rate).clip(
+                lower_bound=module._MIN_DURATION_YEARS
+            )
             no_units = (pl.col("market_price") * pl.col("number_of_units")).is_null()
             scaled = trades.with_columns(
                 pl.col("notional").alias("_mutant_notional"),

@@ -1959,9 +1959,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/ccr/pfe.py:189:264"
     ```
 
-??? quote "`map_trade_risk_categories` — src/rwa_calc/engine/ccr/risk_categories.py:89"
+??? quote "`map_trade_risk_categories` — src/rwa_calc/engine/ccr/risk_categories.py:88"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:89:143"
+    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:88:142"
     ```
 
 
@@ -1985,29 +1985,29 @@ Last generated: 2026-12-04.
 
 ### CRR Art. 279 — Treatment of collateral
 
-??? quote "`compute_adjusted_notional_ir` — src/rwa_calc/engine/ccr/adjusted_notional.py:90"
+??? quote "`compute_adjusted_notional_ir` — src/rwa_calc/engine/ccr/adjusted_notional.py:99"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:90:141"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:99:136"
     ```
 
-??? quote "`compute_adjusted_notional_fx` — src/rwa_calc/engine/ccr/adjusted_notional.py:144"
+??? quote "`compute_adjusted_notional_fx` — src/rwa_calc/engine/ccr/adjusted_notional.py:139"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:144:309"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:139:304"
     ```
 
-??? quote "`compute_adjusted_notional_credit` — src/rwa_calc/engine/ccr/adjusted_notional.py:312"
+??? quote "`compute_adjusted_notional_credit` — src/rwa_calc/engine/ccr/adjusted_notional.py:307"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:312:371"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:307:352"
     ```
 
-??? quote "`compute_adjusted_notional_equity` — src/rwa_calc/engine/ccr/adjusted_notional.py:374"
+??? quote "`compute_adjusted_notional_equity` — src/rwa_calc/engine/ccr/adjusted_notional.py:355"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:374:440"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:355:421"
     ```
 
-??? quote "`compute_adjusted_notional_commodity` — src/rwa_calc/engine/ccr/adjusted_notional.py:443"
+??? quote "`compute_adjusted_notional_commodity` — src/rwa_calc/engine/ccr/adjusted_notional.py:424"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:443:503"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:424:484"
     ```
 
 ??? quote "`compute_maturity_factor_unmargined` — src/rwa_calc/engine/ccr/maturity_factor.py:65"
@@ -2025,9 +2025,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/ccr/maturity_factor.py:206:270"
     ```
 
-??? quote "`compute_adjusted_notional_other` — src/rwa_calc/engine/ccr/risk_categories.py:146"
+??? quote "`compute_adjusted_notional_other` — src/rwa_calc/engine/ccr/risk_categories.py:145"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:146:191"
+    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:145:186"
     ```
 
 
@@ -2051,9 +2051,9 @@ Last generated: 2026-12-04.
 
 ### CRR Art. 280 — Calculation of risk positions
 
-??? quote "`compute_addon_other` — src/rwa_calc/engine/ccr/risk_categories.py:194"
+??? quote "`compute_addon_other` — src/rwa_calc/engine/ccr/risk_categories.py:189"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:194:234"
+    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:189:229"
     ```
 
 

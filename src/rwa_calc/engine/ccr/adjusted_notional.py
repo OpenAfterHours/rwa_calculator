@@ -6,9 +6,8 @@ Pipeline position:
 
 Key responsibilities:
 - IR (``compute_adjusted_notional_ir``): trade notional scaled by the supervisory
-  duration factor ``SD(S, E) = (exp(-0.05*S) - exp(-0.05*E)) / 0.05`` where
-  ``S`` is the years-to-start floored at 10 business days (= 10/250 = 0.04y)
-  and ``E`` is the years-to-maturity. Per CRR Art. 279b(1)(a).
+  duration factor ``SD(S, E) = (exp(-0.05*S) - exp(-0.05*E)) / 0.05`` with a minimum duration of ten business days.
+  S is zero once payments have started. Per CRR Art. 279b(1)(a).
 - FX (``compute_adjusted_notional_fx``): with two legs, the non-reporting
   leg's notional when the other leg is in the reporting currency
   (``CalculationConfig.base_currency``) (Art. 279b(1)(b)(ii)), else the larger
@@ -42,7 +41,7 @@ References:
 - CRR Art. 279b(1)(a): Adjusted notional amount (IR and credit derivatives)
 - CRR Art. 279b(1)(b)(i)/(ii)/(iii), 279b(3): Adjusted notional amount (FX)
 - CRR Art. 279b(1)(c): Adjusted notional amount (equity and commodity)
-- BCBS CRE52.40: 250-business-day year convention for the start-date floor
+- BCBS CRE52.40: 250-business-day year convention for the duration floor
 """
 
 from __future__ import annotations
@@ -61,12 +60,12 @@ from rwa_calc.rulebook.resolve import resolve
 logger = logging.getLogger(__name__)
 
 # SA-CCR supervisory-duration parameters (CRR Art. 279b(1)(a)) resolved from the
-# rulepack once at module load. The start-date floor is pre-computed
+# rulepack once at module load. The duration floor is pre-computed
 # (10 BD / 250 BD-year = 0.04 year fraction); the 250-BD-year basis lives with
 # the maturity-factor module.
 _PACK = resolve("crr", date(2026, 1, 1))
 _SUPERVISORY_DURATION_RATE = scalar_value(_PACK.scalar_param("sa_ccr_supervisory_duration_rate"))
-_START_FLOOR_YEARS = scalar_value(_PACK.scalar_param("sa_ccr_start_floor_years"))
+_MIN_DURATION_YEARS = scalar_value(_PACK.scalar_param("sa_ccr_start_floor_years"))
 
 #: Trade-grain Boolean written by :func:`compute_adjusted_notional_fx`: True for an
 #: FX trade that must not net in a currency pair's hedging set — a leg entered
@@ -87,6 +86,16 @@ _FX_LEG2_COLUMNS = {name: TRADE_SCHEMA[name] for name in ("notional_leg2", "curr
 # Watchfire's bundled CRR index does not yet contain Art. 279b; collapse the
 # ``@cites`` to the parent Art. 279 and preserve sub-article attribution in the
 # docstring (mirrors the P8.7 fix-commit pattern for Art. 280a/b/c).
+def supervisory_duration(reporting_date: date) -> pl.Expr:
+    """Art. 279b(1)(a) duration with zero elapsed start and a ten-business-day minimum."""
+    valuation = pl.lit(reporting_date)
+    start = pl.max_horizontal((pl.col("start_date") - valuation).dt.total_days() / 365.25, 0.0)
+    end = (pl.col("maturity_date") - valuation).dt.total_days() / 365.25
+    rate = _SUPERVISORY_DURATION_RATE
+    duration = ((-rate * start).exp() - (-rate * end).exp()) / rate
+    return duration.clip(lower_bound=_MIN_DURATION_YEARS)
+
+
 @cites("CRR Art. 279")
 def compute_adjusted_notional_ir(
     trades: pl.LazyFrame,
@@ -99,8 +108,8 @@ def compute_adjusted_notional_ir(
         d = notional * SD(S, E)
         SD(S, E) = (exp(-0.05*S) - exp(-0.05*E)) / 0.05
 
-    where ``S`` is the years-to-start floored at 10 business days
-    (10/250 = 0.04y) and ``E`` is the years-to-maturity. FX / credit / equity
+    with a minimum SD of ten business days. S is zero for a started trade
+    and E is the remaining time to maturity. FX / credit / equity
     / commodity branches return null (deferred to subsequent batches).
 
     Args:
@@ -115,23 +124,9 @@ def compute_adjusted_notional_ir(
 
     References:
         - CRR Art. 279b(1)(a)
-        - BCBS CRE52.40 (footnote: 250-business-day year for the start floor)
+        - BCBS CRE52.40 (footnote: 250-business-day year for the duration floor)
     """
-    rate = _SUPERVISORY_DURATION_RATE
-    s_floor = _START_FLOOR_YEARS
-
-    # Calendar-day -> year fraction. 365.25 is the standard SA-CCR convention
-    # for year fractions; the 250-business-day year applies only to the
-    # 10-BD start-date floor, which is pre-computed into ``s_floor`` above.
-    years_to_start = (pl.col("start_date") - pl.lit(reporting_date)).dt.total_days() / 365.25
-    years_to_maturity = (pl.col("maturity_date") - pl.lit(reporting_date)).dt.total_days() / 365.25
-
-    # S floored at 10 BD = 10/250 = 0.04y per Art. 279b(1)(a).
-    s_floored = pl.max_horizontal(years_to_start, pl.lit(s_floor))
-
-    # SD(S, E) = (exp(-rate*S) - exp(-rate*E)) / rate
-    sd = ((-rate * s_floored).exp() - (-rate * years_to_maturity).exp()) / rate
-    d = pl.col("notional") * sd
+    d = pl.col("notional") * supervisory_duration(reporting_date)
 
     return trades.with_columns(
         pl.when(pl.col("asset_class") == "interest_rate")
@@ -321,8 +316,8 @@ def compute_adjusted_notional_credit(
         d = notional * SD(S, E)
         SD(S, E) = (exp(-0.05*S) - exp(-0.05*E)) / 0.05
 
-    where ``S`` is the years-to-start floored at 10 business days
-    (10/250 = 0.04y) and ``E`` is the years-to-maturity. The supervisory-
+    with a minimum SD of ten business days. S is zero for a started trade
+    and E is the remaining time to maturity. The supervisory-
     duration kernel is shared with the interest-rate asset class — Art. 279b(1)(a)
     covers both. Coalesce-safe with the IR / FX branches when run in sequence:
     the credit branch only overlays rows where ``asset_class == "credit"``.
@@ -342,21 +337,7 @@ def compute_adjusted_notional_credit(
         - CRR Art. 279b(1)(a)
         - BCBS CRE52.41-43 (supervisory duration shared with IR)
     """
-    rate = _SUPERVISORY_DURATION_RATE
-    s_floor = _START_FLOOR_YEARS
-
-    # Calendar-day -> year fraction. 365.25 is the standard SA-CCR convention
-    # for year fractions; the 250-business-day year applies only to the
-    # 10-BD start-date floor, which is pre-computed into ``s_floor`` above.
-    years_to_start = (pl.col("start_date") - pl.lit(reporting_date)).dt.total_days() / 365.25
-    years_to_maturity = (pl.col("maturity_date") - pl.lit(reporting_date)).dt.total_days() / 365.25
-
-    # S floored at 10 BD = 10/250 = 0.04y per Art. 279b(1)(a).
-    s_floored = pl.max_horizontal(years_to_start, pl.lit(s_floor))
-
-    # SD(S, E) = (exp(-rate*S) - exp(-rate*E)) / rate
-    sd = ((-rate * s_floored).exp() - (-rate * years_to_maturity).exp()) / rate
-    d = pl.col("notional") * sd
+    d = pl.col("notional") * supervisory_duration(reporting_date)
 
     credit_adjusted = (
         pl.when(pl.col("asset_class") == "credit").then(d).otherwise(pl.lit(None, dtype=pl.Float64))

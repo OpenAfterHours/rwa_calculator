@@ -23,16 +23,16 @@ Scenario design:
 Hand-calculated EAD (anchored to tests/expected_outputs/ccr/CCR-A1.json):
     RC    = max(0 - 0, 0) = 0                                (Art. 275(1))
     PFE multiplier = 1.0  (V-C = 0 → not under-collateralised)
-    addon_aggregate = 3_914_298.228  (SF_IR=0.005, 10y tenor)
-    pfe_addon       = 1.0 × 3_914_298.228 = 3_914_298.228
+    addon_aggregate = 3_934_278.241  (SF_IR=0.005, 10y tenor)
+    pfe_addon       = 1.0 × 3_934_278.241 = 3_934_278.241
 
     CCR-ALPHA-1 (non_financial, α=1.0):
-        EAD = 1.0 × (0 + 3_914_298.228) = 3_914_298.228  ← P828_EAD_CARVE_OUT
+        EAD = 1.0 × (0 + 3_934_278.241) = 3_934_278.241  ← P828_EAD_CARVE_OUT
     CCR-ALPHA-2 (pension_scheme, α=1.0):
-        EAD = 1.0 × (0 + 3_914_298.228) = 3_914_298.228  ← P828_EAD_CARVE_OUT
+        EAD = 1.0 × (0 + 3_934_278.241) = 3_934_278.241  ← P828_EAD_CARVE_OUT
     CCR-ALPHA-3 (financial, α=1.4):
-        EAD = 1.4 × (0 + 3_914_298.228) = 5_480_017.519  ← P828_EAD_FINANCIAL
-        RWA = 5_480_017.519 × 0.50 = 2_740_008.759        ← live CCR-A1 rwa_final
+        EAD = 1.4 × (0 + 3_934_278.241) = 5_507_989.537  ← P828_EAD_FINANCIAL
+        RWA = 5_507_989.537 × 0.50 = 2_753_994.769        ← live CCR-A1 rwa_final
 
     Canary assertion: ead(ALPHA-1) < ead(ALPHA-3) STRICT — if the engine
     still applies α=1.4 uniformly, all three will equal 5_480_017.519.
@@ -43,8 +43,8 @@ Load-bearing assertions for test-writer:
     3.  ead(ALPHA-1) / ead(ALPHA-3) ≈ 1.0/1.4         rel=1e-9
     4.  alpha_applied(ALPHA-1) == 1.0                 exact
     5.  alpha_applied(ALPHA-3) == 1.4                 exact
-    6.  pfe_addon ≈ 3_914_298.228 all three            rel=1e-6
-    7.  rwa_final(ALPHA-3) ≈ 2_740_008.759             rel=1e-6
+    6.  pfe_addon ≈ 3_934_278.241 all three            rel=1e-6
+    7.  rwa_final(ALPHA-3) ≈ 2_753_994.769             rel=1e-6
 
 Keyed-join guard:
     ``build_p828_two_counterparty_book()`` provides a 2-CP, 2-NS, 2-trade
@@ -74,15 +74,15 @@ Exported public names
     P828_CP_TYPE_NON_FINANCIAL   : str — "non_financial"
     P828_CP_TYPE_PENSION         : str — "pension_scheme"
     P828_CP_TYPE_FINANCIAL       : str — "financial"
-    P828_PFE_ADDON               : float — 3_914_298.228
-    P828_EAD_CARVE_OUT           : float — 3_914_298.228  (α=1.0 scenarios)
-    P828_EAD_FINANCIAL           : float — 5_480_017.519  (α=1.4 control)
+    P828_PFE_ADDON               : float — 3_934_278.241
+    P828_EAD_CARVE_OUT           : float — 3_934_278.241  (α=1.0 scenarios)
+    P828_EAD_FINANCIAL           : float — 5_507_989.537  (α=1.4 control)
     P828_ALPHA_CARVE_OUT         : float — 1.0
     P828_ALPHA_STANDARD          : float — 1.4
     P828_RATIO                   : float — 1.0 / 1.4  ≈ 0.714286
     P828_INSTITUTION_CQS         : int — 2  (CQS for CP-FIN-01; RW=50%)
     P828_ANTI_DEGENERATE_RW      : float — 0.50
-    P828_RWA_FINANCIAL           : float — 2_740_008.759
+    P828_RWA_FINANCIAL           : float — 2_753_994.769
 
     build_p828_bundle(counterparty_type: str) -> RawDataBundle
         Full orchestrator-ready bundle.  Accepted counterparty_type values:
@@ -195,17 +195,17 @@ P828_CP_TYPE_FINANCIAL: str = "financial"
 # Economic constants — anchored to tests/expected_outputs/ccr/CCR-A1.json.
 # ---------------------------------------------------------------------------
 
-#: PFE add-on (pfe_multiplier=1.0 × addon_aggregate=3_914_298.228).
+#: PFE add-on (pfe_multiplier=1.0 × addon_aggregate=3_934_278.241).
 #: All three scenarios share this value (same trade economics).
-P828_PFE_ADDON: float = 3_914_298.228
+P828_PFE_ADDON: float = 3_934_278.241
 
 #: EAD for α=1.0 carve-out scenarios (CCR-ALPHA-1, CCR-ALPHA-2).
-#: EAD = 1.0 × (RC=0 + pfe_addon) = 3_914_298.228
-P828_EAD_CARVE_OUT: float = 3_914_298.228  # = P828_PFE_ADDON (RC=0)
+#: EAD = 1.0 × (RC=0 + pfe_addon) = 3_934_278.241
+P828_EAD_CARVE_OUT: float = 3_934_278.241  # = P828_PFE_ADDON (RC=0)
 
 #: EAD for α=1.4 financial counterparty (CCR-ALPHA-3, anti-degenerate control).
-#: EAD = 1.4 × (RC=0 + pfe_addon) = 5_480_017.519  — equals live CCR-A1 ead_ccr.
-P828_EAD_FINANCIAL: float = 5_480_017.519
+#: EAD = 1.4 × (RC=0 + pfe_addon) = 5_507_989.537  — equals live CCR-A1 ead_ccr.
+P828_EAD_FINANCIAL: float = 5_507_989.537
 
 #: Supervisory alpha carve-out value (non-financial / pension / pension-default-comp).
 P828_ALPHA_CARVE_OUT: float = 1.0
@@ -223,7 +223,7 @@ P828_INSTITUTION_CQS: int = CCR_A1_RATING_CQS  # 2
 P828_ANTI_DEGENERATE_RW: float = 0.50
 
 #: Expected RWA for the financial control: EAD_FINANCIAL × 0.50 = 2_740_008.759.
-P828_RWA_FINANCIAL: float = 2_740_008.759
+P828_RWA_FINANCIAL: float = 2_753_994.769
 
 # ---------------------------------------------------------------------------
 # Private helpers — scenario-specific counterparty / entity-type mapping.

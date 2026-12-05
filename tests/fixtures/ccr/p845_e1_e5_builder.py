@@ -13,8 +13,8 @@ Scenario design:
     EAD is therefore constant across all five scenarios:
 
         EAD = alpha x (RC + PFE_addon)
-            = 1.4 x (0 + 3,914,298.228)
-            = 5,480,017.519  (anchored to CCR-A1 JSON golden)
+            = 1.4 x (0 + 3,934,278.241)
+            = 5,507,989.537  (anchored to CCR-A1 JSON golden)
 
     The scenarios exercise the following routing paths:
 
@@ -123,10 +123,10 @@ E_IS_MARGINED: bool = False  # unmargined
 
 # EAD anchor (from CCR-A1 golden JSON — live formula value).
 # RC = max(V - C, 0) = max(0 - 0, 0) = 0.0
-# pfe_addon (= add-on_aggregate) = 3,914,298.228
-# EAD = 1.4 x (0 + 3,914,298.228) = 5,480,017.519
-E_EAD_ANCHOR: float = 5_480_017.519
-E_PFE_ADDON_ANCHOR: float = 3_914_298.228
+# pfe_addon (= add-on_aggregate) = 3,934,278.241
+# EAD = 1.4 x (0 + 3,934,278.241) = 5,507,989.537
+E_EAD_ANCHOR: float = 5_507_989.537
+E_PFE_ADDON_ANCHOR: float = 3_934_278.241
 E_RC_ANCHOR: float = 0.0
 
 # ---------------------------------------------------------------------------
@@ -148,7 +148,7 @@ CCR_E1_RATING_CQS: int = 2
 
 # CRR Art. 120(1) Table 3: institution CQS 2 -> 50%.
 CCR_E1_EXPECTED_RW: float = 0.50
-CCR_E1_EXPECTED_RWA: float = E_EAD_ANCHOR * CCR_E1_EXPECTED_RW  # 2,740,008.760
+CCR_E1_EXPECTED_RWA: float = E_EAD_ANCHOR * CCR_E1_EXPECTED_RW  # 2,753,994.769
 
 # ---------------------------------------------------------------------------
 # CCR-E2 constants — CRR corporate, CQS 3, GB.
@@ -168,7 +168,7 @@ CCR_E2_RATING_CQS: int = 3
 
 # CRR Art. 122(1): corporate CQS 3 -> 100%.
 CCR_E2_EXPECTED_RW: float = 1.00
-CCR_E2_EXPECTED_RWA: float = E_EAD_ANCHOR * CCR_E2_EXPECTED_RW  # 5,480,017.519
+CCR_E2_EXPECTED_RWA: float = E_EAD_ANCHOR * CCR_E2_EXPECTED_RW  # 5,507,989.537
 
 # ---------------------------------------------------------------------------
 # CCR-E3 constants — CRR sovereign (BR, foreign/non-domestic), CQS 3.
@@ -189,7 +189,7 @@ CCR_E3_RATING_CQS: int = 3
 
 # CRR Art. 114(1): sovereign CQS 3 -> 50% (non-domestic, Art. 114(4) does not apply).
 CCR_E3_EXPECTED_RW: float = 0.50
-CCR_E3_EXPECTED_RWA: float = E_EAD_ANCHOR * CCR_E3_EXPECTED_RW  # 2,740,008.760
+CCR_E3_EXPECTED_RWA: float = E_EAD_ANCHOR * CCR_E3_EXPECTED_RW  # 2,753,994.769
 
 # ---------------------------------------------------------------------------
 # CCR-E4 constants — B3.1 institution, CQS 2, GB (ECRA).
@@ -431,8 +431,8 @@ def build_raw_data_bundle_ccr_e1() -> RawDataBundle:
         exposure_class     = institution
         approach_applied   = standardised
         risk_weight        = 0.50  (CRR Art. 120(1) Table 3, CQS 2)
-        ead_final          ~ 5,480,017.519
-        rwa_final          ~ 2,740,008.760
+        ead_final          ~ 5,507,989.537
+        rwa_final          ~ 2,753,994.769
 
     References:
         - CRR Art. 120(1) Table 3 (institution CQS 2 -> 50% RW)
@@ -479,8 +479,8 @@ def build_raw_data_bundle_ccr_e2() -> RawDataBundle:
         exposure_class     = corporate
         approach_applied   = standardised
         risk_weight        = 1.00  (CRR Art. 122(1), CQS 3)
-        ead_final          ~ 5,480,017.519  (same EAD as E1 — class-invariant)
-        rwa_final          ~ 5,480,017.519
+        ead_final          ~ 5,507,989.537  (same EAD as E1 — class-invariant)
+        rwa_final          ~ 5,507,989.537
 
     References:
         - CRR Art. 122(1) (corporate CQS 3 -> 100% RW)
@@ -527,8 +527,8 @@ def build_raw_data_bundle_ccr_e3() -> RawDataBundle:
         exposure_class     = central_govt_central_bank
         approach_applied   = standardised
         risk_weight        = 0.50  (CRR Art. 114(1) Table 1, CQS 3, non-domestic)
-        ead_final          ~ 5,480,017.519  (same EAD as E1/E2 — class-invariant)
-        rwa_final          ~ 2,740,008.760
+        ead_final          ~ 5,507,989.537  (same EAD as E1/E2 — class-invariant)
+        rwa_final          ~ 2,753,994.769
 
     ROUTING RISK: the sovereign CQS inheritance path in _enrich_ccr_rows_with_ratings
     is not pinned by any prior test. If the engine returns 100% (unrated fallback) instead
@@ -580,7 +580,7 @@ def build_raw_data_bundle_ccr_e4() -> RawDataBundle:
         exposure_class     = institution
         approach_applied   = standardised
         risk_weight        = 0.30  (PS1/26 Art. 120(2) Table 3, CQS 2, tenor > 3m, ECRA)
-        ead_final          ~ 5,480,017.519  (same EAD as CRR scenarios, rel 1e-6)
+        ead_final          ~ 5,507,989.537  (same EAD as CRR scenarios, rel 1e-6)
         rwa_final          ~ 1,644,005.256
 
     CRR vs B3.1 RW delta: 0.50 (E1) vs 0.30 (E4) — confirms framework routing.
@@ -630,7 +630,7 @@ def build_raw_data_bundle_ccr_e5() -> RawDataBundle:
         exposure_class     = corporate
         approach_applied   = standardised
         risk_weight        = 0.75  (PS1/26 Art. 122(2) Table 6, CQS 3)
-        ead_final          ~ 5,480,017.519  (same EAD as E4 — class-invariant)
+        ead_final          ~ 5,507,989.537  (same EAD as E4 — class-invariant)
         rwa_final          ~ 4,110,013.139
 
     CRR vs B3.1 RW delta: 1.00 (E2) vs 0.75 (E5) — confirms framework routing.

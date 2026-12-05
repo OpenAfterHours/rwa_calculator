@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+PRA001 OF07 reports known corporate assessment amounts in portfolios that also hold retail exposures. The Total includes the classes specified for c0230 and c0235 in Annex II.
+
+A zero-RWEA guarantee leg with an unresolved provider assessment now preserves the known OF07 rated and unrated RWEA for the rest of the lending book.
+
 The calculator now runs on Polars 2 (`polars>=2.2.0,<3`; the lock moves from 1.42.1 to 2.2.0), and is faster on it: file-fed runs of the 10k benchmark take 3.4–5.0 s where they took 6.5–8.8 s, the 100k benchmark 21–27 s where it took 39–46 s, and a `spill_edges` run of the 10k portfolio 5 s where it took 178 s. Polars 2 makes the streaming engine the default for `collect()`, which is slower for this pipeline, so importing `rwa_calc` keeps the in-memory engine unless `POLARS_ENGINE_AFFINITY` is already set. Input tables are now read once at the start of a run and held in memory for it (peak memory on the 100k benchmark rose from 5.5 GiB to 6.0 GiB). Date columns supplied as text still load. Row-level results are unchanged; portfolio totals agree to 14 significant figures, as they already did between two runs on Polars 1. An absent table handed in as an empty frame is no longer reported as `DQ001`. [What changed and how it was measured](../architecture/pipeline-collect-barriers.md#polars-upgrades)
 
 A repeated third-party deposit reference no longer reduces RWA. CRM034 identifies

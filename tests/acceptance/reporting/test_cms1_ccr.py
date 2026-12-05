@@ -23,12 +23,12 @@ The defect this file drives out (docs/plans/c07-ccr-derivatives.md §4 D2):
   to **all** exposures giving rise to the RWA reported in cell 0010/c" — the
   SA-equivalent of *that row's* population. Today it is ``Sum(sa_rwa)`` with no
   predicate at all: the whole book, on every row. Measured on the CCR portfolio,
-  row 0010 reports column c = 2,500,000 against column d = 4,060,296.72 — the row
+  row 0010 reports column c = 2,500,000 against column d = 4,069,247.77 — the row
   compares its own RWA against the SA-equivalent of a book it does not contain.
 
 The internal oracle, and why no PDF is needed to know CMS1 is the wrong one:
-**CMS1 Total column c = 2,500,000 while CMS2 Total column c = 4,060,296.72** on
-the same book — a 1,560,296.72 disagreement, exactly the derivative RWEA. CMS2
+**CMS1 Total column c = 2,500,000 while CMS2 Total column c = 4,069,247.77** on
+the same book — a 1,569,247.77 disagreement, exactly the derivative RWEA. CMS2
 computes its total over the whole ledger with no approach filter, so it is right;
 CMS1's allow-list is what loses the legs. ``test_cms1_total_ties_to_cms2_total``
 is that oracle, made permanent.
@@ -56,7 +56,7 @@ CMS1 is Basel-3.1-only (CRR returns ``None``), so this file parametrises over th
 two Basel 3.1 portfolios — the rich book (F-IRB + A-IRB + slotting + SA + equity,
 no CCR) and the CCR book (one SA loan + two SA-CCR netting sets, no models at
 all). The CCR book is the sharper oracle: a book with no models must report zero
-in column a, and its Total must carry all 4,060,296.72 of RWA, not 2,500,000.
+in column a, and its Total must carry all 4,069,247.77 of RWA, not 2,500,000.
 
 References:
 - PRA PS1/26 Annex II (UKB CMS1 instructions), rows 0010/0020/0080, cells a-d;
@@ -74,7 +74,7 @@ import polars as pl
 import pytest
 from tests.acceptance.reporting.test_reporting_ccr_golden import _config as _ccr_config
 from tests.acceptance.reporting.test_reporting_golden import _REGIMES as _RICH_REGIMES
-from tests.fixtures.reporting_ccr_portfolio import build_reporting_ccr_bundle
+from tests.fixtures.reporting_ccr_portfolio import B31_CCR_RWEA, build_reporting_ccr_bundle
 from tests.fixtures.reporting_portfolio import build_reporting_bundle
 
 from rwa_calc.contracts.config import IRBPermissions
@@ -214,7 +214,7 @@ class _Run:
 #   it is in b, not a. Column a of row 0070 is NULL rather than 0.00, which the
 #   published 0080/a formula corroborates — it sums 0010/a, 0020/a, 0040/a and
 #   0050/a and does not mention 0070/a at all.
-# ccr: one SA corporate loan (2,500,000) + two SA-CCR netting sets (1,560,296.72).
+# ccr: one SA corporate loan (2,500,000) + two SA-CCR netting sets (1,569,247.77).
 #   No models at all -> column a is 0.0 EVERYWHERE, and every row is degenerate
 #   (b == c == d) because a 100%-standardised book IS its own SA equivalent.
 #   Today CMS1 reports Total c = 2,500,000: the derivative legs match neither
@@ -239,15 +239,15 @@ _EXPECTED: dict[str, dict[str, dict[str, float]]] = {
         "0010": {"a": 0.0, "b": 2_500_000.0, "c": 2_500_000.0, "d": 2_500_000.0},
         "0020": {
             "a": 0.0,
-            "b": 1_560_296.719974031,
-            "c": 1_560_296.719974031,
-            "d": 1_560_296.719974031,
+            "b": B31_CCR_RWEA,
+            "c": B31_CCR_RWEA,
+            "d": B31_CCR_RWEA,
         },
         "0080": {
             "a": 0.0,
-            "b": 4_060_296.719974031,
-            "c": 4_060_296.719974031,
-            "d": 4_060_296.719974031,
+            "b": 2_500_000.0 + B31_CCR_RWEA,
+            "c": 2_500_000.0 + B31_CCR_RWEA,
+            "d": 2_500_000.0 + B31_CCR_RWEA,
         },
     },
 }
@@ -391,7 +391,7 @@ def test_cms1_total_ties_to_cms2_total(portfolio: str, runs: dict[str, _Run]) ->
     the RWA in the scope they SHARE is ONE number. CMS2 sums ``rwa_final`` over its
     own population with no approach filter and is therefore right about the
     approach split; CMS1 sums two approach allow-lists whose union is not the book.
-    On the CCR portfolio they disagree by 1,560,296.72 — exactly the derivative
+    On the CCR portfolio they disagree by 1,569,247.77 — exactly the derivative
     RWEA. This test is that disagreement, made permanent.
 
     **Why the subtraction, and why it is a TIGHTER claim than the bare Total.**
@@ -410,7 +410,7 @@ def test_cms1_total_ties_to_cms2_total(portfolio: str, runs: dict[str, _Run]) ->
     excludes counterparty credit risk, credit valuation adjustments and
     securitisation exposures in the banking book." CMS2 implements the CIU half of
     that and not the CCR half: measured on the ``ccr`` book its row 0070 column c
-    is 4,060,296.72 — the whole book, SA-CCR legs included — against CMS1 row
+    is 4,069,247.77 — the whole book, SA-CCR legs included — against CMS1 row
     0010's 2,500,000. So the published form holds exactly on a CCR-free book and
     is short by precisely the CCR charge on a CCR-bearing one, and both are
     asserted below, keyed on which kind of book this is. Pre-existing, masked by
@@ -573,7 +573,7 @@ def test_cms1_full_sa_column_is_scoped_to_the_rows_population(
     Annex II: column d is "RWA as would result from applying the ... standardised
     approach to **all** exposures giving rise to the RWA reported in cell 0010/c" —
     the same population as column c. Today column d has no predicate at all, so on
-    the CCR book row 0010 compares its own 2,500,000 of RWA against a 4,060,296.72
+    the CCR book row 0010 compares its own 2,500,000 of RWA against a 4,069,247.77
     SA-equivalent that includes the derivatives it does not contain.
 
     Arrange: a Basel 3.1 reporting portfolio.
@@ -602,7 +602,7 @@ def test_cms1_standardised_only_book_reports_no_modelled_rwa(runs: dict[str, _Ru
     The CCR portfolio holds one SA loan and two SA-CCR netting sets — no IRB model,
     no slotting. Column a (modelled) must therefore be 0.0 on every row, and each
     row is degenerate: b == c == d. Under the allow-list this degeneracy is exactly
-    what breaks — the Total reports c = 2,500,000 against d = 4,060,296.72.
+    what breaks — the Total reports c = 2,500,000 against d = 4,069,247.77.
 
     Arrange: the Basel 3.1 CCR portfolio (SA only).
     Act:     run the pipeline -> Pillar 3 CMS1.
@@ -645,7 +645,7 @@ def test_cms1_total_actual_rwa_ties_to_c02_trea(portfolio: str, runs: dict[str, 
     """CMS1 row 0080 column c == C 02.00 row 0010 (TOTAL RISK EXPOSURE AMOUNT).
 
     The "total actual RWA" of the whole book and the TREA are the same number when
-    the floor is not binding. CMS1 reports 2,500,000 of a 4,060,296.72 TREA on the
+    the floor is not binding. CMS1 reports 2,500,000 of a 4,069,247.77 TREA on the
     CCR book: the derivatives are simply gone.
 
     Arrange: a Basel 3.1 reporting portfolio with a non-binding output floor.

@@ -29,7 +29,9 @@ dependencies = [
     "polars-normal-stats>=0.2.0",  # Required for IRB statistical functions
     "fastexcel>=0.19.0",
     "xlsxwriter>=3.1.0",
-    "fastapi>=0.135.3",
+    # FastAPI 0.142 introduced native telemetry. Newer clean installs can
+    # hit an incompatible logger API before the UI serves its first request.
+    "fastapi>=0.135.3,<0.142",
     "itsdangerous>=2.2.0",
     "uvicorn>=0.40.0",
     "jinja2>=3.1.0",  # server-rendered read-only UI (rwa-ui)

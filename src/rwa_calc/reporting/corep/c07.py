@@ -244,6 +244,7 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
+from rwa_calc.reporting.corep.c07_ecai import ECAI_EXCLUDED_SHEETS, lending_assessments
 from rwa_calc.reporting.corep.c07_rw_bands import (
     RW_BAND_COL,
     origin_band_terms,
@@ -251,6 +252,7 @@ from rwa_calc.reporting.corep.c07_rw_bands import (
     rw_band_exprs,
 )
 from rwa_calc.reporting.corep.c07_sheet_scope import (
+    art112_sheet_key_expr,
     basis_flags,
     memo_axis,
     memo_key_exprs,
@@ -649,8 +651,10 @@ def c07_plans(
     # substitutes.
     # Rows 0300 / 0320 read a third key, the class before default (c07_sheet_scope).
     present = set(sa_df.columns)
-    keys = class_keys(_BASIS, present, ec_col, key=_art112_sheet_key_expr)
-    sa_df = sa_df.with_columns(keys + memo_key_exprs(framework, present, _art112_sheet_key_expr))
+    keys = class_keys(_BASIS, present, ec_col, key=art112_sheet_key_expr)
+    sa_df = sa_df.with_columns(keys + memo_key_exprs(framework, present, art112_sheet_key_expr))
+    if framework == "BASEL_3_1" and "sa_cqs" not in present:
+        sa_df = lending_assessments(sa_df)
     data_cols = set(sa_df.columns)
     sa_df = _prepare(sa_df, data_cols, framework)
     warn_if_sa_ccf_buckets_unreportable(sa_df, _OFF_BS_GROSS_COL)
@@ -691,11 +695,18 @@ def c07_plans(
             f"C07: exposure class '{ec}' is not an Art. 112(1) exposure class; "
             "reported on a sheet outside the published z-axis"
         )
+    excluded_spec = spec
+    if framework == "BASEL_3_1" and "c07_rated" in data_cols and axis & ECAI_EXCLUDED_SHEETS:
+        # Leave c0230/c0235 empty on classes outside the Annex II population.
+        # The Total and cell lineage both derive from these per-sheet plans.
+        excluded_spec = _build_spec(
+            framework, data_cols - {"c07_rated"}, ead_col, rwa_col, row_terms
+        )
     for ec in sorted(axis):
         sides = inflows.by_side.get(ec, {})
         bands = inflows.by_rw_band.get(ec, {})
         plans[ec] = SheetPlan(
-            spec=spec,
+            spec=excluded_spec if ec in ECAI_EXCLUDED_SHEETS else spec,
             # Tagged with its own sheet key so a row Annex II scopes to one
             # exposure class can say so as a membership term (_SHEET_KEY_COL),
             # and with whether row 0015 may report here (_DEFAULTED_ROW_SHEET_COL).
@@ -715,19 +726,6 @@ def c07_plans(
             unreported=sheet_unreported(framework, ec),
         )
     return plans
-
-
-def _art112_sheet_key_expr(class_col: str) -> pl.Expr:
-    """``class_col`` as this template's Art. 112(1) sheet key — the expression
-    twin of ``_art112_sheet_key``, over the SAME map.
-
-    Both are ``C07_00_SA_SHEET_MAP`` and nothing else: the axis is built from
-    this limb and the substitution-inflow keys from the Python one, and the two
-    keying the same class differently opens a spurious sheet with no exception
-    anywhere. ``replace`` leaves an unmapped value UNCHANGED, so a class outside
-    Art. 112(1) still reports (``c07_plans`` records it as an error).
-    """
-    return pl.col(class_col).replace(C07_00_SA_SHEET_MAP)
 
 
 @cites("PS1/26, paragraph 1.3")
@@ -1642,7 +1640,7 @@ def _accumulate(merged: dict[str, float], exposure_class: str, amount: float) ->
 
 def _art112_sheet_key(exposure_class: str) -> str:
     """A raw guarantor class as this template's Art. 112(1) sheet key — the same
-    ``C07_00_SA_SHEET_MAP`` the axis applies (``_art112_sheet_key_expr``), so an
+    ``C07_00_SA_SHEET_MAP`` the axis applies (``art112_sheet_key_expr``), so an
     inflow into a guarantor cannot key a sheet C 07.00 does not have. An
     unmapped class passes through rather than vanishing."""
     return C07_00_SA_SHEET_MAP.get(exposure_class, exposure_class)
@@ -2078,9 +2076,8 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
         else:
             cells[ref] = CellSpec(Formula(refs=(), fn=_const(None)))
 
-    # ECAI split (0230/0235): sa_cqs is never sealed — populated on synthetic
-    # frames only.
-    if "sa_cqs" in cols:
+    # The sealed lending split and the legacy explicit-CQS frame share the same cells.
+    if "c07_rated" in cols or "sa_cqs" in cols:
         cells["0230"] = CellSpec(Sum(rwa_col), predicate=narrowed(("c07_rated", True)))
         if "0235" in column_refs:
             cells["0235"] = CellSpec(Sum(rwa_col), predicate=narrowed(("c07_rated", False)))

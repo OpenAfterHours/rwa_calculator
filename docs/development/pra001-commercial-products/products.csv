@@ -1,0 +1,77 @@
+product,category,scenarios,scenario_ids,matches,review_ids,variants,basis,market_source_key,origin
+Bank acceptance,Trade and undertakings,2,COM-001 COM-002,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Financial guarantee issued,Trade and undertakings,2,COM-003 COM-004,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Aval,Trade and undertakings,2,COM-005 COM-006,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Endorsement of a bill,Trade and undertakings,2,COM-007 COM-008,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Financial standby letter of credit,Trade and undertakings,2,COM-009 COM-010,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Factoring facility with recourse,Trade and undertakings,2,COM-011 COM-012,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Invoice discount facility with recourse,Trade and undertakings,2,COM-013 COM-014,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Documentary letter of credit,Trade and undertakings,2,COM-015 COM-016,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Shipment-secured documentary credit,Trade and undertakings,2,COM-017 COM-018,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Trade letter of credit,Trade and undertakings,2,COM-019 COM-020,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Shipping guarantee,Trade and undertakings,2,COM-021 COM-022,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Customs bond,Trade and undertakings,2,COM-023 COM-024,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Tax bond,Trade and undertakings,2,COM-025 COM-026,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Performance bond,Trade and undertakings,2,COM-027 COM-028,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Warranty bond,Trade and undertakings,2,COM-029 COM-030,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Tender or bid bond,Trade and undertakings,2,COM-031 COM-032,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Advance payment guarantee,Trade and undertakings,2,COM-033 COM-034,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Retention guarantee,Trade and undertakings,2,COM-035 COM-036,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Performance standby letter of credit,Trade and undertakings,2,COM-037 COM-038,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Trade; Guarantees,New
+Note issuance facility,Trade and undertakings,2,COM-039 COM-040,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Capital markets,New
+Revolving underwriting facility,Trade and undertakings,2,COM-041 COM-042,2,,Outstanding | Provision against an unrated obligor,111 Table A1; 122,Capital markets,New
+Business term loan,Funded lending,2,COM-043 COM-044,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Borrowing,New
+Acquisition loan,Funded lending,2,COM-045 COM-046,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Lending,New
+Corporate bridge loan,Funded lending,2,COM-047 COM-048,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Lending,New
+Import loan,Funded lending,2,COM-049 COM-050,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Trade,New
+Pre-shipment export loan,Funded lending,2,COM-051 COM-052,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Trade,New
+Post-shipment export loan,Funded lending,2,COM-053 COM-054,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Trade,New
+Approved payables finance,Funded lending,2,COM-055 COM-056,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Trade,New
+Inventory finance,Funded lending,2,COM-057 COM-058,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Finance selector,New
+Hire purchase,Funded lending,2,COM-059 COM-060,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Asset finance,New
+Merchant settlement advance,Funded lending,2,COM-061 COM-062,2,,Performing rated borrower | Specific credit adjustment on unrated borrower,111(1)(a); 122,Payments,New
+Finance lease rentals,Asset finance,2,COM-063 COM-064,2,,3 annual rentals discounted at 4.0% | 5 annual rentals discounted at 7.5%,134(7); 111; 122,Asset finance,New
+Business overdraft,Limits and cards,3,COM-065 COM-066 COM-067,3,,"Committed, lightly drawn | Unconditionally cancellable, mostly drawn | Fully drawn committed limit",111 Table A1; 122,Finance selector,New
+Business credit card,Limits and cards,3,COM-068 COM-069 COM-070,3,,"Committed, lightly drawn | Unconditionally cancellable, mostly drawn | Fully drawn committed limit",111 Table A1; 122,Borrowing,New
+Corporate charge card,Limits and cards,3,COM-071 COM-072 COM-073,3,,"Committed, lightly drawn | Unconditionally cancellable, mostly drawn | Fully drawn committed limit",111 Table A1; 122,Borrowing,New
+Revolving credit facility,Limits and cards,3,COM-074 COM-075 COM-076,3,,"Committed, lightly drawn | Unconditionally cancellable, mostly drawn | Fully drawn committed limit",111 Table A1; 122,Lending,New
+Asset-based borrowing-base line,Limits and cards,3,COM-077 COM-078 COM-079,3,,"Committed, lightly drawn | Unconditionally cancellable, mostly drawn | Fully drawn committed limit",111 Table A1; 122,Finance selector,New
+Corporate buy-to-let mortgage,Property,2,COM-080 COM-081,2,,"50% LTV, 30% statutory weight | 90% LTV, 60% statutory weight",124E; 124G Table 6B,Property,New
+Commercial investment mortgage,Property,2,COM-082 COM-083,2,,"80% LTV, 100% statutory weight | 85% LTV, 110% statutory weight",124E; 124I,Property,New
+Owner-occupied business mortgage,Property,2,COM-084 COM-085,2,,"70% LTV, 60% statutory weight | 85% LTV, 100% statutory weight",124E(6); 124H(3),Property,New
+Property development finance,Property,2,COM-086 COM-087,2,,"65% LTV, 150% statutory weight | 70% LTV, 100% statutory weight",124K(1) and (2),Property,New
+Project finance,Specialised lending,3,COM-088 COM-089 COM-090,3,,pre_operational | operational | high_quality_operational,122A; 122B,Lending,New
+Object finance,Specialised lending,2,COM-091 COM-092,2,,Performing | Provisioned,122A; 122B,Lending,New
+Commodities finance,Specialised lending,2,COM-093 COM-094,2,,Performing | Provisioned,122A; 122B,Lending,New
+Business current account,Cash and liquidity,2,COM-095 COM-096,2,,Credit balance outside loan agreement | Enforceable same-agreement set-off,195; 205; 219,Accounts,New
+Business savings or term deposit,Cash and liquidity,2,COM-097 COM-098,2,,Credit balance outside loan agreement | Enforceable same-agreement set-off,195; 205; 219,Deposits,New
+Cash pooling and balance set-off,Cash and liquidity,2,COM-099 COM-100,2,,Credit balance outside loan agreement | Enforceable same-agreement set-off,195; 205; 219,Liquidity,New
+Deliverable FX forward,Treasury hedging,2,COM-101 COM-102,2,,"2 years, negative MtM | 3 years, positive MtM",274 to 280,Markets,New
+FX option,Treasury hedging,2,COM-103 COM-104,2,,"2 years, negative MtM | 3 years, positive MtM",274 to 280,Markets,New
+Interest rate swap,Treasury hedging,2,COM-105 COM-106,2,,"2 years, negative MtM | 3 years, positive MtM",274 to 280,Markets,New
+Oil price forward,Treasury hedging,2,COM-107 COM-108,2,,"2 years, negative MtM | 3 years, positive MtM",274 to 280,Markets,New
+Electricity price swap,Treasury hedging,2,COM-109 COM-110,2,,"2 years, negative MtM | 3 years, positive MtM",274 to 280,Markets,New
+Syndicated facility participation,Structured contracts,3,COM-111 COM-112 COM-113,3,,minority participation | fully utilised line | standalone LC alongside cash line,111,Lending,Prior suite replay
+Connected SME lending group,Structured contracts,3,COM-114 COM-115 COM-116,3,,three independent borrowers | connected group one penny below | third borrower joins larger connected group,122; 123,Lending,Prior suite replay
+Received portfolio guarantee,Structured contracts,3,COM-117 COM-118 COM-119,3,,small shared cap | signed on reporting date | weaker rated provider,194; 213; 215; 235,Guarantees,Prior suite replay
+Overlapping credit protection,Structured contracts,3,COM-120 COM-121 COM-122,3,,narrow overlap to bank | wide overlap to Crown | disjoint full cover,193; 194; 235,Guarantees,Prior suite replay
+Shared multi-borrower facility,Structured contracts,4,COM-123 COM-124 COM-125 COM-126,4,,"SA weak euro, linked LC | SA strong euro, linked LC | F-IRB weak euro, linked LC | F-IRB strong euro, linked LC",111; 166D,Lending,Prior suite replay
+Advanced IRB corporate facility,Structured contracts,3,COM-127 COM-128 COM-129,3,,sterling floor below estimate | one currency unit below euro floor | fully drawn euro line above model,153; 166D,Lending,Prior suite replay
+Purchased receivables with dilution risk,Structured contracts,3,COM-130 COM-131 COM-132,3,,low dilution incidence | large dilution leg | purchased-credit dominated,153; 157; 166,Trade,Prior suite replay
+Interbank confirmation of goods letters of credit,Structured contracts,3,COM-133 COM-134 COM-135,3,,rated goods LC at six calendar months | rated goods LC after six calendar months | enhanced A LC without goods attestation,120; 121,Trade,Prior suite replay
+Selective invoice purchase,Funded lending,2,COM-136 COM-137,2,,Sterling rated debtor | Euro exposure to unrated debtor,111; 122; 134(7) for lease rentals,Trade,New
+Dealer floorplan finance,Funded lending,2,COM-138 COM-139,2,,Sterling rated debtor | Euro exposure to unrated debtor,111; 122; 134(7) for lease rentals,Asset finance,New
+Distributor finance,Funded lending,2,COM-140 COM-141,2,,Sterling rated debtor | Euro exposure to unrated debtor,111; 122; 134(7) for lease rentals,Trade,New
+Reserve-based lending,Funded lending,2,COM-142 COM-143,2,,Sterling rated debtor | Euro exposure to unrated debtor,111; 122; 134(7) for lease rentals,Lending,New
+Agricultural working capital,Funded lending,2,COM-144 COM-145,2,,Sterling rated debtor | Euro exposure to unrated debtor,111; 122; 134(7) for lease rentals,Finance selector,New
+Premium finance,Funded lending,2,COM-146 COM-147,2,,Sterling rated debtor | Euro exposure to unrated debtor,111; 122; 134(7) for lease rentals,Finance selector,New
+Payment clearing overdraft,Funded lending,2,COM-148 COM-149,2,,Sterling rated debtor | Euro exposure to unrated debtor,111; 122; 134(7) for lease rentals,Payments,New
+Sale and finance leaseback,Funded lending,2,COM-150 COM-151,2,,Sterling rated debtor | Euro exposure to unrated debtor,111; 122; 134(7) for lease rentals,Asset finance,New
+Government-backed business or export loan,Structured contracts,2,COM-152 COM-153,2,,Enforceable cover on 40% of principal | Enforceable cover on 80% of principal,193; 201; 213; 235,Guarantees; Trade,New
+Forfaiting of an avalised export bill,Structured contracts,2,COM-154 COM-155,2,,Enforceable cover on 40% of principal | Enforceable cover on 80% of principal,193; 201; 213; 235,Guarantees; Trade,New
+Repo against cash,Securities financing,2,COM-156 COM-157,2,,Collateral worth 80% of amount delivered | Collateral worth 105% of amount delivered,223; 224; 226; 271,Markets,New
+Reverse repo secured by listed equity,Securities financing,2,COM-158 COM-159,2,,Collateral worth 80% of amount delivered | Collateral worth 105% of amount delivered,223; 224; 226; 271,Markets,New
+Securities lending against securities,Securities financing,2,COM-160 COM-161,2,,Collateral worth 80% of amount delivered | Collateral worth 105% of amount delivered,223; 224; 226; 271,Markets,New
+Forward-start FX swap,Treasury hedging,2,COM-162 COM-163,2,,Net short far leg | Net long near leg,274; 277a; 279b; 280,Markets,New
+Operating lease or contract-hire residual,Asset finance,3,COM-164 COM-165 COM-166,1,COM-165 COM-166,1 years remaining | 1.6 years remaining | 5 years remaining,134(7),Asset finance,New
+Agency and settlement services,Service perimeter,7,COM-167 COM-168 COM-169 COM-170 COM-171 COM-172 COM-173,7,,Agency only | Documentary collection with aval | Merchant acquiring with funded chargeback | Payments with unsettled daylight overdraft | Custody with settlement advance | Arranging mandate with binding revolving underwriting facility | Insurance broking with a premium-finance loan,111; 122,Accounts; Collections; Capital markets,New

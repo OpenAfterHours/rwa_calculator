@@ -7,13 +7,13 @@
   "ccr_method": "sa_ccr",
   "risk_type": "CCR_DERIVATIVE",
   "rc_unmargined": 0.0,
-  "addon_aggregate": 3914298.228,
+  "addon_aggregate": 3934278.2410546606,
   "pfe_multiplier": 1.0,
-  "pfe_addon": 3914298.228,
-  "ead_ccr": 5480017.519,
-  "ead_final": 5480017.519,
+  "pfe_addon": 3934278.2410546606,
+  "ead_ccr": 5507989.537476525,
+  "ead_final": 5507989.537476525,
   "exposure_class": "institution",
   "approach_applied": "standardised",
-  "risk_weight": 0.50,
-  "rwa_final": 2740008.759
+  "risk_weight": 0.5,
+  "rwa_final": 2753994.7687382624
 }

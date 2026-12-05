@@ -341,7 +341,7 @@ ENTRIES: dict[str, RuleEntry] = {
         citation=Citation("CRR", "279a", "(3) CDO tranche delta attachment/detachment coefficient"),
     ),
     # SA-CCR adjusted-notional supervisory duration (CRR Art. 279b(1)(a)):
-    # SD(S,E) = (exp(-0.05*S) - exp(-0.05*E))/0.05 with S floored at 10 BD =
+    # SD(S,E) = (exp(-0.05*S) - exp(-0.05*E))/0.05 with the duration floored at 10 BD =
     # 10/250 = 0.04 year fraction. Regime-invariant.
     "sa_ccr_supervisory_duration_rate": ScalarParam(
         name="sa_ccr_supervisory_duration_rate",
@@ -351,7 +351,9 @@ ENTRIES: dict[str, RuleEntry] = {
     "sa_ccr_start_floor_years": ScalarParam(
         name="sa_ccr_start_floor_years",
         value=Decimal("0.04"),
-        citation=Citation("CRR", "279b", "(1)(a) start-date floor 10/250 = 0.04 year fraction"),
+        citation=Citation(
+            "CRR", "279b", "(1)(a) supervisory duration floor 10/250 = 0.04 year fraction"
+        ),
     ),
     # SA-CCR maturity-factor scalars (CRR Art. 279c): unmargined 1-year cap /
     # denominator and the margined 3/2 (=1.5) scalar. Regime-invariant.

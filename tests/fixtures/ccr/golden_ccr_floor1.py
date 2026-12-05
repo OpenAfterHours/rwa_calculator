@@ -160,23 +160,23 @@ CCR_FLOOR1_EXPECTED_B31_INSTITUTION_CQS2_RW: float = 0.30
 
 # SA-CCR EAD: alpha=1.4 × (RC=10,000,000 + PFE≈50,558)
 # Exact value from pipeline run 2030-01-01 Basel 3.1:
-CCR_FLOOR1_GOLDEN_EAD_CCR: float = 14_067_985.908272337
+CCR_FLOOR1_GOLDEN_EAD_CCR: float = 14_070_783.110138072
 
 # B31 Art. 120(2) Table 3: institution CQS 2 → risk_weight = 0.30.
 CCR_FLOOR1_GOLDEN_RISK_WEIGHT: float = 0.3
 
-# sa_rwa = ead_ccr × risk_weight = 14,067,985.91 × 0.30
-CCR_FLOOR1_GOLDEN_SA_RWA: float = 4_220_395.772481701
+# sa_rwa = ead_ccr × risk_weight = 14,070,783.11 × 0.30
+CCR_FLOOR1_GOLDEN_SA_RWA: float = 4_221_234.933041422
 
 # rwa_final (pre-floor, SA path): same as sa_rwa (no CRM, no IRB).
-CCR_FLOOR1_GOLDEN_RWA_FINAL: float = 4_220_395.772481701
+CCR_FLOOR1_GOLDEN_RWA_FINAL: float = 4_221_234.933041422
 
 # OutputFloorSummary — TODAY (the bug being pinned by P8.55 test):
 # CCR-derived SA exposures are excluded from S-TREA / U-TREA computation.
 # Post-fix target: s_trea == u_trea == CCR_FLOOR1_GOLDEN_SA_RWA.
-CCR_FLOOR1_GOLDEN_S_TREA_CURRENT: float = 0.0  # BUG: should be 4,220,395.77 post-fix
+CCR_FLOOR1_GOLDEN_S_TREA_CURRENT: float = 0.0  # BUG: should be 4,221,234.93 post-fix
 CCR_FLOOR1_GOLDEN_U_TREA_CURRENT: float = 0.0  # BUG: mirrors s_trea for pure-SA CCR
-CCR_FLOOR1_GOLDEN_TOTAL_RWA_POST_FLOOR: float = 4_220_395.772481701  # correct via sa_rwa_total
+CCR_FLOOR1_GOLDEN_TOTAL_RWA_POST_FLOOR: float = 4_221_234.933041422  # correct via sa_rwa_total
 
 # ---------------------------------------------------------------------------
 # Private scenario builders (CCR domain)

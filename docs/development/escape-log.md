@@ -53,6 +53,14 @@ permanent capability.
 
 The test portfolios reproduced a duplicated provision and inconsistent reporting of the same guarantee. Some checks had used values derived from the same calculation, while four off-balance-sheet assertions were marked as expected failures. The calculate-to-return checks now start with one provision, a known guarantee, the instrument terms and the dated reporting evidence. They assert the Article 159 deduction, the Article 127 threshold on both sides of 20%, the Article 133 instrument class, the two published off-balance-sheet coordinates and the signed default count. Restoring a persisted run must also preserve its data-quality findings. [Measured examples](../plans/rwa-input-return-review-2026-12-03.md)
 
+## 2026-12-04 — a guarantee took effect after the return date
+
+**Escape class** — `test-shared-the-assumption`. The date tests focused on the change-clause transition and expected future contracts to protect a current CRR loan.
+
+**Gate change** — `tests/conformance/test_pra001_complex_guarantees.py` checks a £1m export performance bond with £800k of Crown protection and a separately dated €200k bank guarantee. It moves the bank contract across the reporting date and checks OF07 substitution and RWEA, OF09 country totals and the excluded beneficiary. Annex II §§3.2 and 3.4.1 govern the reported cells. Article 213(1)(d) requires an enforceable contract at the reporting date.
+
+**Verified red** — on `a712d815`, the next-day contract reduced RWEA to £23,200. The expected £60,000 is the retained £200,000 × 20% CCF × 150% borrower risk weight. The preceding-day and same-day controls passed at £23,200.
+
 ## 2026-12-01 — quarterly loan, FX, provision and group inputs (D01/D02/D06/D08)
 
 **Escape class** — `path-never-exercised`. The golden ledgers supplied a balance, a unique FX quote, current provisions and an explicit lending-group feed.
@@ -60,6 +68,14 @@ The test portfolios reproduced a duplicated provision and inconsistent reporting
 **Gate change** — `tests/integration/test_reporting_intake_controls.py` prices an independently calculated EUR 1m institution loan in the file loaders and in memory. It removes or nulls principal, repeats or contradicts the quote, moves a provision across the reporting boundary, and removes the mandatory relationship feed. Valid zero principal and a header-only group table remain covered. A failed calculation cannot produce a filing package.
 
 **Verified red** — on `9944ccb4`, `pytest tests/integration/test_reporting_intake_controls.py` produced 27 failures and 9 passes before the fixes. Missing principal still emitted a zero loan, duplicated quotes raised no DQ004, June's provision reduced March EAD from £880,000 to £780,000, and a missing group table still allowed calculation through each file loader.
+
+## 2026-12-04 — foreign-currency A-IRB facility EAD
+
+**Escape class** — `path-never-exercised`. The multicurrency case used supervisory conversion factors, while the flat facility with its own EAD was denominated in sterling.
+
+**Gate change** — `tests/conformance/test_pra001_complex_airb_facilities.py` checks five EUR cases against sterling EAD, corporate RWEA and expected loss in OF08 and OF09. For a partially drawn facility Article 166D(3) permits the institution to “assign a single exposure value to each such facility”. Annex II §3.3.3.1 puts the off-balance difference in OF08.01 r0030 and in the separate c0120 table variant. The controls vary the FX rate, the drawn balance and whether the paragraph 5 floor binds.
+
+**Verified red** — on `a712d815`, four controls failed. At £0.80/€, a €1,500 estimate with €1,200 drawn reported £2,460 total EAD, against £1,200 (£960 drawn and £240 off balance). A fully drawn €2,000 loan with a €2,500 estimate reported £1,600, against £2,000. The fully drawn floor control passed before the change.
 
 ## Related
 
@@ -108,6 +124,14 @@ The elected short-maturity book preserves its four original loans and adds an £
 The period-source control now rejects a missing opening book and a flat balance with no movement ledger. The REST filing regression submits offsetting £200 movements through the dated request model. A separate 81-run census found that OF08.02 c0005 is a string in CRR and the numeric typed ordinal in Basel 3.1. The census now counts the numeric coordinate once; 263 of 339 column coordinates are live.
 
 The period-change diagnostic uses the filing reconciliation’s absolute £0.01 tolerance. Before the fix a £0.00000000745 floating-point difference on the £48.16m CRM book incorrectly signalled a movement. The regression checks both signs, the unchanged reported stocks and the continuing requirement for a sourced period ledger.
+
+## 2026-12-04 — a shared A-IRB line added its whole estimate to the drawn loan
+
+**Escape class** — `path-never-exercised`. The existing filing-refusal case used an umbrella with multiple sublimits. A single limit available to two borrowers reached a different calculation path.
+
+**Gate change** — `tests/conformance/test_pra001_complex_airb_facilities.py` exercises a £2,000 line shared by borrowers in GB and FR. FR has drawn £1,200. The whole-facility estimate is £1,500 and the Article 166D(5)(b) floor is £1,360. The source supplies no approved attribution of the £300 residual. The test requires CRM035 on the facility and refusal of public filing, including with both export overrides. With supervisory conversion and no estimate the same book reports £1,520 EAD in OF08 and OF09.
+
+**Verified red** — on `a712d815`, the new shared-line test received no critical finding. The diagnostic exposure ledger added £1,200 and £1,500. The shared-line control passed. P2.117 tracks the model attribution needed to produce a return from the affected input.
 
 ## 2026-08-09 — Estate coverage is measured to four decimal places and gated on nothing
 
@@ -6155,3 +6179,10 @@ The acceptance case `test_capital_reporting_controls.py` writes the standard fil
 - **Lesson**: graduated (ledger, 2026-12-03). An open-ended range on the
   library every figure is computed with is a gate that was never built: the
   lock tests one version and the range ships all of them.
+
+## 2026-12-04 — PRA001 reported the standardised RWEA total with both ECAI determinants empty
+
+- **Escape.** An export bond with three nominated assessments reported £23,200 in OF07.00.01.01 c0220 and no c0230. An unrated connected corporate SME group reported £926,500 with no c0235. A rated shared revolver and its linked LC reported £390,000 with no c0230. The emitter read a synthetic input column missing from the sealed ledger. Arelle and the native rules engine both found the published warning boe_b0703 on the bond.
+- **Repair.** For a Basel 3.1 lending population with identifiable ratings, read the obligor's own external assessment on the retained leg and the provider's assessment when substitution was applied. Use the existing post-CRM sheet, row and RWEA measure. The dated Annex puts the determinants in c0230/c0235. The taxonomy permits them on r0010 and relevant risk-weight rows. It has neither determinant on r0080. The total sheet sums class sheets, so both determinants stay empty if any leg in the population still needs attribution.
+- **Proof.** The three end-to-end cases in `test_pra001_lending_ecai.py` failed before the change. They now produce the independently priced amounts. The provider test also removes the borrower's rating and then the bank's rating independently. The corrected bond's bank sheet reports £18,400 and its corporate sheet £4,800. Arelle evaluated 336 published rules for its three templates. Of these, 140 held and 196 did not fire. No rule broke, no worker was lost and the native engine agreed on all 1,441 statuses.
+- **Open scope under P2.1.** General attribution of sovereign-derived treatment (c0240), simple-method collateral, unevidenced provider ratings and the treatment of classes outside the Annex's cited Article 112 list remain open. A reported weight or an assessment used only as a reference for another entity cannot establish the nominated assessment of the exposure. Columns c0230/c0235 can therefore remain blank on a mixed book. The six retail-only simulations in this review retain the warning. See Annex II pp. 86–87 and the Bank's taxonomy 4.1.1 rule boe_b0703.

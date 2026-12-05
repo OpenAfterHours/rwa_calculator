@@ -162,6 +162,9 @@ class FXConverter:
                 .then(pl.col("interest") * pl.col("rate"))
                 .otherwise(pl.col("interest"))
                 .alias("interest"),
+                # A direct facility EAD is a monetary amount in the stated currency.
+                cs.by_name("ead_modelled", require_all=False)
+                * pl.col("fx_rate_applied").fill_null(1.0),
                 # Update currency to target where conversion applied
                 pl.when(pl.col("currency") == target_currency)
                 .then(pl.col("currency"))

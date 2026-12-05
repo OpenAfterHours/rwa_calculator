@@ -1110,13 +1110,13 @@ class CCFCalculator:
     ) -> pl.LazyFrame:
         """Allocate one facility EAD over its drawn loans and undrawn remainder.
 
-        For a flat, same-obligor facility in reporting currency with directly
+        For a flat, same-obligor facility valued in reporting currency with directly
         mapped A-IRB loans and one synthetic undrawn leg, its modelled EAD is
         the WHOLE facility amount.
         The drawn legs retain their Art. 166A(2) amounts. Annex II OF 08.01
         r0030 assigns the difference between total EAD and those amounts to OBS.
         Leave the single-row entry point and unresolved shared, multi-option
-        or nested facility allocation and FX policy unchanged.
+        or nested facility allocations to their separate controls.
         """
         required = {
             "counterparty_reference",
@@ -1124,7 +1124,7 @@ class CCFCalculator:
             "facility_hierarchy_depth",
             "is_facility_share_candidate",
             "mof_risk_type_source",
-            "original_currency",
+            "currency",
             "root_facility_reference",
         }
         if not required <= columns:
@@ -1142,7 +1142,7 @@ class CCFCalculator:
         member = (
             is_airb
             & (pl.col("facility_hierarchy_depth") == 1)
-            & (pl.col("original_currency") == reporting_currency)
+            & (pl.col("currency") == reporting_currency)
             & pl.col("counterparty_reference").is_not_null()
             & (drawn_loan | modelled_obs)
         )

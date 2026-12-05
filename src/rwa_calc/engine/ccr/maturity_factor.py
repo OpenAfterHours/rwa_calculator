@@ -55,7 +55,7 @@ _MF_DISPUTE_THRESHOLD = _PACK.int_param("mf_margined_dispute_threshold").value
 _MF_DISPUTE_MULTIPLIER = _PACK.int_param("mf_margined_dispute_multiplier").value
 _SA_CCR_BUSINESS_DAYS_PER_YEAR = _PACK.int_param("sa_ccr_business_days_per_year").value
 # Art. 279c(1) / BCBS CRE52.47-52.48 fn.13: unmargined residual maturity M floored
-# at 10 BD (distinct from the Art. 279b start-date floor and the Art. 285 MPOR floors).
+# at 10 BD (distinct from the Art. 279b supervisory-duration floor and the Art. 285 MPOR floors).
 _MF_UNMARGINED_FLOOR_DAYS = _PACK.int_param("mf_unmargined_floor_days").value
 
 

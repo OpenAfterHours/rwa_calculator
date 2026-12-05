@@ -81,9 +81,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/aggregator/aggregator.py:1063:1359"
     ```
 
-??? quote "`_null_entity_type_warnings` — src/rwa_calc/engine/classify/audit.py:818"
+??? quote "`_null_entity_type_warnings` — src/rwa_calc/engine/classify/audit.py:824"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:818:849"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:824:855"
     ```
 
 ??? quote "`classify` — src/rwa_calc/engine/classify/classifier.py:113"
@@ -374,9 +374,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:812:922"
     ```
 
-??? quote "`collect_group_threshold_warnings` — src/rwa_calc/engine/classify/audit.py:440"
+??? quote "`collect_group_threshold_warnings` — src/rwa_calc/engine/classify/audit.py:446"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:440:501"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:446:507"
     ```
 
 ??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:138"
@@ -1959,9 +1959,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/ccr/pfe.py:189:264"
     ```
 
-??? quote "`map_trade_risk_categories` — src/rwa_calc/engine/ccr/risk_categories.py:89"
+??? quote "`map_trade_risk_categories` — src/rwa_calc/engine/ccr/risk_categories.py:88"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:89:143"
+    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:88:142"
     ```
 
 
@@ -1985,29 +1985,29 @@ Last generated: 2026-12-04.
 
 ### CRR Art. 279 — Treatment of collateral
 
-??? quote "`compute_adjusted_notional_ir` — src/rwa_calc/engine/ccr/adjusted_notional.py:90"
+??? quote "`compute_adjusted_notional_ir` — src/rwa_calc/engine/ccr/adjusted_notional.py:99"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:90:141"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:99:136"
     ```
 
-??? quote "`compute_adjusted_notional_fx` — src/rwa_calc/engine/ccr/adjusted_notional.py:144"
+??? quote "`compute_adjusted_notional_fx` — src/rwa_calc/engine/ccr/adjusted_notional.py:139"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:144:309"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:139:304"
     ```
 
-??? quote "`compute_adjusted_notional_credit` — src/rwa_calc/engine/ccr/adjusted_notional.py:312"
+??? quote "`compute_adjusted_notional_credit` — src/rwa_calc/engine/ccr/adjusted_notional.py:307"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:312:371"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:307:352"
     ```
 
-??? quote "`compute_adjusted_notional_equity` — src/rwa_calc/engine/ccr/adjusted_notional.py:374"
+??? quote "`compute_adjusted_notional_equity` — src/rwa_calc/engine/ccr/adjusted_notional.py:355"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:374:440"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:355:421"
     ```
 
-??? quote "`compute_adjusted_notional_commodity` — src/rwa_calc/engine/ccr/adjusted_notional.py:443"
+??? quote "`compute_adjusted_notional_commodity` — src/rwa_calc/engine/ccr/adjusted_notional.py:424"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:443:503"
+    --8<-- "src/rwa_calc/engine/ccr/adjusted_notional.py:424:484"
     ```
 
 ??? quote "`compute_maturity_factor_unmargined` — src/rwa_calc/engine/ccr/maturity_factor.py:65"
@@ -2025,9 +2025,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/ccr/maturity_factor.py:206:270"
     ```
 
-??? quote "`compute_adjusted_notional_other` — src/rwa_calc/engine/ccr/risk_categories.py:146"
+??? quote "`compute_adjusted_notional_other` — src/rwa_calc/engine/ccr/risk_categories.py:145"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:146:191"
+    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:145:186"
     ```
 
 
@@ -2051,9 +2051,9 @@ Last generated: 2026-12-04.
 
 ### CRR Art. 280 — Calculation of risk positions
 
-??? quote "`compute_addon_other` — src/rwa_calc/engine/ccr/risk_categories.py:194"
+??? quote "`compute_addon_other` — src/rwa_calc/engine/ccr/risk_categories.py:189"
     ```python
-    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:194:234"
+    --8<-- "src/rwa_calc/engine/ccr/risk_categories.py:189:229"
     ```
 
 
@@ -2391,9 +2391,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/aggregator/aggregator.py:673:820"
     ```
 
-??? quote "`_null_entity_type_warnings` — src/rwa_calc/engine/classify/audit.py:819"
+??? quote "`_null_entity_type_warnings` — src/rwa_calc/engine/classify/audit.py:825"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:818:849"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:824:855"
     ```
 
 
@@ -2609,9 +2609,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:812:922"
     ```
 
-??? quote "`collect_group_threshold_warnings` — src/rwa_calc/engine/classify/audit.py:441"
+??? quote "`collect_group_threshold_warnings` — src/rwa_calc/engine/classify/audit.py:447"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:440:501"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:446:507"
     ```
 
 ??? quote "`whole_group_increments` — src/rwa_calc/engine/hierarchy/group_obligor.py:82"
@@ -3055,9 +3055,9 @@ Last generated: 2026-12-04.
 
 ### PS1/26, paragraph 147A — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_fi_scalar_fse_warnings` — src/rwa_calc/engine/classify/audit.py:749"
+??? quote "`_fi_scalar_fse_warnings` — src/rwa_calc/engine/classify/audit.py:755"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:748:799"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:754:805"
     ```
 
 ??? quote "`build_sl_irb_permission_expr` — src/rwa_calc/engine/classify/permissions.py:468"
@@ -3104,9 +3104,9 @@ Last generated: 2026-12-04.
     --8<-- "src/rwa_calc/engine/classify/approach.py:123:146"
     ```
 
-??? quote "`_fi_scalar_fse_warnings` — src/rwa_calc/engine/classify/audit.py:748"
+??? quote "`_fi_scalar_fse_warnings` — src/rwa_calc/engine/classify/audit.py:754"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/audit.py:748:799"
+    --8<-- "src/rwa_calc/engine/classify/audit.py:754:805"
     ```
 
 ??? quote "`classify_exposure_subtypes` — src/rwa_calc/engine/classify/subtypes.py:139"
@@ -3343,14 +3343,14 @@ Last generated: 2026-12-04.
 
 ### PS1/26, paragraph 166D — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_reconcile_linked_facility_ead` — src/rwa_calc/engine/ccf.py:1100"
+??? quote "`_reconcile_linked_facility_ead` — src/rwa_calc/engine/ccf.py:1101"
     ```python
-    --8<-- "src/rwa_calc/engine/ccf.py:1100:1171"
+    --8<-- "src/rwa_calc/engine/ccf.py:1101:1172"
     ```
 
-??? quote "`_is_revolving_loan_commitment` — src/rwa_calc/engine/ccf.py:1229"
+??? quote "`_is_revolving_loan_commitment` — src/rwa_calc/engine/ccf.py:1230"
     ```python
-    --8<-- "src/rwa_calc/engine/ccf.py:1229:1242"
+    --8<-- "src/rwa_calc/engine/ccf.py:1230:1243"
     ```
 
 ??? quote "`apply_post_model_adjustments` — src/rwa_calc/engine/irb/adjustments.py:162"

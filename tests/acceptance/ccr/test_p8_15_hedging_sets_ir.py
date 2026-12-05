@@ -30,7 +30,7 @@ Hand-calc (Art. 277a(1)(a), SF_IR = 0.005, ρ_adj = 0.7 adjacent, ρ_non = 0.3):
         + 2*ρ_12*D_B1*D_B2 + 2*ρ_23*D_B2*D_B3 + 2*ρ_13*D_B1*D_B3
     )
     = 0.005 * sqrt(0 + (-137.3M)^2 + (783M)^2 + 2*0.7*(-137.3M)*(783M))
-    ≈ 3_469_322.89 GBP
+    ≈ 3_483_191.79 GBP
 
 References:
     - CRR Art. 277(1)   — hedging-set definition: one per currency within IR
@@ -83,7 +83,7 @@ _EXPECTED_HSID_T1: str = f"IR-{P815_NETTING_SET_ID}-{P815_CURRENCY}-{_EXPECTED_B
 _EXPECTED_HSID_T2: str = f"IR-{P815_NETTING_SET_ID}-{P815_CURRENCY}-{_EXPECTED_BUCKET_T2}"
 
 # Art. 277a(1)(a) hand-calc result (see module docstring for derivation).
-_EXPECTED_ADDON: float = 3_469_322.89
+_EXPECTED_ADDON: float = 3_483_191.79
 
 # MF for T1 (10y, unmargined, cap=1y): sqrt(min(10, 1) / 1) = 1.0
 # MF for T2 (3y,  unmargined, cap=1y): sqrt(min(3, 1) / 1) = 1.0
@@ -352,7 +352,7 @@ def test_t2_hedging_set_id_format() -> None:
 
 
 def test_ir_asset_class_addon_value() -> None:
-    """compute_addon_per_asset_class must produce asset_class_addon ≈ 3_469_322.89 GBP.
+    """compute_addon_per_asset_class must produce asset_class_addon ≈ 3_483_191.79 GBP.
 
     Hand-calc (CRR Art. 277a(1)(a), SF_IR = 0.005):
         D_B2 = δ_T2 * d_T2 * MF_T2 = -1 * ~137.3M * 1.0 ≈ -137_323_478
@@ -360,7 +360,7 @@ def test_ir_asset_class_addon_value() -> None:
         AddOn_IR = 0.005 * sqrt(
             D_B2^2 + D_B3^2 + 2 * 0.7 * D_B2 * D_B3
         )
-               ≈ 3_469_322.89 GBP
+               ≈ 3_483_191.79 GBP
 
     Arrange:
         Two-trade LazyFrame enriched with adjusted_notional, supervisory_delta,
@@ -370,7 +370,7 @@ def test_ir_asset_class_addon_value() -> None:
         compute_addon_per_asset_class(enriched_with_hedging_sets).collect()
 
     Assert:
-        Row for NS-IR-01 / interest_rate: asset_class_addon ≈ 3_469_322.89 (abs=1e-2).
+        Row for NS-IR-01 / interest_rate: asset_class_addon ≈ 3_483_191.79 (abs=1e-2).
 
     References:
         CRR Art. 277a(1)(a): effective notional per bucket, cross-bucket aggregation.

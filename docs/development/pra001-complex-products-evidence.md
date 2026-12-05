@@ -5,6 +5,8 @@ in lending. Use the effective PRA rules to decide the expected treatment.
 The examples below are synthetic, not reconstructions of the named deals and
 not a statement that any particular guarantee or exposure is eligible.
 
+[100 additional scenarios with cell-level comparisons and filing validation](pra001-100-scenarios/README.md)
+
 ## Why these cases
 
 | Product structure | What it can break | Test design |
@@ -107,6 +109,12 @@ for diagnosis, not as filing evidence. The portfolio total is not
 permission to invent a borrower, geography or LGD split. More complex fully drawn attribution is tracked
 separately as P2.118.
 
+A flat limit shared by GB and FR borrowers has the same attribution problem
+when FR has drawn £1,200 and the root supplies one £1,500 estimate. The
+calculator previously allowed £2,700 through. The public calculation now
+flags CRM035 before export. With no own estimate the same £2,000 line
+reports £1,520 EAD in OF08 and OF09 (£1,200 drawn plus 40% of £800).
+
 ## Remaining combinations
 
 These are deliberately not counted as coverage:
@@ -172,3 +180,5 @@ hand-worked from fixture inputs and policy, not from output totals.
   £100k, r0070 and OF08.02 report £750k, and the £850k total and £450k
   r0175 memo remain unchanged. Also check the separately calculated RWEA
   and expected loss and the published grade tie-outs.
+
+The [4 December 2026 simulation review](pra001-review-2026-12-04/README.md) records four fixes, 33 independent EAD and RWEA comparisons, the underlying taxonomy cells, reproduced validation findings and outstanding filing questions.

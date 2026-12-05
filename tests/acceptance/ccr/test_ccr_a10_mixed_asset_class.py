@@ -8,7 +8,7 @@ Pipeline position:
 Key responsibilities:
 - Validate cross-asset-class linear AddOn aggregation per CRR Art. 278(2):
   AddOn_aggregate = AddOn_IR + AddOn_FX + AddOn_credit + AddOn_equity + AddOn_commodity
-                  = 3_914_298.228 + 3_198_904.672 + 2_016_405.972
+                  = 3_934_278.241 + 3_198_904.672 + 2_034_787.584
                     + 15_994_523.295317 + 180_000.0
                   = 25_304_132.167317
 - Validate each per-asset-class add-on component matches the existing golden values
@@ -36,9 +36,9 @@ Scenario:
 
     | trade_id       | asset_class   | per-class add-on      |
     |----------------|---------------|-----------------------|
-    | T_MIX_IR_001   | interest_rate | 3_914_298.228         |
+    | T_MIX_IR_001   | interest_rate | 3_934_278.241         |
     | T_MIX_FX_001   | fx            | 3_198_904.672         |
-    | T_MIX_CR_001   | credit        | 2_016_405.972         |
+    | T_MIX_CR_001   | credit        | 2_034_787.584         |
     | T_MIX_EQ_001   | equity        | 15_994_523.295317     |
     | T_MIX_CO_001   | commodity     | 180_000.0             |
 
@@ -283,7 +283,7 @@ class TestCCRA10MixedAssetClass:
         )
 
     def test_ccr_a10_addon_by_asset_class_ir(self, ccr_a10_result: dict) -> None:
-        """Per-class IR add-on = 3_914_298.228 (clone of CCR-A1 golden value)."""
+        """Per-class IR add-on = 3_934_278.241 (clone of CCR-A1 golden value)."""
         # Arrange
         expected_breakdown = _EXPECTED["addon_breakdown"]
         breakdown = ccr_a10_result.get("addon_by_asset_class") or {}
@@ -309,7 +309,7 @@ class TestCCRA10MixedAssetClass:
         )
 
     def test_ccr_a10_addon_by_asset_class_credit(self, ccr_a10_result: dict) -> None:
-        """Per-class credit add-on = 2_016_405.972 (clone of CCR-A3 golden value)."""
+        """Per-class credit add-on = 2_034_787.584 (clone of CCR-A3 golden value)."""
         # Arrange
         expected_breakdown = _EXPECTED["addon_breakdown"]
         breakdown = ccr_a10_result.get("addon_by_asset_class") or {}

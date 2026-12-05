@@ -401,7 +401,7 @@ def collect_classified_frame_warnings(
             severity=ErrorSeverity.CRITICAL,
             category=ErrorCategory.DATA_QUALITY,
             message=(
-                "One A-IRB whole-facility EAD would be counted on multiple legs. "
+                "One A-IRB whole-facility EAD cannot be attributed to the booked legs. "
                 "Supply a validated non-overlapping facility/model allocation; "
                 "this calculation cannot be filed."
             ),
@@ -417,9 +417,10 @@ def collect_classified_frame_warnings(
 def _ambiguous_umbrella_estimates() -> pl.Expr:
     """List roots whose own estimate would be copied onto actual MOF legs.
 
-    The facility-share fan-out produces candidates, not additive exposures.
-    A separate child estimate is not a copy of the root estimate. Leave the
-    diagnostic ledger intact, but mark the public run failed before filing.
+    Multi-option legs can repeat the estimate. A shared undrawn candidate
+    can also claim the whole estimate in addition to the actual drawings.
+    Only one candidate survives pricing, but that does not assign the
+    facility estimate between the drawn borrowers and the residual.
     """
     root_key = "root_facility_reference"
     root = pl.col(root_key)
@@ -429,14 +430,18 @@ def _ambiguous_umbrella_estimates() -> pl.Expr:
         & pl.col("is_revolving")
         & pl.col("is_obs_commitment")
         & ~pl.col("is_purchased_receivable_commitment").eq_missing(True)
-        & ~pl.col("is_facility_share_candidate").eq_missing(True)
         & pl.col("ead_modelled").is_not_null()
         & (pl.col("nominal_amount") > 0)
         & (pl.col("source_facility_reference") == root)
     )
-    is_sublimit = candidate & pl.col("mof_risk_type_source").is_not_null()
+    shared = pl.col("is_facility_share_candidate").eq_missing(True)
+    additive = candidate & ~shared
+    is_sublimit = additive & pl.col("mof_risk_type_source").is_not_null()
+    drawn = (pl.col("exposure_type") == "loan") & (pl.col("drawn_amount") > 0)
     ambiguous = partition_by_nullable(
-        ((candidate.sum() > 1) & is_sublimit.any()).over(root_key),
+        (
+            ((additive.sum() > 1) & is_sublimit.any()) | ((candidate & shared).any() & drawn.any())
+        ).over(root_key),
         root_key,
         pl.lit(False),
     )

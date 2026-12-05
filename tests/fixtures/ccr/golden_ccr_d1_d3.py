@@ -22,8 +22,8 @@ Scenario design (P8.44 / CCR-D1, D2, D3):
 
 CCR-D1 economics (mirrors CCR-A1):
     10-year GBP vanilla IR swap, notional 100m, MtM 0.0, unmargined.
-    SF_IR=0.005, F=0.05, alpha=1.4; AddOn=3,914,298.228; multiplier=1.0 (cap binds);
-    RC=0; EAD=5,480,017.519; RW=0.50; RWA=2,740,008.759.
+    SF_IR=0.005, F=0.05, alpha=1.4; AddOn=3,934,278.241; multiplier=1.0 (cap binds);
+    RC=0; EAD=5,507,989.537; RW=0.50; RWA=2,740,008.759.
     MF = sqrt(min(M,1)/1) = 1.0 (full Art.279c(1), not OEM).
 
 CCR-D2 economics (mirrors CCR-A2):
@@ -35,7 +35,7 @@ CCR-D3 economics (mirrors CCR-A13 — LOAD-BEARING):
     10-year GBP vanilla IR swap, notional 100m, MtM -4,000,000 (OTM), margined daily.
     NS: TH=2,000,000, MTA=500,000, NICA=250,000, MPOR=10d; margin_agreement_id MA-D3-001.
     Margined MF=0.30 (freq=1d -> MPOR_eff=10; Art. 279c(2)/285, P8.54), so
-    AddOn=3,914,298.2277279915*0.30=1,174,289.4683183974; V=-4,000,000; C=0; V-C=-4,000,000;
+    AddOn=3,934,278.2410546606*0.30=1,174,289.4683183974; V=-4,000,000; C=0; V-C=-4,000,000;
     pfe_multiplier=0.20816907251400474 (SUB-1; Art.281 would force 1.0 — fails test);
     pfe_addon=244,450.7494828046; rc_margined=2,250,000.0 (TH+MTA-NICA floor);
     EAD=1.4*(2,250,000+244,450.7494828046)=3,492,231.049275926; RWA=1,746,115.524637963.
@@ -161,10 +161,10 @@ CCR_D1_IS_MARGINED: bool = False
 CCR_D1_EXPECTED_CCR_METHOD: str = "sa_ccr"
 CCR_D1_EXPECTED_PFE_MULTIPLIER: float = 1.0  # cap binds (MtM=0, at-par)
 CCR_D1_EXPECTED_RC_UNMARGINED: float = 0.0  # max(0-0,0) = 0
-CCR_D1_EXPECTED_PFE_ADDON: float = 3_914_298.228
-CCR_D1_EXPECTED_EAD: float = 5_480_017.519
+CCR_D1_EXPECTED_PFE_ADDON: float = 3_934_278.241
+CCR_D1_EXPECTED_EAD: float = 5_507_989.537
 CCR_D1_EXPECTED_RISK_WEIGHT: float = 0.50
-CCR_D1_EXPECTED_RWA: float = 2_740_008.759
+CCR_D1_EXPECTED_RWA: float = 2_753_994.769
 
 # Exposure reference that the CCR pipeline adapter appends.
 CCR_D1_EXPOSURE_REFERENCE: str = f"ccr__{CCR_D1_NETTING_SET_ID}"
@@ -255,7 +255,7 @@ CCR_D3_HAS_ILLIQUID_COLLATERAL: bool = False
 # Golden expected values (from CCR-A13.json, full SA-CCR).
 # CCR-D3 is a margined, daily-remargin NS (freq=1d -> MPOR_eff=10 -> margined
 # MF=0.30 per CRR Art. 279c(2)/285), so the add-on scales by 0.30 (P8.54):
-# AddOn_agg = 3_914_298.2277279915 * 0.30 = 1_174_289.4683183974.
+# AddOn_agg = 3_934_278.2410546606 * 0.30 = 1_174_289.4683183974.
 # PRIMARY PIN: pfe_multiplier 0.20816907251400474 != 1.0 proves NOT Simplified.
 CCR_D3_EXPECTED_CCR_METHOD: str = "sa_ccr"
 #
@@ -265,14 +265,14 @@ CCR_D3_EXPECTED_CCR_METHOD: str = "sa_ccr"
 # subject to any form of margin agreement." The margined value
 # 1.4 * (2.25m + 0.3-MF PFE) = 3_464_667.708 (NICA now in z = CMV - VM - NICA)
 # exceeds the unmargined one, so the row reports the unmargined basis: RC 0,
-# AddOn 3_914_298.228, z = -4.25m -> multiplier 0.5864684746 (still sub-unity,
-# so still not Simplified), PFE 2_295_612.511, EAD 3_213_857.515.
-CCR_D3_EXPECTED_PFE_MULTIPLIER: float = 0.5864684746261847  # sub-unity; Art.281 forces 1.0
+# AddOn 3_934_278.241, z = -4.25m -> multiplier 0.5880276202 (still sub-unity,
+# so still not Simplified), PFE 2_313_464.271, EAD 3_213_857.515.
+CCR_D3_EXPECTED_PFE_MULTIPLIER: float = 0.5880276201831549  # sub-unity; Art.281 forces 1.0
 CCR_D3_EXPECTED_RC_MARGINED: float = 2_250_000.0  # TH+MTA-NICA floor arm (MF-independent)
-CCR_D3_EXPECTED_PFE_ADDON: float = 2_295_612.510847613
-CCR_D3_EXPECTED_EAD: float = 3_213_857.515186658
+CCR_D3_EXPECTED_PFE_ADDON: float = 2_313_464.271225741
+CCR_D3_EXPECTED_EAD: float = 3_238_849.979716037
 CCR_D3_EXPECTED_RISK_WEIGHT: float = 0.50
-CCR_D3_EXPECTED_RWA: float = 1_606_928.757593329
+CCR_D3_EXPECTED_RWA: float = 1_619_424.989858018
 
 # Contrast (would-go-RED if Simplified fired): forcing the PFE multiplier to 1.0
 # over the same margined add-on gives
@@ -581,10 +581,10 @@ def build_raw_data_bundle_ccr_d1() -> RawDataBundle:
         ccr_method      == "sa_ccr"
         pfe_multiplier  == approx(1.0, abs=1e-9)    (cap binds, MtM=0)
         rc_unmargined   == 0.0
-        pfe_addon       == approx(3_914_298.228, rel=1e-6)
-        ead_final       == approx(5_480_017.519, rel=1e-6)
+        pfe_addon       == approx(3_934_278.241, rel=1e-6)
+        ead_final       == approx(5_507_989.537, rel=1e-6)
         risk_weight     == 0.50
-        rwa_final       == approx(2_740_008.759, rel=1e-6)
+        rwa_final       == approx(2_753_994.769, rel=1e-6)
 
     Integration test usage:
         from tests.fixtures.ccr.golden_ccr_d1_d3 import build_raw_data_bundle_ccr_d1

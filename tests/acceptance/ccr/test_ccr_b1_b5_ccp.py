@@ -21,7 +21,7 @@ Scenario (P8.42 / NS-NONQCCP-B5):
 
     EAD invariant (load-bearing):
         SA-CCR inputs are byte-identical to CCR-A1, so ead_final must equal
-        CCR-A1.json["ead_final"] = 5_480_017.519 (rel=1e-6).
+        CCR-A1.json["ead_final"] = 5_507_989.537 (rel=1e-6).
         The literal is NOT transcribed here; it is loaded from the JSON at test time.
 
 Note — B1-B4 / QCCP paths are covered by separate files:
@@ -222,7 +222,7 @@ class TestCCRB5NonQCCPInstitutionCQS1:
 
         References:
             CRR Art. 274(2) — EAD = alpha * (RC + PFE); EAD is counterparty-agnostic.
-            tests/expected_outputs/ccr/CCR-A1.json — anchor (ead_final 5_480_017.519).
+            tests/expected_outputs/ccr/CCR-A1.json — anchor (ead_final 5_507_989.537).
         """
         # Arrange
         expected_ead = _CCR_A1_EAD_FINAL  # loaded from CCR-A1.json, not transcribed

@@ -111,12 +111,12 @@
       "templates_covered": 8
     },
     "b31/irb-classes": {
-      "PASS": 178,
-      "FAIL": 4,
-      "VACUOUS": 213,
-      "NOT_EVALUATED": 400,
+      "PASS": 181,
+      "FAIL": 3,
+      "VACUOUS": 212,
+      "NOT_EVALUATED": 399,
       "rules_enforced": 795,
-      "rules_executed": 395,
+      "rules_executed": 396,
       "templates_emitted": 10,
       "templates_covered": 10
     },
@@ -131,12 +131,12 @@
       "templates_covered": 11
     },
     "b31/crm-substitution": {
-      "PASS": 204,
-      "FAIL": 4,
-      "VACUOUS": 205,
-      "NOT_EVALUATED": 382,
+      "PASS": 207,
+      "FAIL": 3,
+      "VACUOUS": 204,
+      "NOT_EVALUATED": 381,
       "rules_enforced": 795,
-      "rules_executed": 413,
+      "rules_executed": 414,
       "templates_emitted": 11,
       "templates_covered": 11
     },
@@ -151,12 +151,12 @@
       "templates_covered": 4
     },
     "b31/re-split": {
-      "PASS": 74,
+      "PASS": 76,
       "FAIL": 1,
-      "VACUOUS": 138,
-      "NOT_EVALUATED": 582,
+      "VACUOUS": 137,
+      "NOT_EVALUATED": 581,
       "rules_enforced": 795,
-      "rules_executed": 213,
+      "rules_executed": 214,
       "templates_emitted": 3,
       "templates_covered": 3
     },
@@ -211,12 +211,12 @@
       "templates_covered": 4
     },
     "b31/netting": {
-      "PASS": 59,
-      "FAIL": 1,
-      "VACUOUS": 135,
-      "NOT_EVALUATED": 600,
+      "PASS": 62,
+      "FAIL": 0,
+      "VACUOUS": 134,
+      "NOT_EVALUATED": 599,
       "rules_enforced": 795,
-      "rules_executed": 195,
+      "rules_executed": 196,
       "templates_emitted": 3,
       "templates_covered": 3
     },
@@ -231,12 +231,12 @@
       "templates_covered": 4
     },
     "b31/netting-mismatch": {
-      "PASS": 61,
-      "FAIL": 1,
-      "VACUOUS": 133,
-      "NOT_EVALUATED": 600,
+      "PASS": 64,
+      "FAIL": 0,
+      "VACUOUS": 132,
+      "NOT_EVALUATED": 599,
       "rules_enforced": 795,
-      "rules_executed": 195,
+      "rules_executed": 196,
       "templates_emitted": 3,
       "templates_covered": 3
     },
@@ -261,12 +261,12 @@
       "templates_covered": 4
     },
     "b31/over-collateralised": {
-      "PASS": 61,
-      "FAIL": 1,
-      "VACUOUS": 133,
-      "NOT_EVALUATED": 600,
+      "PASS": 64,
+      "FAIL": 0,
+      "VACUOUS": 132,
+      "NOT_EVALUATED": 599,
       "rules_enforced": 795,
-      "rules_executed": 195,
+      "rules_executed": 196,
       "templates_emitted": 3,
       "templates_covered": 3
     },
@@ -291,22 +291,22 @@
       "templates_covered": 10
     },
     "b31/facility-share-binding": {
-      "PASS": 154,
-      "FAIL": 1,
+      "PASS": 156,
+      "FAIL": 0,
       "VACUOUS": 225,
-      "NOT_EVALUATED": 415,
+      "NOT_EVALUATED": 414,
       "rules_enforced": 795,
-      "rules_executed": 380,
+      "rules_executed": 381,
       "templates_emitted": 10,
       "templates_covered": 10
     },
     "b31/facility-share-nonbinding": {
-      "PASS": 147,
-      "FAIL": 2,
+      "PASS": 149,
+      "FAIL": 1,
       "VACUOUS": 231,
-      "NOT_EVALUATED": 415,
+      "NOT_EVALUATED": 414,
       "rules_enforced": 795,
-      "rules_executed": 380,
+      "rules_executed": 381,
       "templates_emitted": 10,
       "templates_covered": 10
     },
@@ -321,22 +321,22 @@
       "templates_covered": 4
     },
     "b31/row-scope": {
-      "PASS": 61,
+      "PASS": 62,
       "FAIL": 1,
       "VACUOUS": 151,
-      "NOT_EVALUATED": 582,
+      "NOT_EVALUATED": 581,
       "rules_enforced": 795,
-      "rules_executed": 213,
+      "rules_executed": 214,
       "templates_emitted": 3,
       "templates_covered": 3
     },
     "b31/equity-transitional": {
-      "PASS": 55,
+      "PASS": 57,
       "FAIL": 5,
-      "VACUOUS": 142,
-      "NOT_EVALUATED": 593,
+      "VACUOUS": 141,
+      "NOT_EVALUATED": 592,
       "rules_enforced": 795,
-      "rules_executed": 202,
+      "rules_executed": 203,
       "templates_emitted": 3,
       "templates_covered": 3
     },
@@ -391,12 +391,12 @@
       "templates_covered": 10
     },
     "b31/declined-guarantee": {
-      "PASS": 159,
-      "FAIL": 3,
+      "PASS": 161,
+      "FAIL": 2,
       "VACUOUS": 224,
-      "NOT_EVALUATED": 409,
+      "NOT_EVALUATED": 408,
       "rules_enforced": 795,
-      "rules_executed": 386,
+      "rules_executed": 387,
       "templates_emitted": 10,
       "templates_covered": 10
     },
@@ -441,22 +441,22 @@
       "templates_covered": 4
     },
     "b31/default-populations": {
-      "PASS": 95,
+      "PASS": 96,
       "FAIL": 2,
       "VACUOUS": 149,
-      "NOT_EVALUATED": 549,
+      "NOT_EVALUATED": 548,
       "rules_enforced": 795,
-      "rules_executed": 246,
+      "rules_executed": 247,
       "templates_emitted": 3,
       "templates_covered": 3
     },
     "b31/ig-election": {
-      "PASS": 149,
-      "FAIL": 3,
-      "VACUOUS": 233,
-      "NOT_EVALUATED": 410,
+      "PASS": 152,
+      "FAIL": 2,
+      "VACUOUS": 232,
+      "NOT_EVALUATED": 409,
       "rules_enforced": 795,
-      "rules_executed": 385,
+      "rules_executed": 386,
       "templates_emitted": 10,
       "templates_covered": 10
     },
@@ -681,12 +681,12 @@
       "templates_covered": 11
     },
     "b31/s-trea-basis": {
-      "PASS": 232,
-      "FAIL": 4,
-      "VACUOUS": 182,
-      "NOT_EVALUATED": 377,
+      "PASS": 235,
+      "FAIL": 3,
+      "VACUOUS": 181,
+      "NOT_EVALUATED": 376,
       "rules_enforced": 795,
-      "rules_executed": 418,
+      "rules_executed": 419,
       "templates_emitted": 11,
       "templates_covered": 11
     }
@@ -809,28 +809,18 @@
       "regime": "b31",
       "rule_id": "boe_b0703",
       "severity": "WARNING",
-      "reason": "our defect, plan item P2.1: OF 07.00 cols 0230/0235 (the two RWEA 'of which' determinants) are not produced under Basel 3.1, so c0220 = c0230 + c0235 compares a populated total against empty components on every row with RWEA. WARNING. The gateway breaks it too. OWNER: P2.1.",
+      "reason": "our defect, plan item P2.1: these Basel 3.1 populations still lack a complete OF07 nominated-assessment breakdown. The published c0220 = c0230 + c0235 equation compares populated RWEA with missing determinants. Ten registered lending books now supply the determinants and no longer break this warning. Mixed books, the sovereign-derived subset and the Annex class scope remain open. OWNER: P2.1.",
       "portfolios": [
         "ccr",
-        "crm-substitution",
-        "declined-guarantee",
         "default-populations",
         "equity-transitional",
-        "facility-share-binding",
-        "facility-share-nonbinding",
         "guarantor-sovereign",
-        "ig-election",
         "intragroup",
-        "irb-classes",
-        "netting",
-        "netting-mismatch",
         "off-bs",
-        "over-collateralised",
         "re-split",
         "rich",
         "row-scope",
         "rw-ladder",
-        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -1612,42 +1602,6 @@
         "OF07.00.01.05"
       ],
       "expression": "{t: OF07.00.01.05, r: 0380, c: 0200} <= {t: OF07.00.01.05, r: 0380, c: 0150}"
-    },
-    {
-      "regime": "b31",
-      "rule_id": "boe_b0558",
-      "severity": "ERROR",
-      "reason": "unattributed - needs investigation: an OF 07.00 collateral / exposure-value relation on rows or columns the estate emits and leaves unpopulated; every operand is EMITTED BUT UNREPORTED (null) - 1512 cell(s) measured - and this rule's treat-missing-as-zero policy coalesces each to 0.0, so the comparison holds at 0 = 0. That is the LESSONS B1/B5 dead-cell signature: the layout has the cell and nothing writes to it. Measured: OF07.00.01.01[institution] r0140 c0240 = null, OF07.00.01.01[institution] r0140 c0235 = null, OF07.00.01.01[institution] r0150 c0240 = null.",
-      "portfolios": [
-        "ccr",
-        "crm-substitution",
-        "declined-guarantee",
-        "default-populations",
-        "equity-transitional",
-        "facility-share-binding",
-        "facility-share-nonbinding",
-        "guarantor-sovereign",
-        "ig-election",
-        "intragroup",
-        "irb-classes",
-        "netting",
-        "netting-mismatch",
-        "off-bs",
-        "over-collateralised",
-        "re-split",
-        "rich",
-        "row-scope",
-        "rw-ladder",
-        "s-trea-basis",
-        "sa-classes",
-        "sovereign-derived",
-        "unrated-covered-bond"
-      ],
-      "vacuous_coordinates": 280,
-      "tables": [
-        "OF07.00.01.01"
-      ],
-      "expression": "{t: OF07.00.01.01, c: 0240} <= {t: OF07.00.01.01, c: 0235}"
     },
     {
       "regime": "b31",
@@ -4983,28 +4937,18 @@
       "regime": "b31",
       "rule_id": "boe_b0703",
       "severity": "WARNING",
-      "reason": "our defect, plan item P2.1 (OF 07.00 columns 0230/0235/0240 are not produced under Basel 3.1): the rule asks RWEA (c0220) to equal its two 'of which' determinants (c0230 + c0235), and we report the total with neither determinant, so every row with RWEA breaks (e.g. rich sheet 0001 row 0010: 51,355,833.33 against nothing). The template-level engine breaks it too. WARNING. OWNER: P2.1. On row-scope the GBP 2m residential IPRE loan at 40% LTV carries GBP 600,000 RWEA (Article 124G). This appears in r0182 on sheets 0001 and 0010, adding two failing places; c0230 and c0235 both lack the with/without-ECAI split.",
+      "reason": "our defect, plan item P2.1: these Basel 3.1 populations still lack a complete OF07 nominated-assessment breakdown. The published c0220 = c0230 + c0235 equation compares populated RWEA with missing determinants. Ten registered lending books now supply the determinants and no longer break this warning. Mixed books, the sovereign-derived subset and the Annex class scope remain open. OWNER: P2.1.",
       "portfolios": [
         "ccr",
-        "crm-substitution",
-        "declined-guarantee",
         "default-populations",
         "equity-transitional",
-        "facility-share-binding",
-        "facility-share-nonbinding",
         "guarantor-sovereign",
-        "ig-election",
         "intragroup",
-        "irb-classes",
-        "netting",
-        "netting-mismatch",
         "off-bs",
-        "over-collateralised",
         "re-split",
         "rich",
         "row-scope",
         "rw-ladder",
-        "s-trea-basis",
         "sa-classes",
         "sovereign-derived",
         "unrated-covered-bond"
@@ -5016,40 +4960,16 @@
           "template_level": "FAIL (9 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
-        "crm-substitution": {
-          "satisfied": 19,
-          "unsatisfied": 9,
-          "template_level": "FAIL (9 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
-        "declined-guarantee": {
-          "satisfied": 14,
-          "unsatisfied": 4,
-          "template_level": "FAIL (4 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
         "default-populations": {
-          "satisfied": 13,
-          "unsatisfied": 16,
-          "template_level": "FAIL (16 failing coordinate(s))",
+          "satisfied": 16,
+          "unsatisfied": 13,
+          "template_level": "FAIL (13 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "equity-transitional": {
-          "satisfied": 13,
-          "unsatisfied": 11,
-          "template_level": "FAIL (11 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
-        "facility-share-binding": {
-          "satisfied": 14,
-          "unsatisfied": 6,
-          "template_level": "FAIL (6 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
-        "facility-share-nonbinding": {
-          "satisfied": 14,
-          "unsatisfied": 6,
-          "template_level": "FAIL (6 failing coordinate(s))",
+          "satisfied": 16,
+          "unsatisfied": 8,
+          "template_level": "FAIL (8 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "guarantor-sovereign": {
@@ -5058,34 +4978,10 @@
           "template_level": "FAIL (18 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
-        "ig-election": {
-          "satisfied": 14,
-          "unsatisfied": 4,
-          "template_level": "FAIL (4 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
         "intragroup": {
           "satisfied": 16,
           "unsatisfied": 7,
           "template_level": "FAIL (7 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
-        "irb-classes": {
-          "satisfied": 14,
-          "unsatisfied": 4,
-          "template_level": "FAIL (4 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
-        "netting": {
-          "satisfied": 14,
-          "unsatisfied": 4,
-          "template_level": "FAIL (4 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
-        "netting-mismatch": {
-          "satisfied": 14,
-          "unsatisfied": 4,
-          "template_level": "FAIL (4 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "off-bs": {
@@ -5094,16 +4990,10 @@
           "template_level": "FAIL (12 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
-        "over-collateralised": {
-          "satisfied": 14,
-          "unsatisfied": 4,
-          "template_level": "FAIL (4 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
         "re-split": {
-          "satisfied": 13,
-          "unsatisfied": 15,
-          "template_level": "FAIL (15 failing coordinate(s))",
+          "satisfied": 18,
+          "unsatisfied": 10,
+          "template_level": "FAIL (10 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "rich": {
@@ -5113,21 +5003,15 @@
           "place": "row 0010, sheet 0001"
         },
         "row-scope": {
-          "satisfied": 13,
-          "unsatisfied": 9,
-          "template_level": "FAIL (9 failing coordinate(s))",
+          "satisfied": 16,
+          "unsatisfied": 6,
+          "template_level": "FAIL (6 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "rw-ladder": {
           "satisfied": 8,
           "unsatisfied": 39,
           "template_level": "FAIL (39 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
-        "s-trea-basis": {
-          "satisfied": 14,
-          "unsatisfied": 4,
-          "template_level": "FAIL (4 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "sa-classes": {
@@ -6376,6 +6260,7 @@
       "boe_b0656",
       "boe_b0657_1",
       "boe_b0658",
+      "boe_b0662",
       "boe_b0664",
       "boe_b0665",
       "boe_b0666",

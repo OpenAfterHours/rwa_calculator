@@ -326,6 +326,12 @@ def test_agreed_priority_allocates_overlap_once_before_calculation(bank_first: b
     assert _fact(facts, _SA, _BANK, "0070", "0100") == alloc_bank
     assert _fact(facts, _SA, "0002", "0070", "0100") == alloc_crown
     assert _fact(facts, _SA, _TOTAL, "0070", "0220") == expected_rwa
+    # The unrated Crown contributes zero RWEA. The bank's RWEA is rated and
+    # the borrower's retained RWEA is unrated under Annex II pp. 86–87.
+    for sheet in (_TOTAL, _BANK):
+        assert _fact(facts, _SA, sheet, "0010", "0230") == alloc_bank * 0.30
+    for sheet in (_TOTAL, _CORPORATE):
+        assert _fact(facts, _SA, sheet, "0010", "0235") == 200_000
     for member, amount, rwa in (
         ("FR", 200_000, 200_000),
         ("DE", alloc_bank, alloc_bank * 0.30),

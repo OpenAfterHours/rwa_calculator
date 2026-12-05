@@ -1,0 +1,7 @@
+id,rule,arelle_status,arelle_satisfied,arelle_unsatisfied,native_agrees_verdict_and_counts,instance_sha256
+PRA-027,boe_b0703,FAIL,17,6,True,e403a6caa21221d4840689558afd41a06126f58335c0f44a5312a81f1f8ee721
+PRA-051,boe_b0703,PASS,22,0,True,84b8e466c7209cc4ceab53fbcacea256ff677b2470d5656c741b633f510262ce
+PRA-071,boe_b0785,PASS,14,0,True,fd067d52127ceeec74154afadbd0740aeefa6c57f1dcdd2d527e769937f462ef
+PRA-071,boe_b1053,FAIL,0,1,True,fd067d52127ceeec74154afadbd0740aeefa6c57f1dcdd2d527e769937f462ef
+PRA-071,boe_b1054,FAIL,0,1,True,fd067d52127ceeec74154afadbd0740aeefa6c57f1dcdd2d527e769937f462ef
+PRA-071,boe_b1055,FAIL,0,1,True,fd067d52127ceeec74154afadbd0740aeefa6c57f1dcdd2d527e769937f462ef

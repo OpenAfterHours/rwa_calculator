@@ -71,12 +71,12 @@
       "templates_covered": 6
     },
     "b31/ccr": {
-      "PASS": 69,
-      "FAIL": 1,
-      "VACUOUS": 129,
-      "NOT_EVALUATED": 596,
+      "PASS": 72,
+      "FAIL": 0,
+      "VACUOUS": 128,
+      "NOT_EVALUATED": 595,
       "rules_enforced": 795,
-      "rules_executed": 199,
+      "rules_executed": 200,
       "templates_emitted": 10,
       "templates_covered": 4
     },
@@ -511,12 +511,12 @@
       "templates_covered": 5
     },
     "b31/intragroup": {
-      "PASS": 71,
+      "PASS": 73,
       "FAIL": 1,
-      "VACUOUS": 132,
-      "NOT_EVALUATED": 591,
+      "VACUOUS": 131,
+      "NOT_EVALUATED": 590,
       "rules_enforced": 795,
-      "rules_executed": 204,
+      "rules_executed": 205,
       "templates_emitted": 5,
       "templates_covered": 4
     },
@@ -811,7 +811,6 @@
       "severity": "WARNING",
       "reason": "our defect, plan item P2.1: these Basel 3.1 populations still lack a complete OF07 nominated-assessment breakdown. The published c0220 = c0230 + c0235 equation compares populated RWEA with missing determinants. Ten registered lending books now supply the determinants and no longer break this warning. Mixed books, the sovereign-derived subset and the Annex class scope remain open. OWNER: P2.1.",
       "portfolios": [
-        "ccr",
         "default-populations",
         "equity-transitional",
         "guarantor-sovereign",
@@ -986,49 +985,49 @@
       "portfolio": "ccr",
       "template": "c34_03",
       "reason": "The active template-level rule inventory produced no verdict for the SA-CCR risk-category and ranked hedge-set breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 199
+      "rules_executed_on_this_run": 200
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "c34_10",
       "reason": "The active template-level rule inventory produced no verdict for the CCP trade, initial-margin and default-fund breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 199
+      "rules_executed_on_this_run": 200
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "of25_methods",
       "reason": "The active template-level rule inventory produced no verdict for the BA-CVA methodology selection on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 199
+      "rules_executed_on_this_run": 200
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "of25_notional",
       "reason": "The active template-level rule inventory produced no verdict for the uncleared derivatives notional on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 199
+      "rules_executed_on_this_run": 200
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "of25_reduced",
       "reason": "The active template-level rule inventory produced no verdict for the reduced BA-CVA decomposition on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 199
+      "rules_executed_on_this_run": 200
     },
     {
       "regime": "b31",
       "portfolio": "ccr",
       "template": "of25_summary",
       "reason": "The active template-level rule inventory produced no verdict for the total and SFT-only CVA charge and RWEA on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 199
+      "rules_executed_on_this_run": 200
     },
     {
       "regime": "b31",
       "portfolio": "intragroup",
       "template": "c34_03",
       "reason": "The active template-level rule inventory produced no verdict for the SA-CCR risk-category and ranked hedge-set breakdown on this book. The dated quarterly reporting acceptance controls place these published facts and apply the Bank gateway formulas to the canonical filing. The template-level coverage gap remains recorded.",
-      "rules_executed_on_this_run": 204
+      "rules_executed_on_this_run": 205
     },
     {
       "regime": "b31",
@@ -3474,7 +3473,7 @@
       "regime": "b31",
       "rule_id": "boe_b0993",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -3491,7 +3490,7 @@
       "regime": "b31",
       "rule_id": "boe_b0994",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -3508,7 +3507,7 @@
       "regime": "b31",
       "rule_id": "boe_b0995",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -4836,12 +4835,12 @@
       "by_portfolio": {
         "intragroup": {
           "satisfied": 0,
-          "unsatisfied": 7,
+          "unsatisfied": 9,
           "template_level": "NOT_EVALUATED (unsupported_grammar)",
           "place": "column of v0 0010, row of v0 0140"
         }
       },
-      "example": "intragroup: column of v0 0010, row of v0 0140 :: OF07.00.01.01 r0140;0170;0171;.. c0010;0030;0035;.. z0007 = 12,706,695.114841"
+      "example": "intragroup: column of v0 0010, row of v0 0140 :: OF07.00.01.01 r0140;0170;0171;.. c0010;0030;0035;.. z0007 = 12,709,492.316707"
     },
     {
       "regime": "b31",
@@ -4872,12 +4871,12 @@
       "by_portfolio": {
         "intragroup": {
           "satisfied": 0,
-          "unsatisfied": 7,
+          "unsatisfied": 9,
           "template_level": "NOT_EVALUATED (unsupported_grammar)",
           "place": "column of v0 0010, row of v0 0140"
         }
       },
-      "example": "intragroup: column of v0 0010, row of v0 0140 :: OF07.00.01.01 r0140;0170;0171;.. c0010;0030;0035;.. z0008 = 2,706,695.114841"
+      "example": "intragroup: column of v0 0010, row of v0 0140 :: OF07.00.01.01 r0140;0170;0171;.. c0010;0030;0035;.. z0008 = 2,709,492.316707"
     },
     {
       "regime": "b31",
@@ -4939,7 +4938,6 @@
       "severity": "WARNING",
       "reason": "our defect, plan item P2.1: these Basel 3.1 populations still lack a complete OF07 nominated-assessment breakdown. The published c0220 = c0230 + c0235 equation compares populated RWEA with missing determinants. Ten registered lending books now supply the determinants and no longer break this warning. Mixed books, the sovereign-derived subset and the Annex class scope remain open. OWNER: P2.1.",
       "portfolios": [
-        "ccr",
         "default-populations",
         "equity-transitional",
         "guarantor-sovereign",
@@ -4954,12 +4952,6 @@
         "unrated-covered-bond"
       ],
       "by_portfolio": {
-        "ccr": {
-          "satisfied": 13,
-          "unsatisfied": 9,
-          "template_level": "FAIL (9 failing coordinate(s))",
-          "place": "row 0010, sheet 0001"
-        },
         "default-populations": {
           "satisfied": 16,
           "unsatisfied": 13,
@@ -4979,9 +4971,9 @@
           "place": "row 0010, sheet 0001"
         },
         "intragroup": {
-          "satisfied": 16,
-          "unsatisfied": 7,
-          "template_level": "FAIL (7 failing coordinate(s))",
+          "satisfied": 19,
+          "unsatisfied": 4,
+          "template_level": "FAIL (4 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "off-bs": {
@@ -5033,7 +5025,7 @@
           "place": "row 0010, sheet 0001"
         }
       },
-      "example": "ccr: row 0010, sheet 0001 :: OF07.00.01.01 c0220 = 4,060,296.719974 | OF07.00.01.01 c0230 not reported | OF07.00.01.01 c0235 not reported"
+      "example": "default-populations: row 0010, sheet 0001 :: OF07.00.01.01 c0220 = 7,975,833.333333 | OF07.00.01.01 c0230 = 240,000 | OF07.00.01.01 c0235 = 0"
     },
     {
       "regime": "b31",
@@ -5840,7 +5832,7 @@
       "template_level": "FAIL",
       "gateway": "PASS",
       "severity": "ERROR",
-      "reason": "publisher issue PI-04, in part: EL of GBP 38.40 against zero original exposure on the substituted G03 grade gives the template-level FAIL. The different verdict is our defect, OWNER: P2.98: the template comparator does not reproduce the filed interval comparison at the monetary facts\u2019 declared precision. The gateway correctly passes all 16 comparisons on irb-coverage under the published i<= operator.",
+      "reason": "publisher issue PI-04, in part: EL of GBP 38.40 against zero original exposure on the substituted G03 grade gives the template-level FAIL. The different verdict is our defect, OWNER: P2.98: the template comparator does not reproduce the filed interval comparison at the monetary facts’ declared precision. The gateway correctly passes all 16 comparisons on irb-coverage under the published i<= operator.",
       "portfolios": [
         "irb-coverage"
       ],

@@ -1,4 +1,4 @@
-"""PRA001 Annex II pp. 86–87, assessment availability for OF07 lending RWEA."""
+"""PRA001 Annex II OF07 c0230/c0235, assessment availability after substitution."""
 
 from __future__ import annotations
 
@@ -52,9 +52,13 @@ def lending_assessments(frame: pl.DataFrame) -> pl.DataFrame:
         "external_cqs",
         pl.when(cls == "institution").then(pl.col("cp_institution_cqs")),
     )
+    # SA-CCR and FCCM both seal the counterparty's own external CQS on their
+    # netting-set row. A security's rating used for an SFT haircut is separate.
     supported = (
         cls.is_in(["corporate", "corporate_sme", "institution", "central_govt_central_bank"])
-        & pl.col("exposure_type").is_in(["loan", "facility", "facility_undrawn", "contingent"])
+        & pl.col("exposure_type").is_in(
+            ["loan", "facility", "facility_undrawn", "contingent", "ccr_netting_set"]
+        )
         & ~flag("fcsm_substitution_applied")
         & pl.col("exposure_security_cqs").is_null()
     )

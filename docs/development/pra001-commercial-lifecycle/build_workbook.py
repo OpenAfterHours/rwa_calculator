@@ -172,6 +172,26 @@ def main():
         list(leases[0]),
         (13, 46, 32, 66, 22, 22, 22, 22, 12, 14, 18),
     )
+    ledger(
+        book,
+        "Prior product replay",
+        read("prior-products"),
+        [
+            "id",
+            "product",
+            "scenario",
+            "approach",
+            "checks",
+            "failed_checks",
+            "scenario_result",
+            "expected_ead_gbp",
+            "reported_ead_gbp",
+            "expected_rwa_gbp",
+            "reported_rwa_gbp",
+            "validation",
+        ],
+        (13, 44, 58, 12, 14, 16, 20, 22, 22, 22, 22, 18),
+    )
     book.save(HERE / "commercial-lifecycle-review.xlsx")
 
 

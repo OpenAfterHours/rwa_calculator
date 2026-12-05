@@ -36,11 +36,9 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from rwa_calc.data.column_spec import ensure_columns
 from rwa_calc.data.schemas import (
     DISREGARDED_ENGINE_ONLY_RISK_TYPES,
     DISREGARDED_RISK_TYPE_PREFIX,
-    LOAN_SCHEMA,
 )
 from rwa_calc.engine.hierarchy.enrich import (
     attach_counterparty_rating,
@@ -263,11 +261,6 @@ def _attach_fully_drawn_revolver_ead(
     )
 
 
-_LEASE_RESIDUAL_INPUTS = {
-    name: LOAN_SCHEMA[name] for name in ("lease_residual_value", "lease_remaining_term_years")
-}
-
-
 def _lease_residual_carriers() -> tuple[pl.Expr, ...]:
     """Carry a dimensionless basis ratio through FX and the guarantee leg splits.
 
@@ -424,7 +417,8 @@ def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
             ("other_own_funds_reductions", pl.Float64),
         )
     )
-    return ensure_columns(loans, _LEASE_RESIDUAL_INPUTS).select(loan_select_exprs)
+    # The loader already seals both optional lease inputs as typed columns.
+    return loans.select(loan_select_exprs)
 
 
 def _coerce_contingents_to_unified(

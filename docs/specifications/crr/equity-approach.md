@@ -307,7 +307,7 @@ historical and pre-2022 reporting completeness. The equivalent live UK rules
 through 31 December 2026 sit in the PRA Rulebook (CRR firms — Standardised
 Approach Part); from 1 January 2027 they are reintroduced as PRA PS1/26
 Art. 132A (look-through and mandate-based) and Art. 132B (exclusions) — see
-[Basel 3.1 Equity Approach Specification](../basel31/equity-approach.md#ciu-treatment).
+[Basel 3.1 Equity Approach Specification](../basel31/equity-approach.md#ciu-treatment-art-132-132a-132b).
 
 ### Look-Through Approach (pre-omission Art. 132(4))
 
@@ -431,7 +431,7 @@ notification. The opt-out covers both direct equity (Rules 4.5–4.6) and CIU un
     when they were acquired. The schedule does not apply to legislative equity (100%,
     Art. 133(6)) or subordinated debt (150%, Art. 133(5)).
 
-See the [Basel 3.1 Equity Approach Specification](../basel31/equity-approach.md#transitional-phase-in-rules-4110)
+See the [Basel 3.1 Equity Approach Specification](../basel31/equity-approach.md#transitional-phase-in-rules-41410)
 for detailed requirements and acceptance test scenarios.
 
 ## Key Scenarios

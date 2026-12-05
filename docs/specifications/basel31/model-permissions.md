@@ -463,7 +463,7 @@ Conditions (a)–(k) (paraphrased; verbatim text on p. 83):
 > and 192XC of FSMA to which Part 8 of the Capital Requirements Regulations
 > applies" — i.e. the same FSMA / Capital Requirements Regulations Part 8
 > permission framework that governs Art. 143(1) and Art. 143(2A)/(2B) applications
-> (see [Art. 143(2A)/(2B) — Application Process](#application-process-ps126--fsma-framework)).
+> (see [Art. 143(2A)/(2B) — Application Process](#application-process-ps126-fsma-framework)).
 
 ### Art. 143(7) — Transitional Grandfathering
 

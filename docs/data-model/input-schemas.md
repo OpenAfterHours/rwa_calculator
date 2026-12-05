@@ -6,25 +6,35 @@ verified: "2026-09-05 @ 0.3.32"
 
 This page documents the authoritative schemas for all input data files required by the RWA calculator. These schemas are defined in `src/rwa_calc/data/schemas.py` and represent the single source of truth.
 
+## Required data files
+
+Supply the following paths relative to your data directory. This list is generated from the loader’s input registry. For CSV inputs use the same paths with a `.csv` extension.
+
+```text
+--8<-- "docs/getting-started/required-files.txt"
+```
+
+IRB mode additionally requires [model permissions](#model-permissions-schema). Use the [sample portfolio](../getting-started/quickstart.md) to check a working layout.
+
 ## Quick Reference
 
-| Data Category | File(s) | Required | Purpose |
-|---------------|---------|----------|---------|
-| [Counterparty](#counterparty-schema) | `counterparty/counterparties.parquet` | Yes | Borrower/obligor information |
-| [Facility](#facility-schema) | `exposures/facilities.parquet` | Yes | Committed credit limits |
-| [Loan](#loan-schema) | `exposures/loans.parquet` | Yes | Drawn exposures |
-| [Contingent](#contingent-schema) | `exposures/contingents.parquet` | No | Off-balance sheet items |
-| [Collateral](#collateral-schema) | `collateral/collateral.parquet` | No | Security/collateral |
-| [Guarantee](#guarantee-schema) | `guarantee/guarantee.parquet` | No | Credit protection |
-| [Provision](#provision-schema) | `provision/provision.parquet` | No | IFRS 9 provisions |
-| [Rating](#rating-schema) | `ratings/ratings.parquet` | No | Credit ratings |
-| [FX Rates](#fx-rates-schema) | `fx_rates/fx_rates.parquet` | No | Currency conversion rates |
-| [Specialised Lending](#specialised-lending-schema) | `ratings/specialised_lending.parquet` | No | Slotting approach data |
-| [SFT Trade](#sft-input-schemas-fccm) | `ccr/sft_trades.parquet` | No | FCCM SFT EAD (CCR — Art. 220–223) |
-| [SFT Collateral](#sft-input-schemas-fccm) | `ccr/sft_collateral.parquet` | No | Optional collateral for FCCM SFTs |
-| [Equity Exposure](#equity-exposure-schema) | N/A | No | Equity holdings |
-| [CIU Holdings](#ciu-holdings-schema) | N/A | No | Per-fund holdings for CIU look-through (Art. 132) |
-| [Model Permissions](#model-permissions-schema) | `config/model_permissions.parquet` | No | Per-model IRB approach permissions |
+| Data Category | File(s) | Purpose |
+|---------------|----------|---------|
+| [Counterparty](#counterparty-schema) | `counterparty/counterparties.parquet` | Borrower/obligor information |
+| [Facility](#facility-schema) | `exposures/facilities.parquet` | Committed credit limits |
+| [Loan](#loan-schema) | `exposures/loans.parquet` | Drawn exposures |
+| [Contingent](#contingent-schema) | `exposures/contingents.parquet` | Off-balance sheet items |
+| [Collateral](#collateral-schema) | `collateral/collateral.parquet` | Security/collateral |
+| [Guarantee](#guarantee-schema) | `guarantee/guarantee.parquet` | Credit protection |
+| [Provision](#provision-schema) | `provision/provision.parquet` | IFRS 9 provisions |
+| [Rating](#rating-schema) | `ratings/ratings.parquet` | Credit ratings |
+| [FX Rates](#fx-rates-schema) | `fx_rates/fx_rates.parquet` | Currency conversion rates |
+| [Specialised Lending](#specialised-lending-schema) | `ratings/specialised_lending.parquet` | Slotting approach data |
+| [SFT Trade](#sft-input-schemas-fccm) | `ccr/sft_trades.parquet` | FCCM SFT EAD (CCR — Art. 220–223) |
+| [SFT Collateral](#sft-input-schemas-fccm) | `ccr/sft_collateral.parquet` | Optional collateral for FCCM SFTs |
+| [Equity Exposure](#equity-exposure-schema) | N/A | Equity holdings |
+| [CIU Holdings](#ciu-holdings-schema) | N/A | Per-fund holdings for CIU look-through (Art. 132) |
+| [Model Permissions](#model-permissions-schema) | `config/model_permissions.parquet` | Per-model IRB approach permissions |
 
 **Mapping Files:**
 

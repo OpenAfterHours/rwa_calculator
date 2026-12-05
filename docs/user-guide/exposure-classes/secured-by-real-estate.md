@@ -9,7 +9,7 @@ loan-splitting and LTV-banded risk-weight tables, replacing the CRR Art. 125/126
 
 A real estate exposure is any credit exposure secured by a charge over residential or
 commercial immovable property. Under Basel 3.1, the framework distinguishes three
-treatment buckets via the [Art. 124 routing rule](#routing-art-1241-3):
+treatment buckets via the [Art. 124 routing rule](#routing-art-12413):
 
 | Bucket | Article | Treatment |
 |--------|---------|-----------|
@@ -46,7 +46,7 @@ exposure is a regulatory real estate exposure if it is **not an ADC exposure** a
 the following requirements are met"*. ADC therefore never enters the Art. 124F–124J
 channel regardless of LTV, occupancy, or qualifying-criteria status.
 
-> **Details:** See [Real Estate — Framework Scope (Art. 124)](../../specifications/basel31/sa-risk-weights.md#real-estate--framework-scope-art-124) for the full routing decision tree, mixed-use Art. 124(4) split, and CRR comparison.
+> **Details:** See [Real Estate — Framework Scope (Art. 124)](../../specifications/basel31/sa-risk-weights.md#real-estate-framework-scope-art-124) for the full routing decision tree, mixed-use Art. 124(4) split, and CRR comparison.
 
 ## The Six Qualifying Criteria — Art. 124A(1)
 
@@ -66,7 +66,7 @@ any one drops the exposure to Art. 124J.
 The calculator consumes the firm's pre-evaluated **`is_qualifying_re`** flag — it does
 not re-derive the six tests in-engine.
 
-> **Details:** See [Real Estate — Qualifying Criteria (Art. 124A)](../../specifications/basel31/sa-risk-weights.md#real-estate--qualifying-criteria-art-124a) for the full criterion-by-criterion breakdown, the self-build carve-out under (a)(iii), and the Art. 124A(2) charge-condition list.
+> **Details:** See [Real Estate — Qualifying Criteria (Art. 124A)](../../specifications/basel31/sa-risk-weights.md#real-estate-qualifying-criteria-art-124a) for the full criterion-by-criterion breakdown, the self-build carve-out under (a)(iii), and the Art. 124A(2) charge-condition list.
 
 ## Hard-Test vs Soft-Test: Material Dependency (Art. 124E)
 
@@ -169,7 +169,7 @@ unchanged: an unset flag reads as not dependent, and on a
 linked property row it still takes precedence over a flag reported at a less
 specific level.
 
-> **Details:** See [Material Dependency Classification (Art. 124E)](../../specifications/basel31/sa-risk-weights.md#real-estate--material-dependency-classification-art-124e) for the full default rule, the three-property limit, the own-use test, and re-assessment triggers (Art. 124E(5)/(7)).
+> **Details:** See [Material Dependency Classification (Art. 124E)](../../specifications/basel31/sa-risk-weights.md#real-estate-material-dependency-classification-art-124e) for the full default rule, the three-property limit, the own-use test, and re-assessment triggers (Art. 124E(5)/(7)).
 
 ## LTV Definition — Art. 124C
 
@@ -208,7 +208,7 @@ raised. A mortgage `product_type` with **no** linked property and **no** LTV is 
 treated as real estate: it takes its counterparty's class (e.g. regulatory retail) and a
 `RE005` warning is raised — a product label is not "a charge on immovable property".
 
-> **Details:** See [Real Estate — LTV Definition (Art. 124C)](../../specifications/basel31/sa-risk-weights.md#real-estate--ltv-definition-art-124c) for the full numerator components, prior-charges worked example, and Art. 124D valuation rules including the self-build floor.
+> **Details:** See [Real Estate — LTV Definition (Art. 124C)](../../specifications/basel31/sa-risk-weights.md#real-estate-ltv-definition-art-124c) for the full numerator components, prior-charges worked example, and Art. 124D valuation rules including the self-build floor.
 
 ## Risk Weights — Residential RE (Art. 124F–124G)
 
@@ -309,7 +309,7 @@ The unsecured residual under loan-splitting (Art. 124F / 124H) is weighted using
 | Social housing / cooperative | max(75%, unsecured RW) |
 | Other (corporate, institution) | Standard unsecured counterparty RW |
 
-> **Details:** See [Real Estate — Residential](../../specifications/basel31/sa-risk-weights.md#real-estate--residential-art-124f124g) and [Real Estate — Commercial](../../specifications/basel31/sa-risk-weights.md#real-estate--commercial-art-124h124i) for the full risk-weight derivation, including worked examples and the Art. 124L counterparty table.
+> **Details:** See [Real Estate — Residential](../../specifications/basel31/sa-risk-weights.md#real-estate-residential-art-124f124g) and [Real Estate — Commercial](../../specifications/basel31/sa-risk-weights.md#real-estate-commercial-art-124h124i) for the full risk-weight derivation, including worked examples and the Art. 124L counterparty table.
 
 ## ADC Exposures — Art. 124K
 
@@ -342,7 +342,7 @@ The 100% concession is **residential-only** and requires **both**:
     thresholds for "substantial" or "significant portion" — these are firm-level
     judgements subject to supervisory review.
 
-> **Details:** See [Real Estate — ADC Exposures (Art. 124K)](../../specifications/basel31/sa-risk-weights.md#real-estate--adc-exposures-art-124k) for the full qualifying conditions, CRR comparison (no Art. 124K under CRR; Art. 128 high-risk omitted by SI 2021/1078), and key scenarios.
+> **Details:** See [Real Estate — ADC Exposures (Art. 124K)](../../specifications/basel31/sa-risk-weights.md#real-estate-adc-exposures-art-124k) for the full qualifying conditions, CRR comparison (no Art. 124K under CRR; Art. 128 high-risk omitted by SI 2021/1078), and key scenarios.
 
 ## Other RE — Art. 124J (the failing-Art. 124A bucket)
 
@@ -502,7 +502,7 @@ documentation, credit-committee approval records, and PRA supervisory review (CR
 Art. 79, SS31/15 ICAAP). A breach does not automatically reclassify exposures into
 Art. 124J; supervisory enforcement is the remedy.
 
-> **Details:** See [Real Estate — Underwriting Standards (Art. 124B)](../../specifications/basel31/sa-risk-weights.md#real-estate--underwriting-standards-art-124b) for the full firm-governance scope and relationship to other Art. 124-series provisions.
+> **Details:** See [Real Estate — Underwriting Standards (Art. 124B)](../../specifications/basel31/sa-risk-weights.md#real-estate-underwriting-standards-art-124b) for the full firm-governance scope and relationship to other Art. 124-series provisions.
 
 ## Input Schema Summary
 

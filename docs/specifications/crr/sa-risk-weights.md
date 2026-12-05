@@ -1411,7 +1411,7 @@ A naïve LTV-band reading ("90% LTV → 75%") would assign 75% to the whole
       collateralised SA exposures whose `exposure_class` is **not** already
       RE-typed (e.g. `CORPORATE`, `INSTITUTION`). The split applies the
       same 35% secured / counterparty-RW residual decomposition — see
-      [Real Estate Loan-Splitter](#real-estate-loan-splitter-crr-art-125126-pra-ps126-art-124f124h).
+      [Real Estate Loan-Splitter](#real-estate-loan-splitter-crr-art-125126-pra-ps126-art-124fh).
 
     The qualifying-condition gate (Art. 125(2)(a)–(d)) is presently inferred
     from the input `is_mortgage` flag and the residential-collateral inputs;

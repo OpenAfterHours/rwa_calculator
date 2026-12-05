@@ -31,7 +31,7 @@ two formulas, the `NICA` / `TH` / `MTA` definitions, the engine entry
 points, and the worked examples pinned by the unit test suite. The
 upstream `MPOR_eff` cascade that feeds the *margined* maturity factor
 sits one level up the chain on
-[maturity-factor.md](maturity-factor.md#mpor-cascade--art-2852-5) — RC
+[maturity-factor.md](maturity-factor.md#mpor-cascade-art-28525) — RC
 itself is independent of `MPOR_eff`, but the margined branch only
 engages on netting sets that also satisfy the Art. 285 margined-NS
 gate.
@@ -53,7 +53,7 @@ Art. numbers first, BCBS CRE52 cross-reference second.
 | Art. 272(9)        | Definition of *margin period of risk* — feeds `MPOR_eff` on the upstream MF stage | CRE50.13 |
 | Art. 271(7)        | Definition of *Net Independent Collateral Amount* (NICA) | CRE50.16 |
 | Art. 274(2)        | EAD = `α · (RC + PFE)` — the consumer of RC | CRE52.1 |
-| Art. 285(2)–(5)    | Margined-NS gate and MPOR cascade ([maturity-factor.md](maturity-factor.md#mpor-cascade--art-2852-5)) | CRE52.48–52 |
+| Art. 285(2)–(5)    | Margined-NS gate and MPOR cascade ([maturity-factor.md](maturity-factor.md#mpor-cascade-art-28525)) | CRE52.48–52 |
 
 ---
 
@@ -191,7 +191,7 @@ margin-period-of-risk close-out window. The MPOR enters SA-CCR one
 level up the chain via the *margined maturity factor*
 `MF_margined = 1.5 × sqrt(MPOR_eff / 250)`, which scales the PFE
 add-on rather than RC. See
-[maturity-factor.md § MPOR cascade — Art. 285(2)–(5)](maturity-factor.md#mpor-cascade--art-2852-5)
+[maturity-factor.md § MPOR cascade — Art. 285(2)–(5)](maturity-factor.md#mpor-cascade-art-28525)
 for the full five-step cascade that derives `MPOR_eff`. RC and PFE
 combine into EAD per Art. 274(2):
 
@@ -460,7 +460,7 @@ regimes) and `tests/unit/ccr/test_saccr_b_collateral_terms_currency.py`.
 - **PRA PS1/26 Counterparty Credit Risk (CRR) Part — Article 285(2)–(5)** —
   margined-NS gate and MPOR cascade; consumed by the *margined
   maturity factor* one stage upstream, not by RC itself
-  ([maturity-factor.md](maturity-factor.md#mpor-cascade--art-2852-5)).
+  ([maturity-factor.md](maturity-factor.md#mpor-cascade-art-28525)).
 - **BCBS CRE52.10–11** — Basel-level RC formulas (unmargined and
   margined).
 - **BCBS CRE50.11, CRE50.13, CRE50.16** — Basel-level definitions of

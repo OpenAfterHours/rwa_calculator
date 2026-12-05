@@ -2,6 +2,8 @@
 
 This glossary provides definitions for key terms used throughout the documentation.
 
+For the PRA definition of a [vehicle financing arrangement](../specifications/glossary.md#vehicle-financing-arrangement) and the [slotting grade and subgrade definitions](../specifications/glossary.md#slottingcategory-and-subgrades-abcd), see the regulatory definitions.
+
 ## A
 
 ### A-IRB (Advanced Internal Ratings-Based)

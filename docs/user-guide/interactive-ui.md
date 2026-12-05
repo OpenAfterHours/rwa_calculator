@@ -236,24 +236,7 @@ from rwa_calc.api import create_api_app  # a FastAPI app exposing the router
 
 ## Data requirements
 
-The UI expects the same directory layout as the Python API:
-
-```
-your_data_directory/
-├── counterparty/counterparties.parquet
-├── exposures/
-│   ├── facilities.parquet
-│   └── loans.parquet
-├── collateral/collateral.parquet     # optional
-├── guarantee/guarantee.parquet       # optional
-├── ratings/ratings.parquet           # optional
-├── config/reporting_entities.parquet       # optional — multi-entity reporting
-└── mapping/book_entity_mapping.parquet     # optional — multi-entity reporting
-```
-
-See [Input Schemas](../data-model/input-schemas.md) for field requirements, and
-[Multi-Entity Reporting](../features/multi-entity-reporting.md) for the two optional
-multi-entity tables.
+Use the same [required files and folder layout](../data-model/input-schemas.md#required-data-files) as the Python API. To check the setup before using your own data, [run the sample loan](../getting-started/quickstart.md#using-the-interactive-ui).
 
 ---
 
@@ -280,8 +263,7 @@ serve normally. No Node toolchain or internet access is required.
 uv run uvicorn "rwa_calc.ui.app.main:create_app" --factory --port 8080
 ```
 
-**Data path not found** — use an absolute path and confirm the mandatory files
-(counterparties, facilities, loans) exist in the expected layout.
+**Data path not found** — use an absolute path and confirm the [required files](../data-model/input-schemas.md#required-data-files) exist in the expected layout.
 
 **Calculation errors** — check the issues panel on the results page; see
 [Data Validation](../data-model/data-validation.md) for field requirements.

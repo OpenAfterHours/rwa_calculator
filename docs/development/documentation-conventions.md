@@ -2,6 +2,18 @@
 
 This guide explains how to keep documentation synchronized with the codebase and avoid disconnected code examples.
 
+## Maintaining the first-run examples
+
+Change file requirements in `DataSourceRegistry`. The downloadable portfolio uses the one-loan public API fixture. After changing the registry, sample script or fixture, run `uv run python -m scripts.generate_quickstart` from the repository root and commit the regenerated archive and file list. Run the following checks before publishing.
+
+```sh
+uv run pytest -o addopts= tests/contracts/test_documented_examples.py
+uv run python scripts/check_doc_links.py --check
+uv run zensical build --strict
+```
+
+Keep rules and scope in the specifications and numerical lookup values in the generated regulatory tables. Link user guides to the relevant heading and an observable case. Keep each package’s first-run guide within its release-owned documentation, and preserve established bookmarks when moving reference material. [Documentation release process](workspace.md#publishing-the-documentation)
+
 ## Problem: Disconnected Documentation
 
 Documentation that contains pseudo-code or example snippets that don't match the actual implementation creates several problems:

@@ -152,7 +152,7 @@ Standardised (`engine/aggregator/aggregator.py::_art147_reporting_class`; P1.366
 - Col 0160-0190: Off-balance sheet breakdown now uses 5 CCF bands (10%, 20%, 40%, 50%, 100%) instead of 4
 - Col 0235: Of which: where a credit assessment by a nominated ECAI is not available (new)
 - Rows 0021-0026: Specialised lending sub-types (object, commodities, project finance phases)
-- Rows 0330-0360: Real estate sub-breakdowns (regulatory RESI/CRE, dependent/not, ADC). PS1/26 row order is **non-sequential** for CRE: 0341 then 0343 (SME nested under 0341) then 0342 then 0344 (SME nested under 0342). See [OF 07.00 Section 1 — Real Estate Row Hierarchy](#of-0700-section-1--real-estate-row-hierarchy) for the full nesting.
+- Rows 0330-0360: Real estate sub-breakdowns (regulatory RESI/CRE, dependent/not, ADC). PS1/26 row order is **non-sequential** for CRE: 0341 then 0343 (SME nested under 0341) then 0342 then 0344 (SME nested under 0342). See [OF 07.00 Section 1 — Real Estate Row Hierarchy](#of-0700-section-1-real-estate-row-hierarchy) for the full nesting.
 - Row 0380: Currency mismatch multiplier (retail and real estate)
 
 **OF 08.01 (IRB)** — new columns vs CRR C 08.01:
@@ -182,7 +182,7 @@ Standardised (`engine/aggregator/aggregator.py::_art147_reporting_class`; P1.366
 
 **OF 07.00 (SA)** — missing row IDs:
 - Rows 0021-0026: Specialised lending sub-types (0021=OF, 0022=CF, 0023=PF, 0024=PF pre-operational, 0025=PF operational, 0026=PF high-quality operational — hierarchical under PF)
-- Rows 0330-0360: Real estate sub-breakdowns (regulatory RESI, regulatory CRE, other RE, ADC). The 03xx grid is **non-sequential** in the PS1/26 row order — see [OF 07.00 Section 1 — Real Estate Row Hierarchy](#of-0700-section-1--real-estate-row-hierarchy) below.
+- Rows 0330-0360: Real estate sub-breakdowns (regulatory RESI, regulatory CRE, other RE, ADC). The 03xx grid is **non-sequential** in the PS1/26 row order — see [OF 07.00 Section 1 — Real Estate Row Hierarchy](#of-0700-section-1-real-estate-row-hierarchy) below.
 - Rows 0351-0354: Other real estate sub-breakdown (residential/commercial, dependent/non-dependent under Art. 124J)
 - Rows 0371-0374: Equity transitional sub-rows (0371=SA higher-risk, 0372=SA other, 0373=IRB higher-risk, 0374=IRB other — expire 1 January 2030)
 - Row 0380: Retail and real estate exposures subject to the currency mismatch multiplier (Art. 112(1)(h)/(i))
@@ -289,7 +289,7 @@ Source: PS1/26 Annex II §3.2, pp. 90–91 (OF 07.00) and p. 140 (OF 09.01) of
 Art. 124A(1), Art. 124J and the Glossary.
 
 For the **risk-weight band rows** (Section 3 of OF 07.00), see the dedicated table
-[OF 07.00 Section 3 — Risk Weight Band Row IDs](#of-0700-section-3--risk-weight-band-row-ids)
+[OF 07.00 Section 3 — Risk Weight Band Row IDs](#of-0700-section-3-risk-weight-band-row-ids)
 below.
 
 ### OF 07.00 Section 3 — Risk Weight Band Row IDs

@@ -1,39 +1,12 @@
-"""Dead-link and dead-anchor census for ``docs/``, with a two-way ratchet.
+"""List broken relative Markdown links and anchors in docs/. Use --check to fail on any.
 
-The docs site has accumulated dead intra-page anchors (plan item P1.309: the
-site generator collapses an em-dash gap in a heading to a *single* hyphen,
-while many links guessed a double), and nothing failed when a page rename
-orphaned its inbound links. This script counts both defects across every
-``docs/**/*.md`` page: a relative link whose target file does not exist, or
-whose ``#anchor`` matches no heading slug / explicit id in the target page.
-
-The count is ratcheted **both ways** against ``scripts/docs_link_baseline.json``
-(house style — cf. the supervisory validation register): an increase is a
-regression and fails; a decrease is an improvement that must be banked with
-``--update-baseline`` so it cannot silently regress back. Drive the number to
-zero (plan item P4.56), then delete the baseline file — a missing baseline
-means the gate is hard-zero.
-
-Slugs are computed the way python-markdown's ``toc`` extension does (strip
-non-word punctuation, collapse whitespace runs to one hyphen, ``_N`` suffixes
-for duplicates), which reproduces the single-hyphen em-dash behaviour. The
-approximation does not follow ``--8<--`` snippet includes; the ratchet absorbs
-that.
-
-Usage:
-    uv run python scripts/check_doc_links.py                     # list + count
-    uv run python scripts/check_doc_links.py --check             # ratchet gate
-    uv run python scripts/check_doc_links.py --update-baseline   # bank the count
-
-Exit codes:
-    0 = listed (default), or --check matched the baseline
-    1 = --check found a regression or an unbanked improvement
+The source scan approximates heading IDs and skips fenced code. Pair it with a
+strict Zensical build to check the rendered headings and included snippets.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
@@ -41,7 +14,6 @@ from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS_ROOT = REPO_ROOT / "docs"
-BASELINE_PATH = REPO_ROOT / "scripts" / "docs_link_baseline.json"
 
 #: Directories under docs/ that are not site pages.
 EXCLUDED_DIRS = {"assets", "overrides"}
@@ -84,59 +56,13 @@ def census() -> list[BrokenLink]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Dead-link and dead-anchor census for docs/, with a two-way ratchet."
-    )
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="two-way ratchet against the baseline")
-    mode.add_argument("--update-baseline", action="store_true", help="bank the current count")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="fail if any link is broken")
     args = parser.parse_args()
-
     broken = census()
-    count = len(broken)
-
-    if args.update_baseline:
-        BASELINE_PATH.write_text(
-            json.dumps(
-                {
-                    "_comment": (
-                        "Docs dead-link ratchet (scripts/check_doc_links.py --check). "
-                        "The count may not INCREASE; a decrease must be banked here. "
-                        "Drive to zero (P4.56) then delete this file for a hard-zero gate."
-                    ),
-                    "broken_links": count,
-                },
-                indent=2,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        sys.stderr.write(f"baseline banked at {count}\n")
-        return 0
-
-    if args.check:
-        baseline = 0
-        if BASELINE_PATH.exists():
-            baseline = int(json.loads(BASELINE_PATH.read_text(encoding="utf-8"))["broken_links"])
-        if count > baseline:
-            _report(broken)
-            sys.stderr.write(
-                f"\nREGRESSION: {count} broken links vs baseline {baseline}. "
-                "Fix the new dead links (do not raise the baseline to clear a red gate).\n"
-            )
-            return 1
-        if count < baseline:
-            sys.stderr.write(
-                f"IMPROVED: {count} broken links vs baseline {baseline}. Bank it:\n"
-                "  uv run python scripts/check_doc_links.py --update-baseline\n"
-            )
-            return 1
-        sys.stderr.write(f"[OK] {count} broken links == baseline\n")
-        return 0
-
     _report(broken)
-    sys.stderr.write(f"\n{count} broken links\n")
-    return 0
+    sys.stderr.write(f"{len(broken)} broken links\n")
+    return int(args.check and bool(broken))
 
 
 # ---------------------------------------------------------------------------

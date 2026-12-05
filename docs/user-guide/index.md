@@ -12,9 +12,13 @@ Run calculations without writing code using the web-based interface:
 
 - [**Interactive UI**](interactive-ui.md) - Web-based calculator, results explorer, and regulatory reference
 
+<a id="risk-audit-teams"></a>
+
 ### Reviewing RWA evidence
 
 Reproduce a credit or counterparty credit risk calculation from synthetic contract terms through to the written PRA001 cells, and inspect its filing status. [Assurance guide for reviewers](rwa-assurance.md)
+
+<a id="quick-reference"></a><a id="approach-availability-by-exposure-class"></a>
 
 ### Regulatory Frameworks
 
@@ -24,6 +28,8 @@ Understand the regulatory requirements that govern RWA calculations:
 - [**CRR (Basel 3.0)**](regulatory/crr.md) - Current framework until December 2026
 - [**Basel 3.1**](regulatory/basel31.md) - New framework from January 2027
 - [**Framework Comparison**](../framework-comparison/index.md) - Key differences between frameworks
+
+<a id="key-formulas"></a>
 
 ### Calculation Methodology
 
@@ -51,64 +57,6 @@ Understand how different exposures are classified and treated:
 
 - [**Configuration Guide**](configuration.md) - How to configure the calculator
 
-## Quick Reference
+<a id="for-different-users"></a><a id="business-users"></a><a id="technical-users"></a>
 
-### Key Formulas
-
-=== "Standardised Approach"
-
-    ```
-    RWA = EAD × Risk Weight
-    ```
-
-=== "IRB Approach"
-
-    ```
-    RWA = K × 12.5 × EAD × MA × [1.06 if CRR]
-    ```
-
-    Where K is the capital requirement from the IRB formula.
-
-=== "Slotting"
-
-    ```
-    RWA = EAD × Slotting Risk Weight
-    ```
-
-### Approach Availability by Exposure Class
-
-| Exposure Class | SA | F-IRB | A-IRB | Slotting |
-|----------------|:--:|:-----:|:-----:|:--------:|
-| Central Govt / Central Bank | :white_check_mark: | :white_check_mark: | :white_check_mark: | |
-| Institution | :white_check_mark: | :white_check_mark: | :white_check_mark: | |
-| Corporate | :white_check_mark: | :white_check_mark: | :white_check_mark: | |
-| Corporate SME | :white_check_mark: | :white_check_mark: | :white_check_mark: | |
-| Retail | :white_check_mark: | | :white_check_mark: | |
-| Specialised Lending | :white_check_mark: | | | :white_check_mark: |
-| Equity | :white_check_mark: | :white_check_mark: | | |
-| Defaulted | :white_check_mark: | :white_check_mark: | :white_check_mark: | |
-
-## For Different Users
-
-### Risk & Audit Teams
-
-Start with:
-1. [Interactive UI](interactive-ui.md) - Run calculations without code
-2. [Regulatory Frameworks](regulatory/index.md) - Understand the rules
-3. [Calculation Methodology](methodology/index.md) - How calculations work
-4. [Framework Comparison](../framework-comparison/index.md) - CRR vs Basel 3.1 differences
-
-### Business Users
-
-Start with:
-1. [Interactive UI](interactive-ui.md) - Run calculations through the web interface
-2. [Key Concepts](../getting-started/concepts.md) - Terminology
-3. [Exposure Classes](exposure-classes/index.md) - How exposures are classified
-4. [Configuration Guide](configuration.md) - Setting up calculations
-
-### Technical Users
-
-See also:
-- [Architecture Guide](../architecture/index.md)
-- [API Reference](../api/index.md)
-- [Data Model](../data-model/index.md)
+For role-specific starting points, see the [calculator overview](../overview.md).

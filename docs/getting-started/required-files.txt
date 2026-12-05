@@ -1,0 +1,5 @@
+counterparty/counterparties.parquet
+exposures/facilities.parquet
+exposures/facility_mapping.parquet
+exposures/loans.parquet
+mapping/lending_mapping.parquet

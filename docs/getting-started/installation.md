@@ -77,21 +77,19 @@ uv tool install rwa-calc
 rwa-ui
 ```
 
+<a id="dependencies"></a><a id="core-dependencies"></a>
+
 ### Optional Dependencies
 
-`rwa-calc` has no optional dependencies to choose between.
+Use `uv add rwa-calc` for the calculator, web UI and REST API. Development tools come from the source checkout’s default dependency group. To inspect the extras declared by your installed release, run:
 
-| Extra | Description |
-|-------|-------------|
-| `ui` | Kept for compatibility, and installs nothing extra. FastAPI and Uvicorn ship in the base package |
-
-The `dev` and `all` extras were removed after 0.3.34. They installed the project's own
-development tools (pytest, ruff, ty, zensical), which are of no use without the source
-tree. They now come with a source checkout; see [Install from Source](#install-from-source).
-An install that still names `rwa-calc[dev]` or `rwa-calc[all]` gets the base package
-and a warning that the extra does not exist.
+```sh
+uv run python -c "from importlib.metadata import metadata; print(metadata('rwa-calc').get_all('Provides-Extra') or [])"
+```
 
 ---
+
+<a id="development-dependencies"></a>
 
 ## Install from Source
 
@@ -116,30 +114,9 @@ The repository is a [uv workspace](../development/workspace.md). `uv sync` insta
 without reinstalling. Run every script, test and tool through `uv run` so it uses that
 environment.
 
-## Dependencies
+<a id="project-structure"></a><a id="ide-setup"></a><a id="vs-code"></a><a id="pycharm"></a>
 
-### Core Dependencies
-
-| Package | Purpose |
-|---------|---------|
-| `polars` | High-performance DataFrame operations |
-| `polars-normal-stats` | Statistical functions for IRB calculations (normal CDF/PPF) |
-| `fastexcel` | Excel file reading (polars read_excel backend) |
-| `xlsxwriter` | Excel file writing |
-| `fastapi`, `uvicorn`, `jinja2` | Web UI and REST API (`rwa-ui`) |
-| `marimo` | Interactive notebooks and the expected-output workbooks |
-| `rwa-filer` | Validation of generated returns against the published rules |
-
-### Development Dependencies
-
-| Package | Purpose |
-|---------|---------|
-| `pytest` | Testing framework (with `pytest-xdist`, `pytest-benchmark`, `pytest-cov`) |
-| `hypothesis` | Property-based tests |
-| `ruff` | Linting and formatting |
-| `ty` | Static type checking |
-| `zensical` | Documentation generation |
-| `mkdocstrings[python]` | API documentation |
+See the [development guide](../development/index.md) for the project layout and IDE setup.
 
 ## Verifying Installation
 
@@ -159,31 +136,6 @@ uv run pytest tests/
 
 pytest ends with a summary of passed and skipped tests. No test should fail.
 
-## Project Structure
-
-After installation, your project structure should look like:
-
-```
-rwa_calculator/
-├── src/
-│   └── rwa_calc/           # Main source code
-│       ├── config/         # Configuration (FX rates)
-│       ├── contracts/      # Interfaces and data contracts
-│       ├── data/           # Input-domain schemas & validation (column_spec.py, schemas.py)
-│       ├── domain/         # Core domain enums
-│       ├── rulebook/       # Regulatory rulepack — cited values in packs/{common,crr,b31}.py
-│       └── engine/         # Calculation engines (incl. thin pack-binding RW/haircut shims)
-├── packages/
-│   └── rwa-filer/          # The separately released filing package
-├── tests/                  # Test suite
-├── workbooks/              # Reference implementations
-├── docs/assets/            # Regulatory documents (run scripts/download_docs.py)
-├── docs/                   # This documentation
-├── pyproject.toml          # Project and uv workspace configuration
-├── uv.lock                 # Locked dependency versions
-└── zensical.toml           # Documentation configuration
-```
-
 ## Environment Variables
 
 The calculator uses sensible defaults, but you can configure:
@@ -192,31 +144,6 @@ The calculator uses sensible defaults, but you can configure:
 |----------|-------------|---------|
 | `RWA_DATA_PATH` | Default path for input data | `./data` |
 | `RWA_OUTPUT_PATH` | Default path for output files | `./output` |
-
-## IDE Setup
-
-Point your IDE at the environment `uv sync` created: `.venv/bin/python` on macOS and
-Linux, `.venv\Scripts\python.exe` on Windows.
-
-### VS Code
-
-Install recommended extensions:
-
-```json
-{
-  "recommendations": [
-    "ms-python.python",
-    "ms-python.vscode-pylance",
-    "charliermarsh.ruff"
-  ]
-}
-```
-
-### PyCharm
-
-1. Open the project directory
-2. Set the project interpreter to the `.venv` interpreter that `uv sync` created
-3. Mark `src` as a Sources Root
 
 ## Troubleshooting
 
@@ -253,7 +180,7 @@ In a source checkout, `uv sync` brings an out-of-date environment back in line w
 `uv.lock`:
 
 ```bash
-uv sync --all-extras
+uv sync
 ```
 
 **Polars installation issues**

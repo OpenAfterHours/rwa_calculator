@@ -50,7 +50,7 @@ by remaining maturity. All specialised lending types (PF, OF, CF, IPRE) use the 
     The 0% risk weight on the Default row is paired with a non-zero **expected loss**
     rate of **50%** of EAD. The capital impact for defaulted slotting exposures flows
     through the EL shortfall/excess mechanism (Art. 159), not through the risk weight.
-    See [Slotting Expected Loss Rates — Table B](#slotting-expected-loss-rates--table-b-pra-ps126-art-1586)
+    See [Slotting Expected Loss Rates — Table B](#slotting-expected-loss-rates-table-b-pra-ps126-art-1586)
     for the full EL ladder; the same `(EL)` convention is used in the
     [Basel 3.1 slotting tables](../basel31/slotting-approach.md#risk-weight-tables).
     UK CRR Art. 158 was omitted by SI 2021/1078 — the 50% Default EL rate is sourced
@@ -69,7 +69,7 @@ by remaining maturity. All specialised lending types (PF, OF, CF, IPRE) use the 
     that would be classified as HVCRE in the EU use the same Table 1 as all other SL types.
 
     PRA PS1/26 (Basel 3.1, effective 1 Jan 2027) **introduces** HVCRE as a distinct sub-type
-    in Table A with separate, higher risk weights. See [Basel 3.1 section below](#hvcre--table-a).
+    in Table A with separate, higher risk weights. See [Basel 3.1 section below](#hvcre-table-a).
 
     **Code divergence (D3.22):** The calculator applies EU CRR Table 2 HVCRE weights
     (rulepack lookups `slotting_rw_hvcre` / `slotting_rw_hvcre_short`, read in

@@ -1340,7 +1340,7 @@ discussed earlier in this specification.
     credit assessment."
 
 **Trigger.** Applies whenever a rated corporate exposure uses Art. 122(1) Table 6 (or the
-short-term Art. 122(3) Table 6A once implemented — see [D3.8](#short-term-corporate-ecai-art-1223-table-6a))
+short-term Art. 122(3) Table 6A — see [short-term corporate assessments](#short-term-corporate-ecai-art-1223-table-6a))
 for its risk weight and the firm's internal due diligence reveals risk characteristics
 higher than the ECAI-implied credit quality step.
 
@@ -1401,29 +1401,9 @@ above). This is functionally equivalent and captured in the output via the
 
 ### Short-Term Corporate ECAI (Art. 122(3), Table 6A)
 
-New in Basel 3.1 — for exposures with a specific short-term ECAI assessment:
+For a qualifying issue-specific short-term rating, use the [resolved Table 6A weights](../../data-model/regulatory-tables.md#b31_corporate_short_term_ecai_risk_weights). Link the assessment to the exposure with `is_short_term=True`, a `scope_type` of `facility`, `loan` or `contingent`, and the corresponding `scope_id`. The original maturity must meet Article 122(3)’s three-month limit. A rated non-retail SME uses the same table. Article 122(11)’s SME weight applies to unrated exposures.
 
-| Short-Term CQS | Risk Weight |
-|----------------|-------------|
-| CQS 1 | 20% |
-| CQS 2 | 50% |
-| CQS 3 | 100% |
-| Others | 150% |
-
-CRR has no equivalent short-term corporate ECAI table — all corporate exposures use the
-long-term CQS mapping (Art. 122(1), Table 6) regardless of assessment tenor. The Table 6A
-structure mirrors institution short-term ECRA (Art. 120(2), Table 4) with the same weight
-progression.
-
-!!! info "Table 6A wiring"
-    Same mechanism as institution Table 4A: short-term ECAI assessments are
-    issue-specific. Attach the short-term assessment by adding a row to the
-    ratings table with `is_short_term=True`, `scope_type='facility'` (or
-    `loan` / `contingent`), and `scope_id` pointing at the target exposure.
-    The HierarchyResolver overrides the counterparty long-term CQS and the
-    SA engine routes via Table 6A. SME corporates are excluded — the dedicated
-    85% SME path takes precedence over Table 6A even for short-term-rated
-    SMEs.
+The acceptance case follows a £1m corporate loan with a facility-specific CQS 3 assessment to its expected £1m RWA. The reporting tests also exercise rated SMEs. [Worked acceptance case](https://github.com/OpenAfterHours/rwa_calculator/blob/290856a6084f4caf5371cca624b48e63222f3268/tests/acceptance/basel31/test_p1_103_art_122_3_short_term_corporate_ecai.py) · [Rated SME checks](https://github.com/OpenAfterHours/rwa_calculator/blob/290856a6084f4caf5371cca624b48e63222f3268/tests/acceptance/basel31/test_sa_review_short_term_and_property.py)
 
 ---
 
@@ -1568,7 +1548,7 @@ For a **single-property** RE exposure, Art. 124 paragraphs (1)–(3) route to ex
 |---------------|---------|----------------------|
 | ADC exposure (acquisition / development / construction, Art. 124K definition) | Art. 124(3) | [Art. 124K](#real-estate-adc-exposures-art-124k) — 150% standard, 100% qualifying residential |
 | Regulatory RE (passes [Art. 124A six-criterion gate](#real-estate-qualifying-criteria-art-124a)) | Art. 124(1) | Art. 124F–124I (class-specific loan-splitting or income-producing tables) |
-| Other RE (fails Art. 124A gate but not ADC) | Art. 124(2) | [Art. 124J](#consequence-of-failing--other-real-estate-art-124j) — 150% income-dependent, counterparty RW otherwise |
+| Other RE (fails Art. 124A gate but not ADC) | Art. 124(2) | [Art. 124J](#consequence-of-failing-other-real-estate-art-124j) — 150% income-dependent, counterparty RW otherwise |
 
 The ADC check in Art. 124(3) is evaluated **before** the Art. 124A qualifying-criteria gate — Art. 124A(1) opens "A real estate exposure is a regulatory real estate exposure if it is **not an ADC exposure** and all the following requirements are met". An ADC exposure therefore never enters the Art. 124F–124J channel regardless of the six criteria.
 
@@ -2187,7 +2167,7 @@ The "qualifying valuation" is the anchor used by:
 
 - [Art. 124C](#real-estate-ltv-definition-art-124c) LTV denominator for the 55% secured-portion split
 - [Art. 124F–124I](#real-estate-residential-art-124f124g) loan-splitting tables
-- [Art. 124J](#consequence-of-failing--other-real-estate-art-124j) 60% floor on commercial non-income-dependent other RE
+- [Art. 124J](#consequence-of-failing-other-real-estate-art-124j) 60% floor on commercial non-income-dependent other RE
 
 The "subject to paragraph 9" carve-out defers to the self-build formula ([see below](#self-build-valuation-art-124d9-and-124d10)) for exposures financing land-plus-construction before completion.
 
@@ -3819,7 +3799,7 @@ under Art. 129(4) Table 7 (rated eligible covered bonds). The trigger is the fir
 finding that the CQS mapping understates the bond's credit risk. For unrated covered bonds
 risk-weighted via the Art. 129(5) institution-RW derivation chain, the step-up still applies
 indirectly where the underlying institution exposure is itself stepped up under
-Art. 120(4) — the derivation table at [Covered Bonds — Unrated](#covered-bonds-unrated-art-1295)
+Art. 120(4) — the derivation table at [Covered Bonds — Unrated](#unrated-covered-bonds-art-1295)
 then yields the correspondingly higher covered-bond RW.
 
 **Effect.** Worked one-step uplifts against Art. 129(4) Table 7 (rated covered bonds):
@@ -3997,7 +3977,7 @@ risk weights apply from **1 January 2030**:
 - **Art. 131 left blank** (Short-term ECAI for institutions/corporates): PS1/26 leaves Art. 131 blank; short-term treatment is now embedded in Art. 120(2B) Table 4A and Art. 122(3) Table 6A
 - **Retail threshold** (Art. 123): Changed to GBP 880,000 — Done
 - **CIU fallback** (Art. 132(2)): 1,250% for non-look-through CIUs — Documented
-- **Short-term ECAI** (Art. 120(2B), Art. 122(3)): New Tables 4A / 6A for short-term assessments — Schema gap
+- **Short-term ECAI** (Art. 120(2B), Art. 122(3)): Issue-specific rating rows feed Tables 4A and 6A for qualifying short-term assessments.
 - **SCRA trade finance** (Art. 121(4)): ≤6m trade goods exception for short-term weights — Documented
 - **Supporting factors removed** (Art. 501/501a): SME replaced by 85% class — Done
 - **Covered bonds rated** (Art. 129(4), Table 7): PRA retains CRR values — spec correct; code bug P1.113

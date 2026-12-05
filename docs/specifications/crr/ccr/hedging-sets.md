@@ -68,7 +68,7 @@ Bucket 3.
 For a trade with reference period start `S` and end `E`, the
 residual maturity used for bucketing is `M = E` (years from the reporting
 date to the reference period end), the same `E` that feeds the supervisory
-duration in [adjusted-notional.md](adjusted-notional.md#interest-rate--art-279b1a).
+duration in [adjusted-notional.md](adjusted-notional.md#interest-rate-art-279b1a).
 
 The composite identifier emitted by `assign_hedging_set` is:
 

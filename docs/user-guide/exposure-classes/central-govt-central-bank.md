@@ -109,7 +109,7 @@ The domestic-currency test decides the **risk weight only, not the approach**:
 The ladder below shows the precedence the engine actually applies. Note that the
 **Art. 114(3) ECB branch comes first and is unconditional** — it is not a domestic-currency
 treatment, so it does not belong under this heading, but it outranks everything here and is
-shown for precedence. See [European Central Bank](#european-central-bank) above.
+shown for precedence. See [European Central Bank](#ecb-treatment-art-1143) above.
 
 ```python
 if counterparty.entity_type == "central_bank_ecb":

@@ -248,7 +248,7 @@ portion receives a reduced LGDS value:
 !!! info "CRE and RRE Combined"
     CRR Art. 230 Table 5 does not differentiate between residential and commercial
     real estate — both receive 35% LGDS (senior). Basel 3.1 reduces both to 20%
-    (see [key differences](../../framework-comparison/key-differences.md#f-irb-lgd)).
+    (see [key differences](../../framework-comparison/key-differences.md#f-irb-supervisory-lgd)).
 
 !!! tip "Full detail"
     See the [F-IRB specification](../../specifications/crr/firb-calculation.md) for

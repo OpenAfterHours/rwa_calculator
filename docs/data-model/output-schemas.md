@@ -232,7 +232,7 @@ requirements). Source: `engine/crm/life_insurance.py::compute_life_insurance_col
     The Art. 232 derivation table, eligibility gates, and CRR vs PS1/26 differences
     (4-tier vs 7-tier insurer-RW mapping, OFCP scope gate, mandatory maturity-mismatch
     adjustment) are documented in
-    [Basel 3.1 CRM — Other Funded Credit Protection Method (Art. 232)](../specifications/basel31/credit-risk-mitigation.md#paragraph-3--mapping-table-art-2323-revised).
+    [Basel 3.1 CRM — Other Funded Credit Protection Method (Art. 232)](../specifications/basel31/credit-risk-mitigation.md#paragraph-3-sa-derivation-table-life-insurance).
     These two columns are emitted on the exposure frame by the CRM processor and
     survive through to the SA result frame as auxiliary columns (they are not part of
     the canonical `SA_RESULT_SCHEMA` dict but are present whenever life-insurance

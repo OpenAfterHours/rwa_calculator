@@ -48,7 +48,7 @@ For firms with IRB permission, a different risk weight schedule applies:
 A holding flagged `is_significant_investment` is **not** weighted under Art. 155: paragraph 1 applies the IRB equity approaches "excluding those deducted in accordance with Part Two or subject to a 250 % risk weight in accordance with Article 48". It takes **250%** on the simple-RW and PD/LGD paths alike, carries no Art. 158(7) EL, and is reported with `equity_method = "irb_fixed_rw"`: COREP Annex II puts it in C 10.01 row 0110 "Equity exposures subject to risk weights", so it stays in C 02.00 row 0420 (Equity IRB) but is not disclosed as simple-RW equity in Pillar 3 CR10.5.
 
 !!! warning "Art. 155 has exactly three categories"
-    CRR Art. 155(2) defines only the three risk weight buckets shown above. The code additionally maps `GOVERNMENT_SUPPORTED` and `CENTRAL_BANK` equity types to 190% and 0% respectively — these are implementation-specific mappings with no direct basis in Art. 155 text. Government-supported equity at 100% under SA (Art. 133) is a legislative programme treatment, not an IRB Simple category. Recorded as docs-plan item D3.4 (retired plan file, 2026-08-08 merge); see the [Equity Approach Specification](../../specifications/crr/equity-approach.md#crr-irb-simple-risk-weight-method-art-155) for details.
+    CRR Art. 155(2) defines only the three risk weight buckets shown above. The code additionally maps `GOVERNMENT_SUPPORTED` and `CENTRAL_BANK` equity types to 190% and 0% respectively — these are implementation-specific mappings with no direct basis in Art. 155 text. Government-supported equity at 100% under SA (Art. 133) is a legislative programme treatment, not an IRB Simple category. Recorded as docs-plan item D3.4 (retired plan file, 2026-08-08 merge); see the [Equity Approach Specification](../../specifications/crr/equity-approach.md#simple-risk-weight-approach-art-1552) for details.
 
 ### Diversified Portfolio Treatment
 
@@ -201,7 +201,7 @@ floor computation.
     (transitional 2027–2029) for firms that held IRB permission on
     31 December 2026, after which only SA applies. See the
     [Basel 3.1 Equity Approach Specification](../../specifications/basel31/equity-approach.md)
-    and the [CRR Equity Transitional Schedule](../../specifications/crr/equity-approach.md#equity-transitional-schedule-pra-rules-4110).
+    and the [CRR Equity Transitional Schedule](../../specifications/crr/equity-approach.md#equity-transitional-schedule-pra-rules-41410).
 
 ## Approach Determination
 

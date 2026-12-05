@@ -151,12 +151,12 @@
       "templates_covered": 4
     },
     "b31/re-split": {
-      "PASS": 74,
+      "PASS": 76,
       "FAIL": 1,
-      "VACUOUS": 138,
-      "NOT_EVALUATED": 582,
+      "VACUOUS": 137,
+      "NOT_EVALUATED": 581,
       "rules_enforced": 795,
-      "rules_executed": 213,
+      "rules_executed": 214,
       "templates_emitted": 3,
       "templates_covered": 3
     },
@@ -321,22 +321,22 @@
       "templates_covered": 4
     },
     "b31/row-scope": {
-      "PASS": 61,
+      "PASS": 62,
       "FAIL": 1,
       "VACUOUS": 151,
-      "NOT_EVALUATED": 582,
+      "NOT_EVALUATED": 581,
       "rules_enforced": 795,
-      "rules_executed": 213,
+      "rules_executed": 214,
       "templates_emitted": 3,
       "templates_covered": 3
     },
     "b31/equity-transitional": {
-      "PASS": 55,
+      "PASS": 57,
       "FAIL": 5,
-      "VACUOUS": 142,
-      "NOT_EVALUATED": 593,
+      "VACUOUS": 141,
+      "NOT_EVALUATED": 592,
       "rules_enforced": 795,
-      "rules_executed": 202,
+      "rules_executed": 203,
       "templates_emitted": 3,
       "templates_covered": 3
     },
@@ -441,12 +441,12 @@
       "templates_covered": 4
     },
     "b31/default-populations": {
-      "PASS": 95,
+      "PASS": 96,
       "FAIL": 2,
       "VACUOUS": 149,
-      "NOT_EVALUATED": 549,
+      "NOT_EVALUATED": 548,
       "rules_enforced": 795,
-      "rules_executed": 246,
+      "rules_executed": 247,
       "templates_emitted": 3,
       "templates_covered": 3
     },
@@ -3474,7 +3474,7 @@
       "regime": "b31",
       "rule_id": "boe_b0993",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -3491,7 +3491,7 @@
       "regime": "b31",
       "rule_id": "boe_b0994",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -3508,7 +3508,7 @@
       "regime": "b31",
       "rule_id": "boe_b0995",
       "severity": "WARNING",
-      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap — the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null — the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
+      "reason": "P2.54 ADMISSION, not a defect, and NOT a wiring gap \u2014 the wiring is proven by this entry's six passing siblings. One of the three look-through cross-template ties (OF09.01 r0141 c0010/c0075/c0090 == OF07.00 r0281 c0010/c0200/c0220, z0015). All three were NOT_EVALUATED until P2.54 bound s0015 to ('ciu',) and wired both C 07.00 rows 0281-0283 and C 09.01 rows 0141-0143; they now evaluate and hold vacuously for exactly one reason: NO REGISTERED PORTFOLIO CARRIES A LOOK-THROUGH CIU. Measured on the b31 `rich` CIU sheet, r0281 is ALL NULL across every money column, and r0141 is correspondingly null \u2014 the estate's two CIU legs elect `fallback` (2,000,000 at the Art. 132(2) 1250% fall-back) and `mandate_based` (4,000,000 at an Art. 132A(2) 75% input), and the `off-bs` CRR leg elects `mandate_based` at 35%. The six siblings in the same family DO assert on real figures: boe_b0996/0997/0998 tie r0142<->r0282 and pass at 4,000,000 / 4,000,000 / 3,000,000, and boe_b0999/b1000/b1001 tie r0143<->r0283 and pass at 2,000,000 / 2,000,000 / 25,000,000. So the pairing mechanism is evidenced; only the look-through limb is unexercised. Adding one `ciu_approach=\"look_through\"` leg plus its `ciu_holdings` row (the tests/fixtures/p2_15 shape) converts all three to real passes. That leg was deliberately DEFERRED from P2.54 so the fixture's `r0010 = r0281 + r0282 + r0283` identity stayed a genuine two-term sum rather than a three-term one with a third term nobody had hand-calculated. NOTE the published labels in this family are unreliable - boe_b0996 reads 'Real Estate Exposures of which SME' and boe_b0999 reads 'Look-through' against an r0143/r0283 FALL-BACK expression - so the row pairing was derived from the cell references, never the labels.",
       "portfolios": [
         "off-bs",
         "rich",
@@ -4961,15 +4961,15 @@
           "place": "row 0010, sheet 0001"
         },
         "default-populations": {
-          "satisfied": 13,
-          "unsatisfied": 16,
-          "template_level": "FAIL (16 failing coordinate(s))",
+          "satisfied": 16,
+          "unsatisfied": 13,
+          "template_level": "FAIL (13 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "equity-transitional": {
-          "satisfied": 13,
-          "unsatisfied": 11,
-          "template_level": "FAIL (11 failing coordinate(s))",
+          "satisfied": 16,
+          "unsatisfied": 8,
+          "template_level": "FAIL (8 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "guarantor-sovereign": {
@@ -4991,9 +4991,9 @@
           "place": "row 0010, sheet 0001"
         },
         "re-split": {
-          "satisfied": 13,
-          "unsatisfied": 15,
-          "template_level": "FAIL (15 failing coordinate(s))",
+          "satisfied": 18,
+          "unsatisfied": 10,
+          "template_level": "FAIL (10 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "rich": {
@@ -5003,9 +5003,9 @@
           "place": "row 0010, sheet 0001"
         },
         "row-scope": {
-          "satisfied": 13,
-          "unsatisfied": 9,
-          "template_level": "FAIL (9 failing coordinate(s))",
+          "satisfied": 16,
+          "unsatisfied": 6,
+          "template_level": "FAIL (6 failing coordinate(s))",
           "place": "row 0010, sheet 0001"
         },
         "rw-ladder": {
@@ -5840,7 +5840,7 @@
       "template_level": "FAIL",
       "gateway": "PASS",
       "severity": "ERROR",
-      "reason": "publisher issue PI-04, in part: EL of GBP 38.40 against zero original exposure on the substituted G03 grade gives the template-level FAIL. The different verdict is our defect, OWNER: P2.98: the template comparator does not reproduce the filed interval comparison at the monetary facts’ declared precision. The gateway correctly passes all 16 comparisons on irb-coverage under the published i<= operator.",
+      "reason": "publisher issue PI-04, in part: EL of GBP 38.40 against zero original exposure on the substituted G03 grade gives the template-level FAIL. The different verdict is our defect, OWNER: P2.98: the template comparator does not reproduce the filed interval comparison at the monetary facts\u2019 declared precision. The gateway correctly passes all 16 comparisons on irb-coverage under the published i<= operator.",
       "portfolios": [
         "irb-coverage"
       ],

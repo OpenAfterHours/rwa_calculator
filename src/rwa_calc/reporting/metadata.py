@@ -167,6 +167,7 @@ class ReportingContext:
     substitution_inflow_by_rw: Mapping[str, float] | None = None
     substitution_inflow_by_ccf: Mapping[str, float] | None = None
     off_bs_memo_inflows: Mapping[str, float] | None = None
+    substitution_inflow_revolving: float | None = None
 
     def side_value(self, key: str) -> float | None:
         """Resolve a named out-of-frame scalar for a ``SideContext`` binding.
@@ -189,6 +190,8 @@ class ReportingContext:
             return self.substitution_inflow_graded
         if key == "substitution_inflow_slotting":
             return self.substitution_inflow_slotting
+        if key == "substitution_inflow_revolving":
+            return self.substitution_inflow_revolving
         if key == "substitution_inflow_dilution":
             return self.substitution_inflow_dilution
         if key.startswith(SUBSTITUTION_INFLOW_RW_PREFIX):

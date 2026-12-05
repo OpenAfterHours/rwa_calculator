@@ -234,6 +234,7 @@ class InflowBreakdown:
     off_bs_graded: float = 0.0
     dilution: float = 0.0
     off_bs_dilution: float = 0.0
+    off_bs_revolving: float = 0.0
 
 
 # C 08.01 rows whose col 0090 waterfall EXCLUDES the B31 col 0035 on-balance-sheet
@@ -300,6 +301,7 @@ def irb_origin_inflows(
     destination_key: Callable[[str], pl.Expr] | None = None,
     ccf_row_expr: pl.Expr | None = None,
     dilution_expr: pl.Expr | None = None,
+    revolving_expr: pl.Expr | None = None,
 ) -> dict[str, InflowBreakdown]:
     """CRM substitution inflows arising from IRB-ORIGIN legs, per destination class.
 
@@ -377,6 +379,7 @@ def irb_origin_inflows(
         if ccf_row_expr is None
         else _band_split(migrated.filter(_off_bs(cols)), covered, ccf_row_expr)
     )
+    revolving = pl.lit(False) if revolving_expr is None else revolving_expr
     dilution = pl.lit(False) if dilution_expr is None else dilution_expr
     slotting = _slotting(cols) & ~dilution
     graded = ~(_slotting(cols) | dilution)
@@ -391,6 +394,7 @@ def irb_origin_inflows(
             covered.filter(_off_bs(cols) & graded).sum().alias("off_bs_graded"),
             covered.filter(dilution).sum().alias("dilution"),
             covered.filter(_off_bs(cols) & dilution).sum().alias("off_bs_dilution"),
+            covered.filter(_off_bs(cols) & revolving).sum().alias("off_bs_revolving"),
         )
         .collect()
     )
@@ -404,6 +408,7 @@ def irb_origin_inflows(
             slotting=float(row["slotting"] or 0.0),
             dilution=float(row["dilution"] or 0.0),
             off_bs_dilution=float(row["off_bs_dilution"] or 0.0),
+            off_bs_revolving=float(row["off_bs_revolving"] or 0.0),
             by_rw_band=bands.get(row[_DESTINATION_CLASS_COL], {}),
             off_bs_by_ccf_row=ccf_rows.get(row[_DESTINATION_CLASS_COL], {}),
         )

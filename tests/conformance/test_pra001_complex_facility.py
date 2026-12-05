@@ -280,6 +280,9 @@ def _assert_sa(facts: pl.DataFrame, legs: tuple[Leg, ...]) -> None:
 
 
 def _assert_firb(facts: pl.DataFrame, legs: tuple[Leg, ...]) -> None:
+    # Only the undrawn cash option gives the borrower a right to obtain a loan.
+    cash = next(leg for leg in legs if leg.reference == "ROOT_UNDRAWN_CASH-A")
+    _facts(facts, "OF08.01.01.01", "sheet", "0012", "0017", {"0020": cash.gross, "0110": cash.ead})
     for row, factor in (("0032", LC_CCF), ("0001", CASH_CCF)):
         scope = [leg for leg in legs if leg.factor == factor]
         _facts(

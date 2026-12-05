@@ -85,6 +85,7 @@ _PURCHASED_ELIGIBLE_CLASSES: Final = (
     "retail_other",
 )
 
+_REVOLVING_LOAN: Final = "c08_revolving_loan_commitment"
 _BS_SIDE: Final = "c08_bs"
 _OFF: Final = "off"
 _OFF_BS_GROSS: Final = "reporting_gross_off_bs"
@@ -115,6 +116,7 @@ _OFF_BS_GROSS: Final = "reporting_gross_off_bs"
 # v4.0.0's ``boe_b0745``) and break both identities. See ``c08._C08_02_INFLOW_ROW``.
 INFLOW_KEYS: Final[dict[str, str]] = {
     "0010": "substitution_inflow",
+    "0017": "substitution_inflow_revolving",
     "0020": "substitution_inflow_on_bs",
     "0030": "substitution_inflow_off_bs",
     "0070": "substitution_inflow_graded",
@@ -127,8 +129,8 @@ INFLOW_KEYS: Final[dict[str, str]] = {
 def row_terms(framework: str, cols: set[str]) -> dict[str, RowTerms | None]:
     """Membership terms per C 08.01 row ref (None = inert all-null row).
 
-    Ports the retired section dispatch: section 1's "of which" rows are
-    hardwired null; section 2 splits on/off-BS, and Basel 3.1's off-BS rows by
+    Section 1 includes the Basel 3.1 revolving commitment memo. Section 2
+    splits on/off-BS, and Basel 3.1's off-BS rows by
     conversion factor (module docstring) — its netting-set rows are inert;
     section 3 splits the origin approach (F-IRB/A-IRB vs slotting) plus the B31
     purchased-credit and unrated-corporate memo rows.
@@ -138,7 +140,9 @@ def row_terms(framework: str, cols: set[str]) -> dict[str, RowTerms | None]:
     for section_index, section in enumerate(get_irb_row_sections(framework)):
         for row in section.rows:
             ref = row.ref
-            if section_index == 0:
+            if ref == "0017" and "is_revolving" in cols:
+                terms[ref] = ((_BS_SIDE, _OFF), (_REVOLVING_LOAN, True))
+            elif section_index == 0:
                 terms[ref] = () if ref == "0010" else None
             elif section_index == 1:
                 terms[ref] = _balance_sheet_terms(ref)
@@ -160,6 +164,29 @@ def row_terms(framework: str, cols: set[str]) -> dict[str, RowTerms | None]:
             else:
                 terms[ref] = None
     return terms
+
+
+def revolving_loan_commitment(cols: set[str], framework: str) -> pl.Expr | None:
+    """IRB Rule 1.3: an undrawn commitment from which the borrower can obtain a loan.
+
+    The caller selects the off-balance side. A draw, an already issued item, a
+    commitment to issue another instrument, and a purchase commitment are distinct.
+    Older frames can identify a commitment by its facility exposure type.
+    """
+    if framework != c02_rows.FRAMEWORK_BASEL_3_1 or "is_revolving" not in cols:
+        return None
+    if "is_obs_commitment" in cols:
+        commitment = pl.col("is_obs_commitment")
+    elif "exposure_type" in cols:
+        commitment = pl.col("exposure_type").is_in(["facility", "facility_undrawn"])
+    else:
+        return pl.lit(False).alias(_REVOLVING_LOAN)
+    eligible = pl.col("is_revolving") & commitment
+    if "underlying_risk_type" in cols:
+        eligible &= pl.col("underlying_risk_type").fill_null("").str.strip_chars() == ""
+    if "is_purchased_receivable_commitment" in cols:
+        eligible &= ~pl.col("is_purchased_receivable_commitment").fill_null(False)
+    return eligible.fill_null(False).alias(_REVOLVING_LOAN)
 
 
 def grades_pred(*, exclude_dilution: bool = False) -> RowPredicate:
@@ -293,6 +320,7 @@ def inflow_context(inflow: InflowBreakdown | None) -> ReportingContext:
             substitution_inflow_graded=0.0,
             substitution_inflow_slotting=0.0,
             substitution_inflow_dilution=0.0,
+            substitution_inflow_revolving=0.0,
         )
     return ReportingContext(
         substitution_inflow=inflow.total,
@@ -301,10 +329,12 @@ def inflow_context(inflow: InflowBreakdown | None) -> ReportingContext:
         substitution_inflow_graded=inflow.graded,
         substitution_inflow_slotting=inflow.slotting,
         substitution_inflow_dilution=inflow.dilution,
+        substitution_inflow_revolving=inflow.off_bs_revolving,
         substitution_inflow_by_ccf=inflow.off_bs_by_ccf_row,
         off_bs_memo_inflows={
             "0010": inflow.off_bs,
             "0030": inflow.off_bs,
+            "0017": inflow.off_bs_revolving,
             "0070": inflow.off_bs_graded,
             "0080": inflow.off_bs - inflow.off_bs_graded - inflow.off_bs_dilution,
             DILUTION_ROW: inflow.off_bs_dilution,
@@ -327,6 +357,7 @@ def inflow_rows(inflow: InflowBreakdown | None) -> frozenset[str]:
     parts = {
         "0010": inflow.total,
         "0020": inflow.on_bs,
+        "0017": inflow.off_bs_revolving,
         "0030": inflow.off_bs,
         "0070": inflow.graded,
         "0080": inflow.slotting,

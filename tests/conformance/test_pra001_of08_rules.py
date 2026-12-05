@@ -297,6 +297,17 @@ def test_of08_01_separates_supervisory_and_own_estimates(
         ), f"OF 08.01 A-IRB total column {column}"
 
 
+def test_revolving_commitment_memo_includes_standard_and_modelled_headroom(_portfolio) -> None:
+    """Annex II 3.3.3.1 r0017 includes the commitment outstanding on each revolver."""
+    _, facts = _portfolio
+    for sheet in (FIRB_SHEET, AIRB_SHEET):
+        cases = [case for case in PASSING_CASES if case.sheet == sheet]
+        assert _fact(facts, TABLE_1, sheet, "0017", "0020") == sum(c.headroom for c in cases)
+        assert _fact(facts, TABLE_1, sheet, "0017", "0110") == pytest.approx(
+            sum(c.undrawn_ead for c in cases)
+        )
+
+
 @pytest.mark.parametrize("case", PARTIAL_CASES, ids=lambda case: case.name)
 def test_166d_partial_revolver_counts_direct_ead_only_once(case: Case) -> None:
     """The linked drawn loan and OBS row are reporting parts of one EAD."""

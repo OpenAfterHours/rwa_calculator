@@ -782,6 +782,14 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "counterparty_reference": EdgeColumn(dtype=pl.String),
         "value_date": EdgeColumn(dtype=pl.Date),
         "maturity_date": EdgeColumn(dtype=pl.Date),
+        "lease_remaining_term_years": EdgeColumn(dtype=pl.Float64, required=False),
+        "lease_residual_basis_ratio": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="CRR Art. 134(7) / PS1/26 Art. 134(7)",
+            null_meaning="null = no complete lease residual valuation pair",
+        ),
+        "lease_residual_inputs_invalid": EdgeColumn(dtype=pl.Boolean, required=False),
         "currency": EdgeColumn(dtype=pl.String),
         "funding_currency": EdgeColumn(
             dtype=pl.String,

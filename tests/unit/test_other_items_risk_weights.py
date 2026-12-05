@@ -197,7 +197,7 @@ class TestCRROtherItemsRiskWeights:
             exposure_class="other",
             config=crr_config,
             entity_type="other_residual_lease",
-            residual_maturity_years=5.0,
+            lease_remaining_term_years=5.0,
         )
         assert result["risk_weight"] == pytest.approx(0.20)
         assert result["rwa"] == pytest.approx(200000.0)
@@ -210,7 +210,7 @@ class TestCRROtherItemsRiskWeights:
             exposure_class="other",
             config=crr_config,
             entity_type="other_residual_lease",
-            residual_maturity_years=1.0,
+            lease_remaining_term_years=1.0,
         )
         assert result["risk_weight"] == pytest.approx(1.0)
 
@@ -232,7 +232,7 @@ class TestCRROtherItemsRiskWeights:
             exposure_class="other",
             config=crr_config,
             entity_type="other_residual_lease",
-            residual_maturity_years=2.5,
+            lease_remaining_term_years=2.5,
         )
         assert result["risk_weight"] == pytest.approx(0.50)
 
@@ -272,7 +272,7 @@ class TestCRROtherItemsRiskWeights:
             exposure_class="other",
             config=crr_config,
             entity_type="other_residual_lease",
-            residual_maturity_years=years_remaining,
+            lease_remaining_term_years=years_remaining,
         )
         assert result["risk_weight"] == pytest.approx(expected_rw), (
             f"P1.289: {years_remaining} years remaining must divide by the nearest "
@@ -287,7 +287,7 @@ class TestCRROtherItemsRiskWeights:
             exposure_class="other",
             config=crr_config,
             entity_type="other_residual_lease",
-            residual_maturity_years=0.5,
+            lease_remaining_term_years=0.5,
         )
         assert result["risk_weight"] == pytest.approx(1.0)
 
@@ -391,7 +391,7 @@ class TestB31OtherItemsRiskWeights:
             exposure_class="other",
             config=b31_config,
             entity_type="other_residual_lease",
-            residual_maturity_years=5.0,
+            lease_remaining_term_years=5.0,
         )
         assert result["risk_weight"] == pytest.approx(0.20)
 
@@ -403,7 +403,7 @@ class TestB31OtherItemsRiskWeights:
             exposure_class="other",
             config=b31_config,
             entity_type="other_residual_lease",
-            residual_maturity_years=10.0,
+            lease_remaining_term_years=10.0,
         )
         assert result["risk_weight"] == pytest.approx(0.10)
 
@@ -415,7 +415,7 @@ class TestB31OtherItemsRiskWeights:
             exposure_class="other",
             config=b31_config,
             entity_type="other_residual_lease",
-            residual_maturity_years=0.25,
+            lease_remaining_term_years=0.25,
         )
         assert result["risk_weight"] == pytest.approx(1.0)
 

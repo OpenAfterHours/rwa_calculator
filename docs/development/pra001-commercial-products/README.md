@@ -34,10 +34,16 @@ The service control has an unrelated £90,000 loan and carries no credit obligat
 | Finding | Expected and reported | PR |
 | --- | --- | --- |
 | Interest-rate derivatives used the ten-business-day floor on their start date. Article 279b places it on supervisory duration. | COM-106, a £1m spot swap with £45,000 positive MtM, moved from £58,720.56 to the expected £58,920.37 EAD and RWEA. The negative-MtM swap COM-105 moved from £2,617.86 to £2,740.29. The CCR-specific cells reconcile on the second OF07 table. | [#605, calculation fix](https://github.com/OpenAfterHours/rwa_calculator/pull/605) |
-| Article 134(7) requires the residual value of a leased asset to be divided by the rounded remaining term, floored at one year. The term does not reach the SA calculation from a loan booking. | COM-164 passes at one year. COM-165 reports £2m against £1m expected at 1.6 years. COM-166 reports £4m against £800,000 expected at five years. The stated residual and carrying value agree in these examples. Two aggregate RWEA cells and two on-balance-sheet RWEA cells differ. | [#604, draft reproduction and open valuation decision](https://github.com/OpenAfterHours/rwa_calculator/pull/604) |
+| Article 134(7) requires the residual value of a leased asset to be divided by the rounded remaining term, floored at one year. The term does not reach the SA calculation from a loan booking. | COM-164 passes at one year. COM-165 reports £2m against £1m expected at 1.6 years. COM-166 reports £4m against £800,000 expected at five years. The stated residual and carrying value agree in these examples. Two aggregate RWEA cells and two on-balance-sheet RWEA cells differ. | [#604, lease residual fix](https://github.com/OpenAfterHours/rwa_calculator/pull/604) |
 | Previously identified issues affect five other cases on master. | COM-116 loses the unrated corporate assessment breakdown. COM-120–122 lose assessment figures for overlapping guarantees. COM-128 overstates the foreign-currency A-IRB facility exposure. All five reconcile on the six-fix build. | [#595](https://github.com/OpenAfterHours/rwa_calculator/pull/595) · [#600](https://github.com/OpenAfterHours/rwa_calculator/pull/600) · [#601](https://github.com/OpenAfterHours/rwa_calculator/pull/601) |
 
-The lease decision concerns the bank's input basis for cases where discounted carrying value and contractual residual differ. The proposed explicit-input route requires the feed to identify both the undiscounted residual and the remaining lease term. The alternative derives remaining term from maturity and applies it to the supplied carrying value. The draft pins the observed reporting defect while that decision is open. [P1.360 valuation decision](../../plans/plan-validation-2026-11-23.md#p1360)
+The historical CSVs and workbook retain their original revision results. With #604,
+the replay supplies both the undiscounted residual and the remaining lease term
+and matches all nine monetary checks across COM-164–166, including the four
+previous mismatches. Lack of a signed firm-wide reporting perimeter still means
+these synthetic returns are incomplete. A separate acceptance test supplies
+£3.2m discounted and £4m undiscounted at five years and checks c0200 = £3.2m
+and c0220 = £800k, as required by PRA Annex II.
 
 ## How the expected amounts were set
 

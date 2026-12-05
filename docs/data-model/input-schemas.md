@@ -119,7 +119,7 @@ The `entity_type` field is the **authoritative source** for determining both SA 
 | `other_gold_unbacked` | OTHER | OTHER | The unbacked share of a gold-bullion holding: Art. 134(4) gives 0% only "to the extent backed by bullion liabilities", and Arts. 114-134 price nothing else, so CRR Art. 113(5) / PS1/26 Art. 113(5) **100% RW** (IRB twin: Art. 156(1) 100%). A GBP 5m holding with 3m backed is two rows — 3m `other_gold` + 2m `other_gold_unbacked` — each against its own pseudo-counterparty |
 | `other_items_in_collection` | OTHER | OTHER | CRR Art. 134(3) / PS1/26 Art. 134(3) — cash items in the process of collection; **20% RW** |
 | `other_tangible` | OTHER | OTHER | CRR Art. 134(1)/(2) / PS1/26 Art. 134(1)/(2) — other tangible assets, prepayments, and accrued income (where the counterparty cannot be identified); **100% RW** |
-| `other_residual_lease` | OTHER | OTHER | CRR Art. 134(7) / PS1/26 Art. 134(7) — residual value of leasing exposures (i.e. the portion not captured as a lease receivable on the obligor); **100% RW**. For the receivable leg see [Lease exposures](#lease-exposures-the-drawn_amount-convention) |
+| `other_residual_lease` | OTHER | OTHER | CRR Art. 134(7) / PS1/26 Art. 134(7) — residual value of leasing exposures (i.e. the portion not captured as a lease receivable on the obligor); **Undiscounted residual / remaining whole years** on the Standardised Approach. For the separate receivable leg see [Lease exposures](#lease-exposures-the-drawn_amount-convention) |
 
 !!! warning "Art. 128 (high-risk items) is omitted from current UK CRR"
     Art. 128 was **omitted from UK onshored CRR by SI 2021/1078** (the Capital Requirements Regulation (Amendment) Regulations 2021). The high-risk exposure class is therefore a **dead letter under current UK CRR (pre-2027)** — exposures tagged with any `high_risk*` `entity_type` will fall through to other classes under a CRR-mode run. The class is **re-introduced under PRA PS1/26 Art. 128** with effect 1 January 2027. Use the `high_risk*` entity types only when running in Basel 3.1 mode, or accept that the row will be reclassified under CRR. See [SA risk weights spec - High-risk exposures](../specifications/crr/sa-risk-weights.md#high-risk-exposures-art-128).
@@ -400,6 +400,8 @@ facilities = pl.DataFrame({
 | `maturity_date` | `Date` | No | Loan maturity date. On a **deposit** row (negative `drawn_amount` under a `netting_agreement_reference`) it is the earliest date the deposit can be withdrawn — notice, break or term date — which is the netted protection's maturity (CRR/PS1-26 Art. 238(1)). A deposit with **no** `maturity_date` is repayable on demand: residual maturity 0, so against a later-maturing loan the Art. 237(1) three-month gate removes the netting relief and a **CRM024** warning names the agreement. An on-demand loan (null `maturity_date`) still nets in full against an on-demand deposit |
 | `currency` | `String` | No | ISO 4217 currency code |
 | `drawn_amount` | `Float64` | Yes | Sourced outstanding principal balance. Enter `0.0` for a genuine zero. An absent value on any loan blocks the portfolio calculation (DQ001). For a **finance lease** this must arrive already discounted — see [Lease exposures](#lease-exposures-the-drawn_amount-convention) below |
+| `lease_residual_value` | `Float64` | No | Undiscounted estimated residual at lease end, in the exposure currency. Supply with `lease_remaining_term_years` on a separate `other_residual_lease` loan leg. |
+| `lease_remaining_term_years` | `Float64` | No | Remaining contractual lease term at the reporting date, as a fractional number of years. Not the original term, and not inferred from ordinary loan maturity. |
 | `interest` | `Float64` | No | Accrued interest (adds to on-balance-sheet EAD) |
 | `lgd` | `Float64` | No | Internal LGD estimate (A-IRB) |
 | `lgd_unsecured` | `Float64` | No | A-IRB unsecured LGD estimate, applied to the residual EAD after eligible collateral (CRR Art. 181) |
@@ -467,8 +469,16 @@ rows identically under both frameworks.
 Three adjacent lease mechanics are separate from this convention:
 
 - **Residual value** of a leased asset is its own exposure, carried by
-  `entity_type = "other_residual_lease"` on the counterparty and risk-weighted at
-  1/t × 100% (CRR / PS1/26 Art. 134(7)). See [Counterparty Schema](#counterparty-schema).
+  `entity_type = "other_residual_lease"` on the counterparty. For SA, provide
+  the discounted accounting exposure as `drawn_amount` and supply both
+  `lease_residual_value` and `lease_remaining_term_years`. For example, £3.2m
+  discounted, £4m undiscounted and five years remaining give £3.2m exposure and
+  £800k RWEA before CRM. OF07 c0200 keeps the discounted basis; c0220 uses
+  the undiscounted estimate divided by the nearest number of whole remaining
+  years, minimum one (CRR / PS1/26 Art. 134(7), PRA Annex II). The effective
+  rate on the discounted balance is used for SA guarantee substitution and
+  risk-weight bands. This does not change IRB Art. 156. Legacy rows with neither
+  field keep 100%; a supplied but incomplete or invalid pair blocks filing.
 - **The leased asset as collateral** (CRR Art. 199(7)/211) is supplied as an ordinary
   non-financial collateral row with `is_lease_collateral_attested = True`. See
   [Collateral Schema](#collateral-schema).

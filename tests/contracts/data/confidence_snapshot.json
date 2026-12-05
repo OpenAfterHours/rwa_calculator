@@ -1960,6 +1960,8 @@
         "other_items_tangible_rw@crr"
       ],
       "source_files": [
+        "contracts/edges.py",
+        "engine/classify/audit.py",
         "engine/sa/crr_risk_weight_tables.py",
         "engine/sa/risk_weights.py",
         "rulebook/packs/common.py"
@@ -8845,6 +8847,8 @@
       ],
       "pack_entries": [],
       "source_files": [
+        "contracts/edges.py",
+        "engine/classify/audit.py",
         "engine/sa/risk_weights.py",
         "rulebook/packs/common.py"
       ],

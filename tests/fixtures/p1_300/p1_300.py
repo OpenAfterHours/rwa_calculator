@@ -40,11 +40,10 @@ same date, so there is no Art. 237-239 maturity mismatch):
                       an UNRATED corporate is declined by Art. 201(1)(g) instead
                       (CRM013, guarantor_rw null) under the same status string.
 
-``t`` is deliberately left unstated. Art. 134(7)'s ``t`` has no production input
-today (P1.360), so the residual-value leg takes ``1/max(1, null->1) = 100%``.
-P1.360's planned carrier (``lease_remaining_term_years``) keeps the null path at
-100%, so these figures survive it; setting a ``t`` here would instead make the
-residual value's own RW 20% (t = 5) and turn the mover into a decline.
+The explicit SA valuation pair is deliberately unstated. The residual leg keeps
+the legacy 100% weight. At equal discounted and undiscounted values, supplying
+the pair with five years remaining would make its weight 20% and turn the
+institution mover into a decline.
 
 Hand calculation (rwa_final on the residual-value exposure, EAD 1,000,000):
 

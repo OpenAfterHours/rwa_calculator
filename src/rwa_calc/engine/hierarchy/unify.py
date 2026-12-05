@@ -261,6 +261,37 @@ def _attach_fully_drawn_revolver_ead(
     )
 
 
+def _lease_residual_carriers() -> tuple[pl.Expr, ...]:
+    """Carry a dimensionless basis ratio through FX and the guarantee leg splits.
+
+    Both balances are in the loan currency. Booking the ratio before CRM
+    avoids duplicating the full undiscounted value across protection legs.
+    """
+    residual = pl.col("lease_residual_value")
+    term = pl.col("lease_remaining_term_years")
+    discounted = pl.sum_horizontal("drawn_amount", "interest")
+    ratio = (residual / discounted).fill_nan(1.0)
+    valid = (
+        residual.is_not_null()
+        & residual.is_finite()
+        & (residual >= 0)
+        & term.is_not_null()
+        & term.is_finite()
+        & (term >= 0)
+        & pl.col("drawn_amount").is_not_null()
+        & discounted.is_finite()
+        & ((discounted > 0) | ((discounted == 0) & (residual == 0)))
+        & ratio.is_finite()
+    )
+    return (
+        term,
+        pl.when(valid).then(ratio).alias("lease_residual_basis_ratio"),
+        ((term.is_not_null() | residual.is_not_null()) & ~valid).alias(
+            "lease_residual_inputs_invalid"
+        ),
+    )
+
+
 def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
     """Project the loans frame onto the unified exposure schema.
 
@@ -297,6 +328,7 @@ def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
         pl.col("counterparty_reference"),
         pl.col("value_date"),
         pl.col("maturity_date"),
+        *_lease_residual_carriers(),
         pl.col("currency"),
         # CRR Art. 114(4)/(7) via Art. 235(3): funding currency for the domestic-
         # CGCB 0%-extension funding limb. Declared on LOAN_SCHEMA (nullable), so
@@ -385,6 +417,7 @@ def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
             ("other_own_funds_reductions", pl.Float64),
         )
     )
+    # The loader already seals both optional lease inputs as typed columns.
     return loans.select(loan_select_exprs)
 
 

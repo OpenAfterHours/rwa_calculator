@@ -938,7 +938,7 @@ collateral.
   [FCCM E\* Formula (Art. 223(5))](#fccm-e-formula-art-2235), and the
   Foundation Collateral Method documented under
   [Supervisory LGD (Art. 161)](firb-calculation.md#supervisory-lgd-art-161) /
-  [Collateral-Type LGDS Values](firb-calculation.md#collateral-type-lgds-values-art-230-cre329-12).
+  [Collateral-Type LGDS Values](firb-calculation.md#collateral-type-lgds-values-art-230-cre32912).
 - The unfunded leg, where retained alongside the funded leg, follows
   [IRB Parameter Substitution (B31-D7)](#irb-parameter-substitution-b31-d7)
   (PSM, Art. 236) or the SA Risk-Weight Substitution Method (Art. 235), per

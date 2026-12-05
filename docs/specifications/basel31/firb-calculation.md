@@ -346,7 +346,7 @@ maturity of **less than** one year, securities settlement, electronic payments).
     repo floor). This is the (da) row in the Art. 162(2A) table above and has no CRR
     counterpart.
 
-See [CRR F-IRB specification](../crr/firb-calculation.md#art-1623--one-day-maturity-floor-exceptions)
+See [CRR F-IRB specification](../crr/firb-calculation.md#art-1623-one-day-maturity-floor-exceptions)
 for the full qualifying short-term exposure list.
 
 #### Maturity Adjustment Formula

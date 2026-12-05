@@ -76,7 +76,7 @@ Art. 208 / 229 valuation requirements). Residential-mortgage-secured
 exposures to non-retail counterparties (corporates, institutions) are
 **not** routed through `RETAIL_MORTGAGE`; they enter the SA real-estate
 loan-splitter via `RESIDENTIAL_MORTGAGE` instead — see
-[Real Estate Loan-Splitter](../../specifications/crr/sa-risk-weights.md#real-estate-loan-splitter-crr-art-125126-pra-ps126-art-124f124h).
+[Real Estate Loan-Splitter](../../specifications/crr/sa-risk-weights.md#real-estate-loan-splitter-crr-art-125126-pra-ps126-art-124fh).
 
 > **Details:** See [Key Differences — Residential Real Estate](../../framework-comparison/key-differences.md#residential-real-estate) for the complete LTV tables.
 

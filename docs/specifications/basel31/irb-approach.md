@@ -575,7 +575,7 @@ responsibility.
 
 **Calculator handover:** purchased receivables flow through the same IRB engine as
 direct corporate / retail exposures; their treatment is governed by
-[Roll-Out Class (c) — Corporate Purchased Receivables](#art-147b1--roll-out-classes-eight-classes)
+[Roll-Out Class (c) — Corporate Purchased Receivables](#art-147b1-roll-out-classes-eight-classes)
 and Roll-Out Class (g) — Retail Purchased Receivables. The Art. 184 controls are
 not engine logic; they are an upstream model-governance precondition for using
 the purchased-receivables population under IRB.

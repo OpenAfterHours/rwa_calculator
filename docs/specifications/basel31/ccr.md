@@ -66,7 +66,7 @@ The α = 1 carve-out applies to derivative contracts with:
 Removing the 1.4 calibration uplift reduces SA-CCR EAD (and the
 corresponding RWA) for in-scope end-user counterparties by a factor of
 `1 / 1.4 ≈ 0.714` — see the worked sensitivity at
-[`crr/ccr/ead-composition.md#sensitivity-to-α`](../crr/ccr/ead-composition.md#sensitivity-to-α-what-happens-if-the-carve-out-fires).
+[SA-CCR EAD sensitivity](../crr/ccr/ead-composition.md#alpha-sensitivity).
 
 !!! info "Engine status — carve-out wired, Basel 3.1 only"
     `engine/ccr/pipeline_adapter.py::ccr_rows_to_exposures` joins the

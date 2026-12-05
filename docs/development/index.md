@@ -16,6 +16,14 @@ The development guide covers:
 - [**Citation Coverage Matrix**](citation-matrix.md) - Auto-generated article -> implementing-function index with click-to-expand source snippets
 - [**Escape Log**](escape-log.md) - Defects that reached production, and the gate change that now stops each one
 
+## Change and verify
+
+| Change | Maintained source and check |
+|---|---|
+| Regulatory treatment | Start from the [regime specification](../specifications/index.md), update the cited rulepack and its independent expected case, then follow [testing](testing.md). |
+| Data or public API | Update the schema or public docstring and exercise the [documented interface](../api/service.md) with a representative input. |
+| Documentation or sample | Follow the [documentation conventions](documentation-conventions.md) for regenerating examples and checking the rendered routes. |
+
 ## Development Setup
 
 ### Prerequisites

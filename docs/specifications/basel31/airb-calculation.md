@@ -479,7 +479,7 @@ do not fall below prudent minimums. Each floor maps to a specific EAD approach:
 
 #### Floor (a): CCF Floor
 
-See [CCF Floor](#ccf-floor-art-166d5a--cre3227) above. The modelled CCF must be
+See [CCF Floor](#ccf-floor-art-166d5a-cre3227) above. The modelled CCF must be
 at least 50% of the SA CCF for the same commitment type.
 
 #### Floor (b): Facility-Level EAD Floor (Art. 166D(5)(b))
@@ -552,7 +552,7 @@ institution-specific judgement — so it takes the firm's quantification as a sc
 election and adds it to Advanced IRB legs only — see "Unrecognised Exposure
 Adjustment" under Post-Model Adjustments above.
 
-See also the [CCF specification](../crr/credit-conversion-factors.md#basel-31-a-irb-changes-pra-ps126-art-166d--cre3227)
+See also the [CCF specification](../crr/credit-conversion-factors.md#basel-31-a-irb-changes-pra-ps126-art-166d-cre3227)
 for context on how the A-IRB CCF regime fits within the broader CCF framework.
 
 ---

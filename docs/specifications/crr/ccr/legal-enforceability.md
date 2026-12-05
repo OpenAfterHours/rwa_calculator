@@ -408,7 +408,7 @@ collateral, so the downstream per-NS aggregation in
 `pipeline_adapter.py` will simply fail to find collateral matching
 the synthetic split `netting_set_id`s and emit `c_net = 0.0` for each
 split row. The RC calculation
-([rc-calculation.md](rc-calculation.md#a-unmargined-formula--art-2751))
+([rc-calculation.md](rc-calculation.md#a-unmargined-formula-art-2751))
 then reduces to `RC_split = max(V_trade, 0)`, which is the exact
 regulatory outcome — collateral provides no offset when the netting
 agreement underlying it is not recognised.
@@ -567,7 +567,7 @@ After `apply_legal_enforceability_gate`:
 - Trade row count: preserved at 2 (gate only rewrites `netting_set_id`).
 
 The acceptance scenario `CCR-A5` *(Non-enforceable netting fallback)*
-is reserved on the [CCR index](index.md#scenario-coverage--ccr-a) for
+is reserved on the [CCR index](index.md#scenario-coverage-ccr-a) for
 the full end-to-end variant that drives the synthetic-split bundle
 through the entire pipeline to a counterparty-level RWA.
 

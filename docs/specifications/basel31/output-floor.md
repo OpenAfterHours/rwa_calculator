@@ -673,7 +673,7 @@ underlying exposure is measured under SA or IRB:
 | **SCRA — non-defaulted** | Reduces exposure value: `EAD_net = EAD_gross − SCRA` (Art. 111(1)(a)). Does **not** flow to `SA_T2`. | Enters Pool B of Art. 159 together with GCRA; does not reduce EAD. |
 | **SCRA — defaulted** | Reduces exposure value (Art. 111(1)(a)); may also drive the 20% provision-coverage split under Art. 127(1)(a). | Enters Pool D of Art. 159 — drives the defaulted-EL vs provisions comparison for defaulted exposures. |
 
-See the [Provisions Specification](provisions.md#el-shortfall--excess-comparison-art-159)
+See the [Provisions Specification](provisions.md#el-shortfall-excess-comparison-art-159)
 for full Art. 159 Pool A / B / C / D mechanics.
 
 ### Mixed-Approach Allocation (Art. 110(3), (3A))

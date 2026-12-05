@@ -202,7 +202,7 @@ default columns. The single source of truth is:
 
 - [Basel 3.1 Slotting spec — Subgrade Treatment (Table A columns A/B/C/D)](../../specifications/basel31/slotting-approach.md#subgrade-treatment-table-a-columns-abcd)
   for the full risk-weight grid (PRA PS1/26 Art. 153(5)).
-- [Basel 3.1 EL rates — Table B](../../specifications/crr/slotting-approach.md#slotting-expected-loss-rates--table-b-pra-ps126-art-1586)
+- [Basel 3.1 EL rates — Table B](../../specifications/crr/slotting-approach.md#slotting-expected-loss-rates-table-b-pra-ps126-art-1586)
   for the EL ladder (PRA PS1/26 Art. 158(6)). Note that HVCRE Table B collapses to a
   flat 0.4% across columns A/B/C/D for both Strong and Good — a PRA quirk that does
   **not** apply to risk weights.

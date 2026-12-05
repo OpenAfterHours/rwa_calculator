@@ -26,7 +26,16 @@ _STABLE_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 _FILER = deploy.FILER_DISTRIBUTION
 _PREFIXES = {deploy.ROOT_PACKAGE: "v", _FILER: deploy.MEMBER_RELEASES[_FILER].tag_prefix}
 _FILER_PATHS = ("docs/rwa-filer", "docs/reference/validation-rules", "packages/rwa-filer")
-_SHARED_PATHS = ("docs/development", "docs/plans", "docs/appendix")
+# The calculator's assurance guides link to its generated matrices and dated
+# case records. Keep these at the calculator tag even when the filer lags it.
+_SHARED_PATHS = (
+    "docs/development",
+    "docs/plans",
+    "docs/appendix",
+    ":(exclude)docs/development/citation-matrix.md",
+    ":(exclude)docs/development/confidence-matrix.md",
+    ":(exclude)docs/development/pra001-*",
+)
 _SHARED_NAV = {"Development", "Plans", "Appendix"}
 
 

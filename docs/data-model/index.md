@@ -2,6 +2,8 @@
 
 This section documents the data schemas used throughout the RWA calculator, including input requirements, intermediate structures, and output formats.
 
+Start with the [required input files](input-schemas.md#required-data-files), [public Python service](../api/service.md) or [REST API](../user-guide/interactive-ui.md#rest-api). The [sample portfolio](../getting-started/quickstart.md) exercises the same inputs end to end.
+
 ## Overview
 
 The calculator uses Polars schemas to define and validate data at each stage:

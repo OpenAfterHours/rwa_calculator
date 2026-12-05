@@ -176,7 +176,7 @@ independent Art. 194(4) check).
 
 ### Non-Financial Collateral
 
-Non-financial collateral does not use the supervisory volatility haircut framework (Art. 224). Instead, it is recognised through the **Foundation Collateral Method** (Art. 230-231) using LGDS values within the LGD* formula. See [F-IRB LGDS Values](#f-irb-lgds-values-art-230--art-161) below for the per-framework values.
+Non-financial collateral does not use the supervisory volatility haircut framework (Art. 224). Instead, it is recognised through the **Foundation Collateral Method** (Art. 230-231) using LGDS values within the LGD* formula. See [F-IRB LGDS Values](#f-irb-lgds-values-art-230-art-161) below for the per-framework values.
 
 **No volatility adjustment (HC) under CRR.** Art. 229 values the collateral `C` itself:
 property at *"the market value or mortgage lending value reduced ... to take account of
@@ -385,7 +385,7 @@ LGDS values applied to the secured portion via the LGD\* formula). The two
 articles operate in sequence: 199(6) decides whether the collateral type may be
 used at all, and 230 then converts the eligible collateral into an LGD effect
 subject to the 30% C\* minimum and 140% C\*\* full-recognition thresholds for
-"other collateral" in [Art. 230 Table 5](#f-irb-lgds-values-art-230--art-161).
+"other collateral" in [Art. 230 Table 5](#f-irb-lgds-values-art-230-art-161).
 
 Art. 199(6) also feeds the documentation duty: institutions shall document
 fulfilment of (a)–(d) and the operational requirements under
@@ -439,7 +439,7 @@ The row then flows through the Foundation Collateral Method exactly like any ple
 non-financial collateral: the leased asset at market value (CRR Art. 229(3), no HC;
 the PS1/26 Art. 230(2) 40% HC under Basel 3.1), the 1.4× overcollateralisation ratio,
 the 30% C\* minimum, and the LGD\* blend of the
-LGDS ([F-IRB LGDS Values](#f-irb-lgds-values-art-230--art-161)) over the secured
+LGDS ([F-IRB LGDS Values](#f-irb-lgds-values-art-230-art-161)) over the secured
 portion with LGDU over the residual.
 
 **Art. 211 attestation.** The conditions Art. 211 requires:

@@ -87,7 +87,7 @@ unlikeliness to pay specified by the institution").
     under Art. 178(1)(a) even if the 90-DPD threshold has not been crossed. Conversely,
     Stage 2 exposures (collective ECL) do not automatically trigger default unless an
     individual watch-list SCRA is booked. See
-    [GCRA qualifying criteria](../basel31/output-floor.md#general-credit-risk-adjustments-gcra--qualifying-criteria)
+    [GCRA qualifying criteria](../basel31/output-floor.md#general-credit-risk-adjustments-gcra-qualifying-criteria)
     for the IFRS 9 → CRA mapping.
 
 ### Equity PD/LGD Distressed Restructuring (CRR Art. 178(3)(d), extension)

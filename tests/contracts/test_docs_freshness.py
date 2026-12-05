@@ -17,10 +17,7 @@ lying about the code:
 - ``scripts/check_skill_values.py`` closes the same gap from the other side: a
   percentage written into skill *prose*, outside the generated regions, fails
   unless it carries a justified allowance.
-- The docs dead-link count is two-way ratcheted against
-  ``scripts/docs_link_baseline.json`` by ``scripts/check_doc_links.py``: a new
-  dead link is a regression, and a fixed one must be banked so it cannot
-  silently regress back.
+- Relative links and anchors must resolve across all documentation pages.
 - The generator writes only the targets it declares, and takes those paths from
   a module constant rather than from the mapping it renders. This is a
   write-set-drift guard, **not** the fix for a taint finding — see the note on
@@ -91,17 +88,9 @@ def test_skill_prose_states_no_regulatory_values() -> None:
     )
 
 
-def test_docs_dead_link_count_matches_baseline() -> None:
-    # Arrange / Act
+def test_docs_links_resolve() -> None:
     result = _run_script("check_doc_links.py", "--check")
-
-    # Assert
-    assert result.returncode == 0, (
-        "Docs dead-link census moved off the baseline. A higher count is a "
-        "regression (fix the new dead link); a lower count must be banked:\n"
-        "  uv run python scripts/check_doc_links.py --update-baseline\n"
-        f"{result.stdout[-2000:]}\n{result.stderr}"
-    )
+    assert result.returncode == 0, f"{result.stdout}{result.stderr}"
 
 
 def test_generator_declares_every_target_it_renders() -> None:

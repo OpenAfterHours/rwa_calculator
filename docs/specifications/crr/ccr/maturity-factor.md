@@ -12,7 +12,7 @@ large, illiquid, or disputed portfolios.
 This page is asset-class-agnostic — the same formulas apply across IR,
 FX, credit, equity, and commodity trades. It feeds the per-asset-class
 add-on aggregation in
-[`pfe.md`](pfe.md) (forthcoming) via the trade-level
+[potential future exposure](pfe-multiplier.md) via the trade-level
 `effective_notional = supervisory_delta × adjusted_notional × maturity_factor`.
 
 ## Unmargined formula — Art. 279c(1)

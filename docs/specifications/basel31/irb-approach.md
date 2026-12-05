@@ -474,6 +474,8 @@ revolvers 0.10%, QRRE transactors 0.05%) — implemented in
 | 2(c) | For **purchased retail receivables**, external and internal reference data may be used to estimate LGDs. |
 | **2 (final)** | **Retail LGD** estimates shall be based on **a minimum of 5 years** of data. (No ramp to 7 years.) |
 
+<a id="art-181ac--economic-downturn-specification"></a>
+
 #### Art. 181A–C — Economic Downturn Specification
 
 Art. 181A–C (ps126app1.pdf pp. 135–138) operationalises the "economic downturn"

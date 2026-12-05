@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A [reviewer guide](../user-guide/rwa-assurance.md) traces credit risk and counterparty credit risk through to the written PRA001 instance. It includes a reproducible check of the selected reporting cells and their file hashes.
+
 PRA001 OF07 reports known corporate assessment amounts in portfolios that also hold retail exposures. The Total includes the classes specified for c0230 and c0235 in Annex II.
 
 A zero-RWEA guarantee leg with an unresolved provider assessment now preserves the known OF07 rated and unrated RWEA for the rest of the lending book.

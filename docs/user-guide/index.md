@@ -12,6 +12,10 @@ Run calculations without writing code using the web-based interface:
 
 - [**Interactive UI**](interactive-ui.md) - Web-based calculator, results explorer, and regulatory reference
 
+### Reviewing RWA evidence
+
+Reproduce a credit or counterparty credit risk calculation from synthetic contract terms through to the written PRA001 cells, and inspect its filing status. [Assurance guide for reviewers](rwa-assurance.md)
+
 ### Regulatory Frameworks
 
 Understand the regulatory requirements that govern RWA calculations:

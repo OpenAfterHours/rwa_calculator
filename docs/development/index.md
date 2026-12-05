@@ -1,262 +1,47 @@
-# Development Guide
+# Contribute a change
 
-This section provides guidance for developers working on the RWA calculator.
+## Development setup
 
-## Overview
+<a id="prerequisites"></a><a id="setup-steps"></a><a id="ide-configuration"></a>
 
-The development guide covers:
+From a source checkout, install the locked workspace and generate the test portfolios. The Python interpreter for your editor is in `.venv`.
 
-- [**Testing Guide**](testing.md) - Running tests, writing tests, test fixtures
-- [**Workbooks & UI**](workbooks.md) - Marimo workbooks and interactive UI applications
-- [**Scripts & Automation**](scripts.md) - Developer scripts for setup, deployment, and test data
-- [**Benchmark Tests**](benchmarks.md) - Performance and scale testing (10K-10M)
-- [**Adding Features**](extending.md) - Extending the calculator
-- [**Code Style**](code-style.md) - Coding standards and conventions
-- [**Citation Tracking**](citation-tracking.md) - `@cites` decorator conventions, watchfire CLI usage, strict-gate behaviour
-- [**Citation Coverage Matrix**](citation-matrix.md) - Auto-generated article -> implementing-function index with click-to-expand source snippets
-- [**Escape Log**](escape-log.md) - Defects that reached production, and the gate change that now stops each one
+```sh
+uv sync --locked
+uv run python tests/fixtures/generate_all.py
+```
+
+The root package is `rwa-calc`. The separately released `rwa-filer` member has its own tests and runtime dependencies. [Workspace and package releases](workspace.md)
+
+<a id="overview"></a><a id="development-workflow"></a><a id="tdd-approach"></a><a id="project-structure"></a>
 
 ## Change and verify
 
-| Change | Maintained source and check |
-|---|---|
-| Regulatory treatment | Start from the [regime specification](../specifications/index.md), update the cited rulepack and its independent expected case, then follow [testing](testing.md). |
-| Data or public API | Update the schema or public docstring and exercise the [documented interface](../api/service.md) with a representative input. |
-| Documentation or sample | Follow the [documentation conventions](documentation-conventions.md) for regenerating examples and checking the rendered routes. |
+| What are you changing? | Start here | Check the result |
+|---|---|---|
+| A regulatory treatment | Find the [regime specification](../specifications/index.md) and its cited rulepack entry. | Derive the expected amount independently. Run the relevant acceptance case and check the reported cell when reporting is affected. [Testing guide](testing.md) |
+| A schema or public interface | Change the input schema, registry or public docstring that defines it. | Exercise the [service](../api/service.md) using the [sample portfolio](../getting-started/quickstart.md) or an input that covers the new case. |
+| A filing rule or template mapping | Identify the owning package and the rule engine used by that workflow. | Run the [filer tests](workspace.md) and compare the affected finding and coordinates. |
+| A guide or example | Edit the maintained source and regenerate any derived tables or downloads. | Replay the first-run examples, check links and build the site. [Documentation conventions](documentation-conventions.md) |
 
-## Development Setup
+<a id="key-development-principles"></a><a id="1-lazyframe-operations"></a><a id="2-protocol-based-design"></a><a id="3-immutable-data"></a><a id="4-error-accumulation"></a>
 
-### Prerequisites
+For stage boundaries, immutable bundles and error handling, see the [architecture guide](../architecture/index.md). For extending an existing stage, see [adding features](extending.md).
 
-- Python 3.13+
-- uv package manager (recommended)
-- Git
+<a id="tests"></a><a id="linting"></a><a id="type-checking"></a><a id="documentation"></a>
 
-### Setup Steps
+## Running tasks
 
-```bash
-# Clone the repository
-git clone https://github.com/OpenAfterHours/rwa_calculator.git
-cd rwa_calculator
-
-# Install with development dependencies (the default `dev` group)
-uv sync
-
-# Verify installation
-uv run pytest
+```sh
+uv run ruff check src tests scripts packages
+uv run ruff format --check src tests scripts packages
+uv run ty check src/rwa_calc/
+uv run ty check packages/rwa-filer/src/
+uv run python scripts/arch_check.py
 ```
 
-### IDE Configuration
+For calculator tests run `uv run pytest tests/`. For the standalone filer run `uv run pytest packages/rwa-filer`. The [testing guide](testing.md) explains suite selection. To preview documentation edits run `uv run zensical serve`; to verify them run `uv run zensical build --strict`.
 
-**VS Code:**
-```json
-{
-  "python.defaultInterpreterPath": ".venv/bin/python",
-  "python.formatting.provider": "none",
-  "[python]": {
-    "editor.defaultFormatter": "charliermarsh.ruff",
-    "editor.formatOnSave": true
-  }
-}
-```
+<a id="next-steps"></a><a id="branch-strategy"></a><a id="commit-convention"></a>
 
-**PyCharm:**
-1. Open project directory
-2. Configure interpreter to use `.venv`
-3. Mark `src` as Sources Root
-4. Enable Ruff integration
-
-## Development Workflow
-
-### TDD Approach
-
-The project follows Test-Driven Development:
-
-1. **Write acceptance test** - Define expected behavior
-2. **Write unit tests** - Test component behavior
-3. **Implement** - Write code to pass tests
-4. **Refactor** - Improve code while tests pass
-
-### Branch Strategy
-
-```
-master
-  └── feature/feature-name
-  └── fix/bug-description
-  └── tests/test-description
-```
-
-### Commit Convention
-
-```
-type: short description
-
-- Detail 1
-- Detail 2
-
-Co-Authored-By: Name <email>
-```
-
-Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`
-
-## Project Structure
-
-```
-src/rwa_calc/
-├── config/           # Configuration (FX rates)
-├── contracts/        # Interfaces and data contracts
-│   ├── bundles.py   # Data transfer objects
-│   ├── config.py    # Configuration classes
-│   ├── errors.py    # Error types
-│   ├── protocols.py # Component interfaces
-│   └── validation.py
-├── data/            # Input-domain schemas / validation enums
-│   ├── schemas.py   # Polars schemas + categorical constraints
-│   └── column_spec.py
-├── domain/          # Core domain
-│   └── enums.py     # Enumerations
-├── rulebook/        # Regulatory value-home (cited entries)
-│   ├── packs/       # common.py / crr.py / b31.py — regulatory values (cited)
-│   ├── resolve.py   # resolve(regime_id, date) -> frozen ResolvedRulepack
-│   ├── compile.py   # Decimal -> float boundary
-│   └── audit.py     # rulepack diff / citation index
-└── engine/          # Calculation engine
-    ├── pipeline.py  # Run-lifecycle facade over the registry/orchestrator fold
-    ├── registry.py  # Literal StageSpec list (ordered stages)
-    ├── orchestrator.py # run_stages fold (threads PipelineContext)
-    ├── stages/      # Wiring layer ONLY — one run(ctx, rulepack, run_config)
-    │   │            #   adapter per registry stage, no domains
-    │   ├── hierarchy.py # Hierarchy stage adapter
-    │   ├── classify.py  # Classification stage adapter
-    │   ├── crm.py      # CRM adapter
-    │   └── calc.py     # SA/IRB/Slotting calculators adapter
-    ├── loader.py    # Data loading
-    ├── hierarchy/   # Hierarchy resolution (domain)
-    ├── classify/    # Classification (domain)
-    ├── re_split/    # Real-estate loan splitting (domain)
-    ├── scope/       # Multi-entity reporting scope (domain)
-    ├── fx/          # FX conversion kernel (not a registry stage)
-    ├── ccf.py       # Credit conversion factors
-    ├── aggregator/  # Aggregation (package)
-    ├── crm/         # Credit risk mitigation
-    ├── sa/          # Standardised approach
-    ├── irb/         # IRB approach
-    └── slotting/    # Slotting approach
-```
-
-## Key Development Principles
-
-### 1. LazyFrame Operations
-
-Always use Polars LazyFrames:
-
-```python
-# Good
-result = df.with_columns(
-    rwa=pl.col("ead") * pl.col("risk_weight")
-)
-
-# Bad - row iteration
-for row in df.iter_rows():
-    rwa = row["ead"] * row["risk_weight"]
-```
-
-### 2. Protocol-Based Design
-
-Implement protocols for new components:
-
-```python
-from rwa_calc.contracts.protocols import CalculatorProtocol
-
-class MyCalculator:
-    def calculate(
-        self,
-        exposures: pl.LazyFrame,
-        config: CalculationConfig,
-    ) -> ResultBundle:
-        # Implementation
-        ...
-```
-
-### 3. Immutable Data
-
-Use frozen dataclasses for data contracts:
-
-```python
-from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class MyBundle:
-    data: pl.LazyFrame
-    metadata: dict
-```
-
-### 4. Error Accumulation
-
-Collect errors instead of raising:
-
-```python
-errors = []
-for exposure in exposures:
-    if not valid(exposure):
-        errors.append(CalculationError(
-            exposure_id=exposure.id,
-            message="Invalid exposure"
-        ))
-
-return Result(data=data, errors=errors)
-```
-
-## Running Tasks
-
-### Tests
-
-```bash
-# Run all tests
-uv run pytest
-
-# Run with coverage
-uv run pytest --cov=src/rwa_calc
-
-# Run specific test file
-uv run pytest tests/unit/test_pipeline.py
-
-# Run specific test
-uv run pytest tests/unit/test_pipeline.py::test_crr_calculation
-```
-
-### Linting
-
-```bash
-# Check code style
-uv run ruff check src tests
-
-# Fix automatically
-uv run ruff check --fix src tests
-
-# Format code
-uv run ruff format src tests
-```
-
-### Type Checking
-
-```bash
-# Run ty
-uv run ty src
-```
-
-### Documentation
-
-```bash
-# Serve documentation locally
-uv run zensical serve
-
-# Build documentation
-uv run zensical build
-```
-
-## Next Steps
-
-- [Testing Guide](testing.md) - Comprehensive testing documentation
-- [Adding Features](extending.md) - How to extend the calculator
-- [Code Style](code-style.md) - Coding conventions
+[Code style](code-style.md) · [Scripts and automation](scripts.md) · [Workbooks](workbooks.md) · [Benchmarks](benchmarks.md) · [Citation tracking](citation-tracking.md) · [Escape log](escape-log.md) · [Plans and design archive](../plans/index.md)

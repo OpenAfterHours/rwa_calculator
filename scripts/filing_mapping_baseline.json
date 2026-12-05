@@ -1,7 +1,7 @@
 {
   "_comment": "Filing-mapping ratchet baseline (scripts/filing_mapping_report.py --check). placed_cells may not DECREASE; unplaced_figures, structure_findings and error_rule_breaks, and every cell of their breakdowns (unplaced_by_reason, structure_by_table, error_rules_by_rule), may not INCREASE. Re-measure with --update-baseline after a deliberate change and say why in _note; never type the numbers.",
-  "_note": "2026-12-05, OF07 assessment availability: the CCR and intragroup books now include the rated and unrated RWEA of eligible derivative and FCCM counterparties. The new assessment facts on their total and class sheets reconcile to the contract amounts. The 33 registered Basel 3.1 runs now place 10,020 distinct cells. The 16 additions are OF07 c0230/c0235 cells on class and Total sheets. Four mixed portfolios gained the rated or unrated RWEA for the in-scope loans. Registered golden changes are confined to these two columns. The previous baseline placed 10,004 cells.",
-  "placed_cells": 10028,
+  "_note": "2026-12-05, OF08.01 r0017: the measured Basel 3.1 revolving cash commitments now carry their original exposure, credit-converted exposure, RWEA and applicable memo cells on the approach and class sheets. Draws and issued items remain on their respective rows. 2026-12-05, OF07 assessment availability: the CCR and intragroup books now include the rated and unrated RWEA of eligible derivative and FCCM counterparties. The new assessment facts on their total and class sheets reconcile to the contract amounts. The 33 registered Basel 3.1 runs now place 10,020 distinct cells. The 16 additions are OF07 c0230/c0235 cells on class and Total sheets. Four mixed portfolios gained the rated or unrated RWEA for the in-scope loans. Registered golden changes are confined to these two columns. The previous baseline placed 10,004 cells.",
+  "placed_cells": 10254,
   "unplaced_figures": 0,
   "unplaced_by_reason": {},
   "structure_findings": 0,

@@ -1037,12 +1037,14 @@ def c08_01_plans(
     # Resolved BEFORE the empty-population guard: a book whose IRB-destined
     # inflow comes entirely from legs outside this template would lose it to the
     # early exit, which is the same dropped-inflow defect one level up.
+    revolving = c08_01_rows.revolving_loan_commitment(cols, framework)
     inflow_map = irb_origin_inflows(
         results,
         cols,
         destination="irb",
         destination_key=inflow_sheet_key(cols, ec_col, framework),
         ccf_row_expr=c08_01_rows.ccf_row_expr(cols, framework),
+        revolving_expr=revolving,
         dilution_expr=c08_01_rows.dilution_risk_expr(cols, framework),
     )
     if len(irb_df) == 0 and not inflow_map:
@@ -1053,6 +1055,7 @@ def c08_01_plans(
     data_cols = set(irb_df.columns)
     irb_df = _prepare(irb_df, data_cols).with_columns(
         *c08_01_rows.ccf_row_exprs(data_cols, framework),
+        *([revolving] if revolving is not None else []),
         *c08_01_rows.purchased_credit_exprs(data_cols, framework),
         *c08_01_rows.risk_axis_exprs(data_cols, framework),
     )

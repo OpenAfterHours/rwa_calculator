@@ -156,6 +156,18 @@ def sheets() -> dict[str, pl.DataFrame]:
     return LedgerShimCorepGenerator().generate_from_lazyframe(_book(), framework=FRAMEWORK).c08_01
 
 
+def test_only_the_revolving_loan_share_of_protection_reaches_the_provider_memo() -> None:
+    book = _book().with_columns(
+        (pl.col("exposure_reference") == GUARANTEED_LEG).alias("is_revolving")
+    )
+    sheets = LedgerShimCorepGenerator().generate_from_lazyframe(book, framework=FRAMEWORK).c08_01
+    origin = sheets[OF08_CORPORATE_NON_SME_FIRB]
+    destination = sheets[OF08_INSTITUTIONS_FIRB]
+    assert cell(origin, "0017", "0070") == pytest.approx(-GUARANTEED_AMOUNT)
+    assert cell(destination, "0017", "0080") == pytest.approx(GUARANTEED_AMOUNT)
+    assert cell(destination, "0017", "0090") == pytest.approx(GUARANTEED_AMOUNT)
+
+
 def test_the_book_can_tell_a_bucket_from_its_neighbour() -> None:
     # Arrange / Act
     rows = {leg[9] for leg in LEGS}

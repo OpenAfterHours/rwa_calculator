@@ -1,6 +1,6 @@
 {
   "_comment": "Coverage ratchet baseline (scripts/coverage_report.py --check). union_binding_*, cells_live, cells_nonzero and template_cell_liveness_bp may not DECREASE; dead_cells and never_evaluated_rules may not INCREASE. Update only after a deliberate, recorded improvement — never to clear a red gate. READ THIS BEFORE TRUSTING A GREEN: cells_live and cells_nonzero are the cell-coverage floors. cells_live counts a 0.00 as live, so a figure falling to 0.00 does not move it; cells_nonzero is the zero-ness floor and does not move when a filed 0.00 becomes a blank. Both are NET counts, not per-cell guards: a figure moving to another cell passes, and cells lit since the last bank absorb an equal number of later losses. cells_nonzero counts magnitudes above NONZERO_TOLERANCE (1e-6), so float dust that varies with the Polars thread count cannot move it. template_cell_liveness_bp is a RATIO whose denominator shrinks with its numerator and dead_cells is declared-minus-live, so both can IMPROVE while coverage is destroyed — measured, deleting the b31/rich run loses 689 live cells while moving liveness 1285->1374bp and dead 55553->47123. Only cells_live and the binding-rule counts fail on that. Separately, every metric is a UNION over the portfolio x regime matrix recorded in provenance, so growing RUNS makes dead_cells RISE and template_cell_liveness_bp FALL by declaring cells no portfolio fills yet; on a matrix change --check reports the comparison as INVALID rather than as a regression, and the right response is to re-measure and bank the new matrix with the reason in _note — never to drop a portfolio so the old numbers fit again.",
-  "_note": "The Basel 3.1 OF07 lending ECAI split adds 38 live published cells, of which 15 are nonzero. Two further rules bind across the 67 registered runs and one formerly unevaluated rule is now exercised. The coverage increase follows the c0230/c0235 assessment breakdown measured against the Bank taxonomy.",
+  "_note": "2026-12-05, OF07 assessment availability: the CCR and intragroup books now include the rated and unrated RWEA of eligible derivative and FCCM counterparties. The new assessment facts on their total and class sheets reconcile to the contract amounts. The Basel 3.1 OF07 lending ECAI split adds 38 live published cells, of which 15 are nonzero. Two further rules bind across the 67 registered runs and one formerly unevaluated rule is now exercised. The coverage increase follows the c0230/c0235 assessment breakdown measured against the Bank taxonomy.",
   "provenance": {
     "runs": 67,
     "portfolios": [
@@ -276,9 +276,9 @@
   },
   "union_binding_rules_crr": 310,
   "union_binding_rules_b31": 489,
-  "cells_live": 19612,
-  "cells_nonzero": 8902,
-  "template_cell_liveness_bp": 2274,
-  "dead_cells": 66628,
+  "cells_live": 19636,
+  "cells_nonzero": 8911,
+  "template_cell_liveness_bp": 2277,
+  "dead_cells": 66604,
   "never_evaluated_rules": 610
 }

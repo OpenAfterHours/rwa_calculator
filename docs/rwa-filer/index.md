@@ -123,7 +123,10 @@ uvx rwa-filer@latest validate return.xbrl
 The exit code is `0` when nothing blocks submission and `1` when something
 does. `--report` writes the [validation report](#the-validation-report-and-the-evidence-export)
 as JSON whatever the outcome, and `--evidence FILE.jsonl` writes the evidence
-behind it.
+behind it. Use `--all-breaks` on `validate` or `build` to print the location
+and cell values of each failing evaluation. This adds detail without changing
+the verdict, exit code or XBRL. On `validate`, text review filters still apply;
+`--format json` and `--report` already include the full unfiltered list.
 
 A fact table states no accuracy of its own, so the rules' rounding allowances
 come from the accuracy the file will be written with. `validate` takes the

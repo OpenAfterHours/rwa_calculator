@@ -251,9 +251,13 @@ def finding_record(finding: Finding) -> dict[str, Any]:
 
 
 def render_text(
-    ret: CanonicalReturn, validation: ReturnValidation, *, review: ReviewFilter = SHOW_ALL
+    ret: CanonicalReturn,
+    validation: ReturnValidation,
+    *,
+    review: ReviewFilter = SHOW_ALL,
+    all_breaks: bool = False,
 ) -> str:
-    """The report as plain text: the verdict, the counts, then every finding."""
+    """Render the verdict, counts and findings, optionally with recorded break details."""
     info = validation.pack.info
     header = ret.header
     report = validation.report
@@ -289,7 +293,9 @@ def render_text(
         lines.extend(_issue_lines(validation, review))
     if validation.findings:
         lines.append("")
-        lines.extend(_working_list(validation, review))
+        lines.extend(_working_list(validation, review, show_places=not all_breaks))
+    if all_breaks:
+        lines.extend(_break_lines(validation, review))
     lines.append("")
     lines.append(
         "The regulator's own validation on upload is authoritative; a clean result here "
@@ -298,7 +304,33 @@ def render_text(
     return "\n".join(lines)
 
 
-def _working_list(validation: ReturnValidation, review: ReviewFilter) -> list[str]:
+def _break_lines(validation: ReturnValidation, review: ReviewFilter) -> list[str]:
+    """List visible recorded breaks without suggesting that a partial list is complete."""
+    if validation.report is None:
+        return []
+    lines: list[str] = []
+    for result in validation.report.results:
+        if result.status != STATUS_FAIL or not (visible := review.visible(result)):
+            continue
+        hidden = len(result.failures) - len(visible)
+        unrecorded = result.unsatisfied - len(result.failures)
+        omissions = (f"; {hidden} hidden by filters" if hidden else "") + (
+            f"; {unrecorded} not recorded" if unrecorded > 0 else ""
+        )
+        lines.append(
+            f"  {result.rule_id} ({result.severity}) breaks in {result.unsatisfied} of "
+            f"{result.evaluations} evaluation(s){omissions}:"
+        )
+        lines.extend(
+            f"    at {failure.place or 'the template as a whole'}: {'; '.join(failure.cells)}"
+            for failure in visible
+        )
+    return ["", "Rule break details:", *lines] if lines else []
+
+
+def _working_list(
+    validation: ReturnValidation, review: ReviewFilter, *, show_places: bool
+) -> list[str]:
     results = (
         {r.rule_id: r for r in validation.report.results}
         if validation.report and review.active
@@ -327,7 +359,8 @@ def _working_list(validation: ReturnValidation, review: ReviewFilter) -> list[st
             lines.append(
                 f"{prefix}: {result.rule_id} has {result.unsatisfied} failing evaluations, {hidden} hidden."
             )
-            lines.extend(f"  {f.place} {'; '.join(f.cells)}" for f in visible)
+            if show_places:
+                lines.extend(f"  {f.place} {'; '.join(f.cells)}" for f in visible)
     if review.active:
         lines.append(
             f"{hidden_errors} error occurrence(s) and {hidden_warnings} warning occurrence(s) hidden by review filters."

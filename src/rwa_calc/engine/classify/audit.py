@@ -75,6 +75,7 @@ from rwa_calc.contracts.errors import (
     ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE,
     ERROR_FI_SCALAR_WITHOUT_FSE_FLAG,
     ERROR_GROUP_THRESHOLD_FROM_OTHER_ENTITIES,
+    ERROR_INVALID_COLUMN_VALUE,
     ERROR_LARGE_CORP_GROUP_ROLLUP,
     ERROR_LARGE_CORP_REVENUE_NULL,
     ERROR_LFSE_ASSETS_NULL,
@@ -238,6 +239,25 @@ def collect_input_warnings(
     return errors
 
 
+def _lease_residual_errors(count: int) -> list[CalculationError]:
+    if not count:
+        return []
+    return [
+        CalculationError(
+            code=ERROR_INVALID_COLUMN_VALUE,
+            severity=ErrorSeverity.CRITICAL,
+            category=ErrorCategory.DATA_QUALITY,
+            message=(
+                f"{count} lease residual(s) have an invalid or incomplete valuation pair. "
+                "Provide both the remaining lease term and undiscounted residual, with a "
+                "positive discounted balance for a positive residual."
+            ),
+            regulatory_reference="CRR Art. 134(7) / PS1/26 Art. 134(7)",
+            field_name="lease_residual_value",
+        )
+    ]
+
+
 def collect_classified_frame_warnings(
     classified: pl.LazyFrame,
     *,
@@ -324,6 +344,12 @@ def collect_classified_frame_warnings(
         (would_be_qrre_candidate & failed_qrre_gate).sum().alias("qrre_gate_demoted"),
         pl.col("_sl_project_phase_defaulted").sum().alias("pf_phase_defaulted"),
         pl.col(SLOTTING_DEFAULT_MISMATCH_COLUMN).sum().alias("slotting_default_conflicts"),
+        (
+            (pl.col("cp_entity_type") == "other_residual_lease")
+            & pl.col("lease_residual_inputs_invalid")
+        )
+        .sum()
+        .alias("invalid_lease_residuals"),
         slotted_without_grade.sum().alias("slotting_grade_missing"),
         *[expr.alias(name) for name, expr in re_evidence_count_exprs().items()],
         *[
@@ -342,7 +368,9 @@ def collect_classified_frame_warnings(
         ).alias("ambiguous_umbrella_estimates"),
     ).collect()
 
-    errors: list[CalculationError] = []
+    errors: list[CalculationError] = _lease_residual_errors(
+        counts["invalid_lease_residuals"].item()
+    )
     beel_count = counts["beel_on_non_defaulted"].item()
     if beel_count:
         errors.append(beel_on_non_defaulted_exposure_warning(n=beel_count))

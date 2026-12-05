@@ -872,8 +872,8 @@ def fx_swaps():
 
 def residuals():
     for years, value in [(1.0, 480_000.0), (1.6, 2_000_000.0), (5.0, 4_000_000.0)]:
-        # Stipulated residual equals its carrying amount, so the two proposed valuation
-        # conventions agree in these controls. The reporting and lease dates are explicit.
+        # Keep the original equal amounts; provide both inputs explicitly for #604.
+        # The acceptance tests also prove the differing-valuation case.
         book = {
             "counterparties": [party("LEASE", kind="other_residual_lease")],
             "loans": [
@@ -882,6 +882,8 @@ def residuals():
                     "LEASE",
                     value,
                     product_type="lease_residual",
+                    lease_residual_value=value,
+                    lease_remaining_term_years=years,
                     maturity_date=AS_OF + timedelta(days=round(years * 365.25)),
                 )
             ],

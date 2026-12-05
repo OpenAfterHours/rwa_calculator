@@ -679,6 +679,14 @@ LOAN_SCHEMA: dict[str, ColumnSpec] = {
     # substitution and its Art. 193(1) benefit test then apply. See
     # docs/data-model/input-schemas.md (Loan schema, "Lease exposures").
     "drawn_amount": ColumnSpec(pl.Float64),
+    # Only for a separate other_residual_lease leg. Drawn is the discounted
+    # accounting value; these two inputs separately determine its SA RWEA.
+    "lease_residual_value": ColumnSpec(
+        pl.Float64, required=False, domain=_NON_NEGATIVE_AMOUNT_DOMAIN
+    ),
+    "lease_remaining_term_years": ColumnSpec(
+        pl.Float64, required=False, domain=_MATURITY_YEARS_DOMAIN
+    ),
     "interest": ColumnSpec(pl.Float64, default=0.0, required=False),
     "lgd": ColumnSpec(pl.Float64, required=False, domain=_LGD_DOMAIN),
     "lgd_unsecured": ColumnSpec(pl.Float64, required=False, domain=_LGD_DOMAIN),

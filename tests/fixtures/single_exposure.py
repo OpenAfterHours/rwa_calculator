@@ -79,6 +79,7 @@ def calculate_single_sa_exposure(
     country_code: str | None = None,
     borrower_income_currency: str | None = None,
     residual_maturity_years: float | None = None,
+    lease_remaining_term_years: float | None = None,
     original_maturity_years: float | None = None,
     entity_type: str | None = None,
     is_short_term_trade_lc: bool = False,
@@ -137,6 +138,8 @@ def calculate_single_sa_exposure(
         "cp_country_code": [country_code],
         "borrower_income_currency": [borrower_income_currency],
         "residual_maturity_years": [residual_maturity_years],
+        "lease_remaining_term_years": [lease_remaining_term_years],
+        "lease_residual_basis_ratio": [1.0 if lease_remaining_term_years is not None else None],
         "original_maturity_years": [
             original_maturity_years
             if original_maturity_years is not None

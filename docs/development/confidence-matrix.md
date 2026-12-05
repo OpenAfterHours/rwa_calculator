@@ -84,7 +84,7 @@ Package version `0.3.34`. Resolved packs:
 | 132A | 0 | 0 | 0 | 0 | 2 | GAP |
 | 132B | 0 | 0 | 0 | 0 | 1 | GAP |
 | 133 | 3 | 4 | 10 | 2 | 16 | HIGH |
-| 134 | 3 | 10 | 3 | 2 | 5 | HIGH |
+| 134 | 3 | 10 | 5 | 2 | 5 | HIGH |
 | 135 | 1 | 0 | 3 | 0 | 0 | LOW |
 | 136 | 1 | 0 | 4 | 0 | 0 | LOW |
 | 137 | 3 | 2 | 5 | 0 | 9 | MEDIUM |
@@ -259,7 +259,7 @@ Package version `0.3.34`. Resolved packs:
 | 132A | 1 | 0 | 3 | 0 | 1 | MEDIUM |
 | 132a | 0 | 0 | 0 | 0 | 3 | GAP |
 | 133 | 6 | 5 | 15 | 2 | 33 | HIGH |
-| 134 | 0 | 0 | 2 | 1 | 4 | UNCITED |
+| 134 | 0 | 0 | 4 | 1 | 4 | UNCITED |
 | 136 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 138 | 2 | 1 | 4 | 0 | 2 | MEDIUM |
 | 139 | 2 | 1 | 7 | 0 | 4 | MEDIUM |
@@ -348,7 +348,7 @@ These articles are named in `src/rwa_calc/` production source but carry no `@cit
 |---|---|---|---|---|---|
 | CRR 228 | 1 | 25 | 3 | — | — |
 | PS1/26 118 | 1 | 1 | 5 | — | CRR Art. 118 |
-| PS1/26 134 | 2 | 1 | 4 | — | CRR Art. 134 |
+| PS1/26 134 | 4 | 1 | 4 | — | CRR Art. 134 |
 | CRR 275 | 8 | 0 | 45 | yes | — |
 | CRR 272 | 14 | 0 | 27 | — | — |
 | CRR 295 | 3 | 0 | 18 | — | — |

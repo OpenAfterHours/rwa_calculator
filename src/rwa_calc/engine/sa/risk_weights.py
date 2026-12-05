@@ -194,6 +194,8 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     "currency": ColumnSpec(pl.String, required=False),
     "property_type": ColumnSpec(pl.String, required=False),
     "residual_maturity_years": ColumnSpec(pl.Float64, required=False),
+    "lease_remaining_term_years": ColumnSpec(pl.Float64, required=False),
+    "lease_residual_basis_ratio": ColumnSpec(pl.Float64, required=False),
     "original_maturity_years": ColumnSpec(pl.Float64, required=False),
     "value_date": ColumnSpec(pl.Date, required=False),
     "maturity_date": ColumnSpec(pl.Date, required=False),
@@ -557,7 +559,12 @@ def _apply_obligor_st_contamination_override(exposures: pl.LazyFrame) -> pl.Lazy
 @cites("CRR Art. 137")
 @cites("CRR Art. 134")
 def _leased_residual_rw_expr() -> pl.Expr:
-    """Art. 134(7): ``1/t`` where ``t`` is whole years, not a fraction.
+    """Effective SA risk weight on discounted EAD for an Art. 134(7) residual.
+
+    Annex II OF07 c0200 uses the adjusted discounted balance, while c0220 uses
+    the undiscounted estimate divided by t. Pricing the discounted EAD with
+    the basis ratio times 1/t produces this RWEA and lets the ordinary Art. 235
+    calculation substitute the guarantor's weight on just the protected share.
 
     Verbatim, and identical in both regimes — CRR Art. 134(7) (``crr.pdf``
     PAGE_INDEX 131) and PS1/26 Art. 134(7) (``ps126app1.pdf`` PAGE_INDEX 68,
@@ -571,7 +578,7 @@ def _leased_residual_rw_expr() -> pl.Expr:
     Three things the sentence fixes, all implemented here:
 
     - ``t`` counts years **remaining**, not the original lease term, so the
-      column is ``residual_maturity_years``.
+      input is ``lease_remaining_term_years``, not generic loan maturity.
     - ``t`` is the **nearest whole** number of years. Dividing by the raw
       fraction is a both-direction misstatement: a lease with 1.49 years left
       returns 0.671 against a required 1.00 (a 32.9pp **understatement**, the
@@ -587,9 +594,12 @@ def _leased_residual_rw_expr() -> pl.Expr:
     banker's rounding would send 2.5 to 2 but 3.5 to 4, which is conservative
     on one and not the other.
     """
-    years = pl.col("residual_maturity_years").fill_null(1.0)
+    years = pl.col("lease_remaining_term_years")
+    ratio = pl.col("lease_residual_basis_ratio")
     whole_years = (years - 0.5).ceil().clip(lower_bound=1.0)
-    return pl.lit(1.0) / whole_years
+    # Both absent: keep the legacy 100% weight. Incomplete supplied pairs
+    # are separately flagged as invalid before filing.
+    return (ratio / whole_years).fill_null(1.0)
 
 
 def _eca_meip_rw_expr() -> pl.Expr:

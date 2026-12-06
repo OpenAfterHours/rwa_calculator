@@ -12,6 +12,8 @@ For the same build, synthetic reporting date **31 March 2027** and PRA001 taxono
 
 The same lifecycle replay classified **85 standardised approach (SA) returns as incomplete and 15 internal ratings-based (IRB) returns as blocked**. The first group lacks firm-wide perimeter and signed filing decisions. The second has applicable blocking rules. A case can pass its expected amounts while its filing remains blocked. [Scenario and filing outcomes](../development/pra001-commercial-lifecycle/results.csv) · [Required reporting evidence](../data-model/reporting-evidence.md)
 
+For a consolidated group example with explicit internal exposure elimination and separate risk contributors, see [the Forthmere replay](../development/pra001-forthmere/README.md). It reports passing amounts and remaining filing blockers separately.
+
 ## Choose a treatment to challenge
 
 | Contract question | Cases to inspect | Observable check |

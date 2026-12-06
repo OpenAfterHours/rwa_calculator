@@ -5,6 +5,7 @@ __pycache__/
 
 # exclude datafiles
 *.parquet
+/tests/fixtures/forthmere/reporting/perimeter.json
 *.csv
 *.xlsx
 # ...except the regulation-text skill's committed article index (and its Codex mirror)

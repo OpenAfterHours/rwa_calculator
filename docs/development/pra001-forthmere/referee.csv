@@ -1,0 +1,5 @@
+rule,arelle_status,satisfied,unsatisfied,native_status_and_counts_agree,instance_sha256
+boe_b0742,PASS,8,0,true,3e6c625fe17cafffdcd7f26f42f950db6074dd32cc76c104c5420bb563dd3f87
+boe_b0779,FAIL,12,1,true,3e6c625fe17cafffdcd7f26f42f950db6074dd32cc76c104c5420bb563dd3f87
+boe_b0793,FAIL,0,1,true,3e6c625fe17cafffdcd7f26f42f950db6074dd32cc76c104c5420bb563dd3f87
+boe_b1041,PASS,17,0,true,3e6c625fe17cafffdcd7f26f42f950db6074dd32cc76c104c5420bb563dd3f87

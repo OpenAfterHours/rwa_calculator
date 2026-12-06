@@ -707,6 +707,7 @@ def generate_all_fixtures(fixtures_dir: Path) -> list[FixtureGroupResult]:
             "multi_entity",
             _generate_multi_entity,
         ),
+        ("Forthmere consolidated PRA001 source fixture", "forthmere", _generate_forthmere),
         (
             "R1 (negative on-balance amounts — floored gross carriers + DQ010 bare-negative)",
             "r1_negative_gross",
@@ -4287,6 +4288,23 @@ def _generate_multi_entity(output_dir: Path) -> list[tuple[str, int]]:
         for mod in list(sys.modules.keys()):
             if "multi_entity" in mod:
                 sys.modules.pop(mod, None)
+
+
+def _generate_forthmere(output_dir: Path) -> list[tuple[str, int]]:
+    """Generate synthetic source tables and reporting evidence without exporting a return."""
+    from tests.fixtures.forthmere import reporting_evidence, write_inputs
+
+    write_inputs(output_dir)
+    reporting_dir = output_dir / "reporting"
+    reporting_dir.mkdir(exist_ok=True)
+    reporting_evidence().write_snapshot(reporting_dir)
+    return [
+        (
+            path.relative_to(output_dir).as_posix(),
+            pl.scan_parquet(path).select(pl.len()).collect().item(),
+        )
+        for path in sorted(output_dir.rglob("*.parquet"))
+    ]
 
 
 def _generate_r1_negative_gross(output_dir: Path) -> list[tuple[str, int]]:

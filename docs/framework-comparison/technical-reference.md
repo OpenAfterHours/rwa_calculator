@@ -233,7 +233,7 @@ combinations must use the floored TREA formula; all others use U-TREA directly:
 !!! info "Implementation"
     Set `institution_type` and `reporting_basis` on `OutputFloorConfig` to activate the carve-out
     logic. When both are `None`, the floor defaults to applicable. See the
-    [output floor spec](../specifications/basel31/output-floor.md#entity-type-carve-outs) for the
+    [output floor spec](../specifications/basel31/output-floor.md#entity-type-applicability) for the
     full applicability table.
 
 ## Supervisory Haircut Comparison
@@ -602,7 +602,7 @@ contractual calculation, generally increasing M from 0.5 to ≥ 1 year.
     self-liquidating trade finance — residual **up to** one year under CRR Art. 162(3)(b),
     **less than** one year under PS1/26 Art. 162(3)(e) — securities settlement). The
     re-margining **and** revaluation trigger is unchanged; only the Art. 162(2A)(c)/(d)
-    intermediate floors use **or** under Basel 3.1. See the [CRR F-IRB spec](../specifications/crr/firb-calculation.md#art-1623--one-day-maturity-floor-exceptions)
+    intermediate floors use **or** under Basel 3.1. See the [CRR F-IRB spec](../specifications/crr/firb-calculation.md#art-1623-one-day-maturity-floor-exceptions)
     for the full qualifying exposure list.
 
 See the [CRR F-IRB specification](../specifications/crr/firb-calculation.md#effective-maturity-crr-art-162)

@@ -17,10 +17,10 @@ This section provides an overview of all implemented features in the RWA calcula
 | Feature | Description | Documentation |
 |---------|-------------|---------------|
 | **Collateral Haircuts** | CRR Art. 224 supervisory haircuts for financial and physical collateral | [Methodology](../user-guide/methodology/crm.md#collateral), [Specification](../specifications/crr/credit-risk-mitigation.md) |
-| **Overcollateralisation** | CRR Art. 230 overcollateralisation ratios and minimum thresholds | [Methodology](../user-guide/methodology/crm.md#overcollateralisation-crr-art-230), [Specification](../specifications/crr/credit-risk-mitigation.md#overcollateralisation-crr-art-230) |
+| **Overcollateralisation** | CRR Art. 230 overcollateralisation ratios and minimum thresholds | [Methodology](../user-guide/methodology/crm.md#overcollateralisation-crr-art-230), [Specification](../specifications/crr/credit-risk-mitigation.md#overcollateralisation-ratios) |
 | **Guarantee Substitution** | Risk weight substitution for beneficial guarantees with pre/post CRM tracking | [Methodology](../user-guide/methodology/crm.md#guarantees), [Specification](../specifications/crr/credit-risk-mitigation.md#guarantee-substitution-crr-art-213-217) |
 | **Provisions** | SA provision deduction and IRB expected loss comparison | [Methodology](../user-guide/methodology/crm.md#provisions), [Specification](../specifications/crr/provisions.md) |
-| **Maturity Mismatch** | CRR Art. 237–239 adjustment for funded (CVAM) and unfunded (GA) protection where credit-protection maturity is shorter than the exposure | [Methodology](../user-guide/methodology/crm.md#maturity-mismatch), [Specification](../specifications/crr/credit-risk-mitigation.md#maturity-mismatch-adjustment-crr-art-239) |
+| **Maturity Mismatch** | CRR Art. 237–239 adjustment for funded (CVAM) and unfunded (GA) protection where credit-protection maturity is shorter than the exposure | [Methodology](../user-guide/methodology/crm.md#maturity-mismatch-crr-art-237239), [Specification](../specifications/crr/credit-risk-mitigation.md#maturity-mismatch-adjustment-crr-art-239) |
 
 ## Pipeline & Infrastructure Features
 
@@ -33,7 +33,7 @@ This section provides an overview of all implemented features in the RWA calcula
 | **Supporting Factors** | CRR SME tiered factor (0.7619/0.85) and infrastructure factor (0.75) | [Methodology](../user-guide/methodology/supporting-factors.md), [Specification](../specifications/crr/supporting-factors.md) |
 | **Output Floor** | Basel 3.1 output floor (72.5% of SA) with transitional schedule | [Specification](../framework-comparison/technical-reference.md#output-floor), [API](../api/engine.md#aggregator) |
 | **Input Validation** | Categorical value validation with DQ006 error codes | [Data Model](../data-model/data-validation.md) |
-| **Audit Trail** | Full calculation transparency via audit transform functions producing formatted audit strings for every approach | [API](../api/engine.md#audit-namespace) |
+| **Audit Trail** | Trace a reported amount to the contributing exposure legs and calculation rules | [Report cell lineage](report-cell-lineage.md) |
 
 ## Reporting & Analysis Features
 
@@ -41,9 +41,9 @@ This section provides an overview of all implemented features in the RWA calcula
 |---------|-------------|---------------|
 | **COREP Reporting** | C 07.00 (SA), C 08.01–08.07 (IRB), C 09.01–09.02 (Geo breakdown) | [Feature Guide](corep-reporting.md), [API](../api/reporting.md) |
 | **Pillar III Disclosures** | OV1, CR4, CR5, CR6, CR6-A, CR7, CR7-A, CR8, CR10 | [Feature Guide](pillar3-disclosures.md) |
-| **Dual-Framework Comparison** | Side-by-side CRR vs Basel 3.1 analysis with per-exposure delta joins | [Feature Guide](../framework-comparison/impact-analysis.md), [API](../api/engine.md#comparison-module) |
-| **Capital Impact Analysis** | 4-driver waterfall attribution (scaling, supporting, methodology, floor) | [Feature Guide](../framework-comparison/impact-analysis.md#capital-impact-analysis-m32), [API](../api/engine.md#comparison-module) |
-| **Transitional Floor Schedule** | Year-by-year output floor modelling from 60% (2027) to 72.5% (2030) | [Feature Guide](../framework-comparison/impact-analysis.md#transitional-floor-schedule-m33), [API](../api/engine.md#comparison-module) |
+| **Dual-Framework Comparison** | Side-by-side CRR vs Basel 3.1 analysis with per-exposure delta joins | [Feature Guide](../framework-comparison/impact-analysis.md), [API](../api/engine.md#comparison-impact-analysis) |
+| **Capital Impact Analysis** | 4-driver waterfall attribution (scaling, supporting, methodology, floor) | [Feature Guide](../framework-comparison/impact-analysis.md#capital-impact-analysis-m32), [API](../api/engine.md#comparison-impact-analysis) |
+| **Transitional Floor Schedule** | Year-by-year output floor modelling from 60% (2027) to 72.5% (2030) | [Feature Guide](../framework-comparison/impact-analysis.md#transitional-floor-schedule-m33), [API](../api/engine.md#comparison-impact-analysis) |
 | **Parallel-Run Reconciliation** | Component-by-component comparison against a legacy/incumbent calculator to validate the numbers before migrating | [Guide](../reconciliation/index.md), [API](../api/service.md) |
 | **Multi-Entity Reporting** | Individual / sub-consolidated / consolidated submissions from one dataset, with intragroup elimination and a reporting-hierarchy view | [Feature Guide](multi-entity-reporting.md), [Data Model](../data-model/input-schemas.md#multi-entity-reporting-schemas) |
 

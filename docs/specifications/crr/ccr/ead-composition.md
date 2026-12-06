@@ -321,6 +321,8 @@ Art. 121 Bucket B at `RW = 40%` instead — but the EAD value of
 `699,760.39` is identical under both frameworks (α = 1.4 is unchanged
 between CRR and Basel 3.1).
 
+<a id="alpha-sensitivity"></a>
+
 ### Sensitivity to α — what happens if the carve-out fires
 
 Under **Basel 3.1**, if the same netting set were against a

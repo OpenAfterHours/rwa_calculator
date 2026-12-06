@@ -57,7 +57,7 @@ cross-asset-class correlation. The composition with the asset-class
 correlation structures (the IR three-bucket matrix, the credit / equity
 systematic-idiosyncratic form, the commodity within-bucket form) sits one
 layer down inside each asset-class add-on; see
-[hedging-sets.md](hedging-sets.md#f-inter-bucket--asset-class-correlation--art-277a)
+[hedging-sets.md](hedging-sets.md#f-inter-bucket-asset-class-correlation-art-277a)
 for the upstream cross-bucket / cross-hedging-set machinery that feeds these
 five totals.
 
@@ -216,7 +216,7 @@ factor) and to netting sets under a shared margin agreement
 (`z_i = CMV_i − NICA_i`, unmargined maturity factor, Art. 278(2)), and caps a
 margined netting set at its unmargined exposure value (Art. 274(3)); see
 [rc-calculation.md](rc-calculation.md#collateral-the-art-2743-cap-and-shared-csas)
-and [maturity-factor.md](maturity-factor.md#margined-formula--art-279c2).
+and [maturity-factor.md](maturity-factor.md#margined-formula-art-279c2).
 
 ---
 

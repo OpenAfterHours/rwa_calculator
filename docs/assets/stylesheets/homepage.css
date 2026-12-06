@@ -468,3 +468,8 @@ body:has(.landing-hero) {
   .btn, .nav-links a, .copy-btn, .sibling, .sibling-arrow { transition: none; }
   .hero-body { animation: none; }   /* show the hero copy immediately, no tow-in */
 }
+
+/* The documentation task links remain reachable at high zoom and on short screens. */
+body:has(.docs-home) { overflow-y: auto; }
+.docs-home, .docs-home .hero { max-height: none; }
+.docs-home .hero-body { animation: none; }

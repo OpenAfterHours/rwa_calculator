@@ -474,6 +474,8 @@ revolvers 0.10%, QRRE transactors 0.05%) — implemented in
 | 2(c) | For **purchased retail receivables**, external and internal reference data may be used to estimate LGDs. |
 | **2 (final)** | **Retail LGD** estimates shall be based on **a minimum of 5 years** of data. (No ramp to 7 years.) |
 
+<a id="art-181ac--economic-downturn-specification"></a>
+
 #### Art. 181A–C — Economic Downturn Specification
 
 Art. 181A–C (ps126app1.pdf pp. 135–138) operationalises the "economic downturn"
@@ -575,7 +577,7 @@ responsibility.
 
 **Calculator handover:** purchased receivables flow through the same IRB engine as
 direct corporate / retail exposures; their treatment is governed by
-[Roll-Out Class (c) — Corporate Purchased Receivables](#art-147b1--roll-out-classes-eight-classes)
+[Roll-Out Class (c) — Corporate Purchased Receivables](#art-147b1-roll-out-classes-eight-classes)
 and Roll-Out Class (g) — Retail Purchased Receivables. The Art. 184 controls are
 not engine logic; they are an upstream model-governance precondition for using
 the purchased-receivables population under IRB.

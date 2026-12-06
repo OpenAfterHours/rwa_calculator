@@ -116,6 +116,8 @@ def test_independent_releases_compose_one_site(tmp_path: Path, monkeypatch) -> N
     git("tag", "rwa-filer-v1.1.0")
     write("docs/rwa-filer/index.md", "unreleased filer")
     write("docs/rwa-filer/next.md", "unreleased command")
+    write("docs/development/confidence-matrix.md", "calculator evidence")
+    write("docs/development/pra001-example/results.csv", "case,amount")
     snapshot("Next calculator ships with pending filer changes on the branch")
     git("tag", "v1.1.0")
 
@@ -140,6 +142,9 @@ def test_independent_releases_compose_one_site(tmp_path: Path, monkeypatch) -> N
     second = tmp_path / "second"
     release_docs.prepare_site(repo, second, "v1.1.0", "rwa-filer-v1.1.0")
     assert (second / "docs/index.md").read_text() == "upcoming calculator"
+    assert (second / "docs/development/confidence-matrix.md").read_text() == "calculator evidence"
+    assert (second / "docs/development/pra001-example/results.csv").read_text() == "case,amount"
+    assert not (first / "docs/development/pra001-example/results.csv").exists()
     for site in (first, second):
         assert (site / "docs/rwa-filer/index.md").read_text() == "released filer"
         assert (

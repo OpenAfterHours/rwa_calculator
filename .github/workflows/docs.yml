@@ -57,6 +57,13 @@ jobs:
         working-directory: build/released-docs
         run: PYTHONPATH="$PWD/src:$PWD/packages/rwa-filer/src" "$GITHUB_WORKSPACE/.venv/bin/zensical" build --clean
 
+      - name: Replay the documented calculator and filer examples
+        working-directory: build/released-docs
+        run: |
+          RWA_RELEASE_DOCS="$PWD" PYTHONPATH="$PWD/src:$PWD/packages/rwa-filer/src" \
+            "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest --noconftest -o addopts= -q \
+            "$GITHUB_WORKSPACE/tests/contracts/test_documented_examples.py"
+
       - uses: actions/upload-pages-artifact@v4
         with:
           path: build/released-docs/site

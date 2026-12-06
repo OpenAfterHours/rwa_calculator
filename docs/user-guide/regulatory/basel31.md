@@ -61,7 +61,7 @@ does **not** apply to all entities — Art. 92(2A)(b)–(d) exempts certain enti
 consolidated basis). See the
 [Technical Reference](../../framework-comparison/technical-reference.md#output-floor-adjustment-of-adj)
 for the OF-ADJ component formula and
-[output floor spec](../../specifications/basel31/output-floor.md#entity-type-carve-outs) for the
+[output floor spec](../../specifications/basel31/output-floor.md#entity-type-applicability) for the
 full applicability table.
 
 ### 3. Removal of Supporting Factors
@@ -399,7 +399,7 @@ path applies by default.
 punitive treatment: 150% if income-dependent (Art. 124J(1)); counterparty RW if residential
 and non-income-dependent (Art. 124J(2)); or max(60%, counterparty RW) if commercial and
 non-income-dependent (Art. 124J(3)). Set `is_qualifying_re = False` to route to this treatment.
-See the [Art. 124J specification](../../specifications/basel31/sa-risk-weights.md#consequence-of-failing--other-real-estate-art-124j).
+See the [Art. 124J specification](../../specifications/basel31/sa-risk-weights.md#consequence-of-failing-other-real-estate-art-124j).
 
 #### ADC Exposures (Art. 124K)
 
@@ -458,7 +458,7 @@ Art. 123 second subparagraph to PRA PS1/26 Art. 123(4).
 Both regimes take the 35% on the `is_payroll_loan` attestation and withhold it where the loan's
 own `value_date` and `maturity_date` show an original maturity over ten years (condition (d));
 without both dates the attestation stands. See
-[CRR SA Risk Weights spec](../../specifications/crr/sa-risk-weights.md#payroll--pension-loans-crr-art-123-crr2).
+[CRR SA Risk Weights spec](../../specifications/crr/sa-risk-weights.md#payroll-pension-loans-crr-art-123-crr2).
 
 #### Currency Mismatch Multiplier
 
@@ -552,7 +552,7 @@ Basel 3.1 introduces a **framework-wide due diligence (DD) obligation** for Stan
 
 All other obligor classes — institutions, corporates, retail, real estate, equity, CIUs, and non-named MDBs — are within scope.
 
-**Risk-weight uplift.** Art. 110A itself sets no risk-weight mechanic. Three class-specific rules attach one for rated exposures: Art. 120(4) (rated institutions), Art. 122(4) (rated corporates) and [Art. 129(4A)](#covered-bonds) (covered bonds). Where the DD analysis shows higher risk than the credit quality step implies, the firm must assign the risk weight of a credit quality step **at least one step higher** than the ECAI-based weight — one step is the minimum, not a cap, so the DD finding may justify more. These rules apply where an ECAI assessment is the RW source; the calculator carries the resulting weight, and any other firm-determined uplift, through `due_diligence_override_rw`.
+**Risk-weight uplift.** Art. 110A itself sets no risk-weight mechanic. Three class-specific rules attach one for rated exposures: Art. 120(4) (rated institutions), Art. 122(4) (rated corporates) and [Art. 129(4A)](#covered-bond-exposures) (covered bonds). Where the DD analysis shows higher risk than the credit quality step implies, the firm must assign the risk weight of a credit quality step **at least one step higher** than the ECAI-based weight — one step is the minimum, not a cap, so the DD finding may justify more. These rules apply where an ECAI assessment is the RW source; the calculator carries the resulting weight, and any other firm-determined uplift, through `due_diligence_override_rw`.
 
 **Using the calculator.** The loan and contingent schemas expose two optional fields to carry DD status and any uplifted RW (the facility schema does not, so a facility's undrawn headroom can be neither attested nor overridden):
 

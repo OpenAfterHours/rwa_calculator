@@ -94,7 +94,7 @@ weights.
 For the **complete row-ID-to-risk-weight mapping** (including the article reference
 and typical exposure source for each new band, and confirmation that row 0261=400%
 replaces the old CRR row 0260=370%), see the authoritative table at
-[Output & Reporting — OF 07.00 Section 3 Risk Weight Band Row IDs](../specifications/output-reporting.md#of-0700-section-3--risk-weight-band-row-ids).
+[Output & Reporting — OF 07.00 Section 3 Risk Weight Band Row IDs](../specifications/output-reporting.md#of-0700-section-3-risk-weight-band-row-ids).
 
 #### Section 4 — CIU Approach
 
@@ -211,7 +211,7 @@ criteria, broken down by slotting category and remaining maturity.
 |--------|--------|-------------|
 | **Added** | 0031 | (-) Change in exposure due to FCCM — Financial Collateral Comprehensive Method adjustment |
 | **Changed** | 0080 | "RWEA" — no longer "after supporting factors" (factors removed). Reference updated from generic "CR-IRB instructions" to **OFCR IRB 1 column 0260** (post-supporting-factor-removal RWEA). |
-| **Changed** | 0090 | "Expected Loss Amount" — reference updated from generic "CR-IRB instructions" (pre-adjustment EL) to **OFCR IRB 1 column 0282** (EL **after** post-model adjustments per Art. 158(6A)). The slotting EL must therefore include any management overlay added under Art. 158(6A); CRR C 08.06 col 0090 had no such adjustment concept. See [OF 08.01 col 0281–0282](#c-0801--of-0801--cr-irb-totals) for the post-model adjustment columns this references. |
+| **Changed** | 0090 | "Expected Loss Amount" — reference updated from generic "CR-IRB instructions" (pre-adjustment EL) to **OFCR IRB 1 column 0282** (EL **after** post-model adjustments per Art. 158(6A)). The slotting EL must therefore include any management overlay added under Art. 158(6A); CRR C 08.06 col 0090 had no such adjustment concept. See [OF 08.01 col 0281–0282](#c-0801-of-0801-cr-irb-totals) for the post-model adjustment columns this references. |
 | **Changed** | 0100 | "(-) Value adjustments and provisions" — reference updated from generic "CR-IRB instructions" to **OFCR IRB 1 column 0290**. |
 
 ### Row Changes

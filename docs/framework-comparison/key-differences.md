@@ -115,7 +115,7 @@ Where an exposure meets multiple criteria, the highest-priority class applies.
     non-ring-fenced institutions on sub-consolidated basis, ring-fenced bodies at individual
     level (when in a sub-consolidation group), and international subsidiaries on consolidated
     basis. Exempt entities use U-TREA (un-floored amount) directly. See the
-    [output floor spec](../specifications/basel31/output-floor.md#entity-type-carve-outs) for
+    [output floor spec](../specifications/basel31/output-floor.md#entity-type-applicability) for
     the full applicability table.
 
 !!! note "Transitional Rates Are Permissive"
@@ -329,7 +329,7 @@ Art. 154(4A)'s limbs are **three additive increases to one modelled base**, not 
 exposure scalar (Art. 154(4A)(c) / Art. 153(5A)(b)) both multiply the modelled RWEA, and
 the mortgage risk weight floor (Art. 154(4A)(b)) tops the modelled RWEA plus the general
 PMA up to 10% of the exposure value. The unrecognised exposure adjustment is an Art. 166D(6)
-amount and reaches Advanced IRB legs only (P1.399). See the [A-IRB specification](../specifications/basel31/airb-calculation.md#adjustment-sequencing-art-1535a--art-1544a) for the full formula chain.
+amount and reaches Advanced IRB legs only (P1.399). See the [A-IRB specification](../specifications/basel31/airb-calculation.md#adjustment-sequencing-art-1535a-art-1544a) for the full formula chain.
 
 #### EL Monotonicity (Art. 158(6A))
 
@@ -510,28 +510,7 @@ additional detail and the [F-IRB specifications](../specifications/crr/firb-calc
 
 #### Short-Term Corporate ECAI (Art. 122(3), Table 6A) — New in Basel 3.1
 
-CRR has no short-term corporate ECAI table. Basel 3.1 introduces Table 6A for corporate
-exposures with a specific short-term credit assessment:
-
-| Short-Term CQS | Basel 3.1 RW |
-|----------------|--------------|
-| CQS 1 | 20% |
-| CQS 2 | 50% |
-| CQS 3 | 100% |
-| Others | 150% |
-
-This mirrors the institution short-term ECRA table (Art. 120(2), Table 4) but applies to
-corporate exposures. Under CRR, short-term corporate exposures use the standard Table 6
-long-term CQS mapping — there is no tenor-specific treatment.
-
-!!! info "How to attach a Table 6A short-term ECAI assessment"
-    Short-term corporate ECAI assessments are issue-specific. Add a row to the
-    ratings table with `is_short_term=True`, `scope_type='facility'` (or `loan`
-    /`contingent`), and `scope_id` pointing at the target exposure. The
-    HierarchyResolver overrides the counterparty long-term CQS for that exposure
-    and the SA engine routes via Table 6A. SME corporates are excluded — the
-    dedicated 85% SME RW takes precedence. See [B31 SA Risk Weights spec](../specifications/basel31/sa-risk-weights.md#short-term-corporate-ecai-art-1223-table-6a)
-    for details.
+Under CRR, corporate exposures use the long-term mapping. Basel 3.1 gives qualifying issue-specific short-term assessments their own table, including those for rated non-retail SMEs. [Eligibility, inputs and worked case](../specifications/basel31/sa-risk-weights.md#short-term-corporate-ecai-art-1223-table-6a) · [Table 6A weights](../data-model/regulatory-tables.md#b31_corporate_short_term_ecai_risk_weights)
 
 ### Institution Exposures
 
@@ -642,6 +621,8 @@ Basel 3.1 replaces the CRR institution risk weight approach with two distinct me
 
 Under CRR, unrated institutions use the sovereign-based approach. The SCRA represents
 a fundamentally different methodology based on the institution's own capital adequacy.
+
+<a id="removal-of-art-11923-national-currency-preferential-basel-31"></a>
 
 !!! warning "Removal of Art. 119(2)/(3) National-Currency Preferential (Basel 3.1)"
     CRR Art. 119(2) (CRR p. 118) assigned exposures to institutions with residual
@@ -874,7 +855,7 @@ Example: At 80% LTV, secured share = 55%/80% = 68.75%. Weighted RW = 20%×0.6875
     borrower credit quality or property cash flows; Art. 208 / 229 valuation).
     In the calculator this routes through `RETAIL_MORTGAGE` for retail
     individuals and through `RESIDENTIAL_MORTGAGE` (via the
-    [SA real-estate loan-splitter](../specifications/crr/sa-risk-weights.md#real-estate-loan-splitter-crr-art-125126-pra-ps126-art-124f124h))
+    [SA real-estate loan-splitter](../specifications/crr/sa-risk-weights.md#real-estate-loan-splitter-crr-art-125126-pra-ps126-art-124fh))
     for non-retail counterparties; both paths apply the same Art. 125 35% /
     residual-counterparty-RW split.
 
@@ -898,7 +879,7 @@ Example: At 80% LTV, secured share = 55%/80% = 68.75%. Weighted RW = 20%×0.6875
     (e.g. 105% × 1.25 = **131.25%** at LTV > 100% with a junior charge).
     **Example:** junior charge at 75% LTV → 50% × 1.25 = **62.5%** whole-loan.
     CRR has no equivalent junior-charge multiplier for residential RE.
-    See [B31 SA spec](../specifications/basel31/sa-risk-weights.md#income-producing-residential--whole-loan-art-124g-table-6b)
+    See [B31 SA spec](../specifications/basel31/sa-risk-weights.md#income-producing-residential-whole-loan-art-124g-table-6b)
     for full details.
 
 ### Commercial Real Estate
@@ -972,7 +953,7 @@ Exposures that fail any [Art. 124A qualifying criterion](../specifications/basel
     and punitive fallback is entirely new in Basel 3.1. Set `is_qualifying_re = False` in the
     input data to route exposures to Art. 124J treatment. When omitted, defaults to `True`.
 
-See: [B31 specification — Other Real Estate](../specifications/basel31/sa-risk-weights.md#consequence-of-failing--other-real-estate-art-124j)
+See: [B31 specification — Other Real Estate](../specifications/basel31/sa-risk-weights.md#consequence-of-failing-other-real-estate-art-124j)
 
 ### ADC Exposures (Art. 124K)
 
@@ -1051,7 +1032,7 @@ Four conditions apply: unconditional salary/pension deduction, insurance coverag
 Both regimes take the 35% on the `is_payroll_loan` attestation and withhold it where the loan's
 own `value_date` and `maturity_date` show an original maturity over ten years (condition (d));
 without both dates the attestation stands. See
-[CRR SA Risk Weights spec](../specifications/crr/sa-risk-weights.md#payroll--pension-loans-crr-art-123-crr2).
+[CRR SA Risk Weights spec](../specifications/crr/sa-risk-weights.md#payroll-pension-loans-crr-art-123-crr2).
 
 ### Currency Mismatch Multiplier (CRE20.76)
 
@@ -1583,7 +1564,7 @@ in Art. 225(2)(c) is relocated to Art. 226(2):
     Non-daily revaluation adjustment is not implemented in either framework. No
     `revaluation_frequency_days` input field exists. Haircuts are understated for
     collateral not marked-to-market daily. See
-    [B31 CRM spec](../specifications/basel31/credit-risk-mitigation.md#art-2261--non-daily-revaluation-adjustment)
+    [B31 CRM spec](../specifications/basel31/credit-risk-mitigation.md#art-2261-non-daily-revaluation-adjustment)
     for full formula and variable definitions.
 
 See [Volatility Scaling](technical-reference.md#volatility-scaling-art-226) for

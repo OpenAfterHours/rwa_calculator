@@ -1,25 +1,6 @@
 # Glossary
 
-| Term | Definition |
-|------|------------|
-| **RWA** | Risk-Weighted Assets — credit exposures multiplied by risk weights to determine capital requirements |
-| **CRR** | Capital Requirements Regulation (EU 575/2013 as onshored into UK law) — current Basel 3.0 implementation |
-| **Basel 3.1** | BCBS finalisation of Basel III reforms, implemented in UK via PRA PS1/26, effective 1 Jan 2027 |
-| **SA** | Standardised Approach — risk weights assigned by exposure class and external rating |
-| **F-IRB** | Foundation Internal Ratings-Based — firm provides PD, regulator sets LGD/CCF |
-| **A-IRB** | Advanced Internal Ratings-Based — firm provides PD, LGD, EAD, CCF |
-| **Slotting** | Specialised lending approach — risk weights by supervisory category (Strong/Good/Satisfactory/Weak/Default). See [SlottingCategory and subgrades](#slottingcategory-and-subgrades-abcd) below. |
-| **SlottingCategory** | The five-bucket supervisory grade enum (`STRONG`, `GOOD`, `SATISFACTORY`, `WEAK`, `DEFAULT`) defined in `domain/enums.py`. Under PRA PS1/26 Art. 153(5) Table A, the **Strong** and **Good** buckets are further refined into **subgrade columns A/B and C/D**; Satisfactory, Weak, and Default have a single column. See [SlottingCategory and subgrades](#slottingcategory-and-subgrades-abcd) below. |
-| **CRM** | Credit Risk Mitigation — collateral, guarantees, and provisions that reduce capital requirements |
-| **EAD** | Exposure at Default — estimated exposure amount at the time of default |
-| **PD** | Probability of Default — estimated likelihood of obligor default within one year |
-| **LGD** | Loss Given Default — estimated loss as percentage of EAD if default occurs |
-| **CCF** | Credit Conversion Factor — converts off-balance sheet amounts to on-balance sheet equivalents |
-| **CQS** | Credit Quality Step — standardised rating scale (1=AAA/AA, 2=A, 3=BBB, etc.) |
-| **Output Floor** | Basel 3.1 minimum: IRB RWA must be at least X% of SA-equivalent RWA |
-| **PRA** | Prudential Regulation Authority — UK banking regulator |
-| **BCBS** | Basel Committee on Banking Supervision — global standard setter |
-| **SME** | Small and Medium Enterprise — turnover < EUR 50m, eligible for supporting factor |
+Use the [project glossary](../appendix/glossary.md) for abbreviations and general definitions. The detailed regulatory definitions below are used by the retail and slotting specifications.
 
 ## Regulatory Definitions (PRA PS1/26)
 
@@ -118,7 +99,7 @@ HVCRE) combination live in the canonical slotting specs — do not reproduce the
 
 - [Basel 3.1 Table A — Subgrade Treatment](basel31/slotting-approach.md#subgrade-treatment-table-a-columns-abcd)
   for risk weights (PRA PS1/26 Art. 153(5)).
-- [Basel 3.1 Table B — Slotting Expected Loss Rates](crr/slotting-approach.md#slotting-expected-loss-rates--table-b-pra-ps126-art-1586)
+- [Basel 3.1 Table B — Slotting Expected Loss Rates](crr/slotting-approach.md#slotting-expected-loss-rates-table-b-pra-ps126-art-1586)
   for the EL ladder (PRA PS1/26 Art. 158(6)). Note: HVCRE EL collapses to a flat 0.4%
   across all four columns A/B/C/D for both Strong and Good — a documented PRA quirk.
 - [CRR Table 1](crr/slotting-approach.md#table-1-art-1535) for the CRR pre-Basel-3.1

@@ -118,7 +118,7 @@ Engine: `src/rwa_calc/engine/ccr/hedging_sets.py::assign_hedging_set`.
 
 ## Adjusted notional — Art. 279b(1)(b)
 
-See [adjusted-notional.md](adjusted-notional.md#fx--art-279b1b) for the formula.
+See [adjusted-notional.md](adjusted-notional.md#fx-art-279b1b) for the formula.
 In short:
 
 - If the trade has no second-leg notional, take its first leg's notional

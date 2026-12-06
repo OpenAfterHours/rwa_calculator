@@ -1100,7 +1100,7 @@ The 1.25% cap on the GCRA component of OF-ADJ (Art. 92(2A): 1.25% of the paragra
 risk-weighted exposure amounts, i.e. the credit-risk portion of S-TREA) is therefore
 also gated by **the sum of CMS2 col d across all asset classes** for the
 credit-risk portion of S-TREA. See the
-[CMS1 col d cross-reference admonition](#col-d--pre-of-adj-s-trea-input-reconciles-to-of-0201-col-0040)
+[CMS1 col d cross-reference admonition](#col-d-pre-of-adj-s-trea-input-reconciles-to-of-0201-col-0040)
 above for the full reconciliation and links to the OF-ADJ formula and GCRA cap.
 
 ---

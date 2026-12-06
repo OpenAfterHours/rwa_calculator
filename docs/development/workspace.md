@@ -366,12 +366,14 @@ pending documentation locally with `uv run zensical serve`.
 The Pages build waits for the published version to appear on PyPI. It reads
 the latest stable version with an available distribution for each package
 and builds one site from those Git tags. The calculator tag supplies its
-guides, API source and site theme. The filer tag supplies `docs/rwa-filer/`,
+guides, API source, site theme, citation and confidence matrices, and the
+PRA001 evidence under `docs/development/pra001-*`. The filer tag supplies `docs/rwa-filer/`,
 `docs/reference/validation-rules/`, the filer navigation and the filer source.
 Shared development pages, plans and the appendix (including the repository
 changelog) come from the tags' common ancestor, so changes there become
 public once both releases include them. Put instructions for a new filer
-feature in the filer guide to publish them with the filer release.
+feature in the filer guide to publish them with the filer release. Before upload,
+the build replays each available first-run example against the selected package sources.
 
 For a local `deploy.py --publish` run, the release script queues the same
 build after uploading the package and pushing its tag. If you opt out of the

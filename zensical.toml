@@ -29,6 +29,7 @@ nav = [
       "user-guide/index.md",
       { "Interactive UI" = "user-guide/interactive-ui.md" },
       { "Reviewing RWA Evidence" = "user-guide/rwa-assurance.md" },
+      { "Stakeholder walkthrough" = "user-guide/stakeholder-walkthrough.md" },
       { "Regulatory Frameworks" = [
         "user-guide/regulatory/index.md",
         { "CRR (Basel 3.0)" = "user-guide/regulatory/crr.md" },

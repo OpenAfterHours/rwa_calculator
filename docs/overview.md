@@ -11,6 +11,7 @@
 | Run a portfolio in the UI or Python | [Calculate RWA for a sample loan](getting-started/quickstart.md) |
 | Validate a return from this or another system | [Run the standalone filer](rwa-filer/index.md) |
 | Review coverage, known gaps and worked evidence | [Scope and evidence](specifications/regulatory-compliance.md) |
+| Present and reproduce evidence in a 15-minute meeting | [Stakeholder walkthrough](user-guide/stakeholder-walkthrough.md) |
 | Prepare inputs or integrate an application | [Input files and schemas](data-model/input-schemas.md) · [Service API](api/service.md) |
 | Reconcile my own book before switching | [Parallel-run reconciliation](reconciliation/index.md) |
 | Change a rule or verify a contribution | [Development guide](development/index.md) |

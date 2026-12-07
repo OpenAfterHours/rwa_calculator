@@ -47,6 +47,10 @@ cd my-rwa-project
 uv add rwa-calc
 ```
 
+For the published **0.3.34** release, also run `uv add "watchfire==0.3.1"`.
+Without it, importing `rwa_calc.api` or starting `rwa-ui` fails because the wheel
+omits that runtime dependency. The dependency is declared on the current source branch.
+
 `uv add` records `rwa-calc` in `pyproject.toml`, pins the resolved versions in
 `uv.lock`, and installs everything into the project's `.venv`. Run your code and the
 calculator's commands through `uv run`, which uses that environment without activating
@@ -64,7 +68,8 @@ they run from a source checkout (see [Install from Source](#install-from-source)
 
 ### Run the UI without a project
 
-To try the web UI without creating a project, run it in a temporary environment:
+Use the project installation above for 0.3.34. On a release that declares
+Watchfire, you can also run the web UI without creating a project:
 
 ```bash
 uvx --from rwa-calc rwa-ui

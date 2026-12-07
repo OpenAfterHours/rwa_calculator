@@ -17,6 +17,8 @@ cd rwa-example
 uv add rwa-calc
 ```
 
+If the resolved calculator is **0.3.34**, run `uv add "watchfire==0.3.1"` before importing the API or starting the UI. That release omits this runtime dependency.
+
 Run `uv run rwa-ui` to open the local web interface. The UI and REST API ship with the base package. The quick start includes the sample portfolio and expected result. [Installation](https://openafterhours.github.io/rwa_calculator/getting-started/installation/) · [Data and APIs](https://openafterhours.github.io/rwa_calculator/data-model/input-schemas/) · [Reconcile against an existing calculator](https://openafterhours.github.io/rwa_calculator/reconciliation/)
 
 ## Develop from source

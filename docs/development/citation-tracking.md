@@ -4,7 +4,7 @@ The project uses [`watchfire`](https://pypi.org/project/watchfire/) to attach ma
 
 ## What `@cites` does
 
-`@cites` is a no-runtime-cost decorator. It parses a citation string at import time, attaches the resulting `Citation` object to the function as `__watchfire__`, and returns the function unchanged. The actual analysis runs offline via the `watchfire` CLI (AST-walks the project, builds a citation -> function matrix, validates each citation against a bundled rulebook index).
+`@cites` parses a citation string at import time, adds the resulting `Citation` to the function's `__watchfire__` tuple, and returns the function unchanged. The actual analysis runs offline via the `watchfire` CLI (AST-walks the project, builds a citation -> function matrix, validates each citation against a bundled rulebook index).
 
 ```python
 from watchfire import cites
@@ -29,7 +29,7 @@ def apply_pd_floor(self, config: CalculationConfig) -> pl.LazyFrame:
     ...
 ```
 
-Today watchfire 0.3.1's `__watchfire__` attribute holds only the outer decorator (`CRR Art. 163` in the example), so `watchfire matrix` reports the CRR citation and ignores the inner one. Once upstream watchfire stacks citations into a tuple, both decorators will surface in the matrix with no source-code change here.
+Watchfire 0.3.1 retains both citations in `__watchfire__`. The static matrix reads both decorators from the source.
 
 ## Canonical citation forms
 
@@ -57,7 +57,11 @@ uv run watchfire matrix --instrument CRR
 uv run watchfire matrix --article 153
 ```
 
-`watchfire check` is invoked automatically by `uv run python scripts/arch_check.py` as the final step of the architectural gate. The wrapper treats PS / PRA Rulebook `unknown_article` findings as soft warnings (the bundled upstream index covers only CRR comprehensively today); CRR-side parse failures, unknown instruments, and version mismatches remain fatal.
+<a id="strict-gate"></a>
+
+The architectural gate (`uv run python scripts/arch_check.py`) runs the decorator check. It warns only when the AST walker cannot resolve an argument statically. Parse failures, unknown instruments or indexed references, and version mismatches are errors for every instrument. [Pack-data citations](#pack-data-citations) have a separate, documented allowlist.
+
+The index confirms the instrument, its identifier and the article where applicable. A matrix can display a paragraph, point or section that the index does not check. The version check compares an explicit citation pin against the configured pin; it does not establish that a paragraph is correct or that the rule was effective on a reporting date. Use the [worked assurance guide](../user-guide/rwa-assurance.md) to verify the calculation and its reported cells.
 
 ## Configuration
 
@@ -70,7 +74,7 @@ instruments = ["CRR", "PS", "PRA_RULEBOOK", "SS"]
 source_paths = ["src/rwa_calc/engine"]
 ```
 
-Bump `rulebook_version` when upstream watchfire ships an updated index. The `@cites` source surface is intentionally narrow: `engine/` (rule application) only — UI, IO, contracts, and tests hold no regulatory rules and would just add noise to the matrix. Regulatory **values** no longer live in `data/tables/` (that package was removed in Phase 5); they live in `src/rwa_calc/rulebook/packs/` as `Citation` **data**, validated separately and deliberately **not** added to `source_paths` (see [Pack-data citations](#pack-data-citations) below). The `source_paths` entry `"src/rwa_calc/data/tables"` still present in `pyproject.toml` is a stale dead path that should be removed.
+Update `rulebook_version` when adopting a new indexed snapshot. The configured decorator scan is limited to `src/rwa_calc/engine`. Regulatory values in `src/rwa_calc/rulebook/packs/` carry `Citation` data and are [checked separately](#pack-data-citations).
 
 ## Coverage matrix
 
@@ -116,7 +120,3 @@ Two deliberate non-changes: `rulebook/packs/` is **not** added to `[tool.watchfi
 Pack citations must therefore follow the canonical forms above. In particular, PS1/26 entries cite at **instrument level** (`PS1/26, paragraph 153`) with any sub-article detail in the `Citation.note` — the parenthesised CRR-style sub-article form (`paragraph 153(1)`) is not a valid watchfire paragraph id and will fail the gate.
 
 A small set of articles is legitimately outside watchfire's bundled credit-risk index and is recorded as a documented soft-warn in `PACK_CITATION_SOFT_ALLOWLIST` (e.g. `CRR Art. 128`, omitted from UK CRR by SI 2021/1078; `CRR Art. 274`, SA-CCR). New soft-allowlist entries require explicit regulatory justification.
-
-## Strict gate
-
-`scripts/arch_check.py` invokes `watchfire.checks.run_check` as the final gate step. Parse failures, unknown instruments, unknown articles (any instrument), and version mismatches are fatal; only AST `unresolved` findings degrade to soft warnings. There is no soft-warning escape hatch for PS / PRA Rulebook citations — the 0.3.0 index covers PS1/26 with 4,498 rows, so any unresolved PS citation indicates a real typo rather than upstream sparsity.

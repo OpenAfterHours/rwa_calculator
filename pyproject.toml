@@ -1,7 +1,7 @@
 [project]
 name = "rwa-calc"
 version = "0.3.34"
-description = "Basel 3.1 Credit Risk RWA Calculator compliant with PRA PS1/26"
+description = "UK credit and counterparty credit risk RWA calculator for UK CRR and Basel 3.1"
 readme = "README.md"
 requires-python = ">=3.13"
 license = {text = "Apache-2.0"}

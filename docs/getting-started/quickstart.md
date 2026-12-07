@@ -16,6 +16,8 @@ cd rwa-example
 uv add rwa-calc
 ```
 
+If you install calculator **0.3.34**, follow the [Watchfire setup note](installation.md#install-from-pypi-recommended) before starting the API or UI.
+
 [Download the sample portfolio](sample-portfolio.zip) into this project folder. Extract it with the following command. The resulting `sample-portfolio` folder contains the inputs and a short Python script.
 
 ```sh

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- (Next release changes will go here)
+
+### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.4.0] - 2026-12-07
+
 The documentation now includes a [downloadable one-loan calculation](../getting-started/quickstart.md), a [first filing check](../rwa-filer/index.md) and [scope and evidence for reviewers](../specifications/regulatory-compliance.md). The required input list is generated from the loader registry.
 
 A [reviewer guide](../user-guide/rwa-assurance.md) traces credit risk and counterparty credit risk through to the written PRA001 instance. It includes a reproducible check of the selected reporting cells and their file hashes.
@@ -72,7 +82,6 @@ The public documentation now follows successful PyPI releases. Calculator and
 filer guides each use their own published version. [Documentation releases](../development/workspace.md#publishing-the-documentation)
 
 ### Added
-- (Next release changes will go here)
 - **New error and warning codes from the plan validation (2026-11-23)** (errors
   are marked; the rest are warnings): `IRB009` retail IRB exposure priced on an
   Art. 161(1) corporate supervisory LGD (P1.351); `SA011` PSE outside the UK
@@ -762,7 +771,6 @@ filer guides each use their own published version. [Documentation releases](../d
 - **REPORTING: `boe_b0793` is reported as broken where OF-ADJ is not zero.**
   The rule computes `x · (S-TREA + OF-ADJ)`; PS1/26 Art. 92(2A) and Annex II
   §1.3.1 give `x · S-TREA + OF-ADJ`, and that is what OF 02.00 reports.
-- (Next release changes will go here)
 - **BREAKING (import paths only): the supervisory validation engine moved out of
   `rwa_calc.reporting.validations` into the separately released `rwa-filer`
   package.** The rule extracts, the expression evaluator, scope expansion and the
@@ -1048,7 +1056,28 @@ filer guides each use their own published version. [Documentation releases](../d
   reports no metric moved.
 
 ### Fixed
-
+- **A release whose notes outgrow a GitHub Release can still publish, and a
+  release summary survives promotion.** `scripts/deploy.py` sent the whole
+  promoted changelog section as the GitHub Release body, and GitHub refuses a
+  body over 125,000 characters: the 0.4.0 section, about 236,000, would have
+  pushed its tag and then failed to create the release, publishing nothing.
+  Notes past `RELEASE_NOTES_BUDGET` (`scripts/_deploy_changelog.py`) are now
+  cut after their last whole entry and link to the full changelog at the
+  release tag; the changelog itself keeps everything. Promotion also kept only
+  the `###` subsections, so paragraphs written above the first one were
+  deleted from the changelog; they now lead the new version section. Release
+  tooling only; no calculation or reported figure moves.
+- **An `rwa-calc` release no longer fails its publish on the retired docs version
+  stamps.** The 2026-12-05 docs reorganisation removed the version stamps from
+  `docs/overview.md` and `docs/overrides/main.html`, but `scripts/deploy.py` still
+  listed them (and only warned when it found none), and `publish.yml` still
+  compared the release tag against them, so every `rwa-calc` publish would have
+  stopped before uploading. Both now stamp and check `pyproject.toml` and
+  `src/rwa_calc/__init__.py` only, and
+  `tests/contracts/test_release_version_stamps.py` fails when a stamped file loses
+  its stamp or the workflow checks a different set of files from the one
+  `deploy.py` stamps. Release tooling only; no calculation or reported figure
+  moves.
 - **PRA001 OF 07.00 conversion buckets now report adjusted amounts before
   conversion**, deducting off-balance specific credit risk adjustments and
   capped comprehensive-method financial collateral. Gross original exposure

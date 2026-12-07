@@ -39,6 +39,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import deploy  # noqa: E402  # ty: ignore[unresolved-import]
+from _deploy_changelog import RELEASE_NOTES_BUDGET  # noqa: E402  # ty: ignore[unresolved-import]
 
 BRANCH = "master"
 TAG = "v9.9.9"
@@ -193,6 +194,25 @@ class TestReleaseNotes:
 
         # Assert
         assert "7.7.7" in path.read_text(encoding="utf-8")
+
+    def test_notes_too_long_for_a_github_release_link_to_the_changelog_at_the_tag(self, project):
+        # Arrange — a section past the 125,000 characters a release body may hold,
+        # as 0.4.0's is; `gh release create` would fail after the tag was pushed.
+        bullets = "\n".join(f"- Fix {i:05d}, described at some length." for i in range(4000))
+        deploy.CHANGELOG_PATH.write_text(
+            f"# Changelog\n\n## [{NEW}] - 2026-09-05\n\n### Fixed\n{bullets}\n\n---\n",
+            encoding="utf-8",
+        )
+
+        # Act
+        text = deploy.write_release_notes(NEW).read_text(encoding="utf-8")
+
+        # Assert
+        assert len(text.rstrip("\n")) <= RELEASE_NOTES_BUDGET
+        assert (
+            f"https://github.com/OpenAfterHours/rwa_calculator/blob/{TAG}/docs/appendix/changelog.md"
+            in text
+        )
 
 
 class TestCurrentBranch:

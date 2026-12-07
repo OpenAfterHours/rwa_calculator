@@ -96,7 +96,6 @@ _FIXTURES_DIR = Path(__file__).parent.parent.parent / "fixtures" / "p1_151"
 # ---------------------------------------------------------------------------
 
 _ABS_TOL_LGD = 1e-6  # exact LGD comparison — supervisory scalars are hard-coded
-_ABS_TOL_PD = 1e-6  # exact PD comparison
 _ABS_TOL_RWA = 1e-2  # ±£0.01 on RWA (tight — matches scenario hand-calc exactly)
 _ABS_TOL_EL = 1e-2  # ±£0.01 on expected loss
 

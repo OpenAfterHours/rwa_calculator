@@ -27,7 +27,8 @@ PyPI publishing:
 7. Builds the package and checks the distribution metadata
 8. Commits the version bump and creates a git tag
 9. Pushes the branch and the release tag to origin in one atomic push
-10. Creates the GitHub Release from the promoted changelog section. This is what
+10. Creates the GitHub Release from the promoted changelog section (cut to fit a
+    release body, with a link to the full changelog, when it is too long). This is what
     publishes: `.github/workflows/publish.yml` runs on a published release and
     uploads the version to PyPI
 11. Or, with `--publish`, uploads to PyPI from this machine instead. Both
@@ -70,6 +71,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from _deploy_changelog import (  # noqa: E402
     extract_version_section,
+    fit_release_notes,
     promote_unreleased,
     update_version_table,
 )
@@ -91,6 +93,9 @@ CHANGELOG_PATH = PROJECT_ROOT / "docs" / "appendix" / "changelog.md"
 # Remote the release commit and tag are pushed to. Every clone has `origin`, and
 # on this project it points at OpenAfterHours/rwa_calculator.
 RELEASE_REMOTE = "origin"
+
+# Where the full changelog is linked from release notes that had to be cut short.
+REPOSITORY_URL = "https://github.com/OpenAfterHours/rwa_calculator"
 
 # Files to stage in the release commit. Versioned files + changelog + the lockfile
 # touched by `uv sync`. Listed explicitly to avoid accidentally sweeping in untracked
@@ -648,7 +653,8 @@ def write_release_notes(new_version: str) -> Path:
     """Write the promoted changelog section for this version as the release notes.
 
     GitHub appends its own generated notes (the merged-PR list and the compare
-    link) below a supplied body, so the release page carries both.
+    link) below a supplied body, so the release page carries both. A section too
+    long to leave room for them is cut short and links to the full changelog.
     """
     section = None
     if CHANGELOG_PATH.exists():
@@ -656,12 +662,19 @@ def write_release_notes(new_version: str) -> Path:
         section = extract_version_section(content, new_version)
     if section is None:
         section = f"Version bump to {new_version}. See docs/appendix/changelog.md."
+    changelog = CHANGELOG_PATH.relative_to(PROJECT_ROOT).as_posix()
+    section = fit_release_notes(section, changelog_url(f"v{new_version}", changelog))
 
     path = release_notes_path(new_version)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(section + "\n", encoding="utf-8")
     print(f"\nRelease notes written to {path.relative_to(PROJECT_ROOT)}")
     return path
+
+
+def changelog_url(tag: str, changelog: str) -> str:
+    """The web address of a changelog file as it stands at a release tag."""
+    return f"{REPOSITORY_URL}/blob/{tag}/{changelog}"
 
 
 def github_release_command(tag: str, notes_path: Path) -> list[str]:
@@ -1213,7 +1226,9 @@ def write_member_release_notes(member: MemberRelease, new_version: str) -> Path:
     section = extract_version_section(content, new_version) or (
         f"{member.name} {new_version}. See {member.changelog}."
     )
-    path = PROJECT_ROOT / "dist" / f"release_notes_{member.tag(new_version)}.md"
+    tag = member.tag(new_version)
+    section = fit_release_notes(section, changelog_url(tag, member.changelog))
+    path = PROJECT_ROOT / "dist" / f"release_notes_{tag}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(section + "\n", encoding="utf-8")
     print(f"\nRelease notes written to {path.relative_to(PROJECT_ROOT)}")

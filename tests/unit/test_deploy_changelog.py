@@ -13,12 +13,16 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from _deploy_changelog import (  # noqa: E402  # ty: ignore[unresolved-import]
     EMPTY_UNRELEASED_BLOCK,
+    GITHUB_RELEASE_BODY_LIMIT,
+    RELEASE_NOTES_BUDGET,
     extract_version_section,
+    fit_release_notes,
     promote_unreleased,
     update_version_table,
 )
 
 TODAY = "2026-05-26"
+FULL_NOTES_URL = "https://example.test/blob/v0.2.15/docs/appendix/changelog.md"
 
 
 def _wrap(unreleased_body: str) -> str:
@@ -188,6 +192,47 @@ class TestPromoteUnreleased:
         changed_pos = new_section.index("### Changed")
         assert fixed_pos < added_pos < changed_pos
 
+    def test_lead_paragraphs_above_the_first_subsection_are_promoted_first(self):
+        # Arrange — a release summary written above `### Added`, as the 0.4.0
+        # changelog has; the parser used to skip everything before the first `###`.
+        body = (
+            "\n"
+            "The calculator now runs on Polars 2, and\n"
+            "is faster on it.\n"
+            "\n"
+            "- A headline bullet above the subsections.\n"
+            "\n"
+            "### Added\n"
+            "- New thing.\n"
+            "\n"
+        )
+
+        # Act
+        result = promote_unreleased(_wrap(body), "0.2.15", today=TODAY)
+
+        # Assert
+        section = extract_version_section(result, "0.2.15")
+        assert section == (
+            "The calculator now runs on Polars 2, and\n"
+            "is faster on it.\n"
+            "\n"
+            "- A headline bullet above the subsections.\n"
+            "\n"
+            "### Added\n"
+            "- New thing."
+        )
+        assert result.count("The calculator now runs on Polars 2") == 1, "left in [Unreleased]"
+
+    def test_lead_paragraphs_alone_need_no_stub_bullet(self):
+        # Arrange
+        body = "\nA release that is only a summary.\n\n"
+
+        # Act
+        result = promote_unreleased(_wrap(body), "0.2.15", today=TODAY)
+
+        # Assert
+        assert extract_version_section(result, "0.2.15") == "A release that is only a summary."
+
 
 class TestUpdateVersionTable:
     def test_no_table_returns_content_unchanged(self):
@@ -255,6 +300,67 @@ class TestExtractVersionSection:
         assert "---" not in section
         assert "Unreleased" not in section
         assert "Prior release bullet" not in section, "read past the section into 0.2.14"
+
+
+def _long_section(bullets: int) -> str:
+    """A promoted section of wrapped bullets, the shape that outgrows a GitHub Release."""
+    entries = "\n".join(
+        f"- Bullet {i:04d} says what changed.\n  A wrapped continuation line."
+        for i in range(bullets)
+    )
+    return f"A lead paragraph.\n\n### Fixed\n{entries}"
+
+
+class TestFitReleaseNotes:
+    """GitHub refuses a release body over its limit, which would strand a pushed tag."""
+
+    def test_notes_within_the_budget_are_unchanged(self):
+        # Arrange
+        section = _long_section(3)
+
+        # Act / Assert
+        assert fit_release_notes(section, FULL_NOTES_URL, budget=len(section)) == section
+
+    def test_long_notes_are_cut_to_the_budget_after_a_whole_bullet(self):
+        # Arrange
+        section = _long_section(500)
+        budget = len(section) // 2
+
+        # Act
+        notes = fit_release_notes(section, FULL_NOTES_URL, budget=budget)
+
+        # Assert
+        assert len(notes) <= budget
+        kept = notes[: notes.rindex("\n\n")]
+        assert section.startswith(kept)
+        assert kept.endswith("  A wrapped continuation line."), "cut inside a bullet"
+        assert section[len(kept) :].lstrip("\n").startswith("- Bullet ")
+
+    def test_cut_notes_link_to_the_full_changelog(self):
+        # Arrange
+        section = _long_section(500)
+
+        # Act
+        notes = fit_release_notes(section, FULL_NOTES_URL, budget=len(section) // 2)
+
+        # Assert
+        assert FULL_NOTES_URL in notes
+
+    def test_a_single_entry_longer_than_the_budget_is_still_cut(self):
+        # Arrange
+        section = "### Fixed\n- " + "word " * 5000
+
+        # Act
+        notes = fit_release_notes(section, FULL_NOTES_URL, budget=2000)
+
+        # Assert
+        assert len(notes) <= 2000
+        assert FULL_NOTES_URL in notes
+
+    def test_budget_leaves_githubs_generated_notes_room_under_the_limit(self):
+        # `--generate-notes` appends the merged-PR list below these notes; ~70 PRs
+        # took about 15,000 characters in the 0.4.0 cycle.
+        assert GITHUB_RELEASE_BODY_LIMIT - RELEASE_NOTES_BUDGET >= 30_000
 
 
 if __name__ == "__main__":

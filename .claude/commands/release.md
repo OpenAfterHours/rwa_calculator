@@ -162,6 +162,12 @@ Classify each:
   sanity-check what is moving. The same section becomes the body of that
   package's GitHub Release, with GitHub's generated PR list appended, so this
   is also the release notes.
+- **Lead paragraphs** — text above the first `###` subsection is promoted too,
+  at the top of the new section. Count and quote it like a subsection.
+- **Longer than a release can hold** — when the block runs past
+  `RELEASE_NOTES_BUDGET` characters (`scripts/_deploy_changelog.py`), say that
+  the GitHub Release will carry the notes cut after their last whole entry,
+  with a link to the full changelog at the tag. The changelog keeps everything.
 
 ## Step 3 — confirm
 

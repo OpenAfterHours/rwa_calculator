@@ -177,6 +177,23 @@ class TestMemberBump:
         assert path.name == f"release_notes_{TAG}.md"
         assert "- A member feature" in path.read_text(encoding="utf-8")
 
+    def test_release_notes_too_long_for_github_link_to_the_member_changelog(self, member_tree):
+        # Arrange
+        bullets = "\n".join(f"- Fix {i:05d}, described at some length." for i in range(4000))
+        (member_tree / MEMBER.changelog).write_text(
+            f"# Changelog\n\n## [{NEW}] - 2026-09-05\n\n### Fixed\n{bullets}\n\n---\n",
+            encoding="utf-8",
+        )
+
+        # Act
+        text = deploy.write_member_release_notes(MEMBER, NEW).read_text(encoding="utf-8")
+
+        # Assert
+        assert (
+            f"https://github.com/OpenAfterHours/rwa_calculator/blob/{TAG}/{MEMBER.changelog}"
+            in text
+        )
+
 
 class TestMemberReleaseOrder:
     @pytest.fixture

@@ -1049,6 +1049,17 @@ filer guides each use their own published version. [Documentation releases](../d
 
 ### Fixed
 
+- **A release whose notes outgrow a GitHub Release can still publish, and a
+  release summary survives promotion.** `scripts/deploy.py` sent the whole
+  promoted changelog section as the GitHub Release body, and GitHub refuses a
+  body over 125,000 characters: the 0.4.0 section, about 236,000, would have
+  pushed its tag and then failed to create the release, publishing nothing.
+  Notes past `RELEASE_NOTES_BUDGET` (`scripts/_deploy_changelog.py`) are now
+  cut after their last whole entry and link to the full changelog at the
+  release tag; the changelog itself keeps everything. Promotion also kept only
+  the `###` subsections, so paragraphs written above the first one were
+  deleted from the changelog; they now lead the new version section. Release
+  tooling only; no calculation or reported figure moves.
 - **PRA001 OF 07.00 conversion buckets now report adjusted amounts before
   conversion**, deducting off-balance specific credit risk adjustments and
   capped comprehensive-method financial collateral. Gross original exposure

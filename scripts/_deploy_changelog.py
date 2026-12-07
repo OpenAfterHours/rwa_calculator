@@ -7,11 +7,14 @@ runs, this module:
 1. Extracts those bullets,
 2. Drops placeholder lines ("(Next release changes will go here)"),
 3. Writes the real bullets under a new `## [version] - YYYY-MM-DD` section,
+   after any lead paragraphs written above the first `###` subsection,
 4. Resets `[Unreleased]` to the canonical empty placeholder.
 
 It also reads the promoted section back (`extract_version_section`) so the
-GitHub Release can carry the same notes. The public entry points are pure string
-transforms so they can be unit-tested without touching the filesystem.
+GitHub Release can carry the same notes, and cuts those notes to fit a release
+body when they are longer than GitHub accepts (`fit_release_notes`). The public
+entry points are pure string transforms so they can be unit-tested without
+touching the filesystem.
 """
 
 from __future__ import annotations
@@ -34,6 +37,14 @@ EMPTY_UNRELEASED_BLOCK = (
 )
 
 FALLBACK_SUBSECTIONS = "### Changed\n- Version bump for PyPI release\n\n"
+
+#: GitHub refuses to create a release whose body is longer than this many characters.
+GITHUB_RELEASE_BODY_LIMIT = 125_000
+
+#: The part of that limit the changelog section may use. `gh release create
+#: --generate-notes` appends GitHub's own notes (the merged-PR list and the compare
+#: link) below the section, and the release fails if the two together run over.
+RELEASE_NOTES_BUDGET = 90_000
 
 
 def promote_unreleased(content: str, new_version: str, *, today: str | None = None) -> str:
@@ -60,9 +71,11 @@ def promote_unreleased(content: str, new_version: str, *, today: str | None = No
     body = content[body_start + 1 : term_idx]
     end = term_idx + len(terminator)
 
-    sections = _parse_subsections(body)
-    real_sections = _drop_placeholders(sections)
-    new_version_body = _format_subsections(real_sections) or FALLBACK_SUBSECTIONS
+    lead = _lead_paragraphs(body)
+    real_sections = _drop_placeholders(_parse_subsections(body))
+    new_version_body = (f"{lead}\n\n" if lead else "") + _format_subsections(real_sections)
+    if not new_version_body:
+        new_version_body = FALLBACK_SUBSECTIONS
 
     new_block = f"## [{new_version}] - {today}\n\n{new_version_body}---\n"
     replacement = f"{EMPTY_UNRELEASED_BLOCK}\n{new_block}"
@@ -104,6 +117,70 @@ def extract_version_section(content: str, version: str) -> str | None:
     return body.strip() or None
 
 
+def fit_release_notes(
+    section: str, full_notes_url: str, *, budget: int = RELEASE_NOTES_BUDGET
+) -> str:
+    """
+    Fit a promoted changelog section into the body of a GitHub Release.
+
+    A section within `budget` characters is returned unchanged. A longer one is cut
+    after the last whole entry (lead paragraph, bullet or subsection) that fits,
+    and ends with a link to the full notes. GitHub refuses an over-long body, and
+    deploy.py creates the release only after the tag is pushed, so notes that do
+    not fit would leave a pushed tag with nothing published.
+    """
+    if len(section) <= budget:
+        return section
+    note = (
+        "**These notes are cut short to fit a GitHub Release.** "
+        f"The full notes for this version are in the [changelog]({full_notes_url})."
+    )
+    room = max(budget - len(note) - 2, 0)
+    kept = section[: _whole_entries_end(section, room)].rstrip()
+    return f"{kept}\n\n{note}" if kept else note
+
+
+def _lead_paragraphs(body: str) -> str:
+    """The text above the first `###` subsection: a release summary, when one was written."""
+    lead: list[str] = []
+    for line in body.split("\n"):
+        if _is_subsection_header(line):
+            break
+        lead.append(line)
+    return "\n".join(lead).strip()
+
+
+def _whole_entries_end(text: str, limit: int) -> int:
+    """
+    The length of the longest prefix of `text`, at most `limit`, that ends between entries.
+
+    An entry is a top-level bullet with its continuation lines, or a paragraph that
+    starts after a blank line. A subsection header is kept only with an entry under it.
+    """
+    end = 0
+    offset = 0
+    after_header = False
+    previous_blank = False
+    for line in text.split("\n"):
+        if offset - 1 > limit:
+            break
+        if _is_subsection_header(line):
+            if offset > 0:
+                end = offset - 1
+            after_header = True
+        elif line.startswith("- ") or (previous_blank and line[:1] not in ("", " ", "\t")):
+            if offset > 0 and not after_header:
+                end = offset - 1
+            after_header = False
+        previous_blank = not line.strip()
+        offset += len(line) + 1
+    return end
+
+
+def _is_subsection_header(line: str) -> bool:
+    return line.startswith("###") and line[3:4].isspace()
+
+
 def _parse_subsections(body: str) -> dict[str, list[str]]:
     """
     Split an [Unreleased] body into `{section_name: [bullet_block, ...]}`.
@@ -127,7 +204,7 @@ def _parse_subsections(body: str) -> dict[str, list[str]]:
         block = []
 
     for line in body.split("\n"):
-        if line.startswith("###") and line[3:4].isspace():
+        if _is_subsection_header(line):
             flush()
             current = line[3:].strip()
             sections.setdefault(current, [])

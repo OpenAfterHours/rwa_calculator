@@ -22,7 +22,7 @@ The `[Unreleased]` -> new-version promotion logic lives in
 - Fails fast, before the tests, if the branch is behind `origin`, the tag
   already exists there, HEAD is detached, or `gh` is not logged in
 - Runs tests before deployment
-- Updates version in all required files (pyproject.toml, __init__.py, docs)
+- Updates version in all required files (pyproject.toml, __init__.py)
 - Updates changelog with new version section
 - Regenerates the version-stamped generated docs pages
 - Syncs uv.lock
@@ -38,6 +38,9 @@ The `[Unreleased]` -> new-version promotion logic lives in
 - Names those irreversible steps up front and asks for confirmation (`--yes`
   skips the prompt for non-interactive callers such as `/release`)
 - Or uploads from this machine with `--publish` instead of via the release
+- Or, with `--pr`, commits the release untagged, pushes the current branch and
+  opens a pull request into `master` whose merge publishes (see
+  `release_on_merge.py` below)
 
 ### Usage
 
@@ -74,6 +77,9 @@ python scripts/deploy.py --package rwa-filer 0.1.0
 
 # Release every workspace package, dependencies first; pin some, bump the rest
 python scripts/deploy.py --package all --set-version rwa-filer=0.1.0 --bump patch
+
+# Prepare the release as a pull request; merging it publishes
+python scripts/deploy.py --package all --bump patch --pr
 ```
 
 `--package all` runs every package's pre-flight and test suite before anything
@@ -124,6 +130,27 @@ gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file dist/release_n
 GitHub Release, which is then skipped: a release created after a local upload
 would run `publish.yml` onto a version PyPI already has. Use it only when CI
 publishing is unavailable.
+
+`--pr` is for a checkout that cannot push `master` or create a GitHub Release,
+such as a Claude Code cloud session. It commits each release without a tag,
+pushes the current branch (never `master`, which it refuses) and opens one pull
+request into `master`. Nothing is tagged or published until that pull request
+is merged.
+
+## release_on_merge.py
+
+The CI half of `deploy.py --pr`, run by `.github/workflows/release-on-merge.yml`
+on every push to `master`. For each workspace package whose version at the
+pushed commit has no release tag on the remote, has a promoted changelog
+section and is not on PyPI, dependencies first, it creates the tag and GitHub
+Release at that commit and runs `publish.yml` on the tag with `index=pypi`
+(a release created with `GITHUB_TOKEN` would not start `publish.yml` by
+itself), waiting for PyPI between dependent packages. Anything it cannot read
+stops the run. To see what a commit would release without changing anything:
+
+```bash
+python scripts/release_on_merge.py --sha "$(git rev-parse HEAD)" --dry-run
+```
 
 ### PyPI Token
 

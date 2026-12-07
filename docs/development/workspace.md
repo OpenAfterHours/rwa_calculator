@@ -350,9 +350,11 @@ Each package has its own version, changelog, tag and PyPI project.
 | Build | `uv build` → `dist/` | `uv build --package rwa-filer -o dist/rwa-filer` |
 | PyPI project | `rwa-calc` | `rwa-filer` |
 
-`.github/workflows/publish.yml` runs on every published GitHub Release and
-chooses the package from the tag prefix: `v*` publishes `rwa-calc`,
-`rwa-filer-v*` publishes `rwa-filer`, and any other tag fails the run without
+`.github/workflows/publish.yml` runs on every published GitHub Release, and on
+a dispatch with `index: pypi` on a release tag (how a merged release pull
+request publishes; see below). Either way it chooses the package from the tag
+prefix: `v*` publishes `rwa-calc`, `rwa-filer-v*` publishes `rwa-filer`, and
+any other tag — or a PyPI dispatch on a branch — fails the run without
 publishing anything. Each package builds into its own directory so one release
 can never check or upload the other's artefacts.
 
@@ -425,6 +427,48 @@ refused, since the packages do not share one. The run:
 4. After a package that a later one depends on, waits (up to 30 minutes) until
    that exact version is on PyPI before starting the next. If it times out, it
    stops and prints the single-package commands that finish the rest.
+
+### Releasing as a pull request
+
+The release above pushes `master` and a tag, then creates a GitHub Release. A
+checkout that may do neither — a Claude Code cloud session pushes only its own
+branch and cannot create releases, and `master` takes changes only through a
+reviewed pull request — adds `--pr` to any of the commands above:
+
+```bash
+uv run python scripts/deploy.py --package all --set-version rwa-filer=0.1.13 --set-version rwa-calc=0.4.0 --pr
+```
+
+or `/release all rwa-filer=0.1.13 rwa-calc=0.4.0 --pr`; the slash command adds
+`--pr` by itself in a cloud session. The run checks the branch before the tests
+(not `master`, contains the latest `origin/master`, not behind its upstream, no
+release tag on the remote yet, `gh api` reachable), then tests, bumps, promotes
+and builds exactly as a direct release does, and commits each package's release
+**without a tag**. It then pushes the branch once and opens one pull request
+into `master` whose description says that merging it publishes.
+
+**Merging that pull request is the release.** On every push to `master`,
+`.github/workflows/release-on-merge.yml` runs `scripts/release_on_merge.py`,
+which:
+
+1. Finds each package whose version at the pushed commit has no release tag on
+   the remote, has a promoted changelog section (so a stray version edit
+   publishes nothing) and is not on PyPI. A remote or PyPI it cannot read stops
+   the run: unknown never reads as "not released yet". A push that carries no
+   new version finds nothing and exits.
+2. In dependency order, creates each package's tag and GitHub Release at the
+   merge commit, from the same notes `deploy.py` writes.
+3. Runs `publish.yml` on the tag with `index: pypi`, and waits for the version
+   on PyPI before releasing a package that depends on it.
+
+`publish.yml` is dispatched rather than left to fire on the release because a
+release created with a workflow's `GITHUB_TOKEN` starts no other workflow. It
+is still `publish.yml` that uploads, so the PyPI trusted publishers need no
+change. A release made the direct way is already tagged when the push reaches
+`master`, so the workflow leaves it alone. If a run stops part-way, it prints
+the commands that finish the rest by hand, in order;
+`gh workflow run release-on-merge.yml` re-runs it, and it skips whatever is
+already tagged.
 
 ### Adding a workspace package
 

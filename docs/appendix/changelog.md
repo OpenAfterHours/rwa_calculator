@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- (Next release changes will go here)
+- **A release can now be prepared as a pull request, and merging it publishes.** `scripts/deploy.py --pr` (and `/release ... --pr`, which a Claude Code cloud session uses by default) runs the usual checks, tests, version bump, changelog promotion and build. It commits each release without a tag, pushes the current branch and opens one pull request into `master`. When that pull request is merged, the new `Release on merge` workflow (`scripts/release_on_merge.py`) handles each package whose version is new: it tags the merge commit, creates the GitHub Release from the changelog section and runs `publish.yml` on the tag. Packages go in dependency order, and each waits for its dependency to appear on PyPI. A version that is already tagged, already on PyPI or has no changelog section is skipped. `publish.yml` gains an `index: pypi` dispatch for this, because a release created by a workflow cannot start another workflow; the PyPI trusted publishers are unchanged. [Releasing as a pull request](../development/workspace.md#releasing-as-a-pull-request)
 
 ### Changed
 - (Next release changes will go here)

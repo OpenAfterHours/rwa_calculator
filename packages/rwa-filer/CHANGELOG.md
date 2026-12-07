@@ -7,13 +7,21 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
+- (Next release changes will go here)
 
+### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.1.13] - 2026-12-07
+
+### Added
 - Add `--all-breaks` to `validate` and `build` to list each failing evaluation and its cells in the terminal without changing the verdict.
 - Run `rwa-filer mcp` from a local agent client to browse a returns directory, open a file, and investigate validation findings over stdio. Use `--root` to choose the directory.
 - Run `rwa-filer dash --mcp` and share a return from the file picker or Overview. A local agent can read its current draft, validation findings, rule failures and reported cells.
 
 ### Changed
-
 - **Break queue** opens on searchable failures, **Cell inspector** on the worksheet, and **Revision review** on the verdict and changed values. Analysts can expand evidence, filters and draft controls as needed in either existing theme.
 - CSV and Parquet return readers now open the exact filename selected, including names with square brackets.
 

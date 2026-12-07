@@ -38,6 +38,14 @@ After it runs, the release is on the remote and publish.yml is uploading it.
 The irreversible steps (the GitHub Release, or a local upload) are named up
 front and confirmed interactively unless `--yes` is passed.
 
+RELEASE AS A PULL REQUEST (`--pr`): where the default branch takes changes only
+through a reviewed pull request, or the session cannot create GitHub Releases (a
+Claude Code cloud session can do neither), steps 8-10 become: commit WITHOUT a
+tag, push the current branch, and open one pull request into the default branch.
+Merging it publishes: `.github/workflows/release-on-merge.yml` runs
+`scripts/release_on_merge.py`, which tags the merge commit, creates each GitHub
+Release and runs publish.yml on the tag, dependencies first.
+
 Usage:
     python scripts/deploy.py 0.1.4
     python scripts/deploy.py 0.1.4 --yes
@@ -49,6 +57,7 @@ Usage:
     python scripts/deploy.py --package rwa-filer --bump minor --dry-run
     python scripts/deploy.py --package all --set-version rwa-filer=0.1.0 --set-version rwa-calc=0.3.35
     python scripts/deploy.py --package all --bump patch --dry-run
+    python scripts/deploy.py --package all --set-version rwa-calc=0.4.0 --pr
 """
 
 from __future__ import annotations
@@ -94,8 +103,15 @@ CHANGELOG_PATH = PROJECT_ROOT / "docs" / "appendix" / "changelog.md"
 # on this project it points at OpenAfterHours/rwa_calculator.
 RELEASE_REMOTE = "origin"
 
-# Where the full changelog is linked from release notes that had to be cut short.
-REPOSITORY_URL = "https://github.com/OpenAfterHours/rwa_calculator"
+# The GitHub repository releases are published from: where the full changelog is
+# linked from release notes that had to be cut short, and where `--pr` opens the
+# release pull request.
+REPOSITORY = "OpenAfterHours/rwa_calculator"
+REPOSITORY_URL = f"https://github.com/{REPOSITORY}"
+
+# The branch a release lands on. `--pr` refuses to run on it and opens the release
+# pull request into it; release-on-merge.yml publishes what is merged into it.
+RELEASE_BASE_BRANCH = "master"
 
 # Files to stage in the release commit. Versioned files + changelog + the lockfile
 # touched by `uv sync`. Listed explicitly to avoid accidentally sweeping in untracked
@@ -614,18 +630,26 @@ def commit_and_tag(new_version: str) -> bool:
         print(f"  ERROR: tag {tag} already exists. Aborting before commit.")
         return False
 
-    existing_files = [f for f in GIT_STAGE_FILES if (PROJECT_ROOT / f).exists()]
-    if not run_command(["git", "add", *existing_files], "Staging release files"):
-        return False
-
-    commit_msg = f"chore(release): bump version to {new_version}"
-    if not run_command(["git", "commit", "-m", commit_msg], "Committing release"):
+    if not commit_release(GIT_STAGE_FILES, root_commit_message(new_version)):
         return False
 
     return run_command(
         ["git", "tag", "-a", tag, "-m", f"Release {tag}"],
         f"Creating tag {tag}",
     )
+
+
+def commit_release(files: list[str], message: str) -> bool:
+    """Stage the release files that exist and commit them. Tagging is the caller's call."""
+    existing = [f for f in files if (PROJECT_ROOT / f).exists()]
+    if not run_command(["git", "add", *existing], "Staging release files"):
+        return False
+    return run_command(["git", "commit", "-m", message], "Committing release")
+
+
+def root_commit_message(new_version: str) -> str:
+    """The rwa-calc release commit's message."""
+    return f"chore(release): bump version to {new_version}"
 
 
 def push_release(branch: str, tag: str) -> bool:
@@ -784,6 +808,7 @@ Examples:
   python scripts/deploy.py --package rwa-filer 0.1.0  # Release the member alone
   python scripts/deploy.py --package all --bump patch # Every package, dependencies first
   python scripts/deploy.py --package all --set-version rwa-filer=0.1.0  # Pin one, bump the rest
+  python scripts/deploy.py --package all --pr  # Release pull request; the merge publishes
         """,
     )
     parser.add_argument(
@@ -853,6 +878,16 @@ Examples:
         help="Push but do not create the GitHub Release, so nothing is published to PyPI",
     )
     parser.add_argument(
+        "--pr",
+        action="store_true",
+        help=(
+            "Prepare the release as a pull request: commit without tagging, push the "
+            f"current branch and open a pull request into {RELEASE_BASE_BRANCH}. Merging "
+            "it publishes (release-on-merge.yml). For a checkout that cannot push "
+            f"{RELEASE_BASE_BRANCH} or create GitHub Releases, such as a cloud session"
+        ),
+    )
+    parser.add_argument(
         "--yes",
         action="store_true",
         help="Skip the interactive confirmation of the irreversible steps (for /release)",
@@ -894,14 +929,7 @@ def print_dry_run(args: argparse.Namespace, new_version: str) -> None:
     print("  - Run: uv build")
     print("  - Run: uv run python scripts/check_distribution.py")
     print(f"  - Run: {' '.join(wheel_install_command(ROOT_PACKAGE))}")
-    if not args.no_git:
-        print(f"  - git commit + git tag v{new_version}")
-        if not args.no_push:
-            print(f"  - git push --atomic {RELEASE_REMOTE} <branch> refs/tags/v{new_version}")
-        if wants_github_release(args):
-            print(
-                f"  - gh release create v{new_version} --verify-tag ... (runs publish.yml -> PyPI)"
-            )
+    _print_git_dry_run(args, f"v{new_version}")
     if args.publish:
         print("  - Run: uv publish")
         if wants_push(args):
@@ -909,8 +937,28 @@ def print_dry_run(args: argparse.Namespace, new_version: str) -> None:
 
 
 def wants_push(args: argparse.Namespace) -> bool:
-    """Whether this run pushes: it needs a commit to push and was not opted out."""
-    return not args.no_git and not args.no_push
+    """Whether a package's flow pushes its commit and tag.
+
+    It needs a commit to push and must not be opted out. A ``--pr`` run never
+    does: the branch is pushed once, at the end, by ``open_release_pr``.
+    """
+    return not args.no_git and not args.no_push and not pr_mode(args)
+
+
+def pr_mode(args: argparse.Namespace) -> bool:
+    """Whether this run prepares the release as a pull request (``--pr``)."""
+    return bool(getattr(args, "pr", False))
+
+
+def pr_flag_conflicts(args: argparse.Namespace) -> list[str]:
+    """The flags given with ``--pr`` that contradict it: it commits, pushes and opens a PR."""
+    flags = {
+        "publish": "--publish",
+        "no_git": "--no-git",
+        "no_push": "--no-push",
+        "no_github_release": "--no-github-release",
+    }
+    return [flag for key, flag in flags.items() if getattr(args, key, False)]
 
 
 def wants_github_release(args: argparse.Namespace) -> bool:
@@ -1048,6 +1096,9 @@ def print_next_steps(
 ) -> None:
     """Print what, if anything, is left for the maintainer to do after the script."""
     tag = f"v{new_version}"
+    if pr_mode(args):
+        print(f"\nrwa-calc {new_version}: committed for the release pull request ({tag}).")
+        return
     push_cmd = f"git push --atomic {RELEASE_REMOTE} {branch or '<branch>'} refs/tags/{tag}"
     release_cmd = " ".join(github_release_command(tag, notes_path))
 
@@ -1123,8 +1174,14 @@ def run_release(args: argparse.Namespace, new_version: str, current_version: str
     notes_path = write_release_notes(new_version)
 
     # Commit + tag before publishing so a successful PyPI release always has a
-    # matching git tag.
-    if not args.no_git:
+    # matching git tag. A release pull request is committed untagged: the merge is
+    # what gets tagged, by release-on-merge.yml.
+    if pr_mode(args):
+        print("\nCommitting release (merging its pull request tags and publishes it)...")
+        if not commit_release(GIT_STAGE_FILES, root_commit_message(new_version)):
+            print("\nGit commit failed. Resolve manually before opening the pull request.")
+            return 1
+    elif not args.no_git:
         print("\nCommitting release and creating tag...")
         if not commit_and_tag(new_version):
             print("\nGit commit/tag failed. Resolve manually before publishing.")
@@ -1242,18 +1299,40 @@ def commit_and_tag_member(member: MemberRelease, new_version: str) -> bool:
         print(f"  ERROR: tag {tag} already exists. Aborting before commit.")
         return False
 
-    existing = [f for f in member.stage_files if (PROJECT_ROOT / f).exists()]
-    if not run_command(["git", "add", *existing], "Staging release files"):
-        return False
-
-    message = f"chore(release): bump {member.name} to {new_version}"
-    if not run_command(["git", "commit", "-m", message], "Committing release"):
+    if not commit_release(member.stage_files, member_commit_message(member, new_version)):
         return False
 
     return run_command(
         ["git", "tag", "-a", tag, "-m", f"Release {member.name} {new_version}"],
         f"Creating tag {tag}",
     )
+
+
+def member_commit_message(member: MemberRelease, new_version: str) -> str:
+    """A member's release commit message."""
+    return f"chore(release): bump {member.name} to {new_version}"
+
+
+def _print_git_dry_run(args: argparse.Namespace, tag: str) -> None:
+    """The commit, tag, push and release lines of a dry run, for one package."""
+    if pr_mode(args):
+        print(f"  - git commit (untagged: merging the release pull request tags {tag})")
+        return
+    if args.no_git:
+        return
+    print(f"  - git commit + git tag {tag}")
+    if not args.no_push:
+        print(f"  - git push --atomic {RELEASE_REMOTE} <branch> refs/tags/{tag}")
+    if wants_github_release(args):
+        print(f"  - gh release create {tag} --verify-tag ... (runs publish.yml -> PyPI)")
+
+
+def _print_pr_dry_run(args: argparse.Namespace) -> None:
+    """The closing lines of a ``--pr`` dry run: one push, one pull request."""
+    if not pr_mode(args):
+        return
+    print(f"  - git push -u {RELEASE_REMOTE} <branch>")
+    print(f"  - Open a pull request into {RELEASE_BASE_BRANCH} (merging it publishes)")
 
 
 def print_member_dry_run(args: argparse.Namespace, member: MemberRelease, new_version: str) -> None:
@@ -1270,12 +1349,7 @@ def print_member_dry_run(args: argparse.Namespace, member: MemberRelease, new_ve
     print(f"  - Run: {' '.join(member.build_command)}")
     print(f"  - Run: {' '.join(member.check_command)}")
     print(f"  - Run: {' '.join(wheel_install_command(member.name))}")
-    if not args.no_git:
-        print(f"  - git commit + git tag {tag}")
-        if not args.no_push:
-            print(f"  - git push --atomic {RELEASE_REMOTE} <branch> refs/tags/{tag}")
-        if wants_github_release(args):
-            print(f"  - gh release create {tag} --verify-tag ... (runs publish.yml -> PyPI)")
+    _print_git_dry_run(args, tag)
     if args.publish:
         print(f"  - Run: uv publish {member.dist_dir}/*")
         if wants_push(args):
@@ -1317,6 +1391,14 @@ def run_member_release(args: argparse.Namespace, member: MemberRelease, new_vers
         return 1
 
     notes_path = write_member_release_notes(member, new_version)
+
+    if pr_mode(args):
+        print("\nCommitting release (merging its pull request tags and publishes it)...")
+        if not commit_release(member.stage_files, member_commit_message(member, new_version)):
+            print("\nGit commit failed. Resolve manually before opening the pull request.")
+            return 1
+        print(f"\n{member.name} {new_version}: committed for the release pull request ({tag}).")
+        return 0
 
     if not args.no_git:
         print("\nCommitting release and creating tag...")
@@ -1361,13 +1443,166 @@ def main_member(args: argparse.Namespace, member: MemberRelease) -> int:
 
     if args.dry_run:
         print_member_dry_run(args, member, new_version)
+        _print_pr_dry_run(args)
         return 0
 
     steps = irreversible_steps(args, member.tag(new_version))
     if not confirm_steps(steps, assume_yes=args.yes):
         return 1
 
-    return run_member_release(args, member, new_version)
+    if not pr_mode(args):
+        return run_member_release(args, member, new_version)
+    plan = [PlannedRelease(name=member.name, current=current_version, new=new_version)]
+    if not _start_pr_release(args, plan):
+        return 1
+    rc = run_member_release(args, member, new_version)
+    if rc != 0:
+        return rc
+    return 0 if open_release_pr(plan, tested=not args.skip_tests) else 1
+
+
+# =============================================================================
+# Release as a pull request (--pr)
+# =============================================================================
+
+
+def check_pr_preflight(branch: str | None, tags: list[str]) -> bool:
+    """Fail fast, before the tests, on anything that would stop the release pull request.
+
+    The release is cut on ``branch`` and merged into ``RELEASE_BASE_BRANCH``, so the
+    branch must not BE the base, must already contain its latest commit (or the
+    pull request would carry a stale tree into the release), and must be pushable;
+    no tag the merge will create may exist yet; and ``gh api`` must reach the
+    repository, which is how the pull request is opened.
+    """
+    if branch is None:
+        print(DETACHED_HEAD_ERROR)
+        return False
+    if branch == RELEASE_BASE_BRANCH:
+        print(f"\nERROR: --pr opens a pull request into {RELEASE_BASE_BRANCH}; run it from")
+        print(
+            f"  another branch: git switch -c release/<version> "
+            f"{RELEASE_REMOTE}/{RELEASE_BASE_BRANCH}"
+        )
+        return False
+
+    print(f"\nChecking {RELEASE_REMOTE} before preparing the release on {branch}...")
+    if _git("remote", "get-url", RELEASE_REMOTE).returncode != 0:
+        print(f"  ERROR: no '{RELEASE_REMOTE}' remote is configured.")
+        return False
+    fetch = _git("fetch", "--quiet", RELEASE_REMOTE)
+    if fetch.returncode != 0:
+        print(f"  ERROR: git fetch {RELEASE_REMOTE} failed: {fetch.stderr.strip()}")
+        return False
+
+    base = f"{RELEASE_REMOTE}/{RELEASE_BASE_BRANCH}"
+    if _git("merge-base", "--is-ancestor", base, "HEAD").returncode != 0:
+        print(f"  ERROR: {branch} does not contain {base}; a release is cut from the latest")
+        print(f"  {RELEASE_BASE_BRANCH}. Run `git merge --ff-only {base}` (or rebase) and re-run.")
+        return False
+
+    for tag in tags:
+        if remote_tag_exists(tag):
+            print(f"  ERROR: tag {tag} already exists on {RELEASE_REMOTE}. Pick a new version.")
+            return False
+
+    upstream = f"{RELEASE_REMOTE}/{branch}"
+    if (
+        _git("rev-parse", "--verify", "--quiet", upstream).returncode == 0
+        and _git("merge-base", "--is-ancestor", upstream, "HEAD").returncode != 0
+    ):
+        print(f"  ERROR: {branch} is behind {upstream}; the push would be rejected.")
+        return False
+
+    if _gh("api", f"repos/{REPOSITORY}", "--jq", ".full_name").returncode != 0:
+        print(f"  ERROR: `gh api` cannot reach {REPOSITORY}, so the pull request")
+        print("  could not be opened. Check `gh` is installed and has a token.")
+        return False
+
+    print(f"  {branch} contains {base}; {', '.join(tags)} free; GitHub API reachable")
+    return True
+
+
+def open_release_pr(plan: list[PlannedRelease], *, tested: bool) -> bool:
+    """Push the release branch and open one pull request into the base branch for ``plan``.
+
+    Opened through ``gh api`` (REST), which works where ``gh pr`` does not. The
+    body says what the merge does, so a reviewer approving it knows it publishes.
+    """
+    branch = current_branch()
+    if branch is None:
+        print(DETACHED_HEAD_ERROR)
+        return False
+    if not run_command(
+        ["git", "push", "-u", RELEASE_REMOTE, branch], f"Pushing {branch} to {RELEASE_REMOTE}"
+    ):
+        print(f"\nThe release is committed on {branch} but not pushed. Push it, then open the")
+        print(f"pull request into {RELEASE_BASE_BRANCH} by hand.")
+        return False
+
+    body_path = PROJECT_ROOT / "dist" / "release_pr_body.md"
+    body_path.parent.mkdir(parents=True, exist_ok=True)
+    body_path.write_text(release_pr_body(plan, tested=tested), encoding="utf-8")
+    title = "Release " + " and ".join(f"{release.name} {release.new}" for release in plan)
+    result = _gh(
+        "api",
+        f"repos/{REPOSITORY}/pulls",
+        "-X",
+        "POST",
+        "-f",
+        f"title={title}",
+        "-f",
+        f"head={branch}",
+        "-f",
+        f"base={RELEASE_BASE_BRANCH}",
+        "-F",
+        f"body=@{body_path}",
+        "--jq",
+        ".html_url",
+    )
+    if result.returncode != 0:
+        _print_failure(result)
+        print(f"\n{branch} is pushed, but the pull request was not opened. Open it at:")
+        print(f"  {REPOSITORY_URL}/compare/{RELEASE_BASE_BRANCH}...{branch}?expand=1")
+        print(f"with the body in {body_path.relative_to(PROJECT_ROOT)}.")
+        return False
+
+    print(f"\nRelease pull request: {result.stdout.strip()}")
+    print("Merging it publishes: release-on-merge.yml tags the merge commit, creates each")
+    print("GitHub Release and runs publish.yml on the tag, dependencies first.")
+    return True
+
+
+def release_pr_body(plan: list[PlannedRelease], *, tested: bool) -> str:
+    """The release pull request's description: what it releases and what merging does."""
+    lines = ["Releases, dependencies first:", ""]
+    lines += [f"- {r.name} {r.current} -> {r.new} (`{r.tag}`)" for r in plan]
+    lines += [
+        "",
+        "**Merging this pull request publishes these versions to PyPI.** "
+        "`.github/workflows/release-on-merge.yml` tags the merge commit, creates each "
+        "GitHub Release from the promoted changelog section and runs `publish.yml` on "
+        "the tag, releasing a package only once what it depends on is on PyPI.",
+        "",
+    ]
+    if tested:
+        lines.append("Every package's test suite passed before these commits were made.")
+    else:
+        lines.append(
+            "The release suites were not run before this pull request (`--skip-tests`): "
+            "CI on this pull request is the test run, so merge only once it is green."
+        )
+    lines += ["", "Prepared with `scripts/deploy.py --pr`.", ""]
+    return "\n".join(lines)
+
+
+def _start_pr_release(args: argparse.Namespace, plan: list[PlannedRelease]) -> bool:
+    """Refuse contradicting flags, then run the PR pre-flight for every tag in ``plan``."""
+    conflicts = pr_flag_conflicts(args)
+    if conflicts:
+        print(f"ERROR: --pr cannot be combined with {', '.join(conflicts)}.")
+        return False
+    return check_pr_preflight(current_branch(), [release.tag for release in plan])
 
 
 # =============================================================================
@@ -1517,13 +1752,21 @@ def main_all(args: argparse.Namespace) -> int:
 
     if args.dry_run:
         print_all_dry_run(args, plan)
+        _print_pr_dry_run(args)
         return 0
 
     steps = [step for release in plan for step in irreversible_steps(args, release.tag)]
     if not confirm_steps(steps, assume_yes=args.yes):
         return 1
 
-    return run_all_release(args, plan)
+    if not pr_mode(args):
+        return run_all_release(args, plan)
+    if not _start_pr_release(args, plan):
+        return 1
+    rc = run_all_release(args, plan)
+    if rc != 0:
+        return rc
+    return 0 if open_release_pr(plan, tested=not args.skip_tests) else 1
 
 
 def _check_before_any_release(
@@ -1616,13 +1859,26 @@ def main() -> int:
 
     if args.dry_run:
         print_dry_run(args, new_version)
+        _print_pr_dry_run(args)
         return 0
 
     steps = irreversible_steps(args, f"v{new_version}")
     if not confirm_steps(steps, assume_yes=args.yes):
         return 1
 
-    return run_release(args, new_version, current_version)
+    if not pr_mode(args):
+        return run_release(args, new_version, current_version)
+    plan = [PlannedRelease(name=ROOT_PACKAGE, current=current_version, new=new_version)]
+    # The merge publishes rwa-calc alone, so the rwa-filer it needs must already be
+    # on PyPI — the same gate a direct publish runs, asked before anything changes.
+    if not getattr(args, "skip_filer_check", False) and not check_filer_dependency_published():
+        return 1
+    if not _start_pr_release(args, plan):
+        return 1
+    rc = run_release(args, new_version, current_version)
+    if rc != 0:
+        return rc
+    return 0 if open_release_pr(plan, tested=not args.skip_tests) else 1
 
 
 if __name__ == "__main__":

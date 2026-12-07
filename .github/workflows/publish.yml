@@ -19,13 +19,30 @@ name: Publish to PyPI
 # this workflow file and the `pypi` environment, so each has its own trusted
 # publisher entry (rwa-filer's is added on PyPI as a pending publisher before
 # its first release).
+#
+# Two events publish to PyPI, and both run on the release TAG: a published
+# release, and a dispatch with `index: pypi` on the tag ref. The second is how
+# .github/workflows/release-on-merge.yml publishes a merged release pull request:
+# the release it creates with GITHUB_TOKEN cannot fire `release: published`.
+# The select step turns either into the one `release` output every later gate
+# and the PyPI job read, so the two paths run the same checks.
 on:
   release:
     types: [published]
-  workflow_dispatch:  # Manual trigger: builds the chosen package and uploads it to TestPyPI
+  workflow_dispatch:
     inputs:
+      index:
+        description: >-
+          testpypi: build the chosen package and upload it to TestPyPI.
+          pypi: publish the release tag this run is dispatched on, exactly as a
+          published release does (run it with --ref <tag>).
+        type: choice
+        options:
+          - testpypi
+          - pypi
+        default: testpypi
       package:
-        description: Package to build and upload to TestPyPI
+        description: Package to build and upload to TestPyPI (a PyPI run reads the tag)
         type: choice
         options:
           - rwa-calc
@@ -37,6 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       package: ${{ steps.select.outputs.package }}
+      release: ${{ steps.select.outputs.release }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,13 +65,21 @@ jobs:
       # the specific prefix ahead of the general one means a future tag scheme
       # cannot make the bare `v*` arm swallow it. Anything else fails the run —
       # a release whose tag names no package must not publish one by default.
+      # A PyPI dispatch must run on a tag, as a release does: on a branch the
+      # version checks below would compare against a branch name.
       - name: Select the package
         id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_INDEX: ${{ inputs.index }}
           DISPATCH_PACKAGE: ${{ inputs.package }}
         run: |
-          if [ "$EVENT_NAME" = "release" ]; then
+          if [ "$EVENT_NAME" = "release" ] || [ "$DISPATCH_INDEX" = "pypi" ]; then
+            if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+              echo "::error::A PyPI publish runs on a release tag; dispatch it with --ref <tag>, not '$GITHUB_REF_NAME'."
+              exit 1
+            fi
+            RELEASE=true
             case "$GITHUB_REF_NAME" in
               rwa-filer-v[0-9]*) PACKAGE=rwa-filer ;;
               v[0-9]*)           PACKAGE=rwa-calc ;;
@@ -63,6 +89,7 @@ jobs:
                 ;;
             esac
           else
+            RELEASE=false
             PACKAGE="$DISPATCH_PACKAGE"
           fi
           case "$PACKAGE" in
@@ -73,9 +100,10 @@ jobs:
           echo "Publishing $PACKAGE from $DIST_DIR"
           echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
           echo "dist_dir=$DIST_DIR" >> "$GITHUB_OUTPUT"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
 
       - name: Validate version consistency (rwa-calc)
-        if: github.event_name == 'release' && steps.select.outputs.package == 'rwa-calc'
+        if: steps.select.outputs.release == 'true' && steps.select.outputs.package == 'rwa-calc'
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           PYPROJECT_VERSION=$(grep -m1 'version = ' pyproject.toml | sed 's/.*"\(.*\)".*/\1/')
@@ -102,7 +130,7 @@ jobs:
           echo "All versions match $TAG_VERSION"
 
       - name: Validate version consistency (rwa-filer)
-        if: github.event_name == 'release' && steps.select.outputs.package == 'rwa-filer'
+        if: steps.select.outputs.release == 'true' && steps.select.outputs.package == 'rwa-filer'
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#rwa-filer-v}"
           PYPROJECT_VERSION=$(grep -m1 '^version = ' packages/rwa-filer/pyproject.toml | sed 's/.*"\(.*\)".*/\1/')
@@ -179,7 +207,7 @@ jobs:
   publish-testpypi:
     needs: build
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && needs.build.outputs.release != 'true'
     environment: testpypi
     permissions:
       id-token: write
@@ -198,7 +226,7 @@ jobs:
   publish-pypi:
     needs: build
     runs-on: ubuntu-latest
-    if: github.event_name == 'release'
+    if: needs.build.outputs.release == 'true'
     environment: pypi
     permissions:
       id-token: write

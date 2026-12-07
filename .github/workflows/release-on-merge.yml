@@ -1,0 +1,53 @@
+name: Release on merge
+
+# The CI half of a release prepared as a pull request (`scripts/deploy.py --pr`).
+# A checkout that cannot push master or create GitHub Releases (a Claude Code
+# cloud session can do neither) commits the release on a branch and opens a pull
+# request; merging it is the decision to publish, and this workflow carries it out.
+#
+# On every push to master, scripts/release_on_merge.py looks for a workspace
+# package whose version has no release tag yet, has a promoted changelog section
+# and is not on PyPI. For each, dependencies first, it creates the tag and GitHub
+# Release at the pushed commit, dispatches publish.yml on the tag, and waits for
+# the version on PyPI before releasing what depends on it. Any other push finds
+# nothing to release and exits.
+#
+# publish.yml is dispatched rather than left to `release: published` because a
+# release created with GITHUB_TOKEN starts no workflow (GitHub's rule; only a
+# dispatch is exempt). It is still publish.yml that uploads, so the PyPI trusted
+# publishers are unchanged. A release made the direct way (deploy.py pushes
+# master and the tag together) is already tagged when this runs, so it is left
+# to the GitHub Release deploy.py creates next.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# One release at a time, and never cancelled mid-release: a run stopped between
+# creating a tag and dispatching its publish leaves a tagged, unpublished version.
+concurrency:
+  group: release-on-merge
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # The PyPI wait between dependent packages is up to 30 minutes.
+    timeout-minutes: 45
+    # contents: create the tag and the GitHub Release; actions: dispatch publish.yml on it.
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # scripts/deploy.py and its helpers are stdlib-only, so no environment is synced.
+      - name: Release every untagged version this commit carries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python scripts/release_on_merge.py --sha "$GITHUB_SHA"

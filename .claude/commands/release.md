@@ -1,5 +1,5 @@
 ---
-description: Release one workspace package (rwa-calc, rwa-filer) or all of them — preview the changelog promotion, confirm, then run scripts/deploy.py, which commits, tags, pushes and creates the GitHub Release (publish.yml uploads to PyPI).
+description: Release one workspace package (rwa-calc, rwa-filer) or all of them — preview the changelog promotion, confirm, then run scripts/deploy.py, which commits, tags, pushes and creates the GitHub Release (publish.yml uploads to PyPI); or, from a cloud session, opens a release pull request whose merge publishes.
 ---
 
 You are running a release. The repository is a uv workspace whose packages are
@@ -13,6 +13,18 @@ the publish step**: `.github/workflows/publish.yml` runs on a published release,
 picks the package from the tag prefix, and uploads that package to PyPI. This
 command wraps the script with a preview and a confirmation so the operator
 checks what will be released before any of it happens.
+
+**From a checkout that cannot push `master` or create a GitHub Release, the
+release is a pull request instead.** A Claude Code cloud session
+(`CLAUDE_CODE_REMOTE=true`) can do neither: it pushes only its own branch, and
+`master` takes changes only through a reviewed pull request. There, pass
+`--pr`. The script runs the same checks, tests, bump, promotion and build, then
+commits each release **without a tag**, pushes the current branch and opens one
+pull request into `master`. **Merging it is the publish**:
+`.github/workflows/release-on-merge.yml` runs `scripts/release_on_merge.py`,
+which tags the merge commit, creates each GitHub Release from the promoted
+changelog section, and runs `publish.yml` on the tag, dependencies first, with
+the same PyPI wait as `all`.
 
 ## Usage
 
@@ -51,6 +63,10 @@ stop and say so rather than guessing.
   via the GitHub Release (which is then skipped, because a release would run
   `publish.yml` onto a version PyPI already has). The CI path is the normal one;
   this is the fallback for when it is unavailable.
+- `--pr` — prepare the release as a pull request; merging it publishes. **Add
+  it yourself in a cloud session** (`CLAUDE_CODE_REMOTE=true`), where the direct
+  path cannot finish, and whenever the operator asks for a release pull request.
+  It cannot be combined with any flag above: the script refuses.
 
 Examples:
 
@@ -60,6 +76,7 @@ Examples:
 /release patch                                 # rwa-calc alone (TARGET omitted)
 /release all                                   # every package, patch bump each
 /release all rwa-filer=0.1.0 rwa-calc=0.3.35   # every package, versions pinned
+/release all --pr                              # as a pull request; the merge publishes
 ```
 
 ## Why order matters, and what `all` does about it
@@ -95,12 +112,14 @@ live in one tested place.
 
 ## Step 0 — pre-flight
 
-Releases are cut from `master`. Before previewing anything:
+Releases are cut from the latest `master`. Before previewing anything:
 
 ```
 git fetch origin
 git status -sb
 ```
+
+**Direct release** (no `--pr`):
 
 - Not on `master`: stop and say so. Switch only if the operator asked for it.
 - Behind `origin/master`: `git pull --ff-only`. A fast-forward is the only
@@ -108,6 +127,19 @@ git status -sb
 - Diverged (ahead AND behind) or dirty: stop and surface it. The script's own
   pre-flight would refuse too, but only after you had shown the operator a
   preview that cannot be released.
+
+**Release pull request** (`--pr`) — cut on a branch, never on `master` (the
+script refuses `master`). In a cloud session, that is the session's own branch,
+the one branch it may push:
+
+- Dirty: stop and surface it, as above.
+- The branch does not contain `origin/master`: `git merge --ff-only
+  origin/master` when the branch has nothing of its own, which is the usual case
+  once its last pull request merged. Otherwise stop: the release pull request
+  would carry that unmerged work into the release, so the operator decides.
+- `--pr` also refuses a release tag that is already on the remote, and a `gh`
+  that cannot reach the API (`gh api` is how it opens the pull request; `gh
+  auth status` failing on its own does not matter).
 
 ## Step 1 — resolve the plan
 
@@ -185,7 +217,15 @@ PyPI uploads are irreversible.
 ```
 
 (One numbered entry for a single-package release; adjust for
-`--no-github-release`, `--no-push` or `--publish`.) Then **stop and wait** for
+`--no-github-release`, `--no-push` or `--publish`.) Under `--pr`, say instead:
+
+```
+This will commit rwa-filer 0.1.0 and rwa-calc 0.3.35 on <branch> (untagged),
+push <branch> and open a pull request into master.
+Merging that pull request publishes both to PyPI, rwa-filer first.
+```
+
+Then **stop and wait** for
 the operator to confirm explicitly. Do NOT use `AskUserQuestion` — print the
 summary and a `Proceed? (yes/no)` prompt and end the turn. The operator's next
 message is the go/no-go, and it covers **every** package in the plan at once.
@@ -209,8 +249,9 @@ uv run python -u scripts/deploy.py --package all \
 
 For `all`, pass a `--set-version` for every package in the plan, so the script
 cannot resolve a version the operator did not see. Append the operator's flags
-(`--no-github-release`, `--no-push`, `--publish`) unchanged. Never pass `--yes`
-without a `yes` from the operator in this conversation.
+(`--no-github-release`, `--no-push`, `--publish`) unchanged, and `--pr` when
+Step 0 called for it. Never pass `--yes` without a `yes` from the operator in
+this conversation.
 
 **Run it in the background.** A release runs the full test suite, and `all`
 then waits on PyPI between packages — together well past a foreground command's
@@ -233,6 +274,15 @@ What the script does, per mode:
 - **`all`**: every tag's pre-flight, then every package's suite, then each
   package through the single-package flow above (tests not repeated), with the
   PyPI wait after any package something later depends on.
+- **`--pr`** (any TARGET): its own pre-flight (a branch other than `master`
+  that contains `origin/master`, no release tag on the remote, a branch not
+  behind its upstream, `gh api` reachable), then the tests, and each package's
+  bump, promotion, build and checks as above, committed **untagged**. Nothing
+  is pushed until every package is committed; then the branch is pushed once
+  and one pull request is opened. No tag, no GitHub Release, no PyPI wait:
+  those happen on the merge. A single `rwa-calc` release still refuses unless
+  a satisfying `rwa-filer` is on PyPI, because its merge publishes `rwa-calc`
+  alone.
 
 If any step fails, stop and surface the exact script output. Do not retry
 automatically. In particular:
@@ -249,6 +299,10 @@ automatically. In particular:
 - A PyPI wait that times out means the dependency's publish run is slow or
   failed. Run `gh run list --workflow=publish.yml --limit 3` once and report
   it. Do not release the dependents until the dependency is on PyPI.
+- Under `--pr`, a failed push leaves the release commits on the branch, and a
+  failed pull request leaves the branch pushed; the script prints the compare
+  URL and writes the body to `dist/release_pr_body.md`. Relay both. Re-running
+  the script would bump again on top of its own commits.
 
 ## Step 5 — report
 
@@ -269,6 +323,11 @@ every package but the last is already confirmed on PyPI by the script's wait.
   emitted.
 - Under `--no-push`: print the manual push and release commands instead.
 - Under `--publish`: print the PyPI URLs, and say there is no GitHub Release.
+- Under `--pr`: say each package is committed, give the pull request URL the
+  script printed, and say plainly that **merging it publishes** — nothing is on
+  PyPI yet. After the merge, `release-on-merge.yml` does the rest; its run is
+  `gh api 'repos/OpenAfterHours/rwa_calculator/actions/workflows/release-on-merge.yml/runs?per_page=1'`
+  and each package's upload is a `publish.yml` run on its tag.
 
 ## Constraints
 
@@ -277,6 +336,10 @@ every package but the last is already confirmed on PyPI by the script's wait.
 - The GitHub Release is the PyPI publish. It, like `--publish`, requires the
   operator's explicit `yes` in Step 3 every time; a `yes` in an earlier release
   does not carry over.
+- Under `--pr`, **the merge is the PyPI publish.** Opening the pull request
+  still needs the Step 3 `yes`; merging it is the operator's (and its
+  reviewer's) decision. Never merge, approve or enable auto-merge on a release
+  pull request yourself.
 - Never pass `--skip-tests` automatically. If tests fail, surface the failure;
   do not bypass.
 - Never pass `--skip-filer-check` or edit a dependency range to get a release
@@ -285,7 +348,10 @@ every package but the last is already confirmed on PyPI by the script's wait.
   branch and the single release tag atomically, then creates the release from
   that tag, after every check has passed. Never push ahead of it, never
   `--force`, never `git push --tags`, and never `gh release create` by hand
-  unless the operator asks for exactly that after a failure.
+  unless the operator asks for exactly that after a failure. Under `--pr` there
+  is no tag to push and no release to create: if a push to `master` or a
+  release creation is refused, that is the signal to use `--pr`, never to work
+  around the refusal.
 - Never `git reset`, `git tag -d` or `gh release delete` to "recover" from a
   failed release. Stop and let the operator decide.
 - If an `[Unreleased]` block is missing or placeholder-only, still proceed if

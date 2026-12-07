@@ -20,7 +20,7 @@ For rwa-calc, automates version updates, the release commit, tag and push, and
 PyPI publishing:
 1. Checks the remote state the final push needs (fails fast, before the tests)
 2. Runs the test suite
-3. Updates version in pyproject.toml, __init__.py, docs
+3. Updates version in pyproject.toml and __init__.py
 4. Updates changelog with new version section
 5. Regenerates generated docs pages (citation matrix from @cites; module dependency graph via curfew)
 6. Syncs uv.lock
@@ -80,12 +80,12 @@ from _validate import validate_semver  # noqa: E402
 # Project root (parent of scripts directory)
 PROJECT_ROOT = Path(__file__).parent.parent
 
-# Files that need version updates
+# Files that need version updates. publish.yml's version check reads exactly these
+# (tests/contracts/test_release_version_stamps.py). The docs carry no stamp: the
+# published site takes its version from the release it is built for.
 VERSION_FILES = {
     "pyproject.toml": r'version = "(\d+\.\d+\.\d+)"',
     "src/rwa_calc/__init__.py": r'__version__ = "(\d+\.\d+\.\d+)"',
-    "docs/overview.md": r"\| Calculator \| (\d+\.\d+\.\d+) \|",
-    "docs/overrides/main.html": r">v(\d+\.\d+\.\d+) &middot;",
 }
 
 CHANGELOG_PATH = PROJECT_ROOT / "docs" / "appendix" / "changelog.md"
@@ -120,8 +120,8 @@ class MemberRelease:
     """Everything that differs when releasing a workspace member instead of rwa-calc.
 
     A member release is deliberately a SMALLER flow than the root one: there is
-    no docs version table, no generated citation/confidence pages and no
-    ``docs/overview.md`` stamp, because none of those describe the member.
+    no docs version table and no generated citation/confidence pages, because
+    neither describes the member.
 
     Attributes:
         name: The distribution name, as passed to ``uv build --package``.

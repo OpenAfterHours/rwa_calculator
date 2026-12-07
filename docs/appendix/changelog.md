@@ -1067,6 +1067,17 @@ filer guides each use their own published version. [Documentation releases](../d
   the `###` subsections, so paragraphs written above the first one were
   deleted from the changelog; they now lead the new version section. Release
   tooling only; no calculation or reported figure moves.
+- **An `rwa-calc` release no longer fails its publish on the retired docs version
+  stamps.** The 2026-12-05 docs reorganisation removed the version stamps from
+  `docs/overview.md` and `docs/overrides/main.html`, but `scripts/deploy.py` still
+  listed them (and only warned when it found none), and `publish.yml` still
+  compared the release tag against them, so every `rwa-calc` publish would have
+  stopped before uploading. Both now stamp and check `pyproject.toml` and
+  `src/rwa_calc/__init__.py` only, and
+  `tests/contracts/test_release_version_stamps.py` fails when a stamped file loses
+  its stamp or the workflow checks a different set of files from the one
+  `deploy.py` stamps. Release tooling only; no calculation or reported figure
+  moves.
 - **PRA001 OF 07.00 conversion buckets now report adjusted amounts before
   conversion**, deducting off-balance specific credit risk adjustments and
   capped comprehensive-method financial collateral. Gross original exposure

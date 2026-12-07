@@ -342,7 +342,7 @@ Each package has its own version, changelog, tag and PyPI project.
 
 | | `rwa-calc` | `rwa-filer` |
 |---|---|---|
-| Version files | `pyproject.toml`, `src/rwa_calc/__init__.py`, `docs/overview.md`, `docs/overrides/main.html` | `packages/rwa-filer/pyproject.toml`, `packages/rwa-filer/src/rwa_filer/__init__.py` |
+| Version files | `pyproject.toml`, `src/rwa_calc/__init__.py` | `packages/rwa-filer/pyproject.toml`, `packages/rwa-filer/src/rwa_filer/__init__.py` |
 | Changelog | `docs/appendix/changelog.md` | `packages/rwa-filer/CHANGELOG.md` |
 | Tag | `v0.3.35` | `rwa-filer-v0.1.0` |
 | Release command | `uv run python scripts/deploy.py 0.3.35` | `uv run python scripts/deploy.py --package rwa-filer 0.1.0` |

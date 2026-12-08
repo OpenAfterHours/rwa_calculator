@@ -49,8 +49,6 @@ if TYPE_CHECKING:
 
 #: Hidden breaks the Investigate page lists, the largest first.
 HIDDEN_SHOWN: Final = 40
-#: Members named in the line under the table that break nothing.
-CLEAN_NAMED: Final = 12
 _DUST: Final = 1e-6
 
 

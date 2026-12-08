@@ -54,9 +54,7 @@ _FIXTURES_DIR = Path(__file__).parent.parent.parent / "fixtures" / "p1_197"
 # Scenario constants (mirrors p1_197.py — single source of truth)
 # ---------------------------------------------------------------------------
 
-_FACILITY_REF = "SL-FAC-001"
 _LOAN_REF = "SL-LOAN-001"
-_COUNTERPARTY_REF = "CP-SL-PF-01"
 
 # The hierarchy resolver synthesises the OBS commitment row as "<FACILITY_REF>_UNDRAWN"
 _UNDRAWN_EXPOSURE_REF = "SL-FAC-001_UNDRAWN"

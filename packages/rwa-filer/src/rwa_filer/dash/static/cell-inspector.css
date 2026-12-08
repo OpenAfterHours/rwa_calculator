@@ -22,6 +22,13 @@
 .inspector-sheet-list a[aria-current="true"], .inspector-sheet-list a:hover { background: var(--panel2); }
 .inspector-sheet-list small { color: var(--muted); }
 .inspector-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(235px, 23%, 340px); gap: clamp(16px, 2vw, 32px); }
+/* Reviewing a broken rule needs room for its "who breaks it" table and its
+   breaks: the panel widens while that disclosure is open, and the grid scrolls. */
+@media (width > 1020px) {
+  .inspector-layout:has(> .cell-panel .inspector-rules[open]) {
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 45%, 600px);
+  }
+}
 .inspector-sheet { min-width: 0; }
 .inspector-toolbar { padding: 0 0 10px; }
 .inspector-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 15px; }
@@ -90,7 +97,9 @@
 }
 .inspector-disclosure[open] > summary::after { transform: rotate(225deg); }
 .inspector-rules > summary { color: var(--accent-text); font-weight: 600; }
-.inspector-body { display: grid; min-width: 0; gap: 10px; padding-bottom: 12px; }
+/* A minmax(0) track, so a wide table scrolls inside its own wrapper instead of
+   stretching the whole panel sideways and clipping the text beside it. */
+.inspector-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 10px; padding-bottom: 12px; }
 .inspector-layout .inspector-body.breakdown { border: 0; padding: 0 0 12px; background: transparent; }
 .inspector-body .mark { padding: 9px; border-radius: 6px; }
 .inspector-body .mark-links { gap: 5px 10px; }

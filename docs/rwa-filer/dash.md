@@ -204,7 +204,8 @@ first passage of the instructions it rests on, what a firm can do meanwhile, and
 the command that prints the whole issue.
 The verdict beside it is unchanged.
 
-**Cell inspector.** The worksheet follows the publisher’s rows and columns.
+**Cell inspector.** The worksheet follows the publisher’s rows and columns,
+and the page uses the full width of the window so wide templates show more columns.
 Select the table and sheet name beside the heading to change worksheets. Find a
 row by label or code, or select **Flagged only**. A filtered sheet shows the
 matching and total row counts.
@@ -220,6 +221,8 @@ Select **Review broken rules**, then **Read the rule** to see which evaluations
 broke, the cells they read and the Bank’s published expression and scope.
 **Show only this rule's cells** highlights that rule in the grid.
 **Open in break queue** opens its evidence and occurrence selector.
+The cell panel widens while **Review broken rules** is open, so the rule
+evidence reads without scrolling sideways; the grid keeps the selected cell in view.
 
 For a return opened with breakdown columns, **Source breakdown** shows the
 picked cell split by one of the columns (a switch

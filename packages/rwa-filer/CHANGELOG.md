@@ -10,7 +10,8 @@ and released independently of `rwa-calc`; its release tags are prefixed
 - (Next release changes will go here)
 
 ### Changed
-- (Next release changes will go here)
+- **Cell inspector** widens the cell panel while **Review broken rules** is open, so the who-breaks-it table, each break and the rule text read without scrolling sideways. Long lines in the panel wrap instead of widening it, and the grid keeps the selected cell in view.
+- **Cell inspector** uses the full width of the window, so more of a wide template's columns show at once. The other pages keep their reading width.
 
 ---
 

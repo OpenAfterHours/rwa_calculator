@@ -45,6 +45,10 @@
     reveal(active);
     if (location.hash === "#worksheet-cell") selected?.focus({ preventScroll: true });
   }
+  // Reviewing a rule widens the panel and narrows the grid: keep the picked cell in view.
+  document.querySelector(".inspector-rules")?.addEventListener("toggle", () => {
+    if (selected) reveal(selected);
+  });
   grid.addEventListener("focusin", event => {
     const link = event.target.closest("td:not(.inspector-empty) a");
     if (link) { setActive(link); reveal(link); }

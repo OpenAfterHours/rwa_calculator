@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/static/dash.css">
 {% block head_extra %}{% endblock %}
 </head>
-<body>
+<body{% if full_width %} class="full-width"{% endif %}>
 <a class="skip-link" href="#main">Skip to dashboard content</a>
 <header class="topbar">
   <a class="brand" href="/">

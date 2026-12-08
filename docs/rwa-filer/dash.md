@@ -220,6 +220,8 @@ Select **Review broken rules**, then **Read the rule** to see which evaluations
 broke, the cells they read and the Bank’s published expression and scope.
 **Show only this rule's cells** highlights that rule in the grid.
 **Open in break queue** opens its evidence and occurrence selector.
+The cell panel widens while **Review broken rules** is open, so the rule
+evidence reads without scrolling sideways; the grid keeps the selected cell in view.
 
 For a return opened with breakdown columns, **Source breakdown** shows the
 picked cell split by one of the columns (a switch

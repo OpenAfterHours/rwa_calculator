@@ -147,6 +147,21 @@ def test_full_rule_evidence_and_draft_form_start_collapsed_for_a_selected_fact(
     assert (fields["row"], fields["col"]) == ("0010", "0010")
 
 
+def test_the_worksheet_spans_the_window_while_reading_pages_keep_their_width(
+    client: TestClient, broken: OpenedReturn
+) -> None:
+    # Arrange — a published worksheet can be many times wider than the 74rem reading column.
+    base = f"/returns/{broken.return_id}"
+
+    # Act
+    inspector = client.get(f"{base}/templates", params=CORPORATES).text
+    overview = client.get(base).text
+
+    # Assert — only the worksheet page opts in to the full window width.
+    assert '<body class="full-width">' in inspector
+    assert "<body>" in overview
+
+
 def test_locked_unreported_cell_explains_its_state_without_an_override(
     client: TestClient, broken: OpenedReturn
 ) -> None:

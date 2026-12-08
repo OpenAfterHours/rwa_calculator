@@ -88,6 +88,9 @@ h3 { font-size: 13px; font-family: var(--font-sans); text-transform: uppercase; 
 
 /* ---------- Top bar ---------------------------------------- */
 :root { --content-width: 74rem; --gutter: clamp(16px, 3vw, 40px); }
+/* A page of wide worksheets sets ``full_width`` and spans the window: its top
+   bar, sections and content all line up on the gutter instead of 74rem. */
+.full-width { --content-width: 100%; }
 .topbar, .section-nav {
   display: flex; align-items: center; flex-wrap: wrap;
   padding-inline: max(var(--gutter), calc((100% - var(--content-width)) / 2));

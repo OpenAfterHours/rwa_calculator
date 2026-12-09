@@ -276,10 +276,6 @@ class FormulaParams:
         """Return the cited Decimal parameter ``key`` (raises ``KeyError`` if absent)."""
         return self.params[key]
 
-    def citation_for(self, key: str) -> Citation:
-        """Return the article that governs ``key``, falling back to the bundle's."""
-        return self.key_citations.get(key, self.citation)
-
 
 @dataclass(frozen=True)
 class Feature:

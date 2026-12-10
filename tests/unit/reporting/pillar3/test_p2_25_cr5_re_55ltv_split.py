@@ -69,9 +69,6 @@ from tests.fixtures.recon_ledger import LedgerShimPillar3Generator
 # UKB CR5 (PS1/26 Annex XIX): 27 named weights a-y, aa, ab, Others ac, Total "ad".
 _B31_CR5_TOTAL_COL: str = "ad"
 
-# UK CR5 (CRR Annex XX): 14 named weights a-n, Other o, Total "p".
-_CRR_CR5_TOTAL_COL: str = "p"
-
 
 # ---------------------------------------------------------------------------
 # Shared pytest fixtures

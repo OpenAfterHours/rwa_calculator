@@ -59,7 +59,6 @@ CONT_REF_ROW4: str = "NIF-ROW4-001"
 RISK_TYPE_ROW3: str = "MR_ISSUED"  # Row 3 — NEW (not yet in enum pre-fix)
 RISK_TYPE_ROW4: str = "MR"  # Row 4 — existing
 CANONICAL_ROW3: str = "medium_risk_issued"  # expected canonical value post-fix
-CANONICAL_ROW4: str = "medium_risk"  # expected canonical value
 
 NOMINAL_AMOUNT: float = 1_000_000.00
 EXPECTED_CCF: float = 0.50

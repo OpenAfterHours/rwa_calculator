@@ -82,7 +82,6 @@ _LGD_PR_SUBORDINATED = 1.00
 _LGD_PR_DILUTION_CRR = 0.75
 _LGD_PR_DILUTION_B31 = 1.00
 _LGD_GENERIC_CRR = 0.45
-_LGD_GENERIC_B31 = 0.40
 
 # Revenue below the PS1/26 Art. 147A GBP 440m large-corporate cut (which forces
 # F-IRB and so masks the A-IRB path) but far above the SME turnover test.

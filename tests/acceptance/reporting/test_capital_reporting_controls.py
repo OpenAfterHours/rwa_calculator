@@ -401,6 +401,8 @@ def test_quarter_controls_place_derivatives_ccp_and_cva_at_the_published_facts(t
     assert value("C34.10.01.01", "0010", "0020") == pytest.approx(
         cp["rwa_final"] + booked_im["rwa_final"]
     )
+    controls.monthly[0, "source_ref"] = "later revision"
+    _check_ccr_lineage(result.results, reports)
     assert value("OF25.01.01.03", "0010", "0010") == pytest.approx(result.cva_rwa)
     assert value("OF25.02.01.02", "0040", "0010") == pytest.approx(result.cva_rwa / 12.5)
     assert facts.filter(pl.col("table").str.starts_with("C34.04")).is_empty()
@@ -546,3 +548,45 @@ def test_model_permission_never_changes_exposure_count_on_projection(register, e
     amounts = ["exposure_reference", "ead_final"]
     assert full.select(amounts).rows() == [("RP-LN-RRE", 400_000)]
     assert loan.select(amounts).collect().equals(full.select(amounts))
+
+
+def _check_ccr_lineage(results, reports):
+    """Tie every emitted numeric cell to the quarter's reconciled source grain."""
+    from types import SimpleNamespace
+
+    from rwa_calc.reporting.lineage import sheet_lineage
+
+    run = SimpleNamespace(framework="BASEL_3_1", scan_results=lambda: results)
+    for template, frames in (
+        ("c34_01", {None: reports.c34_01}),
+        ("c34_02", reports.c34_02),
+        ("c34_03", reports.c34_03),
+        ("c34_08", {None: reports.c34_08}),
+        ("c34_10", {None: reports.c34_10}),
+    ):
+        assert frames
+        for sheet, frame in frames.items():
+            resolver = sheet_lineage(run, template, sheet, corep_bundle=reports)
+            assert resolver is not None, (template, sheet)
+            for row in frame.iter_rows(named=True):
+                for col, value in row.items():
+                    if not isinstance(value, float):
+                        continue
+                    cell = resolver.cell(row["row_ref"], col)
+                    key = (template, sheet, row["row_ref"], col)
+                    assert cell is not None, key
+                    assert cell.cell_value == value, key
+                    if cell.query.metric != "ratio":
+                        assert cell.contribution_total == pytest.approx(value), key
+    margin = sheet_lineage(run, "c34_02", "all", corep_bundle=reports).cell("0030", "0060")
+    assert margin.total_rows == 1
+    assert margin.rows["margin_agreement_id"].item() == "CSA-3"
+    assert len(margin.rows["source_ref"][0]) == 2
+    initial = sheet_lineage(run, "c34_10", corep_bundle=reports).cell("0080", "0020")
+    assert initial.rows["capital_exposure_reference"].item() == "CCP-IM-BOOKED"
+    trade = sheet_lineage(run, "c34_03", "sa_ccr", corep_bundle=reports).cell("0020", "0030")
+    assert trade.rows["trade_id"].item()
+    assert sheet_lineage(run, "c34_01") is None
+    assert sheet_lineage(run, "c34_04", corep_bundle=reports) is None
+    month = sheet_lineage(run, "c34_01", corep_bundle=reports).cell("0010", "0030")
+    assert month.rows["source_ref"].item() == "JAN"

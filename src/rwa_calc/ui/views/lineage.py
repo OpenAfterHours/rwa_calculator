@@ -114,7 +114,9 @@ def lineage_panel(
         col_ref=query.col_ref,
         col_name=col_name,
         kind=query.kind,
-        summary=_KIND_SUMMARY.get(query.kind, ""),
+        summary="Aggregates the source records listed below."
+        if query.basis == "PRA001"
+        else _KIND_SUMMARY.get(query.kind, ""),
         metric=_metric_phrase(query),
         criteria=criteria(query),
         scope=query.scope,

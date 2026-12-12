@@ -13,6 +13,8 @@ from rwa_calc.reporting.corep import ccr_layouts as layout
 if TYPE_CHECKING:
     from datetime import date
 
+    from rwa_calc.reporting.corep.source_plan import SourcePlan
+
 
 _CATEGORY_ROWS = {
     "interest_rate": ("0050", "0060"),
@@ -133,10 +135,19 @@ def _drivers(trades: pl.DataFrame, evidence: pl.DataFrame, end: date) -> pl.Data
     ).with_columns(pl.len().over(_TRADE_KEY).alias("risk_count"))
 
 
-def _measures(population: pl.DataFrame) -> dict[str, float]:
+def _measures(population: pl.DataFrame, row: str, trace: SourcePlan | None) -> dict[str, float]:
     group = [col for col in ("netting_set_id", "risk_category", "hedging_set") if col in population]
-    mtm = population.group_by(group).agg(pl.col("mtm_value").sum())["mtm_value"]
+    groups = population.group_by(group).agg(
+        pl.col("mtm_value").sum(),
+        *[pl.col(k) for k in ("source_ref", "trade_id") if trace is not None and k in population],
+    )
+    mtm = groups["mtm_value"]
     trades = population.unique(_TRADE_KEY)
+    if trace is not None:
+        trace.bind(row, "0030", trades, "distinct trade", pl.lit(1.0))
+        trace.bind(row, "0040", trades, "distinct trade", pl.col("notional").abs())
+        trace.bind(row, "0050", groups, "hedging set", pl.col("mtm_value").clip(lower_bound=0))
+        trace.bind(row, "0060", groups, "hedging set", -pl.col("mtm_value").clip(upper_bound=0))
     return {
         "0030": float(trades.height),
         "0040": float(trades["notional"].abs().sum()),
@@ -154,7 +165,12 @@ def _addon(frame: pl.DataFrame) -> float | None:
 
 
 def saccr_details(
-    sets: pl.DataFrame, drivers: pl.DataFrame | None, end: date | None, missing: list[str]
+    sets: pl.DataFrame,
+    drivers: pl.DataFrame | None,
+    end: date | None,
+    missing: list[str],
+    *,
+    trace: SourcePlan | None = None,
 ) -> dict[str, pl.DataFrame]:
     """Count a multi-risk trade once in total and once in each relevant risk category."""
     if "ccr_trade_detail" not in sets or sets.is_empty():
@@ -177,15 +193,35 @@ def saccr_details(
         missing.append(
             "C 34.03: source-confirmed material risk mappings, hedging sets and ranked breakdowns"
         )
-    values: dict[str, dict[str, str | float | None]] = {"0010": dict(_measures(trades))}
+    values: dict[str, dict[str, str | float | None]] = {
+        "0010": dict(_measures(trades, "0010", trace))
+    }
     total = float(nets["addon_aggregate"].sum()) if "addon_aggregate" in nets else None
     values["0010"]["0070"] = total
+    if trace is not None and total is not None:
+        trace.bind("0010", "0070", nets, "netting set", "addon_aggregate")
 
     def record(row: str, pop: pl.DataFrame, addon: float | None = None) -> None:
         if pop.height:
-            vals = dict(_measures(pop))
+            vals = dict(_measures(pop, row, trace))
             if addon is not None:
                 vals["0070"] = addon
+                if trace is not None:
+                    if _addon(pop) is not None:
+                        keys = ["netting_set_id", "risk_category", "hedging_set"]
+                        addon_groups = pop.group_by(keys).agg(
+                            pl.col("hedging_set_addon").first(),
+                            pl.col("trade_id"),
+                            *([pl.col("source_ref")] if "source_ref" in pop else []),
+                        )
+                        trace.bind(row, "0070", addon_groups, "hedging set", "hedging_set_addon")
+                    else:
+                        category = pop["risk_category"][0]
+                        by_category = nets.select(
+                            "source_netting_set_id",
+                            pl.col("addon_by_asset_class").struct.field(category).alias("addon"),
+                        )
+                        trace.bind(row, "0070", by_category, f"{category} netting set", "addon")
             values[row] = {
                 k: v for k, v in vals.items() if k in layout.C34_03_CELLS[row] and v is not None
             }
@@ -282,6 +318,8 @@ def ccp_breakdown(
     rwa: str,
     capital: pl.LazyFrame,
     missing: list[str],
+    *,
+    trace: SourcePlan | None = None,
 ) -> dict[str, dict[str, float]]:
     """Reconcile OTC/ETD/SFT/cross-product trade exposures, and separate CCP initial margin."""
     frame = dated_source(
@@ -401,12 +439,18 @@ def ccp_breakdown(
     for (ccp, position), chunk in frame.group_by("ccp_kind", "position"):
         row = f"{(0 if ccp == 'qccp' else 100) + kinds[position]:04}"
         values[row] = {"0010": float(chunk["exposure"].sum())}
+        if trace is not None:
+            trace.bind(row, "0010", chunk, "CCP position", "exposure")
         if position != "segregated_im":
             values[row]["0020"] = float(chunk["rwea"].sum())
+            if trace is not None:
+                trace.bind(row, "0020", chunk, "CCP position", "rwea")
     return values
 
 
-def approach_controls(source: pl.DataFrame, end: date, sets: pl.DataFrame) -> pl.DataFrame:
+def approach_controls(
+    source: pl.DataFrame, end: date, sets: pl.DataFrame, *, include_source: bool = False
+) -> pl.DataFrame:
     """Reconcile pre-CRM and post-CRM values, before CVA loss deductions, at netting-set grain."""
     measures = ("pre_crm_exposure", "post_crm_exposure")
     margins = ("vm_signed", "nica_signed")
@@ -473,6 +517,7 @@ def approach_controls(source: pl.DataFrame, end: date, sets: pl.DataFrame) -> pl
     enriched = ledger.join(
         frame.select(
             *keys,
+            *(("source_ref", "reference_date") if include_source else ()),
             *measures,
             *margins,
             "margin_agreement_id",

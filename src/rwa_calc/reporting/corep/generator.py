@@ -32,7 +32,7 @@ References:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -211,6 +211,7 @@ class COREPTemplateBundle:
     reporting_evidence: ReportingEvidence | None = None
     c08_05_ranges: dict[str, pl.DataFrame] = field(default_factory=dict)
     c08_05_agencies: dict[str, pl.DataFrame] = field(default_factory=dict)
+    ccr_reporting_inputs: CCRReportingInputs | None = field(default=None, repr=False)
 
 
 # =============================================================================
@@ -309,6 +310,14 @@ class COREPGenerator:
                 (row 0080). When ``None`` C 08.04 rows 0010-0080 stay null.
         """
         errors: list[str] = []
+        # Preserve the controls of this revision even if the caller subsequently
+        # edits its Polars frames in place. clone() shares the buffers.
+        if ccr_reporting_inputs is not None:
+            ccr_reporting_inputs = ccr_reporting_inputs.snapshot()
+        if reporting_evidence is not None and reporting_evidence.contributors is not None:
+            reporting_evidence = replace(
+                reporting_evidence, contributors=reporting_evidence.contributors.clone()
+            )
         cols = _available_columns(results)
         # The sealed aggregator exit carries the per-side gross carriers; a
         # direct/synthetic frame gets the same mirror derivation so every
@@ -492,6 +501,7 @@ class COREPGenerator:
             c08_04=c08_04,
             c08_05=c08_05,
             reporting_evidence=reporting_evidence,
+            ccr_reporting_inputs=ccr_reporting_inputs,
             c08_05_ranges=graded,
             c08_05_agencies=agencies,
             c08_06=c08_06,

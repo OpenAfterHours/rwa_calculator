@@ -46,21 +46,33 @@ branch results in memory. It does not read or update a persistent results cache.
 | Mode | Meaning |
 |---|---|
 | `reused` | The eligible book is unchanged. No pipeline work is needed. |
-| `incremental` | All loans of each affected borrower and every borrower connected through lending mappings are repriced together. The standard aggregator receives all pre-floor branches and recalculates the portfolio floor, expected loss, summaries and reporting values. |
+| `incremental` | All loans of each affected borrower and every borrower connected through lending mappings, shared cash or a common guarantor are repriced together. The standard aggregator receives all pre-floor branches and recalculates the portfolio floor, expected loss, summaries and reporting values. |
 | `full` | The entire revised book runs through the ordinary pipeline. The reason explains why reuse was unavailable. |
 
-The fast path covers clean, unscoped loan books with unique IDs, one result
-per loan and unchanged reference data. A revised snapshot can change drawn
-amounts and interest, add loans to existing customers and remove loans.
+The fast path covers clean, unscoped loan books with unique IDs, traceable
+result legs and unchanged reference data. A revised snapshot can change drawn
+amounts and interest. On unprotected books it can also add loans to existing
+customers and remove loans.
 Existing loans must retain their other terms and relative input order.
 The dependency search follows lending links in both directions, including
 through a common parent with no loan. The usual hierarchy stage still
 determines which directed groups count for each calculation.
 
+For protected loans, the fast path includes directly assigned cash, cash
+pools shared via `collateral_links`, and plain guarantees. A balance change
+can move cash between borrowers. The runner follows every beneficiary of
+that item and every borrower sharing a guarantor before invoking the usual
+allocation and substitution rules. It replaces all affected legs, including
+uncovered residuals. The counts in the execution decision refer to loans.
+Compare split results by exposure reference, since engine row order may vary.
+
 Changes to configuration, reference data or memberships cause a full run.
-The same applies to shared facilities, protection, provisions, other exposure
-types including CCR and SFT, entity scopes, the optional portfolio granularity
-test, audit recording and spill mode. Diagnostics in the baseline or scenario
+The same applies to changes in protection or protected loan IDs, shared
+facilities, third-party deposits, non-cash collateral, two-layer protection,
+provisions, other exposure types including CCR and SFT, entity scopes, the
+optional portfolio granularity test, audit recording and spill mode. A
+partition that would omit an active protection table also needs a full run
+to preserve the fields set by that stage. Diagnostics in the baseline or scenario
 also require a full run so that portfolio findings and counts are preserved.
 Use the full pipeline with audit recording for a submission.
 

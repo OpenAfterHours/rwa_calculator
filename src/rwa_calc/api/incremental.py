@@ -14,6 +14,11 @@ from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 
+from rwa_calc.api._incremental_protection import (
+    PROTECTION_TABLES,
+    ProtectionIndex,
+    index_protection,
+)
 from rwa_calc.contracts.edges import RAW_TABLE_EDGES, seal
 
 if TYPE_CHECKING:
@@ -28,11 +33,19 @@ if TYPE_CHECKING:
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 _LOAN = "loan_reference"
+_SOURCE = "source_exposure_reference"
 _BORROWER = "counterparty_reference"
 _PARENT = "parent_counterparty_reference"
 _CHILD = "child_counterparty_reference"
 _LOOKUPS = frozenset(
-    {"counterparties", "lending_mappings", "ratings", "fx_rates", "model_permissions"}
+    {
+        "counterparties",
+        "lending_mappings",
+        "ratings",
+        "fx_rates",
+        "model_permissions",
+        *PROTECTION_TABLES,
+    }
 )
 
 
@@ -111,9 +124,12 @@ def _changed_borrowers(before: pl.DataFrame, after: pl.DataFrame) -> pl.Series |
     return pl.concat([*seeds, _changed_balances(before, after)])
 
 
-def _neighbours(data: RawDataBundle) -> dict[str, set[str]]:
+def _neighbours(data: RawDataBundle, protection: ProtectionIndex) -> dict[str, set[str]]:
     """Weak connectivity is a conservative partition only. Hierarchy still prices directed groups."""
     neighbours: dict[str, set[str]] = {}
+    for owner, related in protection.connections:
+        neighbours.setdefault(owner, set()).add(related)
+        neighbours.setdefault(related, set()).add(owner)
     if data.lending_mappings is not None:
         edges = data.lending_mappings.select(_PARENT, _CHILD).drop_nulls().collect()
         for parent, child in edges.iter_rows():
@@ -185,17 +201,15 @@ class _PortfolioAggregator:
 
         # Insertions, deletions and non-adjacent edits need a new order.
         # Build it from a narrow index, keeping any unexpected rows so the
-        # one-to-one check can reject them. Gather each wide branch once.
+        # source check can reject them. Gather each wide branch once.
         index = pl.concat(
             [
-                previous.select("exposure_reference").with_row_index("_position").filter(~affected),
-                fresh.select("exposure_reference").with_row_index(
-                    "_position", offset=previous.height
-                ),
+                previous.select(_SOURCE).with_row_index("_position").filter(~affected),
+                fresh.select(_SOURCE).with_row_index("_position", offset=previous.height),
             ]
         )
         order = self.loan_order.join(
-            index, on="exposure_reference", how="right", maintain_order="left_right"
+            index, on=_SOURCE, how="right", maintain_order="left_right"
         ).get_column("_position")
         return pl.concat([previous, fresh]).gather(order).lazy()
 
@@ -230,9 +244,17 @@ class _PortfolioAggregator:
         )
 
 
-def _one_to_one(result: AggregatedResultBundle, loans: pl.DataFrame) -> bool:
-    """Reuse requires exactly one result per original loan and borrower."""
-    keys = result.results.select(pl.col("exposure_reference").alias(_LOAN), _BORROWER).collect()
+def _matches_sources(result: AggregatedResultBundle, loans: pl.DataFrame) -> bool:
+    """Every uniquely identified leg must trace to a single known loan and borrower."""
+    legs = result.results.select("exposure_reference", _SOURCE, _BORROWER).collect()
+    if (
+        legs["exposure_reference"].null_count()
+        or legs["exposure_reference"].n_unique() != legs.height
+    ):
+        return False
+    keys = legs.select(pl.col(_SOURCE).alias(_LOAN), _BORROWER)
+    if keys.height > loans.height:
+        keys = keys.unique()
     expected = loans.select(_LOAN, _BORROWER)
     return keys.height == loans.height and (
         keys.equals(expected) or keys.sort(_LOAN).equals(expected.sort(_LOAN))
@@ -259,10 +281,14 @@ class IncrementalCalculator:
         if not self._blocked and self._baseline.errors:
             self._blocked = "Baseline diagnostics require a full run"
         if not self._blocked and (
-            not _unambiguous(self._loans) or not _one_to_one(self._baseline, self._loans)
+            not _unambiguous(self._loans) or not _matches_sources(self._baseline, self._loans)
         ):
-            self._blocked = "Loan and exposure identities are not one-to-one"
-        self._graph = _neighbours(self._data) if not self._blocked else {}
+            self._blocked = "Loan or exposure identity is ambiguous"
+        protection = index_protection(self._data, self._loans) if not self._blocked else None
+        if not self._blocked and protection is None:
+            self._blocked = "Unsupported or ambiguous protection dependencies"
+        self._protection = protection or ProtectionIndex()
+        self._graph = _neighbours(self._data, self._protection) if not self._blocked else {}
 
     @property
     def baseline(self) -> AggregatedResultBundle:
@@ -312,6 +338,8 @@ class IncrementalCalculator:
         if not _same_lookups(self._data, pinned):
             return self._full(pinned, self._config, "Reference data changed")
         loans = pinned.loans.collect()
+        if self._protection.owners and not loans[_LOAN].equals(self._loans[_LOAN]):
+            return self._full(pinned, self._config, "Protected loan population changed")
         seeds = _changed_borrowers(self._loans, loans)
         if seeds is None:
             return self._full(pinned, self._config, "Loan structure or terms changed")
@@ -332,18 +360,21 @@ class IncrementalCalculator:
             return self._full(data, self._config, "No surviving loans to reprice")
         if subset.height == loans.height:
             return self._full(data, self._config, "All loans affected")
+        protected = self._protection.select(data, members)
+        if protected is None:
+            return self._full(data, self._config, "Partition would skip a protection stage")
         aggregator = _PortfolioAggregator(
-            self._baseline, members, loans.select(pl.col(_LOAN).alias("exposure_reference"))
+            self._baseline, members, loans.select(pl.col(_LOAN).alias(_SOURCE))
         )
         result = PipelineOrchestrator(output_aggregator=aggregator).run_with_data(
-            _partition(data, subset, members), self._config
+            _partition(protected, subset, members), self._config
         )
-        if result.errors or not _one_to_one(result, loans):
+        if result.errors or not _matches_sources(result, loans):
             return self._full(data, self._config, "Diagnostics or changed exposure identity")
         return IncrementalResult(
             result,
             "incremental",
-            "Repriced affected lending groups",
+            "Repriced affected lending and protection groups",
             subset.height,
             loans.height - subset.height,
         )

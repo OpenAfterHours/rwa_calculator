@@ -229,7 +229,7 @@ def test_changed_topology_and_shared_protection_force_a_fresh_calculation() -> N
         ),
     )
     update = session.recalculate(protected)
-    assert update.mode == "full" and "collateral" in update.reason
+    assert update.mode == "full" and "Reference" in update.reason
     _assert_parity(update.result, PipelineOrchestrator().run_with_data(protected, _CONFIG))
 
 
@@ -241,3 +241,107 @@ def test_scenario_diagnostics_are_computed_on_the_complete_book() -> None:
     _assert_parity(
         update.result, PipelineOrchestrator().run_with_data(_book(float("nan")), _CONFIG)
     )
+
+
+def _protected_book(balance: float, *, guaranteed: bool) -> RawDataBundle:
+    """No lending edges. A and B share protection, C has its own protection."""
+    book = _book(balance, corporate=True)
+    borrowers = book.counterparties.filter(pl.col("counterparty_reference") != "P")
+    if guaranteed:
+        providers = pl.DataFrame(
+            {
+                "counterparty_reference": ["P", "S"],
+                "counterparty_name": ["P", "S"],
+                "country_code": ["GB", "GB"],
+                "entity_type": ["sovereign", "sovereign"],
+            }
+        )
+        return make_raw_bundle(
+            loans=book.loans,
+            counterparties=pl.concat([borrowers, seal_raw_table(providers, "counterparties")]),
+            guarantees=pl.DataFrame(
+                {
+                    "guarantee_reference": ["G1", "G2", "G3"],
+                    "guarantor": ["P", "P", "S"],
+                    "beneficiary_type": ["loan"] * 3,
+                    "beneficiary_reference": ["L1", "L3", "L4"],
+                    "currency": ["GBP"] * 3,
+                    "amount_covered": [120_000.0] * 3,
+                    "maturity_date": [date(2035, 1, 1)] * 3,
+                    "guarantee_type": ["guarantee"] * 3,
+                }
+            ),
+        )
+    return make_raw_bundle(
+        loans=book.loans,
+        counterparties=borrowers,
+        collateral=pl.DataFrame(
+            {
+                "collateral_reference": ["POOL", "SINGLE"],
+                "beneficiary_type": ["loan"] * 2,
+                "beneficiary_reference": ["L1", "L4"],
+                "market_value": [500_000.0, 50_000.0],
+                "collateral_type": ["cash"] * 2,
+                "currency": ["GBP"] * 2,
+                "is_eligible_financial_collateral": [True] * 2,
+            }
+        ),
+        collateral_links=pl.DataFrame(
+            {
+                "collateral_reference": ["POOL", "POOL"],
+                "beneficiary_type": ["loan"] * 2,
+                "beneficiary_reference": ["L1", "L3"],
+                "priority": [1, 2],
+            }
+        ),
+    )
+
+
+@pytest.mark.parametrize("guaranteed,balance", [(False, 400_000.0), (True, 50_000.0)])
+def test_protection_connects_borrowers_and_preserves_unrelated_legs(
+    guaranteed: bool, balance: float
+) -> None:
+    session = IncrementalCalculator(_protected_book(200_000.0, guaranteed=guaranteed), _CONFIG)
+    assert not session.baseline.errors
+    update = session.reprice_loans({"L1": balance})
+    assert update.mode == "incremental", update.reason
+    assert (update.repriced_loans, update.reused_loans) == (3, 1)
+    expected = PipelineOrchestrator().run_with_data(
+        _protected_book(balance, guaranteed=guaranteed), _CONFIG
+    )
+    _assert_parity(update.result, expected)
+
+    def legs(result: AggregatedResultBundle, loan: str) -> pl.DataFrame:
+        return (
+            result.results.filter(pl.col("source_exposure_reference") == loan)
+            .sort("exposure_reference")
+            .collect()
+        )
+
+    assert_frame_equal(legs(session.baseline, "L4"), legs(update.result, "L4"))
+    if guaranteed:
+        assert legs(update.result, "L4").height == 2
+        assert legs(session.baseline, "L1")["ead_final"].to_list() == [120_000.0, 80_000.0]
+        assert legs(update.result, "L1")["ead_final"].to_list() == [50_000.0, 0.0]
+    else:
+        assert legs(session.baseline, "L3")["ead_final"].item() == 100_000.0
+        assert legs(update.result, "L3")["ead_final"].item() == 300_000.0
+
+
+def test_unsupported_pool_or_changed_protection_cannot_reuse_rows() -> None:
+    book = _protected_book(200_000.0, guaranteed=False)
+    assert book.collateral is not None
+    changed = replace(
+        book,
+        collateral=seal_raw_table(
+            book.collateral.with_columns(market_value=pl.lit(50_000.0)), "collateral"
+        ),
+    )
+    update = IncrementalCalculator(book, _CONFIG).recalculate(changed)
+    assert update.mode == "full" and "Reference" in update.reason
+    _assert_parity(update.result, PipelineOrchestrator().run_with_data(changed, _CONFIG))
+
+    # L4 has its own pledge. Its component would skip the linked allocation
+    # stage used elsewhere in the run, so the whole portfolio is repriced.
+    update = IncrementalCalculator(book, _CONFIG).reprice_loans({"L4": 80_000.0})
+    assert update.mode == "full" and "protection" in update.reason

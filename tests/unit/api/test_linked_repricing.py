@@ -67,8 +67,13 @@ def test_new_undrawn_leg_and_whole_snapshot() -> None:
     assert update.mode == "incremental", update.reason
     _assert_parity(update.result, PipelineOrchestrator().run_with_data(revised, CONFIG))
     quote = scenario.quote_loans({"A1-0": 450_000.0})
-    assert quote.mode == "incremental"
+    assert quote.mode == "indexed"
     assert quote.delta_rwa == -210_000.0
+    assert quote.affected is not None
+    assert (
+        quote.affected.filter(pl.col("source_exposure_reference") == "FA-0")["ead_final"].item()
+        == 140_000.0
+    )
 
 
 def test_baseline_fixed_and_cash_priority_exhaustion(session: IncrementalCalculator) -> None:
@@ -109,7 +114,7 @@ def test_quote_recomputes_each_component_once(session: IncrementalCalculator) ->
     )
 
 
-def test_reference_data_changes_require_new_baseline(session: IncrementalCalculator) -> None:
+def test_limit_changes_reprice_all_attached_groups(session: IncrementalCalculator) -> None:
     book = linked_book(2)
     revised = replace(
         book,
@@ -118,7 +123,7 @@ def test_reference_data_changes_require_new_baseline(session: IncrementalCalcula
         ),
     )
     updated = session.recalculate(revised)
-    assert updated.mode == "full" and "Reference" in updated.reason
+    assert updated.mode == "incremental" and updated.reused_loans == 1
     _assert_parity(updated.result, PipelineOrchestrator().run_with_data(revised, CONFIG))
 
 
@@ -130,7 +135,14 @@ def test_ordinary_pipeline_does_not_prepare_incremental_indexes(
     def unexpected(*args: object, **kwargs: object) -> None:
         pytest.fail("An ordinary run must not build a scenario index")
 
-    for name in ("index_facilities", "index_protection", "_neighbours", "prepare_quotes"):
+    for name in (
+        "index_facilities",
+        "index_protection",
+        "index_netting",
+        "_neighbours",
+        "prepare_quotes",
+        "prepare_mixed",
+    ):
         monkeypatch.setattr(incremental, name, unexpected)
     result = PipelineOrchestrator().run_with_data(linked_book(1), CONFIG)
     assert not result.errors

@@ -6,13 +6,13 @@ weight and RWA expressions on a narrow view of the frozen SA ledger.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from math import isfinite
 from typing import TYPE_CHECKING
 
 import polars as pl
 
-from rwa_calc.api._incremental_quote import LoanQuote, _plain, _total
+from rwa_calc.api._incremental_quote import LoanQuote, _plain_rows, _total
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.domain.enums import ApproachType, ExposureClass
 
@@ -41,8 +41,16 @@ def _independent(data: RawDataBundle) -> bool:
         and loans.height == loans[_OWNER].n_unique() == people.height == people[_OWNER].n_unique()
         and not loans[_OWNER].null_count()
         and loans.join(people.select(_OWNER), on=_OWNER, how="anti").is_empty()
-        and _plain(
-            loans,
+        and all(
+            getattr(data, name).select(expr.all()).collect().item()
+            for name, expr in _retail_filters().items()
+        )
+    )
+
+
+def _retail_filters() -> dict[str, pl.Expr]:
+    return {
+        "loans": _plain_rows(
             "loans",
             {
                 _OWNER,
@@ -61,9 +69,8 @@ def _independent(data: RawDataBundle) -> bool:
             & pl.col("due_diligence_performed")
             & pl.col(_AMOUNT).is_finite()
             & (pl.col(_AMOUNT) > 0),
-        )
-        and _plain(
-            people,
+        ),
+        "counterparties": _plain_rows(
             "counterparties",
             {
                 _OWNER,
@@ -77,8 +84,8 @@ def _independent(data: RawDataBundle) -> bool:
             & (pl.col("entity_type") == "individual")
             & (pl.col("borrower_income_currency") == "GBP")
             & pl.col("is_managed_as_retail"),
-        )
-    )
+        ),
+    }
 
 
 @dataclass(frozen=True)
@@ -90,6 +97,7 @@ class RetailQuoteIndex:
     eligible: pl.Expr
     weight: pl.Expr
     total: float
+    granular: bool
 
     def _project(self, loans: pl.DataFrame) -> pl.DataFrame:
         from rwa_calc.engine.sa.factors_output import calculate_rwa
@@ -132,9 +140,19 @@ class RetailQuoteIndex:
                 updates[pos] = float(amount)
         if not updates:
             return LoanQuote("reused", "No changes", 0, self.rows.height, self.total, 0.0)
-        legs = self._project(
-            self.rows.gather(list(updates)).with_columns(pl.Series(_AMOUNT, list(updates.values())))
-        )
+        if self.granular:
+            # Any denominator change can move *other* borrowers across the limit.
+            # Reuse the classification expression over the complete narrow population.
+            rows = self.rows.with_columns(
+                pl.col(_KEY)
+                .replace_strict(dict(amounts), default=pl.col(_AMOUNT), return_dtype=pl.Float64)
+                .alias(_AMOUNT)
+            )
+        else:
+            rows = self.rows.gather(list(updates)).with_columns(
+                pl.Series(_AMOUNT, list(updates.values()))
+            )
+        legs = self._project(rows)
         if not legs["rwa_final"].is_finite().fill_null(False).all():
             return None
         delta = float((legs["rwa_final"] - legs["previous_rwa"]).sum())
@@ -143,7 +161,9 @@ class RetailQuoteIndex:
             return None
         return LoanQuote(
             "indexed",
-            "Rechecked independent retail qualification",
+            "Rechecked portfolio granularity"
+            if self.granular
+            else "Rechecked independent retail qualification",
             legs.height,
             self.rows.height - legs.height,
             total,
@@ -153,7 +173,11 @@ class RetailQuoteIndex:
 
 
 def prepare_retail(
-    data: RawDataBundle, config: CalculationConfig, baseline: AggregatedResultBundle
+    data: RawDataBundle,
+    config: CalculationConfig,
+    baseline: AggregatedResultBundle,
+    *,
+    rebuild_controls: bool = False,
 ) -> RetailQuoteIndex | None:
     """Enable the shortcut only when every baseline loan reconciles independently."""
     floor = baseline.output_floor_summary
@@ -161,9 +185,9 @@ def prepare_retail(
         baseline.errors
         or data.errors
         or floor is None
-        or floor.portfolio_floor_binding
-        or floor.of_adj != 0
-        or config != CalculationConfig.basel_3_1(reporting_date=config.reporting_date)
+        or (not rebuild_controls and (floor.portfolio_floor_binding or floor.of_adj != 0))
+        or replace(config, enforce_retail_granularity=False)
+        != CalculationConfig.basel_3_1(reporting_date=config.reporting_date)
         or not _independent(data)
     ):
         return None
@@ -213,14 +237,17 @@ def prepare_retail(
     ):
         return None
     rows = ledger.rename({"rwa_final": "previous_rwa"}).drop(
-        _OWNER, "_valid", "qualifies_as_retail", "ead_final", "risk_weight"
+        "_valid", "qualifies_as_retail", "ead_final", "risk_weight"
     )
+    if config.enforce_retail_granularity:
+        rows = rows.with_columns(_sa_class=pl.col("exposure_class"))
     index = RetailQuoteIndex(
         rows,
         {ref: i for i, ref in enumerate(rows[_KEY])},
         eligible,
         weight,
         _total(baseline),
+        config.enforce_retail_granularity,
     )
     if not isfinite(index.total) or not index._project(rows).select(_CHECKS).equals(
         ledger.select(_CHECKS)

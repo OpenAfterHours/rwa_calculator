@@ -20,141 +20,190 @@
 
 ### Incremental loan scenarios
 
-Use an existing `RawDataBundle` and `CalculationConfig` from the Python pipeline.
-Construction materialises the source tables once, prices the full book and
-indexes relationships. Only the opt-in session builds these indexes. An
-ordinary `PipelineOrchestrator.run_with_data` call does no graph preparation.
-Each scenario starts from the original baseline. A balance is an absolute
-amount in the loan's input currency.
+Use `IncrementalCalculator` to price independent proposals against a fixed
+`RawDataBundle`. The constructor pins the inputs, prices the full book and builds
+the borrower graph and quote indexes. Ordinary pipeline runs skip these indexes.
+`graph_seconds` measures graph construction and validation. `index_seconds` includes
+that time, quote preparation and reconciliation against the full result.
 
 ```python
+from datetime import date
+
 from rwa_calc.api import IncrementalCalculator
 
-scenarios = IncrementalCalculator(data, config)
-original = scenarios.baseline
-print(scenarios.graph_seconds, scenarios.index_seconds)
-estimate = scenarios.quote_loans({"L1": 700_000.0})
-if not estimate.errors:
-    print(estimate.mode, estimate.total_rwa, estimate.delta_rwa)
+session = IncrementalCalculator(data, config)
+quote = session.quote_loans({"A1-0": 500_000.0})
+if not quote.errors:
+    print(quote.mode, quote.total_rwa, quote.delta_rwa)
 
-# For the complete ledger and portfolio summaries
-quote = scenarios.reprice_loans({"L1": 700_000.0})
-decision = (quote.mode, quote.reason, quote.repriced_loans, quote.reused_loans)
-portfolio = quote.result  # AggregatedResultBundle, including the usual errors
+# Optional model inputs. Use borrower IDs for PD and loan IDs for the rest.
+model_quote = session.quote_loans(
+    {"L1": 300_000.0},
+    pds={"A": 0.01},
+    lgds={"L1": 0.40},
+    maturity_dates={"L1": date(2033, 1, 1)},
+)
 
-# Alternatively supply a complete, revised RawDataBundle.
-proposal = scenarios.recalculate(revised_data, config=config)
+# Detailed results include the complete reconstructed portfolio.
+change = session.reprice_loans({"A1-0": 500_000.0})
+print(change.mode, change.reason, change.repriced_loans, change.reused_loans)
+portfolio = change.result
+proposal = session.recalculate(revised_data, config=config)
 ```
 
-Check `result.errors` as for any calculation. An unknown or ambiguous loan ID
-in a balance update raises `ValueError`. Create a new calculator to adopt a
-revised book as the next baseline. The session retains the original inputs and
-branch results in memory. It does not read or update a persistent results cache.
+The examples assume the indicated loans and ratings exist. Amounts are absolute
+balances in input currency. All calls start at the original baseline. Unknown or
+ambiguous references raise `ValueError`. A PD edit needs one internal rating for
+the named borrower. Every proposal is applied as a unit. If one edit is outside
+the index, the complete proposal goes through detailed pricing. Always check
+`portfolio.errors`. Pricing diagnostics suppress the numeric quote.
 
-| Mode | Meaning |
+| Mode | Work performed |
 |---|---|
-| `reused` | The eligible book is unchanged. No pipeline work is needed. |
-| `indexed` | Available only via `quote_loans`. Re-evaluate the narrow, reconciled set of inputs for affected loans and facilities and adjust the portfolio total by their RWA changes. |
-| `incremental` | Reprice every borrower connected through lending mappings, facility trees, shared cash or a common guarantor. The standard aggregator receives all pre-floor branches and recalculates the portfolio floor, expected loss, summaries and reporting values. |
-| `full` | The entire revised book runs through the ordinary pipeline. The reason explains why reuse was unavailable. |
-
-#### Detailed recalculation
-
-The detailed path covers clean, unscoped books with unique IDs, traceable
-result legs and unchanged reference data. A revised snapshot can change drawn
-amounts and interest. On unprotected loan-only books it can also add loans
-to existing customers and remove loans.
-Existing loans must retain their other terms and relative input order.
-The dependency search follows lending links in both directions, including
-through a common parent with no loan. The usual hierarchy stage still
-determines which directed groups count for each calculation.
-
-All loan and contingent drawings under affected facilities participate
-in the hierarchy calculation. The parent, sub-limits and all participating
-borrowers travel together. Standard engine rules regenerate headroom and
-its allocation, including rows that appear or disappear. A component-level
-checkpoint evaluates the shared SA plan once before the branch split.
-It retains a temporary frame proportional to the affected group.
-
-For protected loans, the detailed path includes directly assigned cash, cash
-pools shared via `collateral_links`, and plain guarantees. A balance change
-can move cash between borrowers. The runner follows every beneficiary of
-that item and every borrower sharing a guarantor before invoking the usual
-allocation and substitution rules. It replaces all affected legs, including
-uncovered residuals. The counts in the execution decision refer to loans.
-Compare split results by exposure reference, since engine row order may vary.
-
-Changes to configuration, reference data, facility terms, mappings or
-memberships cause a full run. The same applies to changes in protection,
-loan IDs on a facility or protected book, flat shared limits with competing
-obligors, ambiguous or cyclic links, netting agreements, third-party deposits,
-non-cash collateral, two-layer protection, provisions, other exposure types
-including CCR and SFT, entity scopes, the
-optional portfolio granularity test, audit recording and spill mode. A
-partition that would omit an active protection table also needs a full run
-to preserve the fields set by that stage. Diagnostics in the baseline or scenario
-also require a full run so that portfolio findings and counts are preserved.
-Use the full pipeline with audit recording for a submission.
-
-The approach saves work in the hierarchy, classification, credit risk
-mitigation and calculator stages on repeated quotes. Input comparison and
-portfolio aggregation still scale with the size of the book. Check the
-execution decision and measure with representative portfolios before assuming
-a latency improvement.
+| `reused` | No effective edits on an eligible book. |
+| `indexed` | Summary estimate from `quote_loans`. The session checks baseline agreement for each eligible projection. |
+| `incremental` | Replace affected pre-aggregation branches, then recompute global controls and reporting fields over the whole portfolio. |
+| `full` | Run the ordinary pipeline with every edit applied. The decision explains why. |
 
 #### Indexed RWA estimates
 
-`quote_loans` returns a `LoanQuote`. Check `mode`, `reason` and `errors`.
-It falls back to detailed recalculation when the index cannot price an edit.
-If either calculation has diagnostics, the amounts are absent. The portfolio
-total uses the output-floor summary when present, including adjustments with
-no exposure-level allocation. Estimates are for scenario analysis. Use
-`reprice_loans` for the ledger and run the normal submission controls before filing.
+- **Mixed books.** A connected group is either included in a compatible
+  projection or excluded together. An unrelated group can remain eligible.
+  Preparation runs in batches per supported profile. A failed reconciliation
+  disables the affected profile. Changes that span profiles are combined only
+  when their effects are independent or the portfolio controls are rebuilt.
+- **Standardised corporate.** Performing, non-SME GB corporate sterling term
+  loans can have ordinary committed revolving facilities and multiple eligible
+  sterling cash claims. The allocator uses finite demand and supply, unique
+  priorities within each pool and pledge caps. Facility utilisation counts each
+  loan once. On eligible fully drawn lines the engine's OC conversion factor
+  and the same borrower's weight price reopened headroom. Shared obligor
+  assignment, nested facilities, non-cash security and guarantees use detailed pricing.
+- **Retail.** One unsecured sterling personal loan per GB individual, managed as
+  retail, with GBP income and otherwise default settings. Qualification and
+  weights are recalculated. When `enforce_retail_granularity` is enabled, the
+  shortcut requires an entirely independent personal book and rechecks the
+  whole narrow population. Even an unchanged borrower can cross the threshold.
+- **Corporate IRB.** Plain performing unsecured GBP term loans with a single
+  internal model rating per borrower and no links to other product types can
+  use the engine's F-IRB and A-IRB expressions. In a qualifying IRB book,
+  `pds` reprices the borrower's loans. `lgds` applies to A-IRB inputs and
+  `maturity_dates` changes loan maturity. The session recomputes expected loss,
+  capital adjustments and the output floor across a narrow portfolio view,
+  including reallocations to unedited exposures. A modelled book with
+  ineligible IRB rows or non-unique result sources needs ordinary pricing.
+- **Fixed trading positions.** An independent SA loan can be quoted beside
+  unchanged CCR or SFT positions. Trading counterparties and connected
+  borrowers are excluded. Failed trades, default fund contributions and CVA
+  hedges are outside this shortcut. Detailed requests run the complete book.
 
-Index eligibility is deliberately checked across the whole session. Both
-profiles require a clean sterling Basel 3.1 standardised book with fixed terms.
-The projection must reproduce the baseline per exposure before use.
+For an indexed edit, `affected` shows source ID, previous RWA, revised EAD and
+revised RWA. Absent headroom may have a zero placeholder. The count
+`repriced_loans` covers inputs re-evaluated, including any extra groups needed
+for stage consistency. Floor reallocation can change more rows. The total uses
+the portfolio floor summary when available, including any amount unallocated to
+individual legs. Inspect `output_floor_summary` and `el_summary` when supplied.
+An indexed estimate alone is insufficient for filing.
 
-- **Corporate** covers performing non-SME GB corporate term loans, straightforward
-  committed revolving lines and directly linked eligible sterling cash with
-  distinct priorities within each pool. Loans may be unsecured or have one
-  claim each. The book must contain facilities and linked cash. The projection
-  uses existing loan weights and undrawn conversion factors, reruns the cash
-  allocation with the pledge caps and updates headroom. It declines additional
-  active tables such as ratings, guarantees, contingents, FX and lending mappings,
-  nested limits, interest, other non-default terms and portfolio capital adjustments.
-  Reopening a fully drawn line requires the detailed path to establish its CCF.
-- **Retail** covers independent unsecured personal loans, one per GB individual
-  managed as retail, with GBP income, default configuration for the reporting
-  date, no interest and no other populated input tables. Eligibility and risk
-  weight are recomputed for each new balance.
+#### Detailed recalculation
 
-The indexed `affected` frame shows the source ID, previous RWA, revised EAD
-and revised RWA. A facility may have a zero placeholder for absent headroom.
-Fallbacks return the decision and totals without this frame. All timings exclude
-exports. The cached projection and borrower lookups use additional memory for
-the lifetime of the session.
+`reprice_loans` accepts the same edits. Model input edits request a fresh ledger.
+`recalculate` compares a complete proposed snapshot. With unchanged identities
+and input order it can reprice balances, interest, loan LTV, facility limits,
+collateral market value and property LTV, and guarantee amounts together.
+Supply revised LTVs where those were entered explicitly. The engine preserves
+supplied values and reports diagnostics when deriving missing ones. Unprotected,
+unnetted loan-only books also allow additions and removals for existing customers.
+
+The graph follows lending mappings in both directions, facility trees, contingent
+drawings, collateral links, issuers, deposit holders, guarantors and shared
+guarantee references. The hierarchy and CRM engines still determine direction,
+haircuts, allocation, substitution and splits. Where a partition would omit
+an active CRM table, one complete additional group keeps the stage active.
+Shared flat limits recreate every competing assignment before aggregation,
+including previously exhausted lines. These extra participants can eliminate
+reuse. Fixed on-balance-sheet netting is supported for dated single-borrower,
+single-currency agreements with zero or absent interest, both drawn loans and
+deposits and unchanged roles.
+
+Changes to configurations, topology, other reference data or agreement roles,
+unsupported products, ambiguous or cyclic links, tranched guarantees, look-through
+elections, scoped reporting entities, audit, spill, streaming and pricing
+diagnostics require full processing. Detailed pricing with global granularity
+also runs in full. Full processing preserves any engine warnings and unsupported
+treatments. It cannot supply a missing regulatory calculation.
+
+#### Changes to PRA001 credit cells
+
+```python
+from rwa_calc.api.scenario_reporting import ScenarioReporting
+
+reports = ScenarioReporting(session)
+update = reports.update(change)
+print(update.mode, update.refreshed, update.diagnostics)
+print(update.cells, update.unplaced)
+```
+
+Build the reporting baseline once. Supply a detailed result from that session.
+For a single-family change, regenerate OF02.00 and the affected credit family,
+reusing the other family's sheets. Rebuild both when contributions cross families,
+the unchanged family cannot be verified, or pricing ran in full. Map the three
+views together to preserve shared coordinates and rounding. The output contains
+additions, changes and removals in OF02.00, OF07.00 and OF08.01 only. Examine
+unplaced amounts and generator findings. A different session, changed configuration
+or pricing diagnostics blocks comparison. For a return, run the normal reporting,
+evidence, validation and submission process.
+
+#### Durable baselines
+
+```python
+from rwa_calc.api import ScenarioStore
+
+# Provision a persistent random signing key outside the protected database directory.
+store = ScenarioStore(db_path, key=signing_key)
+version = store.publish("base", data, config)
+saved = store.load("base", config, version=version)
+next_version = store.promote("base", {"A1-0": 500_000.0}, config, expected_version=version)
+```
+
+The optional local SQLite store writes versioned, compressed IPC blocks.
+Publishing and promoting price the full book. Promotion accepts the same optional
+model inputs and leaves the earlier version intact. Writers use the expected
+version and a transaction. A competing update raises `StaleScenarioError`.
+Read the intended version before retrying. Loading checks configuration and
+engine fingerprints, authenticates the manifest and verifies the block hashes
+before decoding. It rebuilds transient indexes without rerunning the pricing pipeline.
+Restart workers and publish a new version after engine or configuration changes.
+
+Use a protected local directory and an externally managed secret of at least
+32 random bytes. Data is **unencrypted**. File access, backup protection, rollback
+detection and version retention are operational responsibilities. Versions
+contain full copies and names do not provide tenant isolation. The store
+rejects CCR/SFT bundles, audit, streaming, spill and diagnostic-bearing results.
+Sessions retain source tables, branch results and indexes in memory.
 
 #### Measuring a quote
 
 Run `uv run python -m scripts.benchmark_linked_repricing --groups 2500 --rounds 5 --quotes 50`
-to reproduce the linked corporate comparison. The synthetic case has a £600k
-cash pool with first claim by A1 and a second claim by B1 on another facility.
-An increase in A1 from £300k to £500k leaves A1 fully covered, raises B1 RWA
-by £200k and reduces undrawn RWA by £80k. The script checks the £120k net
-change, the unrelated control and all detailed ledger columns against a fresh run.
-It reports milliseconds. `graph_seconds` measures dependency validation and
-graph construction. `index_seconds` includes that time plus quote preparation
-and reconciliation. Both are part of session creation, paid once.
+to compare detailed and indexed updates with a fresh run. With £600k of shared
+cash, increasing A1 from £300k to £500k leaves it fully covered, increases B1
+RWA by £200k and reduces undrawn RWA by £80k. The script checks all detailed
+ledger columns, the unrelated control and the £120k net change.
 
-Run `POLARS_MAX_THREADS=2 uv run pytest -n0 -m benchmark --benchmark-enable tests/benchmarks/test_incremental_benchmark.py` in a POSIX shell. In PowerShell,
-set `$env:POLARS_MAX_THREADS = "2"` first and run the same `uv run` command.
-The test changes one balance in 30,000 independent retail loans, verifies all
-exposure columns against a fresh run and checks that 29,999 loans were reused.
-A local Windows run with Polars 2.2.0 gave medians of 1.39 seconds for the
-scenario and 1.76 seconds for the full run, with one warm-up and three measured
-runs each. Those times exclude baseline construction and reporting exports.
-They describe this synthetic book only.
+For the mixed benchmark, set `POLARS_MAX_THREADS=2` before launching Python.
+Run both commands with the development dependencies installed.
+
+```text
+uv run python -m scripts.benchmark_scenario_extensions --groups 2500 --rounds 3 --quotes 50 --workers 2
+uv run python -m scripts.benchmark_scenario_extensions --groups 2500 --rounds 3 --quotes 15 --connected
+```
+
+The second command adds a common last-priority beneficiary to every corporate
+pool. Both runs time graph construction, total indexing and fresh pricing,
+rotate edits across groups, check totals and sample process resident memory.
+Worker mode keeps independent sessions in the same process. Results exclude
+exports and fixture creation. Timings and memory depend on group sizes,
+portfolio composition, allocator behaviour and the number of concurrent sessions.
 
 ## REST API (`ui/app` + `api/rest.py`)
 

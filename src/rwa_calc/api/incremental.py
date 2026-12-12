@@ -11,7 +11,8 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass, fields, replace
 from time import perf_counter
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Self
+from uuid import uuid4
 
 import polars as pl
 
@@ -21,6 +22,8 @@ from rwa_calc.api._incremental_facilities import (
     connected_members,
     index_facilities,
 )
+from rwa_calc.api._incremental_mixed import prepare_mixed
+from rwa_calc.api._incremental_netting import NettingIndex, index_netting
 from rwa_calc.api._incremental_protection import (
     PROTECTION_TABLES,
     ProtectionIndex,
@@ -29,9 +32,11 @@ from rwa_calc.api._incremental_protection import (
 from rwa_calc.api._incremental_quote import LoanQuote as LoanQuote
 from rwa_calc.api._incremental_quote import prepare_quotes
 from rwa_calc.contracts.edges import RAW_TABLE_EDGES, seal
+from rwa_calc.domain.enums import PermissionMode
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from datetime import date
 
     from rwa_calc.contracts.bundles import (
         AggregatedResultBundle,
@@ -70,6 +75,8 @@ class IncrementalResult:
     reason: str
     repriced_loans: int
     reused_loans: int
+    baseline_id: str = ""
+    config_changed: bool = False
 
 
 def _unsupported(data: RawDataBundle, config: CalculationConfig) -> str | None:
@@ -93,7 +100,17 @@ def _unsupported(data: RawDataBundle, config: CalculationConfig) -> str | None:
     return None
 
 
-def _same_lookups(before: RawDataBundle, after: RawDataBundle) -> bool:
+def _lookup_changes(
+    before: RawDataBundle, after: RawDataBundle, protection: ProtectionIndex
+) -> pl.Series | None:
+    """Allow value edits only on fixed, ordered owner maps. None means rebuild."""
+    mutable = {
+        "facilities": ("limit",),
+        "collateral": ("market_value", "property_ltv"),
+        "guarantees": ("amount_covered",),
+    }
+    owners = dict(protection.owners)
+    seeds = [pl.Series(_BORROWER, [], dtype=pl.String)]
     # Even an empty optional table can have different semantics from an
     # absent one. Both snapshots have already passed the type/population gate.
     for field in fields(before):
@@ -104,9 +121,35 @@ def _same_lookups(before: RawDataBundle, after: RawDataBundle) -> bool:
         right = getattr(after, name)
         if left is right:
             continue
-        if left is None or right is None or not left.collect().equals(right.collect()):
-            return False
-    return True
+        if left is None or right is None:
+            return None
+        old, new = left.collect(), right.collect()
+        if old.equals(new):
+            continue
+        columns = mutable.get(name)
+        if columns is None or not old.drop(columns).equals(new.drop(columns)):
+            return None
+        affected = old[_BORROWER] if name == "facilities" else owners[name]
+        for column in columns:
+            seeds.append(affected.filter(old[column].ne_missing(new[column])))
+    return pl.concat(seeds)
+
+
+def _fixed_trading_book(data: RawDataBundle, config: CalculationConfig) -> bool:
+    """Admit an unchanged trading book for disjoint SA loan quotes only."""
+    if data.ccr is None and data.sft is None:
+        return False
+    if (
+        config.permission_mode != PermissionMode.STANDARDISED
+        or config.uses_non_credit_internal_models
+    ):
+        return False
+    if data.ccr is not None and (
+        data.ccr.failed_trades is not None or data.ccr.default_fund_contributions is not None
+    ):
+        return False
+    credit = replace(data, ccr=None, sft=None, cva_counterparties=None)
+    return _unsupported(credit, config) is None
 
 
 def _unambiguous(loans: pl.DataFrame) -> bool:
@@ -135,8 +178,11 @@ def _changed_borrowers(before: pl.DataFrame, after: pl.DataFrame) -> pl.Series |
         seeds.extend((before[_BORROWER].filter(~retained), after[_BORROWER].filter(~existing)))
         before = before.filter(retained)
         after = after.filter(existing)
-    if not before.drop("drawn_amount", "interest").equals(after.drop("drawn_amount", "interest")):
+    if not before.drop("drawn_amount", "interest", "ltv").equals(
+        after.drop("drawn_amount", "interest", "ltv")
+    ):
         return None
+    seeds.append(after[_BORROWER].filter(before["ltv"].ne_missing(after["ltv"])))
     return pl.concat([*seeds, _changed_balances(before, after)])
 
 
@@ -309,28 +355,68 @@ class IncrementalCalculator:
 
     Construction performs the baseline calculation. Every scenario starts from
     the same frozen inputs, even after a full fallback. Start another session
-    to promote a scenario or refresh the source data. No persistent cache is used.
+    to refresh the source data, or publish a new version with ScenarioStore.
     """
 
     def __init__(self, data: RawDataBundle, config: CalculationConfig) -> None:
         from rwa_calc.engine.materialise import materialise_raw_inputs
         from rwa_calc.engine.pipeline import PipelineOrchestrator
 
-        self._config = deepcopy(config)
-        self._data = materialise_raw_inputs(replace(data, errors=list(data.errors)))
-        self._loans = self._data.loans.collect()
-        self._baseline = PipelineOrchestrator().run_with_data(self._data, self._config)
+        pinned = materialise_raw_inputs(replace(data, errors=list(data.errors)))
+        settings = deepcopy(config)
+        baseline = PipelineOrchestrator().run_with_data(pinned, settings)
+        self._initialise(pinned, settings, baseline)
+
+    @classmethod
+    def _from_verified(
+        cls, data: RawDataBundle, config: CalculationConfig, baseline: AggregatedResultBundle
+    ) -> Self:
+        """Rebuild transient indexes after the store authenticates the pinned calculation."""
+        session = cls.__new__(cls)
+        session._initialise(data, deepcopy(config), baseline)
+        return session
+
+    @property
+    def baseline_id(self) -> str:
+        """Session identity used to reject cross-session reporting updates."""
+        return self._baseline_id
+
+    @property
+    def config(self) -> CalculationConfig:
+        """Return an independent copy of the scenario's pinned settings."""
+        return deepcopy(self._config)
+
+    def _initialise(
+        self, data: RawDataBundle, config: CalculationConfig, baseline: AggregatedResultBundle
+    ) -> None:
+        self._baseline_id = uuid4().hex
+        self._config = config
+        self._data = data
+        self._loans = data.loans.collect()
+        self._baseline = baseline
         start = perf_counter()
-        self._blocked = _unsupported(self._data, self._config)
+        fixed_trading = _fixed_trading_book(data, config)
+        self._blocked = None if fixed_trading else _unsupported(self._data, self._config)
         if not self._blocked and self._baseline.errors:
             self._blocked = "Baseline diagnostics require a full run"
-        facilities = index_facilities(self._data, self._loans) if not self._blocked else None
+        netting = index_netting(self._loans) if not self._blocked else None
+        if not self._blocked and netting is None:
+            self._blocked = "Unsupported netting agreement"
+        self._netting = netting or NettingIndex()
+        facilities = (
+            index_facilities(self._data, self._loans, allow_netting=self._netting.active)
+            if not self._blocked
+            else None
+        )
         if not self._blocked and facilities is None:
             self._blocked = "Unsupported facility, netting or exposure identity"
         self._facilities = facilities or FacilityIndex()
         if not self._blocked and (
             not _unambiguous(self._loans)
-            or not _matches_sources(self._baseline, self._loans, self._facilities)
+            or (
+                not fixed_trading
+                and not _matches_sources(self._baseline, self._loans, self._facilities)
+            )
         ):
             self._blocked = "Loan or exposure identity is ambiguous"
         protection = (
@@ -345,14 +431,23 @@ class IncrementalCalculator:
             _neighbours(self._data, self._protection, self._facilities) if not self._blocked else {}
         )
         self._graph_seconds = perf_counter() - start
-        if self._blocked:
+        from rwa_calc.api._incremental_retail import prepare_retail
+
+        if self._config.enforce_retail_granularity and _unambiguous(self._loans):
+            self._quotes = prepare_retail(self._data, self._config, self._baseline)
+        elif self._blocked or self._netting.active or fixed_trading:
             self._quotes = None
-        elif self._facilities.active:
+        elif self._facilities.active and not self._facilities.shared_owners:
             self._quotes = prepare_quotes(self._data, self._config, self._baseline, self._graph)
         else:
-            from rwa_calc.api._incremental_retail import prepare_retail
-
             self._quotes = prepare_retail(self._data, self._config, self._baseline)
+        self._mixed = (
+            prepare_mixed(data, config, baseline, self._facilities, self._protection, self._graph)
+            if not self._blocked and not self._netting.active and self._quotes is None
+            else None
+        )
+        if fixed_trading and not self._blocked:
+            self._blocked = "Detailed CCR or SFT calculation requires the complete book"
         self._index_seconds = perf_counter() - start
 
     @property
@@ -365,13 +460,28 @@ class IncrementalCalculator:
         """Total time after baseline pricing, including the graph and quote projection."""
         return self._index_seconds
 
-    def quote_loans(self, drawn_amounts: Mapping[str, float]) -> LoanQuote:
-        """Return a baseline-relative RWA estimate, using normal repricing outside the index."""
-        if self._quotes is not None:
+    def quote_loans(
+        self,
+        drawn_amounts: Mapping[str, float],
+        *,
+        pds: Mapping[str, float] | None = None,
+        lgds: Mapping[str, float] | None = None,
+        maturity_dates: Mapping[str, date] | None = None,
+    ) -> LoanQuote:
+        """Quote balances and model inputs. PD keys identify borrowers, other keys identify loans."""
+        if self._mixed is not None:
+            quote = self._mixed.price(
+                drawn_amounts, pds=pds, lgds=lgds, maturity_dates=maturity_dates
+            )
+            if quote is not None:
+                return quote
+        if self._quotes is not None and not (pds or lgds or maturity_dates):
             quote = self._quotes.price(drawn_amounts)
             if quote is not None:
                 return quote
-        updated = self.reprice_loans(drawn_amounts)
+        updated = self.reprice_loans(
+            drawn_amounts, pds=pds, lgds=lgds, maturity_dates=maturity_dates
+        )
         return LoanQuote.from_result(self._baseline, updated)
 
     @property
@@ -385,26 +495,84 @@ class IncrementalCalculator:
         from rwa_calc.engine.pipeline import PipelineOrchestrator
 
         result = PipelineOrchestrator().run_with_data(data, config)
-        return IncrementalResult(result, "full", reason, data.loans.collect().height, 0)
+        return IncrementalResult(
+            result,
+            "full",
+            reason,
+            data.loans.collect().height,
+            0,
+            self.baseline_id,
+            config != self._config,
+        )
 
-    def reprice_loans(self, drawn_amounts: Mapping[str, float]) -> IncrementalResult:
-        """Apply absolute balances to existing loan IDs, holding all other inputs fixed.
-
-        Unknown or ambiguous references are rejected. Invalid amounts still go
-        through the pipeline's ordinary data-quality checks.
-        """
+    def _revised_loans(
+        self,
+        drawn_amounts: Mapping[str, float],
+        *,
+        pds: Mapping[str, float] | None = None,
+        lgds: Mapping[str, float] | None = None,
+        maturity_dates: Mapping[str, date] | None = None,
+    ) -> RawDataBundle:
+        """Apply the complete edit set together, including on the fallback path."""
         amounts = dict(drawn_amounts)
         loans = self._loans
-        if amounts:
-            matches = loans[_LOAN].filter(loans[_LOAN].is_in(list(amounts)))
-            if len(matches) != len(amounts) or matches.n_unique() != len(amounts):
+        refs = set(amounts).union(lgds or {}, maturity_dates or {})
+        if refs:
+            matches = loans[_LOAN].filter(loans[_LOAN].is_in(list(refs)))
+            if len(matches) != len(refs) or matches.n_unique() != len(refs):
                 raise ValueError("Balance update has unknown or ambiguous loan references")
-            loans = loans.with_columns(
-                pl.col(_LOAN)
-                .replace_strict(amounts, default=pl.col("drawn_amount"), return_dtype=pl.Float64)
-                .alias("drawn_amount")
+            for field, changes in (
+                ("drawn_amount", amounts),
+                ("lgd", lgds),
+                ("maturity_date", maturity_dates),
+            ):
+                if changes:
+                    loans = loans.with_columns(
+                        pl.col(_LOAN)
+                        .replace_strict(
+                            dict(changes), default=pl.col(field), return_dtype=loans.schema[field]
+                        )
+                        .alias(field)
+                    )
+        ratings = self._data.ratings
+        if pds:
+            internal = pl.col("rating_type") == "internal"
+            if ratings is None:
+                raise ValueError("PD update has no internal ratings")
+            matched = ratings.filter(internal & pl.col(_BORROWER).is_in(list(pds))).collect()
+            if matched.height != len(pds) or matched[_BORROWER].n_unique() != len(pds):
+                raise ValueError("PD update has unknown or ambiguous internal ratings")
+            ratings = seal(
+                ratings.with_columns(
+                    pd=pl.when(internal)
+                    .then(
+                        pl.col(_BORROWER).replace_strict(
+                            dict(pds), default=pl.col("pd"), return_dtype=pl.Float64
+                        )
+                    )
+                    .otherwise(pl.col("pd"))
+                ),
+                RAW_TABLE_EDGES["ratings"],
             )
-        revised = replace(self._data, loans=seal(loans.lazy(), RAW_TABLE_EDGES["loans"]))
+        return replace(
+            self._data, loans=seal(loans.lazy(), RAW_TABLE_EDGES["loans"]), ratings=ratings
+        )
+
+    def reprice_loans(
+        self,
+        drawn_amounts: Mapping[str, float],
+        *,
+        pds: Mapping[str, float] | None = None,
+        lgds: Mapping[str, float] | None = None,
+        maturity_dates: Mapping[str, date] | None = None,
+    ) -> IncrementalResult:
+        """Apply absolute values. PD keys identify borrowers, other keys identify loans."""
+        revised = self._revised_loans(
+            drawn_amounts, pds=pds, lgds=lgds, maturity_dates=maturity_dates
+        )
+        if pds or lgds or maturity_dates:
+            return self._full(revised, self._config, "Rating or loan terms changed")
+        loans = revised.loans.collect()
         return self._calculate(revised, loans, _changed_balances(self._loans, loans))
 
     def recalculate(
@@ -419,19 +587,18 @@ class IncrementalCalculator:
         blocked = self._blocked or _unsupported(pinned, self._config)
         if blocked:
             return self._full(pinned, self._config, blocked)
-        if not _same_lookups(self._data, pinned):
+        lookup_changes = _lookup_changes(self._data, pinned, self._protection)
+        if lookup_changes is None:
             return self._full(pinned, self._config, "Reference data changed")
         loans = pinned.loans.collect()
-        if loans["netting_agreement_reference"].null_count() != loans.height:
-            return self._full(pinned, self._config, "Netting agreement requires full calculation")
-        if (self._facilities.active or self._protection.owners) and not loans[_LOAN].equals(
-            self._loans[_LOAN]
-        ):
+        if (
+            self._netting.active or self._facilities.active or self._protection.owners
+        ) and not loans[_LOAN].equals(self._loans[_LOAN]):
             return self._full(pinned, self._config, "Protected loan population changed")
         seeds = _changed_borrowers(self._loans, loans)
         if seeds is None:
             return self._full(pinned, self._config, "Loan structure or terms changed")
-        return self._calculate(pinned, loans, seeds)
+        return self._calculate(pinned, loans, pl.concat([seeds, lookup_changes]))
 
     def _calculate(
         self, data: RawDataBundle, loans: pl.DataFrame, seeds: pl.Series
@@ -440,14 +607,32 @@ class IncrementalCalculator:
 
         if self._blocked:
             return self._full(data, self._config, self._blocked)
+        if not self._netting.accepts(loans):
+            return self._full(data, self._config, "Netting agreement or deposit role changed")
         if seeds.is_empty():
-            return IncrementalResult(self.baseline, "reused", "No changes", 0, loans.height)
-        owners = connected_members(set(seeds.to_list()), self._graph)
+            return IncrementalResult(
+                self.baseline, "reused", "No changes", 0, loans.height, self.baseline_id
+            )
+        owners = connected_members(
+            set(seeds.to_list()).union(self._facilities.shared_owners), self._graph
+        )
+        # Some CRM stages initialise carriers even on unprotected loans.
+        # Include a complete, unchanged pool when a table would be absent.
+        # Count all of its loans as repriced and replace its rows only once.
+        added_pool = False
+        for _, borrowers in self._protection.owners:
+            if not borrowers.is_in(list(owners)).any():
+                owners.update(connected_members({borrowers[0]}, self._graph))
+                added_pool = True
         members = pl.Series(_BORROWER, list(owners), dtype=pl.String)
         subset = loans.filter(loans[_BORROWER].is_in(members.implode()))
         if subset.is_empty():
             return self._full(data, self._config, "No surviving loans to reprice")
         if subset.height == loans.height:
+            if added_pool:
+                return self._full(
+                    data, self._config, "Keeping protection stages requires all loans"
+                )
             return self._full(data, self._config, "All loans affected")
         protected = self._protection.select(data, members)
         if protected is None:
@@ -471,4 +656,5 @@ class IncrementalCalculator:
             "Repriced affected lending, facility and protection groups",
             subset.height,
             loans.height - subset.height,
+            self.baseline_id,
         )

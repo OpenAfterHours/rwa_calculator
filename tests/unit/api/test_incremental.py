@@ -328,7 +328,7 @@ def test_protection_connects_borrowers_and_preserves_unrelated_legs(
         assert legs(update.result, "L3")["ead_final"].item() == 300_000.0
 
 
-def test_unsupported_pool_or_changed_protection_cannot_reuse_rows() -> None:
+def test_value_change_reprices_affected_pool_and_preserves_stage_carriers() -> None:
     book = _protected_book(200_000.0, guaranteed=False)
     assert book.collateral is not None
     changed = replace(
@@ -338,7 +338,7 @@ def test_unsupported_pool_or_changed_protection_cannot_reuse_rows() -> None:
         ),
     )
     update = IncrementalCalculator(book, _CONFIG).recalculate(changed)
-    assert update.mode == "full" and "Reference" in update.reason
+    assert update.mode == "incremental" and update.reused_loans == 1
     _assert_parity(update.result, PipelineOrchestrator().run_with_data(changed, _CONFIG))
 
     # L4 has its own pledge. Its component would skip the linked allocation

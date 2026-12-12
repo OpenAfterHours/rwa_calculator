@@ -46,6 +46,7 @@ class FacilityIndex:
     sources: pl.DataFrame | None = None
     mapping_owners: pl.Series | None = None
     connections: tuple[tuple[str, str], ...] = ()
+    shared_owners: tuple[str, ...] = ()
 
     @property
     def active(self) -> bool:
@@ -115,10 +116,12 @@ def _valid_sources(sources: pl.DataFrame, data: RawDataBundle) -> bool:
     )
 
 
-def index_facilities(data: RawDataBundle, loans: pl.DataFrame) -> FacilityIndex | None:
+def index_facilities(
+    data: RawDataBundle, loans: pl.DataFrame, *, allow_netting: bool = False
+) -> FacilityIndex | None:
     """Resolve typed mappings once. Leave ambiguous structures to a full calculation."""
     # An agreement can offset balances held by different borrowers.
-    if loans["netting_agreement_reference"].null_count() != loans.height:
+    if not allow_netting and loans["netting_agreement_reference"].null_count() != loans.height:
         return None
     facilities = data.facilities.select(_FACILITY, _BORROWER).collect()
     mappings = data.facility_mappings.collect()
@@ -168,7 +171,13 @@ def index_facilities(data: RawDataBundle, loans: pl.DataFrame) -> FacilityIndex 
     # can change even when the changed loan is elsewhere. Nested limits instead
     # participate in a single root's sub-limit waterfall.
     tree_nodes = pl.concat([nested[_PARENT], nested[_CHILD]])
-    if not others[_PARENT].is_in(tree_nodes.implode()).all():
-        return None
+    # The saved branches contain the winners only. Recreate every candidate,
+    # even on an unrelated edit, before rerunning the global assignment.
+    shared = others.filter(~pl.col(_PARENT).is_in(tree_nodes.implode()))
     connections = others.select("_owner", _BORROWER).unique(maintain_order=True)
-    return FacilityIndex(sources, edges["_owner"], tuple(connections.iter_rows()))
+    return FacilityIndex(
+        sources,
+        edges["_owner"],
+        tuple(connections.iter_rows()),
+        tuple(shared["_owner"].unique(maintain_order=True)),
+    )

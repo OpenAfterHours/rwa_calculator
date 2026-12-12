@@ -127,8 +127,8 @@ def test_reopening_a_shared_flat_limit_runs_full_assignment() -> None:
     assert not session.baseline.errors
     assert "FA-0_UNDRAWN" not in session.baseline.results.collect()["exposure_reference"]
     updated = session.reprice_loans({"A1-0": 500_000.0})
-    assert updated.mode == "full" and "facility" in updated.reason
-    assert updated.reused_loans == 0
+    assert updated.mode == "incremental", updated.reason
+    assert updated.reused_loans == 4
     assert updated.result.facility_share_resolution is not None
     assert updated.result.facility_share_resolution.collect().height == 2
     reference = PipelineOrchestrator().run_with_data(shared(500_000.0), CONFIG)

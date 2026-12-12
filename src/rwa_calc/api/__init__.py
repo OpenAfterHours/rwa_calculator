@@ -66,6 +66,7 @@ from rwa_calc.api.results_cache import (
     CachedResults,
     ResultsCache,
 )
+from rwa_calc.api.scenario_store import ScenarioStore, StaleScenarioError
 from rwa_calc.api.service import (
     CreditRiskCalc,
     get_default_config,
@@ -83,6 +84,8 @@ __all__ = [
     "IncrementalCalculator",
     "IncrementalResult",
     "LoanQuote",
+    "ScenarioStore",
+    "StaleScenarioError",
     # Batch driver (N independent scoped runs over a process pool)
     "run_batch",
     "BatchRequest",

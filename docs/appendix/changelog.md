@@ -10,7 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **A release can now be prepared as a pull request, and merging it publishes.** `scripts/deploy.py --pr` (and `/release ... --pr`, which a Claude Code cloud session uses by default) runs the usual checks, tests, version bump, changelog promotion and build. It commits each release without a tag, pushes the current branch and opens one pull request into `master`. When that pull request is merged, the new `Release on merge` workflow (`scripts/release_on_merge.py`) handles each package whose version is new: it tags the merge commit, creates the GitHub Release from the changelog section and runs `publish.yml` on the tag. Packages go in dependency order, and each waits for its dependency to appear on PyPI. A version that is already tagged, already on PyPI or has no changelog section is skipped. `publish.yml` gains an `index: pypi` dispatch for this, because a release created by a workflow cannot start another workflow; the PyPI trusted publishers are unchanged. [Releasing as a pull request](../development/workspace.md#releasing-as-a-pull-request)
 
-- [Incremental loan scenarios](../specifications/interfaces.md#incremental-loan-scenarios) can reprice connected borrowers, nested facilities, contingents, shared cash and loans with a common guarantor from an in-memory baseline. The detailed path recomputes portfolio totals. Eligible corporate and independent retail books can use `quote_loans` for indexed RWA estimates. The session reports indexing time and the decision for each scenario.
+- [Incremental loan scenarios](../specifications/interfaces.md#incremental-loan-scenarios) support mixed corporate and retail books, shared facilities, collateral, guarantee caps and fixed netting agreements. Indexed IRB proposals rebuild portfolio expected loss and the output floor. Optional APIs compare three PRA001 credit views and save versioned, authenticated local baselines.
+
+### Fixed
+- Collateral validation now recognises the engine's institution issuer types on cash deposits with a named third-party holder. Securities and cash without a named holder retain the usual issuer checks.
 
 ### Changed
 - (Next release changes will go here)

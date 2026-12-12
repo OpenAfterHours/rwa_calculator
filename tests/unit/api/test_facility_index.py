@@ -117,7 +117,10 @@ def test_shared_flat_limit_requires_global_choice() -> None:
         facilities=seal_raw_table(facilities, "facilities"),
         facility_mappings=seal_raw_table(mappings, "facility_mappings"),
     )
-    assert index_facilities(candidate, candidate.loans.collect()) is None
+    index = index_facilities(candidate, candidate.loans.collect())
+    assert index is not None
+    assert index.shared_owners == ("A",)
+    assert ("A", "B") in index.connections
 
 
 def test_standalone_facilities_and_unmapped_contingents_keep_source_order() -> None:

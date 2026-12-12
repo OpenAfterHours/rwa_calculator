@@ -1,4 +1,4 @@
-"""Identify indivisible cash and guarantee pools for the incremental loan API.
+"""Identify indivisible collateral and guarantee pools for the incremental loan API.
 
 This index describes dependencies only. Allocation, ranking, haircuts,
 guarantor substitution and splitting remain in the standard CRM stage.
@@ -13,6 +13,7 @@ import polars as pl
 
 from rwa_calc.api._incremental_facilities import FacilityIndex, loan_sources
 from rwa_calc.contracts.edges import RAW_TABLE_EDGES, seal
+from rwa_calc.data.schemas import THIRD_PARTY_DEPOSIT_COLLATERAL_TYPES, VALID_COLLATERAL_TYPES
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import RawDataBundle
@@ -21,6 +22,8 @@ PROTECTION_TABLES = ("collateral", "collateral_links", "guarantees")
 _ITEM = "collateral_reference"
 _BENEFICIARY = "beneficiary_reference"
 _BORROWER = "counterparty_reference"
+_HOLDER = "held_by_counterparty_reference"
+_CONTRACT = "guarantee_reference"
 
 
 @dataclass(frozen=True)
@@ -97,17 +100,45 @@ def index_protection(
             # External holder, issuer and posting links can introduce a
             # further provider, including a cash deposit treated as a guarantee.
             external_links = (
-                "held_by_counterparty_reference",
+                _HOLDER,
                 "posted_by_counterparty_reference",
                 "issuer_counterparty_reference",
             )
             if (
-                not (frame["collateral_type"] == "cash").fill_null(False).all()
-                or any(frame[column].null_count() != frame.height for column in external_links)
+                not frame["collateral_type"]
+                .is_in(sorted(VALID_COLLATERAL_TYPES))
+                .fill_null(False)
+                .all()
                 or frame[_ITEM].null_count()
                 or frame[_ITEM].n_unique() != frame.height
             ):
                 return None
+            for column in external_links:
+                providers = frame[column]
+                if providers.null_count() == frame.height:
+                    continue
+                if column == _HOLDER:
+                    # CRM reads the rating and type from the deposit. The
+                    # holder may be an external bank absent from the borrower's
+                    # directory. Its ID still connects all of its deposits.
+                    # The deposit step joins on exposure reference only, so a
+                    # group or facility reference would be ambiguous here.
+                    direct = (
+                        pl.col("collateral_type").is_in(THIRD_PARTY_DEPOSIT_COLLATERAL_TYPES)
+                        & pl.col("beneficiary_type").is_in(["loan", "contingent", "exposure"])
+                        & (pl.col(_HOLDER).str.strip_chars() != "")
+                    )
+                    if frame.filter(
+                        pl.col(_HOLDER).is_not_null() & ~direct.fill_null(False)
+                    ).height:
+                        return None
+                else:
+                    known = data.counterparties.collect()[_BORROWER]
+                    if not providers.drop_nulls().is_in(known.implode()).all():
+                        return None
+                connections.extend(
+                    frame.select(column, owners.alias("_owner")).drop_nulls().unique().iter_rows()
+                )
             pools = frame.select(_ITEM, owners.alias("_owner"))
         elif name == "collateral_links":
             if pools is None:
@@ -124,11 +155,11 @@ def index_protection(
         else:
             providers = frame["guarantor"]
             if (
-                frame["guarantee_reference"].null_count()
-                or frame["guarantee_reference"].n_unique() != frame.height
+                frame[_CONTRACT].null_count()
+                or (frame[_CONTRACT].str.strip_chars() == "").any()
                 or not (frame["protection_type"] == "guarantee").fill_null(False).all()
                 or frame["guarantor_entity_reference"].null_count() != frame.height
-                or frame["attachment_amount"].null_count() != frame.height
+                or (frame["attachment_amount"] != 0).any()
                 or frame["detachment_amount"].null_count() != frame.height
                 or providers.null_count()
                 or not providers.is_in(data.counterparties.collect()[_BORROWER].implode()).all()
@@ -137,4 +168,16 @@ def index_protection(
             ):
                 return None
             connections.extend(zip(providers, owners, strict=True))
+            # CRM caps a repeated reference across *all* its beneficiaries,
+            # even across guarantors. Connect each owner to one representative
+            # so a large contract adds at most one edge per beneficiary.
+            if frame[_CONTRACT].n_unique() != frame.height:
+                connections.extend(
+                    frame.select(_CONTRACT, owners.alias("_owner"))
+                    .with_columns(pl.col("_owner").first().over(_CONTRACT).alias("_peer"))
+                    .filter(pl.col("_owner") != pl.col("_peer"))
+                    .select("_owner", "_peer")
+                    .unique()
+                    .iter_rows()
+                )
     return ProtectionIndex(tuple(rows), tuple(connections))

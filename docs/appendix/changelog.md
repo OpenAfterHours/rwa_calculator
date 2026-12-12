@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - (Next release changes will go here)
 
+### Fixed
+- A change to `reporting/perimeter.json` now invalidates only the Basel 3.1 results in a mixed-framework batch, whichever framework is the default.
+
 ---
 
 ## [0.4.0] - 2026-12-07

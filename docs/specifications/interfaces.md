@@ -16,6 +16,70 @@
 
 - `create_pipeline()` — primary entry point for programmatic RWA calculation
 - `CreditRiskCalc` — higher-level service wrapper
+- `IncrementalCalculator` — independent loan scenarios over one in-memory baseline
+
+### Incremental loan scenarios
+
+Use an existing `RawDataBundle` and `CalculationConfig` from the Python pipeline.
+Construction materialises the source tables once and prices the full book.
+Each call starts from that same baseline. A balance is an absolute amount in
+the loan's input currency.
+
+```python
+from rwa_calc.api import IncrementalCalculator
+
+scenarios = IncrementalCalculator(data, config)
+original = scenarios.baseline
+quote = scenarios.reprice_loans({"L1": 700_000.0})
+decision = (quote.mode, quote.reason, quote.repriced_loans, quote.reused_loans)
+portfolio = quote.result  # AggregatedResultBundle, including the usual errors
+
+# Alternatively supply a complete, revised RawDataBundle.
+proposal = scenarios.recalculate(revised_data, config=config)
+```
+
+Check `result.errors` as for any calculation. An unknown or ambiguous loan ID
+in a balance update raises `ValueError`. Create a new calculator to adopt a
+revised book as the next baseline. The session retains the original inputs and
+branch results in memory. It does not read or update a persistent results cache.
+
+| Mode | Meaning |
+|---|---|
+| `reused` | The eligible book is unchanged. No pipeline work is needed. |
+| `incremental` | All loans of each affected borrower and every borrower connected through lending mappings are repriced together. The standard aggregator receives all pre-floor branches and recalculates the portfolio floor, expected loss, summaries and reporting values. |
+| `full` | The entire revised book runs through the ordinary pipeline. The reason explains why reuse was unavailable. |
+
+The fast path covers clean, unscoped loan books with unique IDs, one result
+per loan and unchanged reference data. A revised snapshot can change drawn
+amounts and interest, add loans to existing customers and remove loans.
+Existing loans must retain their other terms and relative input order.
+The dependency search follows lending links in both directions, including
+through a common parent with no loan. The usual hierarchy stage still
+determines which directed groups count for each calculation.
+
+Changes to configuration, reference data or memberships cause a full run.
+The same applies to shared facilities, protection, provisions, other exposure
+types including CCR and SFT, entity scopes, the optional portfolio granularity
+test, audit recording and spill mode. Diagnostics in the baseline or scenario
+also require a full run so that portfolio findings and counts are preserved.
+Use the full pipeline with audit recording for a submission.
+
+The approach saves work in the hierarchy, classification, credit risk
+mitigation and calculator stages on repeated quotes. Input comparison and
+portfolio aggregation still scale with the size of the book. Check the
+execution decision and measure with representative portfolios before assuming
+a latency improvement.
+
+#### Measuring a quote
+
+Run `POLARS_MAX_THREADS=2 uv run pytest -n0 -m benchmark --benchmark-enable tests/benchmarks/test_incremental_benchmark.py` in a POSIX shell. In PowerShell,
+set `$env:POLARS_MAX_THREADS = "2"` first and run the same `uv run` command.
+The test changes one balance in 30,000 independent retail loans, verifies all
+exposure columns against a fresh run and checks that 29,999 loans were reused.
+A local Windows run with Polars 2.2.0 gave medians of 1.39 seconds for the
+scenario and 1.76 seconds for the full run, with one warm-up and three measured
+runs each. Those times exclude baseline construction and reporting exports.
+They describe this synthetic book only.
 
 ## REST API (`ui/app` + `api/rest.py`)
 

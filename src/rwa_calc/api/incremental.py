@@ -1,0 +1,349 @@
+"""Reprice independent loan scenarios against one in-memory, full-run snapshot.
+
+The boundary is immediately before the existing output aggregator. Only the
+calculator branches can be reused. Portfolio adjustments, totals, summaries and
+reporting carriers are always recomputed together for a changed portfolio.
+Unknown dependencies and diagnostics go through the ordinary whole-book run.
+"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import dataclass, fields, replace
+from typing import TYPE_CHECKING, Literal
+
+import polars as pl
+
+from rwa_calc.contracts.edges import RAW_TABLE_EDGES, seal
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from rwa_calc.contracts.bundles import (
+        AggregatedResultBundle,
+        EquityResultBundle,
+        RawDataBundle,
+    )
+    from rwa_calc.contracts.config import CalculationConfig
+    from rwa_calc.rulebook.resolve import ResolvedRulepack
+
+_LOAN = "loan_reference"
+_BORROWER = "counterparty_reference"
+_PARENT = "parent_counterparty_reference"
+_CHILD = "child_counterparty_reference"
+_LOOKUPS = frozenset(
+    {"counterparties", "lending_mappings", "ratings", "fx_rates", "model_permissions"}
+)
+
+
+@dataclass(frozen=True)
+class IncrementalResult:
+    """A normal engine result and the execution decision, counted in source loans."""
+
+    result: AggregatedResultBundle
+    mode: Literal["incremental", "full", "reused"]
+    reason: str
+    repriced_loans: int
+    reused_loans: int
+
+
+def _unsupported(data: RawDataBundle, config: CalculationConfig) -> str | None:
+    """Fail closed for new input types, shared resources and global populations."""
+    if config.audit_cache_dir is not None or config.spill_edges:
+        return "Audit or spill mode needs a full pipeline run"
+    if config.reporting_entity is not None or config.enforce_retail_granularity:
+        return "Reporting scope or granularity depends on the whole population"
+    if data.errors:
+        return "Input diagnostics require a full run"
+    for field in fields(data):
+        if field.name in _LOOKUPS or field.name in ("loans", "errors"):
+            continue
+        value = getattr(data, field.name)
+        if value is not None and (not isinstance(value, pl.LazyFrame) or value.collect().height):
+            return f"Unpartitioned input: {field.name}"
+    return None
+
+
+def _same_lookups(before: RawDataBundle, after: RawDataBundle) -> bool:
+    # Even an empty optional table can have different semantics from an
+    # absent one. Both snapshots have already passed the type/population gate.
+    for field in fields(before):
+        name = field.name
+        if name in ("loans", "errors"):
+            continue
+        left = getattr(before, name)
+        right = getattr(after, name)
+        if left is right:
+            continue
+        if left is None or right is None or not left.collect().equals(right.collect()):
+            return False
+    return True
+
+
+def _unambiguous(loans: pl.DataFrame) -> bool:
+    return (
+        not loans[_LOAN].null_count()
+        and loans[_LOAN].n_unique() == loans.height
+        and not loans[_BORROWER].null_count()
+    )
+
+
+def _changed_balances(before: pl.DataFrame, after: pl.DataFrame) -> pl.Series:
+    changed = before["drawn_amount"].ne_missing(after["drawn_amount"]) | before[
+        "interest"
+    ].ne_missing(after["interest"])
+    return after[_BORROWER].filter(changed)
+
+
+def _changed_borrowers(before: pl.DataFrame, after: pl.DataFrame) -> pl.Series | None:
+    """Include both ends of insertions and removals, and compare common terms exactly."""
+    seeds: list[pl.Series] = []
+    if not before[_LOAN].equals(after[_LOAN]):
+        if not _unambiguous(after):
+            return None
+        retained = before[_LOAN].is_in(after[_LOAN].implode())
+        existing = after[_LOAN].is_in(before[_LOAN].implode())
+        seeds.extend((before[_BORROWER].filter(~retained), after[_BORROWER].filter(~existing)))
+        before = before.filter(retained)
+        after = after.filter(existing)
+    if not before.drop("drawn_amount", "interest").equals(after.drop("drawn_amount", "interest")):
+        return None
+    return pl.concat([*seeds, _changed_balances(before, after)])
+
+
+def _neighbours(data: RawDataBundle) -> dict[str, set[str]]:
+    """Weak connectivity is a conservative partition only. Hierarchy still prices directed groups."""
+    neighbours: dict[str, set[str]] = {}
+    if data.lending_mappings is not None:
+        edges = data.lending_mappings.select(_PARENT, _CHILD).drop_nulls().collect()
+        for parent, child in edges.iter_rows():
+            neighbours.setdefault(parent, set()).add(child)
+            neighbours.setdefault(child, set()).add(parent)
+    return neighbours
+
+
+def _component(seeds: pl.Series, neighbours: dict[str, set[str]]) -> pl.Series:
+    members = set(seeds.to_list())
+    pending = list(members)
+    while pending:
+        for other in neighbours.get(pending.pop(), ()):
+            if other not in members:
+                members.add(other)
+                pending.append(other)
+    return pl.Series(_BORROWER, list(members), dtype=pl.String)
+
+
+def _partition(data: RawDataBundle, loans: pl.DataFrame, members: pl.Series) -> RawDataBundle:
+    """Keep complete reference tables when a rating may refer to an issuer or an issue."""
+    subset = replace(data, loans=seal(loans.lazy(), RAW_TABLE_EDGES["loans"]))
+    if data.ratings is not None and data.ratings.collect().height:
+        return subset
+    subset = replace(
+        subset,
+        counterparties=seal(
+            data.counterparties.filter(pl.col(_BORROWER).is_in(members.implode())),
+            RAW_TABLE_EDGES["counterparties"],
+        ),
+    )
+    if data.lending_mappings is not None:
+        subset = replace(
+            subset,
+            lending_mappings=seal(
+                data.lending_mappings.filter(pl.col(_PARENT).is_in(members.implode())),
+                RAW_TABLE_EDGES["lending_mappings"],
+            ),
+        )
+    return subset
+
+
+@dataclass(frozen=True)
+class _PortfolioAggregator:
+    """Substitute the complete pre-floor branches at the normal aggregation boundary."""
+
+    baseline: AggregatedResultBundle
+    members: pl.Series
+    loan_order: pl.DataFrame
+
+    def _merge(self, old: pl.LazyFrame | None, new: pl.LazyFrame) -> pl.LazyFrame:
+        if old is None:
+            return new
+        # Both inputs are the existing in-memory branch checkpoints. A quote
+        # often changes a single contiguous block. Slice and share the rest.
+        previous, fresh = old.collect(), new.collect()
+        affected = previous[_BORROWER].is_in(self.members.implode())
+        positions = affected.arg_true()
+        if positions.is_empty() and fresh.is_empty():
+            return old
+        if (
+            len(positions) == fresh.height
+            and positions[-1] - positions[0] + 1 == fresh.height
+            and previous["exposure_reference"].filter(affected).equals(fresh["exposure_reference"])
+        ):
+            return pl.concat(
+                [previous[: positions[0]], fresh, previous[positions[-1] + 1 :]]
+            ).lazy()
+
+        # Insertions, deletions and non-adjacent edits need a new order.
+        # Build it from a narrow index, keeping any unexpected rows so the
+        # one-to-one check can reject them. Gather each wide branch once.
+        index = pl.concat(
+            [
+                previous.select("exposure_reference").with_row_index("_position").filter(~affected),
+                fresh.select("exposure_reference").with_row_index(
+                    "_position", offset=previous.height
+                ),
+            ]
+        )
+        order = self.loan_order.join(
+            index, on="exposure_reference", how="right", maintain_order="left_right"
+        ).get_column("_position")
+        return pl.concat([previous, fresh]).gather(order).lazy()
+
+    def aggregate(
+        self,
+        sa_results: pl.LazyFrame,
+        irb_results: pl.LazyFrame,
+        slotting_results: pl.LazyFrame,
+        equity_bundle: EquityResultBundle | None,
+        config: CalculationConfig,
+        securitisation_audit: pl.LazyFrame | None = None,
+        *,
+        securitisation_positions: pl.LazyFrame | None = None,
+        pack: ResolvedRulepack | None = None,
+        cva_rwa: float = 0.0,
+        reporting_context: pl.LazyFrame | None = None,
+    ) -> AggregatedResultBundle:
+        """Preserve the engine's run-specific rulepack and reporting context."""
+        from rwa_calc.engine.aggregator import OutputAggregator
+
+        return OutputAggregator().aggregate(
+            sa_results=self._merge(self.baseline.sa_results, sa_results),
+            irb_results=self._merge(self.baseline.irb_results, irb_results),
+            slotting_results=self._merge(self.baseline.slotting_results, slotting_results),
+            equity_bundle=equity_bundle,
+            config=config,
+            securitisation_audit=securitisation_audit,
+            securitisation_positions=securitisation_positions,
+            pack=pack,
+            cva_rwa=cva_rwa,
+            reporting_context=reporting_context,
+        )
+
+
+def _one_to_one(result: AggregatedResultBundle, loans: pl.DataFrame) -> bool:
+    """Reuse requires exactly one result per original loan and borrower."""
+    keys = result.results.select(pl.col("exposure_reference").alias(_LOAN), _BORROWER).collect()
+    expected = loans.select(_LOAN, _BORROWER)
+    return keys.height == loans.height and (
+        keys.equals(expected) or keys.sort(_LOAN).equals(expected.sort(_LOAN))
+    )
+
+
+class IncrementalCalculator:
+    """Run independent scenarios from a fixed, in-memory loan book.
+
+    Construction performs the baseline calculation. Every scenario starts from
+    the same frozen inputs, even after a full fallback. Start another session
+    to promote a scenario or refresh the source data. No persistent cache is used.
+    """
+
+    def __init__(self, data: RawDataBundle, config: CalculationConfig) -> None:
+        from rwa_calc.engine.materialise import materialise_raw_inputs
+        from rwa_calc.engine.pipeline import PipelineOrchestrator
+
+        self._config = deepcopy(config)
+        self._data = materialise_raw_inputs(replace(data, errors=list(data.errors)))
+        self._loans = self._data.loans.collect()
+        self._baseline = PipelineOrchestrator().run_with_data(self._data, self._config)
+        self._blocked = _unsupported(self._data, self._config)
+        if not self._blocked and self._baseline.errors:
+            self._blocked = "Baseline diagnostics require a full run"
+        if not self._blocked and (
+            not _unambiguous(self._loans) or not _one_to_one(self._baseline, self._loans)
+        ):
+            self._blocked = "Loan and exposure identities are not one-to-one"
+        self._graph = _neighbours(self._data) if not self._blocked else {}
+
+    @property
+    def baseline(self) -> AggregatedResultBundle:
+        """The original complete calculation, with a separate diagnostics list."""
+        return replace(self._baseline, errors=list(self._baseline.errors))
+
+    def _full(
+        self, data: RawDataBundle, config: CalculationConfig, reason: str
+    ) -> IncrementalResult:
+        from rwa_calc.engine.pipeline import PipelineOrchestrator
+
+        result = PipelineOrchestrator().run_with_data(data, config)
+        return IncrementalResult(result, "full", reason, data.loans.collect().height, 0)
+
+    def reprice_loans(self, drawn_amounts: Mapping[str, float]) -> IncrementalResult:
+        """Apply absolute balances to existing loan IDs, holding all other inputs fixed.
+
+        Unknown or ambiguous references are rejected. Invalid amounts still go
+        through the pipeline's ordinary data-quality checks.
+        """
+        amounts = dict(drawn_amounts)
+        loans = self._loans
+        if amounts:
+            matches = loans[_LOAN].filter(loans[_LOAN].is_in(list(amounts)))
+            if len(matches) != len(amounts) or matches.n_unique() != len(amounts):
+                raise ValueError("Balance update has unknown or ambiguous loan references")
+            loans = loans.with_columns(
+                pl.col(_LOAN)
+                .replace_strict(amounts, default=pl.col("drawn_amount"), return_dtype=pl.Float64)
+                .alias("drawn_amount")
+            )
+        revised = replace(self._data, loans=seal(loans.lazy(), RAW_TABLE_EDGES["loans"]))
+        return self._calculate(revised, loans, _changed_balances(self._loans, loans))
+
+    def recalculate(
+        self, data: RawDataBundle, *, config: CalculationConfig | None = None
+    ) -> IncrementalResult:
+        """Compare a complete revised snapshot, including reference data, with the baseline."""
+        from rwa_calc.engine.materialise import materialise_raw_inputs
+
+        pinned = materialise_raw_inputs(data)
+        if config is not None and config != self._config:
+            return self._full(pinned, config, "Calculation configuration changed")
+        blocked = self._blocked or _unsupported(pinned, self._config)
+        if blocked:
+            return self._full(pinned, self._config, blocked)
+        if not _same_lookups(self._data, pinned):
+            return self._full(pinned, self._config, "Reference data changed")
+        loans = pinned.loans.collect()
+        seeds = _changed_borrowers(self._loans, loans)
+        if seeds is None:
+            return self._full(pinned, self._config, "Loan structure or terms changed")
+        return self._calculate(pinned, loans, seeds)
+
+    def _calculate(
+        self, data: RawDataBundle, loans: pl.DataFrame, seeds: pl.Series
+    ) -> IncrementalResult:
+        from rwa_calc.engine.pipeline import PipelineOrchestrator
+
+        if self._blocked:
+            return self._full(data, self._config, self._blocked)
+        if seeds.is_empty():
+            return IncrementalResult(self.baseline, "reused", "No changes", 0, loans.height)
+        members = _component(seeds, self._graph)
+        subset = loans.filter(loans[_BORROWER].is_in(members.implode()))
+        if subset.is_empty():
+            return self._full(data, self._config, "No surviving loans to reprice")
+        if subset.height == loans.height:
+            return self._full(data, self._config, "All loans affected")
+        aggregator = _PortfolioAggregator(
+            self._baseline, members, loans.select(pl.col(_LOAN).alias("exposure_reference"))
+        )
+        result = PipelineOrchestrator(output_aggregator=aggregator).run_with_data(
+            _partition(data, subset, members), self._config
+        )
+        if result.errors or not _one_to_one(result, loans):
+            return self._full(data, self._config, "Diagnostics or changed exposure identity")
+        return IncrementalResult(
+            result,
+            "incremental",
+            "Repriced affected lending groups",
+            subset.height,
+            loans.height - subset.height,
+        )

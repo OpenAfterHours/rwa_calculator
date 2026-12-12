@@ -75,6 +75,7 @@ from rwa_calc.engine.materialise import (
 )
 from rwa_calc.engine.orchestrator import (
     BRANCH_ERRORS,
+    CCR_PRICING,
     COMPONENTS,
     HALTED,
     PIPELINE_ERRORS,
@@ -113,6 +114,7 @@ if TYPE_CHECKING:
         SecuritisationAllocatorProtocol,
         SlottingCalculatorProtocol,
     )
+    from rwa_calc.engine.orchestrator import CCRPricing
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +240,7 @@ class PipelineOrchestrator:
         config: CalculationConfig,
         *,
         rulepack: RulepackV0 | None = None,
+        _ccr_pricing: CCRPricing | None = None,
     ) -> AggregatedResultBundle:
         """
         Execute pipeline with pre-loaded data.
@@ -397,6 +400,9 @@ class PipelineOrchestrator:
                 .put(PIPELINE_ERRORS, initial_errors)
                 .put(STAGE_ERRORS, ())
             )
+
+            if _ccr_pricing is not None:
+                ctx = ctx.put(CCR_PRICING, _ccr_pricing)
 
             ctx = run_stages(ctx, rulepack, config, PIPELINE_STAGES)
 

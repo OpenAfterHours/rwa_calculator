@@ -58,10 +58,13 @@ def main() -> None:
     parser.add_argument("--portfolio", choices=PORTFOLIOS, default="mixed")
     parser.add_argument("--groups", type=int, default=10)
     parser.add_argument("--mode", choices=MODES, default="in-memory")
+    parser.add_argument("--max-rss-mib", type=int, help="Fail above this sampled process-tree peak")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.groups < 1:
         parser.error("--groups must be positive")
+    if args.max_rss_mib is not None and args.max_rss_mib < 1:
+        parser.error("--max-rss-mib must be positive")
     if args.worker:
         _worker(args.portfolio, args.groups, args.mode)
         return
@@ -77,19 +80,27 @@ def main() -> None:
         "--mode",
         MODES[MODES.index(args.mode)],
     ]
-    with subprocess.Popen(
-        cmd,
-        cwd=REPO_ROOT,
-        env={**os.environ, "PYTHONHASHSEED": "0"},
-        stdout=subprocess.PIPE,
-        text=True,
-    ) as proc:
+    # Sampling waits for the child. Never block it on a full unread pipe.
+    with (
+        tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as output,
+        subprocess.Popen(
+            cmd,
+            cwd=REPO_ROOT,
+            env={**os.environ, "PYTHONHASHSEED": "0"},
+            stdout=output,
+            text=True,
+        ) as proc,
+    ):
         peak = _sample_peak_rss(proc)
         if proc.returncode:
             raise SystemExit(proc.returncode)
-        assert proc.stdout is not None
-        result = _extract_worker_result(proc.stdout.read(), args.mode)
+        output.seek(0)
+        result = _extract_worker_result(output.read(), args.mode)
     print(json.dumps({**result, "peak_rss_bytes": peak}))
+    if peak <= 0:
+        raise SystemExit("Failed to sample worker memory")
+    if args.max_rss_mib is not None and peak > args.max_rss_mib * 1024**2:
+        raise SystemExit(f"Peak RSS exceeded {args.max_rss_mib} MiB")
 
 
 if __name__ == "__main__":

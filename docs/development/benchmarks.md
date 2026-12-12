@@ -35,6 +35,10 @@ medians. `pipeline_s` covers calculation through result collection. `reporting_s
 covers COREP template generation. Input preparation, validation and file export
 are outside the timer. `peak_rss_bytes` samples the entire worker process tree
 including setup and checks at roughly 50 ms intervals. Brief spikes can be missed.
+The first benchmark shard runs 500 mixed groups with two Polars threads and
+`--max-rss-mib 1024`. This broad ceiling catches runaway allocations. It is a
+smoke test, not a production sizing target. Choose a ceiling for your own
+portfolio, worker count and machine when scaling up.
 
 The benchmark uses 31 March 2027 and an explicit IRB permission register.
 It disables the retail granularity test for the small population and excludes CVA.

@@ -396,13 +396,11 @@ class PipelineOrchestrator:
                 PipelineContext.empty()
                 .put(RAW_DATA, data)
                 .put(COMPONENTS, components)
+                .put(CCR_PRICING, _ccr_pricing)
                 .put(SECURITISATION_RESOLVED, None)
                 .put(PIPELINE_ERRORS, initial_errors)
                 .put(STAGE_ERRORS, ())
             )
-
-            if _ccr_pricing is not None:
-                ctx = ctx.put(CCR_PRICING, _ccr_pricing)
 
             ctx = run_stages(ctx, rulepack, config, PIPELINE_STAGES)
 

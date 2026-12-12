@@ -486,9 +486,10 @@ def _fill_kernel(edges: int) -> Callable[..., list[float]]:
         if exc.name != "rwa_calc_native":
             raise
         return _residual_fill
-    if getattr(native, "ALLOCATION_API", None) != 1:
+    kernel = getattr(native, "residual_fill", None)
+    if getattr(native, "ALLOCATION_API", None) != 1 or not callable(kernel):
         raise ImportError("incompatible rwa_calc_native allocation API")
-    return native.residual_fill
+    return kernel
 
 
 def _residual_fill(

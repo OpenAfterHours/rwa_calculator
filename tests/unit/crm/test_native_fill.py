@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import sys
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -42,7 +43,10 @@ def test_extension_matches_reference_on_interdependent_links() -> None:
         run(*args[:-1], [])
 
 
-def test_invalid_native_api_is_visible(monkeypatch: MonkeyPatch) -> None:
-    monkeypatch.setitem(sys.modules, "rwa_calc_native", object())
+@pytest.mark.parametrize(
+    "module", [object(), SimpleNamespace(ALLOCATION_API=1, residual_fill=None)]
+)
+def test_invalid_native_api_is_visible(monkeypatch: MonkeyPatch, module: object) -> None:
+    monkeypatch.setitem(sys.modules, "rwa_calc_native", module)
     with pytest.raises(ImportError, match="incompatible"):
         links._fill_kernel(250_000)

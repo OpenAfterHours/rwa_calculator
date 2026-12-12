@@ -398,7 +398,7 @@ class PipelineOrchestrator:
                 .put(STAGE_ERRORS, ())
             )
 
-            ctx = run_stages(ctx, rulepack, config, PIPELINE_STAGES)
+            ctx = run_stages(ctx, rulepack, config, PIPELINE_STAGES, release_intermediates=True)
 
             pipeline_errors = list(ctx.get_or(PIPELINE_ERRORS, ()))
             halted = ctx.get_or(HALTED, "")

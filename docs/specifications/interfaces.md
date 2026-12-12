@@ -21,15 +21,23 @@
 ### Incremental loan scenarios
 
 Use an existing `RawDataBundle` and `CalculationConfig` from the Python pipeline.
-Construction materialises the source tables once and prices the full book.
-Each call starts from that same baseline. A balance is an absolute amount in
-the loan's input currency.
+Construction materialises the source tables once, prices the full book and
+indexes relationships. Only the opt-in session builds these indexes. An
+ordinary `PipelineOrchestrator.run_with_data` call does no graph preparation.
+Each scenario starts from the original baseline. A balance is an absolute
+amount in the loan's input currency.
 
 ```python
 from rwa_calc.api import IncrementalCalculator
 
 scenarios = IncrementalCalculator(data, config)
 original = scenarios.baseline
+print(scenarios.graph_seconds, scenarios.index_seconds)
+estimate = scenarios.quote_loans({"L1": 700_000.0})
+if not estimate.errors:
+    print(estimate.mode, estimate.total_rwa, estimate.delta_rwa)
+
+# For the complete ledger and portfolio summaries
 quote = scenarios.reprice_loans({"L1": 700_000.0})
 decision = (quote.mode, quote.reason, quote.repriced_loans, quote.reused_loans)
 portfolio = quote.result  # AggregatedResultBundle, including the usual errors
@@ -46,19 +54,29 @@ branch results in memory. It does not read or update a persistent results cache.
 | Mode | Meaning |
 |---|---|
 | `reused` | The eligible book is unchanged. No pipeline work is needed. |
-| `incremental` | All loans of each affected borrower and every borrower connected through lending mappings, shared cash or a common guarantor are repriced together. The standard aggregator receives all pre-floor branches and recalculates the portfolio floor, expected loss, summaries and reporting values. |
+| `indexed` | Available only via `quote_loans`. Re-evaluate the narrow, reconciled set of inputs for affected loans and facilities and adjust the portfolio total by their RWA changes. |
+| `incremental` | Reprice every borrower connected through lending mappings, facility trees, shared cash or a common guarantor. The standard aggregator receives all pre-floor branches and recalculates the portfolio floor, expected loss, summaries and reporting values. |
 | `full` | The entire revised book runs through the ordinary pipeline. The reason explains why reuse was unavailable. |
 
-The fast path covers clean, unscoped loan books with unique IDs, traceable
+#### Detailed recalculation
+
+The detailed path covers clean, unscoped books with unique IDs, traceable
 result legs and unchanged reference data. A revised snapshot can change drawn
-amounts and interest. On unprotected books it can also add loans to existing
-customers and remove loans.
+amounts and interest. On unprotected loan-only books it can also add loans
+to existing customers and remove loans.
 Existing loans must retain their other terms and relative input order.
 The dependency search follows lending links in both directions, including
 through a common parent with no loan. The usual hierarchy stage still
 determines which directed groups count for each calculation.
 
-For protected loans, the fast path includes directly assigned cash, cash
+All loan and contingent drawings under affected facilities participate
+in the hierarchy calculation. The parent, sub-limits and all participating
+borrowers travel together. Standard engine rules regenerate headroom and
+its allocation, including rows that appear or disappear. A component-level
+checkpoint evaluates the shared SA plan once before the branch split.
+It retains a temporary frame proportional to the affected group.
+
+For protected loans, the detailed path includes directly assigned cash, cash
 pools shared via `collateral_links`, and plain guarantees. A balance change
 can move cash between borrowers. The runner follows every beneficiary of
 that item and every borrower sharing a guarantor before invoking the usual
@@ -66,10 +84,12 @@ allocation and substitution rules. It replaces all affected legs, including
 uncovered residuals. The counts in the execution decision refer to loans.
 Compare split results by exposure reference, since engine row order may vary.
 
-Changes to configuration, reference data or memberships cause a full run.
-The same applies to changes in protection or protected loan IDs, shared
-facilities, third-party deposits, non-cash collateral, two-layer protection,
-provisions, other exposure types including CCR and SFT, entity scopes, the
+Changes to configuration, reference data, facility terms, mappings or
+memberships cause a full run. The same applies to changes in protection,
+loan IDs on a facility or protected book, flat shared limits with competing
+obligors, ambiguous or cyclic links, netting agreements, third-party deposits,
+non-cash collateral, two-layer protection, provisions, other exposure types
+including CCR and SFT, entity scopes, the
 optional portfolio granularity test, audit recording and spill mode. A
 partition that would omit an active protection table also needs a full run
 to preserve the fields set by that stage. Diagnostics in the baseline or scenario
@@ -82,7 +102,50 @@ portfolio aggregation still scale with the size of the book. Check the
 execution decision and measure with representative portfolios before assuming
 a latency improvement.
 
+#### Indexed RWA estimates
+
+`quote_loans` returns a `LoanQuote`. Check `mode`, `reason` and `errors`.
+It falls back to detailed recalculation when the index cannot price an edit.
+If either calculation has diagnostics, the amounts are absent. The portfolio
+total uses the output-floor summary when present, including adjustments with
+no exposure-level allocation. Estimates are for scenario analysis. Use
+`reprice_loans` for the ledger and run the normal submission controls before filing.
+
+Index eligibility is deliberately checked across the whole session. Both
+profiles require a clean sterling Basel 3.1 standardised book with fixed terms.
+The projection must reproduce the baseline per exposure before use.
+
+- **Corporate** covers performing non-SME GB corporate term loans, straightforward
+  committed revolving lines and directly linked eligible sterling cash with
+  distinct priorities within each pool. Loans may be unsecured or have one
+  claim each. The book must contain facilities and linked cash. The projection
+  uses existing loan weights and undrawn conversion factors, reruns the cash
+  allocation with the pledge caps and updates headroom. It declines additional
+  active tables such as ratings, guarantees, contingents, FX and lending mappings,
+  nested limits, interest, other non-default terms and portfolio capital adjustments.
+  Reopening a fully drawn line requires the detailed path to establish its CCF.
+- **Retail** covers independent unsecured personal loans, one per GB individual
+  managed as retail, with GBP income, default configuration for the reporting
+  date, no interest and no other populated input tables. Eligibility and risk
+  weight are recomputed for each new balance.
+
+The indexed `affected` frame shows the source ID, previous RWA, revised EAD
+and revised RWA. A facility may have a zero placeholder for absent headroom.
+Fallbacks return the decision and totals without this frame. All timings exclude
+exports. The cached projection and borrower lookups use additional memory for
+the lifetime of the session.
+
 #### Measuring a quote
+
+Run `uv run python -m scripts.benchmark_linked_repricing --groups 2500 --rounds 5 --quotes 50`
+to reproduce the linked corporate comparison. The synthetic case has a £600k
+cash pool with first claim by A1 and a second claim by B1 on another facility.
+An increase in A1 from £300k to £500k leaves A1 fully covered, raises B1 RWA
+by £200k and reduces undrawn RWA by £80k. The script checks the £120k net
+change, the unrelated control and all detailed ledger columns against a fresh run.
+It reports milliseconds. `graph_seconds` measures dependency validation and
+graph construction. `index_seconds` includes that time plus quote preparation
+and reconciliation. Both are part of session creation, paid once.
 
 Run `POLARS_MAX_THREADS=2 uv run pytest -n0 -m benchmark --benchmark-enable tests/benchmarks/test_incremental_benchmark.py` in a POSIX shell. In PowerShell,
 set `$env:POLARS_MAX_THREADS = "2"` first and run the same `uv run` command.

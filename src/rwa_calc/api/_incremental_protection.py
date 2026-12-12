@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from rwa_calc.api._incremental_facilities import FacilityIndex, loan_sources
 from rwa_calc.contracts.edges import RAW_TABLE_EDGES, seal
 
 if TYPE_CHECKING:
@@ -43,33 +44,42 @@ class ProtectionIndex:
         return replace(data, **selected)
 
 
-def _owners(frame: pl.DataFrame, loans: pl.DataFrame) -> pl.Series | None:
-    """Resolve direct references against unambiguous raw loan IDs."""
-    kind = pl.col("beneficiary_type")
-    if not frame.select(
-        kind.is_in(["loan", "exposure", "counterparty"]).fill_null(False).all()
-    ).item():
-        return None
+def _owners(frame: pl.DataFrame, sources: pl.DataFrame) -> pl.Series | None:
+    """Resolve exact typed beneficiaries. Ambiguous and synthetic IDs require a full run."""
+    kind = pl.col("beneficiary_type").str.to_lowercase()
+    source_type = pl.col("exposure_type")
     joined = frame.select("beneficiary_type", _BENEFICIARY).join(
-        loans.select("loan_reference", _BORROWER),
+        sources,
         left_on=_BENEFICIARY,
-        right_on="loan_reference",
+        right_on="source_exposure_reference",
         how="left",
         maintain_order="left",
     )
     owners = joined.select(
-        pl.when(kind == "counterparty").then(pl.col(_BENEFICIARY)).otherwise(pl.col(_BORROWER))
+        pl.when(kind == "counterparty")
+        .then(pl.col(_BENEFICIARY))
+        .when(
+            ((kind == "facility") & (source_type == "facility_undrawn"))
+            | (
+                source_type.is_in(["loan", "contingent"])
+                & ((kind == source_type) | (kind == "exposure"))
+            )
+        )
+        .then(pl.col(_BORROWER))
     ).to_series()
-    if owners.null_count() or not owners.is_in(loans[_BORROWER].implode()).all():
+    if owners.null_count() or not owners.is_in(sources[_BORROWER].implode()).all():
         return None
     return owners
 
 
-def index_protection(data: RawDataBundle, loans: pl.DataFrame) -> ProtectionIndex | None:
+def index_protection(
+    data: RawDataBundle, loans: pl.DataFrame, facilities: FacilityIndex
+) -> ProtectionIndex | None:
     """Build the fixed protection graph or decline unsupported or ambiguous structures."""
     rows: list[tuple[str, pl.Series]] = []
     connections: list[tuple[str, str]] = []
-    pools: dict[str, str] = {}
+    pools: pl.DataFrame | None = None
+    sources = facilities.sources
     for name in PROTECTION_TABLES:
         raw = getattr(data, name)
         if raw is None:
@@ -77,7 +87,9 @@ def index_protection(data: RawDataBundle, loans: pl.DataFrame) -> ProtectionInde
         frame = raw.collect()
         if frame.is_empty():
             continue
-        owners = _owners(frame, loans)
+        if sources is None:
+            sources = loan_sources(loans)
+        owners = _owners(frame, sources)
         if owners is None:
             return None
         rows.append((name, owners))
@@ -96,12 +108,19 @@ def index_protection(data: RawDataBundle, loans: pl.DataFrame) -> ProtectionInde
                 or frame[_ITEM].n_unique() != frame.height
             ):
                 return None
-            pools = dict(zip(frame[_ITEM], owners, strict=True))
+            pools = frame.select(_ITEM, owners.alias("_owner"))
         elif name == "collateral_links":
-            for item, borrower in zip(frame[_ITEM], owners, strict=True):
-                if item not in pools:
-                    return None
-                connections.append((pools[item], borrower))
+            if pools is None:
+                return None
+            linked = frame.select(_ITEM, owners.alias(_BORROWER)).join(pools, on=_ITEM, how="left")
+            if linked["_owner"].null_count():
+                return None
+            connections.extend(
+                linked.filter(pl.col("_owner") != pl.col(_BORROWER))
+                .select("_owner", _BORROWER)
+                .unique()
+                .iter_rows()
+            )
         else:
             providers = frame["guarantor"]
             if (

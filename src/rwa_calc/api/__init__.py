@@ -39,7 +39,7 @@ from rwa_calc.api.export import (
     ExportResult,
     ResultExporter,
 )
-from rwa_calc.api.incremental import IncrementalCalculator, IncrementalResult
+from rwa_calc.api.incremental import IncrementalCalculator, IncrementalResult, LoanQuote
 from rwa_calc.api.models import (
     APIError,
     CalculationResponse,
@@ -82,6 +82,7 @@ __all__ = [
     "CreditRiskCalc",
     "IncrementalCalculator",
     "IncrementalResult",
+    "LoanQuote",
     # Batch driver (N independent scoped runs over a process pool)
     "run_batch",
     "BatchRequest",

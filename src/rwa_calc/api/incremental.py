@@ -1,24 +1,33 @@
 """Reprice independent loan scenarios against one in-memory, full-run snapshot.
 
-The boundary is immediately before the existing output aggregator. Only the
-calculator branches can be reused. Portfolio adjustments, totals, summaries and
-reporting carriers are always recomputed together for a changed portfolio.
-Unknown dependencies and diagnostics go through the ordinary whole-book run.
+Detailed calculations reuse pre-aggregation branches, then rebuild portfolio
+adjustments and reporting carriers together. A separate summary quote can use
+a reconciled projection where changes are additive. Unknown dependencies and
+diagnostics go through the ordinary whole-book run.
 """
 
 from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, fields, replace
+from time import perf_counter
 from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 
+from rwa_calc.api._incremental_facilities import (
+    FACILITY_TABLES,
+    FacilityIndex,
+    connected_members,
+    index_facilities,
+)
 from rwa_calc.api._incremental_protection import (
     PROTECTION_TABLES,
     ProtectionIndex,
     index_protection,
 )
+from rwa_calc.api._incremental_quote import LoanQuote as LoanQuote
+from rwa_calc.api._incremental_quote import prepare_quotes
 from rwa_calc.contracts.edges import RAW_TABLE_EDGES, seal
 
 if TYPE_CHECKING:
@@ -30,6 +39,8 @@ if TYPE_CHECKING:
         RawDataBundle,
     )
     from rwa_calc.contracts.config import CalculationConfig
+    from rwa_calc.contracts.errors import CalculationError
+    from rwa_calc.contracts.protocols import SACalculatorProtocol
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 _LOAN = "loan_reference"
@@ -44,6 +55,7 @@ _LOOKUPS = frozenset(
         "ratings",
         "fx_rates",
         "model_permissions",
+        *FACILITY_TABLES,
         *PROTECTION_TABLES,
     }
 )
@@ -62,7 +74,11 @@ class IncrementalResult:
 
 def _unsupported(data: RawDataBundle, config: CalculationConfig) -> str | None:
     """Fail closed for new input types, shared resources and global populations."""
-    if config.audit_cache_dir is not None or config.spill_edges:
+    if (
+        config.audit_cache_dir is not None
+        or config.spill_edges
+        or config.collect_engine == "streaming"
+    ):
         return "Audit or spill mode needs a full pipeline run"
     if config.reporting_entity is not None or config.enforce_retail_granularity:
         return "Reporting scope or granularity depends on the whole population"
@@ -124,10 +140,12 @@ def _changed_borrowers(before: pl.DataFrame, after: pl.DataFrame) -> pl.Series |
     return pl.concat([*seeds, _changed_balances(before, after)])
 
 
-def _neighbours(data: RawDataBundle, protection: ProtectionIndex) -> dict[str, set[str]]:
+def _neighbours(
+    data: RawDataBundle, protection: ProtectionIndex, facilities: FacilityIndex
+) -> dict[str, set[str]]:
     """Weak connectivity is a conservative partition only. Hierarchy still prices directed groups."""
     neighbours: dict[str, set[str]] = {}
-    for owner, related in protection.connections:
+    for owner, related in protection.connections + facilities.connections:
         neighbours.setdefault(owner, set()).add(related)
         neighbours.setdefault(related, set()).add(owner)
     if data.lending_mappings is not None:
@@ -138,15 +156,26 @@ def _neighbours(data: RawDataBundle, protection: ProtectionIndex) -> dict[str, s
     return neighbours
 
 
-def _component(seeds: pl.Series, neighbours: dict[str, set[str]]) -> pl.Series:
-    members = set(seeds.to_list())
-    pending = list(members)
-    while pending:
-        for other in neighbours.get(pending.pop(), ()):
-            if other not in members:
-                members.add(other)
-                pending.append(other)
-    return pl.Series(_BORROWER, list(members), dtype=pl.String)
+def _component_calculator() -> SACalculatorProtocol:
+    """Evaluate the shared SA plan once before the three branch schema walks."""
+    from rwa_calc.engine.materialise import materialise_edge
+    from rwa_calc.engine.sa.calculator import SACalculator
+
+    class ComponentCalculator(SACalculator):
+        def calculate_unified(
+            self,
+            exposures: pl.LazyFrame,
+            config: CalculationConfig,
+            *,
+            errors: list[CalculationError] | None = None,
+            pack: ResolvedRulepack | None = None,
+        ) -> pl.LazyFrame:
+            # Only the repriced component is materialised. The default pipeline
+            # and full fallbacks retain their ordinary plan and memory profile.
+            plan = super().calculate_unified(exposures, config, errors=errors, pack=pack)
+            return materialise_edge(plan, config, "incremental_unified_sa")
+
+    return ComponentCalculator()
 
 
 def _partition(data: RawDataBundle, loans: pl.DataFrame, members: pl.Series) -> RawDataBundle:
@@ -244,14 +273,28 @@ class _PortfolioAggregator:
         )
 
 
-def _matches_sources(result: AggregatedResultBundle, loans: pl.DataFrame) -> bool:
+def _matches_sources(
+    result: AggregatedResultBundle, loans: pl.DataFrame, facilities: FacilityIndex
+) -> bool:
     """Every uniquely identified leg must trace to a single known loan and borrower."""
-    legs = result.results.select("exposure_reference", _SOURCE, _BORROWER).collect()
+    legs = result.results.select(
+        "exposure_reference", _SOURCE, _BORROWER, "exposure_type"
+    ).collect()
     if (
         legs["exposure_reference"].null_count()
         or legs["exposure_reference"].n_unique() != legs.height
     ):
         return False
+    if facilities.sources is not None:
+        # Only committed headroom is optional. Its root can produce zero, one
+        # or several rows, and a sub-limit can belong to a different borrower.
+        identity = [_SOURCE, "exposure_type"]
+        direct = legs.filter(pl.col("exposure_type") != "facility_undrawn")
+        expected = facilities.sources.filter(pl.col("exposure_type") != "facility_undrawn")
+        key = [*identity, _BORROWER]
+        return legs.join(facilities.sources, on=identity, how="anti").is_empty() and direct.select(
+            key
+        ).unique().sort(_SOURCE).equals(expected.select(key).sort(_SOURCE))
     keys = legs.select(pl.col(_SOURCE).alias(_LOAN), _BORROWER)
     if keys.height > loans.height:
         keys = keys.unique()
@@ -277,18 +320,59 @@ class IncrementalCalculator:
         self._data = materialise_raw_inputs(replace(data, errors=list(data.errors)))
         self._loans = self._data.loans.collect()
         self._baseline = PipelineOrchestrator().run_with_data(self._data, self._config)
+        start = perf_counter()
         self._blocked = _unsupported(self._data, self._config)
         if not self._blocked and self._baseline.errors:
             self._blocked = "Baseline diagnostics require a full run"
+        facilities = index_facilities(self._data, self._loans) if not self._blocked else None
+        if not self._blocked and facilities is None:
+            self._blocked = "Unsupported facility, netting or exposure identity"
+        self._facilities = facilities or FacilityIndex()
         if not self._blocked and (
-            not _unambiguous(self._loans) or not _matches_sources(self._baseline, self._loans)
+            not _unambiguous(self._loans)
+            or not _matches_sources(self._baseline, self._loans, self._facilities)
         ):
             self._blocked = "Loan or exposure identity is ambiguous"
-        protection = index_protection(self._data, self._loans) if not self._blocked else None
+        protection = (
+            index_protection(self._data, self._loans, self._facilities)
+            if not self._blocked
+            else None
+        )
         if not self._blocked and protection is None:
             self._blocked = "Unsupported or ambiguous protection dependencies"
         self._protection = protection or ProtectionIndex()
-        self._graph = _neighbours(self._data, self._protection) if not self._blocked else {}
+        self._graph = (
+            _neighbours(self._data, self._protection, self._facilities) if not self._blocked else {}
+        )
+        self._graph_seconds = perf_counter() - start
+        if self._blocked:
+            self._quotes = None
+        elif self._facilities.active:
+            self._quotes = prepare_quotes(self._data, self._config, self._baseline, self._graph)
+        else:
+            from rwa_calc.api._incremental_retail import prepare_retail
+
+            self._quotes = prepare_retail(self._data, self._config, self._baseline)
+        self._index_seconds = perf_counter() - start
+
+    @property
+    def graph_seconds(self) -> float:
+        """Time checking dependencies and indexing relationships after the baseline."""
+        return self._graph_seconds
+
+    @property
+    def index_seconds(self) -> float:
+        """Total time after baseline pricing, including the graph and quote projection."""
+        return self._index_seconds
+
+    def quote_loans(self, drawn_amounts: Mapping[str, float]) -> LoanQuote:
+        """Return a baseline-relative RWA estimate, using normal repricing outside the index."""
+        if self._quotes is not None:
+            quote = self._quotes.price(drawn_amounts)
+            if quote is not None:
+                return quote
+        updated = self.reprice_loans(drawn_amounts)
+        return LoanQuote.from_result(self._baseline, updated)
 
     @property
     def baseline(self) -> AggregatedResultBundle:
@@ -338,7 +422,11 @@ class IncrementalCalculator:
         if not _same_lookups(self._data, pinned):
             return self._full(pinned, self._config, "Reference data changed")
         loans = pinned.loans.collect()
-        if self._protection.owners and not loans[_LOAN].equals(self._loans[_LOAN]):
+        if loans["netting_agreement_reference"].null_count() != loans.height:
+            return self._full(pinned, self._config, "Netting agreement requires full calculation")
+        if (self._facilities.active or self._protection.owners) and not loans[_LOAN].equals(
+            self._loans[_LOAN]
+        ):
             return self._full(pinned, self._config, "Protected loan population changed")
         seeds = _changed_borrowers(self._loans, loans)
         if seeds is None:
@@ -354,7 +442,8 @@ class IncrementalCalculator:
             return self._full(data, self._config, self._blocked)
         if seeds.is_empty():
             return IncrementalResult(self.baseline, "reused", "No changes", 0, loans.height)
-        members = _component(seeds, self._graph)
+        owners = connected_members(set(seeds.to_list()), self._graph)
+        members = pl.Series(_BORROWER, list(owners), dtype=pl.String)
         subset = loans.filter(loans[_BORROWER].is_in(members.implode()))
         if subset.is_empty():
             return self._full(data, self._config, "No surviving loans to reprice")
@@ -363,18 +452,23 @@ class IncrementalCalculator:
         protected = self._protection.select(data, members)
         if protected is None:
             return self._full(data, self._config, "Partition would skip a protection stage")
-        aggregator = _PortfolioAggregator(
-            self._baseline, members, loans.select(pl.col(_LOAN).alias(_SOURCE))
+        protected = self._facilities.select(protected, members)
+        sources = self._facilities.sources
+        order = (
+            loans.select(pl.col(_LOAN).alias(_SOURCE))
+            if sources is None
+            else sources.select(_SOURCE)
         )
-        result = PipelineOrchestrator(output_aggregator=aggregator).run_with_data(
-            _partition(protected, subset, members), self._config
-        )
-        if result.errors or not _matches_sources(result, loans):
+        aggregator = _PortfolioAggregator(self._baseline, members, order)
+        result = PipelineOrchestrator(
+            output_aggregator=aggregator, sa_calculator=_component_calculator()
+        ).run_with_data(_partition(protected, subset, members), self._config)
+        if result.errors or not _matches_sources(result, loans, self._facilities):
             return self._full(data, self._config, "Diagnostics or changed exposure identity")
         return IncrementalResult(
             result,
             "incremental",
-            "Repriced affected lending and protection groups",
+            "Repriced affected lending, facility and protection groups",
             subset.height,
             loans.height - subset.height,
         )

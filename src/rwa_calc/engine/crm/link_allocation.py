@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -73,6 +74,8 @@ from rwa_calc.engine.crm.expressions import beneficiary_level_expr
 from rwa_calc.engine.kernels.allocation import direct_level_lookup, grouped_level_lookup
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
 
@@ -330,7 +333,7 @@ class CollateralLinkAllocator:
         ``_value``), read off the same collected frame - a null reference among
         them, once: their edges take a zero slice.
 
-        A bounded Python walk is used because the two-sided residual (supply
+        An ordered walk is used because the two-sided residual (supply
         AND demand) cannot be expressed as a single vectorised cumulative sum.
         The ``.collect()`` here is a one-time pre-pass over the small
         collateral_links edge set — gated upstream by
@@ -365,7 +368,7 @@ class CollateralLinkAllocator:
             ]
         ).collect()  # small link-set pre-pass; not a pipeline barrier
 
-        slices = _residual_fill(
+        slices = _fill_kernel(ordered.height)(
             ordered.get_column("collateral_reference").to_list(),
             ordered.get_column("beneficiary_type").to_list(),
             ordered.get_column("beneficiary_reference").to_list(),
@@ -473,10 +476,25 @@ def _one_row_per_item(collateral: pl.LazyFrame, value: pl.Expr, columns: list[st
     )
 
 
+def _fill_kernel(edges: int) -> Callable[..., list[float]]:
+    """Use the optional extension on large link sets. Never hide a broken build."""
+    if edges < 4_096:
+        return _residual_fill
+    try:
+        native = import_module("rwa_calc_native")
+    except ModuleNotFoundError as exc:
+        if exc.name != "rwa_calc_native":
+            raise
+        return _residual_fill
+    if getattr(native, "ALLOCATION_API", None) != 1:
+        raise ImportError("incompatible rwa_calc_native allocation API")
+    return native.residual_fill
+
+
 def _residual_fill(
     coll_refs: list[str | None],
-    ben_types: list[str],
-    ben_refs: list[str],
+    ben_types: list[str | None],
+    ben_refs: list[str | None],
     values: list[float | None],
     demands: list[float],
     demand_effs: list[float],
@@ -500,8 +518,8 @@ def _residual_fill(
     held (P1.494 — comparing None here used to raise and fail the CRM stage).
     """
     eps = 1e-9
-    supply_rem: dict[str, float] = {}
-    demand_rem: dict[tuple[str, str], float] = {}
+    supply_rem: dict[str | None, float] = {}
+    demand_rem: dict[tuple[str | None, str | None], float] = {}
     slices: list[float] = []
     for cref, btype, bref, value, demand, demand_eff in zip(
         coll_refs, ben_types, ben_refs, values, demands, demand_effs, strict=True

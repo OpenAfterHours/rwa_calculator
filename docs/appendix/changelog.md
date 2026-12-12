@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added [Basel 3.1 performance portfolios](../development/benchmarks.md#basel-31-portfolios-through-reporting) with process memory and reporting timings. Existing IRB benchmarks now supply permissions, synthetic FX rates and model IDs and verify the calculation approach.
 
 ### Changed
-- (Next release changes will go here)
+- Independent reporting scopes can now [resume on shared storage](../api/service.md#restartable-batch-execution) using an opt-in batch runner with content hashes and atomic completion receipts.
 
 ### Fixed
 - **A filing build asked to write the file despite its blocking findings no longer fails without a usable reason.** In the `rwa-filer` dashboard, *Write it anyway* could end in *Not done* with one line that named no cell (`'...' is not a member the taxonomy accepts here`), the operating system's error text (`[Errno 13] Permission denied: ...`) or a bare `Internal Server Error`. A cell holding a choice that is not on its list is now a structure finding (`STR006`) reported when the return is validated, with the cells and the choices each takes; `export_filing_package` and `validate_return` report it too, where the instance writer used to raise. The page lists the structure findings that stop a file, offers *Write it anyway* only when it can take effect, and says in a sentence why a folder or file could not be written and what to do. [Build & sign off](../rwa-filer/dash.md)

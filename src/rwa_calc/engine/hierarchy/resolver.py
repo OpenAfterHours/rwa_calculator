@@ -241,7 +241,18 @@ class HierarchyResolver:
         # the same function (``lending_groups.resolve_lending_groups``).
         lending_groups = resolve_lending_groups(data.lending_mappings)
         errors.extend(lending_groups.errors)
-        exposures = enrich_with_lending_group(exposures, lending_groups.memberships)
+        # Large numbers of small groups benefit from the optional fused Rust
+        # window. A few large groups are faster in Polars. Use the roster that
+        # was already resolved, without an extra scan of the exposure plan.
+        exposures = enrich_with_lending_group(
+            exposures,
+            lending_groups.memberships,
+            many_groups=(
+                lending_groups.lead_count >= 4096
+                and not config.spill_edges
+                and config.collect_engine == "cpu"
+            ),
+        )
         group_totals = lending_group_totals(exposures, lending_groups.memberships)
 
         return ResolvedHierarchyBundle(

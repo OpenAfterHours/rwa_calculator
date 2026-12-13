@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Collateral validation now recognises the engine's institution issuer types on cash deposits with a named third-party holder. Securities and cash without a named holder retain the usual issuer checks.
 
 ### Changed
-- (Next release changes will go here)
+- In-memory output-floor runs share one standardised calculation across branches. Lending trees, repeated securities-financing terms, securitisation reference checks and per-netting-set C 34.02 plans use column operations. An [optional Rust plugin](../development/benchmarks.md#optional-rust-expressions) accelerates large mapped portfolios and shared collateral pools.
 
 ---
 

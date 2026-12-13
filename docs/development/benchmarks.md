@@ -11,6 +11,25 @@ Benchmark tests validate that the RWA calculator meets performance requirements 
 - **Memory Usage** - Peak memory consumption at scale
 - **Component Performance** - Individual calculator components
 
+## Optional Rust expressions
+
+Full and incremental pricing can use the separate `rwa-calc-polars` wheel.
+The standard installation needs no compiler. To try it on the locked version
+of Polars, run the following from the repository root with Rust installed.
+
+```bash
+uv sync --locked --python 3.13
+uv pip install --no-deps ./polars-plugins
+uv run --no-sync pytest -n0 tests/unit/engine/test_polars_acceleration.py
+uv run --no-sync python -m scripts.benchmark_scenario_extensions --groups 2500 --rounds 3 --quotes 48 --connected
+```
+
+Run the same benchmark before installing the wheel to measure the difference.
+The connected case has 7,500 competing claims. Omit `--connected` for a small
+affected pool. The optional native allocator starts at 1,500 claims per call.
+The sorted-sum kernel targets in-memory portfolios with at least 4,096 mapped
+lead groups. See `polars-plugins/README.md` for version and memory constraints.
+
 ## Test Structure
 
 ```

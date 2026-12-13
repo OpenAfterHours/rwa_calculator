@@ -1,0 +1,36 @@
+name: Optional Polars expressions
+on:
+  pull_request:
+    paths:
+      - "polars-plugins/**"
+      - "src/rwa_calc/engine/kernels/polars_plugins.py"
+      - "src/rwa_calc/engine/crm/link_allocation.py"
+      - "src/rwa_calc/engine/hierarchy/lending_groups.py"
+      - "src/rwa_calc/engine/hierarchy/resolver.py"
+      - "src/rwa_calc/api/_incremental_quote.py"
+      - "tests/unit/engine/test_polars_acceleration.py"
+      - ".github/workflows/polars-plugins.yml"
+      - "uv.lock"
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: "2"
+      POLARS_MAX_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f
+      - run: uv sync --locked --python 3.13
+      - run: cargo fmt --manifest-path polars-plugins/Cargo.toml --check
+      - run: uv pip install --no-deps ./polars-plugins
+      - name: Require the compiled expressions
+        run: uv run --no-sync python -c "from rwa_calc.engine.kernels.polars_plugins import plugin_library; assert plugin_library()"
+      - name: Compare native and reference paths
+        run: |
+          uv run --no-sync pytest -n0 tests/unit/engine/test_polars_acceleration.py \
+            tests/unit/engine/test_lending_group_sum_order.py \
+            tests/unit/engine/test_lending_group_closure.py \
+            tests/unit/crm/test_collateral_link_allocation.py

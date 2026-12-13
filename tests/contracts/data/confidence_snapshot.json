@@ -57,6 +57,7 @@
         "engine/hierarchy/graph.py",
         "engine/hierarchy/lending_groups.py",
         "engine/hierarchy/resolver.py",
+        "engine/kernels/polars_plugins.py",
         "engine/stages/calc.py",
         "engine/stages/hierarchy.py",
         "engine/supporting_factors.py",
@@ -4675,6 +4676,7 @@
         "engine/hierarchy/property_location.py",
         "engine/hierarchy/unify.py",
         "engine/kernels/allocation.py",
+        "engine/kernels/polars_plugins.py",
         "rulebook/packs/b31.py",
         "rulebook/packs/common.py",
         "rulebook/packs/crr.py"

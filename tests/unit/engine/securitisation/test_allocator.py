@@ -8,6 +8,7 @@ schema. End-to-end pipeline behaviour is exercised in
 from __future__ import annotations
 
 from datetime import date
+from unittest.mock import patch
 
 import polars as pl
 import pytest
@@ -169,6 +170,76 @@ class TestValidationSEC002InvalidPct:
 
 
 class TestValidationSEC003UnknownReference:
+    def test_bulk_membership_preserves_source_type_and_first_valid_slice(self) -> None:
+        # Shared source keys must match once per allocation, even if the source
+        # contains duplicates. A cross-type match is still an orphan.
+        data = make_raw_bundle(
+            loans=pl.LazyFrame({"loan_reference": ["A", "A", None]}),
+            contingents=pl.LazyFrame({"contingent_reference": ["B"]}),
+            facilities=pl.LazyFrame({"facility_reference": ["A"]}),
+            securitisation_allocations=pl.LazyFrame(
+                {
+                    "exposure_reference": ["A", "A", "B", "A", "A", "B", None, "B", "X"],
+                    "exposure_type": [
+                        "loan",
+                        "facility",
+                        "loan",
+                        "loan",
+                        "contingent",
+                        "contingent",
+                        "loan",
+                        None,
+                        "loan",
+                    ],
+                    "pool_reference": ["P"] * 9,
+                    "allocation_pct": [0.25, 0.5, 0.1, 0.75, 0.2, 0.125, 0.1, 0.1, -0.1],
+                    "significant_risk_transfer": [True] * 9,
+                    "no_retained_positions": [True] * 9,
+                }
+            ),
+        )
+
+        with patch.object(pl.Expr, "map_elements", side_effect=AssertionError("row callback")):
+            _, lookup, errors = SecuritisationAllocator().allocate(data, _CONFIG)
+
+        assert lookup is not None
+        rows = lookup.select("exposure_reference", "exposure_type", "securitisation_residual_pct")
+        assert rows.sort("exposure_type").collect().rows() == [
+            ("B", "contingent", 0.875),
+            ("A", "facility", 0.5),
+            ("A", "loan", 0.75),
+        ]
+        assert [error.code for error in errors] == [
+            ERROR_SEC_INVALID_PCT,
+            ERROR_SEC_UNKNOWN_REFERENCE,
+            ERROR_SEC_DUPLICATE,
+        ]
+        assert errors[1].message.startswith("4 securitisation allocation row(s)")
+        assert errors[1].severity == ErrorSeverity.WARNING
+        assert errors[2].message.startswith("1 duplicate")
+
+    def test_no_available_reference_rejects_all_rows(self) -> None:
+        # Contingents are missing, the loan reference column is absent before
+        # sealing, and there are no facilities.
+        data = make_raw_bundle(
+            loans=pl.LazyFrame({"counterparty_reference": ["A"]}),
+            securitisation_allocations=pl.LazyFrame(
+                {
+                    "exposure_reference": ["A", "A", "A"],
+                    "exposure_type": ["loan", "facility", "contingent"],
+                    "pool_reference": ["P"] * 3,
+                    "allocation_pct": [0.25] * 3,
+                }
+            ),
+        )
+
+        _, lookup, errors = SecuritisationAllocator().allocate(data, _CONFIG)
+
+        assert lookup is not None
+        assert lookup.collect().is_empty()
+        assert [error.code for error in errors] == [ERROR_SEC_UNKNOWN_REFERENCE]
+        assert errors[0].message.startswith("3 securitisation allocation row(s)")
+
     def test_orphan_dropped(self) -> None:
         """SEC-08: allocation references unknown loan ref."""
         allocator = SecuritisationAllocator()

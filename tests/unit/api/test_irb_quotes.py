@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
+from unittest.mock import patch
 
 import polars as pl
 import pytest
@@ -22,7 +23,9 @@ from rwa_calc.api._incremental_quote import LoanQuote
 from rwa_calc.contracts.bundles import RawDataBundle
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.domain.enums import PermissionMode
+from rwa_calc.engine.materialise import current_edge_events, materialise_edge
 from rwa_calc.engine.pipeline import PipelineOrchestrator
+from rwa_calc.engine.stages import calc
 
 _CONFIG = CalculationConfig.basel_3_1(
     reporting_date=date(2030, 6, 30), permission_mode=PermissionMode.IRB
@@ -110,6 +113,44 @@ def _check(
         .sort(_KEY)
         .collect(),
     )
+
+
+def test_full_and_component_pricing_share_one_sa_checkpoint_and_match_the_lazy_plan() -> None:
+    """The checkpoint includes IRB floor inputs as well as immediately priced SA rows."""
+    checkpoint_rows: list[int] = []
+
+    def checkpoint(plan: pl.LazyFrame, config: CalculationConfig, label: str) -> pl.LazyFrame:
+        # An extra component-specific checkpoint would appear here before this one.
+        assert current_edge_events()[-1].label == "re_split_exit"
+        frame = materialise_edge(plan, config, label)
+        checkpoint_rows.append(current_edge_events()[-1].rows)
+        return frame
+
+    revised = _portfolio(mixed=True, balance=1_000_000.0)
+    with patch.object(calc, "materialise_edge", lambda frame, *_: frame):
+        reference = PipelineOrchestrator().run_with_data(revised, _CONFIG)
+    ledger = reference.results.collect()
+    assert not reference.errors
+    assert ledger["approach_applied"].n_unique() == 2
+    assert reference.output_floor_summary and reference.output_floor_summary.portfolio_floor_binding
+    assert reference.el_summary is not None
+
+    with patch.object(calc, "materialise_edge", checkpoint):
+        full = PipelineOrchestrator().run_with_data(revised, _CONFIG)
+        session = IncrementalCalculator(_portfolio(mixed=True), _CONFIG)
+        update = session.reprice_loans({"L1": 1_000_000.0})
+
+    assert update.mode == "incremental", update.reason
+    assert checkpoint_rows == [4, 4, 3]
+    for result in (full, update.result):
+        assert result.errors == reference.errors
+        assert result.output_floor_summary == reference.output_floor_summary
+        assert result.el_summary == reference.el_summary
+        assert_frame_equal(
+            result.results.collect().sort("exposure_reference"),
+            ledger.sort("exposure_reference"),
+            check_exact=True,
+        )
 
 
 def test_firb_rebuilds_floor_and_el_when_a_draw_crosses_the_group_retail_limit() -> None:

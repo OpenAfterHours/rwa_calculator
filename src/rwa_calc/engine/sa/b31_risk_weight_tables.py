@@ -437,12 +437,8 @@ def _build_int_cqs_rw_df(
             "cqs": list(order),
             "risk_weight": [float(weights[k]) for k in order],
             "exposure_class": [exposure_class] * len(order),
-        }
-    ).with_columns(
-        [
-            pl.col("cqs").cast(pl.Int8),
-            pl.col("risk_weight").cast(pl.Float64),
-        ]
+        },
+        schema_overrides={"cqs": pl.Int8, "risk_weight": pl.Float64},
     )
 
 
@@ -491,19 +487,18 @@ def get_b31_combined_cqs_risk_weights() -> pl.DataFrame:
         _create_rgla_df,
     )
 
+    # All seven lookups have the same schema. Project into join order once.
     return pl.concat(
         [
-            _create_cgcb_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_rgla_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_pse_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_mdb_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_institution_df(is_basel_3_1=True).select(
-                ["exposure_class", "cqs", "risk_weight"]
-            ),
-            _create_b31_corporate_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_b31_covered_bond_df().select(["exposure_class", "cqs", "risk_weight"]),
+            _create_cgcb_df(),
+            _create_rgla_df(),
+            _create_pse_df(),
+            _create_mdb_df(),
+            _create_institution_df(is_basel_3_1=True),
+            _create_b31_corporate_df(),
+            _create_b31_covered_bond_df(),
         ]
-    )
+    ).select("exposure_class", "cqs", "risk_weight")
 
 
 # =============================================================================

@@ -181,6 +181,60 @@ def test_native_allocations_keep_the_audit_and_findings(
     assert_frame_equal(actual.collect(), reference.collect(), check_exact=True)
 
 
+def test_claim_counter_uses_links_instead_of_loans(
+    library: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.benchmarks.linked_portfolio import CONFIG, linked_book
+    from tests.fixtures.raw_bundle import seal_raw_table
+
+    from rwa_calc.api import IncrementalCalculator
+
+    # C1 links all 375 pools. As we add one more claim the connected
+    # component is unchanged, with just 1,126 distinct loans in both cases.
+    data = linked_book(375)
+    links = data.collateral_links
+    assert links is not None
+    first = links.filter(pl.col("priority") == 1)
+    extra = first.with_columns(
+        beneficiary_reference=pl.col("beneficiary_reference").str.replace("A1-", "A2-"),
+        priority=pl.lit(3).cast(pl.Int64),
+    )
+    common = first.with_columns(
+        beneficiary_reference=pl.lit("C1"), priority=pl.lit(4).cast(pl.Int64)
+    )
+    pool = pl.concat([links, common, extra], how="vertical_relaxed")
+    calls: list[Path] = []
+    native = polars_plugins.residual_fill
+
+    def observe(path: Path) -> pl.Expr:
+        calls.append(path)
+        return native(path)
+
+    monkeypatch.setattr(polars_plugins, "residual_fill", observe)
+    for count in (1499, 1500):
+        calls.clear()
+        book = replace(data, collateral_links=seal_raw_table(pool.head(count), "collateral_links"))
+        session = IncrementalCalculator(book, CONFIG)
+        assert not session.baseline.errors
+        assert bool(calls) == (count == 1500)
+        calls.clear()
+        edit = {"A1-0": 510_000.0}
+        quote = session.quote_loans(edit)
+        assert quote.mode == "indexed" and quote.repriced_loans == 1126
+        assert quote.affected is not None and not quote.errors
+        assert bool(calls) == (count == 1500)
+        with monkeypatch.context() as patch:
+            patch.setattr(polars_plugins, "plugin_library", lambda: None)
+            reference = session.quote_loans(edit)
+        assert reference.affected is not None
+        assert quote.total_rwa == reference.total_rwa
+        assert_frame_equal(
+            quote.affected.sort("source_exposure_reference"),
+            reference.affected.sort("source_exposure_reference"),
+            check_exact=True,
+        )
+
+
 def test_pipeline_dispatch_and_floor_parity(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from tests.fixtures.raw_bundle import seal_raw_table
     from tests.unit.api.test_irb_quotes import _CONFIG, _portfolio
@@ -208,6 +262,7 @@ def test_pipeline_dispatch_and_floor_parity(library: Path, monkeypatch: pytest.M
     )
     with monkeypatch.context() as patch:
         patch.setattr(polars_plugins, "plugin_library", lambda: None)
+        patch.setattr(lg, "_resolve_forest", lambda *_: None)
         reference = PipelineOrchestrator().run_with_data(data, _CONFIG)
     calls = []
     native = polars_plugins.ordered_window

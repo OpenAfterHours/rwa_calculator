@@ -329,14 +329,10 @@ CATALOGUE: tuple[Mutant, ...] = (
         id="generic-cqs-cast-dropped",
         category="generic",
         target="src/rwa_calc/engine/sa/crr_risk_weight_tables.py",
-        # The two-line cast block appears twice in this file; the preceding
-        # DataFrame construction is what makes the address unambiguous.
-        old=(
-            "    return pl.DataFrame(data).with_columns(\n"
-            "        [\n"
-            '            pl.col("cqs").cast(pl.Int8),'
-        ),
-        new=('    return pl.DataFrame(data).with_columns(\n        [\n            pl.col("cqs"),'),
+        # The lookup now declares both types at construction. Drop only
+        # the CQS override so the key is inferred, retaining Float64 weights.
+        old='pl.DataFrame(data, schema_overrides={"cqs": pl.Int8, "risk_weight": pl.Float64})',
+        new='pl.DataFrame(data, schema_overrides={"risk_weight": pl.Float64})',
         summary="CQS join key cast dropped from a risk-weight lookup",
         rationale=(
             "A dtype mismatch on a join key silently produces no match, which "

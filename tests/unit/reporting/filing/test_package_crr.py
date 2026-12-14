@@ -6,8 +6,9 @@ Pipeline position:
         -> FilingOutcome(mapping, rwa-filer FilingPackage on COREP_OF_IND)
 
 What is pinned here is what changes for CRR. The structure check runs as for
-PRA001, but the EBA 3.0.1 release ships no rule book, so no published rule is
-run on the return: ``rwa-filer`` reports that as ``VAL003`` and the file is
+PRA001, and so do the publisher's rules — the EBA's, from the 3.0.1 release's
+rule book. The estate has no C 00.01 (the nature of the report), which the EBA
+requires of every return, so the return breaks those two rules and the file is
 written only when the caller accepts it (``allow_rule_breaks``). Such a file is
 never called submittable. The instance is filed on the release the estate is
 laid out for, whatever the reference date.
@@ -23,6 +24,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from rwa_calc.reporting.filing import FilingOutcome, build_filing_package
+from rwa_filer.boe.engine import STATUS_FAIL, STATUS_PASS
 from rwa_filer.model import ReturnHeader
 from rwa_filer.xbrl.reader import read_instance
 
@@ -39,6 +41,9 @@ ENTRY_POINT = (
 
 #: C 07.00, corporates: original exposure and value adjustments.
 FIGURES = {"0010": {"0010": 1_000_000.0, "0030": -5_000.0}}
+#: "C 00.01 states the accounting standard" and "... the reporting level": run
+#: on every return, and broken by one with no C 00.01.
+NATURE_OF_REPORT_RULES = {"e4428_e", "e4431_e"}
 
 
 def build(tmp_path: Path, header: ReturnHeader = HEADER, **options: bool) -> FilingOutcome:
@@ -50,15 +55,23 @@ def build(tmp_path: Path, header: ReturnHeader = HEADER, **options: bool) -> Fil
     return build_filing_package(corep, header, tmp_path / "out", **options)
 
 
-def test_a_crr_return_runs_no_published_rule_and_is_not_written_unasked(tmp_path: Path) -> None:
+def test_a_crr_return_is_held_to_the_ebas_rules_and_is_not_written_while_one_is_broken(
+    tmp_path: Path,
+) -> None:
     # Act
     outcome = build(tmp_path)
 
-    # Assert
+    # Assert — the EBA's rules ran (some hold), and the ones a return with no
+    # C 00.01 must break are among the broken.
     assert outcome.is_complete and not outcome.written
     assert outcome.blocked_by == "rules"
     assert outcome.package is not None
-    assert [finding.code for finding in outcome.package.validation.rules] == ["VAL003"]
+    results = outcome.package.validation.report.results
+    assert any(result.status == STATUS_PASS for result in results)
+    assert {result.rule_id for result in results if result.status == STATUS_FAIL} >= (
+        NATURE_OF_REPORT_RULES
+    )
+    assert "VAL003" not in {finding.code for finding in outcome.package.validation.rules}
 
 
 def test_a_crr_return_is_written_on_the_eba_taxonomy_when_the_caller_accepts_it(

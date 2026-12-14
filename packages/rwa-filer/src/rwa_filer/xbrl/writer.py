@@ -393,8 +393,11 @@ def _member(
             return None
         member = _qualified(open_key, axis.members)
     else:
+        # ``_supplied`` refuses a dimension the table gives no key for — a second
+        # open sheet axis, which one ``open_key`` cannot carry — so the key exists.
+        supplied = _supplied(table, dimension, open_key, row_keys)
         key = next(key for key in table.open_keys if key.dimension == dimension)
-        member = _qualified(_supplied(table, dimension, open_key, row_keys), key.members)
+        member = _qualified(supplied, key.members)
     definition = pack.dimensions.get(dimension)
     if definition is not None and definition.default == member:
         return None

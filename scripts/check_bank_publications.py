@@ -66,7 +66,7 @@ from scripts.download_docs import (  # noqa: E402
     USER_AGENT,
 )
 
-from rwa_filer.release import rule_releases  # noqa: E402
+from rwa_filer.release import DEFAULT_PUBLISHER, shipped_releases  # noqa: E402
 
 #: Each file fetched, by kind: the pattern ``build_filer_release`` reads it by.
 PUBLICATIONS: dict[str, str] = {
@@ -105,8 +105,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {line}", file=sys.stderr)
         return 1
     status = 0
-    # Only the Bank's releases: a release without rules has no deny list to check.
-    for version in rule_releases():
+    # Only the Bank's releases: another publisher's deny list is not a Bank publication.
+    for version in shipped_releases(publisher=DEFAULT_PUBLISHER):
         status = max(status, build_filer_release.main([version, "--deny-list", "--check"]))
     return status
 

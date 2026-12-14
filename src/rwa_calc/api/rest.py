@@ -768,9 +768,10 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     Generates the run's COREP estate, re-addresses it to the taxonomy its
     return is filed on — PRA001 for a Basel 3.1 run; for a CRR run the EBA 3.0
     own-funds module of its consolidation basis (``consolidation_basis``, or
-    the run's own) — validates it, and returns the verdict without keeping any
-    file. No published rule is run on a CRR return: the EBA 3.0 release ships
-    none, so ``rules`` stands in the way until ``allow_rule_breaks``.
+    the run's own) — validates it against the taxonomy and its publisher's
+    validation rules, and returns the verdict without keeping any file. A CRR
+    return built from this calculator's estate alone has no C 00.01, which the
+    EBA requires, so ``rules`` stands in the way until ``allow_rule_breaks``.
 
     POST accepts a dated IRB movement bridge in the request body.
     ``missing_sources`` identifies a mandatory opening balance or period ledger.

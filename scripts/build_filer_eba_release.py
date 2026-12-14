@@ -25,6 +25,9 @@ repository root (git-ignored), one folder per part of the publication:
                   one reuses (for 3.0: the 2.10 full taxonomy, extracted)
     layout/       the annotated table layout workbook (.xlsx)
     samples/      the sample instances (.xbrl), one per module
+    rules/        the validation-rule workbook (.xlsx); left out, the copy the
+                  repository keeps (``docs/assets/eba-validation-rules.xlsx``)
+                  is read
 
 The location is fixed on purpose — a path built from the command line is a
 ``pythonsecurity:S8707`` sink (``arch_check`` check 19). Each build and each
@@ -45,6 +48,7 @@ References:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import logging
 import sys
@@ -85,6 +89,10 @@ MEASUREMENTS: dict[str, Path] = {
     version: MEASUREMENTS_ROOT / version / "measurements.json" for version in RELEASES
 }
 
+#: The EBA's validation-rule workbook as the repository keeps it: what a build
+#: reads when the download folder has no ``rules/`` of its own.
+RULE_WORKBOOK = _REPO_ROOT / "docs" / "assets" / "eba-validation-rules.xlsx"
+
 #: The name of the handler ``main`` gives rwa-filer's logger, so a second run replaces it.
 _HANDLER_NAME = "build_filer_eba_release"
 
@@ -106,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
     except EbaFilesError as error:
         print(f"error: {error} (see this script's docstring for the layout)", file=sys.stderr)
         return 1
+    if files.workbook is None and RULE_WORKBOOK.is_file():
+        files = dataclasses.replace(files, workbook=RULE_WORKBOOK)
     if args.check:
         differences = check_eba_release(version, files, PACKAGE_ROOT)
         _write_measurements(version, dict(files.samples))
@@ -123,6 +133,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  packaged  {item.module:<14} {item.tables:>4} tables  {item.cells:>7} cells")
     for item in build.refused:
         print(f"  REFUSED   {item.module:<14} {item.reason}")
+    for book in build.rules:
+        print(
+            f"  rules     {book.module:<14} {book.rules:>4} rules  "
+            f"{len(book.unsupported):>3} not evaluated  ({book.file})"
+        )
+    if build.rules:
+        print(f"  switched off by the EBA: {build.switched_off} (rule, module) entries")
     _write_measurements(version, dict(files.samples))
     print(f"\nDone in {time.perf_counter() - started:.0f}s. Review the diff before committing.")
     return 1 if build.refused else 0

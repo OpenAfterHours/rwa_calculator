@@ -129,7 +129,7 @@ import contextlib
 import json
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -176,9 +176,7 @@ from rwa_filer.release import (
     release_lines,
     release_packs,
     release_record,
-    release_without_rules,
     resolve_release,
-    rule_releases,
     shipped_releases,
 )
 from rwa_filer.rules import importer
@@ -1287,8 +1285,9 @@ def _taxonomy_list(args: argparse.Namespace) -> int:
         modules = [module for module in modules if module.upper() == args.module.upper()]
         if not modules:
             return _fail(f"no shipped taxonomy release has module {args.module}")
+    width = _column_width(modules, 10)
     _out(
-        f"{'module':<10}{'release':<10}{'status':<12}{'applies from':<14}{'applies to':<14}"
+        f"{'module':<{width}}{'release':<10}{'status':<12}{'applies from':<14}{'applies to':<14}"
         f"{'default':<9}entry point"
     )
     for module in modules:
@@ -1303,7 +1302,7 @@ def _taxonomy_list(args: argparse.Namespace) -> int:
             until = info.valid_to.isoformat() if info.valid_to else "-"
             marker = "yes" if option.version == default else ""
             _out(
-                f"{module:<10}{option.version:<10}{option.status:<12}"
+                f"{module:<{width}}{option.version:<10}{option.status:<12}"
                 f"{info.valid_from.isoformat():<14}{until:<14}{marker:<9}{info.entry_point}"
             )
     _out(
@@ -1568,17 +1567,18 @@ def _rulebook_list(_args: argparse.Namespace) -> int:
     rule book publishes.
     """
     today = date.today()
+    rulebooks = [load_rulebook(name) for name in available_rulebooks()]
+    width = _column_width((module for rulebook in rulebooks for module in rulebook.modules), 10)
     _out(
-        f"{'framework version':<26}{'taxonomy':<10}{'rules':>7}  {'module':<10}"
+        f"{'framework version':<26}{'taxonomy':<10}{'rules':>7}  {'module':<{width}}"
         f"{'enforced':>9}{'deny-listed':>13}"
     )
-    for name in available_rulebooks():
-        rulebook = load_rulebook(name)
+    for rulebook in rulebooks:
         denied = release_deny_list(rulebook.taxonomy)
         for module in rulebook.modules:
             _out(
                 f"{rulebook.framework_version:<26}{rulebook.taxonomy:<10}"
-                f"{len(rulebook.rules):>7}  {module:<10}{len(rulebook.enforced(module)):>9}"
+                f"{len(rulebook.rules):>7}  {module:<{width}}{len(rulebook.enforced(module)):>9}"
                 f"{len(denied.in_force(module, today)):>13}"
             )
     _out("deny-listed: see `rwa-filer rulebook deny-list` for the rules and why")
@@ -1644,10 +1644,11 @@ def _rulebook_check(args: argparse.Namespace) -> int:
 def _deny_list_show(args: argparse.Namespace) -> int:
     """``rwa-filer rulebook deny-list`` — the packaged deny lists, entry by entry."""
     day: date = args.on or date.today()
-    refusal = _rules_refusal(args.taxonomy)
-    if refusal is not None:
-        return _fail(refusal)
-    versions = rule_releases() if args.taxonomy is None else (args.taxonomy,)
+    versions = shipped_releases() if args.taxonomy is None else (args.taxonomy,)
+    if args.taxonomy is not None and args.taxonomy not in shipped_releases():
+        return _fail(
+            f"taxonomy {args.taxonomy} is not shipped (shipped: {', '.join(shipped_releases())})"
+        )
     lists = [release_deny_list(version) for version in versions]
     module = args.module.upper() if args.module else None
     if args.format == "json":
@@ -1684,9 +1685,10 @@ def _deny_list_show(args: argparse.Namespace) -> int:
         ]
         if not entries:
             _out("  no entry")
+        width = _column_width((entry.module for entry in entries), 8)
         for entry in entries:
             state = "" if entry.in_force_on(day) else "  [not in force on this date]"
-            _out(f"  {entry.module:<8}{entry.rule_id:<16}{entry.describe()}{state}")
+            _out(f"  {entry.module:<{width}}{entry.rule_id:<16}{entry.describe()}{state}")
         for unmatched in item.unmatched:
             _out(f"  UNMATCHED {unmatched.module} {unmatched.code}: {unmatched.reason}")
     return EXIT_OK
@@ -1694,10 +1696,10 @@ def _deny_list_show(args: argparse.Namespace) -> int:
 
 def _issues_show(args: argparse.Namespace) -> int:
     """``rwa-filer rulebook issues`` — the packaged publisher-issue registers."""
-    refusal = _rules_refusal(args.taxonomy)
-    if refusal is not None:
-        return _fail(refusal)
-    versions = rule_releases() if args.taxonomy is None else (args.taxonomy,)
+    shipped = shipped_releases()
+    if args.taxonomy is not None and args.taxonomy not in shipped:
+        return _fail(f"taxonomy {args.taxonomy} is not shipped (shipped: {', '.join(shipped)})")
+    versions = shipped if args.taxonomy is None else (args.taxonomy,)
     module = args.module.upper() if args.module else None
     registers = [
         replace(
@@ -1948,26 +1950,20 @@ def _out(line: str) -> None:
     sys.stdout.write(f"{line}\n")
 
 
-def _rules_refusal(taxonomy: str | None) -> str | None:
-    """Why a rule-book command cannot show ``taxonomy``'s rules, or ``None`` when it can.
-
-    With no release named, the command shows every release that ships rules.
-    """
-    if taxonomy is None:
-        return None
-    shipped = shipped_releases()
-    if taxonomy not in shipped:
-        return f"taxonomy {taxonomy} is not shipped (shipped: {', '.join(shipped)})"
-    reason = release_without_rules(taxonomy)
-    if reason is not None:
-        return f"taxonomy {taxonomy} ships no rules: {reason}"
-    return None
-
-
 def _fail(message: str) -> int:
     """Write a diagnostic to stderr and return the failure exit code."""
     sys.stderr.write(f"rwa-filer: {message}\n")
     return EXIT_FAILED
+
+
+def _column_width(values: Iterable[str], minimum: int) -> int:
+    """The width of a left-aligned column: ``minimum``, or enough for its longest value.
+
+    A listing's columns are sized for the codes it usually holds. A longer code
+    must still end with two spaces, or it runs into the next column and the line
+    no longer reads as fields.
+    """
+    return max(minimum, max((len(value) for value in values), default=0) + 2)
 
 
 def _unwritable(path: Path | None, option: str, *, directory: bool = False) -> str | None:

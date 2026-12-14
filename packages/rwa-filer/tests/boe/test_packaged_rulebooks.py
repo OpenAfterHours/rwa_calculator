@@ -5,10 +5,12 @@ Two registers are held here, and both are two-way: a number may not get worse,
 and an entry that no longer applies must be removed.
 
 - ``UNREADABLE`` — rules this package cannot parse. Each is a rule it cannot
-  check, so each is named, with the reason.
+  check, so each is named, with the reason, in its release's measurements.
 - ``UNSUPPORTED`` — enforced rules of a module whose taxonomy pack is packaged
-  that the engine refuses. This is the never-evaluated register: a rule in it
-  is one the Bank's gateway runs and this package does not.
+  that the engine refuses and whose own rule book does not say so. This is the
+  never-evaluated register: a rule in it is one the publisher's gateway runs
+  and this package does not. A rule its rule book marks ``unsupported`` is
+  refused too; those are named, release by release, with the unreadable ones.
 - ``CLOSED_BY_FORMULA`` — enforced rules the taxonomy's OWN formula cannot fire
   on any cell the rule names, so neither the gateway nor the engine evaluates
   them. A rule in it is a rule nobody runs, by the publisher's doing.
@@ -31,7 +33,7 @@ from rwa_filer.boe.catalogue import available_rulebooks, load_rulebook
 from rwa_filer.boe.engine import REASON_UNKNOWN_TABLE, REASON_UNSUPPORTED, evaluate_rules
 from rwa_filer.boe.grammar import Binary, Call, Conditional, Logical, Negate, Node
 from rwa_filer.model import FACT_SCHEMA, CanonicalReturn, ReturnHeader
-from rwa_filer.release import release_packs, release_rulebook, release_rulebooks, rule_releases
+from rwa_filer.release import release_packs, release_rulebook, release_rulebooks
 from rwa_filer.release_build import closing_dimensions
 from rwa_filer.taxonomy.pack import available_packs, load_packaged
 
@@ -39,11 +41,11 @@ from rwa_filer.taxonomy.pack import available_packs, load_packaged
 #: rule counts, formula folders, unreadable rules and the closed-by-formula
 #: register, re-measured by ``scripts/build_filer_release.py``, never typed.
 MEASURED = shipped_measurements()
-#: The releases that ship rule books: a release without rules has none to hold.
-RELEASES = sorted(version for version in MEASURED if version in rule_releases())
+RELEASES = sorted(MEASURED)
 
-#: (module, rule) the gateway runs and the engine refuses. Empty: for every
-#: module with a packaged taxonomy pack, every enforced rule is evaluated.
+#: (module, rule) the gateway runs and the engine refuses without the rule book
+#: saying so. Empty: for every module with a packaged taxonomy pack, the only
+#: enforced rules left unevaluated are those their rule book marks, with a reason.
 UNSUPPORTED: dict[tuple[str, str], str] = {}
 
 
@@ -68,7 +70,7 @@ def test_every_family_of_the_publication_is_packaged(version: str) -> None:
 
 @pytest.mark.parametrize("version", RELEASES)
 def test_the_rules_this_package_cannot_read_are_exactly_the_measured_ones(version: str) -> None:
-    """Each one a cell the publisher's export cut at the spreadsheet cell limit."""
+    """Each a cell the export cut at the spreadsheet cell limit, or one its book marks."""
     # Act
     unreadable = {
         (name, rule.rule_id): rule
@@ -77,14 +79,18 @@ def test_the_rules_this_package_cannot_read_are_exactly_the_measured_ones(versio
         if rule.parse_error is not None
     }
 
-    # Assert — two-way: nothing unmeasured, nothing measured that now parses; and
-    # none is a rule the gateway runs.
+    # Assert — two-way: nothing unmeasured, nothing measured that now parses. A
+    # rule the book does not mark is a cut cell, and none of those is a rule the
+    # gateway runs; a rule it marks carries the reason the engine reports.
     assert set(unreadable) == {
         (name, rule_id)
         for name, book in MEASURED[version]["rulebooks"].items()
         for rule_id in book["unreadable"]
     }
     for key, rule in unreadable.items():
+        if rule.unsupported is not None:
+            assert rule.parse_error == rule.unsupported, key
+            continue
         assert rule.truncated and "cut at the spreadsheet cell limit" in (rule.parse_error or ""), (
             key
         )
@@ -92,7 +98,12 @@ def test_the_rules_this_package_cannot_read_are_exactly_the_measured_ones(versio
 
 
 def test_no_rule_the_gateway_runs_is_unreadable() -> None:
-    """Every enforced rule of every module, in all eleven families, parses."""
+    """Every enforced rule of every module, in every family, parses.
+
+    A rule its own rule book marks ``unsupported`` is not asked to: the book
+    says why, the engine reports it not evaluated, and its release's
+    measurements name it.
+    """
     # Act
     enforced_and_unreadable = [
         (name, module, rule.rule_id)
@@ -100,7 +111,7 @@ def test_no_rule_the_gateway_runs_is_unreadable() -> None:
         for book in [load_rulebook(name)]
         for module in book.modules
         for rule in book.enforced(module)
-        if rule.parse_error is not None
+        if rule.parse_error is not None and rule.unsupported is None
     ]
 
     # Assert
@@ -111,12 +122,28 @@ def test_no_rule_the_gateway_runs_is_unreadable() -> None:
 def test_a_module_is_found_in_its_release_whatever_its_case_and_an_unknown_one_is_not(
     version: str,
 ) -> None:
-    pra001 = release_rulebook(version, "pra001")
-    lvr001 = release_rulebook(version, "LVR001")
-    assert pra001 is not None and pra001.framework_version == "banking_reporting"
-    assert lvr001 is not None and lvr001.framework_version == "leverage_ratio"
+    # Arrange — every module of every rule book the release was measured with.
+    modules = {
+        module: name
+        for name, book in MEASURED[version]["rulebooks"].items()
+        for module in book["enforced"]
+    }
+
+    # Act
+    found = {
+        spelling: release_rulebook(version, spelling)
+        for module in modules
+        for spelling in (module.lower(), module.upper())
+    }
+
+    # Assert
+    assert {spelling: book.file if book else None for spelling, book in found.items()} == {
+        spelling: name
+        for module, name in modules.items()
+        for spelling in (module.lower(), module.upper())
+    }
     assert release_rulebook(version, "XYZ999") is None
-    assert release_rulebook("0.0.0", "PRA001") is None
+    assert all(release_rulebook("0.0.0", module) is None for module in modules)
 
 
 def test_the_same_rule_code_names_different_rules_in_different_families() -> None:
@@ -138,9 +165,11 @@ def test_every_enforced_rule_of_a_packaged_module_is_supported_by_the_engine() -
     """
     # Arrange
     refused: dict[tuple[str, str], str] = {}
-    for info in (item for item in available_packs() if item.version in rule_releases()):
+    marked: set[tuple[str, str]] = set()
+    for info in available_packs():
         pack = load_packaged(info.key)
         rules = _rulebook(info.version, info.module).enforced(info.module)
+        marked |= {(info.module, rule.rule_id) for rule in rules if rule.unsupported is not None}
         header = ReturnHeader(VALID_LEI, max(info.valid_from, date(2027, 3, 31)), info.module)
         empty = CanonicalReturn(
             header, pl.DataFrame(schema=FACT_SCHEMA), dict.fromkeys(pack.filing_indicators, True)
@@ -151,10 +180,13 @@ def test_every_enforced_rule_of_a_packaged_module_is_supported_by_the_engine() -
             if result.reason in (REASON_UNSUPPORTED, REASON_UNKNOWN_TABLE):
                 refused[(info.module, result.rule_id)] = f"{result.reason}: {result.detail}"
 
-    # Assert — two-way against the register.
-    assert refused.keys() == UNSUPPORTED.keys(), (
-        f"unregistered: {sorted(refused.keys() - UNSUPPORTED.keys())[:10]}; "
-        f"stale: {sorted(UNSUPPORTED.keys() - refused.keys())[:10]}"
+    # Assert — every rule its book marks is refused, and what else is refused is
+    # two-way against the register.
+    assert marked <= refused.keys(), f"marked and still run: {sorted(marked - refused.keys())}"
+    unmarked = refused.keys() - marked
+    assert unmarked == UNSUPPORTED.keys(), (
+        f"unregistered: {sorted(unmarked - UNSUPPORTED.keys())[:10]}; "
+        f"stale: {sorted(UNSUPPORTED.keys() - unmarked)[:10]}"
     )
 
 
@@ -196,20 +228,27 @@ def test_every_packaged_rule_book_records_what_its_formulas_close(version: str) 
         name: load_rulebook(name).source.get("formulas", {}).get("folder")
         for name in release_rulebooks(version)
     }
-    without = [
-        (name, rule.rule_id)
+    in_xbrl = [
+        (name, rule)
         for name in release_rulebooks(version)
         for rule in load_rulebook(name).rules
-        if rule.in_xbrl and not rule.closed and not rule.closed_by_variable
+        if rule.in_xbrl
+    ]
+    without = [
+        (name, rule.rule_id)
+        for name, rule in in_xbrl
+        if not rule.closed and not rule.closed_by_variable
     ]
 
-    # Assert — nearly every formula closes something; a rule book where none
-    # does was built without the package.
+    # Assert — most formulas close something (at least nine in ten, in every
+    # release); a rule book where none does was built without the package.
     assert all(folders.values()), f"rule books built without the taxonomy package: {folders}"
     assert folders == {
         name: book["formula_folder"] for name, book in MEASURED[version]["rulebooks"].items()
     }
-    assert len(without) < 100, f"{len(without)} XBRL rules record no closed dimension"
+    assert len(without) * 5 < len(in_xbrl), (
+        f"{len(without)} of {len(in_xbrl)} XBRL rules record no closed dimension"
+    )
 
 
 @pytest.mark.parametrize("version", RELEASES)

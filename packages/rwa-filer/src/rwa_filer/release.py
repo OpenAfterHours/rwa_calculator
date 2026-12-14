@@ -21,11 +21,8 @@ Key responsibilities:
   the register of known issues with the published rules (``boe.issues``) from
   the SAME release, always.
 - Say who published each release (the Bank of England unless ``releases.json``
-  names another publisher) and whether it ships rules at all. A release that
-  declares ``without_rules`` — the EBA's 3.0 framework, whose validation rules
-  the rule engine does not read — ships packs only: no rule book, no deny list,
-  no issue register, and a return validated against it is checked for
-  structure alone (``VAL003``).
+  names another publisher), so that a report names the right source and a
+  check on one publisher's documents is run on that publisher's releases only.
 - Say what each shipped release is for a module on the run date — live, future
   or superseded — from the dates in that release's pack for the module. The
   status belongs to a module, not to a release: one release can be live for
@@ -40,8 +37,6 @@ reason: it is the gateway's configuration when the return is submitted.
 References:
 - docs/plans/taxonomy-release-selection.md — the decisions this module implements
 - Bank of England Banking Taxonomy — each release's entry points and validity
-- EBA Reporting Framework 3.0 — the COREP own-funds entry points UK CRR firms
-  file before the Bank's own taxonomy replaces them
 """
 
 from __future__ import annotations
@@ -140,9 +135,8 @@ class Release:
         module: The reporting module.
         pack: The release's taxonomy pack for the module.
         rulebook: The release's rule book for the module, or ``None`` when the
-            release packages none for it: a pack a library caller built itself,
-            or a release that declares it ships no rules
-            (``release_without_rules``).
+            release packages none for it (only a pack a library caller built
+            itself can lack one: every shipped pack has a rule book).
         status: The module's status in this release on ``run_date``.
         chosen_by: ``default``, ``version`` (named by the user) or ``pack``
             (a library caller passed the pack).
@@ -153,8 +147,7 @@ class Release:
         deny_list: The Bank's validations deny list for the release
             (``boe.deny``): the rules its gateway no longer runs, or runs as
             warnings. Empty for a release that ships none — a pack a library
-            caller built itself, or a release without rules. Give one of your
-            own with ``replace``.
+            caller built itself. Give one of your own with ``replace``.
         issues: The release's register of known issues with the published
             rules (``boe.issues``): what labels a result, never what decides
             it. Empty for a release that ships none. A caller's own rule book
@@ -354,21 +347,20 @@ def choose_release(
 # =============================================================================
 
 
-def shipped_releases() -> tuple[str, ...]:
-    """The shipped release versions, newest first, compared as numbers."""
-    versions = (str(entry["version"]) for entry in _releases_payload()["releases"])
-    return tuple(sorted(versions, key=version_key, reverse=True))
+def shipped_releases(*, publisher: str | None = None) -> tuple[str, ...]:
+    """The shipped release versions, newest first, compared as numbers.
 
-
-def rule_releases() -> tuple[str, ...]:
-    """The shipped releases that ship rules, newest first.
-
-    Every release but one that declares ``without_rules``: the releases whose
-    rule books, validations deny list and issue register are packaged.
+    Args:
+        publisher: Only the releases this publisher published
+            (``release_publisher``). A check on the Bank of England's own
+            documents asks for ``DEFAULT_PUBLISHER``.
     """
-    return tuple(
-        version for version in shipped_releases() if release_without_rules(version) is None
+    versions = (
+        str(entry["version"])
+        for entry in _releases_payload()["releases"]
+        if publisher is None or _publisher(entry) == publisher
     )
+    return tuple(sorted(versions, key=version_key, reverse=True))
 
 
 def retired_releases() -> tuple[RetiredRelease, ...]:
@@ -409,15 +401,13 @@ def release_rulebook(version: str, module: str) -> RuleBook | None:
 def release_deny_list(version: str) -> DenyList:
     """The Bank's validations deny list of release ``version``.
 
-    Empty for a version this package does not ship, and for a release that
-    ships no rules. A shipped release with rules and no packaged list raises:
-    the wheel is broken, and that must be loud.
+    Empty for a version this package does not ship. A shipped release with no
+    packaged list raises: the wheel is broken, and that must be loud.
 
     Raises:
-        DenyListNotFoundError: ``version`` is shipped with rules but packages no
-            deny list.
+        DenyListNotFoundError: ``version`` is shipped but packages no deny list.
     """
-    if version not in shipped_releases() or release_without_rules(version) is not None:
+    if version not in shipped_releases():
         return DenyList.empty(version)
     return load_deny_list(version)
 
@@ -425,19 +415,14 @@ def release_deny_list(version: str) -> DenyList:
 def release_issues(version: str) -> IssueRegister:
     """The register of known issues with release ``version``'s published rules.
 
-    Empty for a version this package does not ship, and for a release that
-    ships no rules — that one under its own publisher, so nothing reported
-    against an EBA release names the Bank. A shipped release with rules and no
+    Empty for a version this package does not ship. A shipped release with no
     packaged register raises: the wheel is broken, and that must be loud.
 
     Raises:
-        IssueRegisterNotFoundError: ``version`` is shipped with rules but
-            packages none.
+        IssueRegisterNotFoundError: ``version`` is shipped but packages none.
     """
     if version not in shipped_releases():
         return IssueRegister.empty(version)
-    if release_without_rules(version) is not None:
-        return replace(IssueRegister.empty(version), publisher=release_publisher(version))
     return load_issues(version)
 
 
@@ -447,23 +432,7 @@ def release_publisher(version: str) -> str:
     Raises:
         ReleaseNotFoundError: ``version`` is not shipped.
     """
-    return str(_release_entry(version).get("publisher") or DEFAULT_PUBLISHER)
-
-
-def release_without_rules(version: str) -> str | None:
-    """Why release ``version`` ships no rules, or ``None`` when it ships them.
-
-    A release that declares ``without_rules`` in ``releases.json`` packages
-    taxonomy packs only. Its returns are read, written and checked for
-    structure; no published rule is run on them, and validation says so
-    (``VAL003``). The declaration is the one place this is decided: the
-    contract tests hold the packaged data to it both ways.
-
-    Raises:
-        ReleaseNotFoundError: ``version`` is not shipped.
-    """
-    reason = _release_entry(version).get("without_rules")
-    return str(reason) if reason else None
+    return _publisher(_release_entry(version))
 
 
 def release_rulebooks(version: str) -> tuple[str, ...]:
@@ -746,6 +715,11 @@ def _release_entry(version: str) -> Mapping[str, Any]:
         if str(entry["version"]) == version:
             return entry
     raise ReleaseNotFoundError(_not_shipped(version, shipped_releases()))
+
+
+def _publisher(entry: Mapping[str, Any]) -> str:
+    """Who published a ``releases.json`` entry: its ``publisher``, else the Bank."""
+    return str(entry.get("publisher") or DEFAULT_PUBLISHER)
 
 
 @cache

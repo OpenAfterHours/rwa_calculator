@@ -20,7 +20,9 @@ builders write a synthetic module of the same anatomy:
 - ``build_earlier_release`` — a zipped package, under a top folder of its own,
   that holds that reused ``C 02.00``;
 - ``build_layout_workbook`` — the layout sheet that prints ``C 03.00``'s key code,
-  which an aspect node does not carry.
+  which an aspect node does not carry;
+- ``add_validation_files`` — the framework's validation layer, given as files
+  (``eba_rule_builders`` writes them).
 
 The two cells ``C 01.00`` greys out, on each sheet, are row 0020 x column 0020:
 the percentage metric's hypercube allows only the first row's member.
@@ -31,10 +33,14 @@ from __future__ import annotations
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from openpyxl import Workbook
 
 from taxonomy_builders import definition_linkbase, labels_linkbase
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 MODULE = "DEMO_OF"
 HOST = "www.example.test"
@@ -199,6 +205,18 @@ def build_framework(root: Path) -> Path:
     _closed_table(base / "tab/c_01.00")
     _open_table(base / "tab/c_03.00")
     return root
+
+
+def add_validation_files(root: Path, files: Mapping[str, bytes]) -> None:
+    """Add validation files to the framework package at ``root``.
+
+    ``files`` maps a path inside the framework's own folder (``val/vr-x.xml``,
+    ``set/demo_of-val-severity.xml``) to its content.
+    """
+    for name, content in files.items():
+        path = root / _FRAMEWORK / "3.0" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
 
 
 def build_earlier_release(archive: Path) -> Path:

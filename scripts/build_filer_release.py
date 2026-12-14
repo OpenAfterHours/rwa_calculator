@@ -85,8 +85,8 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_ROOT = _REPO_ROOT / "packages" / "rwa-filer" / "src" / "rwa_filer"
 MEASUREMENTS_ROOT = _REPO_ROOT / "packages" / "rwa-filer" / "tests" / "releases"
 
-#: The Bank's releases releases.json lists (another publisher's release has its
-#: own build: scripts/build_filer_eba_release.py). The command line picks one BY
+#: The Bank's releases releases.json lists (another publisher's release has a
+#: build script of its own). The command line picks one BY
 #: NAME; every path below is a constant of the release it names, not built from argv.
 RELEASES: dict[str, str] = {
     version: version

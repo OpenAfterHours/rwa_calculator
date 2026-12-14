@@ -61,7 +61,7 @@ from rwa_filer.boe.engine import (
 )
 from rwa_filer.boe.grammar import GrammarError, parse_expression
 from rwa_filer.model import FACT_SCHEMA, CanonicalReturn, ReturnHeader
-from rwa_filer.release import release_rulebook, rule_releases
+from rwa_filer.release import release_rulebook
 from rwa_filer.taxonomy.pack import available_packs, load_packaged
 
 if TYPE_CHECKING:
@@ -84,6 +84,9 @@ FIELDS = [
     "closed",
     "closed_by_variable",
     "spans_by_variable",
+    "unsupported",
+    "gate",
+    "rows_where",
 ]
 
 #: The four parsed parts, with the cell each is parsed from and the parser.
@@ -120,9 +123,14 @@ def test_reading_a_rule_parses_each_of_its_cells_once(
     calls: Counter[str], order: Sequence[str]
 ) -> None:
     # Arrange — every rule of every packaged rule book that is not cut short,
-    # built afresh so nothing has read it.
+    # built afresh so nothing has read it. A rule its book marks unsupported
+    # keeps its publisher's own text, which is not in the grammar and is never
+    # sent to it.
     rules = [
-        fresh for name in available_rulebooks() for fresh in _unread(name) if not fresh.truncated
+        fresh
+        for name in available_rulebooks()
+        for fresh in _unread(name)
+        if not fresh.truncated and fresh.unsupported is None
     ]
     wheres = sum(1 for fresh in rules if fresh.where)
     assert len(rules) > 3_000, "the packaged rule books are not what is counted"
@@ -155,13 +163,17 @@ def test_a_cold_engine_run_parses_each_cell_of_each_enforced_rule_once(
     expected: dict[str, dict[str, int]] = {}
     unrun: list[tuple[str, str]] = []
 
-    # Act — every pack of a release that ships rules (one without has none to parse)
-    for info in (item for item in available_packs() if item.version in rule_releases()):
+    # Act
+    for info in available_packs():
         pack = load_packaged(info.key)
         packaged = release_rulebook(info.version, info.module)
         assert packaged is not None
         assert packaged.file is not None
-        rules = rulebook_from(_payload(packaged.file)).enforced(info.module)
+        rules = [
+            enforced
+            for enforced in rulebook_from(_payload(packaged.file)).enforced(info.module)
+            if enforced.unsupported is None
+        ]
         header = ReturnHeader(VALID_LEI, max(info.valid_from, date(2027, 3, 31)), info.module)
         empty = CanonicalReturn(
             header, pl.DataFrame(schema=FACT_SCHEMA), dict.fromkeys(pack.filing_indicators, True)

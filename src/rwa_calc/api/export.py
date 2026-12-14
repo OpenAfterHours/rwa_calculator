@@ -556,9 +556,11 @@ class ResultExporter:
         own-funds module of its consolidation basis — COREP_OF_IND for an
         individual return, COREP_OF_CON for a consolidated or sub-consolidated
         one (taxonomy 3.0.1), the form the PRA collected COREP in from 2022
-        until PRA001. That release ships no rule book, so no published rule is
-        run on a CRR return (``VAL003``): it is written only with
-        ``allow_rule_breaks``, and is never called submittable.
+        until PRA001. The EBA's published validation rules are run on it, as
+        the Bank's are on PRA001. This calculator's CRR estate has no C 00.01
+        (the nature of the report), which the EBA requires of every return, so
+        a CRR return built from it alone breaks those two rules and is written
+        only with ``allow_rule_breaks``.
 
         Nothing is written while something stands in the way, and the outcome
         says what: a non-zero figure the taxonomy has no cell for

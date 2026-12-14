@@ -38,13 +38,13 @@ from rwa_calc.domain.enums import ReportingBasis
 from rwa_calc.reporting.evidence import ReportingEvidence
 from rwa_calc.reporting.filing import bindings
 from rwa_calc.reporting.filing.canonical import (
-    CRR_FILING_TAXONOMY,
     FILING_MODULE,
     FILING_TAXONOMY,
     REASON_SHEET_COARSER,
     build_canonical_return,
     filing_target,
 )
+from rwa_calc.reporting.filing.crr_eba import CRR_FILING_TAXONOMY
 from rwa_filer.model import ReturnHeader
 from rwa_filer.release import resolve_release
 

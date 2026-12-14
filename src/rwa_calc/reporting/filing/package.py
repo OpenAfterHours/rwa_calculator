@@ -19,11 +19,12 @@ here. Whether the placed figures may be filed — structure, then the published
 rules — is ``rwa-filer``'s decision, and is taken as given.
 
 A CRR estate is filed on the EBA's reporting framework 3.0 own-funds module
-(COREP_OF_IND / COREP_OF_CON, taxonomy 3.0.1). That release ships no rule book:
-``rwa-filer`` checks the return's structure and runs none of the EBA's
-published rules, which it reports as ``VAL003``. The file is written only when
-the caller accepts that (``allow_rule_breaks``), and is never called
-submittable.
+(COREP_OF_IND / COREP_OF_CON, taxonomy 3.0.1), and ``rwa-filer`` runs the EBA's
+published validation rules on it as it runs the Bank's on PRA001. This
+calculator's CRR estate is the credit-risk part of that return: it has no
+C 00.01 (the nature of the report), which the EBA requires of every return, so
+a CRR return built from it alone always breaks those two rules and is written
+only when the caller accepts that (``allow_rule_breaks``).
 
 References:
 - Bank of England Banking Taxonomy v4.1.1 (PRA001); BoE XBRL Filing Manual
@@ -151,9 +152,8 @@ def build_filing_package(
             no place in the taxonomy. They are left out of the file and listed
             on the outcome.
         allow_rule_breaks: Write the instance even though a published rule is
-            broken or rule coverage is insufficient — for a CRR return, which
-            no published rule is run on, it must be set for anything to be
-            written.
+            broken or rule coverage is insufficient. A CRR return built from
+            this estate alone needs it: see the module docstring.
         always_zip: Write a zip whatever the instance's size.
 
     Returns:

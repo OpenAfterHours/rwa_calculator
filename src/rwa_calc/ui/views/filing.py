@@ -40,15 +40,6 @@ BLOCKED_BY_UNPLACED: Final = "unplaced_figures"
 BLOCKED_BY_STRUCTURE: Final = "structure"
 BLOCKED_BY_RULES: Final = "rules"
 
-#: The coverage finding a return carries when no published rule could be run on
-#: it at all — the EBA 3.0 release, which ships no rule book.
-_NO_RULES_RAN: Final = "VAL003"
-_HEADLINE_NO_RULES: Final = (
-    "error",
-    "Not written: no published rule could be run on this return, so its validation is "
-    "incomplete. A file for review can still be written.",
-)
-
 _HEADLINES: Final[Mapping[str | None, tuple[str, str]]] = {
     None: (
         "info",
@@ -164,10 +155,6 @@ def filing_page(
     tone, headline = _HEADLINES.get(blocked_by, _HEADLINES[BLOCKED_BY_STRUCTURE])
     validated = status if status.get("validation") else (review or status)
     findings = tuple((validated.get("validation") or {}).get("findings", ()))
-    if blocked_by == BLOCKED_BY_RULES and {item.get("code") for item in findings} == {
-        _NO_RULES_RAN
-    }:
-        tone, headline = _HEADLINE_NO_RULES
     reviewable = review is not None and bool(review["written"])
     return FilingPage(
         run_id=run_id,

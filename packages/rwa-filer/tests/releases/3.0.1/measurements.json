@@ -21,7 +21,31 @@
    "tables": 69
   }
  },
- "rulebooks": {},
+ "rulebooks": {
+  "corep_of_con-3.0.1.json": {
+   "enforced": {
+    "COREP_OF_CON": 1343
+   },
+   "formula_folder": "www.eba.europa.eu/eu/fr/xbrl/crr/fws/corep/its-005-2020/2020-11-15",
+   "rules": 1343,
+   "unreadable": [
+    "v4023_a",
+    "v7299_a",
+    "v7482_m"
+   ]
+  },
+  "corep_of_ind-3.0.1.json": {
+   "enforced": {
+    "COREP_OF_IND": 1316
+   },
+   "formula_folder": "www.eba.europa.eu/eu/fr/xbrl/crr/fws/corep/its-005-2020/2020-11-15",
+   "rules": 1316,
+   "unreadable": [
+    "v7299_a",
+    "v7482_m"
+   ]
+  }
+ },
  "samples": {
   "COREP_OF_CON": {
    "facts": 42518,

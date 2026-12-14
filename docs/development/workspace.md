@@ -77,6 +77,27 @@ boundary; everything that knows how to load, parse and evaluate a published rule
 is in `rwa-filer`. The adapter re-exports none of the engine's names — import
 those from `rwa_filer` directly.
 
+## The EBA 3.0 release is temporary
+
+Until the return for 31 December 2026, a UK CRR firm files COREP own funds on the
+EBA's reporting framework 3.0. `rwa-filer` ships it as release `3.0.1` (modules
+`COREP_OF_IND` and `COREP_OF_CON`), with the EBA's validation rules translated
+into the rule book `rwa_filer.boe` runs. PRA001 replaces it from 1 January 2027.
+
+Everything that exists only for that release is kept where it can be deleted:
+
+| Package | Where |
+|---------|-------|
+| `rwa-filer` | `rwa_filer/eba/` (the code that reads the EBA's publication) and the packaged data named `3.0.1` |
+| `rwa-calc` | `rwa_calc/reporting/filing/crr_eba.py` |
+
+`tests/contracts/test_eba_release_removal.py` fails if any other file names the
+release without being on its removal list, so new EBA-specific code goes in one
+of those two places. A capability the rule engine needs for a translated rule
+book must be generic: a rule-book key with its own test, not a branch on the
+publisher. [Removing the EBA release](removing-the-eba-release.md) is the
+procedure.
+
 ## The filing-mapping ratchet
 
 `rwa_calc.reporting.filing.canonical.build_canonical_return` turns a generated

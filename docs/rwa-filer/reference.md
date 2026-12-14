@@ -63,6 +63,7 @@ turn it back on before serving.
 | The Bank of England's validation rules for taxonomy v4.1.1: all 3,813 rules of all 11 return families, as package data | Available |
 | Rule engine that evaluates those rules as the Bank's gateway does, on any return in canonical form | Available for 14 modules |
 | Taxonomy packs: the tables, cells and data points of a reporting module | Available for 14 modules |
+| UK CRR COREP own funds before 2027: the EBA's reporting framework 3.0 (`COREP_OF_IND`, `COREP_OF_CON`), its tables and its validation rules ([details](#crr-returns-before-2027-the-eba-30-release)) | Available until the last 2026 return |
 | The EBA (CRR) and BoE v4.1.1 rule extracts, and the template-level engine `rwa-calc` uses on its own frames | Available |
 | Structure checks: every fact sits in a cell the taxonomy accepts | Available |
 | File readers (Parquet, CSV, Excel, XBRL) and `rwa-filer validate` | Available |
@@ -198,7 +199,8 @@ unevenly, since a few rules that read whole templates take seconds each.
 ## Taxonomy releases
 
 `rwa-filer` ships each taxonomy release it supports (today the Bank of England
-banking taxonomy 4.1.1), and a run uses one of them. `--taxonomy VERSION` names it
+banking taxonomy 4.1.1 and, [until the last 2026 return](#crr-returns-before-2027-the-eba-30-release),
+the EBA's 3.0.1), and a run uses one of them. `--taxonomy VERSION` names it
 on every command that reads a return (`validate`, `build`, `diff`, `compare`,
 `dash`, `template` and `referee`); in Python, `taxonomy=` does the same. A run
 always takes the taxonomy pack and the rules from the same release.
@@ -268,6 +270,60 @@ For the ten modules marked "not yet", the rules are packaged but the taxonomy
 pack is not: the compiled pack does not yet account for every fact of the Bank's
 own sample file for that module, and a pack that rejects valid facts is not
 shipped. Validating a return for one of those modules stops with a clear error.
+
+### CRR returns before 2027: the EBA 3.0 release
+
+Until the return for 31 December 2026, a UK CRR firm files COREP own funds on the
+EBA's reporting framework 3.0, not on a Bank of England taxonomy. `rwa-filer`
+ships that release as `3.0.1`, published by the EBA, with two modules:
+
+| Module | Return | Rules | Not evaluated |
+|--------|--------|------:|---------------|
+| `COREP_OF_IND` | COREP own funds, individual | 1,316 | `v7299_a`, `v7482_m` |
+| `COREP_OF_CON` | COREP own funds, consolidated | 1,343 | `v4023_a`, `v7299_a`, `v7482_m` |
+
+Both apply from 1 January 2022 to 31 December 2026. Every command works on them as
+on PRA001. An XBRL file names its module in its `schemaRef`; for a fact table,
+name it:
+
+```bash
+uvx rwa-filer@latest validate return.parquet --module COREP_OF_IND --taxonomy 3.0.1 \
+    --entity 5493001KJTIIGC8Y1R12 --reference-date 2026-12-31
+```
+
+What is particular to the release:
+
+- **The rules are the EBA's, translated.** The EBA publishes each validation rule
+  as an XBRL formula. Each was translated into the rule-book format the engine
+  runs. The rules in the table's last column could not be translated; a run
+  reports them as not evaluated, with the reason, and they do not block.
+- **Rules the EBA has switched off do not run.** 115 rules of each module are
+  marked deactivated in the EBA's validation-rule workbook. They are packaged as
+  the release's deny list, and a run reports each as deactivated by the EBA.
+  `rwa-filer rulebook deny-list --taxonomy 3.0.1` lists them. The Bank of
+  England and the FCA say they apply the EBA's rules for this taxonomy as the
+  EBA specifies them. The Bank's own deny list covers its own taxonomies only.
+- **C 00.01 is required.** Every return must state the firm's accounting standard
+  (C 00.01, row 0010, column 0010) and reporting level (row 0020, column 0010).
+  Each is a member of an EBA enumeration, given in the fact table's `text_value`
+  column, for example `eba_AS:x2`. Rules `e4428_e` and `e4431_e` fail without
+  them.
+- **One table cannot be written.** C 08.05.1.b has two open sheet axes. `build`
+  refuses a return that reports it and names the table.
+- **There is no known-issues register.** The EBA publishes none for the release.
+
+The engine's verdicts were compared with [Arelle](#the-referee) running the EBA's
+own formulas, rule by rule, on the EBA's sample return for each module. On
+`COREP_OF_IND` all 1,314 evaluated rules gave the same counts of satisfied and
+unsatisfied evaluations. On `COREP_OF_CON` 1,334 did; six existence rules on
+C 06.02 (`e8707_e` to `e8712_e`) gave the same verdict with half Arelle's count,
+because Arelle evaluates each row twice there. The EBA's samples are not
+redistributed, so that comparison runs only where you supply them. A smaller
+comparison, on a return written for the purpose, runs with the package's tests.
+The Bank's gateway was not part of the comparison.
+
+This release is removed after the last 2026 return has been filed. The version
+that last ships it will still validate and write a 2026 resubmission.
 
 ## How the rules are evaluated
 

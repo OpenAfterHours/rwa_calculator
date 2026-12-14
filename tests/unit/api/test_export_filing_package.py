@@ -184,7 +184,7 @@ def test_a_crr_run_is_filed_on_the_eba_module_of_its_basis(
 def test_a_crr_run_is_written_as_an_eba_instance_when_the_caller_accepts_it(
     tmp_path: Path,
 ) -> None:
-    """No EBA rule is run (VAL003), so only an explicit acceptance writes the file."""
+    """The estate has no C 00.01, which the EBA requires: only an acceptance writes the file."""
     # Arrange
     crr_run = _response(tmp_path, "CRR", CRR_REFERENCE_DATE)
 
@@ -203,7 +203,11 @@ def test_a_crr_run_is_written_as_an_eba_instance_when_the_caller_accepts_it(
 
     # Assert
     assert outcome.written and not outcome.is_submittable
-    assert "VAL003" in [finding.code for finding in outcome.package.validation.rules]
+    assert {"e4428_e", "e4431_e"} <= {
+        result.rule_id
+        for result in outcome.package.validation.report.results
+        if result.status == "FAIL"
+    }
     assert f"{EBA_ENTRY_POINT}corep_of_ind.xsd" in outcome.package.instance_path.read_text(
         encoding="utf-8"
     )

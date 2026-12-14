@@ -179,18 +179,3 @@ def test_the_chosen_basis_is_carried_into_every_download_link() -> None:
     # Assert
     assert page.downloads
     assert all("consolidation_basis=consolidated" in item.url for item in page.downloads)
-
-
-def test_a_rules_verdict_says_no_published_rule_ran_where_none_could() -> None:
-    """A CRR return is blocked by VAL003 alone: no rule was broken, none was run."""
-    # Arrange
-    verdict = status("rules", written=False)
-    verdict["validation"] = {
-        "findings": [{"code": "VAL003", "severity": "ERROR", "message": "no rules"}]
-    }
-
-    # Act
-    page = filing_page("run-1", "CRR", entity_identifier="X", status=verdict)
-
-    # Assert
-    assert "no published rule" in page.headline

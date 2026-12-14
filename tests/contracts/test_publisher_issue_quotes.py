@@ -37,7 +37,7 @@ import pytest
 from tests.contracts._bank_files import known_issues_rows, newest_known_issues_log
 
 from rwa_filer.boe.issues import load_issues
-from rwa_filer.release import rule_releases
+from rwa_filer.release import DEFAULT_PUBLISHER, shipped_releases
 
 ASSETS = Path(__file__).resolve().parents[2] / "docs" / "assets"
 
@@ -67,7 +67,7 @@ _ELLIPSIS = re.compile(r"\s*(?:\[\.\.\.\]|\[…\]|\.\.\.|…)\s*")
 
 def _quotes() -> list[tuple[str, str, str, int, int | None, str]]:
     found = []
-    for version in rule_releases():
+    for version in shipped_releases(publisher=DEFAULT_PUBLISHER):
         register = load_issues(version)
         for issue in register.issues:
             for item in issue.authority:
@@ -116,7 +116,7 @@ def test_each_quote_is_on_the_page_it_names(  # noqa: PLR0913 - one parameter pe
 
 def _log_entries() -> list[tuple[str, str, int, str, str]]:
     found = []
-    for version in rule_releases():
+    for version in shipped_releases(publisher=DEFAULT_PUBLISHER):
         for issue in load_issues(version).issues:
             for entry in issue.publisher_log:
                 found.append(

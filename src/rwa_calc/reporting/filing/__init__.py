@@ -27,9 +27,10 @@ Module map:
 - ``sheet_maps`` — the cited publisher-sheet-code -> our-sheet-key maps
 - ``bindings``   — publisher table codes -> bundle members; ``build_template_index``
 - ``checks``     — the public entry points
-- ``canonical``  — where an estate is filed (PRA001 for Basel 3.1; the EBA 3.0
-  own-funds module of its basis for CRR), the estate as a canonical return,
+- ``canonical``  — where an estate is filed, the estate as a canonical return,
   and what has no place, and why
+- ``crr_eba``    — where a CRR estate is filed until PRA001: the EBA 3.0
+  own-funds module of its basis. Temporary — see its docstring
 - ``package``    — the estate as the files a firm uploads
 
 References:
@@ -42,8 +43,6 @@ from __future__ import annotations
 
 from rwa_calc.reporting.filing.bindings import build_template_index, derive_variant_columns
 from rwa_calc.reporting.filing.canonical import (
-    CRR_FILING_MODULES,
-    CRR_FILING_TAXONOMY,
     FILING_MODULE,
     FILING_TAXONOMY,
     CanonicalMapping,
@@ -60,8 +59,6 @@ from rwa_calc.reporting.filing.package import FilingOutcome, build_filing_packag
 from rwa_calc.reporting.filing.sheet_maps import SHEET_INDEX_MAPS
 
 __all__ = [
-    "CRR_FILING_MODULES",
-    "CRR_FILING_TAXONOMY",
     "FILING_MODULE",
     "FILING_TAXONOMY",
     "SHEET_INDEX_MAPS",

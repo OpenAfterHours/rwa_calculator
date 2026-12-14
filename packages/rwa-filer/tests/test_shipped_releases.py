@@ -7,10 +7,6 @@ cannot be half-added (a pack with no rule book, a release listed with nothing
 packaged) or left behind (data of a release no longer listed), and they hold
 the packaged data to a size budget in place of a cap on the number of releases.
 
-A release that declares ``without_rules`` (the EBA's 3.0 framework) is held to
-that declaration both ways: it packages packs and nothing else — no rule book,
-no deny list, no issue register — and its reason is stated.
-
 References:
 - docs/plans/taxonomy-release-selection.md — §7.1 (the contract), D3 (no cap)
 """
@@ -29,12 +25,9 @@ from rwa_filer.release import (
     RELEASES_PACKAGE,
     RETIRED_FILE,
     release_packs,
-    release_publisher,
     release_rulebook,
     release_rulebooks,
-    release_without_rules,
     retired_releases,
-    rule_releases,
     shipped_releases,
 )
 from rwa_filer.taxonomy.pack import PACKS_DIRECTORY, PACKS_PACKAGE, available_packs
@@ -89,22 +82,22 @@ def test_every_packaged_rule_book_belongs_to_a_shipped_release() -> None:
 
 def test_every_shipped_release_packages_its_validations_deny_list() -> None:
     """A release without one would run every rule the Bank's gateway has switched off."""
-    missing = sorted(set(rule_releases()) - set(available_deny_lists()))
+    missing = sorted(set(shipped_releases()) - set(available_deny_lists()))
 
     assert missing == [], f"shipped releases with no packaged deny list: {missing}"
 
 
-def test_every_packaged_deny_list_belongs_to_a_shipped_release_with_rules() -> None:
-    stray = sorted(set(available_deny_lists()) - set(rule_releases()))
+def test_every_packaged_deny_list_belongs_to_a_shipped_release() -> None:
+    stray = sorted(set(available_deny_lists()) - set(shipped_releases()))
 
-    assert stray == [], f"deny lists of releases that ship no rules or are not listed: {stray}"
+    assert stray == [], f"deny lists of releases releases.json does not list: {stray}"
 
 
 def test_every_deny_list_entry_names_a_rule_of_its_module_in_its_release() -> None:
     """An entry the rule book cannot match would deny nothing, silently."""
     orphans = sorted(
         f"{version} {entry.module} {entry.rule_id}"
-        for version in rule_releases()
+        for version in shipped_releases()
         for entry in load_deny_list(version).entries
         if (book := release_rulebook(version, entry.module)) is None
         or (rule := book.rule(entry.rule_id)) is None
@@ -115,7 +108,7 @@ def test_every_deny_list_entry_names_a_rule_of_its_module_in_its_release() -> No
 
 
 def test_every_shipped_release_has_an_issue_register_and_every_register_a_shipped_release() -> None:
-    """One ``<version>.json`` per shipped release with rules in boe/data/issues, and nothing else.
+    """One ``<version>.json`` per shipped release in boe/data/issues, and nothing else.
 
     A release without one would label no break a known publisher issue explains;
     a register for a release no longer shipped is data nobody reads.
@@ -123,7 +116,7 @@ def test_every_shipped_release_has_an_issue_register_and_every_register_a_shippe
     root = resources.files(ISSUES_PACKAGE).joinpath(*ISSUES_DIRECTORY)
     others = sorted(entry.name for entry in root.iterdir() if not entry.name.endswith(".json"))
 
-    assert sorted(available_issue_registers()) == sorted(rule_releases())
+    assert sorted(available_issue_registers()) == sorted(shipped_releases())
     assert [name for name in others if name != "__pycache__"] == []
 
 
@@ -131,8 +124,7 @@ def test_every_shipped_release_packages_packs_and_rule_books() -> None:
     empty = [
         version
         for version in shipped_releases()
-        if not release_packs(version)
-        or (release_without_rules(version) is None and not release_rulebooks(version))
+        if not release_packs(version) or not release_rulebooks(version)
     ]
 
     assert empty == [], f"releases listed with nothing packaged: {empty}"
@@ -142,38 +134,12 @@ def test_every_packaged_pack_has_a_rule_book_in_its_own_release() -> None:
     """A pack with no rules would be checked for structure only, silently."""
     missing = sorted(
         info.key
-        for version in rule_releases()
+        for version in shipped_releases()
         for info in release_packs(version)
         if release_rulebook(version, info.module) is None
     )
 
     assert missing == []
-
-
-def test_a_release_without_rules_packages_none_and_says_why() -> None:
-    """The declaration is not a way to ship a release half-built: it must hold exactly."""
-    without = [version for version in shipped_releases() if version not in rule_releases()]
-
-    shipped_rules = {
-        version: [
-            *release_rulebooks(version),
-            *(["deny list"] if version in available_deny_lists() else []),
-            *(["issue register"] if version in available_issue_registers() else []),
-        ]
-        for version in without
-    }
-
-    assert {version: found for version, found in shipped_rules.items() if found} == {}
-    assert all(len(release_without_rules(version) or "") > 40 for version in without)
-
-
-def test_a_release_without_rules_is_published_by_another_publisher() -> None:
-    """The Bank's releases ship their rules; only another publisher's may not."""
-    without = [version for version in shipped_releases() if version not in rule_releases()]
-
-    publishers = {version: release_publisher(version) for version in without}
-
-    assert "Bank of England" not in publishers.values()
 
 
 def test_no_module_is_in_two_rule_books_of_one_release() -> None:

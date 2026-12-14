@@ -7,6 +7,16 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
+- (Next release changes will go here)
+
+### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.1.15] - 2026-12-14
+
+### Added
 - **Compare chosen templates only, for a parallel run that starts with one or two.** `rwa-filer compare BASELINE CANDIDATE --templates "OF 07.00"` limits the comparison to the templates named: their cells, what each file declares about them, and the rules that read nothing else. The verdict and the exit code are for those templates (`EQUIVALENT in OF07.00.01`). The output lists the templates left out and counts the rules not run because they also read another template; `--format json` carries both under `scope`. A template is named as the return names it (`"OF 07.00"`, its filing indicator, or one of its tables), and a CRR return takes its own names (`--templates "C 07.00"`). A name the module does not have is refused with the nearest template, and so is a template neither file reports. A figure two templates share is compared in the template named, whichever cell a fact table wrote it in. From Python: `compare_returns(..., templates=[...])` and `ReturnComparison.scope` (`rwa_filer.workflow.scope`). [A parallel run on one or two templates](https://openafterhours.github.io/rwa_calculator/rwa-filer/reference/#a-parallel-run-on-one-or-two-templates)
 - **Revision review in the dashboard takes the same choice.** **Compare chosen templates only** lists every template either file reports. With some ticked, the heading gives the verdict for those templates, the page names what was left out, and Changed cells, Findings and Rule outcomes follow the choice. The blocking counts and Coverage stay those of each whole file. The address carries the choice (`&templates=OF07.00.01`), and **Download brief** exports the limited comparison.
 - **EBA reporting framework 3.0 (release `3.0.1`) for UK CRR COREP own funds, with its validation rules.** The two modules UK CRR firms file before PRA001 replaces them on 1 January 2027 are packaged: `COREP_OF_IND` (69 tables, 1,316 rules) and `COREP_OF_CON` (71 tables, 1,343 rules), valid 1 January 2022 to 31 December 2026. `resolve_release`, `validate_return`, the instance reader and writer, `build_filing`, the reports, the dashboard and `rwa-filer validate` / `build --taxonomy 3.0.1` take them as they take PRA001. A return that meets the rules is `CLEAN` and is written with no override. Every return must report C 00.01 (accounting standard and reporting level); rules `e4428_e` and `e4431_e` fail without it. The release is temporary: it is removed after the last 2026 return has been filed, and the version that last ships it will still validate and write a 2026 resubmission. [CRR returns before 2027](https://openafterhours.github.io/rwa_calculator/rwa-filer/reference/#crr-returns-before-2027-the-eba-30-release)

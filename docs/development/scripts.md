@@ -476,7 +476,8 @@ full taxonomy), `layout/` (the annotated table layout workbook), `samples/` and,
 optionally, `rules/` (the validation-rule workbook).
 `packages/rwa-filer/tests/eba/test_linkbase_compiler_integration.py` runs the
 check against those files when `RWA_FILER_EBA_DIR` names the folder, and skips
-otherwise. With the same variable set,
+otherwise. That test reads the folder alone, so it needs `rules/` there. With
+the same variable set,
 `packages/rwa-filer/tests/eba/test_arelle_oracle.py` also compares the engine's
 count of satisfied and unsatisfied evaluations, rule by rule, with what Arelle
 counted on the EBA's own sample instances. Without it, the comparison runs on a

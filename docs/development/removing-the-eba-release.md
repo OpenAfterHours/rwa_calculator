@@ -47,11 +47,12 @@ end.
    `SOURCE_RENDERING` constant only the EBA packs carry. The one in `rwa-calc`
    is `src/rwa_calc/reporting/filing/canonical.py`: without
    `crr_eba`, `filing_target` has no return for a CRR run and raises
-   `ValueError`, as it does for any framework it does not file.
-   `export_filing_package`, `/filing/status`, `/filing/package` and the filing
-   page must then say that a CRR run has no return to file. Check each one on a
-   CRR run. The `consolidation_basis` argument chooses nothing after this;
-   remove it if no other return needs it.
+   `ValueError: No COREP return is filed for framework 'CRR'`, as it does for
+   any framework it does not file. The callers already handle that:
+   `export_filing_package` raises it, `/filing/status` answers 422 with the same
+   text, and the filing page shows it as the reason there is no verdict. The
+   `consolidation_basis` argument chooses nothing after this; remove it if no
+   other return needs it.
 4. **Re-bank the two goldens that list every packaged rule book.**
 
     ```bash
@@ -76,6 +77,23 @@ end.
 8. **Add a changelog entry to both packages**, then release `rwa-filer` first
    and `rwa-calc` after it. `python scripts/deploy.py --package all <version>`
    does both in order. See [Workspace and packages](workspace.md).
+
+## What a dry run showed
+
+These steps were tried on a scratch copy of the repository on 14 December 2026,
+the day the release was completed. Use the result as the expected outcome.
+
+- **After steps 1 and 2 and the `pack.py` edit**, the whole `rwa-filer` suite
+  passed with no other change. The two re-banked goldens came back byte for
+  byte as they were before the release was added.
+- **After the `canonical.py` edit**, `ruff check` passed on the whole tree. In
+  `rwa-calc`, eleven tests failed and nothing else: eight CRR filing cases in
+  `tests/unit/api/test_export_filing_package.py`, two in
+  `tests/integration/test_ui_app.py`, and the documentation link check for this
+  page. All are on the list. The reporting acceptance suite, the oracle suite
+  and the contract tests passed.
+- A test that lists tracked files fails on a deleted file that is still in the
+  index. Delete with `git rm`, or stage the deletions before running the tests.
 
 ## What stays
 

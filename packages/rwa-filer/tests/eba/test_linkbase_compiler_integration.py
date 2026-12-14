@@ -2,22 +2,29 @@
 The linkbase compiler against the EBA's real 3.0.1 publication — opt-in, never in CI.
 
 Pipeline position:
-    EBA framework + dictionary packages (+ the 2.10 full taxonomy for reused tables)
-        -> eba.release_build.build_eba_release -> the packs
+    EBA framework + dictionary packages (+ the 2.10 full taxonomy for reused
+    tables) and the EBA's validation-rule workbook
+        -> eba.release_build.build_eba_release -> the packs, rule books and deny list
         -> every fact of the EBA's own sample for each module is a data point
 
 The EBA's packages are not redistributed, so this test is SKIPPED unless
 ``RWA_FILER_EBA_DIR`` names a download folder laid out as
 ``scripts/build_filer_eba_release.py`` reads it (``framework/``,
-``dictionary/``, ``earlier/``, ``layout/``, ``samples/``). Run it with:
+``dictionary/``, ``earlier/``, ``layout/``, ``samples/``, ``rules/``). Run it
+with:
 
     RWA_FILER_EBA_DIR=.taxonomy/eba-3.0.1 \\
         uv run pytest packages/rwa-filer/tests/eba/test_linkbase_compiler_integration.py -q
 
-What it holds: the packaged 3.0.1 packs are exactly what the publication
-compiles to (byte for byte), and each module's sample reads back with no fact
-that is not a data point. The headline counts are the release's measurements
-(``tests/releases/3.0.1/measurements.json``).
+The folder must hold ``rules/`` here. The script falls back to the workbook the
+repository keeps when ``rules/`` is left out; this test reads the folder alone,
+as the package would outside the repository, and fails with a message that says
+so when the workbook is missing.
+
+What it holds: the packaged 3.0.1 release (packs, rule books and deny list) is
+exactly what the publication yields, byte for byte, and each module's sample
+reads back with no fact that is not a data point. The headline counts are the
+release's measurements (``tests/releases/3.0.1/measurements.json``).
 """
 
 from __future__ import annotations

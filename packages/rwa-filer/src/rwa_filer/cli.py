@@ -61,10 +61,15 @@ Commands:
     rwa-filer diff PREVIOUS CURRENT
         What changed between two versions of a return, cell by cell.
     rwa-filer compare BASELINE CANDIDATE [--tolerance AMOUNT] [--submission-date DATE]
+                      [--templates TEMPLATE ...]
         A return beside the one another system (or an earlier filing) produced:
         every cell categorised, and the material differences grouped into
         findings, each saying which return the Bank's rules point at — the
         rules as the gateway runs them on the submission date, as ``validate``.
+        With --templates, only the templates named are compared ("OF 07.00"):
+        their cells, their filing declarations, and the rules that read nothing
+        else. The verdict says which templates it covers; what was left out,
+        and the rules that also read another template, are listed.
     rwa-filer referee INSTANCE --taxonomy-package ZIP [--arelle-python PYTHON]
         A second opinion on a written instance: run the Arelle XBRL processor
         on it against the publisher's taxonomy package, and set its verdict on
@@ -867,7 +872,9 @@ def _add_workflow_commands(
             "in a template only one reports, or material - and the material differences are "
             "grouped into findings, each saying which return the Bank's own rules point at. "
             "Each file may be any file `validate` reads; the header options apply to a fact "
-            "table. Exit 0 only when the two are equivalent."
+            "table. Exit 0 only when the two are equivalent. With --templates the comparison, "
+            "and so the exit code, covers the templates named and nothing else - for a "
+            "parallel run that starts with one or two templates."
         ),
     )
     comparing.add_argument(
@@ -888,6 +895,18 @@ def _add_workflow_commands(
         ),
     )
     _add_submission_date_argument(comparing)
+    comparing.add_argument(
+        "--templates",
+        nargs="+",
+        metavar="TEMPLATE",
+        help=(
+            "compare these templates only, e.g. --templates 'OF 07.00' 'OF 08.01' (default: "
+            "the whole returns). A template is named as the return names it - 'OF 07.00', its "
+            "filing indicator OF07.00.01, or one of its tables; spaces, underscores and case "
+            "are ignored, and commas may separate several. Give it after the two files. Rules "
+            "that also read a template outside these are not run, and are counted"
+        ),
+    )
     comparing.add_argument("--format", choices=["text", "json"], default="text", help=_FORMAT_HELP)
     comparing.set_defaults(handler=_compare)
 
@@ -1021,6 +1040,7 @@ def _compare(args: argparse.Namespace) -> int:
             names=names,
             tolerance=args.tolerance,
             submission_date=args.submission_date,
+            templates=args.templates,
         )
     except (ValueError, ReleaseNotFoundError) as exc:
         return _fail(str(exc))

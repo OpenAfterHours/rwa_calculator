@@ -7,6 +7,11 @@ Pipeline position:
         ->  dash/templates/compare.html
 
 Key responsibilities:
+- Offer the templates either version reports, and compare only the ones
+  chosen: a parallel run that covers one or two templates is read on those.
+  Everything the page then lists — the changed cells, the findings, the rule
+  outcomes — is of those templates; what stays of the whole file (each
+  version's own validation) is labelled so.
 - Say why the two differ, before listing how: the comparison's findings, each
   with what the Bank's rules point at (the earlier return, the later one, the
   inputs both were calculated from, or neither), and every cell's category —
@@ -25,6 +30,7 @@ return against rwa-filer's.
 References:
 - rwa_filer.workflow.diff — what "changed" means
 - rwa_filer.workflow.compare / explain — the categories and the findings
+- rwa_filer.workflow.scope — a comparison limited to named templates
 """
 
 from __future__ import annotations
@@ -39,6 +45,7 @@ from rwa_filer.boe.engine import STATUS_FAIL
 from rwa_filer.dash.context import format_count
 from rwa_filer.dash.views import rule_label
 from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
+from rwa_filer.validate.structure import filing_indicators
 from rwa_filer.workflow.compare import compare_returns
 from rwa_filer.workflow.diff import CHANGE_ADDED, CHANGE_CHANGED, CHANGE_REMOVED, diff_returns
 from rwa_filer.workflow.explain import (
@@ -55,11 +62,20 @@ from rwa_filer.workflow.explain import (
     Discrepancy,
     Names,
 )
+from rwa_filer.workflow.scope import (
+    restrict_return,
+    rules_within,
+    template_tables,
+    template_title,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from rwa_filer.dash.workspace import OpenedReturn
     from rwa_filer.taxonomy.pack import PackInfo
     from rwa_filer.workflow.compare import ReturnComparison
+    from rwa_filer.workflow.scope import ComparisonScope
 
 #: The kinds of change, in the order the page lists them.
 KINDS: Final = (CHANGE_CHANGED, CHANGE_ADDED, CHANGE_REMOVED)
@@ -156,8 +172,31 @@ class FindingView:
 
 
 @dataclass(frozen=True)
+class TemplateChoice:
+    """One template either version reports, as the page offers it to compare.
+
+    Attributes:
+        code: The filing indicator, e.g. ``OF07.00.01``.
+        title: The publisher's title of the template.
+        reported_by: ``"both files"``, or the one file that reports it.
+        selected: Whether the comparison on the page is limited to it (with
+            any others selected).
+    """
+
+    code: str
+    title: str
+    reported_by: str
+    selected: bool
+
+
+@dataclass(frozen=True)
 class ComparePage:
-    """Two versions of a return, side by side."""
+    """Two versions of a return, side by side.
+
+    Under a choice of templates (``comparison.scope``) the cells, tables,
+    counts, findings and rule outcomes are of those templates. The blocking
+    counts are not: they are each file's own validation, of the whole file.
+    """
 
     earlier: OpenedReturn
     later: OpenedReturn
@@ -182,6 +221,13 @@ class ComparePage:
     findings: tuple[FindingView, ...]
     category: str = ""
     finding: int = 0
+    templates: tuple[TemplateChoice, ...] = ()
+
+    @property
+    def scope_param(self) -> str:
+        """The templates compared, as every link of the page carries them; empty for all."""
+        scope = self.comparison.scope
+        return ",".join(scope.templates) if scope is not None else ""
 
     @property
     def categories(self) -> list[tuple[str, str, int]]:
@@ -202,17 +248,29 @@ def compare_page(  # noqa: PLR0913 - the two returns and every filter of the pag
     comparison: ReturnComparison | None = None,
     review: ReviewFilter = SHOW_ALL,
     review_currency: str | None = None,
+    templates: Sequence[str] = (),
 ) -> ComparePage:
     """What changed from ``earlier`` to ``later``, why, cell by cell and rule by rule.
 
     ``comparison`` is the pair's comparison when the caller holds it already
-    (the workspace keeps one per pair); otherwise it is worked out here.
+    (the workspace keeps one per pair and choice of templates); otherwise it is
+    worked out here, limited to ``templates`` where some are named. The page
+    follows the comparison's own scope: a comparison limited to some templates
+    lists the cells and rules of those templates only.
     """
     if comparison is None:
         comparison = compare_returns(
-            earlier.reading, later.reading, names=Names(earlier.name, later.name)
+            earlier.reading,
+            later.reading,
+            names=Names(earlier.name, later.name),
+            templates=templates or None,
         )
-    difference = diff_returns(earlier.ret, later.ret)
+    scope = comparison.scope
+    before, after = earlier.ret, later.ret
+    if scope is not None:
+        before = restrict_return(before, earlier.pack, scope.templates)
+        after = restrict_return(after, later.pack, scope.templates)
+    difference = diff_returns(before, after)
     changes = _with_categories(difference.changes, comparison)
     tables = _tables(changes)
     shown = changes
@@ -227,11 +285,16 @@ def compare_page(  # noqa: PLR0913 - the two returns and every filter of the pag
     pages = max(1, math.ceil(shown.height / CHANGES_PER_PAGE))
     page = min(max(page, 1), pages)
     window = shown.slice((page - 1) * CHANGES_PER_PAGE, CHANGES_PER_PAGE)
-    before_breaks = _broken(earlier)
-    after_breaks = _broken(later)
+    within = _rules_compared(scope, earlier, later)
+    before_breaks = _broken(earlier, within=within)
+    after_breaks = _broken(later, within=within)
     currency = review_currency or later.ret.header.currency
-    visible_before = _broken(earlier, review, currency) if review.active else before_breaks
-    visible_after = _broken(later, review, currency) if review.active else after_breaks
+    visible_before = (
+        _broken(earlier, review, currency, within=within) if review.active else before_breaks
+    )
+    visible_after = (
+        _broken(later, review, currency, within=within) if review.active else after_breaks
+    )
     hidden_rules = (before_breaks.keys() | after_breaks.keys()) - (
         visible_before.keys() | visible_after.keys()
     )
@@ -268,6 +331,7 @@ def compare_page(  # noqa: PLR0913 - the two returns and every filter of the pag
         ),
         category=category if category in CATEGORY_LABELS else "",
         finding=finding,
+        templates=_template_choices(earlier, later, scope),
     )
 
 
@@ -369,17 +433,69 @@ def _signed(delta: float) -> str:
 
 
 def _broken(
-    opened: OpenedReturn, review: ReviewFilter = SHOW_ALL, currency: str | None = None
+    opened: OpenedReturn,
+    review: ReviewFilter = SHOW_ALL,
+    currency: str | None = None,
+    *,
+    within: frozenset[str] | None = None,
 ) -> dict[str, str]:
-    """The rules a version breaks, with their severity."""
+    """The rules a version breaks, with their severity; only those in ``within`` when given."""
     if review.money is not None and opened.ret.header.currency != currency:
         review = replace(review, money=None)
     report = opened.validation.report
     return {
         result.rule_id: result.severity
         for result in (report.results if report else ())
-        if result.status == STATUS_FAIL and result.unsatisfied > review.hidden_count(result)
+        if result.status == STATUS_FAIL
+        and result.unsatisfied > review.hidden_count(result)
+        and (within is None or result.rule_id in within)
     }
+
+
+def _rules_compared(
+    scope: ComparisonScope | None, *versions: OpenedReturn
+) -> frozenset[str] | None:
+    """The rules that read the templates compared and nothing else; ``None`` for every rule.
+
+    Such a rule reads the same cells in the whole file as in the file cut down
+    to the scope, so the verdict each version's own validation reached on it
+    is its verdict here.
+    """
+    if scope is None:
+        return None
+    kept: set[str] = set()
+    for opened in versions:
+        book = opened.release.rulebook
+        if book is None:
+            continue
+        tables = template_tables(opened.pack, scope.templates)
+        enforced = book.enforced(opened.pack.info.module)
+        kept.update(rule.rule_id for rule in rules_within(enforced, tables)[0])
+    return frozenset(kept)
+
+
+def _template_choices(
+    earlier: OpenedReturn, later: OpenedReturn, scope: ComparisonScope | None
+) -> tuple[TemplateChoice, ...]:
+    """Every template either version reports, in code order, with who reports it."""
+    reported = [
+        {code for code, filed in filing_indicators(opened.ret, opened.pack).items() if filed}
+        for opened in (earlier, later)
+    ]
+    selected = set(scope.templates) if scope is not None else set()
+    choices = []
+    for code in sorted(reported[0] | reported[1]):
+        in_earlier, in_later = code in reported[0], code in reported[1]
+        only = earlier.name if in_earlier else later.name
+        choices.append(
+            TemplateChoice(
+                code=code,
+                title=template_title(later.pack, code) or template_title(earlier.pack, code),
+                reported_by="both files" if in_earlier and in_later else f"{only} only",
+                selected=code in selected,
+            )
+        )
+    return tuple(choices)
 
 
 def _rule_changes(

@@ -316,8 +316,22 @@ reverses the comparison.
 - **Findings** groups differences by the return and cells implicated. Each finding links to the relevant evidence. Rules on the Bank’s deny list carry their gateway status.
 - **Coverage** shows which checks ran on each file and which linked templates were missing.
 
-**Download brief** exports the comparison of both files as opened. The
-dashboard caches the comparison, so changing a filter or evidence section
+For a parallel run that covers part of the return, open **Compare chosen
+templates only** and tick the templates both systems produce. The list holds
+every template either file reports, and says which file reports it. The
+heading then gives the verdict for those templates: `Equivalent in
+OF07.00.01`, or the number of findings to explain. Below it the page names the
+templates left out and counts the rules that were not run because they also
+read another template. Changed cells, Findings and Rule outcomes follow the
+choice. The blocking counts and Coverage stay those of each whole file, and
+are labelled so. **Compare every template** returns to the whole comparison.
+The address carries the choice (`&templates=OF07.00.01`), so a limited review
+can be bookmarked. The command line equivalent is
+[`rwa-filer compare --templates`](reference.md#a-parallel-run-on-one-or-two-templates).
+
+**Download brief** exports the comparison of both files as opened, limited to
+the templates chosen where some are. The dashboard caches each comparison, one
+per pair of files and choice of templates, so changing a filter or evidence section
 reuses the result. A comparison that takes more than a second runs behind the
 progress page. Two tabs requesting the same pair share the calculation.
 

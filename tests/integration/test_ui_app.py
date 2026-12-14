@@ -383,11 +383,14 @@ def test_filing_page_asks_for_the_entity_before_it_checks_anything(
     assert 'id="filing-verdict"' not in resp.text
 
 
-def test_filing_page_says_why_a_crr_run_has_no_return(client: TestClient, tmp_path: Path) -> None:
-    """PRA001 is the Basel 3.1 return: the page explains, it does not error."""
+def test_filing_page_asks_a_crr_run_for_its_consolidation_basis(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """The basis chooses COREP_OF_IND or COREP_OF_CON: the form offers it, and the page
+    explains — it does not error — when the request carries none."""
     # Arrange
     _seed_irb_run(
-        "ui-filing-crr", date(2027, 3, 31), firb_rwa=1.0, airb_rwa=1.0, results_dir=tmp_path
+        "ui-filing-crr", date(2026, 3, 31), firb_rwa=1.0, airb_rwa=1.0, results_dir=tmp_path
     )
 
     # Act
@@ -395,8 +398,29 @@ def test_filing_page_says_why_a_crr_run_has_no_return(client: TestClient, tmp_pa
 
     # Assert
     assert resp.status_code == 200
-    assert 'id="filing-problem"' in resp.text and "Basel 3.1" in resp.text
+    assert 'name="consolidation_basis"' in resp.text
+    assert 'id="filing-problem"' in resp.text and "individual or consolidated" in resp.text
     assert "/api/filing/package" not in resp.text
+
+
+def test_filing_page_checks_a_crr_run_on_the_eba_module_of_the_chosen_basis(
+    client: TestClient, tmp_path: Path
+) -> None:
+    # Arrange
+    _seed_irb_run(
+        "ui-filing-crr-ind", date(2026, 3, 31), firb_rwa=1.0, airb_rwa=1.0, results_dir=tmp_path
+    )
+
+    # Act
+    resp = client.get(
+        "/results/ui-filing-crr-ind/filing?entity_identifier=5493001KJTIIGC8Y1R12"
+        "&consolidation_basis=individual"
+    )
+
+    # Assert — the verdict is the EBA module's, and the basis is kept on the form.
+    assert resp.status_code == 200
+    assert 'id="filing-verdict"' in resp.text and "COREP_OF_IND" in resp.text
+    assert '<option value="individual" selected>' in resp.text
 
 
 def test_filing_page_shows_the_verdict_and_only_the_downloads_it_allows(

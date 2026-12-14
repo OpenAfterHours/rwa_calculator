@@ -30,16 +30,18 @@ one ``corporate`` sheet answered two published sheets, one ``retail_mortgage``
 sheet four — so no figure on them could be assigned to a published sheet and
 filed.
 
-CRR IS NOT RE-KEYED, AND THAT IS A DECISION. C 08.01 has its own published axis
-— exposure class by own-estimates-or-not, with sovereign sheets and no
-"financial and large corporates" — so it would be a second layout, not this one
-reused. No EBA taxonomy is held to lay it out against: the only source is the
-EBA rule extract, from which ``filing/sheet_maps.py`` reads the seventeen codes
-but not their cells, so a re-key could not be held to its publisher in both
-directions as the Basel 3.1 one is
-(``tests/contracts/test_of08_published_sheets.py``). The filing package is
-written from the PRA001 taxonomy, which is Basel 3.1 only. The CRR sheets
-therefore stay keyed by exposure class, with no Total sheet, exactly as before.
+CRR IS NOT RE-KEYED YET. C 08.01 has its own published axis — exposure class
+by own-estimates-or-not, with sovereign sheets and no "financial and large
+corporates" — so it would be a second layout, not this one reused. When this
+was decided no EBA taxonomy was held to lay it out against. The EBA's
+reporting framework 3.0 taxonomy is now packaged (``rwa-filer`` release 3.0.1)
+and a CRR estate is filed on it (``filing/canonical.py``), so a re-key could
+now be held to its publisher as the Basel 3.1 one is
+(``tests/contracts/test_of08_published_sheets.py``). Until it is, the CRR
+sheets stay keyed by exposure class, with no Total sheet, and a figure on a
+class the EBA splits by own estimates has no single published sheet: it is
+listed as ``sheet_coarser_than_published_axis`` and stops a CRR filing unless
+the caller writes it incomplete on purpose.
 
 SUPERVISORY SLOTTING. The slotting row (0080) "shall only apply to the exposure
 sub-class 'corporate - specialised lending'" (Annex II §3.3.3), and the template

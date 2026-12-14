@@ -9,6 +9,10 @@
   {
    "reason": "Record occurrence-level review measures and decimal arithmetic for filed comparisons. Arelle accepts boe_b0768 at the inclusive penny boundary. On the existing corpus the verdicts and counts agree with the previous version.",
    "engine_sha256": "23b3c69ecc2572f1fbd9bc1f319646726588a897a78b0b50ddc756458edd354c"
+  },
+  {
+   "reason": "DenyEntry gained two fields, publisher and document (None for the Bank's own entries), so an entry's canonical text carries two more empty fields; no verdict, break, order or trace moved (the before/after dumps are identical once the two fields are removed)",
+   "engine_sha256": "701864ccd35e02f6a80486a0ffbf30c18e81829faa509c4ef9e2eab2dea00c72"
   }
  ],
  "corpus": {
@@ -18,7 +22,7 @@
   "seed": 20261122,
   "rules": 1506,
   "rulebook": "c21c7b5e9f",
-  "deny_list": "e8f4a8a0d6",
+  "deny_list": "671e7f9ed6",
   "issue_register": "a59a0126a3",
   "returns": {
    "open_axes": {
@@ -423,16 +427,16 @@
     "report": "6ba50c7ed3",
     "rules_in_order": "cb008a3690",
     "results_changed_from_evaluate_rules": {
-     "boe_b0272": "79999d9679",
-     "boe_b0274": "eca3c3fe94",
-     "boe_b0710": "b98d300ce5",
-     "boe_b0710_1": "da7ba29ea1",
-     "boe_b0710_2": "7d0bab8b36",
-     "boe_b0710_3": "ea6b240568",
-     "boe_b0746": "4f35220b23",
-     "corpus_icmp_le": "29be80ffb4",
-     "corpus_warning": "212941751b",
-     "corpus_deactivated": "d6c57600e7"
+     "boe_b0272": "af3cc38a6a",
+     "boe_b0274": "1fdbed94d8",
+     "boe_b0710": "1f5fd2b41e",
+     "boe_b0710_1": "e30d68a22f",
+     "boe_b0710_2": "02c565b4e5",
+     "boe_b0710_3": "2cca037550",
+     "boe_b0746": "4e76f94d16",
+     "corpus_icmp_le": "015ab2d505",
+     "corpus_warning": "8fea05fb09",
+     "corpus_deactivated": "6fd8fafc82"
     }
    },
    "trace_return": {
@@ -550,16 +554,16 @@
      "report": "6ba50c7ed3",
      "rules_in_order": "cb008a3690",
      "results_changed_from_evaluate_rules": {
-      "boe_b0272": "79999d9679",
-      "boe_b0274": "eca3c3fe94",
-      "boe_b0710": "b98d300ce5",
-      "boe_b0710_1": "da7ba29ea1",
-      "boe_b0710_2": "7d0bab8b36",
-      "boe_b0710_3": "ea6b240568",
-      "boe_b0746": "4f35220b23",
-      "corpus_icmp_le": "29be80ffb4",
-      "corpus_warning": "212941751b",
-      "corpus_deactivated": "d6c57600e7"
+      "boe_b0272": "af3cc38a6a",
+      "boe_b0274": "1fdbed94d8",
+      "boe_b0710": "1f5fd2b41e",
+      "boe_b0710_1": "e30d68a22f",
+      "boe_b0710_2": "02c565b4e5",
+      "boe_b0710_3": "2cca037550",
+      "boe_b0746": "4e76f94d16",
+      "corpus_icmp_le": "015ab2d505",
+      "corpus_warning": "8fea05fb09",
+      "corpus_deactivated": "6fd8fafc82"
      }
     },
     "trace": {
@@ -1037,16 +1041,16 @@
     "report": "3f6c1961e3",
     "rules_in_order": "cb008a3690",
     "results_changed_from_evaluate_rules": {
-     "boe_b0272": "79999d9679",
-     "boe_b0274": "eca3c3fe94",
-     "boe_b0710": "60b297241a",
-     "boe_b0710_1": "6c3125cd33",
-     "boe_b0710_2": "cf74173efe",
-     "boe_b0710_3": "df5d557709",
-     "boe_b0746": "7332103891",
-     "corpus_icmp_le": "29be80ffb4",
-     "corpus_warning": "212941751b",
-     "corpus_deactivated": "d6c57600e7"
+     "boe_b0272": "af3cc38a6a",
+     "boe_b0274": "1fdbed94d8",
+     "boe_b0710": "7c11cb7be9",
+     "boe_b0710_1": "a0d05297db",
+     "boe_b0710_2": "edffea6b93",
+     "boe_b0710_3": "dbd2489578",
+     "boe_b0746": "913556c116",
+     "corpus_icmp_le": "015ab2d505",
+     "corpus_warning": "8fea05fb09",
+     "corpus_deactivated": "6fd8fafc82"
     }
    },
    "trace_return": {
@@ -1264,16 +1268,16 @@
      "report": "3f6c1961e3",
      "rules_in_order": "cb008a3690",
      "results_changed_from_evaluate_rules": {
-      "boe_b0272": "79999d9679",
-      "boe_b0274": "eca3c3fe94",
-      "boe_b0710": "60b297241a",
-      "boe_b0710_1": "6c3125cd33",
-      "boe_b0710_2": "cf74173efe",
-      "boe_b0710_3": "df5d557709",
-      "boe_b0746": "7332103891",
-      "corpus_icmp_le": "29be80ffb4",
-      "corpus_warning": "212941751b",
-      "corpus_deactivated": "d6c57600e7"
+      "boe_b0272": "af3cc38a6a",
+      "boe_b0274": "1fdbed94d8",
+      "boe_b0710": "7c11cb7be9",
+      "boe_b0710_1": "a0d05297db",
+      "boe_b0710_2": "edffea6b93",
+      "boe_b0710_3": "dbd2489578",
+      "boe_b0746": "913556c116",
+      "corpus_icmp_le": "015ab2d505",
+      "corpus_warning": "8fea05fb09",
+      "corpus_deactivated": "6fd8fafc82"
      }
     },
     "trace": {
@@ -1534,16 +1538,16 @@
     "report": "6a4d38d98e",
     "rules_in_order": "cb008a3690",
     "results_changed_from_evaluate_rules": {
-     "boe_b0272": "79999d9679",
-     "boe_b0274": "eca3c3fe94",
-     "boe_b0710": "b98d300ce5",
-     "boe_b0710_1": "da7ba29ea1",
-     "boe_b0710_2": "7d0bab8b36",
-     "boe_b0710_3": "ea6b240568",
-     "boe_b0746": "4a7c1626e0",
-     "corpus_icmp_le": "cf2930611d",
-     "corpus_warning": "975151ed10",
-     "corpus_deactivated": "12e4373e9c"
+     "boe_b0272": "af3cc38a6a",
+     "boe_b0274": "1fdbed94d8",
+     "boe_b0710": "1f5fd2b41e",
+     "boe_b0710_1": "e30d68a22f",
+     "boe_b0710_2": "02c565b4e5",
+     "boe_b0710_3": "2cca037550",
+     "boe_b0746": "a15d2bb1fd",
+     "corpus_icmp_le": "12cabed495",
+     "corpus_warning": "19cc1ecc16",
+     "corpus_deactivated": "cba133bc22"
     }
    },
    "trace_return": {
@@ -1640,16 +1644,16 @@
      "report": "6a4d38d98e",
      "rules_in_order": "cb008a3690",
      "results_changed_from_evaluate_rules": {
-      "boe_b0272": "79999d9679",
-      "boe_b0274": "eca3c3fe94",
-      "boe_b0710": "b98d300ce5",
-      "boe_b0710_1": "da7ba29ea1",
-      "boe_b0710_2": "7d0bab8b36",
-      "boe_b0710_3": "ea6b240568",
-      "boe_b0746": "4a7c1626e0",
-      "corpus_icmp_le": "cf2930611d",
-      "corpus_warning": "975151ed10",
-      "corpus_deactivated": "12e4373e9c"
+      "boe_b0272": "af3cc38a6a",
+      "boe_b0274": "1fdbed94d8",
+      "boe_b0710": "1f5fd2b41e",
+      "boe_b0710_1": "e30d68a22f",
+      "boe_b0710_2": "02c565b4e5",
+      "boe_b0710_3": "2cca037550",
+      "boe_b0746": "a15d2bb1fd",
+      "corpus_icmp_le": "12cabed495",
+      "corpus_warning": "19cc1ecc16",
+      "corpus_deactivated": "cba133bc22"
      }
     },
     "trace": {
@@ -2753,16 +2757,16 @@
     "report": "8ded959c60",
     "rules_in_order": "cb008a3690",
     "results_changed_from_evaluate_rules": {
-     "boe_b0272": "b8eb06d7be",
-     "boe_b0274": "c91e09aed0",
-     "boe_b0710": "b98d300ce5",
-     "boe_b0710_1": "52e8970cc6",
-     "boe_b0710_2": "7d0bab8b36",
-     "boe_b0710_3": "36f632b1aa",
-     "boe_b0746": "7c63888863",
-     "corpus_icmp_le": "9c97ef9f73",
-     "corpus_warning": "d9438cfc80",
-     "corpus_deactivated": "25901e6e72"
+     "boe_b0272": "0d7679ea46",
+     "boe_b0274": "a6d4ce12ea",
+     "boe_b0710": "1f5fd2b41e",
+     "boe_b0710_1": "c124da02d9",
+     "boe_b0710_2": "02c565b4e5",
+     "boe_b0710_3": "1ec9af8ab5",
+     "boe_b0746": "737c4d8dc0",
+     "corpus_icmp_le": "2ec888e3c5",
+     "corpus_warning": "bd7550677c",
+     "corpus_deactivated": "810c48530d"
     }
    },
    "trace_return": {
@@ -3057,16 +3061,16 @@
      "report": "8ded959c60",
      "rules_in_order": "cb008a3690",
      "results_changed_from_evaluate_rules": {
-      "boe_b0272": "b8eb06d7be",
-      "boe_b0274": "c91e09aed0",
-      "boe_b0710": "b98d300ce5",
-      "boe_b0710_1": "52e8970cc6",
-      "boe_b0710_2": "7d0bab8b36",
-      "boe_b0710_3": "36f632b1aa",
-      "boe_b0746": "7c63888863",
-      "corpus_icmp_le": "9c97ef9f73",
-      "corpus_warning": "d9438cfc80",
-      "corpus_deactivated": "25901e6e72"
+      "boe_b0272": "0d7679ea46",
+      "boe_b0274": "a6d4ce12ea",
+      "boe_b0710": "1f5fd2b41e",
+      "boe_b0710_1": "c124da02d9",
+      "boe_b0710_2": "02c565b4e5",
+      "boe_b0710_3": "1ec9af8ab5",
+      "boe_b0746": "737c4d8dc0",
+      "corpus_icmp_le": "2ec888e3c5",
+      "corpus_warning": "bd7550677c",
+      "corpus_deactivated": "810c48530d"
      }
     },
     "trace": {
@@ -3133,16 +3137,16 @@
     "report": "fbfbd21a06",
     "rules_in_order": "cb008a3690",
     "results_changed_from_evaluate_rules": {
-     "boe_b0272": "79999d9679",
-     "boe_b0274": "eca3c3fe94",
-     "boe_b0710": "60b297241a",
-     "boe_b0710_1": "6c3125cd33",
-     "boe_b0710_2": "cf74173efe",
-     "boe_b0710_3": "df5d557709",
-     "boe_b0746": "4a7c1626e0",
-     "corpus_icmp_le": "9c97ef9f73",
-     "corpus_warning": "d9438cfc80",
-     "corpus_deactivated": "d6c57600e7"
+     "boe_b0272": "af3cc38a6a",
+     "boe_b0274": "1fdbed94d8",
+     "boe_b0710": "7c11cb7be9",
+     "boe_b0710_1": "a0d05297db",
+     "boe_b0710_2": "edffea6b93",
+     "boe_b0710_3": "dbd2489578",
+     "boe_b0746": "a15d2bb1fd",
+     "corpus_icmp_le": "2ec888e3c5",
+     "corpus_warning": "bd7550677c",
+     "corpus_deactivated": "6fd8fafc82"
     }
    },
    "trace_return": {
@@ -3168,16 +3172,16 @@
      "report": "fbfbd21a06",
      "rules_in_order": "cb008a3690",
      "results_changed_from_evaluate_rules": {
-      "boe_b0272": "79999d9679",
-      "boe_b0274": "eca3c3fe94",
-      "boe_b0710": "60b297241a",
-      "boe_b0710_1": "6c3125cd33",
-      "boe_b0710_2": "cf74173efe",
-      "boe_b0710_3": "df5d557709",
-      "boe_b0746": "4a7c1626e0",
-      "corpus_icmp_le": "9c97ef9f73",
-      "corpus_warning": "d9438cfc80",
-      "corpus_deactivated": "d6c57600e7"
+      "boe_b0272": "af3cc38a6a",
+      "boe_b0274": "1fdbed94d8",
+      "boe_b0710": "7c11cb7be9",
+      "boe_b0710_1": "a0d05297db",
+      "boe_b0710_2": "edffea6b93",
+      "boe_b0710_3": "dbd2489578",
+      "boe_b0746": "a15d2bb1fd",
+      "corpus_icmp_le": "2ec888e3c5",
+      "corpus_warning": "bd7550677c",
+      "corpus_deactivated": "6fd8fafc82"
      }
     },
     "trace": {

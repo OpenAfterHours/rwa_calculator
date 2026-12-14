@@ -11,6 +11,9 @@ Key responsibilities:
   nothing stands in the way; a file with figures left out or rules broken is
   offered only under a label that says so; a structure finding offers nothing,
   because no valid file can be written from it.
+- Carry the consolidation basis a CRR run is checked on into every link: it
+  chooses the module (COREP_OF_IND or COREP_OF_CON), so a download must be the
+  return the verdict was for.
 
 This module holds no filing logic: every number comes from the payload, which
 ``rwa_calc.reporting.filing`` and ``rwa-filer`` produce.
@@ -18,6 +21,7 @@ This module holds no filing logic: every number comes from the payload, which
 References:
 - src/rwa_calc/api/rest.py — ``filing_status`` / ``filing_package``
 - Bank of England Banking Taxonomy v4.1.1 (PRA001); BoE XBRL Filing Manual
+- EBA reporting framework 3.0, taxonomy 3.0.1 (COREP_OF_IND, COREP_OF_CON)
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ _HEADLINES: Final[Mapping[str | None, tuple[str, str]]] = {
     ),
     BLOCKED_BY_UNPLACED: (
         "warn",
-        "Not written: this run reports figures the PRA001 taxonomy has no cell for. A file "
+        "Not written: this run reports figures the taxonomy has no cell for. A file "
         "without them would be an incomplete return.",
     ),
     BLOCKED_BY_STRUCTURE: (
@@ -53,7 +57,7 @@ _HEADLINES: Final[Mapping[str | None, tuple[str, str]]] = {
     ),
     BLOCKED_BY_RULES: (
         "error",
-        "Not written: the return breaks validation rules the Bank of England's gateway would "
+        "Not written: the return breaks published validation rules the gateway would "
         "reject it for.",
     ),
 }
@@ -81,8 +85,12 @@ class FilingPage:
         run_id / framework: The run the page is about.
         entity_identifier: The identifier the verdict was asked for; empty
             before the form is submitted.
-        problem: Why there is no verdict (not a Basel 3.1 run, no taxonomy for
-            the date); empty otherwise.
+        consolidation_basis: The basis a CRR verdict was asked on, where the
+            run has none of its own; empty otherwise.
+        bases: The bases the form offers — set only for a CRR run with no
+            basis of its own, where the basis chooses the module.
+        problem: Why there is no verdict (a CRR run with no basis, no taxonomy
+            for the estate); empty otherwise.
         status: The REST verdict payload, or ``None`` before the form is
             submitted or where there is a ``problem``.
         review: The verdict with every override applied — what would still
@@ -97,6 +105,8 @@ class FilingPage:
     run_id: str
     framework: str
     entity_identifier: str = ""
+    consolidation_basis: str = ""
+    bases: tuple[str, ...] = ()
     problem: str = ""
     status: Mapping[str, Any] | None = None
     review: Mapping[str, Any] | None = None
@@ -112,6 +122,8 @@ def filing_page(
     framework: str,
     *,
     entity_identifier: str = "",
+    consolidation_basis: str = "",
+    bases: tuple[str, ...] = (),
     status: Mapping[str, Any] | None = None,
     review: Mapping[str, Any] | None = None,
     problem: str = "",
@@ -122,13 +134,23 @@ def filing_page(
         run_id: The run.
         framework: Its framework label, for the heading.
         entity_identifier: The reporting entity's identifier, as entered.
+        consolidation_basis: The basis chosen for a CRR run with none of its
+            own; carried into every download link.
+        bases: The bases to offer on the form.
         status: ``api.rest.filing_status``'s payload for that identifier.
         review: The same with ``allow_incomplete`` and ``allow_rule_breaks``;
             omitted, no file for review is offered.
         problem: Why no verdict could be reached, in place of ``status``.
     """
     if status is None:
-        return FilingPage(run_id, framework, entity_identifier=entity_identifier, problem=problem)
+        return FilingPage(
+            run_id,
+            framework,
+            entity_identifier=entity_identifier,
+            consolidation_basis=consolidation_basis,
+            bases=bases,
+            problem=problem,
+        )
     blocked_by = status["blocked_by"]
     tone, headline = _HEADLINES.get(blocked_by, _HEADLINES[BLOCKED_BY_STRUCTURE])
     validated = status if status.get("validation") else (review or status)
@@ -138,11 +160,18 @@ def filing_page(
         run_id=run_id,
         framework=framework,
         entity_identifier=entity_identifier,
+        consolidation_basis=consolidation_basis,
+        bases=bases,
         status=status,
         review=review,
         tone=tone,
         headline=headline,
-        downloads=_downloads(run_id, entity_identifier, blocked_by, reviewable=reviewable),
+        downloads=_downloads(
+            run_id,
+            {"entity_identifier": entity_identifier, "consolidation_basis": consolidation_basis},
+            blocked_by,
+            reviewable=reviewable,
+        ),
         findings=findings[:FINDINGS_SHOWN],
         findings_hidden=max(0, len(findings) - FINDINGS_SHOWN),
     )
@@ -154,17 +183,19 @@ def filing_page(
 
 
 def _downloads(
-    run_id: str, entity_identifier: str, blocked_by: str | None, *, reviewable: bool
+    run_id: str, asked: Mapping[str, str], blocked_by: str | None, *, reviewable: bool
 ) -> tuple[Download, ...]:
     """The downloads the verdict allows.
 
     Nothing in the way: the return. Otherwise, where a file can still be
     written with the overrides (``reviewable``): that file, labelled for what
     it is. A structure finding leaves nothing to offer — no valid file exists.
+    ``asked`` is what the verdict was asked for (the identifier, and the basis
+    where one was chosen); every link asks for the same.
     """
 
     def url(**allow: bool) -> str:
-        query = {"run_id": run_id, "entity_identifier": entity_identifier}
+        query = {"run_id": run_id, **{name: value for name, value in asked.items() if value}}
         query.update({name: "true" for name, wanted in allow.items() if wanted})
         return f"/api/filing/package?{urlencode(query)}"
 

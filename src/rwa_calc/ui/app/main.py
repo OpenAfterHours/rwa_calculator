@@ -498,6 +498,7 @@ def _register_pages(app: FastAPI) -> None:
         run_id: str,
         entity_identifier: str | None = None,
         prior_run_id: str | None = None,
+        consolidation_basis: str | None = None,
     ) -> HTMLResponse:
         """Show whether a completed run can be filed as the PRA's XBRL return.
 
@@ -505,25 +506,42 @@ def _register_pages(app: FastAPI) -> None:
         stands, for the verdict, and with every override, to learn whether a
         file for review can be written at all and to show the validation
         findings even where unplaced figures stop the return being validated.
-        Before an identifier is entered only the form is shown. A run there is
-        no such return for (CRR, or a date no packaged taxonomy covers) is the
-        same page with the reason, not an error page.
+        Before an identifier is entered only the form is shown. A CRR run with
+        no consolidation basis of its own is offered the bases to choose from,
+        because the basis chooses its module (COREP_OF_IND or COREP_OF_CON). A
+        run there is no such return for (a CRR run with no basis, or no
+        packaged taxonomy) is the same page with the reason, not an error page.
         """
         response = get_run(run_id)
         if response is None:
             return _not_found(request, "That result has expired or does not exist.")
         identifier = (entity_identifier or "").strip()
+        bases = (
+            tuple(basis.value for basis in ReportingBasis)
+            if response.framework == "CRR" and response.reporting_basis is None
+            else ()
+        )
+        chosen = (consolidation_basis or "").strip() if bases else ""
         status = review = None
         problem = ""
-        if identifier:
+        basis = None
+        if chosen:
             try:
-                status = filing_status(run_id, identifier, prior_run_id=prior_run_id)
+                basis = ReportingBasis(chosen)
+            except ValueError:
+                problem = f"Unknown consolidation basis {chosen!r}."
+        if identifier and not problem:
+            try:
+                status = filing_status(
+                    run_id, identifier, prior_run_id=prior_run_id, consolidation_basis=basis
+                )
                 review = filing_status(
                     run_id,
                     identifier,
                     prior_run_id=prior_run_id,
                     allow_incomplete=True,
                     allow_rule_breaks=True,
+                    consolidation_basis=basis,
                 )
             except HTTPException as exc:
                 status = review = None
@@ -532,6 +550,8 @@ def _register_pages(app: FastAPI) -> None:
             run_id,
             response.framework,
             entity_identifier=identifier,
+            consolidation_basis=chosen,
+            bases=bases,
             status=status,
             review=review,
             problem=problem,

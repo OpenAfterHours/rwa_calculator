@@ -3,7 +3,7 @@ Build, check or re-measure one rwa-filer taxonomy release published by the EBA.
 
 The owner's command for packaging an EBA reporting-framework release into
 ``packages/rwa-filer`` — the COREP own-funds modules UK CRR firms file before
-the Bank's own taxonomy replaces them. It runs ``rwa_filer.release_build_eba``
+the Bank's own taxonomy replaces them. It runs ``rwa_filer.eba.release_build``
 against this checkout's package source; nothing here is shipped.
 
 Usage:
@@ -38,7 +38,7 @@ Exit codes:
     2  usage error
 
 References:
-- rwa_filer.release_build_eba — what each step does
+- rwa_filer.eba.release_build — what each step does
 - docs/plans/taxonomy-release-selection.md — §7 (making a release quick)
 """
 
@@ -51,18 +51,18 @@ import sys
 import time
 from pathlib import Path
 
+from rwa_filer.eba.release_build import (
+    EbaFilesError,
+    build_eba_release,
+    check_eba_release,
+    find_eba_files,
+)
 from rwa_filer.release import DEFAULT_PUBLISHER
 from rwa_filer.release_build import (
     dump_measurements,
     listed_entry,
     listed_releases,
     measure_release,
-)
-from rwa_filer.release_build_eba import (
-    EbaFilesError,
-    build_eba_release,
-    check_eba_release,
-    find_eba_files,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent

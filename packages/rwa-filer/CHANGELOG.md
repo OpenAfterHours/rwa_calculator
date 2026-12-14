@@ -8,14 +8,14 @@ and released independently of `rwa-calc`; its release tags are prefixed
 
 ### Added
 - **EBA reporting framework 3.0 (release `3.0.1`) for UK CRR COREP own funds.** The two modules UK CRR firms file before PRA001 replaces them on 1 January 2027 are now packaged: `COREP_OF_IND` (69 tables) and `COREP_OF_CON` (71 tables), valid 1 January 2022 to 31 December 2026. `resolve_release`, `validate_return`, the instance reader and writer, `build_filing` and `rwa-filer validate` / `build --taxonomy 3.0.1` take them as they take PRA001. Each pack holds every fact of the EBA's own sample instance for its module, which the build checks. The release ships no rule book: the EBA's 3.0 validation rules are not imported, so a return on it is checked for its structure only, and `build_filing` reports `VAL003` and writes it only with `allow_rule_breaks` (never as submittable).
-- `rwa_filer.taxonomy.linkbase_compiler.compile_pack_from_taxonomy` compiles a pack from an EBA taxonomy's own XBRL files (rendering linkbase, hypercubes and dictionary) rather than from a DPM database. Tables a release reuses unchanged from an earlier one are read from that release's full taxonomy (for 3.0, the 2.10 full taxonomy). Open axes are kept open, as PRA001's are.
-- `rwa_filer.release_build_eba` and `scripts/build_filer_eba_release.py VERSION [--check | --measure-only]` build, check or re-measure an EBA release from the downloads under `.taxonomy/eba-<version>/`.
+- `rwa_filer.eba.linkbase_compiler.compile_pack_from_taxonomy` compiles a pack from an EBA taxonomy's own XBRL files (rendering linkbase, hypercubes and dictionary) rather than from a DPM database. Tables a release reuses unchanged from an earlier one are read from that release's full taxonomy (for 3.0, the 2.10 full taxonomy). Open axes are kept open, as PRA001's are.
+- `rwa_filer.eba.release_build` and `scripts/build_filer_eba_release.py VERSION [--check | --measure-only]` build, check or re-measure an EBA release from the downloads under `.taxonomy/eba-<version>/`.
 - `rule_releases()`, `release_publisher(version)` and `release_without_rules(version)` in `rwa_filer.release`. A `releases.json` entry may name its `publisher` (the Bank of England by default) and say why it has no rules (`without_rules`).
 
 ### Changed
 - `rwa-filer rulebook deny-list` and `rulebook issues` with no `--taxonomy` now show the releases that ship rules, not every shipped release. Naming `--taxonomy 3.0.1` is refused with the reason the release has no rules.
 - `release_issues(version)` for a release with no rules returns an empty register in its own publisher's name.
-- `rwa_filer.release_build.build_release` refuses a release that the Bank did not publish, and names `release_build_eba` instead.
+- `rwa_filer.release_build.build_release` refuses a release that the Bank did not publish, and names `rwa_filer.eba.release_build` instead.
 
 ---
 

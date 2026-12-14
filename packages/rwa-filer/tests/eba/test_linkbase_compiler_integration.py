@@ -3,7 +3,7 @@ The linkbase compiler against the EBA's real 3.0.1 publication — opt-in, never
 
 Pipeline position:
     EBA framework + dictionary packages (+ the 2.10 full taxonomy for reused tables)
-        -> release_build_eba.build_eba_release -> the packs
+        -> eba.release_build.build_eba_release -> the packs
         -> every fact of the EBA's own sample for each module is a data point
 
 The EBA's packages are not redistributed, so this test is SKIPPED unless
@@ -12,7 +12,7 @@ The EBA's packages are not redistributed, so this test is SKIPPED unless
 ``dictionary/``, ``earlier/``, ``layout/``, ``samples/``). Run it with:
 
     RWA_FILER_EBA_DIR=.taxonomy/eba-3.0.1 \\
-        uv run pytest packages/rwa-filer/tests/taxonomy/test_linkbase_compiler_integration.py -q
+        uv run pytest packages/rwa-filer/tests/eba/test_linkbase_compiler_integration.py -q
 
 What it holds: the packaged 3.0.1 packs are exactly what the publication
 compiles to (byte for byte), and each module's sample reads back with no fact
@@ -28,8 +28,8 @@ from pathlib import Path
 import pytest
 
 import rwa_filer
+from rwa_filer.eba.release_build import check_eba_release, find_eba_files
 from rwa_filer.release_build import PACKS_SUBDIR, sample_problem
-from rwa_filer.release_build_eba import check_eba_release, find_eba_files
 from rwa_filer.taxonomy.pack import load_packaged
 
 VERSION = "3.0.1"

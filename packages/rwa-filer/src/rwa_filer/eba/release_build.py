@@ -15,7 +15,7 @@ Key responsibilities:
   (``framework/``, ``dictionary/``, ``earlier/``, ``layout/``, ``samples/``),
   each a taxonomy package as a zip or an extracted tree.
 - Compile every module ``releases.json`` gives the release (the modules of its
-  ``applies_from``) from the taxonomy alone (``taxonomy.linkbase_compiler``),
+  ``applies_from``) from the taxonomy alone (``eba.linkbase_compiler``),
   dated as ``releases.json`` dates it: the EBA's entry points carry the date
   the EBA published them, not the date a UK return first files against them.
 - Hold each to the publisher's sample for it (``release_build.sample_problem``):
@@ -48,6 +48,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+from rwa_filer.eba.linkbase_compiler import compile_pack_from_taxonomy, read_key_codes
 from rwa_filer.release import DEFAULT_PUBLISHER, RELEASES_FILE
 from rwa_filer.release_build import (
     PACKS_SUBDIR,
@@ -55,7 +56,6 @@ from rwa_filer.release_build import (
     listed_entry,
     sample_problem,
 )
-from rwa_filer.taxonomy.linkbase_compiler import compile_pack_from_taxonomy, read_key_codes
 from rwa_filer.taxonomy.pack import PACK_FILE, load_pack, write_pack
 
 if TYPE_CHECKING:

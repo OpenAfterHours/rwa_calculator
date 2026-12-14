@@ -101,7 +101,7 @@ MEMBER_TYPED_PREFIX: Final = "*typed:"
 #: the annotated workbook the hypercubes accept; ``linkbase``: a cell the workbook
 #: greys out and the hypercubes accept all the same; ``rendering``: a cell of the
 #: table linkbase's own grid the hypercubes accept, for a taxonomy compiled with
-#: no annotated workbook (``linkbase_compiler``).
+#: no annotated workbook (``rwa_filer.eba.linkbase_compiler``).
 SOURCE_WORKBOOK: Final = "workbook"
 SOURCE_LINKBASE: Final = "linkbase"
 SOURCE_RENDERING: Final = "rendering"

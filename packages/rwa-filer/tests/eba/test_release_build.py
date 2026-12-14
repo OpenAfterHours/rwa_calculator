@@ -1,5 +1,5 @@
 """
-Building an EBA taxonomy release from its publication — ``rwa_filer.release_build_eba``.
+Building an EBA taxonomy release from its publication — ``rwa_filer.eba.release_build``.
 
 Run on the miniature EBA publication ``eba_taxonomy_builders`` lays out (module
 ``DEMO_OF``): a framework and a dictionary package, an earlier release's
@@ -29,15 +29,15 @@ import pytest
 import eba_taxonomy_builders as eba
 from pack_builders import VALID_LEI
 from rwa_filer import release_build
-from rwa_filer.model import CanonicalReturn, ReturnHeader
-from rwa_filer.release_build import build_release
-from rwa_filer.release_build_eba import (
+from rwa_filer.eba.linkbase_compiler import compile_pack_from_taxonomy, read_key_codes
+from rwa_filer.eba.release_build import (
     EbaFilesError,
     build_eba_release,
     check_eba_release,
     find_eba_files,
 )
-from rwa_filer.taxonomy.linkbase_compiler import compile_pack_from_taxonomy, read_key_codes
+from rwa_filer.model import CanonicalReturn, ReturnHeader
+from rwa_filer.release_build import build_release
 from rwa_filer.taxonomy.pack import PACK_FILE, load_pack, write_pack
 from rwa_filer.xbrl.writer import write_instance
 

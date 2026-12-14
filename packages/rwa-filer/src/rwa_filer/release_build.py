@@ -244,7 +244,7 @@ def build_release(
     if publisher != DEFAULT_PUBLISHER:
         raise ValueError(
             f"{version} is published by {publisher}, not the Bank of England: build it "
-            "with rwa_filer.release_build_eba"
+            "with rwa_filer.eba.release_build"
         )
     packs_root, rulebooks_root = root / PACKS_SUBDIR, root / RULEBOOKS_SUBDIR
     _remove_release(version, packs_root, rulebooks_root)

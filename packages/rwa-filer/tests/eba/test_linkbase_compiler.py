@@ -36,10 +36,10 @@ import polars as pl
 import pytest
 
 import eba_taxonomy_builders as eba
+from rwa_filer.eba.dictionary import hierarchy_members, read_xbrl_dictionary
+from rwa_filer.eba.linkbase_compiler import compile_pack_from_taxonomy, read_key_codes
 from rwa_filer.model import CanonicalReturn, ReturnHeader
 from rwa_filer.taxonomy import _linkbase
-from rwa_filer.taxonomy._dictionary import hierarchy_members, read_xbrl_dictionary
-from rwa_filer.taxonomy.linkbase_compiler import compile_pack_from_taxonomy, read_key_codes
 from rwa_filer.taxonomy.pack import SOURCE_RENDERING, load_pack, write_pack
 from rwa_filer.xbrl.reader import read_instance
 from rwa_filer.xbrl.writer import write_instance

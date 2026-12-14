@@ -9,7 +9,7 @@ Pipeline position:
 
 Key responsibilities:
 - Lay each table of one entry point out from its RENDERING linkbase
-  (``_rendering``): the x breakdown's ordinates are the columns, the y
+  (``eba.rendering``): the x breakdown's ordinates are the columns, the y
   breakdown's the rows (or, where y is an aspect node, the open-row keys), and
   each z breakdown a fixed list of sheets or an open sheet axis.
 - Give each cell the data point its ordinates' aspect rules make: the metric,
@@ -20,7 +20,7 @@ Key responsibilities:
   closed hypercube accepts its data point. A cell of the grid they reject is a
   cell the publisher greys out, and is counted, not emitted.
 - Take metrics, dimensions, defaults, typed elements and enumeration member
-  lists from the DICTIONARY taxonomy (``_dictionary``), and each open axis' or
+  lists from the DICTIONARY taxonomy (``eba.dictionary``), and each open axis' or
   open key's members from what the hypercubes allow for its dimension.
 - Supply the code of each open-row key column, which only the publisher's
   layout workbook prints (``read_key_codes``): an aspect node has no rc-code.
@@ -45,10 +45,10 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any, Final
 
+from rwa_filer.eba.dictionary import hierarchy_members, read_xbrl_dictionary
+from rwa_filer.eba.rendering import AXIS_X, AXIS_Y, AXIS_Z, read_rendered_table
 from rwa_filer.inputs import load_workbook
 from rwa_filer.taxonomy import _linkbase
-from rwa_filer.taxonomy._dictionary import hierarchy_members, read_xbrl_dictionary
-from rwa_filer.taxonomy._rendering import AXIS_X, AXIS_Y, AXIS_Z, read_rendered_table
 from rwa_filer.taxonomy.compiler import (
     CompiledCell,
     CompiledTable,
@@ -71,9 +71,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
-    from rwa_filer.taxonomy._dictionary import XbrlDictionary
+    from rwa_filer.eba.dictionary import XbrlDictionary
+    from rwa_filer.eba.rendering import Ordinate, RenderedTable
     from rwa_filer.taxonomy._linkbase import Hypercubes, ModuleTable, TaxonomyPackage
-    from rwa_filer.taxonomy._rendering import Ordinate, RenderedTable
 
 logger = logging.getLogger(__name__)
 

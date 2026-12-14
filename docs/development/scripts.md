@@ -445,7 +445,7 @@ The counterpart of `build_filer_release.py` for a release the EBA published, whi
 is how UK CRR firms file COREP own funds until 31 December 2026 (release `3.0.1`:
 `COREP_OF_IND` and `COREP_OF_CON`). The EBA publishes no DPM database for the
 release, so each module's pack is compiled from the taxonomy's own XBRL files by
-`rwa_filer.taxonomy.linkbase_compiler`. Every fact of the EBA's sample instance for
+`rwa_filer.eba.linkbase_compiler`. Every fact of the EBA's sample instance for
 the module must be a data point of the pack. No rule book is built; the release's
 `without_rules` entry in `releases.json` says why. `build_filer_release.py`
 refuses a release that the Bank did not publish.
@@ -460,7 +460,7 @@ The downloads are read from `.taxonomy/eba-<version>/` (git-ignored), one folder
 per part of the publication: `framework/`, `dictionary/`, `earlier/` (the full
 taxonomy of each earlier release whose tables this one reuses; for 3.0, the 2.10
 full taxonomy), `layout/` (the annotated table layout workbook) and `samples/`.
-`packages/rwa-filer/tests/taxonomy/test_linkbase_compiler_integration.py` runs the
+`packages/rwa-filer/tests/eba/test_linkbase_compiler_integration.py` runs the
 check against those files when `RWA_FILER_EBA_DIR` names the folder, and skips
 otherwise.
 

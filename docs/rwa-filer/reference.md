@@ -69,7 +69,7 @@ turn it back on before serving.
 | File readers (Parquet, CSV, Excel, XBRL) and `rwa-filer validate` | Available |
 | Evidence export: every rule outcome, evaluation and comparison behind a verdict, fingerprinted and versioned (`--evidence`) | Available |
 | XBRL submission file: `rwa-filer build` writes the instance, a zip where required, and a manifest | Available |
-| Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ | Available |
+| Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ, on the whole return or on [chosen templates](#a-parallel-run-on-one-or-two-templates) | Available |
 | Arelle referee: `rwa-filer referee` runs an independent XBRL processor on a written file and compares its verdict on every rule with this package's own | Available (needs Arelle and the Bank's taxonomy package) |
 | Local web dashboard: `rwa-filer dash` — the verdict, the rules and the template grid in a browser ([guide](dash.md)) | Available |
 | Agent review over MCP with `rwa-filer mcp` or `rwa-filer dash --mcp` | Available |
@@ -321,6 +321,11 @@ because Arelle evaluates each row twice there. The EBA's samples are not
 redistributed, so that comparison runs only where you supply them. A smaller
 comparison, on a return written for the purpose, runs with the package's tests.
 The Bank's gateway was not part of the comparison.
+
+A parallel run on one template takes these modules' template names:
+`rwa-filer compare current-system.xbrl rwa-filer.xbrl --templates "C 07.00"`
+compares C 07.00 alone (see
+[A parallel run on one or two templates](#a-parallel-run-on-one-or-two-templates)).
 
 This release is removed after the last 2026 return has been filed. The version
 that last ships it will still validate and write a 2026 resubmission.
@@ -1104,6 +1109,80 @@ each other as the same.
     comparison shows where they part and what the Bank's rules say about each
     side. Whether the figures are right rests on how they were calculated.
 
+### A parallel run on one or two templates
+
+```bash
+uvx rwa-filer@latest compare current-system.xbrl rwa-filer.xbrl --templates "OF 07.00"
+```
+
+A move to a new system rarely starts with the whole return. `--templates`
+limits the comparison to the templates named, so two systems can be proved
+against each other on OF 07.00 before both produce the rest. Compared whole,
+such a pair is `DIFFERENT` for reasons that have nothing to do with the
+template under test: every template only one side produces is a difference.
+
+```text
+EQUIVALENT in OF07.00.01: the same header, and no difference in the templates compared beyond the rounding the files state
+  baseline   current-system.xbrl
+  candidate  rwa-filer.xbrl
+  compared   OF07.00.01 only
+  left out   11 other templates either return reports: C01.00.01, C08.04.01, OF02.00.01, OF02.01.01,
+             OF08.01.01, OF08.02.01, OF08.03.01, OF08.06.01, OF08.07.01, OF09.01.01, OF09.02.01
+
+      831 cells
+      800  the same
+       31  within the rounding both files state
+        0  a zero in one return, nothing in the other
+        0  in a template only one return reports
+        0  material differences, in the findings below
+
+ALSO
+  93 rule(s) also read a template outside the comparison and were not run
+```
+
+Name a template as the return names it. Spaces, underscores and letter case
+are ignored. Several names may follow the option or be separated by commas.
+Give the option after the two files.
+
+| Written | Means |
+|---|---|
+| `"OF 07.00"`, `of07.00`, `OF07.00.01` | the template, by its name or its filing indicator |
+| `OF07.00.01.02` | the template that table is filed under |
+| `"OF 16.00"` | every template whose code begins with it: OF 16.00 is filed under four filing indicators |
+
+A name the module does not have is refused, and the nearest template is
+suggested: `C 07.00` against a PRA001 return suggests `OF07.00.01`. A template
+neither file reports is refused too, because two empty templates have nothing
+to differ in.
+
+What a limited comparison covers:
+
+- **Cells.** The cells of the templates named, and what each file declares
+  about those templates. A template only one file reports is a difference when
+  it is one of those named, and is not mentioned otherwise.
+- **Shared figures.** A figure two templates show is one fact of the file. The
+  standardised total is a row of OF 02.00 and the total of OF 07.00. It is
+  compared in OF 07.00 whichever of the two cells a fact table wrote it in.
+- **Rules.** The rules that read the templates named and nothing else. A rule
+  that also reads a template outside them is not run. On the cut-down returns
+  it would read that template as unreported, and it could break in both files
+  although it holds in both as filed. The count is printed, and `--format
+  json` lists the rules under `scope.rules_not_run`. In PRA001 4.1.1, 213
+  enforced rules read OF 07.00 alone and 93 tie it to another template, 92 of
+  them to OF 09.01.
+- **Unplaced facts.** A fact the reader could not place belongs to no
+  template. It prevents `EQUIVALENT` whatever is compared.
+
+The verdict and the exit code are for the templates named. `EQUIVALENT in
+OF07.00.01` says nothing about the templates left out, which the output lists.
+Widen the comparison as the parallel run widens: `--templates "OF 07.00" "OF
+09.01"` brings the rules between those two back in, and without `--templates`
+every rule runs.
+
+From Python, pass `templates=["OF 07.00"]` to
+`rwa_filer.workflow.compare.compare_returns`. The comparison's `scope` holds
+the templates compared, the templates left out and the rules not run.
+
 ### Reading an XBRL file
 
 `rwa-filer validate` accepts an `.xbrl` file, or a `.zip` holding one, written
@@ -1378,6 +1457,9 @@ uvx rwa-filer@latest validate detail.csv --breakdown business_unit,source --line
 
 # A return beside the one your current system produces, and why they differ
 uvx rwa-filer@latest compare current-system.xbrl rwa-filer.xbrl
+
+# The same on one template: a parallel run that starts with OF 07.00
+uvx rwa-filer@latest compare current-system.xbrl rwa-filer.xbrl --templates "OF 07.00"
 
 # The packaged Bank of England rule books: modules, rules, rules enforced, and
 # how many the Bank's validations deny list switches off or downgrades today

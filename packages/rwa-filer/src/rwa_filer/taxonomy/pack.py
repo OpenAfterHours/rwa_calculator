@@ -97,9 +97,14 @@ MEMBER_OPEN: Final = "*open"
 MEMBER_OPEN_OPTIONAL: Final = "*open?"
 MEMBER_TYPED_PREFIX: Final = "*typed:"
 
-#: Where a cell's reportability was established.
+#: Where a cell's reportability was established. ``workbook``: a white cell of
+#: the annotated workbook the hypercubes accept; ``linkbase``: a cell the workbook
+#: greys out and the hypercubes accept all the same; ``rendering``: a cell of the
+#: table linkbase's own grid the hypercubes accept, for a taxonomy compiled with
+#: no annotated workbook (``linkbase_compiler``).
 SOURCE_WORKBOOK: Final = "workbook"
 SOURCE_LINKBASE: Final = "linkbase"
+SOURCE_RENDERING: Final = "rendering"
 
 #: Where a pack object keeps what has been worked out from it
 #: (``TaxonomyPack.derived``): an entry of the instance dictionary that is not a

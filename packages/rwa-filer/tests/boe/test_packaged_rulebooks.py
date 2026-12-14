@@ -31,7 +31,7 @@ from rwa_filer.boe.catalogue import available_rulebooks, load_rulebook
 from rwa_filer.boe.engine import REASON_UNKNOWN_TABLE, REASON_UNSUPPORTED, evaluate_rules
 from rwa_filer.boe.grammar import Binary, Call, Conditional, Logical, Negate, Node
 from rwa_filer.model import FACT_SCHEMA, CanonicalReturn, ReturnHeader
-from rwa_filer.release import release_packs, release_rulebook, release_rulebooks
+from rwa_filer.release import release_packs, release_rulebook, release_rulebooks, rule_releases
 from rwa_filer.release_build import closing_dimensions
 from rwa_filer.taxonomy.pack import available_packs, load_packaged
 
@@ -39,7 +39,8 @@ from rwa_filer.taxonomy.pack import available_packs, load_packaged
 #: rule counts, formula folders, unreadable rules and the closed-by-formula
 #: register, re-measured by ``scripts/build_filer_release.py``, never typed.
 MEASURED = shipped_measurements()
-RELEASES = sorted(MEASURED)
+#: The releases that ship rule books: a release without rules has none to hold.
+RELEASES = sorted(version for version in MEASURED if version in rule_releases())
 
 #: (module, rule) the gateway runs and the engine refuses. Empty: for every
 #: module with a packaged taxonomy pack, every enforced rule is evaluated.
@@ -137,7 +138,7 @@ def test_every_enforced_rule_of_a_packaged_module_is_supported_by_the_engine() -
     """
     # Arrange
     refused: dict[tuple[str, str], str] = {}
-    for info in available_packs():
+    for info in (item for item in available_packs() if item.version in rule_releases()):
         pack = load_packaged(info.key)
         rules = _rulebook(info.version, info.module).enforced(info.module)
         header = ReturnHeader(VALID_LEI, max(info.valid_from, date(2027, 3, 31)), info.module)

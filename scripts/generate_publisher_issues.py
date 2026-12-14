@@ -34,7 +34,7 @@ from typing import Any, Final
 
 from rwa_filer.boe.issues import load_issues
 from rwa_filer.boe.issues_document import render_document
-from rwa_filer.release import shipped_releases
+from rwa_filer.release import rule_releases
 
 REPO_ROOT: Final = Path(__file__).resolve().parent.parent
 #: The page, and the one file this script writes.
@@ -53,8 +53,8 @@ raised with the Bank of England. This file, as generated, is the copy to send. -
 
 
 def render() -> str:
-    """The page, from every shipped release's register and its Arelle counts."""
-    versions = shipped_releases()
+    """The page, from the register of every release that ships rules, and its Arelle counts."""
+    versions = rule_releases()
     processors = {_processor(version) for version in versions} - {""}
     return render_document(
         [load_issues(version) for version in versions],

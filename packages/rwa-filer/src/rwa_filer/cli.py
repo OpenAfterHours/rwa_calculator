@@ -176,7 +176,9 @@ from rwa_filer.release import (
     release_lines,
     release_packs,
     release_record,
+    release_without_rules,
     resolve_release,
+    rule_releases,
     shipped_releases,
 )
 from rwa_filer.rules import importer
@@ -1642,11 +1644,10 @@ def _rulebook_check(args: argparse.Namespace) -> int:
 def _deny_list_show(args: argparse.Namespace) -> int:
     """``rwa-filer rulebook deny-list`` — the packaged deny lists, entry by entry."""
     day: date = args.on or date.today()
-    versions = shipped_releases() if args.taxonomy is None else (args.taxonomy,)
-    if args.taxonomy is not None and args.taxonomy not in shipped_releases():
-        return _fail(
-            f"taxonomy {args.taxonomy} is not shipped (shipped: {', '.join(shipped_releases())})"
-        )
+    refusal = _rules_refusal(args.taxonomy)
+    if refusal is not None:
+        return _fail(refusal)
+    versions = rule_releases() if args.taxonomy is None else (args.taxonomy,)
     lists = [release_deny_list(version) for version in versions]
     module = args.module.upper() if args.module else None
     if args.format == "json":
@@ -1693,10 +1694,10 @@ def _deny_list_show(args: argparse.Namespace) -> int:
 
 def _issues_show(args: argparse.Namespace) -> int:
     """``rwa-filer rulebook issues`` — the packaged publisher-issue registers."""
-    shipped = shipped_releases()
-    if args.taxonomy is not None and args.taxonomy not in shipped:
-        return _fail(f"taxonomy {args.taxonomy} is not shipped (shipped: {', '.join(shipped)})")
-    versions = shipped if args.taxonomy is None else (args.taxonomy,)
+    refusal = _rules_refusal(args.taxonomy)
+    if refusal is not None:
+        return _fail(refusal)
+    versions = rule_releases() if args.taxonomy is None else (args.taxonomy,)
     module = args.module.upper() if args.module else None
     registers = [
         replace(
@@ -1945,6 +1946,22 @@ def _is_terminal(stream: object) -> bool:
 def _out(line: str) -> None:
     """Write one line of command output to stdout."""
     sys.stdout.write(f"{line}\n")
+
+
+def _rules_refusal(taxonomy: str | None) -> str | None:
+    """Why a rule-book command cannot show ``taxonomy``'s rules, or ``None`` when it can.
+
+    With no release named, the command shows every release that ships rules.
+    """
+    if taxonomy is None:
+        return None
+    shipped = shipped_releases()
+    if taxonomy not in shipped:
+        return f"taxonomy {taxonomy} is not shipped (shipped: {', '.join(shipped)})"
+    reason = release_without_rules(taxonomy)
+    if reason is not None:
+        return f"taxonomy {taxonomy} ships no rules: {reason}"
+    return None
 
 
 def _fail(message: str) -> int:

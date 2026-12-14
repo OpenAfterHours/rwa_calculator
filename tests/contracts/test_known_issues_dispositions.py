@@ -88,7 +88,7 @@ from rwa_filer.release import (
     release_deny_list,
     release_issues,
     release_rulebooks,
-    shipped_releases,
+    rule_releases,
     version_key,
 )
 
@@ -140,7 +140,7 @@ class LogEntry:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("release", shipped_releases())
+@pytest.mark.parametrize("release", rule_releases())
 def test_every_entry_of_the_newest_log_is_accounted_for(release: str) -> None:
     # Arrange
     entries = _log_entries(newest_known_issues_log())
@@ -169,7 +169,7 @@ def test_every_entry_of_the_newest_log_is_accounted_for(release: str) -> None:
     )
 
 
-@pytest.mark.parametrize("release", shipped_releases())
+@pytest.mark.parametrize("release", rule_releases())
 def test_each_cover_is_load_bearing(release: str) -> None:
     """Take away the one cover of an entry the deny list OR a publisher issue covers: red.
 
@@ -207,7 +207,7 @@ def test_each_cover_is_load_bearing(release: str) -> None:
     assert not unmoved, f"dropping the cover of {unmoved} left the accounting green"
 
 
-@pytest.mark.parametrize("release", shipped_releases())
+@pytest.mark.parametrize("release", rule_releases())
 def test_an_owed_entry_cannot_be_relabelled_away(release: str) -> None:
     """Every ``owed`` entry, relabelled ``no_rule`` or ``amended``, turns the accounting red.
 
@@ -414,7 +414,7 @@ def test_the_banks_spellings_of_a_rule_code_name_the_rule(text: str, named: set[
     assert found == named
 
 
-@pytest.mark.parametrize("release", shipped_releases())
+@pytest.mark.parametrize("release", rule_releases())
 def test_every_rule_a_shipped_rule_book_holds_is_named_by_its_own_code(release: str) -> None:
     """Anchored to the rule books themselves, not to codes someone picked (LESSONS B3).
 
@@ -462,8 +462,9 @@ def test_implemented_at_must_exist_and_name_the_entry() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_the_dispositions_are_kept_for_exactly_the_shipped_releases() -> None:
-    assert sorted(_dispositions()) == sorted(shipped_releases())
+def test_the_dispositions_are_kept_for_exactly_the_releases_that_ship_rules() -> None:
+    """The Bank's known-issues log is about its rules: a release with none has no entry."""
+    assert sorted(_dispositions()) == sorted(rule_releases())
 
 
 def test_every_disposition_has_a_known_kind_a_reason_and_an_open_owner_where_owed() -> None:

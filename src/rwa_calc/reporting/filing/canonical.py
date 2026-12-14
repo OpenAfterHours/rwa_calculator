@@ -7,6 +7,12 @@ Pipeline position:
         ->  rwa_filer (structure checks, rules, XBRL)
 
 Key responsibilities:
+- Choose where an estate is filed (``filing_target``): a Basel 3.1 estate on the
+  Bank of England's PRA001 (taxonomy v4.1.1); a CRR estate on the EBA's
+  reporting framework 3.0 own-funds module (taxonomy 3.0.1) for its
+  consolidation basis — COREP_OF_IND for an individual return, COREP_OF_CON for
+  a consolidated or sub-consolidated one. The PRA collected COREP on the EBA's
+  3.0 taxonomy from 1 January 2022 until PRA001 replaces it on 1 January 2027.
 - Re-address every figure we generate from OUR coordinates (bundle member,
   class-named sheet, row and column reference) to the taxonomy's: the published
   table code, the published sheet (z) code, and the row and column codes — the
@@ -57,11 +63,19 @@ generate and what can be filed; ``CanonicalMapping.unplaced_figures`` counts
 exactly those, and ``scripts/filing_mapping_report.py`` ratchets it. A required
 period source that cannot supply a figure is listed separately in ``missing_sources``.
 
-Scope: the Basel 3.1 estate (module PRA001). Only numeric cells are mapped;
-label cells (a PD-band caption, say) carry no figure.
+Where the EBA lays a CRR template out on an OPEN axis and we key it by sheet,
+the sheet becomes a member of that axis (``_CRR_AXIS_MEMBERS``): C 08.05 by
+exposure class and approach (``eba_dim:EAP``), C 08.06 by specialised-lending
+type (``eba_dim:TSL``). C 09 is keyed by country on both sides.
+
+Scope: the Basel 3.1 estate (module PRA001) and the CRR estate (COREP_OF_IND /
+COREP_OF_CON). Only numeric cells are mapped; label cells (a PD-band caption,
+say) carry no figure.
 
 References:
 - Bank of England Banking Taxonomy v4.1.1 (PRA001) — the cells that exist
+- EBA reporting framework 3.0, taxonomy 3.0.1 (COREP_OF_IND, COREP_OF_CON) —
+  the cells a CRR return can file
 - PRA PS1/26 Annex II — the OF templates this estate generates
 - Bank of England XBRL Filing Manual v1.0.1, rule 2.18 — how a rounded fact is
   rounded, and the decimals an integer is filed with
@@ -71,7 +85,9 @@ References:
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 import polars as pl
@@ -79,14 +95,12 @@ import polars as pl
 from rwa_calc.reporting.filing.bindings import build_template_index
 from rwa_filer.model import FACT_SCHEMA, CanonicalReturn
 from rwa_filer.release import resolve_release
-from rwa_filer.rules.catalogue import FRAMEWORK_BASEL_3_1
+from rwa_filer.rules.catalogue import FRAMEWORK_BASEL_3_1, FRAMEWORK_CRR
 from rwa_filer.validate.evaluate import GEOGRAPHY_TOTAL_SHEET
 from rwa_filer.validate.index import SINGLE_SHEET
 from rwa_filer.validate.structure import local_name
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from rwa_calc.reporting.corep.generator import COREPTemplateBundle
     from rwa_filer.model import ReturnHeader
     from rwa_filer.taxonomy.pack import Table, TaxonomyPack
@@ -106,6 +120,21 @@ FILING_MODULE: Final = "PRA001"
 #: release going live must not move our figures before our layout follows it.
 FILING_TAXONOMY: Final = "4.1.1"
 
+#: The taxonomy release our CRR estate is filed on: the EBA's reporting
+#: framework 3.0 (the PRA's COR001 own-funds return until PRA001 replaces it on
+#: 1 January 2027). Named for the same reason as ``FILING_TAXONOMY``.
+CRR_FILING_TAXONOMY: Final = "3.0.1"
+#: The EBA 3.0 own-funds module of each consolidation basis
+#: (``ReportingBasis`` values). A sub-consolidated return is a consolidated
+#: return of the sub-group.
+CRR_FILING_MODULES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "individual": "COREP_OF_IND",
+        "sub_consolidated": "COREP_OF_CON",
+        "consolidated": "COREP_OF_CON",
+    }
+)
+
 REASON_SHEET_COARSER: Final = "sheet_coarser_than_published_axis"
 REASON_SHEET_UNPUBLISHED: Final = "sheet_has_no_published_code"
 REASON_OPEN_KEY: Final = "open_key_not_a_member"
@@ -117,6 +146,34 @@ REASON_CELL: Final = "cell_not_reportable"
 #: The open-axis member that is the all-geographies total — keyed
 #: ``GEOGRAPHY_TOTAL_SHEET`` in our per-country bundles.
 _GEOGRAPHY_TOTAL_MEMBER: Final = "x1"
+
+#: Where the EBA lays a CRR template out on an OPEN axis that our generator keys
+#: by sheet: the member each sheet is. For a sheet-mapped template the key is the
+#: published sheet code the sheet map gives; otherwise it is our sheet key.
+#:
+#: C 08.05 is filed on ``eba_dim:EAP``, whose seventeen members are the C 08.01
+#: sheet axis in the same order and under the same labels: x755 "Total with own
+#: estimates of LGD and/or conversion factors" is sheet 0001, through x771
+#: "Retail - Other non-SME - with own estimates of LGD or conversion factors",
+#: sheet 0017 (EBA dictionary 3.0.1, domain PL).
+#:
+#: C 08.06 is filed on ``eba_dim:TSL`` (domain TA): x129 project finance, x130
+#: "Income-producing real estate and high volatility commercial real estate",
+#: x131 object finance, x132 commodities finance. Our CRR IPRE sheet carries
+#: HVCRE (``corep/c08_06_cells.py``), so it is the one member x130.
+_CRR_AXIS_MEMBERS: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
+    {
+        "c08_05": MappingProxyType({f"{code:04d}": f"x{754 + code}" for code in range(1, 18)}),
+        "c08_06": MappingProxyType(
+            {
+                "project_finance": "x129",
+                "ipre": "x130",
+                "object_finance": "x131",
+                "commodities_finance": "x132",
+            }
+        ),
+    }
+)
 
 #: The DPM data type of a yes/no metric.
 _TYPE_BOOLEAN: Final = "boolean"
@@ -182,12 +239,19 @@ class CanonicalMapping:
         canonical: The placed figures, as a canonical return.
         unplaced: Every reported cell the taxonomy has no place for
             (``UNPLACED_SCHEMA``), in OUR coordinates, with the reason.
+        perimeter_findings: What stands between the placed figures and the
+            firm's signed reporting perimeter and filing decisions.
+        perimeter_register: Each filing indicator of the module, whether the
+            return has facts for it, and the firm's signed decision.
+        taxonomy: The taxonomy release the figures were placed in — the one
+            the return must be validated and written against.
     """
 
     canonical: CanonicalReturn
     unplaced: pl.DataFrame
     perimeter_findings: tuple[str, ...] = ()
     perimeter_register: pl.DataFrame | None = None
+    taxonomy: str | None = None
 
     @property
     def placed_cells(self) -> int:
@@ -218,30 +282,32 @@ def build_canonical_return(
     *,
     pack: TaxonomyPack | None = None,
 ) -> CanonicalMapping:
-    """Re-address a generated Basel 3.1 COREP bundle to the taxonomy's coordinates.
+    """Re-address a generated COREP bundle to the taxonomy's coordinates.
 
     Args:
-        corep: The generated COREP bundle (Basel 3.1 framework).
-        header: Who is reporting and for which date. Its module must be
-            ``PRA001``.
-        pack: The taxonomy to place the figures in. Defaults to the
-            ``FILING_TAXONOMY`` release's PRA001 pack.
+        corep: The generated COREP bundle, Basel 3.1 or CRR.
+        header: Who is reporting and for which date. Its module must be one the
+            bundle's framework is filed under: ``PRA001`` for Basel 3.1;
+            ``COREP_OF_IND`` or ``COREP_OF_CON`` for CRR, agreeing with
+            ``header.consolidation_basis`` where that is given.
+        pack: The taxonomy to place the figures in. Defaults to the module's
+            pack in the release the estate is laid out for (``FILING_TAXONOMY``
+            for Basel 3.1, ``CRR_FILING_TAXONOMY`` for CRR).
 
     Returns:
         The canonical return of every figure that has a place, and the table of
         every cell that does not. Never raises for a condition in the data.
 
     Raises:
-        ValueError: ``header.module`` is not ``PRA001``.
+        ValueError: ``header.module`` is not a module the bundle's framework is
+            filed under, or contradicts the header's consolidation basis.
         ReleaseNotFoundError: no ``pack`` was given and rwa-filer does not
-            ship the ``FILING_TAXONOMY`` release.
+            ship the release.
     """
-    if header.module.upper() != FILING_MODULE:
-        raise ValueError(
-            f"The Basel 3.1 COREP estate is filed under {FILING_MODULE}, not {header.module!r}"
-        )
-    pack = pack or resolve_release(FILING_MODULE, FILING_TAXONOMY).pack
-    index = build_template_index(corep, None, FRAMEWORK_BASEL_3_1)
+    target = _target_of(corep.framework, header)
+    pack = pack or resolve_release(target.module, target.taxonomy).pack
+    index = build_template_index(corep, None, target.framework)
+    axis_members = _CRR_AXIS_MEMBERS if target.framework == FRAMEWORK_CRR else {}
     flags = [
         number
         for number, point in enumerate(pack.datapoints)
@@ -288,6 +354,7 @@ def build_canonical_return(
                 pack=pack,
                 flags=flags,
                 averages=averages,
+                members=axis_members.get(template),
             )
             if template == "c34_03":
                 currency = _ccr_currency_facts(frame, facts, pack)
@@ -313,9 +380,11 @@ def build_canonical_return(
         try:
             decisions = signed.indicator_decisions()
         except (ValueError, pl.exceptions.PolarsError) as exc:
-            issues.append(f"PRA001: invalid filing decisions: {exc}")
+            issues.append(f"{target.module}: invalid filing decisions: {exc}")
     if signed is None:
-        issues.append("PRA001: firm reporting perimeter and signed filing decisions unavailable")
+        issues.append(
+            f"{target.module}: firm reporting perimeter and signed filing decisions unavailable"
+        )
     else:
         if (
             header.reference_date != signed.reference_date
@@ -323,10 +392,13 @@ def build_canonical_return(
             or (signed.filing_identifier and header.entity_identifier != signed.filing_identifier)
             or (header.consolidation_basis and header.consolidation_basis != signed.basis)
         ):
-            issues.append("PRA001: filing header differs from the signed reporting perimeter")
+            issues.append(
+                f"{target.module}: filing header differs from the signed reporting perimeter"
+            )
         if not signed.filing_identifier and header.entity_identifier != signed.entity:
             issues.append(
-                "PRA001: no approved link between internal reporting entity and filing identifier"
+                f"{target.module}: no approved link between internal reporting entity "
+                "and filing identifier"
             )
         expected = {table.filing_indicator for table in pack.tables.values()}
         supplied = set(decisions or {})
@@ -389,6 +461,7 @@ def build_canonical_return(
         if "filed" in register.columns
         else register.with_columns(pl.lit(None, pl.Boolean).alias("filed")),
         unplaced=leftover.sort("template", "sheet", "row", "column"),
+        taxonomy=pack.info.version,
     )
     logger.info(
         "canonical return (%s %s): %d cells placed, %d unplaced (%d non-zero)",
@@ -401,9 +474,84 @@ def build_canonical_return(
     return mapping
 
 
+@dataclass(frozen=True)
+class FilingTarget:
+    """Where an estate is filed: its framework, reporting module and taxonomy release.
+
+    Attributes:
+        framework: ``"BASEL_3_1"`` or ``"CRR"``.
+        module: The reporting module (``PRA001``, ``COREP_OF_IND``, ``COREP_OF_CON``).
+        taxonomy: The taxonomy release the estate is laid out for.
+    """
+
+    framework: str
+    module: str
+    taxonomy: str
+
+
+def filing_target(framework: str, basis: str | None = None) -> FilingTarget:
+    """The module and taxonomy release an estate of ``framework`` is filed on.
+
+    A Basel 3.1 return is PRA001 on the Bank of England's taxonomy v4.1.1,
+    whatever its consolidation basis. A CRR return is filed on the EBA's
+    reporting framework 3.0 own-funds module of its basis: COREP_OF_IND for an
+    individual return, COREP_OF_CON for a consolidated or sub-consolidated one.
+
+    Args:
+        framework: ``"BASEL_3_1"`` or ``"CRR"``.
+        basis: The consolidation basis, a ``ReportingBasis`` value. Required
+            for CRR, where it chooses the module.
+
+    Returns:
+        The ``FilingTarget``.
+
+    Raises:
+        ValueError: the framework has no return here, or a CRR basis is
+            missing or unknown.
+    """
+    if framework == FRAMEWORK_BASEL_3_1:
+        return FilingTarget(framework, FILING_MODULE, FILING_TAXONOMY)
+    if framework != FRAMEWORK_CRR:
+        raise ValueError(f"No COREP return is filed for framework {framework!r}")
+    if basis is None:
+        raise ValueError(
+            "A CRR return is filed on COREP_OF_IND or COREP_OF_CON: say whether it is "
+            "individual or consolidated"
+        )
+    module = CRR_FILING_MODULES.get(str(basis))
+    if module is None:
+        raise ValueError(
+            f"Unknown consolidation basis {basis!r}: expected one of "
+            f"{', '.join(CRR_FILING_MODULES)}"
+        )
+    return FilingTarget(framework, module, CRR_FILING_TAXONOMY)
+
+
 # =============================================================================
 # Private helpers
 # =============================================================================
+
+
+def _target_of(framework: str, header: ReturnHeader) -> FilingTarget:
+    """The filing target a header names for a bundle of ``framework``; refuse a mismatch."""
+    module = header.module.upper()
+    if framework == FRAMEWORK_CRR:
+        modules = sorted(set(CRR_FILING_MODULES.values()))
+        if module not in modules:
+            raise ValueError(
+                f"The CRR COREP estate is filed under {' or '.join(modules)}, not {header.module!r}"
+            )
+        basis = header.consolidation_basis
+        expected = CRR_FILING_MODULES.get(basis) if basis is not None else None
+        if expected is not None and expected != module:
+            raise ValueError(f"A {basis} return is filed under {expected}, not {module}")
+        return FilingTarget(framework, module, CRR_FILING_TAXONOMY)
+    target = filing_target(framework)
+    if module != target.module:
+        raise ValueError(
+            f"The Basel 3.1 COREP estate is filed under {target.module}, not {header.module!r}"
+        )
+    return target
 
 
 def _mapped_backtest_facts(frame: pl.DataFrame, sheet_key: str, table: Table) -> pl.DataFrame:
@@ -525,8 +673,13 @@ def _place_sheet(
     pack: TaxonomyPack,
     flags: list[int],
     averages: list[int],
+    members: Mapping[str, str] | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Place one of our sheets' figures; return ``(facts, unplaced)``.
+
+    ``members`` is set where the published table files our sheets on an OPEN
+    axis (``_CRR_AXIS_MEMBERS``): the sheet's published code, or our own key
+    for a template with no sheet map, names the member it is filed under.
 
     ``flags`` are the data points whose metric is a boolean. Our frames are
     numeric throughout and carry a yes/no cell as 1 / 0; the taxonomy takes it
@@ -557,8 +710,16 @@ def _place_sheet(
             if len(codes) > 1:
                 return none_placed(REASON_SHEET_COARSER)
             sheet_code = codes[0]
+            if members is not None:
+                open_key, sheet_code = members.get(sheet_code), None
+                if open_key is None:
+                    return none_placed(REASON_SHEET_UNPUBLISHED)
         elif binding.per_sheet:
-            open_key = _GEOGRAPHY_TOTAL_MEMBER if sheet_key == GEOGRAPHY_TOTAL_SHEET else sheet_key
+            open_key = (
+                _GEOGRAPHY_TOTAL_MEMBER
+                if sheet_key == GEOGRAPHY_TOTAL_SHEET
+                else (members or {}).get(sheet_key, sheet_key)
+            )
 
     candidates = [pack.tables[table] for table in tables]
     typed_grade = (

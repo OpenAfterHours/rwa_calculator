@@ -56,11 +56,11 @@ from rwa_filer.boe.issues import (
     issue_register_file,
     load_issues,
 )
-from rwa_filer.release import release_rulebook, shipped_releases, version_key
+from rwa_filer.release import release_rulebook, rule_releases, version_key
 from rwa_filer.schemas import PUBLISHER_ISSUES_SCHEMA, load_schema
 from rwa_filer.taxonomy.pack import load_packaged
 
-RELEASES = shipped_releases()
+RELEASES = rule_releases()
 
 #: rwa-filer's own index of a data point in its compiled pack (``cells.datapoint``,
 #: a position 0..N): written as "data point N", or as a bare number of five or

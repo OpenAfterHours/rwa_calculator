@@ -1,5 +1,5 @@
 """
-The filing package for a generated Basel 3.1 COREP estate.
+The filing package for a generated COREP estate — PRA001 (Basel 3.1) or EBA 3.0 (CRR).
 
 Pipeline position:
     COREPTemplateBundle -> canonical.build_canonical_return
@@ -18,8 +18,16 @@ taxonomy's terms is a fact about this calculator's output, so it is decided
 here. Whether the placed figures may be filed — structure, then the published
 rules — is ``rwa-filer``'s decision, and is taken as given.
 
+A CRR estate is filed on the EBA's reporting framework 3.0 own-funds module
+(COREP_OF_IND / COREP_OF_CON, taxonomy 3.0.1). That release ships no rule book:
+``rwa-filer`` checks the return's structure and runs none of the EBA's
+published rules, which it reports as ``VAL003``. The file is written only when
+the caller accepts that (``allow_rule_breaks``), and is never called
+submittable.
+
 References:
 - Bank of England Banking Taxonomy v4.1.1 (PRA001); BoE XBRL Filing Manual
+- EBA reporting framework 3.0, taxonomy 3.0.1 (COREP_OF_IND, COREP_OF_CON)
 - docs/development/workspace.md — the filing-mapping ratchet lists what has no place
 """
 
@@ -127,29 +135,35 @@ def build_filing_package(
     allow_rule_breaks: bool = False,
     always_zip: bool = False,
 ) -> FilingOutcome:
-    """Write the filing package for a generated Basel 3.1 COREP bundle.
+    """Write the filing package for a generated COREP bundle.
 
     Args:
-        corep: The generated COREP bundle (Basel 3.1 framework).
-        header: Who is reporting, for which date. Its module must be ``PRA001``.
+        corep: The generated COREP bundle, Basel 3.1 or CRR.
+        header: Who is reporting, for which date. Its module must be one the
+            bundle's framework is filed under (``canonical.filing_target``):
+            ``PRA001`` for Basel 3.1, ``COREP_OF_IND`` or ``COREP_OF_CON`` for CRR.
         directory: Where the files go.
-        pack: The taxonomy. Defaults to the packaged pack for the reference date.
+        pack: The taxonomy. Defaults to the module's pack in the release the
+            estate is laid out for, whatever the reference date.
         options: How numbers are stated in the instance.
         name: The files' base name.
         allow_incomplete: Write the instance even though non-zero figures have
             no place in the taxonomy. They are left out of the file and listed
             on the outcome.
         allow_rule_breaks: Write the instance even though a published rule is
-            broken or rule coverage is insufficient.
+            broken or rule coverage is insufficient — for a CRR return, which
+            no published rule is run on, it must be set for anything to be
+            written.
         always_zip: Write a zip whatever the instance's size.
 
     Returns:
         A ``FilingOutcome``. Nothing is written while ``blocked_by`` is set.
 
     Raises:
-        ValueError: ``header.module`` is not ``PRA001``.
+        ValueError: ``header.module`` is not a module the bundle's framework is
+            filed under.
         ReleaseNotFoundError: no ``pack`` was given and rwa-filer does not
-            ship the ``FILING_TAXONOMY`` release.
+            ship the release the estate is laid out for.
     """
     mapping = build_canonical_return(corep, header, pack=pack)
     missing = mapping.unplaced_figures.height
@@ -179,6 +193,9 @@ def build_filing_package(
         mapping.canonical,
         directory,
         pack=pack,
+        # Filed on the release the figures were placed in, never one the date
+        # would choose: our layout follows one release at a time.
+        taxonomy=None if pack is not None else mapping.taxonomy,
         options=options,
         name=name,
         allow_rule_breaks=allow_rule_breaks,

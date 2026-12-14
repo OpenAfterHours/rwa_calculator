@@ -71,7 +71,13 @@ from rwa_filer.boe.formulas import DEFAULT_MEMBER
 from rwa_filer.boe.grammar import references
 from rwa_filer.boe.importer import import_workbook, rulebook_file_name, write_rulebook
 from rwa_filer.boe.issues import ISSUES_DIRECTORY, ISSUES_FORMAT, issue_register_file
-from rwa_filer.release import RELEASES_FILE, RELEASES_FORMAT, RETIRED_FILE, version_key
+from rwa_filer.release import (
+    DEFAULT_PUBLISHER,
+    RELEASES_FILE,
+    RELEASES_FORMAT,
+    RETIRED_FILE,
+    version_key,
+)
 from rwa_filer.rules.importer import boe_extract_name, extract_boe, write_extract
 from rwa_filer.taxonomy import _workbook
 from rwa_filer.taxonomy.compiler import compile_pack
@@ -228,11 +234,18 @@ def build_release(
             and record them in ``retired.json``.
 
     Raises:
-        ValueError: ``version`` is not listed in ``releases.json``.
+        ValueError: ``version`` is not listed in ``releases.json``, or is
+            published by someone other than the Bank.
     """
     listed = listed_releases(root)
     if version not in listed:
         raise ValueError(f"{version} is not listed in {root / RELEASES_FILE}: add it first")
+    publisher = listed_entry(root, version).get("publisher") or DEFAULT_PUBLISHER
+    if publisher != DEFAULT_PUBLISHER:
+        raise ValueError(
+            f"{version} is published by {publisher}, not the Bank of England: build it "
+            "with rwa_filer.release_build_eba"
+        )
     packs_root, rulebooks_root = root / PACKS_SUBDIR, root / RULEBOOKS_SUBDIR
     _remove_release(version, packs_root, rulebooks_root)
     modules = _build_packs(version, files, packs_root, applies_from or {})
@@ -344,12 +357,22 @@ def listed_releases(root: Path) -> tuple[str, ...]:
     )
 
 
-def listed_applies_from(root: Path, version: str) -> dict[str, date]:
-    """The applies-from exceptions ``releases.json`` records for ``version``."""
+def listed_entry(root: Path, version: str) -> dict[str, Any]:
+    """Release ``version``'s entry in ``root``'s ``releases.json``.
+
+    Raises:
+        ValueError: ``version`` is not listed there.
+    """
     payload = _read_json(root / RELEASES_FILE)
     entry = next((item for item in payload["releases"] if item["version"] == version), None)
     if entry is None:
         raise ValueError(f"{version} is not listed in {root / RELEASES_FILE}")
+    return entry
+
+
+def listed_applies_from(root: Path, version: str) -> dict[str, date]:
+    """The applies-from exceptions ``releases.json`` records for ``version``."""
+    entry = listed_entry(root, version)
     return {
         module.upper(): date.fromisoformat(day)
         for module, day in (entry.get("applies_from") or {}).items()
@@ -458,6 +481,25 @@ def closing_dimensions(pack: TaxonomyPack, rule: Rule) -> set[str] | None:
     return shut or None
 
 
+def sample_problem(pack: TaxonomyPack, sample: Path | None) -> str | None:
+    """Why the publisher's sample instance says ``pack`` is incomplete, or ``None``.
+
+    A pack is complete when every fact of the publisher's own sample for its
+    module is a data point of it. Shared by every release build: the Bank's
+    and the EBA's publications are held to their samples the same way.
+    """
+    if sample is None:
+        return "no sample instance to check it against"
+    reading = read_instance(sample, pack=pack)
+    unplaced = next((item for item in reading.findings if item.code == _NOT_A_DATAPOINT), None)
+    if unplaced is not None:
+        return (
+            f"the publisher's sample {sample.name} has facts that are no data point of the "
+            f"compiled pack: {unplaced.message}"
+        )
+    return None
+
+
 def dump_measurements(measurements: Mapping[str, Any]) -> str:
     """A measurement file's text: sorted keys, one level per indent, a final newline."""
     return json.dumps(measurements, indent=1, sort_keys=True, ensure_ascii=True) + "\n"
@@ -510,7 +552,7 @@ def _build_pack(  # noqa: PLR0913 - one module's inputs, each needed
         return ModuleBuild(module, None, packaged=False, reason=reason, tables=tables, cells=cells)
     with tempfile.TemporaryDirectory(prefix="rwa-filer-pack-") as scratch:
         written = write_pack(compiled, Path(scratch) / "pack", valid_from=valid_from)
-        reason = _sample_problem(module, load_pack(Path(scratch) / "pack"), files)
+        reason = sample_problem(load_pack(Path(scratch) / "pack"), files.sample_for(module))
         if reason is None:
             shutil.copytree(Path(scratch) / "pack", packs_root / written.key)
     packaged = reason is None
@@ -523,21 +565,6 @@ def _build_pack(  # noqa: PLR0913 - one module's inputs, each needed
         tables=tables,
         cells=cells,
     )
-
-
-def _sample_problem(module: str, pack: TaxonomyPack, files: BankFiles) -> str | None:
-    """Why the Bank's sample says the pack is incomplete, or ``None`` when it agrees."""
-    sample = files.sample_for(module)
-    if sample is None:
-        return "no sample instance to check it against"
-    reading = read_instance(sample, pack=pack)
-    unplaced = next((item for item in reading.findings if item.code == _NOT_A_DATAPOINT), None)
-    if unplaced is not None:
-        return (
-            f"the Bank's sample {sample.name} has facts that are no data point of the "
-            f"compiled pack: {unplaced.message}"
-        )
-    return None
 
 
 def _build_rulebooks(version: str, files: BankFiles, rulebooks_root: Path) -> tuple[str, ...]:

@@ -68,6 +68,7 @@ from rwa_filer.boe.deny_importer import (
     is_deny_list_current,
     write_deny_list,
 )
+from rwa_filer.release import DEFAULT_PUBLISHER
 from rwa_filer.release_build import (
     BankFilesError,
     build_release,
@@ -75,6 +76,7 @@ from rwa_filer.release_build import (
     dump_measurements,
     find_bank_files,
     listed_applies_from,
+    listed_entry,
     listed_releases,
     measure_release,
 )
@@ -83,9 +85,15 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_ROOT = _REPO_ROOT / "packages" / "rwa-filer" / "src" / "rwa_filer"
 MEASUREMENTS_ROOT = _REPO_ROOT / "packages" / "rwa-filer" / "tests" / "releases"
 
-#: The releases releases.json lists. The command line picks one BY NAME; every
-#: path below is a constant of the release it names, not built from argv.
-RELEASES: dict[str, str] = {version: version for version in listed_releases(PACKAGE_ROOT)}
+#: The Bank's releases releases.json lists (another publisher's release has its
+#: own build: scripts/build_filer_eba_release.py). The command line picks one BY
+#: NAME; every path below is a constant of the release it names, not built from argv.
+RELEASES: dict[str, str] = {
+    version: version
+    for version in listed_releases(PACKAGE_ROOT)
+    if (listed_entry(PACKAGE_ROOT, version).get("publisher") or DEFAULT_PUBLISHER)
+    == DEFAULT_PUBLISHER
+}
 DOWNLOADS: dict[str, Path] = {
     version: _REPO_ROOT / ".taxonomy" / f"boe-banking-{version}" for version in RELEASES
 }

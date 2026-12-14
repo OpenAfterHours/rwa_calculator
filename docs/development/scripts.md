@@ -439,6 +439,31 @@ writes `packages/rwa-filer/tests/releases/<version>/measurements.json`, the numb
 the release's tests are held to (`tests/test_release_measurements.py`). See
 [rwa-filer → Packaging a taxonomy release](../rwa-filer/index.md#packaging-a-taxonomy-release).
 
+### `scripts/build_filer_eba_release.py` — Packaging an EBA taxonomy release
+
+The counterpart of `build_filer_release.py` for a release the EBA published, which
+is how UK CRR firms file COREP own funds until 31 December 2026 (release `3.0.1`:
+`COREP_OF_IND` and `COREP_OF_CON`). The EBA publishes no DPM database for the
+release, so each module's pack is compiled from the taxonomy's own XBRL files by
+`rwa_filer.taxonomy.linkbase_compiler`. Every fact of the EBA's sample instance for
+the module must be a data point of the pack. No rule book is built; the release's
+`without_rules` entry in `releases.json` says why. `build_filer_release.py`
+refuses a release that the Bank did not publish.
+
+```bash
+uv run python scripts/build_filer_eba_release.py 3.0.1                 # build
+uv run python scripts/build_filer_eba_release.py 3.0.1 --check         # rebuild in scratch, fail on any difference
+uv run python scripts/build_filer_eba_release.py 3.0.1 --measure-only  # re-measure without the EBA's files
+```
+
+The downloads are read from `.taxonomy/eba-<version>/` (git-ignored), one folder
+per part of the publication: `framework/`, `dictionary/`, `earlier/` (the full
+taxonomy of each earlier release whose tables this one reuses; for 3.0, the 2.10
+full taxonomy), `layout/` (the annotated table layout workbook) and `samples/`.
+`packages/rwa-filer/tests/taxonomy/test_linkbase_compiler_integration.py` runs the
+check against those files when `RWA_FILER_EBA_DIR` names the folder, and skips
+otherwise.
+
 ### `scripts/check_bank_publications.py` — The Bank's between-release files
 
 The Bank of England publishes its validations deny list and its banking

@@ -61,7 +61,7 @@ from rwa_filer.boe.engine import (
 )
 from rwa_filer.boe.grammar import GrammarError, parse_expression
 from rwa_filer.model import FACT_SCHEMA, CanonicalReturn, ReturnHeader
-from rwa_filer.release import release_rulebook
+from rwa_filer.release import release_rulebook, rule_releases
 from rwa_filer.taxonomy.pack import available_packs, load_packaged
 
 if TYPE_CHECKING:
@@ -155,8 +155,8 @@ def test_a_cold_engine_run_parses_each_cell_of_each_enforced_rule_once(
     expected: dict[str, dict[str, int]] = {}
     unrun: list[tuple[str, str]] = []
 
-    # Act
-    for info in available_packs():
+    # Act — every pack of a release that ships rules (one without has none to parse)
+    for info in (item for item in available_packs() if item.version in rule_releases()):
         pack = load_packaged(info.key)
         packaged = release_rulebook(info.version, info.module)
         assert packaged is not None

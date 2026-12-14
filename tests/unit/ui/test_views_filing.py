@@ -153,3 +153,44 @@ def test_the_identifier_is_escaped_into_the_download_link() -> None:
 
     # Assert
     assert page.downloads[0].url.endswith("entity_identifier=A%26B%3DC+D")
+
+
+def test_a_crr_run_with_no_basis_of_its_own_is_offered_the_bases_to_choose() -> None:
+    """The basis picks COREP_OF_IND or COREP_OF_CON, so the form asks for it."""
+    # Act
+    page = filing_page("run-1", "CRR", bases=("individual", "consolidated"))
+
+    # Assert
+    assert page.bases == ("individual", "consolidated")
+    assert page.consolidation_basis == ""
+
+
+def test_the_chosen_basis_is_carried_into_every_download_link() -> None:
+    # Act
+    page = filing_page(
+        "run-1",
+        "CRR",
+        entity_identifier="X",
+        consolidation_basis="consolidated",
+        status=status("rules", written=False),
+        review=status(None),
+    )
+
+    # Assert
+    assert page.downloads
+    assert all("consolidation_basis=consolidated" in item.url for item in page.downloads)
+
+
+def test_a_rules_verdict_says_no_published_rule_ran_where_none_could() -> None:
+    """A CRR return is blocked by VAL003 alone: no rule was broken, none was run."""
+    # Arrange
+    verdict = status("rules", written=False)
+    verdict["validation"] = {
+        "findings": [{"code": "VAL003", "severity": "ERROR", "message": "no rules"}]
+    }
+
+    # Act
+    page = filing_page("run-1", "CRR", entity_identifier="X", status=verdict)
+
+    # Assert
+    assert "no published rule" in page.headline

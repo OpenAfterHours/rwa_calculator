@@ -8,6 +8,20 @@
         "PRA001": "2027-01-01",
         "PRA116": "2027-01-01"
       }
+    },
+    {
+      "version": "3.0.1",
+      "publisher": "European Banking Authority",
+      "published": "2021-03-01",
+      "applies_from": {
+        "COREP_OF_CON": "2022-01-01",
+        "COREP_OF_IND": "2022-01-01"
+      },
+      "applies_to": {
+        "COREP_OF_CON": "2026-12-31",
+        "COREP_OF_IND": "2026-12-31"
+      },
+      "without_rules": "The EBA publishes the 3.0 validation rules as XBRL formulas and a DPM 1 rule list, and the rule engine reads the Bank of England's rule books only. A return read or written against this release is checked for its structure; none of the EBA's published rules is run on it."
     }
   ]
 }

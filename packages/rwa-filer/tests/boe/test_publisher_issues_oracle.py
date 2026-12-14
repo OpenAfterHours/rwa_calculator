@@ -58,7 +58,7 @@ from rwa_filer.boe.issues import (
     STATUS_FIXED,
     load_issues,
 )
-from rwa_filer.release import release_rulebook, shipped_releases, version_key
+from rwa_filer.release import release_rulebook, rule_releases, version_key
 from rwa_filer.taxonomy.pack import load_packaged
 from rwa_filer.validate.identity import facts_sha256
 from rwa_filer.validate.structure import check_structure
@@ -70,7 +70,7 @@ if TYPE_CHECKING:
     from rwa_filer.boe.issues import PublisherIssue
     from rwa_filer.model import CanonicalReturn
 
-RELEASES = shipped_releases()
+RELEASES = rule_releases()
 
 #: Where the engine is KNOWN to count a rule differently from Arelle on an
 #: example, with why. Each is xfail(strict): it fails the suite the day the

@@ -39,7 +39,8 @@ step with the box ticked. Mutation evidence, measured the same day:
   red on ``test_whatever_the_structure_finding_...``,
   ``test_a_file_written_despite_a_structure_finding_holds_the_rest_of_the_return``,
   ``test_the_manifest_lists_what_a_file_written_anyway_leaves_out``,
-  ``test_findings_from_reading_the_source_do_not_stop_a_file_written_anyway``
+  ``test_the_manifest_counts_every_cell_left_out_and_lists_the_first_of_them``,
+  ``test_a_file_written_anyway_lists_the_facts_of_the_source_it_could_not_place``
   and ``test_a_build_written_despite_a_finding_still_checks_the_structure_once``;
 - the writer that leaves cells out used on a return the validation calls
   submittable: red on

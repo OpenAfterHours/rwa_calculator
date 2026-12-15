@@ -1,0 +1,2082 @@
+{
+  "format": 1,
+  "release": "3.0.1",
+  "source": {
+    "file": "eba-validation-rules.xlsx",
+    "sha256": "bc19d4b5c0f9d324f9db275b9bfc89d8a9a1978e5feebdefcf4cd33203e28bcd",
+    "sheet": "v3.0(3.0.1)"
+  },
+  "entries": [
+    {
+      "rule_id": "e4899_n",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2026-03-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "e4899_n",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2026-03-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "e4902_n",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "e4902_n",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0008_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2015-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0008_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2015-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0190_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0190_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0191_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2025-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0191_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2025-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0197_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0197_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0201_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0201_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0611_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v0611_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09745_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09745_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09773_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09773_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09774_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09774_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09775_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09775_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09776_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09776_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09777_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09777_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09778_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09778_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09787_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09787_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09788_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09788_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09789_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09789_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09790_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09790_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09791_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09791_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09792_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09792_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09793_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09793_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09794_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09794_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09795_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09795_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09797_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09797_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09799_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09799_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09805_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09805_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09812_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09812_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09813_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09813_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09814_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09814_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09836_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09836_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09837_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09837_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09838_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09838_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09839_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09839_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09840_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v09840_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10236_a",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10236_a",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10249_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10249_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10250_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10250_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10288_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10288_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10328_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10328_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-30",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10481_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10481_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10487_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10487_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10489_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10489_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10491_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10491_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10494_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10494_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10522_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10522_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10523_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10523_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10524_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10524_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10526_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10526_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10539_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10539_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10540_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10540_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10543_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10543_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10547_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10547_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10564_a",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10564_a",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10663_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10663_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10664_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10664_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10665_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10665_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10666_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10666_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10667_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10667_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10668_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10668_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10669_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10669_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10672_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10672_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10701_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10701_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10703_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10703_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10705_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10705_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10709_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10709_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10711_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10711_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10725_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v10725_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v1153_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2018-03-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v1153_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2018-03-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v1906_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v1906_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v1907_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v1907_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2014-07-17",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v3694_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2014-10-22",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v3694_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2014-10-22",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v3708_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v3708_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v3724_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2024-12-19",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v3724_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2024-12-19",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v3735_s",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2014-12-18",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v3735_s",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2014-12-18",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4018_a",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2014-04-16",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4018_a",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2014-04-16",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4757_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2017-12-08",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4757_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2017-12-08",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4758_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2017-12-08",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4758_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2017-12-08",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4772_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2017-12-08",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4772_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2017-12-08",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4773_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2017-12-08",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4773_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2017-12-08",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4775_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2017-09-11",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4775_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2017-09-11",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4786_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v4786_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v5839_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v5839_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v5842_h",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v5842_h",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6018_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2018-03-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6018_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2018-03-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6067_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2018-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6067_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2018-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6068_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2018-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6068_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2018-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6252_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6252_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6253_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6253_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6261_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6261_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6264_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6264_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6298_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-06-13",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6298_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-06-13",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6334_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2018-12-11",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v6334_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2018-12-11",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7336_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2025-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7336_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2025-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7338_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2019-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7338_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2019-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7339_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7339_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7349_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7349_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7354_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7354_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7355_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7355_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7356_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7356_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7363_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7363_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7364_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7364_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-09-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7365_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7365_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2021-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7367_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7367_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-12-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7371_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7371_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7379_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7379_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7380_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7380_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7381_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7381_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7386_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7386_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7387_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7387_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-09-09",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7430_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2023-09-11",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7430_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2023-09-11",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7482_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v7482_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-06-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v8653_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v8653_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v8654_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2020-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v8654_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2020-03-10",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v8731_m",
+      "module": "COREP_OF_CON",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    },
+    {
+      "rule_id": "v8731_m",
+      "module": "COREP_OF_IND",
+      "deny_type": "deactivated",
+      "date_applied": "2022-12-12",
+      "known_issue": null,
+      "publisher": "the European Banking Authority",
+      "document": "validation rules workbook, sheet \"v3.0(3.0.1)\""
+    }
+  ],
+  "unmatched": []
+}

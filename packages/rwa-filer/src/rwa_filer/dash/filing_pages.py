@@ -12,6 +12,9 @@ Key responsibilities:
   files a build recorded — never a path the browser names.
 - Keep every refusal on the page it was made from: an override refused on the
   template grid is reported there, not on another page.
+- Draw a build that failed as the latest thing that happened: its reason at the
+  top of the page, and the build before it — still the last one on record —
+  marked as the earlier build, so its outcome is not read as this one's.
 - Run what validates the whole return — a build, and the re-validation a
   drafted or withdrawn override calls for — as a dashboard task, so a return
   that takes more than a moment shows its progress instead of a page that does
@@ -137,15 +140,25 @@ class FilingPages:
         try:
             options = _build_options(form)
         except ValueError as exc:
-            return self._page(request, self._working(opened), error=str(exc), status_code=400)
+            return self._page(
+                request, self._working(opened), error=str(exc), failed_build=True, status_code=400
+            )
         workspace, at = self.context.workspace, datetime.now(UTC)
 
         def work(progress: ProgressCallback) -> str:
             build_package(workspace, opened, options, at=at, progress=progress)
-            return f"/returns/{opened.return_id}/filing#build"
+            # To what the build did — written, or not and why — which is below
+            # the form: the form itself is what the person has just filled in.
+            return f"/returns/{opened.return_id}/filing#package"
 
         def refused(request: Request, error: str, status_code: int) -> Response:
-            return self._page(request, self._working(opened), error=error, status_code=status_code)
+            return self._page(
+                request,
+                self._working(opened),
+                error=error,
+                failed_build=True,
+                status_code=status_code,
+            )
 
         task = self.context.tasks.start(
             f"Building the filing package for {opened.name}",
@@ -235,9 +248,19 @@ class FilingPages:
         working: WorkingReturn,
         *,
         error: str | None = None,
+        failed_build: bool = False,
         verify: bool = False,
         status_code: int = 200,
     ) -> Response:
+        """The Build & sign off page.
+
+        Args:
+            error: Why the act the page answers was not done.
+            failed_build: Whether that act was a build. The page then says the
+                package was not built, and marks the last build on record as
+                the earlier one: a failed build is not kept, so without the
+                mark its predecessor's outcome reads as this build's.
+        """
         view = filing_page(
             self.context.workspace, working, verify=verify, review=review_of(request)
         )
@@ -250,6 +273,7 @@ class FilingPages:
             section="filing",
             view=view,
             error=error,
+            failed_build=failed_build,
             blocked=blocked_reason(latest.record) if latest else None,
             monetary_decimals=MONETARY_DECIMALS,
         )
@@ -284,18 +308,28 @@ def _build_options(form: FormData) -> BuildOptions:
     """The build form as ``BuildOptions``.
 
     Raises:
-        ValueError: no folder was given, or an accuracy is not a whole number.
+        ValueError: no folder was given, the folder is under the home of a user
+            this machine does not have, or an accuracy is not a whole number.
     """
     directory = _text(form, "directory")
     if not directory:
         raise ValueError("Say which folder the package should be written to.")
+    try:
+        folder = Path(directory).expanduser()
+    except RuntimeError:
+        # ``~name/...`` for a name with no home here. A RuntimeError is not a
+        # refusal the page would draw: left to rise, it is a bare server error.
+        raise ValueError(
+            f"{directory} starts at the home folder of a user this machine does not know. "
+            "Under “Write to”, give the folder's full path."
+        ) from None
     try:
         monetary = int(_text(form, "monetary_decimals") or "-3")
         percentage = int(_text(form, "percentage_decimals") or "4")
     except ValueError:
         raise ValueError("The accuracies are whole numbers of decimal places.") from None
     return BuildOptions(
-        directory=Path(directory).expanduser(),
+        directory=folder,
         name=_text(form, "name") or None,
         monetary_decimals=monetary,
         percentage_decimals=percentage,

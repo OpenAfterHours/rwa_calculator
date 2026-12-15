@@ -522,6 +522,41 @@ class TestRunIndexReuse:
             reporting_basis="consolidated",
         )
 
+    @pytest.mark.parametrize("basel_default", [False, True])
+    def test_mixed_batch_perimeter_change_invalidates_only_basel(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, basel_default: bool
+    ) -> None:
+        """A change to the signed perimeter affects Basel evidence under either default."""
+        portfolio = tmp_path / "portfolio"
+        perimeter = portfolio / "reporting" / "perimeter.json"
+        perimeter.parent.mkdir(parents=True)
+        perimeter.write_text('{"expected_u_trea":100}', encoding="utf-8")
+        results_path = tmp_path / "stub.parquet"
+        results_path.touch()  # Only existence is checked on cache lookup.
+
+        def run(job: batch._ScopeJob) -> batch._JobOutcome:
+            response = dataclasses.replace(
+                _response("E1", job.framework),
+                reporting_date=job.reporting_date,
+                results_path=results_path,
+            )
+            return batch._JobOutcome(response=response, worker_pid=1)
+
+        monkeypatch.setattr(batch, "_run_scope", run)
+        request = BatchRequest(
+            scopes=(ScopeSpec(framework="CRR"), ScopeSpec(framework="BASEL_3_1")),
+            framework="BASEL_3_1" if basel_default else "CRR",
+            data_path=portfolio,
+            reporting_date=date(2027, 3, 31),
+            max_workers=1,
+        )
+        assert [r.reused for r in run_batch(request)] == [False, False]
+        assert [r.reused for r in run_batch(request)] == [True, True]
+
+        # Change the size so the test also works with coarse file timestamps.
+        perimeter.write_text('{"expected_u_trea":120000}', encoding="utf-8")
+        assert [r.reused for r in run_batch(request)] == [True, False]
+
     def test_a_successful_run_is_written_to_the_index(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

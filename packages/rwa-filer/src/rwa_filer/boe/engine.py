@@ -110,7 +110,7 @@ from rwa_filer.validate.structure import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
-    from rwa_filer.boe.catalogue import Rule
+    from rwa_filer.boe.catalogue import RowCondition, Rule
     from rwa_filer.boe.deny import DenyEntry
     from rwa_filer.boe.grammar import Default, Node, ScopeGroup
     from rwa_filer.model import CanonicalReturn
@@ -989,6 +989,8 @@ class _Selector:
     #: Each iterated axis, by name: (axis, its kind — ``r``, ``c``, ``z``,
     #: ``open:`` or ``key:`` — and for a row key its dimension, else ``""``).
     place_plan: tuple[tuple[str, str, str], ...]
+    #: What a row's own cell must hold for a sequence to take the row.
+    row_condition: RowCondition | None = None
 
     @property
     def table(self) -> Table:
@@ -1012,14 +1014,18 @@ def _evaluate_rule(  # noqa: PLR0913 - the rule, where it runs, and what to keep
             rule.rule_id, severity, STATUS_NOT_EVALUATED, reason, detail, tables=rule.tables
         )
 
-    if rule.parse_error is not None:
+    # A rule the rule book says it could not write is told so only where the
+    # gateway would run it: its templates are looked at first.
+    if rule.unsupported is None and rule.parse_error is not None:
         return not_evaluated(REASON_UNSUPPORTED, rule.parse_error)
     unknown = [table for table in rule.tables if table not in store.pack.tables]
     if unknown:
         return not_evaluated(REASON_UNKNOWN_TABLE, ", ".join(unknown))
-    silent = [table for table in rule.tables if not store.is_reported(table)]
+    silent = _unreported_gate(rule, store)
     if silent:
         return not_evaluated(REASON_NOT_REPORTED, ", ".join(silent))
+    if rule.unsupported is not None:
+        return not_evaluated(REASON_UNSUPPORTED, rule.unsupported)
 
     try:
         evaluation = _Evaluation(rule, store, cells)
@@ -1415,7 +1421,22 @@ class _Evaluation:
             place_plan=tuple(
                 (name, _axis_kind(name, own_axes), key_axes.get(name, "")) for name in sorted(free)
             ),
+            row_condition=self._row_condition(reference, table),
         )
+
+    def _row_condition(self, reference: Reference, table: Table) -> RowCondition | None:
+        """The rule book's condition on the rows ``reference`` takes, if it states one."""
+        condition = self._rule.rows_where.get(reference.variable or "")
+        if condition is None:
+            return None
+        if not reference.sequence or not table.open_rows:
+            raise _Unsupported(
+                f"a row condition on {reference.variable}, which is not a sequence over "
+                "an open-row table"
+            )
+        if condition.column not in table.column_codes:
+            raise _Unsupported(f"a row condition on {table.code} column {condition.column}")
+        return condition
 
     def _matching(self, selector: _Selector) -> list[_CellKey]:
         """The reported cells ``selector`` accepts, whatever the place. Worked out once."""
@@ -1523,7 +1544,21 @@ class _Evaluation:
 
     @staticmethod
     def _accepts(selector: _Selector, key: _CellKey) -> bool:
-        return _Evaluation._names(selector, key) and not _Evaluation._shut_out(selector, key)
+        return (
+            _Evaluation._names(selector, key)
+            and not _Evaluation._shut_out(selector, key)
+            and _Evaluation._row_taken(selector, key)
+        )
+
+    @staticmethod
+    def _row_taken(selector: _Selector, key: _CellKey) -> bool:
+        """Whether the cell's row meets the selector's row condition, where it has one."""
+        condition = selector.row_condition
+        if condition is None:
+            return True
+        sheet, member, row, _column = key
+        amount = _amount(selector.data.cells.get((sheet, member, row, condition.column)))
+        return amount is not None and condition.holds(amount.value)
 
     @staticmethod
     def _names(selector: _Selector, key: _CellKey) -> bool:
@@ -1976,6 +2011,22 @@ class _Evaluation:
 # =============================================================================
 # Private helpers — places
 # =============================================================================
+
+
+def _unreported_gate(rule: Rule, store: _Store) -> list[str]:
+    """The templates whose absence keeps ``rule`` from running; empty when it runs.
+
+    A rule runs when every template of one alternative of its gate is
+    reported — by default, every template it reads. Of a gate that holds
+    nowhere, the alternative that lacks the fewest templates is named.
+    """
+    if rule.gate is None:
+        return [table for table in rule.tables if not store.is_reported(table)]
+    lacking = [
+        sorted(table for table in alternative if not store.is_reported(table))
+        for alternative in rule.gate
+    ]
+    return min(lacking, key=lambda tables: (len(tables), tables)) if lacking else []
 
 
 def _counted(rules: tuple[Rule, ...], progress: ProgressCallback | None) -> Iterator[Rule]:

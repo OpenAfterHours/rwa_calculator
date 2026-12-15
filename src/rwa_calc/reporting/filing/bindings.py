@@ -53,11 +53,13 @@ logger = logging.getLogger(__name__)
 #: Column 0070 is Art. 153(5) Table 1 printed onto the template. Annex II (p.115)
 #: says: "This is a fixed column for information purposes. It shall not be
 #: altered." It is therefore not a DPM data point, and the EBA's ``(All)``-column
-#: rules never reach it. The evidence is indirect, because the EBA DPM is not
-#: held here: the EBA's generated sign rules on C 08.06 (``v10309_s`` >= 0,
-#: ``v10310_s`` <= 0) list every column except 0070, while the same rule family
-#: covers percentage and parameter columns on other templates, and no EBA rule
-#: in any release addresses C 08.06 c0070. Left in, it made ``v09782_m`` and
+#: rules never reach it. The EBA's taxonomy says so directly: table C 08.06 of
+#: reporting framework 3.0 (``rwa-filer`` release 3.0.1) has columns 0010-0060
+#: and 0080-0100 and no 0070 — held by
+#: ``tests/unit/reporting/filing/test_canonical_crr.py``. The rules agree: the
+#: EBA's generated sign rules on C 08.06 (``v10309_s`` >= 0, ``v10310_s`` <= 0)
+#: list every column except 0070, and no EBA rule in any release addresses
+#: C 08.06 c0070. Left in, it made ``v09782_m`` and
 #: ``v09783_m`` compare a Total row against a sum of fixed weights (4.85 / 5.25),
 #: which no Total value can meet. ``derive_variant_columns`` scopes only shared
 #: frames, so this sole binding carries its set by hand.

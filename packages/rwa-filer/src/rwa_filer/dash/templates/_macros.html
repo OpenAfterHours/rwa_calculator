@@ -30,6 +30,26 @@
 {%- endif -%}
 {%- endmacro -%}
 
+{#- The structure findings: each with its code, its table, what is wrong, and for the first few
+    cells what is wrong with that cell in particular (what a cell with a list of choices takes, say).
+    ``grid`` is the codes of the findings about a cell the taxonomy has: those cells are on the
+    template grid, where they can be looked at and overridden, so their addresses link to it.
+    ``limit`` lists only the first so many and counts the rest, where the page is not the list's home. -#}
+{%- macro structure_findings(findings, rid, grid=(), limit=none) -%}
+{%- set listed = findings if limit is none else findings[:limit] %}
+{%- for finding in listed %}
+<div class="failure" data-finding="{{ finding.code }}"><div class="place"><span class="mono">{{ finding.code }}</span> · {{ finding.subject }}</div><ul><li style="font-family: var(--font-sans)">{{ finding.message }}</li>
+{%- for position in finding.positions[:3] if position.detail %}
+{%- set address = position.table ~ ("[z" ~ position.sheet ~ "]" if position.sheet else "") ~ ("[" ~ position.open_key ~ "]" if position.open_key else "") ~ "[r" ~ position.row ~ "][c" ~ position.column ~ "]" %}
+<li style="font-family: var(--font-sans)">{% if finding.code in grid %}<a class="mono" href="{{ link('/returns/' ~ rid ~ '/templates', table=position.table, sheet=position.sheet or '', key=position.open_key or '', row=position.row, col=position.column) }}">{{ address }}</a>{% else %}<span class="mono">{{ address }}</span>{% endif %}: {{ position.detail }}</li>
+{%- endfor %}
+</ul></div>
+{%- endfor %}
+{%- if listed | length < findings | length %}
+<p class="small" style="margin: 0">… and {{ findings | length - listed | length }} more structure finding{{ "s" if findings | length - listed | length != 1 }}.</p>
+{%- endif %}
+{%- endmacro -%}
+
 {#- What the Bank's validations deny list did to a rule: a chip for a list, a note for a detail. -#}
 {%- macro deny_chip(row) -%}
 {%- if row.deny -%}<span class="chip chip-info" title="{{ row.deny }}">{{ "Switched off by the Bank" if row.reason == "deactivated_by_publisher" else "Downgraded by the Bank" }}</span>{%- endif -%}

@@ -1421,7 +1421,7 @@ structure findings (in `release_findings`) and never blocks.
 | `STR003` | A fact names a sheet the table does not have, or omits one it needs. |
 | `STR004` | A fact's open-axis member is not one the table accepts, or a row of an open-row table has a key that is missing or of the wrong type. |
 | `STR005` | The same cell is reported more than once, or two rows of an open-row table carry the same key. |
-| `STR006` | A value is not of the cell's type, for example a fraction in a whole-number cell. |
+| `STR006` | A value is not of the cell's type, for example a fraction in a whole-number cell; or a cell that takes one of a list of choices holds something that cannot be written as one. Such a cell takes a member of its list, by its code (`x1`) or its qualified name (`eba_ZZ:x1`); free text, or a qualified name in a namespace the taxonomy does not declare, is the finding, and each cell's detail gives what it holds and the choices it takes. A qualified name in a declared namespace is written as given. |
 | `STR007` | One data point is reported in two cells with different values. |
 | `STR008` | The header is invalid: the identifier is not a valid LEI, or the module is unknown. |
 | `STR009` | The return carries no facts. |

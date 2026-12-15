@@ -14,14 +14,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dash_builders import CELL, HEADER, HEADER_ARGS_CLI, draft, make_fileable
+from dash_builders import BROKEN_CSV, CELL, HEADER, HEADER_ARGS_CLI, draft, make_fileable
+from rwa_filer import filing
 from rwa_filer.cli import main
+from rwa_filer.dash import filing as dash_filing
 from rwa_filer.dash.filing import parse_value
 from rwa_filer.workflow.ledger import EVENT_ADJUSTMENT, EVENT_BUILD, EVENT_SIGNOFF, read_ledger
+from rwa_filer.xbrl.writer import UnwritableReturnError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from httpx import Response
     from starlette.testclient import TestClient
 
     from rwa_filer.dash import OpenedReturn, Workspace
@@ -33,9 +37,29 @@ ADJUSTMENTS_CSV = (
 )
 
 
+#: BROKEN with a figure in a column OF 07.00 does not have: a structure finding
+#: (STR002) on top of the broken rules.
+UNPLACEABLE_CSV = BROKEN_CSV + "OF07.00.01.01,0008,0010,9999,5\n"
+#: BROKEN with free text in a cell that takes a choice from a list (C 34.01, the
+#: one enumeration cell of the module in a table of fixed rows and one sheet).
+UNLISTED_CHOICE_CSV = BROKEN_CSV + "C34.01.01.02,,0070,0100,Not a member\n"
+
+
 def _build(client: TestClient, opened: OpenedReturn, out: Path, **fields: str) -> str:
+    return _build_response(client, opened, out, **fields).text
+
+
+def _build_response(
+    client: TestClient, opened: OpenedReturn, out: Path | str, **fields: str
+) -> Response:
     data = {"directory": str(out), "author": "A. Preparer", "reproducible": "yes", **fields}
-    return client.post(f"/returns/{opened.return_id}/build", data=data).text
+    return client.post(f"/returns/{opened.return_id}/build", data=data)
+
+
+def _opened(workspace: Workspace, tmp_path: Path, csv: str) -> OpenedReturn:
+    path = tmp_path / "return.csv"
+    path.write_text(csv)
+    return workspace.open(path, HEADER)
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +265,253 @@ def test_a_blocked_return_is_not_written_unless_written_anyway(
     # Assert
     assert "Nothing was written" in refused and not (tmp_path / "refused").exists()
     assert "Package written" in forced and "Written anyway" in forced
+
+
+# ---------------------------------------------------------------------------
+# A build that writes nothing says why, and what to do
+# ---------------------------------------------------------------------------
+#
+# A return with a broken rule reaches the writing of its files only once "write
+# it anyway" is chosen, so whatever stops the file there — a structure finding,
+# a folder that cannot be written to — is met for the first time with the box
+# ticked. Each of these is what the page then says.
+
+
+def test_a_build_a_structure_finding_stops_names_the_finding(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange
+    opened = _opened(workspace, tmp_path, UNPLACEABLE_CSV)
+
+    # Act — asked to write regardless.
+    page = unescape(_build(client, opened, tmp_path / "out", force="yes"))
+
+    # Assert — which finding, in which cell, and where to see all of them.
+    assert "Nothing was written" in page and not (tmp_path / "out").exists()
+    outcome = page[page.index('id="package"') :]
+    assert "STR002" in outcome and "OF07.00.01.01[z0008][r0010][c9999]" in outcome
+    assert f"/returns/{opened.return_id}#structure-findings" in outcome
+
+
+def test_write_it_anyway_is_not_offered_while_a_structure_finding_stands(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange
+    opened = _opened(workspace, tmp_path, UNPLACEABLE_CSV)
+
+    # Act
+    page = unescape(client.get(f"/returns/{opened.return_id}/filing").text)
+
+    # Assert — the box could change nothing, so the form says what must be fixed instead.
+    form = page[page.index('id="build"') :]
+    assert 'name="force"' not in page
+    assert "STR002" in form and "OF07.00.01.01[z0008][r0010][c9999]" in form
+
+
+def test_a_choice_not_on_its_cells_list_stops_the_build_as_a_named_finding(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange — free text where the cell takes one of a list of choices.
+    opened = _opened(workspace, tmp_path, UNLISTED_CHOICE_CSV)
+
+    # Act — asked to write regardless of the rule breaks.
+    response = _build_response(client, opened, tmp_path / "out", force="yes")
+
+    # Assert — a finding with the cell and what it holds, not a failure of the build.
+    page = unescape(response.text)
+    assert response.status_code == 200 and "Nothing was written" in page
+    assert 'id="filing-error"' not in page
+    assert "STR006" in page and "C34.01.01.02[r0070][c0100]" in page
+    assert "'Not a member'" in page
+
+
+def test_the_outcome_of_a_build_is_where_the_page_opens(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path
+) -> None:
+    # Act
+    response = client.post(
+        f"/returns/{broken.return_id}/build",
+        data={"directory": str(tmp_path / "out"), "author": "A. Preparer"},
+        follow_redirects=False,
+    )
+
+    # Assert — at what the build did, not at the form above it.
+    assert response.headers["location"].endswith(f"/returns/{broken.return_id}/filing#package")
+
+
+def test_a_refusal_for_a_broken_rule_counts_the_findings_and_links_to_them(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path
+) -> None:
+    # Act
+    page = unescape(_build(client, broken, tmp_path / "out"))
+
+    # Assert
+    outcome = page[page.index('id="package"') :]
+    blocking = len(broken.validation.blocking)
+    assert f"{blocking} blocking finding" in outcome
+    assert f"/returns/{broken.return_id}/rules" in outcome
+
+
+@pytest.mark.parametrize("placing", ["is-a-file", "under-a-file"])
+def test_a_folder_that_cannot_be_one_is_refused_in_words(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path, placing: str
+) -> None:
+    # Arrange
+    in_the_way = tmp_path / "notes.txt"
+    in_the_way.write_text("not a folder")
+    directory = in_the_way if placing == "is-a-file" else in_the_way / "out"
+
+    # Act
+    response = _build_response(client, broken, directory, force="yes")
+
+    # Assert — what is in the way and what to do; not the system's error text.
+    page = unescape(response.text)
+    assert response.status_code == 400
+    assert f"{in_the_way} is a file, not a folder" in page
+    assert "Write to" in page and "[Errno" not in page
+
+
+def test_a_write_the_system_refuses_is_explained_with_what_to_do(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Arrange — the folder can be made, and writing the zip into it is refused.
+    def refused(path: Path, *_args: object) -> None:
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(filing, "_write_zip", refused)
+
+    # Act
+    response = _build_response(client, broken, tmp_path / "out", force="yes", always_zip="yes")
+
+    # Assert — which folder, why, what to do, and that what is there is not a package.
+    page = unescape(response.text)
+    assert response.status_code == 400
+    assert f"could not be written to {tmp_path / 'out'}" in page
+    assert "open in another program" in page and "[Errno" not in page
+    assert "do not upload" in page
+
+
+@pytest.mark.parametrize(
+    ("failure", "said"),
+    [
+        (PermissionError(13, "Permission denied", "FOLDER"), "is not allowed to write to FOLDER"),
+        (FileNotFoundError(2, "No such file or directory", "FOLDER"), "could not be made"),
+        (OSError(28, "No space left on device", "FOLDER/a.xbrl"), "the disk is full"),
+        (OSError(30, "Read-only file system", "FOLDER"), "read-only file system"),
+        (OSError(5, "Input/output error", "FOLDER/a.xbrl"), "Input/output error"),
+    ],
+    ids=["not-permitted", "missing", "disk-full", "read-only", "anything-else"],
+)
+def test_each_refusal_of_the_system_is_put_in_words(
+    client: TestClient,
+    broken: OpenedReturn,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: OSError,
+    said: str,
+) -> None:
+    # Arrange — the build's own writing fails the way the system reports it.
+    folder = tmp_path / "out"
+    failure.filename = str(failure.filename).replace("FOLDER", str(folder))
+
+    def refused(*_args: object, **_kwargs: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(dash_filing, "build_filing", refused)
+
+    # Act
+    response = _build_response(client, broken, folder, force="yes")
+
+    # Assert — the folder, the cause in words, a remedy; never the bare error text.
+    page = unescape(response.text)
+    assert response.status_code == 400
+    assert f"The package could not be written to {folder}" in page
+    assert said.replace("FOLDER", str(folder)) in page
+    assert "then build again" in page and "[Errno" not in page
+
+
+def test_a_folder_under_a_user_this_machine_does_not_have_is_refused_in_words(
+    client: TestClient, broken: OpenedReturn
+) -> None:
+    # Act
+    response = _build_response(client, broken, "~no-such-user-zz/filing", force="yes")
+
+    # Assert — a refusal the page explains, not a failure of the server.
+    page = unescape(response.text)
+    assert response.status_code == 400
+    assert "~no-such-user-zz/filing" in page and "home folder" in page
+
+
+def test_a_base_name_that_is_a_path_is_refused_before_anything_is_made(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path
+) -> None:
+    # Act
+    response = _build_response(client, broken, tmp_path / "out", force="yes", name="q1/final")
+
+    # Assert
+    page = unescape(response.text)
+    assert response.status_code == 400
+    assert "base name" in page and "q1/final" in page and "[Errno" not in page
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_refusal_by_the_writer_says_what_it_is_and_that_nothing_was_written(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Arrange — the writer refuses something the structure check let through.
+    def refuse(*_args: object) -> None:
+        raise UnwritableReturnError("T01[r0010][c0010] holds nothing")
+
+    monkeypatch.setattr(filing, "_write_checked", refuse)
+
+    # Act
+    response = _build_response(client, broken, tmp_path / "out", force="yes")
+
+    # Assert
+    page = unescape(response.text)
+    assert response.status_code == 400
+    assert "The XBRL file could not be written" in page
+    assert "T01[r0010][c0010] holds nothing" in page and "Nothing was written" in page
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_ledger_that_does_not_verify_stops_the_build_before_it_writes(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path
+) -> None:
+    # Arrange — a first package, then its ledger edited by hand.
+    _build(client, broken, tmp_path / "out", force="yes")
+    (instance,) = (tmp_path / "out").glob("*.xbrl")
+    (ledger,) = (tmp_path / "out").glob("*.ledger.jsonl")
+    ledger.write_text(ledger.read_text().replace("A. Preparer", "Someone Else"))
+    instance.write_bytes(b"what the first build left")
+
+    # Act
+    response = _build_response(client, broken, tmp_path / "out", force="yes")
+
+    # Assert — refused with the ledger named and what to do, and nothing rewritten.
+    page = unescape(response.text)
+    assert response.status_code == 400
+    assert f"The audit ledger {ledger} does not verify" in page
+    assert "Nothing was written" in page and "another base name" in page
+    assert instance.read_bytes() == b"what the first build left"
+
+
+def test_a_failed_attempt_does_not_leave_the_earlier_refusal_as_the_answer(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path
+) -> None:
+    # Arrange — refused for the broken rule, with the advice to write it anyway.
+    refused = unescape(_build(client, broken, tmp_path / "out"))
+    in_the_way = tmp_path / "notes.txt"
+    in_the_way.write_text("not a folder")
+
+    # Act — written anyway, to somewhere that cannot be written to.
+    failed = unescape(_build(client, broken, in_the_way, force="yes"))
+
+    # Assert — the page is about the attempt that has just failed.
+    advice = "Tick “Write it anyway”"
+    assert advice in refused
+    assert 'id="filing-error"' in failed and "The package was not built" in failed
+    assert advice not in failed and "Earlier build" in failed
 
 
 # ---------------------------------------------------------------------------

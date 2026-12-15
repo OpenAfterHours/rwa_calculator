@@ -761,12 +761,17 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     allow_rule_breaks: bool = False,
     ccr_reporting_directory: str | None = None,
     movement_bridge: IRBMovementBridge | None = None,
+    consolidation_basis: ReportingBasis | None = None,
 ) -> dict:
     """Answer "can this run be filed as an XBRL return, and if not, why not?".
 
-    Generates the run's COREP estate, re-addresses it to the PRA001 taxonomy,
-    validates it with the Bank of England's rules, and returns the verdict
-    without keeping any file.
+    Generates the run's COREP estate, re-addresses it to the taxonomy its
+    return is filed on — PRA001 for a Basel 3.1 run; for a CRR run the EBA 3.0
+    own-funds module of its consolidation basis (``consolidation_basis``, or
+    the run's own) — validates it against the taxonomy and its publisher's
+    validation rules, and returns the verdict without keeping any file. A CRR
+    return built from this calculator's estate alone has no C 00.01, which the
+    EBA requires, so ``rules`` stands in the way until ``allow_rule_breaks``.
 
     POST accepts a dated IRB movement bridge in the request body.
     ``missing_sources`` identifies a mandatory opening balance or period ledger.
@@ -785,8 +790,8 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     gets as far as being validated — that is, not while unplaced figures block
     it. ``is_submittable`` is never true for a return written with an override.
 
-    A run that is not a Basel 3.1 run, or a reporting date the packaged
-    taxonomy does not cover, is a 422: there is no such return to file.
+    A CRR run with no consolidation basis, or one the given basis
+    contradicts, is a 422: there is no one such return to file.
     """
     response = _require_run(run_id)
     with tempfile.TemporaryDirectory(prefix="rwa_filing_") as tmp:
@@ -800,13 +805,14 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
             allow_rule_breaks,
             ccr_reporting_directory,
             movement_bridge,
+            consolidation_basis,
         )
         return _filing_payload(outcome)
 
 
 @router.post("/filing/package", responses=_RESP_FILING)
 @router.get("/filing/package", responses=_RESP_FILING)
-def filing_package(
+def filing_package(  # noqa: PLR0913 - one query parameter each, mirroring /filing/status
     run_id: str,
     entity_identifier: str,
     prior_run_id: str | None = None,
@@ -815,6 +821,7 @@ def filing_package(
     allow_rule_breaks: bool = False,
     ccr_reporting_directory: str | None = None,
     movement_bridge: IRBMovementBridge | None = None,
+    consolidation_basis: ReportingBasis | None = None,
 ) -> FileResponse:
     """Download the run's XBRL filing package: the instance and its manifest, zipped.
 
@@ -845,6 +852,7 @@ def filing_package(
             allow_rule_breaks,
             ccr_reporting_directory,
             movement_bridge,
+            consolidation_basis,
         )
         package = outcome.package
         if package is None or package.instance_path is None or package.manifest_path is None:
@@ -1397,12 +1405,14 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
     allow_rule_breaks: bool,
     ccr_reporting_directory: str | None = None,
     movement_bridge: IRBMovementBridge | None = None,
+    consolidation_basis: ReportingBasis | None = None,
 ) -> FilingOutcome:
     """Build (or try to build) the run's filing package in ``directory``.
 
     Raises:
-        HTTPException: 422 where there is no such return — the run is not
-            Basel 3.1, or no taxonomy is packaged for its reporting date.
+        HTTPException: 422 where there is no such return — a CRR run with no
+            consolidation basis (or one contradicting the run's own), or no
+            taxonomy packaged for the estate.
     """
     from rwa_filer.release import ReleaseNotFoundError
 
@@ -1435,6 +1445,7 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
             allow_incomplete=allow_incomplete,
             allow_rule_breaks=allow_rule_breaks,
             ccr_reporting_inputs=_ccr_report_sources(response, ccr_reporting_directory),
+            consolidation_basis=None if consolidation_basis is None else consolidation_basis.value,
             name=f"rwa_filing_{response.framework}_{response.reporting_date.isoformat()}",
         )
     except (ValueError, ReleaseNotFoundError) as exc:

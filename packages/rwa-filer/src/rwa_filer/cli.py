@@ -61,10 +61,15 @@ Commands:
     rwa-filer diff PREVIOUS CURRENT
         What changed between two versions of a return, cell by cell.
     rwa-filer compare BASELINE CANDIDATE [--tolerance AMOUNT] [--submission-date DATE]
+                      [--templates TEMPLATE ...]
         A return beside the one another system (or an earlier filing) produced:
         every cell categorised, and the material differences grouped into
         findings, each saying which return the Bank's rules point at — the
         rules as the gateway runs them on the submission date, as ``validate``.
+        With --templates, only the templates named are compared ("OF 07.00"):
+        their cells, their filing declarations, and the rules that read nothing
+        else. The verdict says which templates it covers; what was left out,
+        and the rules that also read another template, are listed.
     rwa-filer referee INSTANCE --taxonomy-package ZIP [--arelle-python PYTHON]
         A second opinion on a written instance: run the Arelle XBRL processor
         on it against the publisher's taxonomy package, and set its verdict on
@@ -129,7 +134,7 @@ import contextlib
 import json
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -867,7 +872,9 @@ def _add_workflow_commands(
             "in a template only one reports, or material - and the material differences are "
             "grouped into findings, each saying which return the Bank's own rules point at. "
             "Each file may be any file `validate` reads; the header options apply to a fact "
-            "table. Exit 0 only when the two are equivalent."
+            "table. Exit 0 only when the two are equivalent. With --templates the comparison, "
+            "and so the exit code, covers the templates named and nothing else - for a "
+            "parallel run that starts with one or two templates."
         ),
     )
     comparing.add_argument(
@@ -888,6 +895,18 @@ def _add_workflow_commands(
         ),
     )
     _add_submission_date_argument(comparing)
+    comparing.add_argument(
+        "--templates",
+        nargs="+",
+        metavar="TEMPLATE",
+        help=(
+            "compare these templates only, e.g. --templates 'OF 07.00' 'OF 08.01' (default: "
+            "the whole returns). A template is named as the return names it - 'OF 07.00', its "
+            "filing indicator OF07.00.01, or one of its tables; spaces, underscores and case "
+            "are ignored, and commas may separate several. Give it after the two files. Rules "
+            "that also read a template outside these are not run, and are counted"
+        ),
+    )
     comparing.add_argument("--format", choices=["text", "json"], default="text", help=_FORMAT_HELP)
     comparing.set_defaults(handler=_compare)
 
@@ -1021,6 +1040,7 @@ def _compare(args: argparse.Namespace) -> int:
             names=names,
             tolerance=args.tolerance,
             submission_date=args.submission_date,
+            templates=args.templates,
         )
     except (ValueError, ReleaseNotFoundError) as exc:
         return _fail(str(exc))
@@ -1285,8 +1305,9 @@ def _taxonomy_list(args: argparse.Namespace) -> int:
         modules = [module for module in modules if module.upper() == args.module.upper()]
         if not modules:
             return _fail(f"no shipped taxonomy release has module {args.module}")
+    width = _column_width(modules, 10)
     _out(
-        f"{'module':<10}{'release':<10}{'status':<12}{'applies from':<14}{'applies to':<14}"
+        f"{'module':<{width}}{'release':<10}{'status':<12}{'applies from':<14}{'applies to':<14}"
         f"{'default':<9}entry point"
     )
     for module in modules:
@@ -1301,7 +1322,7 @@ def _taxonomy_list(args: argparse.Namespace) -> int:
             until = info.valid_to.isoformat() if info.valid_to else "-"
             marker = "yes" if option.version == default else ""
             _out(
-                f"{module:<10}{option.version:<10}{option.status:<12}"
+                f"{module:<{width}}{option.version:<10}{option.status:<12}"
                 f"{info.valid_from.isoformat():<14}{until:<14}{marker:<9}{info.entry_point}"
             )
     _out(
@@ -1566,17 +1587,18 @@ def _rulebook_list(_args: argparse.Namespace) -> int:
     rule book publishes.
     """
     today = date.today()
+    rulebooks = [load_rulebook(name) for name in available_rulebooks()]
+    width = _column_width((module for rulebook in rulebooks for module in rulebook.modules), 10)
     _out(
-        f"{'framework version':<26}{'taxonomy':<10}{'rules':>7}  {'module':<10}"
+        f"{'framework version':<26}{'taxonomy':<10}{'rules':>7}  {'module':<{width}}"
         f"{'enforced':>9}{'deny-listed':>13}"
     )
-    for name in available_rulebooks():
-        rulebook = load_rulebook(name)
+    for rulebook in rulebooks:
         denied = release_deny_list(rulebook.taxonomy)
         for module in rulebook.modules:
             _out(
                 f"{rulebook.framework_version:<26}{rulebook.taxonomy:<10}"
-                f"{len(rulebook.rules):>7}  {module:<10}{len(rulebook.enforced(module)):>9}"
+                f"{len(rulebook.rules):>7}  {module:<{width}}{len(rulebook.enforced(module)):>9}"
                 f"{len(denied.in_force(module, today)):>13}"
             )
     _out("deny-listed: see `rwa-filer rulebook deny-list` for the rules and why")
@@ -1683,9 +1705,10 @@ def _deny_list_show(args: argparse.Namespace) -> int:
         ]
         if not entries:
             _out("  no entry")
+        width = _column_width((entry.module for entry in entries), 8)
         for entry in entries:
             state = "" if entry.in_force_on(day) else "  [not in force on this date]"
-            _out(f"  {entry.module:<8}{entry.rule_id:<16}{entry.describe()}{state}")
+            _out(f"  {entry.module:<{width}}{entry.rule_id:<16}{entry.describe()}{state}")
         for unmatched in item.unmatched:
             _out(f"  UNMATCHED {unmatched.module} {unmatched.code}: {unmatched.reason}")
     return EXIT_OK
@@ -1951,6 +1974,16 @@ def _fail(message: str) -> int:
     """Write a diagnostic to stderr and return the failure exit code."""
     sys.stderr.write(f"rwa-filer: {message}\n")
     return EXIT_FAILED
+
+
+def _column_width(values: Iterable[str], minimum: int) -> int:
+    """The width of a left-aligned column: ``minimum``, or enough for its longest value.
+
+    A listing's columns are sized for the codes it usually holds. A longer code
+    must still end with two spaces, or it runs into the next column and the line
+    no longer reads as fields.
+    """
+    return max(minimum, max((len(value) for value in values), default=0) + 2)
 
 
 def _unwritable(path: Path | None, option: str, *, directory: bool = False) -> str | None:

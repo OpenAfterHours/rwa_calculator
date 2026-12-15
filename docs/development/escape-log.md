@@ -49,6 +49,89 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-15 — a forced build failed with a message that named no cell
+
+A user of the `rwa-filer` dashboard reported that a return with blocking
+findings could not be written with "Write it anyway" ticked, and that the error
+did not say what had caused it. Their return was not available, so which of the
+paths below they met is **not confirmed**. Reproduced on hand-made returns:
+
+- A cell that takes one member of a list (an enumeration) and held anything
+  else passed the structure check. The writer then refused it. A return with a
+  broken rule reaches the writer only when the build is forced, so the refusal
+  appeared only with the box ticked, as `'X' is not a member the taxonomy
+  accepts here`, with no table, row or column.
+- `~nosuchuser/out` under "Write to" answered a bare HTTP 500.
+- A folder that is a file, a base name holding `/`, a read-only folder and a
+  full disk each answered with the system's `[Errno N]` text.
+- A structure finding stopped the build without the page naming the finding,
+  while the form still offered a box that cannot override it.
+
+**Escape class** — `no-gate-exists` for the first: nothing tied what the
+structure check passes to what the writer can write, and every enumeration test
+used a member that is on its list. `path-never-exercised` for the rest: the
+dashboard's build tests wrote to a good folder under a good name every time.
+
+**Gate change** — `packages/rwa-filer/tests/xbrl/test_writer_refusals.py` puts a
+value that is not on the list in a cell of each of the 26 enumeration metrics
+of the shipped PRA001 pack, open-row tables included, and requires an `STR006`
+finding for each; it fails if fewer than all of the pack's enumeration metrics
+are reached. The same file requires the structure check and the writer to give
+one verdict on each kind of value, and each writer refusal to name its cell.
+`packages/rwa-filer/tests/validate/test_structure.py` and
+`packages/rwa-filer/tests/test_filing.py` hold the finding and the forced build.
+`packages/rwa-filer/tests/dash/test_filing.py` and
+`packages/rwa-filer/tests/dash/test_tasks.py` build into a file, under a file,
+into a folder the system refuses, under an unknown user's home and under a base
+name that is a path, and require each answer to say what stopped the build and
+what to change.
+
+**Verified red** — before the fixes:
+
+- `uv run pytest packages/rwa-filer/tests/validate/test_structure.py -k enumeration`:
+  4 failed, `assert [] == ['STR006']`.
+- `uv run pytest packages/rwa-filer/tests/test_filing.py -k forced_build`:
+  `UnwritableReturnError: 'Not a member' is not a member the taxonomy accepts here`.
+- `uv run pytest packages/rwa-filer/tests/xbrl/test_writer_refusals.py`:
+  `test_every_enumeration_cell_of_the_shipped_pack_is_checked_before_it_is_written`
+  failed at `eba_met:ei555`, `assert [] == ['STR006']`.
+- `uv run pytest packages/rwa-filer/tests/dash/test_filing.py packages/rwa-filer/tests/dash/test_tasks.py -n 4`:
+  17 failed, 34 passed, among them `assert (400 == 200)` for the mistyped
+  choice and `RuntimeError: Could not determine home directory.`
+
+**Not covered**
+
+- The agreement test covers enumeration values only. Two rows of an open-row
+  table whose key is written once by its code and once as a qualified name are
+  still passed by the structure check and refused by the writer. The refusal
+  now names both cells.
+- A qualified name in a namespace the taxonomy declares is written as given
+  even when it is not on the cell's list. The lists come from the Bank's
+  workbooks and a structure finding cannot be overridden, so the check flags
+  only what cannot be written at all.
+- `rwa-filer build` on the command line still ends in a traceback when the
+  system refuses the write.
+
+**Lesson** — graduated (ledger, 2026-12-15). A refusal that only the last step
+of a build can raise is found by the one user who forces the build.
+
+## 2026-12-12 — a mixed batch could reuse outdated Basel reporting evidence
+
+**Escape class** — `path-never-exercised`. The index handled perimeter changes
+for individual runs. The batch planner shared the default framework's signature
+with every override. A CRR default hid a perimeter edit from Basel scopes and
+a Basel default unnecessarily invalidated CRR results.
+
+**Gate change** — `TestRunIndexReuse.test_mixed_batch_perimeter_change_invalidates_only_basel`
+warms the real index under both defaults and edits only the perimeter. Only
+the calculation worker is stubbed. The planner now fingerprints once per
+effective framework before dispatch.
+
+**Verified red** — `pytest tests/unit/api/test_batch.py -n0 -k mixed_batch_perimeter`
+failed twice before the fix. Expected reuse was `[True, False]` for CRR and
+Basel respectively. Actual reuse was `[True, True]` under CRR and
+`[False, False]` under Basel.
+
 ## 2026-12-03 — provisions, guarantee transfers, seniority and reporting evidence
 
 The test portfolios reproduced a duplicated provision and inconsistent reporting of the same guarantee. Some checks had used values derived from the same calculation, while four off-balance-sheet assertions were marked as expected failures. The calculate-to-return checks now start with one provision, a known guarantee, the instrument terms and the dated reporting evidence. They assert the Article 159 deduction, the Article 127 threshold on both sides of 20%, the Article 133 instrument class, the two published off-balance-sheet coordinates and the signed default count. Restoring a persisted run must also preserve its data-quality findings. [Measured examples](../plans/rwa-input-return-review-2026-12-03.md)

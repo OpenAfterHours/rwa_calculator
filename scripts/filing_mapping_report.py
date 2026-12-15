@@ -340,6 +340,11 @@ def filed_runs() -> list[Any]:
     """The portfolios measured: every Basel 3.1 run in the register's matrix.
 
     PRA001 is the Basel 3.1 return, so a CRR run has nothing to place in it.
+    A CRR run is filed on the EBA 3.0 module ``COREP_OF_IND`` instead, which
+    this ratchet does not yet measure:
+    ``tests/acceptance/reporting/test_crr_eba_filing.py`` holds every CRR run
+    there to placing figures with no structure finding and only documented
+    reasons for what it leaves unplaced.
     """
     return [run for run in RUNS if run.framework == FRAMEWORK_BASEL_3_1]
 

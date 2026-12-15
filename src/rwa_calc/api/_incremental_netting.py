@@ -29,8 +29,8 @@ def _roles(loans: pl.DataFrame) -> pl.DataFrame:
         .with_columns(
             is_deposit=pl.when(
                 pl.col(_AMOUNT).is_finite()
-                & (pl.col(_AMOUNT) != 0.0)
-                & (pl.col("interest").fill_null(0.0) == 0.0)
+                & pl.col(_AMOUNT).ne(0.0)
+                & pl.col("interest").fill_null(0.0).eq(0.0)
             ).then(pl.col(_AMOUNT) < 0)
         )
         .drop(_AMOUNT, "interest")

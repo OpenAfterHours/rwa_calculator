@@ -246,8 +246,12 @@ class COREPGenerator:
         ccr_reporting_inputs: CCRReportingInputs | None = None,
         movement_bridge: IRBMovementBridge | None = None,
         reporting_evidence: ReportingEvidence | None = None,
+        low_memory: bool = False,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a calculation results source.
+
+        Set ``low_memory=True`` for an immutable source that can be re-read per
+        template to avoid keeping the entire ledger resident between reads.
 
         When ``previous_period_results`` (a prior-run results LazyFrame of the
         same sealed shape as the current results) is supplied, the C 08.04
@@ -275,6 +279,7 @@ class COREPGenerator:
             ccr_reporting_inputs=ccr_reporting_inputs,
             movement_bridge=movement_bridge,
             reporting_evidence=reporting_evidence,
+            low_memory=low_memory,
         )
 
     def generate_from_lazyframe(
@@ -288,8 +293,11 @@ class COREPGenerator:
         ccr_reporting_inputs: CCRReportingInputs | None = None,
         movement_bridge: IRBMovementBridge | None = None,
         reporting_evidence: ReportingEvidence | None = None,
+        low_memory: bool = False,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a results LazyFrame.
+
+        ``low_memory=True`` allows repeated reads of an immutable source.
 
         Primary entry point for direct pipeline integration. Produces
         per-exposure-class DataFrames with correct row sections and
@@ -326,7 +334,10 @@ class COREPGenerator:
         # Read the source once. Every ``generate_*`` below collects its own
         # population, so against a ``scan_parquet`` handle each would otherwise
         # re-read the parquet and re-derive the carriers just added above.
-        results = materialise_results(results)
+        # An immutable parquet source can instead be scanned per template.
+        # This trades extra reads for a shorter lifetime of the wide frame.
+        if not low_memory:
+            results = materialise_results(results)
         cols = _available_columns(results)
         # ``previous_period_results`` is deliberately left LAZY. Only C 08.04
         # reads it, and on a portfolio with no IRB rows ``generate_c08_04``

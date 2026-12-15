@@ -83,6 +83,10 @@ class PipelineContext:
             return default
         return cast("T", self.artifacts[key])
 
+    def without(self, keys: tuple[ArtifactKey[Any], ...]) -> PipelineContext:
+        """Drop references after their final consumer without modifying earlier contexts."""
+        return PipelineContext({k: v for k, v in self.artifacts.items() if k not in keys})
+
     def put[T](self, key: ArtifactKey[T], value: T) -> PipelineContext:
         """Return a new context with ``key`` set to ``value``."""
         new_artifacts: dict[ArtifactKey[Any], Any] = dict(self.artifacts)

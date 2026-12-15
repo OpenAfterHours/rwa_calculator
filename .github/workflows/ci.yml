@@ -329,6 +329,11 @@ jobs:
         run: |
           export POLARS_MAX_THREADS="$(nproc)"
           uv run python -m scripts.ci_benchmarks --index ${{ matrix.index }} --count ${{ strategy.job-total }}
+      - name: Check mixed-book process memory
+        if: matrix.index == 0
+        env:
+          POLARS_MAX_THREADS: "2"
+        run: uv run python -m scripts.profile_portfolio --groups 500 --max-rss-mib 1024
       - uses: actions/upload-artifact@v4
         with:
           name: benchmark-samples-${{ matrix.index }}

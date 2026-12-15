@@ -17,6 +17,12 @@ Key responsibilities:
 - Catch the conditions the regulator's gateway rejects a whole file for and
   that no published arithmetic rule looks at: a figure in a greyed-out cell, the
   same cell reported twice, one data point reported with two different values.
+- Report here, as a finding with its cells, everything the XBRL writer would
+  otherwise refuse to write. The writer runs last — on a return with a broken
+  rule, only once the rule breaks are overridden — and its refusal is an
+  exception, not a finding: whatever only it catches is met for the first time
+  when a file is asked for regardless, and without a cell list. A choice that
+  is not on its cell's list (``_enumeration_findings``) was one such.
 - Cost what the return names, not what the module has: codes are looked up
   once per (table, axis, code), facts are split by table once, and only the
   cells of the tables the return reports are joined against. What is read
@@ -76,7 +82,8 @@ FINDING_OPEN_KEY_INVALID: Final = "STR004"
 #: The same cell is reported more than once, or two rows of an open-row table
 #: carry the same key.
 FINDING_DUPLICATE_FACT: Final = "STR005"
-#: A fact's value is not of the metric's type.
+#: A fact's value is not of the metric's type, or is not one of the choices an
+#: enumeration cell can be written with.
 FINDING_VALUE_TYPE: Final = "STR006"
 #: One data point is reported in two cells with different values.
 FINDING_INCONSISTENT_DATAPOINT: Final = "STR007"
@@ -102,6 +109,8 @@ STRUCTURE_REFERENCE: Final = (
 
 #: Cells quoted on a finding. The count is always the full number.
 MAX_EXAMPLES: Final = 5
+#: Members of a list of choices quoted where a value is not one of them.
+MAX_CHOICES: Final = 8
 
 #: Working column that identifies one input fact through the joins.
 _FACT_INDEX: Final = "_fact"
@@ -239,6 +248,57 @@ def is_valid_lei(identifier: str) -> bool:
 def local_name(qname: str) -> str:
     """The part of a QName after its prefix (``eba_GA:GB`` -> ``GB``)."""
     return qname.rsplit(":", 1)[-1]
+
+
+def written_choice(text: str, enumeration: str | None, pack: TaxonomyPack) -> str | None:
+    """The member QName an enumeration fact holding ``text`` is written as, or ``None``.
+
+    The one rule for what an enumeration cell may hold, read by this module's
+    check and by the XBRL writer alike, so the check cannot pass a value the
+    writer then refuses:
+
+    - a member of the metric's ``enumeration``, given as its QName or by its
+      code (the QName's local name), is written as that member's QName;
+    - any other QName is written as given, provided its prefix is a namespace
+      the taxonomy declares. Membership of the list is not required of it: a
+      list compiled from the publisher's workbooks is not proof that the
+      taxonomy accepts nothing else, and a finding here cannot be overridden;
+    - anything else has no QName to be written as: ``None``.
+    """
+    choice = text.strip()
+    listed = _frames(pack).choices.get(enumeration or "", {}).get(choice)
+    if listed is not None:
+        return listed
+    prefix, qualified, _name = choice.partition(":")
+    return choice if qualified and prefix in pack.namespaces else None
+
+
+def unwritable_choice(text: str, enumeration: str | None, pack: TaxonomyPack) -> str:
+    """Why ``written_choice`` has nothing to write ``text`` as, and what the cell takes."""
+    held = text.strip()
+    members = pack.enumerations.get(enumeration or "", ())
+    if members:
+        names = ", ".join(local_name(member) for member in members[:MAX_CHOICES])
+        more = f" … ({len(members) - MAX_CHOICES} more)" if len(members) > MAX_CHOICES else ""
+        accepted = (
+            f"the cell takes one of the {len(members)} members of {enumeration}: {names}{more}"
+        )
+    else:
+        accepted = "the taxonomy pack lists no choices for the cell"
+    prefix, qualified, _name = held.partition(":")
+    if qualified:
+        return (
+            f"{held!r} is in a namespace the taxonomy does not declare (prefix {prefix!r}); "
+            f"{accepted}"
+        )
+    return f"{held!r} is not on the list: {accepted}"
+
+
+def cell_address(row: Mapping[str, object]) -> str:
+    """A fact's address, e.g. ``OF07.00.01.01[z0008][r0010][c0090]``."""
+    sheet = f"[z{row['sheet']}]" if row.get("sheet") else ""
+    key = f"[{row['open_key']}]" if row.get("open_key") else ""
+    return f"{row['table']}{sheet}{key}[r{row['row']}][c{row['column']}]"
 
 
 # =============================================================================
@@ -389,8 +449,13 @@ class _PackFrames:
     open_cells: _ByTable
     #: Every key column of an open-row table, marked ``is_key``.
     keys: _ByTable
-    #: The data type of each data point's metric, by data point.
+    #: The data type of each data point's metric, by data point, and the
+    #: ``enumeration`` an enumeration metric takes its value from.
     data_types: pl.DataFrame
+    #: By enumeration: each text a member may be given as — its QName or its
+    #: code — against the QName it is written as (``written_choice``). Where two
+    #: members share a code, the first listed has it.
+    choices: Mapping[str, Mapping[str, str]]
 
 
 def _frames(pack: TaxonomyPack) -> _PackFrames:
@@ -408,22 +473,30 @@ def _pack_frames(pack: TaxonomyPack) -> _PackFrames:
         schema={"table": pl.String, "column": pl.String, IS_KEY: pl.Boolean},
         orient="row",
     )
+    metrics = [pack.metrics.get(point.metric) for point in pack.datapoints]
     data_types = pl.DataFrame(
         {
             "datapoint": list(range(len(pack.datapoints))),
-            "data_type": [
-                pack.metrics[point.metric].data_type if point.metric in pack.metrics else "unknown"
-                for point in pack.datapoints
-            ],
+            "data_type": [metric.data_type if metric else "unknown" for metric in metrics],
+            "enumeration": [metric.enumeration if metric else None for metric in metrics],
         },
-        schema={"datapoint": pl.UInt32, "data_type": pl.String},
+        schema={"datapoint": pl.UInt32, "data_type": pl.String, "enumeration": pl.String},
     )
+    choices: dict[str, dict[str, str]] = {}
+    for enumeration, members in pack.enumerations.items():
+        by_text = choices.setdefault(enumeration, {})
+        # Codes first and first listed wins; then every QName names itself, so a
+        # member whose QName happens to equal another's code is still itself.
+        for member in members:
+            by_text.setdefault(local_name(member), member)
+        by_text.update({member: member for member in members})
     return _PackFrames(
         open_tables=open_tables,
         closed_cells=_ByTable.split(cells.filter(~in_open_table)),
         open_cells=_ByTable.split(cells.filter(in_open_table).drop("row")),
         keys=_ByTable.split(keys),
         data_types=data_types,
+        choices=choices,
     )
 
 
@@ -748,7 +821,7 @@ def _type_findings(
             f"decimals={row['decimals'] if row['decimals'] is not None else monetary_decimals}"
         ),
     )
-    return accuracy + _roll_up(
+    mistyped = _roll_up(
         typed.filter(wrong),
         FINDING_VALUE_TYPE,
         lambda table, count: (
@@ -758,6 +831,48 @@ def _type_findings(
         ),
         expected="a value of the metric's data type",
         detail=lambda row: f"the cell takes a {row['data_type']} value",
+    )
+    return accuracy + mistyped + _enumeration_findings(typed, pack)
+
+
+def _enumeration_findings(typed: pl.DataFrame, pack: TaxonomyPack) -> list[Finding]:
+    """A choice an enumeration cell cannot be written with.
+
+    An enumeration fact is written as a member's QName, so a value that names
+    no member and is not itself a QName of the taxonomy has nothing to be
+    written as (``written_choice``). The writer refuses it — but the writer
+    runs last, and on a return with a broken rule only when the file is asked
+    for regardless, so without this check the first sign of a mistyped choice
+    was a build that failed at its final step.
+
+    The rule is asked once per distinct (list, value), not once per fact: an
+    open-row table repeats the same few choices down thousands of rows.
+    """
+    held = typed.filter((pl.col("data_type") == "enumeration") & pl.col("text_value").is_not_null())
+    if held.is_empty():
+        return []
+    unwritable = [
+        (enumeration, text)
+        for enumeration, text in held.select("enumeration", "text_value").unique().iter_rows()
+        if written_choice(text, enumeration, pack) is None
+    ]
+    if not unwritable:
+        return []
+    refused = pl.DataFrame(
+        unwritable, schema={"enumeration": pl.String, "text_value": pl.String}, orient="row"
+    )
+    return _roll_up(
+        held.join(refused, on=["enumeration", "text_value"], how="semi", nulls_equal=True),
+        FINDING_VALUE_TYPE,
+        lambda table, count: (
+            f"{count} fact(s) of {table} hold a value that is not on the cell's list of "
+            "choices. Such a cell takes one member of its list, given by its code or as "
+            "its qualified name; an XBRL file cannot be written while it holds anything else."
+        ),
+        expected="one of the choices the cell lists",
+        detail=lambda row: unwritable_choice(
+            str(row["text_value"]), _text(row["enumeration"]), pack
+        ),
     )
 
 
@@ -870,7 +985,7 @@ def _roll_up(
     for (table,), part in offending.sort(COORDINATE_COLUMNS, nulls_last=False).group_by(
         "table", maintain_order=True
     ):
-        examples = [_address(row) for row in part.head(MAX_EXAMPLES).iter_rows(named=True)]
+        examples = [cell_address(row) for row in part.head(MAX_EXAMPLES).iter_rows(named=True)]
         more = "" if part.height <= MAX_EXAMPLES else f" (first {MAX_EXAMPLES} of {part.height})"
         findings.append(
             _finding(
@@ -906,13 +1021,6 @@ def _positions(
 
 def _text(value: object) -> str | None:
     return None if value is None else str(value)
-
-
-def _address(row: dict[str, object]) -> str:
-    """A fact's address, e.g. ``OF07.00.01.01[z0008][r0010][c0090]``."""
-    sheet = f"[z{row['sheet']}]" if row.get("sheet") else ""
-    key = f"[{row['open_key']}]" if row.get("open_key") else ""
-    return f"{row['table']}{sheet}{key}[r{row['row']}][c{row['column']}]"
 
 
 def check_reference_date(ret: CanonicalReturn, pack: TaxonomyPack) -> list[Finding]:

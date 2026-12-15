@@ -35,6 +35,11 @@ from rwa_filer.dash.security import TOKEN_PARAMETER, served_securely
 from rwa_filer.dash.tasks import TaskBoard
 from rwa_filer.release import shipped_releases
 from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
+from rwa_filer.validate.structure import (
+    FINDING_INCONSISTENT_DATAPOINT,
+    FINDING_MONETARY_ACCURACY,
+    FINDING_VALUE_TYPE,
+)
 
 if TYPE_CHECKING:
     from datetime import date, datetime
@@ -53,6 +58,13 @@ REVIEW_KEYS: Final = ("money", "bps", "hide_zero", "errors_only")
 THEMES: Final = ("dark", "light")
 #: The look a session starts in: the dark slate of ``rwa-ui`` and the docs.
 DEFAULT_THEME: Final = "dark"
+#: The structure findings about a cell the taxonomy has — one the template grid
+#: shows, so a page that lists the finding links each cell to it, where it can
+#: be looked at and overridden. Every other structure finding is about a table,
+#: a sheet or a cell the taxonomy does not have, and has no place on the grid.
+FINDINGS_ON_THE_GRID: Final = frozenset(
+    {FINDING_VALUE_TYPE, FINDING_INCONSISTENT_DATAPOINT, FINDING_MONETARY_ACCURACY}
+)
 #: Seconds a form that starts long work waits for it before sending the person
 #: to its progress page. Work quicker than this is answered as if it were not
 #: in the background at all; slower work shows its progress within a second.
@@ -113,7 +125,9 @@ class DashContext:
         self.templates.env.filters["figure"] = figure
         # Jinja types its globals after its own defaults; ours are of other types.
         shared = cast("dict[str, Any]", self.templates.env.globals)
-        shared.update(version=__version__, sections=SECTIONS, link=link)
+        shared.update(
+            version=__version__, sections=SECTIONS, link=link, grid_findings=FINDINGS_ON_THE_GRID
+        )
 
     def render(
         self,

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (Next release changes will go here)
 
 ### Fixed
+- **A filing build asked to write the file despite its blocking findings no longer fails without a usable reason.** In the `rwa-filer` dashboard, *Write it anyway* could end in *Not done* with one line that named no cell (`'...' is not a member the taxonomy accepts here`), the operating system's error text (`[Errno 13] Permission denied: ...`) or a bare `Internal Server Error`. A cell holding a choice that is not on its list is now a structure finding (`STR006`) reported when the return is validated, with the cells and the choices each takes; `export_filing_package` and `validate_return` report it too, where the instance writer used to raise. The page lists the structure findings that stop a file, offers *Write it anyway* only when it can take effect, and says in a sentence why a folder or file could not be written and what to do. [Build & sign off](../rwa-filer/dash.md)
 - The CRR C 08.01 sheet labels named each IRB class's two sheets the wrong way round. The first sheet of each pair is the one with own estimates of LGD and conversion factors, as EBA taxonomy 3.0.1 table C 08.01.a has it, and the second is the one without. Only the labels changed; no figure moved.
 - A change to `reporting/perimeter.json` now invalidates only the Basel 3.1 results in a mixed-framework batch, whichever framework is the default.
 

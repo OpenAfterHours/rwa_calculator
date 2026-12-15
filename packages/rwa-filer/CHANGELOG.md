@@ -10,7 +10,16 @@ and released independently of `rwa-calc`; its release tags are prefixed
 - (Next release changes will go here)
 
 ### Changed
-- (Next release changes will go here)
+- **Build & sign off says why nothing was written, and what to do next.** After a build the page opens at its outcome rather than at the form. *Nothing was written* counts the blocking findings and links to the breaks, or — when structure findings stop the file — lists them: code, table, cells and what is wrong with each. Cells the taxonomy has link to the template grid. *Write it anyway* overrides a broken rule only, so the form offers it only when no structure finding stands, and lists the structure findings in its place when one does. [Build & sign off](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/)
+- **A build that cannot be made is refused in a sentence, not in the operating system's error text.** `[Errno 13] Permission denied: ...` and the like are replaced by the folder the package was going to, what stopped it (no permission, a file open in another program, a missing drive, a full disk, a read-only file system) and what to do. A base name that is a path, a file where the folder should be, and an audit ledger that does not verify are refused before the validation runs. The page heads the reason *The package was not built* and marks the last build on record as the *Earlier build*, so its outcome is not read as the failed one's.
+- **A dashboard build whose audit ledger does not verify now writes nothing.** It used to write the instance and manifest, fail to record them, and report *Not done* with the files left in the folder and no build on the page. Restore the ledger, or build under another base name or into another folder.
+- **The instance writer names the cell it refuses.** Each `UnwritableReturnError` gives the cell's address, what it holds and what it takes. Two cells of one data point with different values are both named, with both values.
+- An unexpected failure of dashboard work names the kind of error and says the terminal running the dashboard has the detail to report. A failure whose own text is empty is no longer drawn as no reason at all.
+- `rwa_filer.validate.structure` adds `written_choice`, `unwritable_choice` and `cell_address`. The writer and the structure check read the one rule for what an enumeration cell may hold.
+
+### Fixed
+- **A build asked to write the file anyway no longer fails at its last step on a mistyped choice.** A cell that takes one of a list of choices and held free text, or a qualified name in a namespace the taxonomy does not declare, passed the structure check and was refused only by the instance writer. A return with a broken rule reaches the writer only when the file is written regardless, so the failure appeared with *Write it anyway* ticked (or `rwa-filer build --force`), as `'...' is not a member the taxonomy accepts here` with no cell named. It is now structure finding `STR006`, reported when the return is validated, with the cells, what each holds and the choices the cell takes. All 26 enumeration metrics of PRA001 are covered. A qualified name in a namespace the taxonomy declares is still written as given.
+- In the dashboard, a *Write to* folder under `~name` for a user the machine does not have answered with a bare `Internal Server Error`. It is refused on the page with the reason.
 
 ---
 

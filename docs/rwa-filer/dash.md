@@ -291,10 +291,27 @@ shows which row and column are loading. You can pick another cell while you wait
   command takes: monetary accuracy, percentage decimals, declaring unreported
   templates, always zipping, omitting the creation time. A return a published
   rule blocks is written only if you choose to write it anyway, and the manifest
-  records that you did; a structure finding stops the file whatever you choose.
-  With a preparer's name the build — and the overrides applied before it — go
-  into the audit ledger beside the files. The written files can be downloaded
-  from the page; nothing else can.
+  records that you did. A structure finding stops the file whatever you choose,
+  so while one stands the form lists the structure findings in place of the
+  *Write it anyway* box — each with its code, its table, the cells and, where it
+  differs cell by cell, what is wrong with that cell — and the box is offered
+  again once they are gone. With a preparer's name the build — and the overrides
+  applied before it — go into the audit ledger beside the files. The written
+  files can be downloaded from the page; nothing else can.
+- *When nothing is written.* After a build the page opens at what the build
+  did. *Nothing was written* gives the reason and the next step: for blocking
+  findings, how many and a link to the breaks; for structure findings, the
+  findings themselves, with each cell the taxonomy has linked to the template
+  grid, where it can be overridden. A build that could not be made at all is
+  reported at the top of the page as *The package was not built*, in a sentence
+  that names the folder or file and says what to do — a base name that is a
+  path, a file where the folder should be, an audit ledger that does not verify
+  (these three are refused before the validation runs, and nothing is written),
+  a folder this account may not write to, a file open in another program, a full
+  disk. The last build on record is then marked *Earlier build*, because a build
+  that failed is not kept. A failure that is a fault in `rwa-filer` rather than
+  something in the return says so, names the kind of error, and points to the
+  terminal running the dashboard, which has the full error to report.
 - *Sign off.* The approver and their capacity, optionally a statement, bound to
   the instance's SHA-256. A package the validation found not submittable is
   signed only with the findings acknowledged. A refused sign-off records

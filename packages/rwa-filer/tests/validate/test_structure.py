@@ -399,6 +399,61 @@ def test_booleans_and_dates_must_be_well_formed(
     assert (findings == []) is is_valid
 
 
+@pytest.mark.parametrize(
+    ("text", "is_valid"),
+    [
+        ("tst_ZZ:x1", True),  # a member, as its qualified name
+        ("x2", True),  # a member, by its code
+        ("tst_ZZ:x9", True),  # qualified in a declared namespace: written as given
+        ("Not a member", False),  # free text
+        ("made:up", False),  # qualified in a namespace the taxonomy does not declare
+    ],
+)
+def test_an_enumeration_cell_must_hold_a_choice_that_can_be_written(
+    pack: TaxonomyPack, text: str, is_valid: bool
+) -> None:
+    # Arrange — column 0030 of T06 takes a member of tst_ZZ:ZZ1 (x1 or x2).
+    frame = facts(("T06.00.01.01", None, None, "0010", "0030", None, text))
+
+    # Act
+    findings = check_structure(build_return(frame), pack)
+
+    # Assert
+    assert codes(findings) == ([] if is_valid else [FINDING_VALUE_TYPE])
+
+
+def test_an_enumeration_finding_names_the_cell_what_it_holds_and_what_it_accepts(
+    pack: TaxonomyPack,
+) -> None:
+    # Arrange
+    frame = facts(("T06.00.01.01", None, None, "0010", "0030", None, "Not a member"))
+
+    # Act
+    (finding,) = check_structure(build_return(frame), pack)
+
+    # Assert — enough to correct the cell without opening the taxonomy.
+    (position,) = finding.positions
+    assert "T06.00.01.01[r0010][c0030]" in finding.message
+    assert "list of choices" in finding.message
+    assert position.text_value == "Not a member"
+    assert "'Not a member'" in position.detail
+    assert "x1, x2" in position.detail and "tst_ZZ:ZZ1" in position.detail
+
+
+def test_an_enumeration_finding_says_when_the_namespace_is_the_problem(
+    pack: TaxonomyPack,
+) -> None:
+    # Arrange
+    frame = facts(("T06.00.01.01", None, None, "0010", "0030", None, "made:up"))
+
+    # Act
+    (finding,) = check_structure(build_return(frame), pack)
+
+    # Assert
+    (position,) = finding.positions
+    assert "prefix 'made'" in position.detail and "x1, x2" in position.detail
+
+
 # ---------------------------------------------------------------------------
 # One data point, two cells
 # ---------------------------------------------------------------------------

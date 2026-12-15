@@ -11,9 +11,14 @@ generates the estate and hands it to the filing adapter, that nothing it finds
 raises, and that the written file reads back as the estate. The adapter's own
 decisions are pinned in ``tests/unit/reporting/filing/test_package.py``.
 
+A CRR run is filed on the EBA's reporting framework 3.0 own-funds module of its
+consolidation basis (COREP_OF_IND / COREP_OF_CON): the basis is the run's own,
+or the caller's where the run was not scoped.
+
 References:
 - src/rwa_calc/api/export.py::ResultExporter.export_filing_package
 - Bank of England Banking Taxonomy v4.1.1 (PRA001)
+- EBA reporting framework 3.0, taxonomy 3.0.1 (COREP_OF_IND, COREP_OF_CON)
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from rwa_calc.api import rest
 from rwa_calc.api.export import ResultExporter
 from rwa_calc.api.models import CalculationResponse, SummaryStatistics
 from rwa_calc.api.results_cache import ResultsCache
+from rwa_calc.domain.enums import ReportingBasis
 from rwa_filer.validate.structure import FINDING_REFERENCE_DATE_OUTSIDE_RELEASE
 from rwa_filer.xbrl.reader import read_instance
 
@@ -42,9 +48,17 @@ if TYPE_CHECKING:
 
 LEI = "5493001KJTIIGC8Y1R12"
 REFERENCE_DATE = date(2027, 3, 31)
+#: A quarter-end the EBA 3.0 taxonomy covers: CRR is filed on it until 2027.
+CRR_REFERENCE_DATE = date(2026, 3, 31)
+EBA_ENTRY_POINT = "http://www.eba.europa.eu/eu/fr/xbrl/crr/fws/corep/its-005-2020/2020-11-15/mod/"
 
 
-def _response(tmp_path: Path, framework: str) -> CalculationResponse:
+def _response(
+    tmp_path: Path,
+    framework: str,
+    reporting_date: date = REFERENCE_DATE,
+    reporting_basis: str | None = None,
+) -> CalculationResponse:
     """A minimal completed run, cached to parquet — no pipeline involved."""
     cache = ResultsCache(tmp_path / "cache")
     results = pl.LazyFrame(
@@ -61,7 +75,7 @@ def _response(tmp_path: Path, framework: str) -> CalculationResponse:
     return CalculationResponse(
         success=True,
         framework=framework,
-        reporting_date=REFERENCE_DATE,
+        reporting_date=reporting_date,
         summary=SummaryStatistics(
             total_ead=Decimal("1500000"),
             total_rwa=Decimal("1375000"),
@@ -69,6 +83,8 @@ def _response(tmp_path: Path, framework: str) -> CalculationResponse:
             average_risk_weight=Decimal("0.9167"),
         ),
         results_path=cached.results_path,
+        reporting_entity="ENTITY-1" if reporting_basis else None,
+        reporting_basis=reporting_basis,
     )
 
 
@@ -123,15 +139,97 @@ def test_the_written_file_is_the_estate_that_was_placed(
     assert manifest["header"]["Entity identifier"] == LEI
 
 
-def test_a_crr_run_has_no_filing_package(tmp_path: Path) -> None:
-    """PRA001 is the Basel 3.1 return. A usage error, so it raises."""
+def test_a_crr_run_with_no_consolidation_basis_has_no_module(tmp_path: Path) -> None:
+    """COREP_OF_IND or COREP_OF_CON: the basis decides. A usage error, so it raises."""
     # Arrange
-    crr_run = _response(tmp_path, "CRR")
+    crr_run = _response(tmp_path, "CRR", CRR_REFERENCE_DATE)
 
     # Act / Assert
-    with pytest.raises(ValueError, match="Basel 3.1 run"):
+    with pytest.raises(ValueError, match="individual or consolidated"):
         ResultExporter().export_filing_package(
-            crr_run, tmp_path / "filing", entity_identifier=LEI, reference_date=REFERENCE_DATE
+            crr_run, tmp_path / "filing", entity_identifier=LEI, reference_date=CRR_REFERENCE_DATE
+        )
+
+
+@pytest.mark.parametrize(
+    ("run_basis", "asked_basis", "module"),
+    [
+        (None, "individual", "COREP_OF_IND"),
+        (None, "consolidated", "COREP_OF_CON"),
+        ("consolidated", None, "COREP_OF_CON"),
+        ("sub_consolidated", None, "COREP_OF_CON"),
+    ],
+)
+def test_a_crr_run_is_filed_on_the_eba_module_of_its_basis(
+    tmp_path: Path, run_basis: str | None, asked_basis: str | None, module: str
+) -> None:
+    # Arrange
+    crr_run = _response(tmp_path, "CRR", CRR_REFERENCE_DATE, run_basis)
+
+    # Act
+    outcome = ResultExporter().export_filing_package(
+        crr_run,
+        tmp_path / "filing",
+        entity_identifier=LEI,
+        reference_date=CRR_REFERENCE_DATE,
+        consolidation_basis=asked_basis,
+    )
+
+    # Assert
+    assert outcome.mapping.placed_cells > 0
+    assert outcome.mapping.canonical.header.module == module
+    assert outcome.mapping.taxonomy == "3.0.1"
+
+
+def test_a_crr_run_is_written_as_an_eba_instance_when_the_caller_accepts_it(
+    tmp_path: Path,
+) -> None:
+    """The estate has no C 00.01, which the EBA requires: only an acceptance writes the file."""
+    # Arrange
+    crr_run = _response(tmp_path, "CRR", CRR_REFERENCE_DATE)
+
+    # Act
+    outcome = ResultExporter().export_filing_package(
+        crr_run,
+        tmp_path / "filing",
+        entity_identifier=LEI,
+        reference_date=CRR_REFERENCE_DATE,
+        consolidation_basis="individual",
+        allow_incomplete=True,
+        allow_rule_breaks=True,
+    )
+    assert outcome.package is not None and outcome.package.instance_path is not None
+    back = read_instance(outcome.package.instance_path)
+
+    # Assert
+    assert outcome.written and not outcome.is_submittable
+    assert {"e4428_e", "e4431_e"} <= {
+        result.rule_id
+        for result in outcome.package.validation.report.results
+        if result.status == "FAIL"
+    }
+    assert f"{EBA_ENTRY_POINT}corep_of_ind.xsd" in outcome.package.instance_path.read_text(
+        encoding="utf-8"
+    )
+    coordinates = ["table", "sheet", "open_key", "row", "column"]
+    placed = outcome.mapping.canonical.facts.select(coordinates).unique()
+    assert back.findings == ()
+    assert back.ret.header.module == "COREP_OF_IND"
+    assert placed.join(back.ret.facts, on=coordinates, how="anti", nulls_equal=True).is_empty()
+
+
+def test_a_basis_that_contradicts_the_runs_own_is_refused(tmp_path: Path) -> None:
+    # Arrange
+    crr_run = _response(tmp_path, "CRR", CRR_REFERENCE_DATE, "consolidated")
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="consolidated basis"):
+        ResultExporter().export_filing_package(
+            crr_run,
+            tmp_path / "filing",
+            entity_identifier=LEI,
+            reference_date=CRR_REFERENCE_DATE,
+            consolidation_basis="individual",
         )
 
 
@@ -226,18 +324,36 @@ class TestFilingStatusEndpoint:
             rest.filing_status("no-such-run", entity_identifier=LEI)
         assert raised.value.status_code == 404
 
-    def test_a_crr_run_is_a_422(self, tmp_path: Path) -> None:
-        """PRA001 is the Basel 3.1 return: there is no such return to file."""
+    def test_a_crr_run_with_no_basis_is_a_422(self, tmp_path: Path) -> None:
+        """Without a consolidation basis there is no one CRR return to file."""
         # Arrange
-        run_id = rest.register_run(_response(tmp_path, "CRR"))
+        run_id = rest.register_run(_response(tmp_path, "CRR", CRR_REFERENCE_DATE))
 
         # Act / Assert
         try:
             with pytest.raises(HTTPException) as raised:
                 rest.filing_status(run_id, entity_identifier=LEI)
             assert raised.value.status_code == 422
+            assert "individual or consolidated" in str(raised.value.detail)
         finally:
             rest._RUNS.pop(run_id, None)
+
+    def test_a_crr_run_with_a_basis_is_checked_on_the_eba_module(self, tmp_path: Path) -> None:
+        # Arrange
+        run_id = rest.register_run(_response(tmp_path, "CRR", CRR_REFERENCE_DATE))
+
+        # Act
+        try:
+            payload = rest.filing_status(
+                run_id, entity_identifier=LEI, consolidation_basis=ReportingBasis.INDIVIDUAL
+            )
+        finally:
+            rest._RUNS.pop(run_id, None)
+
+        # Assert
+        assert payload["module"] == "COREP_OF_IND"
+        assert payload["placed_cells"] > 0
+        assert payload["is_submittable"] is False
 
 
 class TestFilingPackageEndpoint:

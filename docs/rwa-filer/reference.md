@@ -63,12 +63,13 @@ turn it back on before serving.
 | The Bank of England's validation rules for taxonomy v4.1.1: all 3,813 rules of all 11 return families, as package data | Available |
 | Rule engine that evaluates those rules as the Bank's gateway does, on any return in canonical form | Available for 14 modules |
 | Taxonomy packs: the tables, cells and data points of a reporting module | Available for 14 modules |
+| UK CRR COREP own funds before 2027: the EBA's reporting framework 3.0 (`COREP_OF_IND`, `COREP_OF_CON`), its tables and its validation rules ([details](#crr-returns-before-2027-the-eba-30-release)) | Available until the last 2026 return |
 | The EBA (CRR) and BoE v4.1.1 rule extracts, and the template-level engine `rwa-calc` uses on its own frames | Available |
 | Structure checks: every fact sits in a cell the taxonomy accepts | Available |
 | File readers (Parquet, CSV, Excel, XBRL) and `rwa-filer validate` | Available |
 | Evidence export: every rule outcome, evaluation and comparison behind a verdict, fingerprinted and versioned (`--evidence`) | Available |
 | XBRL submission file: `rwa-filer build` writes the instance, a zip where required, and a manifest | Available |
-| Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ | Available |
+| Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ, on the whole return or on [chosen templates](#a-parallel-run-on-one-or-two-templates) | Available |
 | Arelle referee: `rwa-filer referee` runs an independent XBRL processor on a written file and compares its verdict on every rule with this package's own | Available (needs Arelle and the Bank's taxonomy package) |
 | Local web dashboard: `rwa-filer dash` — the verdict, the rules and the template grid in a browser ([guide](dash.md)) | Available |
 | Agent review over MCP with `rwa-filer mcp` or `rwa-filer dash --mcp` | Available |
@@ -198,7 +199,8 @@ unevenly, since a few rules that read whole templates take seconds each.
 ## Taxonomy releases
 
 `rwa-filer` ships each taxonomy release it supports (today the Bank of England
-banking taxonomy 4.1.1), and a run uses one of them. `--taxonomy VERSION` names it
+banking taxonomy 4.1.1 and, [until the last 2026 return](#crr-returns-before-2027-the-eba-30-release),
+the EBA's 3.0.1), and a run uses one of them. `--taxonomy VERSION` names it
 on every command that reads a return (`validate`, `build`, `diff`, `compare`,
 `dash`, `template` and `referee`); in Python, `taxonomy=` does the same. A run
 always takes the taxonomy pack and the rules from the same release.
@@ -268,6 +270,65 @@ For the ten modules marked "not yet", the rules are packaged but the taxonomy
 pack is not: the compiled pack does not yet account for every fact of the Bank's
 own sample file for that module, and a pack that rejects valid facts is not
 shipped. Validating a return for one of those modules stops with a clear error.
+
+### CRR returns before 2027: the EBA 3.0 release
+
+Until the return for 31 December 2026, a UK CRR firm files COREP own funds on the
+EBA's reporting framework 3.0, not on a Bank of England taxonomy. `rwa-filer`
+ships that release as `3.0.1`, published by the EBA, with two modules:
+
+| Module | Return | Rules | Not evaluated |
+|--------|--------|------:|---------------|
+| `COREP_OF_IND` | COREP own funds, individual | 1,316 | `v7299_a`, `v7482_m` |
+| `COREP_OF_CON` | COREP own funds, consolidated | 1,343 | `v4023_a`, `v7299_a`, `v7482_m` |
+
+Both apply from 1 January 2022 to 31 December 2026. Every command works on them as
+on PRA001. An XBRL file names its module in its `schemaRef`; for a fact table,
+name it:
+
+```bash
+uvx rwa-filer@latest validate return.parquet --module COREP_OF_IND --taxonomy 3.0.1 \
+    --entity 5493001KJTIIGC8Y1R12 --reference-date 2026-12-31
+```
+
+What is particular to the release:
+
+- **The rules are the EBA's, translated.** The EBA publishes each validation rule
+  as an XBRL formula. Each was translated into the rule-book format the engine
+  runs. The rules in the table's last column could not be translated; a run
+  reports them as not evaluated, with the reason, and they do not block.
+- **Rules the EBA has switched off do not run.** 115 rules of each module are
+  marked deactivated in the EBA's validation-rule workbook. They are packaged as
+  the release's deny list, and a run reports each as deactivated by the EBA.
+  `rwa-filer rulebook deny-list --taxonomy 3.0.1` lists them. The Bank of
+  England and the FCA say they apply the EBA's rules for this taxonomy as the
+  EBA specifies them. The Bank's own deny list covers its own taxonomies only.
+- **C 00.01 is required.** Every return must state the firm's accounting standard
+  (C 00.01, row 0010, column 0010) and reporting level (row 0020, column 0010).
+  Each is a member of an EBA enumeration, given in the fact table's `text_value`
+  column, for example `eba_AS:x2`. Rules `e4428_e` and `e4431_e` fail without
+  them.
+- **One table cannot be written.** C 08.05.1.b has two open sheet axes. `build`
+  refuses a return that reports it and names the table.
+- **There is no known-issues register.** The EBA publishes none for the release.
+
+The engine's verdicts were compared with [Arelle](#the-referee) running the EBA's
+own formulas, rule by rule, on the EBA's sample return for each module. On
+`COREP_OF_IND` all 1,314 evaluated rules gave the same counts of satisfied and
+unsatisfied evaluations. On `COREP_OF_CON` 1,334 did; six existence rules on
+C 06.02 (`e8707_e` to `e8712_e`) gave the same verdict with half Arelle's count,
+because Arelle evaluates each row twice there. The EBA's samples are not
+redistributed, so that comparison runs only where you supply them. A smaller
+comparison, on a return written for the purpose, runs with the package's tests.
+The Bank's gateway was not part of the comparison.
+
+A parallel run on one template takes these modules' template names:
+`rwa-filer compare current-system.xbrl rwa-filer.xbrl --templates "C 07.00"`
+compares C 07.00 alone (see
+[A parallel run on one or two templates](#a-parallel-run-on-one-or-two-templates)).
+
+This release is removed after the last 2026 return has been filed. The version
+that last ships it will still validate and write a 2026 resubmission.
 
 ## How the rules are evaluated
 
@@ -1048,6 +1109,80 @@ each other as the same.
     comparison shows where they part and what the Bank's rules say about each
     side. Whether the figures are right rests on how they were calculated.
 
+### A parallel run on one or two templates
+
+```bash
+uvx rwa-filer@latest compare current-system.xbrl rwa-filer.xbrl --templates "OF 07.00"
+```
+
+A move to a new system rarely starts with the whole return. `--templates`
+limits the comparison to the templates named, so two systems can be proved
+against each other on OF 07.00 before both produce the rest. Compared whole,
+such a pair is `DIFFERENT` for reasons that have nothing to do with the
+template under test: every template only one side produces is a difference.
+
+```text
+EQUIVALENT in OF07.00.01: the same header, and no difference in the templates compared beyond the rounding the files state
+  baseline   current-system.xbrl
+  candidate  rwa-filer.xbrl
+  compared   OF07.00.01 only
+  left out   11 other templates either return reports: C01.00.01, C08.04.01, OF02.00.01, OF02.01.01,
+             OF08.01.01, OF08.02.01, OF08.03.01, OF08.06.01, OF08.07.01, OF09.01.01, OF09.02.01
+
+      831 cells
+      800  the same
+       31  within the rounding both files state
+        0  a zero in one return, nothing in the other
+        0  in a template only one return reports
+        0  material differences, in the findings below
+
+ALSO
+  93 rule(s) also read a template outside the comparison and were not run
+```
+
+Name a template as the return names it. Spaces, underscores and letter case
+are ignored. Several names may follow the option or be separated by commas.
+Give the option after the two files.
+
+| Written | Means |
+|---|---|
+| `"OF 07.00"`, `of07.00`, `OF07.00.01` | the template, by its name or its filing indicator |
+| `OF07.00.01.02` | the template that table is filed under |
+| `"OF 16.00"` | every template whose code begins with it: OF 16.00 is filed under four filing indicators |
+
+A name the module does not have is refused, and the nearest template is
+suggested: `C 07.00` against a PRA001 return suggests `OF07.00.01`. A template
+neither file reports is refused too, because two empty templates have nothing
+to differ in.
+
+What a limited comparison covers:
+
+- **Cells.** The cells of the templates named, and what each file declares
+  about those templates. A template only one file reports is a difference when
+  it is one of those named, and is not mentioned otherwise.
+- **Shared figures.** A figure two templates show is one fact of the file. The
+  standardised total is a row of OF 02.00 and the total of OF 07.00. It is
+  compared in OF 07.00 whichever of the two cells a fact table wrote it in.
+- **Rules.** The rules that read the templates named and nothing else. A rule
+  that also reads a template outside them is not run. On the cut-down returns
+  it would read that template as unreported, and it could break in both files
+  although it holds in both as filed. The count is printed, and `--format
+  json` lists the rules under `scope.rules_not_run`. In PRA001 4.1.1, 213
+  enforced rules read OF 07.00 alone and 93 tie it to another template, 92 of
+  them to OF 09.01.
+- **Unplaced facts.** A fact the reader could not place belongs to no
+  template. It prevents `EQUIVALENT` whatever is compared.
+
+The verdict and the exit code are for the templates named. `EQUIVALENT in
+OF07.00.01` says nothing about the templates left out, which the output lists.
+Widen the comparison as the parallel run widens: `--templates "OF 07.00" "OF
+09.01"` brings the rules between those two back in, and without `--templates`
+every rule runs.
+
+From Python, pass `templates=["OF 07.00"]` to
+`rwa_filer.workflow.compare.compare_returns`. The comparison's `scope` holds
+the templates compared, the templates left out and the rules not run.
+
 ### Reading an XBRL file
 
 `rwa-filer validate` accepts an `.xbrl` file, or a `.zip` holding one, written
@@ -1286,7 +1421,7 @@ structure findings (in `release_findings`) and never blocks.
 | `STR003` | A fact names a sheet the table does not have, or omits one it needs. |
 | `STR004` | A fact's open-axis member is not one the table accepts, or a row of an open-row table has a key that is missing or of the wrong type. |
 | `STR005` | The same cell is reported more than once, or two rows of an open-row table carry the same key. |
-| `STR006` | A value is not of the cell's type, for example a fraction in a whole-number cell. |
+| `STR006` | A value is not of the cell's type, for example a fraction in a whole-number cell; or a cell that takes one of a list of choices holds something that cannot be written as one. Such a cell takes a member of its list, by its code (`x1`) or its qualified name (`eba_ZZ:x1`); free text, or a qualified name in a namespace the taxonomy does not declare, is the finding, and each cell's detail gives what it holds and the choices it takes. A qualified name in a declared namespace is written as given. |
 | `STR007` | One data point is reported in two cells with different values. |
 | `STR008` | The header is invalid: the identifier is not a valid LEI, or the module is unknown. |
 | `STR009` | The return carries no facts. |
@@ -1322,6 +1457,9 @@ uvx rwa-filer@latest validate detail.csv --breakdown business_unit,source --line
 
 # A return beside the one your current system produces, and why they differ
 uvx rwa-filer@latest compare current-system.xbrl rwa-filer.xbrl
+
+# The same on one template: a parallel run that starts with OF 07.00
+uvx rwa-filer@latest compare current-system.xbrl rwa-filer.xbrl --templates "OF 07.00"
 
 # The packaged Bank of England rule books: modules, rules, rules enforced, and
 # how many the Bank's validations deny list switches off or downgrades today

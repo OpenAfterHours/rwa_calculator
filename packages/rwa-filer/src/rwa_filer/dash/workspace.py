@@ -64,9 +64,10 @@ from rwa_filer.workflow.adjustments import AdjustmentError, apply_adjustments
 from rwa_filer.workflow.attribution import PreparedAttribution
 from rwa_filer.workflow.compare import compare_returns
 from rwa_filer.workflow.explain import Names
+from rwa_filer.workflow.scope import resolve_across
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from rwa_filer.filing import FilingPackage
@@ -84,6 +85,8 @@ if TYPE_CHECKING:
 Cell = tuple[str, str | None, str | None, str, str]
 #: What an attribution is kept under: the return's id, its drafts, the column.
 type _AttributionKey = tuple[str, tuple["Adjustment", ...], str]
+#: The baseline, the candidate, and the templates compared — ``()`` for the whole returns.
+type _ComparisonKey = tuple[str, str, tuple[str, ...]]
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +216,8 @@ class Workspace:
         self._revisions: dict[str, int] = {}
         self._working: dict[str, tuple[int, WorkingReturn]] = {}
         self._builds: dict[str, list[FilingRecord]] = {}
-        self._comparisons: dict[tuple[str, str], ReturnComparison] = {}
+        #: Keyed by the pair and the templates compared; ``()`` is the whole returns.
+        self._comparisons: dict[_ComparisonKey, ReturnComparison] = {}
         #: Per return, the evidence files later downloads are served (``evidence``).
         self._evidence: dict[str, tuple[_KeptEvidence, ...]] = {}
         #: The work under way, by what it makes; a second asker waits on it (``_once``).
@@ -517,14 +521,25 @@ class Workspace:
 
     # -- comparisons ----------------------------------------------------------------
 
-    def comparison(self, baseline: OpenedReturn, candidate: OpenedReturn) -> ReturnComparison:
+    def comparison(
+        self, baseline: OpenedReturn, candidate: OpenedReturn, templates: Sequence[str] = ()
+    ) -> ReturnComparison:
         """``candidate`` compared with ``baseline``, worked out once for the pair.
 
         An opened return never changes — overrides are drafted beside it — so a
         pair's comparison holds for the session. Asked for again while it is
         being worked out, it is waited for, not worked out a second time.
+
+        ``templates`` limits the comparison to the templates named
+        (``compare_returns``); each choice of them is worked out once too,
+        however it is written, and kept apart from the whole pair's.
+
+        Raises:
+            ValueError: ``templates`` names something that is no template of
+                either return's module, or a template neither return reports.
         """
-        key = (baseline.return_id, candidate.return_id)
+        key = _comparison_key(baseline, candidate, templates)
+        scope = key[2]
         names = (
             Names(baseline.name, candidate.name)
             if baseline.name != candidate.name
@@ -537,16 +552,24 @@ class Workspace:
         return self._once(
             ("comparison", *key),
             lambda: self._comparisons.get(key),
-            lambda: compare_returns(_reading(baseline), _reading(candidate), names=names),
+            lambda: compare_returns(
+                _reading(baseline), _reading(candidate), names=names, templates=scope or None
+            ),
             keep,
         )
 
     def kept_comparison(
-        self, baseline: OpenedReturn, candidate: OpenedReturn
+        self, baseline: OpenedReturn, candidate: OpenedReturn, templates: Sequence[str] = ()
     ) -> ReturnComparison | None:
-        """The pair's comparison if it has been worked out; never works it out."""
+        """The pair's comparison if it has been worked out; never works it out.
+
+        Raises:
+            ValueError: ``templates`` names something that is no template of
+                either return's module.
+        """
+        key = _comparison_key(baseline, candidate, templates)
         with self._lock:
-            return self._comparisons.get((baseline.return_id, candidate.return_id))
+            return self._comparisons.get(key)
 
     # -- helpers ------------------------------------------------------------------
 
@@ -722,6 +745,19 @@ def _write_evidence(current: OpenedReturn, folder: Path) -> Path:
     )
     path = folder / f"{current.return_id}.{secrets.token_hex(4)}.evidence.jsonl"
     return write_evidence(collected, path).path
+
+
+def _comparison_key(
+    baseline: OpenedReturn, candidate: OpenedReturn, templates: Sequence[str]
+) -> _ComparisonKey:
+    """What a comparison is kept under: the pair, and the templates as the taxonomy codes them.
+
+    The templates are resolved first, so "OF 07.00" and "OF07.00.01" are one
+    comparison. Raises ``ValueError`` for a name neither module has.
+    """
+    named = [name for name in templates if name.strip()]
+    scope = resolve_across([baseline.pack, candidate.pack], named) if named else ()
+    return (baseline.return_id, candidate.return_id, scope)
 
 
 def _reading(opened: OpenedReturn) -> SourceReading:

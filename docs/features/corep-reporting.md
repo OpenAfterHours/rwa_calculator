@@ -29,6 +29,66 @@ The standard data layout accepts `cva/cva_counterparties`, `cva/cva_hedges`, `cc
 
 [Bank of England reporting instructions, Annex II §§1.3, 3.9 and 5.9](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2026/january/annex-ii-reporting-instructions.pdf)
 
+## CRR XBRL filing (EBA 3.0)
+
+Until 31 December 2026 a UK CRR firm files COREP own funds on the EBA's reporting framework 3.0, which the PRA adopted from 1 January 2022. From 1 January 2027 the Basel 3.1 return is PRA001 on the Bank of England's banking taxonomy v4.1.1. `export_filing_package` writes either. The run's framework chooses the taxonomy. For a CRR run, the consolidation basis chooses the module:
+
+| Consolidation basis | Module | Taxonomy release |
+| --- | --- | --- |
+| `individual` | `COREP_OF_IND` | EBA 3.0.1 |
+| `sub_consolidated`, `consolidated` | `COREP_OF_CON` | EBA 3.0.1 |
+
+The basis is the run's `reporting_basis`. If the run has none, pass `consolidation_basis=` to `export_filing_package`, or as a query parameter to `/filing/status` and `/filing/package`, or choose it on the filing page. A basis that contradicts the run's own is refused. `rwa_calc.reporting.filing.filing_target(framework, basis)` returns the module and release for any run.
+
+```python
+from datetime import date
+
+from rwa_calc.api.export import ResultExporter
+
+outcome = ResultExporter().export_filing_package(
+    response,                        # a CRR CalculationResponse
+    output_dir,
+    entity_identifier="5493001KJTIIGC8Y1R12",
+    reference_date=date(2026, 3, 31),
+    consolidation_basis="individual",
+    allow_rule_breaks=True,          # required: the estate has no C 00.01 (see below)
+)
+outcome.package.instance_path       # .../5493001KJTIIGC8Y1R12_COREPOFIND_2026-03-31.xbrl
+```
+
+A CRR return is checked twice. Its structure is checked against the EBA taxonomy: every fact must be a data point of the module, in its own table, with the dimensions the table allows. Then the EBA's published validation rules for the module are run on it, as the Bank's are on PRA001: 1,316 rules on `COREP_OF_IND` and 1,343 on `COREP_OF_CON`. A rule the EBA has switched off is reported as deactivated and does not block. Three rules could not be translated and are reported as not evaluated: `v7299_a` and `v7482_m` on both modules, and `v4023_a` on `COREP_OF_CON`.
+
+**No CRR return the calculator generates is submittable as it stands.** The EBA requires template C 00.01 (nature of report) on every return, and the calculator does not hold the firm's accounting standard or reporting level to fill it. Rules `e4428_e` and `e4431_e` therefore fail on every CRR run. The package reports each broken rule as `VAL001` (an error, which blocks) or `VAL002` (a warning), writes the instance only with `allow_rule_breaks=True`, and never marks a return written that way submittable. To file, add C 00.01 to the return in `rwa-filer` and validate it again there; see [Validate a return](../rwa-filer/index.md).
+
+Of the 34 registered CRR test portfolios, 28 break those two rules only. The other six break more, 48 distinct rules across the estate (28 errors, 20 warnings):
+
+| Rules | Portfolios | What the first failing evaluation shows |
+| --- | --- | --- |
+| `e4428_e`, `e4431_e` | 34 | No C 00.01. |
+| `v0337_m`, `v0338_m`, `v0341_m`, `v4769_m` | 4 | A C 08.01 total with none of the breakdown rows, columns or sheets the rule sums it from. |
+| `v04nn_m` (errors), `v75nn_m` and `v87nn_m` (warnings); 39 rules | 4, the same four IRB portfolios | The C 09.02 geographical breakdown against C 08.01 and C 08.02. |
+| `v09801_m`, `v09804_m`, `v09845_m` | 2 | A C 34.01 or C 34.08 total with a part that is not reported. |
+
+The causes are not traced. Each is either a generator gap or a consequence of the figures that do not place (below); plan item P2.121 tracks them. The register is `tests/expected_outputs/reporting/crr_eba_rule_breaks.json`. `tests/acceptance/reporting/test_crr_eba_filing.py` holds it both ways: a new break fails, and so does a banked break that has gone.
+
+Each figure the CRR generator produces either has a cell in the EBA module or is listed in `unplaced_figures.csv` with a reason. Across the registered CRR test portfolios, the figures that do not place are:
+
+| Reason | Templates | What it means |
+| --- | --- | --- |
+| `sheet_coarser_than_published_axis` | C 08.01–08.05 | The generator keeps one sheet per IRB exposure class. The EBA splits each class by whether own estimates of LGD and conversion factors are used, and retail by SME and non-SME. This is the largest gap. |
+| `cell_not_reportable` | C 07.00, C 08.01, C 08.04, C 09.02 | The generator fills a cell the EBA greys out. Most are in C 07.00: columns 0100 and 0110 on the risk-weight rows, and rows 0090–0120, 0230, 0240 and 0290–0320. |
+| `column_not_in_taxonomy` | C 08.06 | Column 0070 holds the printed Table 1 risk weight. It is part of the template's layout, not a data point. |
+| `missing_internal_grade_or_pd` | C 08.02 | A grade row keyed by a rating label rather than a PD. |
+| `open_key_not_a_member` | C 34.02 | The generator keys the CRR template per netting set, not per method. |
+
+`tests/acceptance/reporting/test_crr_eba_filing.py` files every registered CRR portfolio on `COREP_OF_IND`. Each one must place figures, raise no structure finding, give only documented reasons for what it leaves unplaced, break exactly the banked rules, and read back with every placed cell present.
+
+EBA table C 08.05.1.b has two open sheet axes. `rwa-filer` refuses to write a return that reports it rather than write a wrong file. None of the registered CRR test portfolios reports it.
+
+This support is temporary. PRA001 replaces the EBA return for reference dates from 1 January 2027. [Removing the EBA release](../development/removing-the-eba-release.md) lists what to take out and when.
+
+[EBA reporting framework 3.0](https://www.eba.europa.eu/node/2354) · [EBA reporting framework 2.10, whose tables 3.0 reuses](https://www.eba.europa.eu/risk-and-data-analysis/reporting/reporting-frameworks/reporting-framework-210)
+
 ## Why COREP Matters
 
 UK-regulated banks submit quarterly COREP returns to the PRA as part of ongoing supervisory

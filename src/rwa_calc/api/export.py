@@ -531,6 +531,7 @@ class ResultExporter:
         reference_date: date,
         currency: str = "GBP",
         entity_scheme: str | None = None,
+        consolidation_basis: str | None = None,
         output_floor_config: OutputFloorConfig | None = None,
         ccr_reporting_inputs: CCRReportingInputs | None = None,
         previous_period_results: pl.LazyFrame | None = None,
@@ -544,10 +545,22 @@ class ResultExporter:
         """Write this run's COREP return as the file the PRA accepts.
 
         Generates the COREP bundle exactly as ``export_to_corep`` does,
-        re-addresses every cell to the PRA001 taxonomy, validates the result —
-        its structure against the taxonomy, then the published rules — and
-        writes an XBRL instance, a zip where the Filing Manual requires one,
-        and a manifest recording what was filed under which validation result.
+        re-addresses every cell to the taxonomy the run's return is filed on,
+        validates the result — its structure against the taxonomy, then the
+        published rules — and writes an XBRL instance, a zip where the Filing
+        Manual requires one, and a manifest recording what was filed under
+        which validation result.
+
+        A Basel 3.1 run is filed as PRA001 on the Bank of England's taxonomy
+        v4.1.1. A CRR run is filed on the EBA's reporting framework 3.0
+        own-funds module of its consolidation basis — COREP_OF_IND for an
+        individual return, COREP_OF_CON for a consolidated or sub-consolidated
+        one (taxonomy 3.0.1), the form the PRA collected COREP in from 2022
+        until PRA001. The EBA's published validation rules are run on it, as
+        the Bank's are on PRA001. This calculator's CRR estate has no C 00.01
+        (the nature of the report), which the EBA requires of every return, so
+        a CRR return built from it alone breaks those two rules and is written
+        only with ``allow_rule_breaks``.
 
         Nothing is written while something stands in the way, and the outcome
         says what: a non-zero figure the taxonomy has no cell for
@@ -557,14 +570,18 @@ class ResultExporter:
         None of these raises: each is an expected business outcome.
 
         Args:
-            response: CalculationResponse with cached results. Must be a
-                Basel 3.1 run: PRA001 is the Basel 3.1 return.
+            response: CalculationResponse with cached results, Basel 3.1 or CRR.
             output_dir: Directory the files are written into.
             entity_identifier: The reporting entity's LEI.
-            reference_date: The date the return reports as at. It selects the
-                taxonomy version; PRA001 v4.1.1 applies from 1 January 2027.
+            reference_date: The date the return reports as at. The taxonomy
+                is the release the estate is laid out for; a date outside it
+                draws a warning (PRA001 v4.1.1 applies from 1 January 2027,
+                EBA 3.0.1 until 31 December 2026).
             currency: The reporting currency.
             entity_scheme: The identifier scheme; the LEI scheme by default.
+            consolidation_basis: The return's consolidation basis, a
+                ``ReportingBasis`` value. Defaults to the run's own; it must
+                agree with it where the run has one. Chooses the CRR module.
             output_floor_config: As ``export_to_corep``.
             previous_period_results: As ``export_to_corep``.
             monetary_decimals: The accuracy monetary figures are stated to in
@@ -574,20 +591,24 @@ class ResultExporter:
             allow_rule_breaks: Write the file even though a rule check fails.
             always_zip: Write a zip whatever the instance's size.
             name: The files' base name. Defaults to
-                ``<entity>_PRA001_<reference date>``.
+                ``<entity>_<module>_<reference date>`` (the EBA writes the
+                module without its underscores, ``COREPOFIND``).
 
         Returns:
             A ``FilingOutcome``: the mapping (placed and unplaced cells) and
             ``rwa-filer``'s filing package (validation, and the written files).
 
         Raises:
-            ValueError: the calculation failed or the run uses another framework.
+            ValueError: the calculation failed; the framework has no return; a
+                CRR run has no consolidation basis; or the basis given
+                contradicts the run's own.
             ReleaseNotFoundError: rwa-filer does not ship the taxonomy release
-                the estate is laid out for (``FILING_TAXONOMY``).
+                the estate is laid out for.
 
         References:
             - Bank of England Banking Taxonomy v4.1.1 (PRA001)
             - BoE XBRL Filing Manual v1.0.1
+            - EBA reporting framework 3.0, taxonomy 3.0.1 (COREP_OF_IND / CON)
         """
         if movement_bridge:
             movement_bridge.validate_scope(
@@ -599,20 +620,22 @@ class ResultExporter:
                 response.reporting_date, response.reporting_entity, response.reporting_basis
             )
         from rwa_calc.reporting.corep.generator import COREPGenerator
-        from rwa_calc.reporting.filing import FILING_MODULE, build_filing_package
+        from rwa_calc.reporting.filing import build_filing_package, filing_target
         from rwa_filer.model import LEI_SCHEME, ReturnHeader
-        from rwa_filer.rules.catalogue import FRAMEWORK_BASEL_3_1
         from rwa_filer.xbrl.writer import InstanceOptions
 
         if not response.success:
             raise ValueError(
                 "A filing package requires a successful calculation. Resolve calculation errors and rerun."
             )
-        if response.framework != FRAMEWORK_BASEL_3_1:
-            raise ValueError(
-                f"A filing package is written for a Basel 3.1 run ({FILING_MODULE}); this run "
-                f"is {response.framework}"
-            )
+        basis = response.reporting_basis
+        if consolidation_basis is not None:
+            if basis is not None and str(consolidation_basis) != basis:
+                raise ValueError(
+                    f"The run was calculated on a {basis} basis, not {consolidation_basis}"
+                )
+            basis = str(consolidation_basis)
+        target = filing_target(response.framework, basis)
         unresolved = [
             error
             for error in response.errors
@@ -641,7 +664,7 @@ class ResultExporter:
         header = ReturnHeader(
             entity_identifier=entity_identifier,
             reference_date=reference_date,
-            module=FILING_MODULE,
+            module=target.module,
             currency=currency,
             entity_scheme=entity_scheme or LEI_SCHEME,
         )

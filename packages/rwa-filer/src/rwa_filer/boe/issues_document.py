@@ -177,6 +177,8 @@ def render_document(
 ) -> str:
     """Every register as one Markdown document, one part per release, in the order given.
 
+    A register that holds no issue has no part: there is nothing in it to send.
+
     Args:
         registers: The registers to render.
         arelle: Arelle's counts on each issue's example, by release and issue;
@@ -190,6 +192,8 @@ def render_document(
     """
     lines: list[str] = [preamble] if preamble else []
     for register in registers:
+        if not register.issues:
+            continue
         lines += _release_part(
             register,
             (arelle or {}).get(register.release, {}),

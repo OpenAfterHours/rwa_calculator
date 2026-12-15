@@ -36,9 +36,11 @@ serves the read-only surface and mounts the REST API in the same process
   framework/date, failed run or vanished results → 422 — never a silent
   recompute)
 - `GET /api/export/{parquet|csv|excel|corep}` — download an export
-- `GET /api/filing/status?run_id=…&entity_identifier=…` — whether a Basel 3.1
-  run can be written as the PRA001 XBRL return, and if not what stands in the
-  way (figures the taxonomy has no cell for, structure findings, rule breaks).
+- `GET /api/filing/status?run_id=…&entity_identifier=…` — whether a run can
+  be written as its XBRL return (PRA001 for Basel 3.1; `COREP_OF_IND` or
+  `COREP_OF_CON` on EBA 3.0 for CRR, chosen by the run's reporting basis or a
+  `consolidation_basis` parameter; with neither, a 422), and if not what
+  stands in the way (figures the taxonomy has no cell for, structure findings, rule breaks).
   Always a 200 for a run that exists: a return that cannot be filed is data,
   not a fault in the request. Writes nothing that is kept. With
   `allow_incomplete` / `allow_rule_breaks` it reports what would STILL stand in
@@ -49,7 +51,9 @@ serves the read-only surface and mounts the REST API in the same process
   `unplaced_figures.csv` when the return is incomplete). `409` with the status
   payload when nothing was written; `allow_incomplete` and `allow_rule_breaks`
   override the first and third blockers, never a structure finding. `422` for
-  a CRR run or a reference date no packaged taxonomy covers
+  a CRR run with no consolidation basis, a basis that contradicts the run's, or
+  a reference date no packaged taxonomy covers. No EBA rule is run on a CRR
+  return, so it is written only with `allow_rule_breaks`
 
 ### Calculation reuse for reconciliation (FR-6.7)
 

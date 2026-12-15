@@ -5,9 +5,11 @@
 <div class="page-intro">
   <p class="muted"><a href="/results/{{ page.run_id }}">← Back to results</a></p>
   <h1>Filing <span class="muted mono">· {{ page.framework }}</span></h1>
-  <p class="muted">Whether this run can be written as the XBRL return the Bank of England's gateway
-  accepts (PRA001), and what stands in the way if it cannot. The return is validated against the
-  taxonomy and the Bank's published rules before any file is offered.</p>
+  <p class="muted">Whether this run can be written as the XBRL return the PRA accepts, and what
+  stands in the way if it cannot: PRA001 on the Bank of England's taxonomy for a Basel 3.1 run;
+  for a CRR run, the EBA reporting framework 3.0 own-funds return of its consolidation basis
+  (COREP_OF_IND or COREP_OF_CON). The return is checked against its taxonomy, and the published
+  rules that ship with it, before any file is offered.</p>
 </div>
 
 <form class="grid-toolbar" method="get" action="/results/{{ page.run_id }}/filing">
@@ -16,6 +18,16 @@
     <input id="entity_identifier" name="entity_identifier" type="text" maxlength="40" required
            value="{{ page.entity_identifier }}" placeholder="20-character LEI">
   </div>
+  {% if page.bases %}
+  <div class="field">
+    <label for="consolidation_basis">Consolidation basis</label>
+    <select id="consolidation_basis" name="consolidation_basis">
+      {% for basis in page.bases %}
+      <option value="{{ basis }}"{% if basis == page.consolidation_basis %} selected{% endif %}>{{ basis | replace('_', '-') }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
   <button class="btn" type="submit">Check this run</button>
 </form>
 

@@ -319,7 +319,7 @@ def compile_pack(
         package.close()
     for code in sorted(set(listing.tables) - set(codes)):
         irregularities.append(f"{code}: taxonomy table of {module} is not in the Table of Contents")
-    sections = _assemble(tables, dictionary, irregularities)
+    sections = assemble_sections(tables, dictionary, irregularities)
     info = {
         "module": module,
         "title": workbook.contents.modules[listed],
@@ -541,6 +541,87 @@ def namespace_for_prefix(prefix: str) -> str:
     return f"{base}/{rest}" if rest in {"met", "dim", "typ", "exp"} else f"{base}/dom/{rest}"
 
 
+# ── Supporting public functions: assembling the pack ──────────────────────────
+
+
+def open_placeholders(layout: TableLayout) -> dict[str, str]:
+    """dimension -> placeholder for every open z-axis and open-row key of a table.
+
+    A typed key is ``*typed:<element>``; an explicit open axis or key is ``*open``,
+    or ``*open?`` when its member list includes the dimension's default.
+    """
+    placeholders: dict[str, str] = {}
+    for axis in layout.axes:
+        if isinstance(axis, OpenAxis):
+            placeholders[axis.dimension] = (
+                MEMBER_OPEN_OPTIONAL if axis.default_allowed else MEMBER_OPEN
+            )
+    for key in layout.open_keys:
+        if key.kind == "typed":
+            placeholders[key.dimension] = f"{MEMBER_TYPED_PREFIX}{key.typed_element}"
+        else:
+            placeholders[key.dimension] = (
+                MEMBER_OPEN_OPTIONAL if key.default_allowed else MEMBER_OPEN
+            )
+    return placeholders
+
+
+def assemble_sections(
+    tables: list[CompiledTable],
+    dictionary: Dictionary,
+    irregularities: list[str],
+) -> dict[str, Any]:
+    """Intern data points in first-use order and build the pack's sections.
+
+    Shared by every compiler that produces ``CompiledTable`` records: the sections
+    are the pack's ``namespaces``, ``metrics``, ``dimensions``, ``enumerations``,
+    ``tables`` and ``datapoints``. Conditions are appended to ``irregularities``.
+    """
+    index: dict[tuple[str, tuple[str, ...]], int] = {}
+    enumerations: dict[str, tuple[str, ...]] = {}
+    out_tables: dict[str, Any] = {}
+    for table in tables:
+        cells = [
+            [c.row, c.column, c.sheet, index.setdefault((c.metric, c.dims), len(index)), c.source]
+            for c in table.cells
+        ]
+        for hierarchy, members in table.enumerations.items():
+            if enumerations.setdefault(hierarchy, members) != members:
+                irregularities.append(
+                    f"{table.layout.code}: enumeration {hierarchy} differs from another table's list"
+                )
+        out_tables[table.layout.code] = _table_section(table, cells)
+    metrics: dict[str, Any] = {}
+    dimensions: dict[str, Any] = {}
+    for metric, dims in index:
+        if metric not in metrics:
+            metrics[metric] = _metric_section(metric, dictionary, irregularities)
+        for dim in dims[0::2]:
+            if dim not in dimensions:
+                dimensions[dim] = _dimension_section(dim, dictionary, irregularities)
+    for metric, section in metrics.items():
+        if section["enumeration"] and section["enumeration"] not in enumerations:
+            irregularities.append(f"enumeration metric {metric} has no member list in the workbook")
+    qnames = [q for metric, dims in index for q in (metric, *dims)]
+    qnames += [m for members in enumerations.values() for m in members]
+    qnames += [q for d in dimensions.values() for q in (d["default"], d["typed_element"]) if q]
+    for table in tables:
+        for axis in table.layout.axes:
+            qnames += list(axis.members) if isinstance(axis, OpenAxis) else []
+        qnames += [m for key in table.layout.open_keys for m in key.members]
+    prefixes = sorted(
+        {q.removeprefix(MEMBER_TYPED_PREFIX).partition(":")[0] for q in qnames if ":" in q[1:]}
+    )
+    return {
+        "namespaces": {prefix: namespace_for_prefix(prefix) for prefix in prefixes},
+        "metrics": dict(sorted(metrics.items())),
+        "dimensions": dict(sorted(dimensions.items())),
+        "enumerations": {h: list(m) for h, m in sorted(enumerations.items())},
+        "tables": out_tables,
+        "datapoints": [[metric, list(dims)] for metric, dims in index],
+    }
+
+
 # ── Private helpers: one table ────────────────────────────────────────────────
 
 
@@ -594,7 +675,7 @@ def _reportable_cells(
     if len(fixed_axes) > 1:
         note("more than one fixed z-axis; only the first is expanded")
     sheets = fixed_axes[0].sheets if fixed_axes else (SheetEntry(None, None, ()),)
-    placeholders = _placeholders(layout)
+    placeholders = open_placeholders(layout)
     cells: list[CompiledCell] = []
     enumerations: dict[str, tuple[str, ...]] = {}
     conflicts: set[str] = set()
@@ -672,24 +753,6 @@ def _reportable_cells(
             f"linkbase and are emitted as 'linkbase' cells: {_listing(promoted)}"
         )
     return cells, enumerations
-
-
-def _placeholders(layout: TableLayout) -> dict[str, str]:
-    """dimension -> placeholder for every open z-axis and open-row key of a table."""
-    placeholders: dict[str, str] = {}
-    for axis in layout.axes:
-        if isinstance(axis, OpenAxis):
-            placeholders[axis.dimension] = (
-                MEMBER_OPEN_OPTIONAL if axis.default_allowed else MEMBER_OPEN
-            )
-    for key in layout.open_keys:
-        if key.kind == "typed":
-            placeholders[key.dimension] = f"{MEMBER_TYPED_PREFIX}{key.typed_element}"
-        else:
-            placeholders[key.dimension] = (
-                MEMBER_OPEN_OPTIONAL if key.default_allowed else MEMBER_OPEN
-            )
-    return placeholders
 
 
 def _merge(
@@ -935,58 +998,7 @@ def _to_annotation(found: Mapping[str, str]) -> Annotation:
     )
 
 
-# ── Private helpers: assembling the pack ──────────────────────────────────────
-
-
-def _assemble(
-    tables: list[CompiledTable],
-    dictionary: Dictionary,
-    irregularities: list[str],
-) -> dict[str, Any]:
-    """Intern data points in first-use order and build the pack's sections."""
-    index: dict[tuple[str, tuple[str, ...]], int] = {}
-    enumerations: dict[str, tuple[str, ...]] = {}
-    out_tables: dict[str, Any] = {}
-    for table in tables:
-        cells = [
-            [c.row, c.column, c.sheet, index.setdefault((c.metric, c.dims), len(index)), c.source]
-            for c in table.cells
-        ]
-        for hierarchy, members in table.enumerations.items():
-            if enumerations.setdefault(hierarchy, members) != members:
-                irregularities.append(
-                    f"{table.layout.code}: enumeration {hierarchy} differs from another table's list"
-                )
-        out_tables[table.layout.code] = _table_section(table, cells)
-    metrics: dict[str, Any] = {}
-    dimensions: dict[str, Any] = {}
-    for metric, dims in index:
-        if metric not in metrics:
-            metrics[metric] = _metric_section(metric, dictionary, irregularities)
-        for dim in dims[0::2]:
-            if dim not in dimensions:
-                dimensions[dim] = _dimension_section(dim, dictionary, irregularities)
-    for metric, section in metrics.items():
-        if section["enumeration"] and section["enumeration"] not in enumerations:
-            irregularities.append(f"enumeration metric {metric} has no member list in the workbook")
-    qnames = [q for metric, dims in index for q in (metric, *dims)]
-    qnames += [m for members in enumerations.values() for m in members]
-    qnames += [q for d in dimensions.values() for q in (d["default"], d["typed_element"]) if q]
-    for table in tables:
-        for axis in table.layout.axes:
-            qnames += list(axis.members) if isinstance(axis, OpenAxis) else []
-        qnames += [m for key in table.layout.open_keys for m in key.members]
-    prefixes = sorted(
-        {q.removeprefix(MEMBER_TYPED_PREFIX).partition(":")[0] for q in qnames if ":" in q[1:]}
-    )
-    return {
-        "namespaces": {prefix: namespace_for_prefix(prefix) for prefix in prefixes},
-        "metrics": dict(sorted(metrics.items())),
-        "dimensions": dict(sorted(dimensions.items())),
-        "enumerations": {h: list(m) for h, m in sorted(enumerations.items())},
-        "tables": out_tables,
-        "datapoints": [[metric, list(dims)] for metric, dims in index],
-    }
+# ── Private helpers: the pack's sections ────────────────────────────────────
 
 
 def _table_section(table: CompiledTable, cells: list[list[Any]]) -> dict[str, Any]:

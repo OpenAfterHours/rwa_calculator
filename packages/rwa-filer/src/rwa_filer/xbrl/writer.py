@@ -23,6 +23,11 @@ Key responsibilities:
   and no empty facts, and a positive filing indicator for every template that
   has a fact.
 - Be deterministic: the same return and options give byte-identical output.
+- Say which cell, when a fact cannot be written. The structure checks are meant
+  to report every such fact first, as a finding (``validate.structure``); what
+  reaches the writer regardless is refused with the cell's address, what it
+  holds and what it takes, because this is the last step of a build and its
+  refusal is all the filer is told.
 
 What the writer does NOT do: decide whether the return may be filed. It refuses
 a return that is not structurally expressible — a fact with no data point has no
@@ -72,11 +77,14 @@ from rwa_filer.taxonomy.pack import (
 )
 from rwa_filer.validate.structure import (
     IS_KEY,
+    cell_address,
     check_structure,
     filing_indicators,
     key_text,
     local_name,
     resolve_datapoints,
+    unwritable_choice,
+    written_choice,
 )
 
 if TYPE_CHECKING:
@@ -121,6 +129,9 @@ TYPE_BOOLEAN: Final = "boolean"
 
 #: The least ``decimals`` the Filing Manual accepts on a percentage.
 MIN_PERCENTAGE_DECIMALS: Final = 4
+
+#: Members quoted where an open-axis or row-key value is not one of them.
+_MEMBERS_QUOTED: Final = 3
 
 
 # =============================================================================
@@ -283,7 +294,11 @@ _Member = tuple[str, str, str | None]
 
 @dataclass(frozen=True)
 class _Fact:
-    """One XBRL fact: a metric, its dimension members and a value."""
+    """One XBRL fact: a metric, its dimension members and a value.
+
+    ``cell`` is the address of the first cell it was read from — where the
+    filer finds it, should it turn out it cannot be written.
+    """
 
     metric: str
     members: tuple[_Member, ...]
@@ -291,6 +306,7 @@ class _Fact:
     text: str | None
     decimals: int | None
     cells: int
+    cell: str
 
 
 def _xbrl_facts(ret: CanonicalReturn, pack: TaxonomyPack) -> list[_Fact]:
@@ -318,28 +334,39 @@ def _xbrl_facts(ret: CanonicalReturn, pack: TaxonomyPack) -> list[_Fact]:
         point = pack.datapoints[fact["datapoint"]]
         open_key = fact["open_key"]
         keys = row_keys.get((table.code, fact["sheet"], open_key, fact["row"]), {})
-        members = tuple(
-            sorted(
-                (
-                    member
-                    for dimension, placeholder in point.dimensions
-                    if (member := _member(pack, table, dimension, placeholder, open_key, keys))
-                    is not None
-                ),
-                key=lambda member: member[0],
+        try:
+            members = tuple(
+                sorted(
+                    (
+                        member
+                        for dimension, placeholder in point.dimensions
+                        if (member := _member(pack, table, dimension, placeholder, open_key, keys))
+                        is not None
+                    ),
+                    key=lambda member: member[0],
+                )
             )
-        )
+        except UnwritableReturnError as refusal:
+            raise UnwritableReturnError(f"{cell_address(fact)}: {refusal}") from None
         identity = (point.metric, members)
         seen = merged.get(identity)
         if seen is None:
             merged[identity] = _Fact(
-                point.metric, members, fact["value"], fact["text_value"], fact["decimals"], 1
+                point.metric,
+                members,
+                fact["value"],
+                fact["text_value"],
+                fact["decimals"],
+                1,
+                cell_address(fact),
             )
             continue
         if (seen.value, seen.text) != (fact["value"], fact["text_value"]):
             raise UnwritableReturnError(
-                f"{table.code} row {fact['row']} reports {point.metric} with a different value "
-                "from another cell of the same data point"
+                f"{seen.cell} and {cell_address(fact)} are one data point ({point.metric}) and "
+                f"hold different values: {_held(seen.value, seen.text)} and "
+                f"{_held(fact['value'], fact['text_value'])}. One data point is one fact in the "
+                "file, so make the two cells agree."
             )
         merged[identity] = _Fact(
             seen.metric,
@@ -348,8 +375,16 @@ def _xbrl_facts(ret: CanonicalReturn, pack: TaxonomyPack) -> list[_Fact]:
             seen.text,
             _least_accurate(seen.decimals, fact["decimals"]),
             seen.cells + 1,
+            seen.cell,
         )
     return list(merged.values())
+
+
+def _held(value: float | None, text: str | None) -> str:
+    """What a cell holds, as a refusal quotes it."""
+    if value is not None:
+        return lexical(value)
+    return "nothing" if text is None else repr(text)
 
 
 def _least_accurate(first: int | None, second: int | None) -> int | None:
@@ -393,8 +428,11 @@ def _member(
             return None
         member = _qualified(open_key, axis.members)
     else:
+        # ``_supplied`` refuses a dimension the table gives no key for — a second
+        # open sheet axis, which one ``open_key`` cannot carry — so the key exists.
+        supplied = _supplied(table, dimension, open_key, row_keys)
         key = next(key for key in table.open_keys if key.dimension == dimension)
-        member = _qualified(_supplied(table, dimension, open_key, row_keys), key.members)
+        member = _qualified(supplied, key.members)
     definition = pack.dimensions.get(dimension)
     if definition is not None and definition.default == member:
         return None
@@ -409,7 +447,8 @@ def _supplied(table: Table, dimension: str, open_key: str | None, row_keys: dict
     key = next((key for key in table.open_keys if key.dimension == dimension), None)
     if key is None or key.code not in row_keys:
         raise UnwritableReturnError(
-            f"{table.code}: no value is supplied for the open dimension {dimension}"
+            f"no value is supplied for the open dimension {dimension}, which {table.code} "
+            "leaves to the return"
         )
     return row_keys[key.code]
 
@@ -420,7 +459,11 @@ def _qualified(name: str, members: tuple[str, ...]) -> str:
         return name
     match = next((member for member in members if local_name(member) == name), None)
     if match is None:
-        raise UnwritableReturnError(f"{name!r} is not a member the taxonomy accepts here")
+        accepted = ", ".join(local_name(member) for member in members[:_MEMBERS_QUOTED])
+        raise UnwritableReturnError(
+            f"{name!r} is not a member the taxonomy accepts here"
+            + (f" (it accepts {len(members)}, e.g. {accepted})" if members else "")
+        )
     return match
 
 
@@ -466,7 +509,10 @@ class _Document:
 
         if metric.is_numeric:
             if fact.value is None:
-                raise UnwritableReturnError(f"{fact.metric} is numeric and has no value")
+                raise UnwritableReturnError(
+                    f"{fact.cell} takes a number ({fact.metric}, {metric.data_type}) and holds "
+                    f"{_held(None, fact.text)}. Give the cell a number, or leave it out."
+                )
             unit, decimals = self._unit_and_decimals(metric.data_type, fact.decimals)
             body = lexical(fact.value)
             stated = "INF" if decimals >= DECIMALS_EXACT else str(decimals)
@@ -548,11 +594,19 @@ class _Document:
     def _text(self, fact: _Fact, data_type: str, enumeration: str | None) -> str:
         text = (fact.text or "").strip()
         if not text:
-            raise UnwritableReturnError(f"{fact.metric} has no value; an empty fact is not allowed")
+            raise UnwritableReturnError(
+                f"{fact.cell} ({fact.metric}) has no value, and an empty fact is not allowed. "
+                "Give the cell a value, or leave it out."
+            )
         if data_type == TYPE_BOOLEAN:
             return text.lower()
         if data_type == TYPE_ENUMERATION:
-            member = _qualified(text, self._pack.enumerations.get(enumeration or "", ()))
+            member = written_choice(text, enumeration, self._pack)
+            if member is None:
+                raise UnwritableReturnError(
+                    f"{fact.cell} cannot be written: "
+                    f"{unwritable_choice(text, enumeration, self._pack)}."
+                )
             self._use(member)
             return member
         return text

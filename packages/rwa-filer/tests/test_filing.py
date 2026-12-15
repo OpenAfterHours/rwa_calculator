@@ -238,6 +238,43 @@ def test_a_structure_finding_always_stops_the_file(pack: TaxonomyPack, tmp_path:
     assert [finding.code for finding in package.validation.structure] == ["STR002"]
 
 
+def test_a_forced_build_is_stopped_by_a_finding_not_by_the_writer_failing(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    """A choice that is not on its cell's list is found by the validation, before any write.
+
+    While the structure check did not look at enumeration values, such a return
+    validated as structurally sound and only the writer refused it — and a build
+    reaches the writer, on a return with a broken rule, only once the rule
+    breaks are overridden. So the failure appeared exactly when the file was
+    asked for regardless, as an exception rather than a finding.
+    """
+    # Arrange — a broken rule (100 against 60 + 30), and free text in a cell
+    # that takes a member of tst_ZZ:ZZ1.
+    wrong = ret(
+        ("T01.00.01.01", None, None, "0010", "0010", 100.0),
+        ("T01.00.01.01", None, None, "0020", "0010", 60.0),
+        ("T01.00.01.01", None, None, "0030", "0010", 30.0),
+        ("T06.00.01.01", None, None, "0010", "0030", None, "Not a member"),
+    )
+
+    # Act — asked to write regardless of the rule break.
+    package = build_filing(
+        wrong,
+        tmp_path / "out",
+        pack=pack,
+        rulebook=RULES,
+        options=InstanceOptions(monetary_decimals=0),
+        allow_rule_breaks=True,
+    )
+
+    # Assert — refused as a finding that names the cell; nothing on disk.
+    assert not package.written and package.blocked_by == BLOCKED_BY_STRUCTURE
+    (finding,) = package.validation.structure
+    assert finding.code == "STR006" and "T06.00.01.01[r0010][c0030]" in finding.message
+    assert not (tmp_path / "out").exists()
+
+
 def test_a_module_no_rule_book_covers_is_not_written_unchecked(
     pack: TaxonomyPack, tmp_path: Path
 ) -> None:

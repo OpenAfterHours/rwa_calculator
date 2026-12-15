@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import severity_chip %}
+{% from "_macros.html" import severity_chip, structure_findings %}
 {% block title %}Build &amp; sign off · {{ current.name }} — rwa-filer dash{% endblock %}
 {% block content %}
 {% set rid = current.return_id %}
@@ -12,7 +12,7 @@
 </div>
 
 {% if error %}
-<div class="callout callout-fail" role="alert" id="filing-error"><div class="body"><div class="title">Not done</div><p>{{ error }}</p></div></div>
+<div class="callout callout-fail" role="alert" id="filing-error"><div class="body"><div class="title">{{ "The package was not built" if failed_build else "Not done" }}</div><p>{{ error }}</p></div></div>
 {% endif %}
 
 <ol class="steps" aria-label="Progress">
@@ -113,11 +113,18 @@
     <label class="check"><input type="checkbox" name="always_zip" value="yes"><span>Write a .zip whatever the size</span></label>
     <label class="check"><input type="checkbox" name="reproducible" value="yes"><span>Omit the creation time, so the same return always gives the same bytes</span></label>
     {% if not current.validation.is_submittable %}
-    <div class="callout callout-fail" style="padding: 14px 16px">
+    {% set structure = current.validation.structure %}
+    <div class="callout callout-fail" style="padding: 14px 16px" id="blocking">
       <div class="body">
         <div class="title" style="font-size: 15px">{{ "With the overrides" if working.adjusted else "As opened" }}, the return has {{ current.validation.blocking | length }} blocking finding{{ "s" if current.validation.blocking | length != 1 }}</div>
-        <p>Nothing is written while a published rule is broken unless you choose to write it anyway; the manifest records that you did. A structure finding stops the file whatever you choose.</p>
+        {% if structure %}
+        <p>{{ structure | length }} of them {{ "are structure findings" if structure | length != 1 else "is a structure finding" }}: the taxonomy cannot express part of the return, so no XBRL file can be written until {{ "they are" if structure | length != 1 else "it is" }} fixed. “Write it anyway” overrides a broken rule only, so it is offered once {{ "they are" if structure | length != 1 else "it is" }} gone.</p>
+        {{ structure_findings(structure, rid, grid_findings, limit=3) }}
+        <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The overview lists every structure finding</a>.</p>
+        {% else %}
+        <p>Nothing is written while one of them stands unless you choose to write it anyway; the manifest records that you did. <a href="/returns/{{ rid }}/rules">Review the breaks</a>.</p>
         <label class="check" style="margin-top: 8px"><input type="checkbox" name="force" value="yes"><strong>Write it anyway</strong></label>
+        {% endif %}
       </div>
     </div>
     {% endif %}
@@ -128,10 +135,22 @@
 {% if latest %}
 {% set package = latest.record.package %}
 <section class="panel" id="package">
-  <div class="panel-head"><h2>{{ "Package written" if written else "Nothing was written" }}</h2><span class="small muted">build {{ latest.index + 1 }} of {{ view.builds }} · {{ latest.record.built_at | moment }}{% if latest.record.author %} · {{ latest.record.author }}{% endif %}</span></div>
-  {% if not written %}
-  <div class="callout callout-fail"><div class="body"><p style="margin: 0">{{ blocked }}</p></div></div>
-  {% else %}
+  <div class="panel-head"><h2>{{ "Earlier build: " if failed_build }}{{ ("package written" if failed_build else "Package written") if written else ("nothing was written" if failed_build else "Nothing was written") }}</h2><span class="small muted">build {{ latest.index + 1 }} of {{ view.builds }} · {{ latest.record.built_at | moment }}{% if latest.record.author %} · {{ latest.record.author }}{% endif %}</span></div>
+  {% if failed_build %}
+  <p class="small muted" style="margin: 0" id="earlier-build">This is the last build on record, from before the attempt that has just failed. Why that attempt failed is at the top of the page.</p>
+  {% endif %}
+  {% if not written and not failed_build %}
+  {% set stopped = package.validation.structure %}
+  <div class="callout callout-fail" id="blocked"><div class="body">
+    <p style="margin: 0">{{ blocked }}</p>
+    {% if stopped %}
+    {{ structure_findings(stopped, rid, grid_findings, limit=5) }}
+    <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The overview lists every structure finding</a>.</p>
+    {% else %}
+    <p class="small"><a href="/returns/{{ rid }}/rules">Review the breaks</a> · <a href="/returns/{{ rid }}">Overview</a></p>
+    {% endif %}
+  </div></div>
+  {% elif written %}
   {% set instance = package.instance %}
   <p style="margin: 0">Wrote <span class="mono">{{ package.instance_path.name }}</span>: {{ instance.facts | count }} fact{{ "s" if instance.facts != 1 }} from {{ instance.cells | count }} cell{{ "s" if instance.cells != 1 }}, {{ instance.filing_indicators | length }} template{{ "s" if instance.filing_indicators | length != 1 }} reported, {{ instance.content | length | count }} bytes. {% if package.zip_path %}Upload <span class="mono">{{ package.zip_path.name }}</span>.{% else %}Upload the instance as it is.{% endif %}</p>
   {% if latest.record.forced and not package.validation.is_submittable %}

@@ -55,7 +55,7 @@ from rwa_filer.cli import EXIT_FAILED, EXIT_OK, build_parser, main
 from rwa_filer.model import CanonicalReturn, ReturnHeader
 from rwa_filer.readers import HeaderFields, open_source, read_return
 from rwa_filer.readers.excel import write_workbook
-from rwa_filer.release import resolve_release
+from rwa_filer.release import resolve_release, shipped_releases
 from rwa_filer.xbrl.writer import write_instance
 
 if TYPE_CHECKING:
@@ -182,6 +182,8 @@ def test_diff_of_a_file_with_itself_is_identical(
 # Every refusal, in the words it always had
 # ---------------------------------------------------------------------------
 
+#: How a refusal lists the shipped releases: every one, newest first.
+_SHIPPED = ", ".join(shipped_releases())
 _NO_HEADER = (
     "rwa-filer: a fact table carries no header: --entity, --reference-date and --module "
     "are all required\n"
@@ -190,27 +192,27 @@ REFUSALS = [
     pytest.param(
         "csv",
         ["--entity", VALID_LEI, "--reference-date", "2027-03-31", "--module", "XYZ999"],
-        "rwa-filer: No shipped taxonomy release has module XYZ999. Shipped releases: 4.1.1.\n",
+        f"rwa-filer: No shipped taxonomy release has module XYZ999. Shipped releases: {_SHIPPED}.\n",
         id="a-module-no-release-has",
     ),
     pytest.param(
         "parquet",
         [*HEADER_ARGS, "--taxonomy", "9.9.9"],
         "rwa-filer: Taxonomy 9.9.9 is not shipped in this version of rwa-filer. "
-        "Shipped releases: 4.1.1.\n",
+        f"Shipped releases: {_SHIPPED}.\n",
         id="a-release-that-is-not-shipped",
     ),
     pytest.param(
         "xlsx",
         ["--taxonomy", "9.9.9"],
         "rwa-filer: Taxonomy 9.9.9 is not shipped in this version of rwa-filer. "
-        "Shipped releases: 4.1.1.\n",
+        f"Shipped releases: {_SHIPPED}.\n",
         id="a-workbook-against-a-release-that-is-not-shipped",
     ),
     pytest.param(
         "xlsx",
         ["--module", "XYZ999"],
-        "rwa-filer: No shipped taxonomy release has module XYZ999. Shipped releases: 4.1.1.\n",
+        f"rwa-filer: No shipped taxonomy release has module XYZ999. Shipped releases: {_SHIPPED}.\n",
         id="a-workbook-moved-to-a-module-no-release-has",
     ),
     pytest.param("csv", [], _NO_HEADER, id="a-fact-table-with-no-header"),

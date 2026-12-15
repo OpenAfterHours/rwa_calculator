@@ -1,13 +1,16 @@
 """
 Small returns for comparison tests, in real PRA001 cells.
 
-Three shapes, because a comparison takes a different path through each:
+Four shapes, because a comparison takes a different path through each:
 
 - ``corporate_return`` — a sheet of a table with a fixed sheet axis (OF 07.00,
   corporates).
 - ``own_funds_return`` — a table with no sheets at all (OF 02.00).
 - ``geographical_return`` — a table with an OPEN axis (OF 09.01, one sheet per
   country), at any number of countries.
+- ``two_template_return`` — OF 07.00 and OF 02.00 in one file, consistent with
+  each other and sharing a data point: two templates, so a comparison can be
+  limited to one of them.
 
 The corporates return is OF 07.00, the corporates sheet (0008): one 1,000,000
 exposure, on the total row (0010), the on-balance-sheet row (0070) and one
@@ -71,6 +74,14 @@ COLUMNS = ["table", "sheet", "open_key", "row", "column", "value", "decimals"]
 OWN_FUNDS_TABLE = "OF02.00.01.01"
 #: (row, column) of the cells that carry the one figure.
 OWN_FUNDS_CELLS = (("0010", "0010"), ("0040", "0010"), ("0040", "0020"), ("0050", "0010"))
+#: The total risk exposure amount, and the standardised approach's share of it.
+OWN_FUNDS_TOTAL, OWN_FUNDS_SA = ("0010", "0010"), ("0050", "0010")
+#: OF 07.00's sheet for every exposure class together, and the (row, column) of
+#: its total RWEA — the same data point as ``OWN_FUNDS_SA`` in OF 02.00.
+TOTAL_SHEET = "0001"
+SA_TOTAL = ("0010", "0220")
+#: ``two_template_facts(shared_figure=...)``: the one template whose cell carries it.
+SHARED_IN_OWN_FUNDS, SHARED_IN_SA = "own_funds", "standardised"
 
 #: Geographical breakdown of SA exposures: one sheet per country, on an open axis.
 GEO_TABLE = "OF09.01.01.01"
@@ -178,6 +189,66 @@ def own_funds_csv(amount: float = 1_000_000.0) -> str:
     lines = ["table,row,column,value"]
     for table, _sheet, _key, row, column, value, _decimals in own_funds_facts(amount):
         lines.append(f"{table},{row},{column},{value}")
+    return "\n".join(lines) + "\n"
+
+
+def two_template_facts(
+    *,
+    own_funds: bool = True,
+    other_risk: float = 0.0,
+    shared_figure: str = "both",
+    **differences: Any,
+) -> list[tuple[object, ...]]:
+    """The rows of one return that files OF 07.00 and OF 02.00, consistent with each other.
+
+    OF 07.00 has the corporates sheet (``corporate_facts``) and the total sheet
+    (0001) with the same figures — corporates is the only class. OF 02.00 has
+    the SA risk-weighted amount as credit risk and as the total. Built so, the
+    return breaks none of the rules that tie the two templates.
+
+    ``other_risk`` is added to the total risk exposure amount alone (OF 02.00
+    r0010): a difference outside OF 07.00, and one boe_b1092 minds. ``own_funds``
+    False leaves OF 02.00 out. ``differences`` are ``corporate_facts``'.
+
+    ``shared_figure`` says where the SA total is written. It is ONE data point,
+    shown as OF 02.00 r0050 c0010 and as the total sheet's OF 07.00 r0010 c0220:
+    ``"both"`` writes both cells, as a file read back from XBRL has them;
+    ``SHARED_IN_OWN_FUNDS`` / ``SHARED_IN_SA`` write only that template's cell,
+    as a fact table filled in from one system's extract may.
+    """
+    corporates = corporate_facts(**differences)
+    total_sheet = [(table, TOTAL_SHEET, *rest) for table, _sheet, *rest in corporates]
+    rwea = next(
+        value for _t, _s, _k, row, column, value, _d in total_sheet if (row, column) == SA_TOTAL
+    )
+    if shared_figure == SHARED_IN_OWN_FUNDS:
+        total_sheet = [fact for fact in total_sheet if (fact[3], fact[4]) != SA_TOTAL]
+    facts = [*corporates, *total_sheet]
+    if not own_funds:
+        return facts
+    for row, column in OWN_FUNDS_CELLS:
+        if (row, column) == OWN_FUNDS_SA and shared_figure == SHARED_IN_SA:
+            continue
+        amount = rwea + (other_risk if (row, column) == OWN_FUNDS_TOTAL else 0.0)
+        facts.append((OWN_FUNDS_TABLE, None, None, row, column, amount, None))
+    return facts
+
+
+def two_template_return(**differences: Any) -> CanonicalReturn:
+    """One return filing OF 07.00 and OF 02.00 (``two_template_facts``)."""
+    frame = pl.DataFrame(
+        two_template_facts(**differences),
+        schema={**dict.fromkeys(COLUMNS[:5], pl.String), "value": pl.Float64, "decimals": pl.Int32},
+        orient="row",
+    )
+    return CanonicalReturn.from_frame(HEADER, frame)
+
+
+def two_template_csv(**differences: Any) -> str:
+    """The two-template return as a CSV fact table."""
+    lines = ["table,sheet,row,column,value"]
+    for table, sheet, _key, row, column, value, _decimals in two_template_facts(**differences):
+        lines.append(f"{table},{sheet or ''},{row},{column},{value}")
     return "\n".join(lines) + "\n"
 
 

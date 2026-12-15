@@ -38,7 +38,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import IO, TYPE_CHECKING
 
 from rwa_filer.inputs import open_zip
@@ -86,12 +87,22 @@ type _Arcs = dict[str, dict[str, list[tuple[str, str, bool, str | None]]]]
 
 @dataclass(frozen=True)
 class TaxonomyPackage:
-    """Read-only view of a taxonomy package: an extracted tree or a ``.zip``."""
+    """Read-only view of a taxonomy package: an extracted tree or a ``.zip``.
+
+    ``earlier`` holds packages of earlier releases of the same taxonomy. A
+    framework reuses tables from an earlier release's dated folders without
+    shipping them again, so a member this package lacks is looked up, by its
+    published path (from the host folder on, ``www.eba.europa.eu/...``), in each
+    earlier package in turn — as an XBRL processor resolves the same URL from
+    whichever package holds it. ``has``, ``read``, ``stream`` and ``parse`` look
+    there; ``names`` and ``ending_with`` are this package's own members only.
+    """
 
     path: Path
     names: tuple[str, ...]
     members: frozenset[str]
     archive: zipfile.ZipFile | None
+    earlier: tuple[TaxonomyPackage, ...] = ()
 
     @classmethod
     def open(cls, path: Path) -> TaxonomyPackage:
@@ -111,20 +122,28 @@ class TaxonomyPackage:
         names = sorted(archive.namelist())
         return cls(path, tuple(names), frozenset(names), archive)
 
+    def reusing(self, *earlier: TaxonomyPackage) -> TaxonomyPackage:
+        """This package, reading what it lacks from ``earlier`` packages, in order.
+
+        The earlier packages stay open and are closed by whoever opened them.
+        """
+        return replace(self, earlier=(*self.earlier, *earlier))
+
     def close(self) -> None:
         """Release the archive handle (a no-op for an extracted tree)."""
         if self.archive is not None:
             self.archive.close()
 
     def has(self, name: str) -> bool:
-        """Whether the package holds a member of exactly this path."""
-        return name in self.members
+        """Whether the package, or an earlier one it reuses, holds a member of this path."""
+        return self._holder(name) is not None
 
     def read(self, name: str) -> bytes:
         """The whole of one member — for the small linkbases."""
-        if self.archive is not None:
-            return self.archive.read(name)
-        return (self.path / name).read_bytes()
+        package, member = self._holder(name) or (self, name)
+        if package.archive is not None:
+            return package.archive.read(member)
+        return (package.path / member).read_bytes()
 
     def parse(self, name: str) -> ET.Element:
         """One member parsed as XML.
@@ -148,14 +167,30 @@ class TaxonomyPackage:
 
     def stream(self, name: str) -> IO[bytes]:
         """An open binary stream on one member — for the large definition linkbases."""
-        if self.archive is not None:
-            return self.archive.open(name)
-        return (self.path / name).open("rb")
+        package, member = self._holder(name) or (self, name)
+        if package.archive is not None:
+            return package.archive.open(member)
+        return (package.path / member).open("rb")
 
     def ending_with(self, suffix: str) -> list[str]:
         """Member paths that end with ``suffix``, compared case-insensitively."""
         wanted = suffix.lower()
         return [name for name in self.names if name.lower().endswith(wanted)]
+
+    @cached_property
+    def _published(self) -> Mapping[str, str]:
+        """Published path -> member path, for the lookups a later package makes here."""
+        return {_published_path(name): name for name in self.names}
+
+    def _holder(self, name: str) -> tuple[TaxonomyPackage, str] | None:
+        """``(package, member path)`` that holds ``name``: this package first."""
+        if name in self.members:
+            return self, name
+        published = _published_path(name)
+        for package in self.earlier:
+            if (member := package._published.get(published)) is not None:
+                return package, member
+        return None
 
 
 @dataclass(frozen=True)
@@ -176,10 +211,16 @@ class ModuleTable:
 
 @dataclass(frozen=True)
 class ModuleListing:
-    """An entry point: its schemaRef URL and its tables keyed by rc-code."""
+    """An entry point: its schemaRef URL and its tables keyed by rc-code.
+
+    ``absent`` lists, as package paths, every table rendering the entry point
+    names that the package does not hold — a table a framework reuses from an
+    earlier release's folders, shipped in that release's package.
+    """
 
     entry_point: str
     tables: Mapping[str, ModuleTable]
+    absent: tuple[str, ...] = ()
 
 
 # ── Public entry points ───────────────────────────────────────────────────────
@@ -200,6 +241,7 @@ def read_module(package: TaxonomyPackage, module: str) -> ModuleListing:
         e.get(f"{_XLINK}label"): e.get(f"{_XLINK}href", "") for e in root.iter(f"{_LINK}loc")
     }
     tables: dict[str, ModuleTable] = {}
+    absent: list[str] = []
     for arc in root.iter(f"{_GEN}arc"):
         source = locators.get(arc.get(f"{_XLINK}from"), "")
         target = locators.get(arc.get(f"{_XLINK}to"), "")
@@ -209,13 +251,14 @@ def read_module(package: TaxonomyPackage, module: str) -> ModuleListing:
         rendering = posixpath.normpath(posixpath.join(posixpath.dirname(presentation), target_file))
         codes_part = rendering[: -len(_RENDERING_SUFFIX)] + "-lab-codes.xml"
         if not package.has(codes_part):
+            absent.append(rendering)
             continue
         code, indicator = _read_table_codes(package.parse(codes_part), table_id)
         if code is not None:
             tables[code] = ModuleTable(
                 code, table_id, source.partition("#")[2], rendering, indicator
             )
-    return ModuleListing(entry_point, dict(sorted(tables.items())))
+    return ModuleListing(entry_point, dict(sorted(tables.items())), tuple(sorted(set(absent))))
 
 
 def read_default_sheets(
@@ -246,8 +289,8 @@ def read_default_sheets(
             found.append(node.get("id", ""))
         pending.extend(children.get(label, []))
     stem = rendering[: -len(_RENDERING_SUFFIX)]
-    codes = _node_labels(package, stem + "-lab-codes.xml", "/rc-code")
-    labels = _node_labels(package, stem + "-lab-en.xml", "/label")
+    codes = node_labels(package, stem + "-lab-codes.xml", "/rc-code")
+    labels = node_labels(package, stem + "-lab-en.xml", "/label")
     return [(codes.get(node_id), labels.get(node_id)) for node_id in sorted(found)]
 
 
@@ -351,6 +394,29 @@ def href_to_qname(href: str) -> str:
     return href
 
 
+def node_labels(package: TaxonomyPackage, part: str, role_suffix: str) -> dict[str, str]:
+    """node id -> text of its generic label whose role ends with ``role_suffix``.
+
+    ``part`` is a label linkbase of a rendering (``-lab-codes.xml`` / ``-lab-en.xml``);
+    an absent part has no labels. The first label of a role wins.
+    """
+    if not package.has(part):
+        return {}
+    root = package.parse(part)
+    locators = {
+        e.get(f"{_XLINK}label"): e.get(f"{_XLINK}href", "").rpartition("#")[2]
+        for e in root.iter(f"{_LINK}loc")
+    }
+    labels = {e.get(f"{_XLINK}label"): e for e in root.iter(f"{_LABEL}label")}
+    found: dict[str, str] = {}
+    for arc in root.iter(f"{_GEN}arc"):
+        label = labels.get(arc.get(f"{_XLINK}to"))
+        node_id = locators.get(arc.get(f"{_XLINK}from"))
+        if label is not None and node_id and label.get(f"{_XLINK}role", "").endswith(role_suffix):
+            found.setdefault(node_id, label.text or "")
+    return found
+
+
 # ── Private helpers ───────────────────────────────────────────────────────────
 
 
@@ -374,8 +440,17 @@ def _locate_entry_point(package: TaxonomyPackage, module: str) -> tuple[str, str
             f"taxonomy package {package.path.name} has no entry point for module {module!r}"
         )
     path = paths[-1]  # several dated folders: the lexically last is the latest
-    host = path.find("www.")
-    return _ENTRY_POINT_SCHEME + (path[host:] if host >= 0 else path), path
+    return _ENTRY_POINT_SCHEME + _published_path(path), path
+
+
+def _published_path(name: str) -> str:
+    """A member's path from its host folder on: the URL path it is published at.
+
+    Packages differ in what they put above the host folder (a release's own
+    top folder in a zip); the path from ``www.`` on is the same in each.
+    """
+    host = name.find("www.")
+    return name[host:] if host >= 0 else name
 
 
 def _read_table_codes(root: ET.Element, table_id: str) -> tuple[str | None, str | None]:
@@ -398,25 +473,6 @@ def _read_table_codes(root: ET.Element, table_id: str) -> tuple[str | None, str 
         elif role.endswith("/filing-indicator-code"):
             indicator = label.text
     return code, indicator
-
-
-def _node_labels(package: TaxonomyPackage, part: str, role_suffix: str) -> dict[str, str]:
-    """node id -> text of its generic label whose role ends with ``role_suffix``."""
-    if not package.has(part):
-        return {}
-    root = package.parse(part)
-    locators = {
-        e.get(f"{_XLINK}label"): e.get(f"{_XLINK}href", "").rpartition("#")[2]
-        for e in root.iter(f"{_LINK}loc")
-    }
-    labels = {e.get(f"{_XLINK}label"): e for e in root.iter(f"{_LABEL}label")}
-    found: dict[str, str] = {}
-    for arc in root.iter(f"{_GEN}arc"):
-        label = labels.get(arc.get(f"{_XLINK}to"))
-        node_id = locators.get(arc.get(f"{_XLINK}from"))
-        if label is not None and node_id and label.get(f"{_XLINK}role", "").endswith(role_suffix):
-            found.setdefault(node_id, label.text or "")
-    return found
 
 
 def _read_cube(arcs: _Arcs, role: str, hypercube: str) -> Hypercube:

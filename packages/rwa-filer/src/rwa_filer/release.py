@@ -20,6 +20,9 @@ Key responsibilities:
 - Take the taxonomy pack, the rule book, the Bank's validations deny list and
   the register of known issues with the published rules (``boe.issues``) from
   the SAME release, always.
+- Say who published each release (the Bank of England unless ``releases.json``
+  names another publisher), so that a report names the right source and a
+  check on one publisher's documents is run on that publisher's releases only.
 - Say what each shipped release is for a module on the run date — live, future
   or superseded — from the dates in that release's pack for the module. The
   status belongs to a module, not to a release: one release can be live for
@@ -73,6 +76,8 @@ RELEASES_FILE: Final = "releases.json"
 RETIRED_FILE: Final = "retired.json"
 #: The layout of both files this module reads.
 RELEASES_FORMAT: Final = 1
+#: Who publishes a release ``releases.json`` names no publisher for.
+DEFAULT_PUBLISHER: Final = "Bank of England"
 
 #: A module's status in a release on a date, from that release's pack dates.
 STATUS_LIVE: Final = "live"
@@ -342,9 +347,19 @@ def choose_release(
 # =============================================================================
 
 
-def shipped_releases() -> tuple[str, ...]:
-    """The shipped release versions, newest first, compared as numbers."""
-    versions = (str(entry["version"]) for entry in _releases_payload()["releases"])
+def shipped_releases(*, publisher: str | None = None) -> tuple[str, ...]:
+    """The shipped release versions, newest first, compared as numbers.
+
+    Args:
+        publisher: Only the releases this publisher published
+            (``release_publisher``). A check on the Bank of England's own
+            documents asks for ``DEFAULT_PUBLISHER``.
+    """
+    versions = (
+        str(entry["version"])
+        for entry in _releases_payload()["releases"]
+        if publisher is None or _publisher(entry) == publisher
+    )
     return tuple(sorted(versions, key=version_key, reverse=True))
 
 
@@ -409,6 +424,15 @@ def release_issues(version: str) -> IssueRegister:
     if version not in shipped_releases():
         return IssueRegister.empty(version)
     return load_issues(version)
+
+
+def release_publisher(version: str) -> str:
+    """Who published release ``version``: ``releases.json``'s ``publisher``, else the Bank.
+
+    Raises:
+        ReleaseNotFoundError: ``version`` is not shipped.
+    """
+    return _publisher(_release_entry(version))
 
 
 def release_rulebooks(version: str) -> tuple[str, ...]:
@@ -679,6 +703,23 @@ def _shipped_for(module: str, options: tuple[ModuleRelease, ...]) -> str:
         return f"No shipped release has module {module}."
     listed = "; ".join(f"{option.version} ({option.summary})" for option in options)
     return f"Shipped releases with {module}: {listed}."
+
+
+def _release_entry(version: str) -> Mapping[str, Any]:
+    """Release ``version``'s entry in ``releases.json``.
+
+    Raises:
+        ReleaseNotFoundError: ``version`` is not shipped.
+    """
+    for entry in _releases_payload()["releases"]:
+        if str(entry["version"]) == version:
+            return entry
+    raise ReleaseNotFoundError(_not_shipped(version, shipped_releases()))
+
+
+def _publisher(entry: Mapping[str, Any]) -> str:
+    """Who published a ``releases.json`` entry: its ``publisher``, else the Bank."""
+    return str(entry.get("publisher") or DEFAULT_PUBLISHER)
 
 
 @cache

@@ -621,6 +621,23 @@ def test_a_return_with_a_structure_finding_is_not_written(pack: TaxonomyPack) ->
         write_instance(broken, pack)
 
 
+def test_a_second_open_sheet_dimension_is_refused_by_name(tmp_path: Path) -> None:
+    # Arrange — a data point that leaves two sheet dimensions open, as the EBA's
+    # C 08.05.1.b does; a canonical fact carries one open key, so the second
+    # dimension has no value to be written from.
+    compiled = copy.deepcopy(SAMPLE_COMPILED)
+    compiled["datapoints"][20] = [
+        "tst_met:mi8",
+        ["eba_dim:CEG", "*open", "tst_dim:TSL", "*open"],
+    ]
+    write_pack(compiled, tmp_path / "pack", valid_from=SAMPLE_VALID_FROM)
+    pack = load_pack(tmp_path / "pack")
+
+    # Act / Assert
+    with pytest.raises(UnwritableReturnError, match="open dimension eba_dim:CEG"):
+        write_instance(ret(("T07.00.01.01", None, "x1", "0010", "0010", 40.0)), pack)
+
+
 def test_percentages_may_not_be_stated_to_fewer_than_four_places() -> None:
     with pytest.raises(ValueError, match="at least 4"):
         InstanceOptions(percentage_decimals=2)

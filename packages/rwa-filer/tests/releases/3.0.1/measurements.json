@@ -1,0 +1,64 @@
+{
+ "closed_by_formula": {},
+ "format": 1,
+ "packs": {
+  "COREP_OF_CON": {
+   "applies_from": "2022-01-01",
+   "cells": 37794,
+   "datapoints": 37622,
+   "entry_point": "http://www.eba.europa.eu/eu/fr/xbrl/crr/fws/corep/its-005-2020/2020-11-15/mod/corep_of_con.xsd",
+   "filing_indicators": 58,
+   "linkbase_cells": 0,
+   "tables": 71
+  },
+  "COREP_OF_IND": {
+   "applies_from": "2022-01-01",
+   "cells": 37723,
+   "datapoints": 37551,
+   "entry_point": "http://www.eba.europa.eu/eu/fr/xbrl/crr/fws/corep/its-005-2020/2020-11-15/mod/corep_of_ind.xsd",
+   "filing_indicators": 56,
+   "linkbase_cells": 0,
+   "tables": 69
+  }
+ },
+ "rulebooks": {
+  "corep_of_con-3.0.1.json": {
+   "enforced": {
+    "COREP_OF_CON": 1343
+   },
+   "formula_folder": "www.eba.europa.eu/eu/fr/xbrl/crr/fws/corep/its-005-2020/2020-11-15",
+   "rules": 1343,
+   "unreadable": [
+    "v4023_a",
+    "v7299_a",
+    "v7482_m"
+   ]
+  },
+  "corep_of_ind-3.0.1.json": {
+   "enforced": {
+    "COREP_OF_IND": 1316
+   },
+   "formula_folder": "www.eba.europa.eu/eu/fr/xbrl/crr/fws/corep/its-005-2020/2020-11-15",
+   "rules": 1316,
+   "unreadable": [
+    "v7299_a",
+    "v7482_m"
+   ]
+  }
+ },
+ "samples": {
+  "COREP_OF_CON": {
+   "facts": 42518,
+   "file": "DUMMYLEI123456789012_GB_COREP030000_COREPOFCON_2021-09-30_20210602174032000.xbrl",
+   "filing_indicators": 58,
+   "tables": 71
+  },
+  "COREP_OF_IND": {
+   "facts": 42207,
+   "file": "DUMMYLEI123456789012_GB_COREP030000_COREPOFIND_2021-09-30_20210602174038000.xbrl",
+   "filing_indicators": 56,
+   "tables": 69
+  }
+ },
+ "version": "3.0.1"
+}

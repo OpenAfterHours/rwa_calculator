@@ -1,0 +1,707 @@
+{
+ "_note": "The EBA 3.0 validation rules (rwa-filer release 3.0.1, module COREP_OF_IND) that the return filed from each registered CRR portfolio breaks: rule -> its severity and how many of its evaluations do not hold. Measured by tests/acceptance/reporting/test_crr_eba_filing.py and re-banked with REGEN_CRR_EBA_BREAKS=1, never typed. Two-way: a break that is not here fails the test, and so does one here that has gone. What the entries have in common, as far as the first failing evaluation of each shows: (1) e4428_e and e4431_e on every portfolio - the estate has no C 00.01 (accounting standard, reporting level), which the EBA requires of every return; (2) C 08.01 totals with none of the breakdown rows, columns or sheets a rule sums them from (v0337_m, v0338_m, v0341_m, v4769_m); (3) the C 09.02 geographical breakdown against C 08.01 and C 08.02 (v04nn_m, v75nn_m, v87nn_m); (4) C 34 totals with a part not reported (v098nn_m). None has been traced to a cause in the generators or the filing mapping: IMPLEMENTATION_PLAN.md P2.121.",
+ "taxonomy": "3.0.1",
+ "module": "COREP_OF_IND",
+ "breaks": {
+  "art199": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "c02-irb-rows": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "ccr": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v09801_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v09804_m": {
+    "severity": "WARNING",
+    "unsatisfied": 2
+   },
+   "v09845_m": {
+    "severity": "WARNING",
+    "unsatisfied": 2
+   }
+  },
+  "crm-substitution": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "declined-guarantee": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "default-populations": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "facility-share-binding": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "facility-share-nonbinding": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "guarantor-sovereign": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "interbank-netting": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "intragroup": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v09801_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v09804_m": {
+    "severity": "WARNING",
+    "unsatisfied": 2
+   }
+  },
+  "irb-classes": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0337_m": {
+    "severity": "WARNING",
+    "unsatisfied": 6
+   },
+   "v0338_m": {
+    "severity": "ERROR",
+    "unsatisfied": 6
+   },
+   "v0341_m": {
+    "severity": "WARNING",
+    "unsatisfied": 6
+   },
+   "v0415_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0416_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0418_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0420_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0421_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0423_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0425_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0426_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0428_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0440_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0441_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0443_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0445_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0446_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0448_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0455_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0456_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0458_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v4769_m": {
+    "severity": "ERROR",
+    "unsatisfied": 4
+   },
+   "v7524_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7536_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7537_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7540_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7541_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7544_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7545_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7548_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7549_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v8704_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v8706_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   }
+  },
+  "irb-coverage": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "irb-mdb": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "irb-pairings": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "irb-quasi-sovereign": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "irb-shapes": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "irb-specialised-lending": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "netting": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "netting-mismatch": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "off-bs": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "over-collateralised": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "qrre-headroom": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0337_m": {
+    "severity": "WARNING",
+    "unsatisfied": 2
+   },
+   "v0338_m": {
+    "severity": "ERROR",
+    "unsatisfied": 2
+   },
+   "v0341_m": {
+    "severity": "WARNING",
+    "unsatisfied": 2
+   },
+   "v0440_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0441_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0443_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0465_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0466_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0468_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0475_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0476_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0478_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v4769_m": {
+    "severity": "ERROR",
+    "unsatisfied": 5
+   },
+   "v7541_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7543_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7549_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7551_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   }
+  },
+  "qrre-mof": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0337_m": {
+    "severity": "WARNING",
+    "unsatisfied": 4
+   },
+   "v0338_m": {
+    "severity": "ERROR",
+    "unsatisfied": 4
+   },
+   "v0341_m": {
+    "severity": "WARNING",
+    "unsatisfied": 4
+   },
+   "v0425_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0426_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0428_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0440_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0441_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0443_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0465_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0466_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0468_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0475_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0476_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0478_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v4769_m": {
+    "severity": "ERROR",
+    "unsatisfied": 5
+   },
+   "v7541_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7543_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7549_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7551_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v8704_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v8706_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   }
+  },
+  "re-split": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "retail-cre": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "rich": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "row-scope": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "rw-ladder": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "s-trea-basis": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0337_m": {
+    "severity": "WARNING",
+    "unsatisfied": 5
+   },
+   "v0338_m": {
+    "severity": "ERROR",
+    "unsatisfied": 5
+   },
+   "v0341_m": {
+    "severity": "WARNING",
+    "unsatisfied": 5
+   },
+   "v0425_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0426_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v0428_m": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "v4769_m": {
+    "severity": "ERROR",
+    "unsatisfied": 5
+   },
+   "v7541_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v7549_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v8700_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v8702_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v8704_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   },
+   "v8706_m": {
+    "severity": "WARNING",
+    "unsatisfied": 1
+   }
+  },
+  "sa-classes": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "slotting-maturity": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "sovereign-derived": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  },
+  "unrated-covered-bond": {
+   "e4428_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   },
+   "e4431_e": {
+    "severity": "ERROR",
+    "unsatisfied": 1
+   }
+  }
+ }
+}

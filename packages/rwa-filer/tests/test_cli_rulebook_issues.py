@@ -28,6 +28,7 @@ from pack_builders import VALID_LEI
 from rwa_filer.boe.issues import load_issues
 from rwa_filer.boe.issues_document import CAUSE_TEXT, EFFECT_TEXT, render_document
 from rwa_filer.cli import EXIT_FAILED, EXIT_OK, main
+from rwa_filer.release import shipped_releases
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -129,10 +130,15 @@ def test_rulebook_issues_json_round_trips(capsys: pytest.CaptureFixture[str]) ->
     # Assert
     payload = json.loads(capsys.readouterr().out)
     assert code == EXIT_OK
-    assert [item["release"] for item in payload] == ["4.1.1"]
-    assert [issue["id"] for issue in payload[0]["issues"]] == [
-        issue.id for issue in load_issues("4.1.1").issues
-    ]
+    assert [item["release"] for item in payload] == list(shipped_releases())
+    assert {item["release"]: [issue["id"] for issue in item["issues"]] for item in payload} == {
+        version: [
+            issue.id
+            for issue in load_issues(version).issues
+            if any(entry.module.upper() == "PRA001" for entry in issue.rules)
+        ]
+        for version in shipped_releases()
+    }
 
 
 def test_a_known_publisher_issue_is_named_in_the_text_and_does_not_change_the_exit_code(

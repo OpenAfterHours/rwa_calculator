@@ -11,6 +11,11 @@ Key responsibilities:
 - Draw the comparison using the open return's review settings, with the two
   versions swappable. The comparison itself is worked out once per pair, by the
   workspace, so filtering never re-evaluates the rules.
+- Limit the comparison to the templates the address names (``templates``, once
+  per template or separated by commas), as ``rwa-filer compare --templates``
+  does: each choice is one more comparison the workspace keeps. A template
+  the module does not have, or that neither return reports, is answered with
+  the reason and a 400, never with an empty comparison.
 - Work out a pair's first comparison as a dashboard task, as opening a return
   is: every rule is traced on both returns, which takes seconds on a large one.
   A comparison done within a moment is drawn at once, as before; a longer one
@@ -83,17 +88,24 @@ class ComparePages:
             return self._choose(request, opened)
         swap = query.get("swap") == "1"
         earlier, later = (opened, other) if swap else (other, opened)
-        if workspace.kept_comparison(earlier, later) is None:
-            task = self._compare_first(request, earlier, later)
+        templates = query.getlist("templates")
+        try:
+            kept = workspace.kept_comparison(earlier, later, templates)
+        except ValueError as exc:
+            return self._refused(request, str(exc), 400)
+        if kept is None:
+            task = self._compare_first(request, earlier, later, templates)
             task.wait(self.context.progress_after)
             if task.status != STATUS_DONE:
                 waiting = RedirectResponse(f"/tasks/{task.task_id}", status_code=303)
                 return outcome(request, task) or waiting
-        comparison = workspace.comparison(earlier, later)
+        comparison = workspace.comparison(earlier, later, templates)
         if query.get("download") == "brief":
+            # Each file's own validation is of the whole file, whatever is compared.
+            whole = " in the whole file" if comparison.scope is not None else ""
             snapshots = [
                 f"{role}: {item.name} | {status_line(item.validation)} | "
-                f"{len(item.validation.blocking)} blocking finding(s)"
+                f"{len(item.validation.blocking)} blocking finding(s){whole}"
                 for role, item in (("Earlier", earlier), ("Later", later))
             ]
             return PlainTextResponse(
@@ -151,29 +163,32 @@ class ComparePages:
         )
         return await follow(self.context, request, task)
 
-    def _compare_first(self, request: Request, earlier: OpenedReturn, later: OpenedReturn) -> Task:
+    def _compare_first(
+        self, request: Request, earlier: OpenedReturn, later: OpenedReturn, templates: list[str]
+    ) -> Task:
         """Start comparing the pair; when it is done, its page is the one asked for."""
         workspace = self.context.workspace
         asked = f"{request.url.path}?{request.url.query}"
 
         def work(_progress: ProgressCallback) -> str:
-            workspace.comparison(earlier, later)
+            workspace.comparison(earlier, later, templates)
             return asked
-
-        def refused(request: Request, error: str, status_code: int) -> Response:
-            return self.context.render(
-                request,
-                "error.html",
-                status_code=status_code,
-                title="The two returns could not be compared",
-                message=error,
-            )
 
         return self.context.tasks.start(
             f"Comparing {later.name} with {earlier.name}",
             work,
             phases=COMPARING_PHASES,
-            refused=refused,
+            refused=self._refused,
+        )
+
+    def _refused(self, request: Request, error: str, status_code: int) -> Response:
+        """The page for a comparison that could not be made, with the reason."""
+        return self.context.render(
+            request,
+            "error.html",
+            status_code=status_code,
+            title="The two returns could not be compared",
+            message=error,
         )
 
     def _choose(  # noqa: PLR0913 - the page and the states it can be drawn in

@@ -40,14 +40,14 @@ from scripts import build_filer_release, check_bank_publications
 from tests.contracts._bank_files import REQUIRED_ENV, newest_bank_file
 from tests.contracts._ci_workflow import REPO_ROOT, run_commands, without_comments
 
-from rwa_filer.release import shipped_releases
+from rwa_filer.release import DEFAULT_PUBLISHER, shipped_releases
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "bank-publications.yml"
-RELEASE = shipped_releases()[0]
+RELEASE = shipped_releases(publisher=DEFAULT_PUBLISHER)[0]
 DENY = "boe-banking-validations-deny-list"
 ISSUES = "boe-banking-known-issues"
 FOLDER = "/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/"
@@ -177,7 +177,7 @@ def test_the_newest_file_is_read_by_the_month_and_year_its_name_ends_with(
     assert newest == bank_folder / f"{ISSUES}-august-2026.xlsx"
 
 
-@pytest.mark.parametrize("release", shipped_releases())
+@pytest.mark.parametrize("release", shipped_releases(publisher=DEFAULT_PUBLISHER))
 def test_each_packaged_deny_list_is_what_the_banks_newest_files_yield(
     release: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -275,7 +275,7 @@ def test_the_job_fetches_both_files_and_checks_every_shipped_release(
     # Arrange - two releases, or "every release" could not be told from "the first".
     fetched = _serve(monkeypatch, "december-2026")
     checked = _record_checks(monkeypatch, status=0)
-    monkeypatch.setattr(check_bank_publications, "shipped_releases", lambda: ("4.2.0", "4.1.1"))
+    monkeypatch.setattr(check_bank_publications, "shipped_releases", lambda **_: ("4.2.0", "4.1.1"))
 
     # Act
     status = check_bank_publications.main([])

@@ -1,0 +1,12 @@
+[package]
+name = "rwa-calc-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "rwa_calc_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.27", features = ["extension-module", "abi3-py313"] }

@@ -8,17 +8,20 @@ are measured once per source netting set, even when CRM creates multiple capital
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, TypedDict
 
 import polars as pl
 
+from rwa_calc.reporting.cellspec import CellSpec, Ratio, Sum
 from rwa_calc.reporting.corep import ccr_layouts as layout
-from rwa_calc.reporting.corep.c08 import generate_c08_03
+from rwa_calc.reporting.corep.c08 import c08_03_plans, generate_c08_03
 from rwa_calc.reporting.corep.ccr_detail import approach_controls, ccp_breakdown, saccr_details
 from rwa_calc.reporting.kernel import own_rwea
 
 if TYPE_CHECKING:
     from rwa_calc.reporting.corep.ccr_inputs import CCRReportingInputs
+    from rwa_calc.reporting.corep.source_plan import SourcePlan
 
 
 class CCRReturns(TypedDict, total=False):
@@ -49,29 +52,53 @@ def _sum(frame: pl.DataFrame, name: str) -> float | None:
 
 
 def _ccr2_values(
-    frame: pl.DataFrame, allowed: tuple[str, ...], rwa: str
+    frame: pl.DataFrame, row: str, rwa: str, trace: SourcePlan | None
 ) -> dict[str, float | None]:
+    allowed = layout.C34_02_CELLS[row]
     nets = frame.unique(["risk_type", "source_netting_set_id"], maintain_order=True)
+    if trace is not None:
+        # A randomly selected CRM leg cannot stand for the netting set.
+        nets = nets.drop(
+            "exposure_reference",
+            "source_exposure_reference",
+            "reporting_approach",
+            "reporting_leg_role",
+            strict=False,
+        )
     irb = pl.col("reporting_approach").is_in(["foundation_irb", "advanced_irb", "slotting"])
     sa, model = frame.filter(~irb), frame.filter(irb)
-    values = {
-        "0010": nets["counterparty_reference"].drop_nulls().n_unique(),
-        "0020": _sum(nets, "ccr_trade_count"),
-        "0030": _sum(nets, "ccr_gross_notional"),
-        "0100": _sum(nets, "rc"),
-        "0110": _sum(nets, "pfe_addon"),
-        "0150": _sum(nets, "pre_crm_exposure"),
-        "0160": _sum(nets, "post_crm_exposure"),
-        "0170": _sum(frame, "ead_final"),
-        "0180": _sum(sa, "ead_final"),
-        "0190": _sum(model, "ead_final"),
-        "0200": _sum(frame, rwa),
-        "0210": _sum(sa, rwa),
-        "0220": _sum(model, rwa),
+    values: dict[str, float | None] = {
+        "0010": nets["counterparty_reference"].drop_nulls().n_unique()
     }
+    if trace is not None and "0010" in allowed:
+        parties = nets.select("counterparty_reference").drop_nulls().unique()
+        trace.bind(row, "0010", parties, "distinct counterparty", pl.lit(1.0))
+    for col, pop, measure in (
+        ("0020", nets, "ccr_trade_count"),
+        ("0030", nets, "ccr_gross_notional"),
+        ("0100", nets, "rc"),
+        ("0110", nets, "pfe_addon"),
+        ("0150", nets, "pre_crm_exposure"),
+        ("0160", nets, "post_crm_exposure"),
+        ("0170", frame, "ead_final"),
+        ("0180", sa, "ead_final"),
+        ("0190", model, "ead_final"),
+        ("0200", frame, rwa),
+        ("0210", sa, rwa),
+        ("0220", model, rwa),
+    ):
+        if col in allowed:
+            values[col] = _sum(pop, measure)
+            if trace is not None and values[col] is not None:
+                trace.bind(row, col, pop, "netting set" if pop is nets else "capital leg", measure)
     if {"vm_signed", "nica_signed", "margin_agreement_id"} <= set(nets.columns):
         agreements = nets.group_by("margin_agreement_id").agg(
-            pl.col("vm_signed", "nica_signed").sum()
+            pl.col("vm_signed", "nica_signed").sum(),
+            *[
+                pl.col(k)
+                for k in ("source_ref", "source_netting_set_id", "risk_type")
+                if trace is not None and k in nets
+            ],
         )
         for measure, received, posted in (
             ("vm_signed", "0060", "0070"),
@@ -80,6 +107,21 @@ def _ccr2_values(
             margin = agreements[measure]
             values[received] = float(margin.clip(lower_bound=0).sum())
             values[posted] = -float(margin.clip(upper_bound=0).sum())
+            if trace is not None:
+                trace.bind(
+                    row,
+                    received,
+                    agreements,
+                    "margin agreement",
+                    pl.col(measure).clip(lower_bound=0),
+                )
+                trace.bind(
+                    row,
+                    posted,
+                    agreements,
+                    "margin agreement",
+                    -pl.col(measure).clip(upper_bound=0),
+                )
     if "ccr_cmv" in nets and nets["ccr_cmv"].null_count() == 0:
         cmv = nets["ccr_cmv"]
         values.update(
@@ -88,16 +130,19 @@ def _ccr2_values(
                 "0050": -float(cmv.clip(upper_bound=0).sum()),
             }
         )
+        if trace is not None:
+            trace.bind(row, "0040", nets, "netting set", pl.col("ccr_cmv").clip(lower_bound=0))
+            trace.bind(row, "0050", nets, "netting set", -pl.col("ccr_cmv").clip(upper_bound=0))
     return {col: value for col, value in values.items() if col in allowed and value is not None}
 
 
-def _approaches(sets: pl.DataFrame, rwa: str) -> dict[str, pl.DataFrame]:
+def _approaches(sets: pl.DataFrame, rwa: str, trace: SourcePlan | None) -> dict[str, pl.DataFrame]:
     reports = {}
     for sheet, scope in (
         ("all", sets),
         ("excluding_ccps", sets.filter(pl.col("cp_entity_type") != "ccp")),
     ):
-        if scope.is_empty():
+        if scope.is_empty() or (trace is not None and sheet != trace.sheet):
             continue
         populations = {
             "0030": scope.filter(pl.col("risk_type") == "CCR_DERIVATIVE"),
@@ -110,7 +155,7 @@ def _approaches(sets: pl.DataFrame, rwa: str) -> dict[str, pl.DataFrame]:
             populations["0130"] = scope.filter(pl.col("ccr_margined"))
             populations["0140"] = scope.filter(~pl.col("ccr_margined"))
         values = {
-            row: _ccr2_values(frame, layout.C34_02_CELLS[row], rwa)
+            row: _ccr2_values(frame, row, rwa, trace)
             for row, frame in populations.items()
             if frame.height
         }
@@ -124,6 +169,7 @@ def _ccps(
     inputs: CCRReportingInputs | None,
     missing: list[str],
     capital: pl.LazyFrame,
+    trace: SourcePlan | None,
 ) -> pl.DataFrame | None:
     trades = book.filter(
         (pl.col("cp_entity_type") == "ccp")
@@ -134,7 +180,13 @@ def _ccps(
     if inputs is not None and inputs.ccp_positions is not None:
         values.update(
             ccp_breakdown(
-                inputs.ccp_positions, inputs.reference_date, trades, rwa, capital, missing
+                inputs.ccp_positions,
+                inputs.reference_date,
+                trades,
+                rwa,
+                capital,
+                missing,
+                trace=trace,
             )
         )
     elif trades.height or funds.height:
@@ -148,6 +200,10 @@ def _ccps(
                     "0010": _sum(frame, exposure),
                     "0020": _sum(frame, rwa),
                 }
+                if trace is not None:
+                    for col, measure in (("0010", exposure), ("0020", rwa)):
+                        if measure in frame:
+                            trace.bind(f"{offset + row:04}", col, frame, "CCP capital leg", measure)
 
         record(20, positions, "ead_final")
         if inputs is None or inputs.ccp_positions is None:
@@ -158,9 +214,8 @@ def _ccps(
                 record(
                     row, funds.filter(pl.col("regulatory_band") == key + kind), "ccr_df_exposure"
                 )
-        children = [
-            values[f"{offset + k:04}"] for k in (20, 80, 90, 100) if f"{offset + k:04}" in values
-        ]
+        refs = [f"{offset + k:04}" for k in (20, 80, 90, 100) if f"{offset + k:04}" in values]
+        children = [values[ref] for ref in refs]
         if children:
             values[f"{offset + 10:04}"] = {
                 col: sum(r[col] for r in children)
@@ -168,6 +223,8 @@ def _ccps(
                 else None
                 for col in ("0020",)
             }
+            if trace is not None:
+                trace.subtotal(f"{offset + 10:04}", "0020", refs)
     return grid(layout.C34_10_ROWS, values) if values else None
 
 
@@ -177,8 +234,11 @@ def generate_ccr_returns(
     errors: list[str],
     inputs: CCRReportingInputs | None,
     missing: list[str],
+    *,
+    trace: SourcePlan | None = None,
 ) -> CCRReturns:
     """Produce SA-CCR, FCCM and CCP regulatory facts for Basel 3.1 only."""
+    ccp_trace = trace if trace is not None and trace.template == "c34_10" else None
     required = {
         "risk_type",
         "ead_final",
@@ -218,7 +278,7 @@ def generate_ccr_returns(
                 rwa: pl.Float64,
             }
         )
-        return {"c34_10": _ccps(empty, rwa, inputs, missing, results)}
+        return {"c34_10": _ccps(empty, rwa, inputs, missing, results, ccp_trace)}
     assert rwa is not None
     if "cp_is_qccp" not in book:
         book = book.with_columns(pl.lit(None, pl.Boolean).alias("cp_is_qccp"))
@@ -228,9 +288,16 @@ def generate_ccr_returns(
         & pl.col("risk_type").is_in(["CCR_DERIVATIVE", "CCR_SFT"])
     ).height:
         missing.append("C 34.10: establish CCP qualifying status for every trade counterparty")
+    if ccp_trace is not None:
+        return {"c34_10": _ccps(book, rwa, inputs, missing, results, ccp_trace)}
     sets = book.filter(pl.col("risk_type") != "CCR_DEFAULT_FUND")
     if inputs is not None and inputs.netting_controls is not None:
-        sets = approach_controls(inputs.netting_controls, inputs.reference_date, sets)
+        sets = approach_controls(
+            inputs.netting_controls,
+            inputs.reference_date,
+            sets,
+            include_source=trace is not None and trace.template == "c34_02",
+        )
     elif sets.height:
         missing.append(
             "C 34.02: supply signed netting-set CMV, agreement-level VM and NICA, "
@@ -243,11 +310,39 @@ def generate_ccr_returns(
         missing.append(
             "C 34.02: complete trade count and gross notional for each netting set; rerun the calculation"
         )
+    reports: CCRReturns = {}
+    if trace is None or trace.template == "c34_02":
+        reports["c34_02"] = _approaches(sets, rwa, trace)
+        if trace is not None:
+            return reports
     deriv = sets.filter(pl.col("risk_type") == "CCR_DERIVATIVE")
     if deriv.height and "ccr_trade_detail" not in cols:
         missing.append(
             "C 34.03: cached ledger lacks the trade identifiers and hedging-set measures; rerun the calculation"
         )
+    if trace is None or trace.template == "c34_03":
+        reports["c34_03"] = saccr_details(
+            deriv,
+            inputs.risk_drivers if inputs else None,
+            inputs.reference_date if inputs else None,
+            missing,
+            trace=trace,
+        )
+        if trace is not None:
+            return reports
+    if trace is None:
+        reports["c34_10"] = _ccps(book, rwa, inputs, missing, results, None)
+    reports["of34_07"] = _grades(sets, cols, errors, trace)
+    return reports
+
+
+def _grades(
+    sets: pl.DataFrame,
+    cols: set[str],
+    errors: list[str],
+    trace: SourcePlan | None,
+) -> dict[str, pl.DataFrame]:
+    """Render OF 34.07 with the original C 08.03 population and PD-band predicates."""
     irb = sets.filter(pl.col("reporting_approach").is_in(["foundation_irb", "advanced_irb"]))
     by_grade = (
         generate_c08_03(irb.lazy(), cols, "BASEL_3_1", errors, totals=True, total_pd_row=True)
@@ -263,6 +358,27 @@ def generate_ccr_returns(
         "0090": "0060",
     }
     pd_sheets = {}
+    if trace is not None and trace.template == "of34_07" and by_grade:
+        plans = c08_03_plans(irb.lazy(), cols, "BASEL_3_1", errors, total_pd_row=True)
+        for sheet, plan in plans.items():
+            # Keep the generator's pre/post-CRM PD-band predicates. The extra
+            # ratio uses the same post-substitution population as EAD and RWEA.
+            cells = {
+                (ref, rename[col]): cell
+                for (ref, col), cell in plan.spec.cells.items()
+                if col in rename
+            }
+            for item in plan.spec.rows:
+                ead = cells[item.ref, "0010"]
+                risk = cells[item.ref, "0060"]
+                assert isinstance(ead.binding, Sum) and isinstance(risk.binding, Sum)
+                cells[item.ref, "0070"] = CellSpec(
+                    Ratio(risk.binding.col, ead.binding.col), predicate=ead.predicate
+                )
+            spec = replace(
+                plan.spec, name="of34_07", column_refs=(*rename.values(), "0070"), cells=cells
+            )
+            trace.grades[sheet] = replace(plan, spec=spec, negative_cols=frozenset())
     for key, frame in by_grade.items():
         pd_sheets[key] = frame.select(
             "row_ref",
@@ -270,14 +386,4 @@ def generate_ccr_returns(
             *[pl.col(a).alias(b) for a, b in rename.items()],
             pl.when(pl.col("0040") > 0).then(pl.col("0090") / pl.col("0040")).alias("0070"),
         )
-    return {
-        "c34_02": _approaches(sets, rwa),
-        "c34_03": saccr_details(
-            deriv,
-            inputs.risk_drivers if inputs else None,
-            inputs.reference_date if inputs else None,
-            missing,
-        ),
-        "c34_10": _ccps(book, rwa, inputs, missing, results),
-        "of34_07": pd_sheets,
-    }
+    return pd_sheets

@@ -42,21 +42,44 @@
 {% set report = final.report %}
 {% set delta = view.blocking_after - view.blocking_before %}
 {% set cmp = view.comparison %}
+{% set scope = cmp.scope %}
+{% set scoped = view.scope_param %}
+{% set compared = (scope.templates | join(", ")) if scope and scope.templates | length <= 3 else ("the " ~ (scope.templates | length) ~ " templates compared" if scope else "") %}
 <header class="revision-summary">
   <div class="revision-heading"><div>
     <div class="small muted">Revision review</div>
-    <h1 id="revision-verdict">{% if view.header %}Return headers differ{% elif view.earlier.release.version != view.later.release.version %}Taxonomy release changed{% elif view.blocking_before and not view.blocking_after %}All blocking findings cleared{% elif delta > 0 %}{{ delta | count }} more blocking finding{{ "s" if delta != 1 }}{% elif delta < 0 %}{{ (-delta) | count }} fewer blocking finding{{ "s" if delta != -1 }}{% elif view.blocking_after %}Blocking count unchanged{% else %}No blocking findings in either file{% endif %}</h1>
+    <h1 id="revision-verdict">{% if view.header %}Return headers differ{% elif view.earlier.release.version != view.later.release.version %}Taxonomy release changed{% elif scope and cmp.is_equivalent %}Equivalent in {{ compared }}{% elif scope and cmp.findings %}{{ cmp.findings | length | count }} finding{{ "s" if cmp.findings | length != 1 }} to explain in {{ compared }}{% elif scope %}Different in {{ compared }}{% elif view.blocking_before and not view.blocking_after %}All blocking findings cleared{% elif delta > 0 %}{{ delta | count }} more blocking finding{{ "s" if delta != 1 }}{% elif delta < 0 %}{{ (-delta) | count }} fewer blocking finding{{ "s" if delta != -1 }}{% elif view.blocking_after %}Blocking count unchanged{% else %}No blocking findings in either file{% endif %}</h1>
   </div>
-    <a class="revision-action" href="{{ link(base, against=against, swap='1' if swap else '', download='brief') }}" title="Includes findings hidden by review filters">Download brief</a>
+    <a class="revision-action" href="{{ link(base, against=against, swap='1' if swap else '', templates=scoped, download='brief') }}" title="Includes findings hidden by review filters">Download brief</a>
   </div>
   <div class="revision-files" aria-label="Files as opened">
     {% for label, file, blockers in [('Earlier', view.earlier, view.blocking_before), ('Later', view.later, view.blocking_after)] %}
-      <span>{{ label }} <strong>{{ file.name }}</strong> · {{ blockers | count }} blocking</span>
+      <span>{{ label }} <strong>{{ file.name }}</strong> · {{ blockers | count }} blocking{{ " in the whole file" if scope }}</span>
     {% endfor %}
-    <a class="revision-action" href="{{ link(base, against=against, swap='' if swap else '1') }}">Swap files</a>
+    <a class="revision-action" href="{{ link(base, against=against, swap='' if swap else '1', templates=scoped) }}">Swap files</a>
   </div>
   {% if view.header %}<div><a href="#revision-header">Review header changes</a></div>{% endif %}
   {% if view.earlier.release.version != view.later.release.version %}<div class="small muted">Taxonomy {{ view.earlier.release.version }} to {{ view.later.release.version }}</div>{% endif %}
+  {% if scope %}
+  <p class="revision-compared" id="revision-templates">Comparing <strong class="mono">{{ scope.templates | join(", ") }}</strong> only.
+    {% if scope.left_out %}{{ scope.left_out | length | count }} other template{{ "s" if scope.left_out | length != 1 }} either file reports {{ "is" if scope.left_out | length == 1 else "are" }} left out: <span class="mono">{{ scope.left_out | join(", ") }}</span>.{% endif %}
+    {% if scope.rules_not_run %}{{ scope.rules_not_run | length | count }} rule{{ "s" if scope.rules_not_run | length != 1 }} also read a template outside these and {{ "was" if scope.rules_not_run | length == 1 else "were" }} not run.{% endif %}
+    <a id="compare-every-template" href="{{ link(base, against=against, swap='1' if swap else '') }}">Compare every template</a>
+  </p>
+  {% endif %}
+  <details class="revision-template-chooser" id="template-chooser"><summary>{{ "Change the templates compared" if scope else "Compare chosen templates only" }}</summary>
+    <form method="get" action="{{ base }}" class="revision-template-form">
+      <input type="hidden" name="against" value="{{ against }}">
+      {% if swap %}<input type="hidden" name="swap" value="1">{% endif %}
+      <p class="small muted">For a parallel run that covers some templates: only the templates ticked are compared, with the rules that read nothing else. None ticked compares the whole returns.</p>
+      <div class="revision-template-list">
+      {% for item in view.templates %}
+        <label><input type="checkbox" name="templates" value="{{ item.code }}"{% if item.selected %} checked{% endif %}> <span class="mono">{{ item.code }}</span> <span class="small muted">{{ item.title }} · {{ item.reported_by }}</span></label>
+      {% endfor %}
+      </div>
+      <div class="btn-row"><button type="submit" class="btn btn-small">Compare</button></div>
+    </form>
+  </details>
   {% if final.completeness %}<p class="revision-scope"><a href="#revision-coverage" id="revision-scope">Incomplete coverage</a>{% if report and report.templates_missing %} · {{ report.templates_missing | length }} linked template{{ "s" if report.templates_missing | length != 1 }} missing{% elif not report %} · No rule book for this module{% else %} · Review checks for the later file{% endif %}</p>{% endif %}
 </header>
 
@@ -69,7 +92,7 @@
   </nav>
 <section id="revision-cells" data-revision-panel aria-label="Changed cells">
 {% if view.identical %}
-<p id="identical">The files have the same header and the same {{ view.unchanged | count }} cells.</p>
+<p id="identical">The files have the same header and the same {{ view.unchanged | count }} cells{{ " in the templates compared" if scope }}.</p>
 {% else %}
 {% set filtered = view.finding or view.kind or view.table or view.category %}
 <div id="revision-cell-list">
@@ -80,6 +103,7 @@
         <form method="get" action="{{ base }}#revision-cell-list" class="revision-filters">
           <input type="hidden" name="against" value="{{ against }}">
           {% if swap %}<input type="hidden" name="swap" value="1">{% endif %}
+          {% if scoped %}<input type="hidden" name="templates" value="{{ scoped }}">{% endif %}
           {% if view.finding %}<input type="hidden" name="finding" value="{{ view.finding }}">{% endif %}
           <label>Table<select name="table"><option value="">Every table</option>
             {% for item in view.tables %}<option value="{{ item.table }}"{% if view.table == item.table %} selected{% endif %}>{{ item.table }} · {{ item.changed }} changed · {{ item.added }} added · {{ item.removed }} removed</option>{% endfor %}
@@ -90,7 +114,7 @@
         </form>
 
         <p>{{ view.counts["changed"] | count }} changed · {{ view.counts["added"] | count }} added · {{ view.counts["removed"] | count }} removed · {{ view.unchanged | count }} unchanged</p>
-        {% if filtered %}<a href="{{ link(base, against=against, swap='1' if swap else '') }}#revision-cell-list">Clear filters</a>{% endif %}
+        {% if filtered %}<a href="{{ link(base, against=against, swap='1' if swap else '', templates=scoped) }}#revision-cell-list">Clear filters</a>{% endif %}
       </div>
     </details>
   </div>
@@ -118,8 +142,8 @@
   {% if view.pages > 1 %}
     <div class="pager">
       <span>Page {{ view.page }} of {{ view.pages }}</span>
-      {% if view.page > 1 %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page - 1) }}#revision-cell-list">Previous</a>{% endif %}
-      {% if view.page < view.pages %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page + 1) }}#revision-cell-list">Next</a>{% endif %}
+      {% if view.page > 1 %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', templates=scoped, kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page - 1) }}#revision-cell-list">Previous</a>{% endif %}
+      {% if view.page < view.pages %}<a class="btn btn-small" href="{{ link(base, against=against, swap='1' if swap else '', templates=scoped, kind=view.kind, category=view.category, finding=view.finding or '', table=view.table, page=view.page + 1) }}#revision-cell-list">Next</a>{% endif %}
     </div>
   {% endif %}
 </div>
@@ -128,20 +152,20 @@
 
 <section class="panel" id="findings" data-revision-panel>
   <div class="panel-head">
-    <h2>{% if cmp.is_equivalent %}Equivalent{% else %}{{ view.findings | length }} {{ "visible " if review.active }}finding{{ "s" if view.findings | length != 1 }} to explain{% endif %}</h2>
+    <h2>{% if cmp.is_equivalent %}Equivalent{{ " in " ~ compared if scope }}{% else %}{{ view.findings | length }} {{ "visible " if review.active }}finding{{ "s" if view.findings | length != 1 }} to explain{% endif %}</h2>
     <span class="small muted">{{ cmp.cells.height | count }} cells compared{% if not cmp.rules_compared %} · no rule book is packaged for the module, so rules were not compared{% endif %}</span>
   </div>
   {% if cmp.is_equivalent %}
-  <p class="small muted" style="margin: 0">The same header and templates, nothing unplaced, and no difference beyond the rounding the two files state.</p>
+  <p class="small muted" style="margin: 0">{% if scope %}The same header, nothing unplaced, and no difference in the templates compared beyond the rounding the two files state. Nothing is said of the templates left out.{% else %}The same header and templates, nothing unplaced, and no difference beyond the rounding the two files state.{% endif %}</p>
   {% endif %}
   <div class="legend" id="categories">
     {% for key, label, cells in view.categories %}
-    <a href="{{ link(base, against=against, swap='1' if swap else '', category='' if view.category == key else key) }}#revision-cell-list"{% if view.category == key %} aria-current="true"{% endif %}><span class="chip {{ 'chip-fail' if key == 'material' else 'chip-ne' }}">{{ cells | count }}</span> {{ label }}</a>
+    <a href="{{ link(base, against=against, swap='1' if swap else '', templates=scoped, category='' if view.category == key else key) }}#revision-cell-list"{% if view.category == key %} aria-current="true"{% endif %}><span class="chip {{ 'chip-fail' if key == 'material' else 'chip-ne' }}">{{ cells | count }}</span> {{ label }}</a>
     {% endfor %}
   </div>
   {% for item in view.findings %}
   <div class="rule-item finding" id="finding-{{ item.number }}">
-    <span class="top"><span class="mono small muted">{{ item.number }}</span><span class="chip {{ item.chip }}">Points at {{ item.points_at }}</span>{% if item.cells %}<a class="evals" href="{{ link(base, against=against, swap='1' if swap else '', finding=item.number) }}#revision-cell-list">{{ item.cells | count }} cell{{ "s" if item.cells != 1 }}</a>{% endif %}</span>
+    <span class="top"><span class="mono small muted">{{ item.number }}</span><span class="chip {{ item.chip }}">Points at {{ item.points_at }}</span>{% if item.cells %}<a class="evals" href="{{ link(base, against=against, swap='1' if swap else '', templates=scoped, finding=item.number) }}#revision-cell-list">{{ item.cells | count }} cell{{ "s" if item.cells != 1 }}</a>{% endif %}</span>
     <span class="label" style="color: var(--strong); font-weight: 600">{{ item.title }}</span>
     <span class="label small muted">{{ item.detail }}</span>
     {% if item.rules %}
@@ -149,12 +173,13 @@
     {% endif %}
   </div>
   {% endfor %}
-  {% if cmp.indicators or cmp.baseline_unplaced or cmp.candidate_unplaced or view.shared_breaks or cmp.switched_off %}
+  {% if cmp.indicators or cmp.baseline_unplaced or cmp.candidate_unplaced or view.shared_breaks or cmp.switched_off or (scope and scope.rules_not_run) %}
   <div class="reasons" id="also">
     {% for code, pair in cmp.indicators.items() %}<div class="reason small"><strong>{{ code }}</strong> is {{ {True: "reported", False: "declared not reported", None: "not mentioned"}[pair[0]] }} in {{ cmp.names.baseline }} and {{ {True: "reported", False: "declared not reported", None: "not mentioned"}[pair[1]] }} in {{ cmp.names.candidate }}.</div>{% endfor %}
     {% for side_name, unplaced in [(cmp.names.baseline, cmp.baseline_unplaced), (cmp.names.candidate, cmp.candidate_unplaced)] %}{% for found in unplaced %}<div class="reason small"><strong>{{ found.code }} in {{ side_name }}</strong> — {{ found.message }}</div>{% endfor %}{% endfor %}
     {% if view.shared_breaks %}<div class="reason small"><strong>Broken in both</strong> — {{ view.shared_breaks | join(", ") }}.</div>{% endif %}
     {% if cmp.switched_off %}<div class="reason small"><strong>Switched off at the gateway</strong> — {{ cmp.switched_off | join(", ") }}: the Bank's validations deny list does not run {{ "it" if cmp.switched_off | length == 1 else "them" }} on {{ cmp.submission_date.isoformat() }}, so {{ "it judges" if cmp.switched_off | length == 1 else "they judge" }} neither return, although the published {{ "rule breaks" if cmp.switched_off | length == 1 else "rules break" }}.</div>{% endif %}
+    {% if scope and scope.rules_not_run %}<div class="reason small" id="rules-not-run"><strong>Not run</strong> — {{ scope.rules_not_run[:8] | join(", ") }}{% if scope.rules_not_run | length > 8 %} and {{ (scope.rules_not_run | length - 8) | count }} more{% endif %}: {{ "it also reads" if scope.rules_not_run | length == 1 else "they also read" }} a template outside the comparison, so {{ "it judges" if scope.rules_not_run | length == 1 else "they judge" }} neither return here.</div>{% endif %}
   </div>
   {% endif %}
 
@@ -169,6 +194,7 @@
 <section class="panel" id="rule-changes" data-revision-panel>
   <div class="panel-head"><h2>Rule outcomes</h2><span class="small muted">{{ view.still_broken }} {{ "visible " if review.active }}rule{{ "s" if view.still_broken != 1 }} broken in both</span></div>
   {% if review.active %}<p class="small muted">Rule lists follow your review filters. The filing verdict includes all findings.</p>{% endif %}
+  {% if scope %}<p class="small muted" id="rule-outcomes-scope">Rules that read the templates compared and nothing else.</p>{% endif %}
   <div class="revision-outcomes">
   {% for label, changes, owner, other, side in [("Breaks cleared", view.fixed, view.earlier, view.later, "Later"), ("Newly broken", view.broken, view.later, view.earlier, "Earlier")] %}
     <div><h3>{{ label }} ({{ changes | length }})</h3>
@@ -184,6 +210,7 @@
 
 <section class="panel" id="revision-coverage" data-revision-panel>
   <h2>Validation coverage</h2>
+  {% if scope %}<p class="small muted" id="coverage-whole-file">Each file's own validation, of the whole file as opened — not only the templates compared.</p>{% endif %}
   <div class="revision-outcomes">
   {% for label, file in [('Earlier', view.earlier), ('Later', view.later)] %}
     {% set checked = file.validation.report %}
@@ -205,4 +232,4 @@
 <script src="/static/revision-review.js"></script>
 {% endif %}
 {% endblock %}
-{% block command %}<div>Same on the command line: <span class="mono" style="color: var(--fg)">rwa-filer compare EARLIER LATER</span> (why they differ) and <span class="mono" style="color: var(--fg)">rwa-filer diff EARLIER LATER</span> (every changed cell)</div>{% endblock %}
+{% block command %}<div>Same on the command line: <span class="mono" style="color: var(--fg)">rwa-filer compare EARLIER LATER{% if view and view.scope_param %} --templates {{ view.comparison.scope.templates | join(" ") }}{% endif %}</span> (why they differ) and <span class="mono" style="color: var(--fg)">rwa-filer diff EARLIER LATER</span> (every changed cell)</div>{% endblock %}

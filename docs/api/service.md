@@ -107,6 +107,68 @@ response = CreditRiskCalc(
 
 ---
 
+## Restartable batch execution
+
+Use `run_durable_batch` when several workers can calculate **independent reporting
+scopes** against the same frozen input. A scope includes the entire book required
+by the normal calculator. The coordinator never partitions a borrower group,
+shared protection, netting set or regulatory floor. Separate scopes can overlap,
+so their results must not be added together as a consolidated return.
+
+```python
+from datetime import date
+from pathlib import Path
+
+from rwa_calc.api.batch import BatchRequest, ScopeSpec
+from rwa_calc.api.durable import run_durable_batch
+
+request = BatchRequest(
+    data_path=Path("/shared/inputs/march"),
+    reporting_date=date(2027, 3, 31),
+    scopes=(ScopeSpec(framework="CRR"), ScopeSpec(framework="BASEL_3_1")),
+)
+batch = run_durable_batch(request, Path("/shared/runs/march-01"))
+for result in batch.results:
+    print(result.scope, result.status, result.results_path, result.error)
+```
+
+Run the same call in each participating process. Each process executes one
+available scope at a time. Size the worker fleet externally and set
+`POLARS_MAX_THREADS` before starting Python. The local batch pool's
+`max_workers`, `worker_polars_threads`, `cache_root` and process run index are
+unused here. `reuse_runs` controls duplicate request slots within a pass.
+An existing directory always resumes completed work. Choose a fresh directory
+to start a new run.
+
+The result keeps request order. `created` and `reused` have a verified Parquet
+path and a receipt. `busy` means another process owns the scope. `failed`
+includes the calculation error. Repeat the call after busy workers finish or
+transient failures clear. Only consume the full batch when `batch.complete` is
+true. A successful calculation does not by itself approve a filing. Retain the
+per-attempt `diagnostics.json` with warnings, summary and any output floor.
+
+### Storage and recovery
+
+- Use a trusted shared filesystem offering cross-host exclusive file locks and
+  atomic same-directory replacement. Verify these semantics on the target
+  mount before deployment. Object stores, eventually consistent replicas and
+  shares with local-only locks are unsuitable. These hashes detect accidental
+  changes. They do not authenticate an untrusted writer.
+- Use disjoint input and output directories. Keep the input read-only, without
+  links. The first worker binds a manifest to input contents, ordered scopes,
+  calculation parameters, calculator and rulepack code, Python and Polars
+  versions, and the presence and version of the optional native package.
+  All hosts must use the same deployment. Changed or corrupt manifests stop
+  the run. Use a new directory after correcting inputs or changing software.
+- Workers hash input files on entry and again before each new commit. Reuse
+  reads the output files to verify their digest. Budget for this I/O. A corrupt
+  result or receipt triggers a fresh attempt for that scope only.
+- An OS lock protects each scope until its receipt is published. After a
+  process dies, retry when the filesystem has released its lock. Stop a hung
+  worker through the deployment supervisor. Never delete a lock file to take
+  ownership. Previous and interrupted attempts stay isolated for inspection.
+  Apply retention rules only after all readers and workers have stopped.
+
 ## Module Functions
 
 ### get_supported_frameworks

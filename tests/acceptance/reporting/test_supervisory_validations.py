@@ -636,8 +636,9 @@ MAX_RECORDED_COORDINATES = 5
 RULE_KEY_FIELDS = ("regime", "rule_id")
 TEMPLATE_KEY_FIELDS = ("regime", "portfolio", "template")
 
-#: The regime the gateway leg runs under: PRA001 is the Basel 3.1 return, so a
-#: CRR run has nothing to file. Written on every gateway entry for the reader.
+#: The regime the gateway leg runs under: PRA001, the Basel 3.1 return. What a
+#: CRR run files until the last 2026 return is measured by its own register,
+#: not here. Written on every gateway entry for the reader.
 GATEWAY_REGIME = "b31"
 GATEWAY_FRAMEWORK = "BASEL_3_1"
 

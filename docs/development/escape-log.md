@@ -49,6 +49,89 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-15 — a forced build failed with a message that named no cell
+
+A user of the `rwa-filer` dashboard reported that a return with blocking
+findings could not be written with "Write it anyway" ticked, and that the error
+did not say what had caused it. Their return was not available, so which of the
+paths below they met is **not confirmed**. Reproduced on hand-made returns:
+
+- A cell that takes one member of a list (an enumeration) and held anything
+  else passed the structure check. The writer then refused it. A return with a
+  broken rule reaches the writer only when the build is forced, so the refusal
+  appeared only with the box ticked, as `'X' is not a member the taxonomy
+  accepts here`, with no table, row or column.
+- `~nosuchuser/out` under "Write to" answered a bare HTTP 500.
+- A folder that is a file, a base name holding `/`, a read-only folder and a
+  full disk each answered with the system's `[Errno N]` text.
+- A structure finding stopped the build without the page naming the finding,
+  while the form still offered a box that cannot override it.
+
+**Escape class** — `no-gate-exists` for the first: nothing tied what the
+structure check passes to what the writer can write, and every enumeration test
+used a member that is on its list. `path-never-exercised` for the rest: the
+dashboard's build tests wrote to a good folder under a good name every time.
+
+**Gate change** — `packages/rwa-filer/tests/xbrl/test_writer_refusals.py` puts a
+value that is not on the list in a cell of each of the 26 enumeration metrics
+of the shipped PRA001 pack, open-row tables included, and requires an `STR006`
+finding for each; it fails if fewer than all of the pack's enumeration metrics
+are reached. The same file requires the structure check and the writer to give
+one verdict on each kind of value, and each writer refusal to name its cell.
+`packages/rwa-filer/tests/validate/test_structure.py` and
+`packages/rwa-filer/tests/test_filing.py` hold the finding and the forced build.
+`packages/rwa-filer/tests/dash/test_filing.py` and
+`packages/rwa-filer/tests/dash/test_tasks.py` build into a file, under a file,
+into a folder the system refuses, under an unknown user's home and under a base
+name that is a path, and require each answer to say what stopped the build and
+what to change.
+
+**Verified red** — before the fixes:
+
+- `uv run pytest packages/rwa-filer/tests/validate/test_structure.py -k enumeration`:
+  4 failed, `assert [] == ['STR006']`.
+- `uv run pytest packages/rwa-filer/tests/test_filing.py -k forced_build`:
+  `UnwritableReturnError: 'Not a member' is not a member the taxonomy accepts here`.
+- `uv run pytest packages/rwa-filer/tests/xbrl/test_writer_refusals.py`:
+  `test_every_enumeration_cell_of_the_shipped_pack_is_checked_before_it_is_written`
+  failed at `eba_met:ei555`, `assert [] == ['STR006']`.
+- `uv run pytest packages/rwa-filer/tests/dash/test_filing.py packages/rwa-filer/tests/dash/test_tasks.py -n 4`:
+  17 failed, 34 passed, among them `assert (400 == 200)` for the mistyped
+  choice and `RuntimeError: Could not determine home directory.`
+
+**Not covered**
+
+- The agreement test covers enumeration values only. Two rows of an open-row
+  table whose key is written once by its code and once as a qualified name are
+  still passed by the structure check and refused by the writer. The refusal
+  now names both cells.
+- A qualified name in a namespace the taxonomy declares is written as given
+  even when it is not on the cell's list. The lists come from the Bank's
+  workbooks and a structure finding cannot be overridden, so the check flags
+  only what cannot be written at all.
+- `rwa-filer build` on the command line still ends in a traceback when the
+  system refuses the write.
+
+**Lesson** — graduated (ledger, 2026-12-15). A refusal that only the last step
+of a build can raise is found by the one user who forces the build.
+
+## 2026-12-12 — a mixed batch could reuse outdated Basel reporting evidence
+
+**Escape class** — `path-never-exercised`. The index handled perimeter changes
+for individual runs. The batch planner shared the default framework's signature
+with every override. A CRR default hid a perimeter edit from Basel scopes and
+a Basel default unnecessarily invalidated CRR results.
+
+**Gate change** — `TestRunIndexReuse.test_mixed_batch_perimeter_change_invalidates_only_basel`
+warms the real index under both defaults and edits only the perimeter. Only
+the calculation worker is stubbed. The planner now fingerprints once per
+effective framework before dispatch.
+
+**Verified red** — `pytest tests/unit/api/test_batch.py -n0 -k mixed_batch_perimeter`
+failed twice before the fix. Expected reuse was `[True, False]` for CRR and
+Basel respectively. Actual reuse was `[True, True]` under CRR and
+`[False, False]` under Basel.
+
 ## 2026-12-03 — provisions, guarantee transfers, seniority and reporting evidence
 
 The test portfolios reproduced a duplicated provision and inconsistent reporting of the same guarantee. Some checks had used values derived from the same calculation, while four off-balance-sheet assertions were marked as expected failures. The calculate-to-return checks now start with one provision, a known guarantee, the instrument terms and the dated reporting evidence. They assert the Article 159 deduction, the Article 127 threshold on both sides of 20%, the Article 133 instrument class, the two published off-balance-sheet coordinates and the signed default count. Restoring a persisted run must also preserve its data-quality findings. [Measured examples](../plans/rwa-input-return-review-2026-12-03.md)
@@ -6186,3 +6269,9 @@ The acceptance case `test_capital_reporting_controls.py` writes the standard fil
 - **Repair.** For a Basel 3.1 lending population with identifiable ratings, read the obligor's own external assessment on the retained leg and the provider's assessment when substitution was applied. Use the existing post-CRM sheet, row and RWEA measure. The dated Annex puts the determinants in c0230/c0235. The taxonomy permits them on r0010 and relevant risk-weight rows. It has neither determinant on r0080. The total sheet sums class sheets, so both determinants stay empty if any leg in the population still needs attribution.
 - **Proof.** The three end-to-end cases in `test_pra001_lending_ecai.py` failed before the change. They now produce the independently priced amounts. The provider test also removes the borrower's rating and then the bank's rating independently. The corrected bond's bank sheet reports £18,400 and its corporate sheet £4,800. Arelle evaluated 336 published rules for its three templates. Of these, 140 held and 196 did not fire. No rule broke, no worker was lost and the native engine agreed on all 1,441 statuses.
 - **Open scope under P2.1.** General attribution of sovereign-derived treatment (c0240), simple-method collateral, unevidenced provider ratings and the treatment of classes outside the Annex's cited Article 112 list remain open. A reported weight or an assessment used only as a reference for another entity cannot establish the nominated assessment of the exposure. Columns c0230/c0235 can therefore remain blank on a mixed book. The six retail-only simulations in this review retain the warning. See Annex II pp. 86–87 and the Bank's taxonomy 4.1.1 rule boe_b0703.
+
+## 2026-12-12 — Firm OF 02.01 drill-down omitted signed external risk
+
+- **Escape class** — `path-never-exercised`. The lineage tie-out covered a ledger-only comparison. The firm renderer subsequently added approved external risks. The drill-down regenerated the earlier comparison and missed £1,070,000 in the synthetic Forthmere case.
+- **Repair** — Bind lineage to the report revision and show each signed source alongside the ledger. Suppress lineage when a failed reconciliation suppresses the report.
+- **Gate** — `test_firm_comparison_lineage_reconciles_signed_contributions_and_paging` in `tests/integration/test_forthmere_pra001.py` compares U-TREA and S-TREA with the independent approved amounts. It checks the £150,000 market, £900,000 operational and £20,000 settlement amounts individually. The same suite checks a later sign-off, a rejected reconciliation and the single approved floor adjustment.

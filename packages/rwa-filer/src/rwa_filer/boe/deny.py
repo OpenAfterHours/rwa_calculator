@@ -108,6 +108,11 @@ class DenyEntry:
         published_code: The code as the Bank's workbook spells it, where that
             differs from ``rule_id`` (a typo the importer resolved — see
             ``boe.deny_importer``); ``None`` otherwise.
+        publisher: Who made the change, where it was not the Bank — a release
+            another authority publishes carries that authority's own list
+            (``"the European Banking Authority"``); ``None`` for the Bank.
+        document: What the change is recorded in, where that is not the
+            Bank's validations deny list; ``None`` for the deny list.
     """
 
     rule_id: str
@@ -116,6 +121,8 @@ class DenyEntry:
     date_applied: date | None = None
     known_issue: int | None = None
     published_code: str | None = None
+    publisher: str | None = None
+    document: str | None = None
 
     @property
     def is_pending(self) -> bool:
@@ -142,12 +149,12 @@ class DenyEntry:
             if self.date_applied is not None
             else "— identified, not yet applied at the gateway"
         )
-        sources = ["validations deny list"]
+        sources = [self.document or "validations deny list"]
         if self.known_issue is not None:
             sources.append(f"known issues log #{self.known_issue}")
         if self.published_code is not None:
             sources.append(f"listed as {self.published_code}")
-        return f"{action} by {PUBLISHER} {when} ({'; '.join(sources)})"
+        return f"{action} by {self.publisher or PUBLISHER} {when} ({'; '.join(sources)})"
 
     def record(self) -> dict[str, Any]:
         """The entry as JSON-ready data: the packaged file's own shape."""
@@ -160,6 +167,10 @@ class DenyEntry:
         }
         if self.published_code is not None:
             record["published_code"] = self.published_code
+        if self.publisher is not None:
+            record["publisher"] = self.publisher
+        if self.document is not None:
+            record["document"] = self.document
         return record
 
 
@@ -362,6 +373,8 @@ def _entry(item: Mapping[str, Any]) -> DenyEntry:
         date_applied=_date(item.get("date_applied")),
         known_issue=int(known) if known is not None else None,
         published_code=item.get("published_code"),
+        publisher=item.get("publisher"),
+        document=item.get("document"),
     )
 
 

@@ -10,6 +10,13 @@ and released independently of `rwa-calc`; its release tags are prefixed
 - (Next release changes will go here)
 
 ### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.1.16] - 2026-12-15
+
+### Changed
 - **Build & sign off says why nothing was written, and what to do next.** After a build the page opens at its outcome rather than at the form. *Nothing was written* counts the blocking findings and links to the breaks, or — when structure findings stop the file — lists them: code, table, cells and what is wrong with each. Cells the taxonomy has link to the template grid. *Write it anyway* overrides a broken rule only, so the form offers it only when no structure finding stands, and lists the structure findings in its place when one does. [Build & sign off](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/)
 - **A build that cannot be made is refused in a sentence, not in the operating system's error text.** `[Errno 13] Permission denied: ...` and the like are replaced by the folder the package was going to, what stopped it (no permission, a file open in another program, a missing drive, a full disk, a read-only file system) and what to do. A base name that is a path, a file where the folder should be, and an audit ledger that does not verify are refused before the validation runs. The page heads the reason *The package was not built* and marks the last build on record as the *Earlier build*, so its outcome is not read as the failed one's.
 - **A dashboard build whose audit ledger does not verify now writes nothing.** It used to write the instance and manifest, fail to record them, and report *Not done* with the files left in the folder and no build on the page. Restore the ledger, or build under another base name or into another folder.

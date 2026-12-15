@@ -439,6 +439,53 @@ writes `packages/rwa-filer/tests/releases/<version>/measurements.json`, the numb
 the release's tests are held to (`tests/test_release_measurements.py`). See
 [rwa-filer → Packaging a taxonomy release](../rwa-filer/index.md#packaging-a-taxonomy-release).
 
+### `scripts/build_filer_eba_release.py` — Packaging an EBA taxonomy release
+
+The counterpart of `build_filer_release.py` for a release the EBA published, which
+is how UK CRR firms file COREP own funds until 31 December 2026 (release `3.0.1`:
+`COREP_OF_IND` and `COREP_OF_CON`). `build_filer_release.py` refuses a release
+that the Bank did not publish. The build writes, for each module:
+
+- **The pack.** The EBA publishes no DPM database for the release, so the pack is
+  compiled from the taxonomy's own XBRL files by `rwa_filer.eba.linkbase_compiler`.
+  Every fact of the EBA's sample instance for the module must be a data point of
+  the pack.
+- **The rule book.** `rwa_filer.eba.rulebook` translates each of the module's
+  validation rules from its XBRL formula into the rule-book format
+  `rwa_filer.boe` runs. A rule it cannot translate is kept and marked
+  `unsupported` with the reason, so a run reports it as not evaluated.
+- **The deny list.** `rwa_filer.eba.deactivations` reads the rules the EBA has
+  switched off from its validation-rule workbook, sheet `v3.0(3.0.1)`. The
+  script reads the workbook from `rules/` in the download folder, or the
+  repository's copy (`docs/assets/eba-validation-rules.xlsx`) when that folder
+  is left out.
+
+It also starts an empty issue register for the release if there is none. The EBA
+publishes no known-issues log for it.
+
+```bash
+uv run python scripts/build_filer_eba_release.py 3.0.1                 # build
+uv run python scripts/build_filer_eba_release.py 3.0.1 --check         # rebuild in scratch, fail on any difference
+uv run python scripts/build_filer_eba_release.py 3.0.1 --measure-only  # re-measure without the EBA's files
+```
+
+The downloads are read from `.taxonomy/eba-<version>/` (git-ignored), one folder
+per part of the publication: `framework/`, `dictionary/`, `earlier/` (the full
+taxonomy of each earlier release whose tables this one reuses; for 3.0, the 2.10
+full taxonomy), `layout/` (the annotated table layout workbook), `samples/` and,
+optionally, `rules/` (the validation-rule workbook).
+`packages/rwa-filer/tests/eba/test_linkbase_compiler_integration.py` runs the
+check against those files when `RWA_FILER_EBA_DIR` names the folder, and skips
+otherwise. That test reads the folder alone, so it needs `rules/` there. With
+the same variable set,
+`packages/rwa-filer/tests/eba/test_arelle_oracle.py` also compares the engine's
+count of satisfied and unsatisfied evaluations, rule by rule, with what Arelle
+counted on the EBA's own sample instances. Without it, the comparison runs on a
+small committed return only.
+
+The release is temporary. [Removing the EBA release](removing-the-eba-release.md)
+is the procedure for taking it out after the last 2026 return.
+
 ### `scripts/check_bank_publications.py` — The Bank's between-release files
 
 The Bank of England publishes its validations deny list and its banking

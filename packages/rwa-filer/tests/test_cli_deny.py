@@ -153,6 +153,17 @@ def test_rulebook_list_counts_the_deny_listed_rules_of_each_module(
     assert int(pra001[5]) == len(in_force) > 0
 
 
+def test_a_listing_column_widens_for_a_code_longer_than_it_usually_holds() -> None:
+    """A module code that fills its column would run into the rule id beside it."""
+    # Arrange
+    long_code = "A_MODULE_CODE_OF_ITS_OWN"
+
+    # Act / Assert
+    assert cli._column_width(["PRA001", "LVR001"], 8) == 8
+    assert cli._column_width(["PRA001", long_code], 8) == len(long_code) + 2
+    assert cli._column_width([], 8) == 8
+
+
 def test_rulebook_deny_list_shows_each_entry_and_whether_it_is_in_force(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

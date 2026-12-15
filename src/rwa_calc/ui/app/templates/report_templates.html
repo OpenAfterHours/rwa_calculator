@@ -79,7 +79,7 @@
               data-template="{{ page.selected.id }}"
               data-sheet="{{ page.sheet or '' }}"
               data-row="{{ row.row_ref }}"
-              data-col="{{ cell.ref }}">{% if page.has_lineage %}<a class="cell-link"
+              data-col="{{ cell.ref }}">{% if page.has_lineage and cell.linkable %}<a class="cell-link"
               href="/results/{{ page.run_id }}/lineage?template={{ page.selected.id }}&amp;sheet={{ page.sheet or '' }}&amp;row={{ row.row_ref }}&amp;col={{ cell.ref }}"
               title="Explain this cell">{{ cell.display }}</a>{% else %}{{ cell.display }}{% endif %}</td>
           {% endfor %}

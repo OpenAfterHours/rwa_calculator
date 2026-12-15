@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.12,<2"]
+build-backend = "maturin"
+
+[project]
+name = "rwa-calc-polars"
+requires-python = ">=3.13"
+dynamic = ["version"]
+dependencies = ["polars==2.2.0"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "rwa_calc_polars._native"
+locked = true

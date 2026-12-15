@@ -39,6 +39,7 @@ from rwa_calc.api.export import (
     ExportResult,
     ResultExporter,
 )
+from rwa_calc.api.incremental import IncrementalCalculator, IncrementalResult, LoanQuote
 from rwa_calc.api.models import (
     APIError,
     CalculationResponse,
@@ -65,6 +66,7 @@ from rwa_calc.api.results_cache import (
     CachedResults,
     ResultsCache,
 )
+from rwa_calc.api.scenario_store import ScenarioStore, StaleScenarioError
 from rwa_calc.api.service import (
     CreditRiskCalc,
     get_default_config,
@@ -79,6 +81,11 @@ from rwa_calc.api.validation import (
 __all__ = [
     # Service
     "CreditRiskCalc",
+    "IncrementalCalculator",
+    "IncrementalResult",
+    "LoanQuote",
+    "ScenarioStore",
+    "StaleScenarioError",
     # Batch driver (N independent scoped runs over a process pool)
     "run_batch",
     "BatchRequest",

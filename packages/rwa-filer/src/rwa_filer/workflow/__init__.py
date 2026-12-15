@@ -24,6 +24,8 @@ Module map:
   material differences grouped into findings, and the verdict "equivalent"
 - ``explain``     — how differences become findings, and which return the
   Bank's own rules point at for each
+- ``scope``       — a comparison limited to the templates named: each return
+  cut down to them, and the rules that read nothing else
 - ``acts``        — a build, a sign-off and a verification as one call each:
   what the ledger records for each, shared by the command line and the dashboard
 

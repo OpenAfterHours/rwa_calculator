@@ -143,7 +143,7 @@ def _flatten_bundle(prefix: str, bundle: Any) -> tuple[dict[str, pl.DataFrame], 
     frames: dict[str, pl.DataFrame] = {}
     meta: dict = {}
     for f in dataclasses.fields(bundle):
-        if f.name == "reporting_evidence":
+        if f.name in {"reporting_evidence", "ccr_reporting_inputs"}:
             continue  # Input controls, not a reported frame or result metadata.
         value = getattr(bundle, f.name)
         if f.name in ("c08_05_ranges", "c08_05_agencies") and not value:

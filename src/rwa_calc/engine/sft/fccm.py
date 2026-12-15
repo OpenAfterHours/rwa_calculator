@@ -82,7 +82,11 @@ from rwa_calc.contracts.errors import (
     CalculationError,
 )
 from rwa_calc.data.column_spec import ensure_columns
-from rwa_calc.data.schemas import SFT_FCCM_HAIRCUT_LOOKUP_TYPES, SFT_TRADE_SCHEMA
+from rwa_calc.data.schemas import (
+    SFT_COLLATERAL_SCHEMA,
+    SFT_FCCM_HAIRCUT_LOOKUP_TYPES,
+    SFT_TRADE_SCHEMA,
+)
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity
 from rwa_calc.engine.ccr.pipeline_adapter import attach_alpha_applied
 from rwa_calc.engine.ccr.reporting_currency import (
@@ -95,14 +99,21 @@ from rwa_calc.engine.crm.haircut_tables import (
     scale_haircut_for_liquidation_period,
     scale_haircut_for_non_daily_revaluation,
 )
+from rwa_calc.engine.crm.haircuts import HaircutCalculator
 from rwa_calc.engine.sft.netting import apply_sft_netting_gate
 from rwa_calc.rulebook.resolve import resolve
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from rwa_calc.contracts.bundles import RawSFTBundle
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
+
+# Avoid grouping and joining very small inputs. This execution threshold
+# has no bearing on regulatory eligibility.
+_GROUP_TERMS_FROM = 512
 
 # CRR Art. 224(2)(b) repo/SFT liquidation period (5 BD), resolved from the common
 # pack at module load — feeds the Art. 226 sqrt(T_m/10) haircut scaling below.
@@ -220,21 +231,14 @@ def sft_bundle_to_exposures(
         if raw_sft.collateral is not None
         else None
     )
-    # Materialise the firm-scale SFT book once: the netting gate, the per-row
-    # HE / HC haircut lookups and the CCR027 diagnostics all read concrete rows
-    # (tens to hundreds of trades — far cheaper than a band x CQS x type
-    # expression chain in Polars).
-    cva_terms = (
-        "cva_fair_valued",
-        "cva_risk_material",
-        "cva_covered_ead",
-        "cva_effective_maturity_years",
-        "start_date",
+    # The gate and diagnostics need concrete rows. Fill absent optional columns
+    # with loader defaults before selecting the term keys, including on a direct call.
+    trades_df = ensure_columns(sft_trades_lf, SFT_TRADE_SCHEMA).collect()
+    collateral_df = (
+        ensure_columns(collateral_lf, SFT_COLLATERAL_SCHEMA).collect()
+        if collateral_lf is not None
+        else None
     )
-    trades_df = ensure_columns(
-        sft_trades_lf, {name: SFT_TRADE_SCHEMA[name] for name in cva_terms}
-    ).collect()
-    collateral_df = collateral_lf.collect() if collateral_lf is not None else None
     trades_df, collateral_df, netting_errors = apply_sft_netting_gate(trades_df, collateral_df)
     rows, collateral_errors = _build_sft_exposure_rows(
         sft_trades_df=trades_df,
@@ -433,79 +437,10 @@ def _build_sft_exposure_rows(
     # exactly as the lending-side CRM does (engine/crm/collateral.py).
     revised_table = bool(pack.feature("collateral_haircut_maturity_bands_revised"))
 
-    # ---- 0) Per-NS (T_M, N_R) margining terms --------------------------------
-    # The Art. 285 margining inputs are denormalised onto the TRADE row. Derive
-    # the applied holding period T_M and the Art. 226 non-daily revaluation count
-    # N_R per netting set from the first trade of each set — exact on the split
-    # (single-trade) sets the netting gate produces, and on a netted set the
-    # documented first-trade reading. The five margining columns are backfilled
-    # to their schema defaults by the standard loader seal (``seal_lenient``), so
-    # ``row.get(col, default)`` reads the value when present and the
-    # conservative default otherwise.
-    # The per-NS Art. 162 effective-maturity carrier (``ccr_effective_maturity``)
-    # is derived alongside the margining terms — both off the same first-trade row
-    # per NS. The three Art. 162 input flags (``under_master_netting_agreement`` /
-    # ``qualifies_one_day_maturity_floor`` / ``qualifies_mna_intermediate_floor``)
-    # default conservatively to False (absent flag never unlocks a sub-1y floor),
-    # and a null ``maturity_date`` yields a None carrier (date-derived 1y catch-all
-    # downstream).
-    ns_terms: dict[str, tuple[int, int]] = {}
-    ns_maturity: dict[str, float | None] = {}
-    # Per-NS own-estimate LGD carrier for A-IRB routing (P1.215), collapsed to NS
-    # grain via the MAX across every trade in the set — deterministic AND
-    # conservative (the highest modelled LGD drives the largest capital
-    # requirement), mirroring the ``.max()`` collapse in the SA-CCR pipeline
-    # adapter. This scan runs for every row (outside the first-trade guard that
-    # gates the margining terms / effective maturity below) so a multi-trade NS
-    # with heterogeneous modelled LGDs collapses order-independently. Null
-    # carrier => the synthetic row falls to SA / FIRB downstream.
-    ns_modelled_lgd: dict[str, float | None] = {}
-    for row in sft_trades_df.iter_rows(named=True):
-        ns_id = row["netting_set_id"]
-        trade_lgd = row.get("ccr_modelled_lgd")
-        if trade_lgd is not None:
-            prior = ns_modelled_lgd.get(ns_id)
-            ns_modelled_lgd[ns_id] = trade_lgd if prior is None else max(prior, trade_lgd)
-        else:
-            ns_modelled_lgd.setdefault(ns_id, None)
-        if ns_id in ns_terms:
-            continue
-        ns_terms[ns_id] = _derive_margining_terms(
-            is_margined=row.get("is_margined", False),
-            remargining_frequency_days=row.get("remargining_frequency_days", 1),
-            mpor_floor_category=row.get("mpor_floor_category", "repo_only"),
-            has_margin_dispute_doubling=row.get("has_margin_dispute_doubling", False),
-            mpor_days_override=row.get("mpor_days_override", None),
-        )
-        ns_maturity[ns_id] = _derive_ccr_sft_maturity_years(
-            remaining_years=_remaining_years(reporting_date, row.get("maturity_date")),
-            under_mna=bool(row.get("under_master_netting_agreement", False)),
-            qualifies_one_day_floor=bool(row.get("qualifies_one_day_maturity_floor", False)),
-            qualifies_mna_intermediate_floor=bool(
-                row.get("qualifies_mna_intermediate_floor", False)
-            ),
-            pack=pack,
-        )
-
-    # ---- 1) Per-trade E·(1+HE) -------------------------------------------------
-    # HE is per-row (depends on the security being lent / sold).
-    he_values: list[float] = []
-    for row in sft_trades_df.iter_rows(named=True):
-        t_m, n_r = ns_terms[row["netting_set_id"]]
-        he_values.append(
-            _compute_exposure_haircut(
-                security_type=row.get("exposure_collateral_type"),
-                cqs=row.get("exposure_security_cqs"),
-                residual_maturity_years=row.get("exposure_security_residual_maturity_years"),
-                holding_period_days=t_m,
-                revaluation_freq_days=n_r,
-                revised_table=revised_table,
-            )
-        )
+    # ---- 0) Per-NS terms and 1) Per-trade E·(1+HE) ---------------------------
+    terms, haircuts = _price_trades(sft_trades_df, reporting_date, pack, revised_table)
     sft_trades_with_he = sft_trades_df.with_columns(
-        pl.Series("_he", he_values, dtype=pl.Float64),
-    ).with_columns(
-        (pl.col("notional").fill_null(0.0) * (1.0 + pl.col("_he"))).alias("_e_times_one_plus_he"),
+        (pl.col("notional").fill_null(0.0) * (1.0 + haircuts)).alias("_e_times_one_plus_he"),
     )
 
     # ---- 2) Per-NS sum (a netted set sums every trade) -------------------------
@@ -565,72 +500,28 @@ def _build_sft_exposure_rows(
             pl.lit(0.0).alias("_cva_net"),
         )
     else:
-        # Join trade currency onto the collateral frame for the same-currency
-        # HFX shortcut (Art. 224 Table 4: HFX=0 when collateral currency equals
-        # exposure currency).
-        ns_currency_df = sft_trades_with_he.group_by("netting_set_id").agg(
-            pl.col("currency").first().alias("_trade_currency"),
-        )
-        coll_with_ccy = collateral_df.join(ns_currency_df, on="netting_set_id", how="left")
-        cva_values: list[float] = []
-        for row in coll_with_ccy.iter_rows(named=True):
-            terms = ns_terms.get(row["netting_set_id"])
-            if terms is None:
-                # Keyed to no SFT trade's netting set: there is no exposure for it
-                # to reduce. Named (CCR027) rather than silently dropped.
-                errors.append(_collateral_not_recognised_error(row, orphan=True))
-                cva_values.append(0.0)
-                continue
-            t_m, n_r = terms
-            contribution = _compute_collateral_cva_contribution(
-                collateral_type=row.get("collateral_type"),
-                market_value=row.get("market_value") or 0.0,
-                cqs=row.get("issuer_cqs"),
-                residual_maturity_years=row.get("residual_maturity_years"),
-                collateral_currency=row.get("currency"),
-                exposure_currency=row.get("_trade_currency"),
-                holding_period_days=t_m,
-                revaluation_freq_days=n_r,
-                revised_table=revised_table,
+        priced = _price_collateral(collateral_df, terms, revised_table)
+        # Restore the original row granularity before emitting diagnostics.
+        # Several rejections with identical terms still need one warning each.
+        for row in priced.filter(pl.col("_factor").is_null()).iter_rows(named=True):
+            errors.append(
+                _collateral_not_recognised_error(row, orphan=row["_holding_days"] is None)
             )
-            if contribution is None:
-                errors.append(_collateral_not_recognised_error(row))
-                contribution = 0.0
-            cva_values.append(contribution)
         cva_per_ns = (
-            coll_with_ccy.with_columns(pl.Series("_cva_contrib", cva_values, dtype=pl.Float64))
+            priced.with_columns(
+                pl.when(pl.col("_factor").is_null() | pl.col("market_value").is_null())
+                .then(0.0)
+                .otherwise(pl.col("market_value") * pl.col("_factor"))
+                .alias("_cva_contrib")
+            )
             .group_by("netting_set_id")
             .agg(pl.col("_cva_contrib").sum().alias("_cva_net"))
             .lazy()
         )
 
     # ---- 4) Compose NS-grain frame and compute E* ----------------------------
-    sft_ns_ids = sft_trades_df["netting_set_id"].unique().to_list()
-    # NS-grain Art. 162 effective-maturity carrier. Built from the per-NS
-    # ``ns_maturity`` map as a Series with explicit None -> null (the check-11
-    # ``fill_null`` ratchet pattern), joined onto the NS frame so a None carrier
-    # surfaces as a typed null on the synthetic row (date-derived 1y catch-all
-    # downstream).
-    # Force the join-key dtype to String: an empty SFT book (zero trades) yields
-    # an empty ``sft_ns_ids`` list, from which Polars would infer a Null-typed
-    # ``netting_set_id`` column and fail the str-key join (the empty-book
-    # pipeline-abort regression).
-    ns_maturity_lf = pl.DataFrame(
-        {
-            "netting_set_id": pl.Series("netting_set_id", sft_ns_ids, dtype=pl.String),
-            "ccr_effective_maturity": pl.Series(
-                "ccr_effective_maturity",
-                [ns_maturity.get(ns_id) for ns_id in sft_ns_ids],
-                dtype=pl.Float64,
-            ),
-            # Per-NS A-IRB own-estimate LGD carrier (P1.215), joined onto the
-            # synthetic row alongside the effective-maturity carrier.
-            "ccr_modelled_lgd": pl.Series(
-                "ccr_modelled_lgd",
-                [ns_modelled_lgd.get(ns_id) for ns_id in sft_ns_ids],
-                dtype=pl.Float64,
-            ),
-        }
+    ns_maturity_lf = terms.select(
+        "netting_set_id", "ccr_effective_maturity", "ccr_modelled_lgd"
     ).lazy()
     ns_with_ead = (
         ns_e_grossed.join(cva_per_ns, on="netting_set_id", how="left")
@@ -704,6 +595,234 @@ def _build_sft_exposure_rows(
     ]
     # Drop helper "_*" columns from the public projection.
     return ns_with_ead.select(select_exprs), errors
+
+
+def _price_trades(
+    trades: pl.DataFrame, reporting_date: date, pack: ResolvedRulepack, revised_table: bool
+) -> tuple[pl.DataFrame, pl.Series]:
+    """Return one set of terms per netting set and one haircut per trade in input order."""
+    if trades.height < _GROUP_TERMS_FROM:
+        return _price_small_book(trades, reporting_date, pack, revised_table)
+    terms = _netting_set_terms(trades, reporting_date, pack)
+    periods = terms.select("netting_set_id", "_holding_days", "_frequency")
+    exposure_keys = (
+        trades.select(
+            "netting_set_id",
+            "exposure_collateral_type",
+            "exposure_security_cqs",
+            pl.col("exposure_security_residual_maturity_years").alias("residual_maturity_years"),
+        )
+        .join(periods, on="netting_set_id", how="left", nulls_equal=True, maintain_order="left")
+        .drop("netting_set_id")
+    )
+    haircuts = _price_terms(
+        exposure_keys,
+        lambda *terms: (_compute_exposure_haircut(*terms, revised_table=revised_table),),
+        {"_he": pl.Float64},
+        revised_table=revised_table,
+    )
+
+    return terms, haircuts["_he"]
+
+
+def _price_small_book(
+    trades: pl.DataFrame, reporting_date: date, pack: ResolvedRulepack, revised_table: bool
+) -> tuple[pl.DataFrame, pl.Series]:
+    """Use the same scalars directly when a single pass is cheaper than four joins."""
+    netting: dict[str, tuple[int, int, str | None, float | None]] = {}
+    lgds: dict[str, float | None] = {}
+    haircuts: list[float] = []
+    for row in trades.iter_rows(named=True):
+        key = row["netting_set_id"]
+        if key not in netting:
+            days, freq = _derive_margining_terms(
+                row["is_margined"],
+                row["remargining_frequency_days"],
+                row["mpor_floor_category"],
+                row["has_margin_dispute_doubling"],
+                row["mpor_days_override"],
+            )
+            maturity = _derive_ccr_sft_maturity_years(
+                remaining_years=_remaining_years(reporting_date, row["maturity_date"]),
+                under_mna=bool(row["under_master_netting_agreement"]),
+                qualifies_one_day_floor=bool(row["qualifies_one_day_maturity_floor"]),
+                qualifies_mna_intermediate_floor=bool(row["qualifies_mna_intermediate_floor"]),
+                pack=pack,
+            )
+            netting[key] = days, freq, row["currency"], maturity
+        prior, lgd = lgds.get(key), row["ccr_modelled_lgd"]
+        if prior is None or (lgd is not None and lgd > prior):
+            lgds[key] = lgd
+        days, freq, _, _ = netting[key]
+        haircuts.append(
+            _compute_exposure_haircut(
+                row["exposure_collateral_type"],
+                row["exposure_security_cqs"],
+                row["exposure_security_residual_maturity_years"],
+                days,
+                freq,
+                revised_table=revised_table,
+            )
+        )
+    terms = pl.DataFrame(
+        [(key, *values, lgds[key]) for key, values in netting.items()],
+        schema={
+            "netting_set_id": pl.String,
+            "_holding_days": pl.Int64,
+            "_frequency": pl.Int64,
+            "_trade_currency": pl.String,
+            "ccr_effective_maturity": pl.Float64,
+            "ccr_modelled_lgd": pl.Float64,
+        },
+        orient="row",
+    )
+    return terms, pl.Series("_he", haircuts, dtype=pl.Float64)
+
+
+def _netting_set_terms(
+    trades: pl.DataFrame, reporting_date: date, pack: ResolvedRulepack
+) -> pl.DataFrame:
+    """Read margin and maturity from the first trade, but take LGD across the entire set."""
+    margin = [
+        "is_margined",
+        "remargining_frequency_days",
+        "mpor_floor_category",
+        "has_margin_dispute_doubling",
+        "mpor_days_override",
+    ]
+    maturity = [
+        "maturity_date",
+        "under_master_netting_agreement",
+        "qualifies_one_day_maturity_floor",
+        "qualifies_mna_intermediate_floor",
+    ]
+    lgd = pl.col("ccr_modelled_lgd")
+    # Match the original running max for unclean direct callers. A leading
+    # non-null NaN survives, whereas a later NaN cannot displace a valid LGD.
+    first = lgd.drop_nulls().first()
+    sets = trades.group_by("netting_set_id", maintain_order=True).agg(
+        pl.col(margin + maturity).first(),
+        pl.col("currency").first().alias("_trade_currency"),
+        pl.when(first.is_nan()).then(first).otherwise(lgd.max()).alias("ccr_modelled_lgd"),
+    )
+    periods = _price_terms(
+        sets.select(margin),
+        _derive_margining_terms,
+        {"_holding_days": pl.Int64, "_frequency": pl.Int64},
+    )
+
+    def effective(
+        end: date | None, under_mna: bool | None, one_day: bool | None, intermediate: bool | None
+    ) -> tuple[float | None]:
+        return (
+            _derive_ccr_sft_maturity_years(
+                remaining_years=_remaining_years(reporting_date, end),
+                under_mna=bool(under_mna),
+                qualifies_one_day_floor=bool(one_day),
+                qualifies_mna_intermediate_floor=bool(intermediate),
+                pack=pack,
+            ),
+        )
+
+    dates = _price_terms(sets.select(maturity), effective, {"ccr_effective_maturity": pl.Float64})
+    return (
+        sets.select("netting_set_id", "_trade_currency", "ccr_modelled_lgd")
+        .hstack(periods)
+        .hstack(dates)
+    )
+
+
+def _price_collateral(
+    collateral: pl.DataFrame, terms: pl.DataFrame, revised_table: bool
+) -> pl.DataFrame:
+    """Price one unit of collateral per combination of haircut and currency terms."""
+    rows = collateral.join(
+        terms.select("netting_set_id", "_trade_currency", "_holding_days", "_frequency"),
+        on="netting_set_id",
+        how="left",
+        maintain_order="left",
+        nulls_equal=True,
+    )
+    keys = rows.select(
+        "collateral_type",
+        "issuer_cqs",
+        "residual_maturity_years",
+        "currency",
+        "_trade_currency",
+        "_holding_days",
+        "_frequency",
+    )
+
+    def factor(
+        kind: str | None,
+        cqs: int | None,
+        years: float | None,
+        currency: str | None,
+        trade_currency: str | None,
+        days: int | None,
+        frequency: int | None,
+    ) -> tuple[float | None]:
+        if days is None or frequency is None:
+            return (None,)  # No matching netting set.
+        return (
+            _compute_collateral_cva_contribution(
+                kind,
+                1.0,
+                cqs,
+                years,
+                currency,
+                trade_currency,
+                days,
+                frequency,
+                revised_table=revised_table,
+            ),
+        )
+
+    factors = _price_terms(keys, factor, {"_factor": pl.Float64}, revised_table=revised_table)
+    return rows.hstack(factors)
+
+
+def _price_terms(
+    inputs: pl.DataFrame,
+    price: Callable[..., tuple[float | None, ...]],
+    outputs: dict[str, type[pl.DataType]],
+    *,
+    revised_table: bool | None = None,
+) -> pl.DataFrame:
+    """Return one result per input in order, sharing scalar work only within this run.
+
+    Only the two security haircuts use a maturity band. Keep one actual tenor
+    per band to pass to the unchanged scalar lookup. Effective maturity uses
+    the exact contractual date instead. Nulls are real keys (cash lent, absent
+    CQS, unknown maturity), so a null input must still match its lookup row.
+    """
+    fields = inputs.columns
+    keys = fields
+    bulk = inputs.height >= _GROUP_TERMS_FROM
+    if bulk and revised_table is not None:
+        inputs = inputs.with_columns(
+            HaircutCalculator._maturity_band_expression(revised_table).alias("_band")
+        )
+        keys = ["_band" if k == "residual_maturity_years" else k for k in fields]
+    distinct = inputs.unique(subset=keys, maintain_order=True) if bulk else inputs
+    arguments = distinct.select(fields) if bulk and revised_table is not None else distinct
+    values = pl.DataFrame(
+        [price(*row) for row in arguments.iter_rows()], schema=outputs, orient="row"
+    )
+    if not bulk:
+        return values
+    return (
+        inputs.select(keys)
+        .join(
+            distinct.select(keys).hstack(values),
+            on=keys,
+            how="left",
+            nulls_equal=True,
+            validate="m:1",
+            maintain_order="left",
+        )
+        .select(*outputs)
+    )
 
 
 def _lookup_haircut_unscaled(

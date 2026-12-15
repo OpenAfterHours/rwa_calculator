@@ -250,9 +250,45 @@ def test_an_unexpected_failure_is_reported_not_lost(
     # Act
     response = client.post("/open", data={"path": str(broken_csv), **HEADER_FORM})
 
-    # Assert
+    # Assert — what kind of failure, its own words, and where the rest is.
+    page = unescape(response.text)
     assert response.status_code == 500
-    assert "stopped unexpectedly: the disk caught fire" in response.text
+    assert "stopped unexpectedly (RuntimeError: the disk caught fire)" in page
+    assert "terminal" in page
+
+
+@pytest.mark.parametrize(
+    ("failure", "status", "named"),
+    [
+        (KeyError("eba_met:mi53"), 500, "KeyError: 'eba_met:mi53'"),
+        (MemoryError(), 500, "MemoryError"),
+        (ValueError(), 400, "ValueError"),
+    ],
+    ids=["a-bare-key", "no-words-unexpected", "no-words-refusal"],
+)
+def test_a_failure_with_nothing_to_say_still_says_what_it_was(
+    workspace: Workspace,
+    monkeypatch: pytest.MonkeyPatch,
+    broken_csv: Path,
+    failure: Exception,
+    status: int,
+    named: str,
+) -> None:
+    """An exception's own text can be empty, or one bare word: the page still names it."""
+
+    # Arrange
+    def broken_open(*_args: object, **_kwargs: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(workspace, "open", broken_open)
+    client = TestClient(create_app(workspace, progress_after=PATIENCE), base_url=BASE_URL)
+
+    # Act
+    response = client.post("/open", data={"path": str(broken_csv), **HEADER_FORM})
+
+    # Assert
+    assert response.status_code == status
+    assert named in unescape(response.text)
 
 
 def test_an_address_no_work_has_is_not_found(eager: TestClient) -> None:
@@ -568,7 +604,7 @@ def test_a_build_shows_writing_as_its_last_step(
     # Assert
     assert f"Building the filing package for {broken.name}" in page
     assert _state(page, PHASE_WRITING) == "pending"
-    assert ended.headers["location"] == f"{base}/filing#build"
+    assert ended.headers["location"] == f"{base}/filing#package"
     assert [event.phase for event in held.heard][-1] == PHASE_WRITING
 
 

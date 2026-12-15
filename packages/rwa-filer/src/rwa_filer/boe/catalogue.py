@@ -34,7 +34,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import operator
 from dataclasses import dataclass, field
+from decimal import Decimal
 from functools import cache, cached_property
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Final
@@ -52,7 +54,7 @@ from rwa_filer.boe.grammar import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +69,22 @@ RULEBOOK_FORMAT: Final = 1
 SEVERITY_ERROR: Final = "ERROR"
 SEVERITY_WARNING: Final = "WARNING"
 
+#: Rule-record keys a rule book translated from another publisher's format may
+#: carry, beside the ones ``boe.formulas`` names.
+KEY_UNSUPPORTED: Final = "unsupported"
+KEY_GATE: Final = "gate"
+KEY_ROWS_WHERE: Final = "rows_where"
+
+#: The comparisons a row condition may make, by the operator a rule book writes.
+ROW_OPERATORS: Final[Mapping[str, Callable[[Decimal, Decimal], bool]]] = {
+    "<": operator.lt,
+    "<=": operator.le,
+    "=": operator.eq,
+    "!=": operator.ne,
+    ">=": operator.ge,
+    ">": operator.gt,
+}
+
 
 class RuleBookNotFoundError(LookupError):
     """No rule book is packaged under the requested file name."""
@@ -75,6 +93,30 @@ class RuleBookNotFoundError(LookupError):
 # =============================================================================
 # The rule book
 # =============================================================================
+
+
+@dataclass(frozen=True)
+class RowCondition:
+    """What a row's own cell must hold for a sequence to take the row.
+
+    Attributes:
+        column: The column of the row's cell the condition reads.
+        operator: One of ``ROW_OPERATORS``.
+        value: The number the cell is compared with, exactly: no rounding
+            allowance, as the publisher's formula compares the reported value.
+    """
+
+    column: str
+    operator: str
+    value: Decimal
+
+    def __post_init__(self) -> None:
+        if self.operator not in ROW_OPERATORS:
+            raise ValueError(f"{self.operator!r} is not a row condition's operator")
+
+    def holds(self, reported: Decimal) -> bool:
+        """Whether a cell reporting ``reported`` meets the condition."""
+        return ROW_OPERATORS[self.operator](reported, self.value)
 
 
 @dataclass(frozen=True)
@@ -110,6 +152,25 @@ class Rule:
             which: ``isum({.., c: 0040; 0050; 0060, seq: True})`` reads the same
             either way. A variable absent here is read from the text alone, as
             is every variable of a rule book built without a taxonomy package.
+        unsupported: Why the rule is not evaluated at all, when whoever built
+            the rule book could not write the publisher's rule in this
+            language (a rule book translated from another publisher's
+            format). ``expression`` then holds the publisher's own text, for a
+            reader; it is not parsed. Reported only on a return the rule
+            would run on: one that does not report its templates is told that
+            instead, as for any other rule.
+        gate: Which templates must be reported for the rule to run, where
+            that is not every template it reads: one set of tables per
+            alternative, and the rule runs when every table of at least one is
+            reported. An empty alternative always holds — the rule runs on any
+            return. ``None`` (the usual case) is every table in ``tables``. A
+            table the rule reads and its gate does not name is read as
+            unreported cells where the return does not file it.
+        rows_where: For a variable bound as a sequence over an open-row
+            table, by name: the condition a row's own cell must meet for the
+            row to be taken ("the sum of column 0020 over the rows whose
+            column 0010 is below 1"). A row that does not report the
+            condition's cell is not taken.
 
     What is worked out from the cells — the parsed parts, why the rule cannot
     be read, its fingerprints — is kept on the object after first use. None of
@@ -133,6 +194,9 @@ class Rule:
     closed: frozenset[str] = frozenset()
     closed_by_variable: Mapping[str, frozenset[str]] = field(default_factory=dict)
     spans_by_variable: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    unsupported: str | None = None
+    gate: tuple[frozenset[str], ...] | None = None
+    rows_where: Mapping[str, RowCondition] = field(default_factory=dict)
 
     def is_enforced(self, module: str) -> bool:
         """Whether the gateway runs this rule on a return of ``module``."""
@@ -167,6 +231,8 @@ class Rule:
     @cached_property
     def parse_error(self) -> str | None:
         """Why the rule cannot be read, or ``None`` when every part parses."""
+        if self.unsupported is not None:
+            return self.unsupported
         if self.truncated:
             return "the workbook cell is cut at the spreadsheet cell limit"
         try:
@@ -285,6 +351,20 @@ def rulebook_from(payload: Mapping[str, Any], *, file: str | None = None) -> Rul
             spans_by_variable={
                 variable: frozenset(spans) for variable, spans in entry.get(KEY_SPANS, {}).items()
             },
+            unsupported=entry.get(KEY_UNSUPPORTED),
+            gate=(
+                tuple(frozenset(alternative) for alternative in entry[KEY_GATE])
+                if KEY_GATE in entry
+                else None
+            ),
+            rows_where={
+                variable: RowCondition(
+                    column=str(condition["column"]),
+                    operator=str(condition["operator"]),
+                    value=Decimal(str(condition["value"])),
+                )
+                for variable, condition in entry.get(KEY_ROWS_WHERE, {}).items()
+            },
         )
         for entry in payload["rules"]
     )
@@ -351,5 +431,15 @@ def _fingerprint(rule: Rule, severity: str) -> str:
     if rule.spans_by_variable:
         content["spans_by_variable"] = {
             variable: sorted(spans) for variable, spans in sorted(rule.spans_by_variable.items())
+        }
+    # Likewise: only a rule that states one carries it.
+    if rule.unsupported is not None:
+        content[KEY_UNSUPPORTED] = rule.unsupported
+    if rule.gate is not None:
+        content[KEY_GATE] = sorted(sorted(alternative) for alternative in rule.gate)
+    if rule.rows_where:
+        content[KEY_ROWS_WHERE] = {
+            variable: [condition.column, condition.operator, str(condition.value)]
+            for variable, condition in sorted(rule.rows_where.items())
         }
     return canonical_sha256(content)

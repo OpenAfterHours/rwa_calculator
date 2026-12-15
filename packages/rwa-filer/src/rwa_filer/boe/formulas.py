@@ -189,7 +189,7 @@ def read_formula_reach(package: Path, rule_ids: Collection[str]) -> FormulaReach
         folder = ranked[0][2]
         files = folders[folder]
         rules = {
-            rule_id: _reach(archive.read(files[rule_id]), files[rule_id])
+            rule_id: formula_reach(archive.read(files[rule_id]), files[rule_id])
             for rule_id in sorted(wanted & set(files))
         }
     logger.info(
@@ -202,13 +202,16 @@ def read_formula_reach(package: Path, rule_ids: Collection[str]) -> FormulaReach
     return FormulaReach(folder=folder, rules=rules)
 
 
-# =============================================================================
-# Private helpers
-# =============================================================================
+def formula_reach(content: bytes, name: str) -> RuleReach:
+    """What one formula file closes and spans.
 
+    Args:
+        content: The formula linkbase (``vr-<rule>.xml``), as bytes.
+        name: What to call it in a message.
 
-def _reach(content: bytes, name: str) -> RuleReach:
-    """The dimensions one formula file closes."""
+    Raises:
+        FormulaPackageError: the file declares a document type or an entity.
+    """
     if any(marker in content for marker in _FORBIDDEN):
         raise FormulaPackageError(f"{name} declares a document type or an entity; not read")
     root = ET.fromstring(content)  # noqa: S314 - DOCTYPE and ENTITY refused above
@@ -257,6 +260,11 @@ def _reach(content: bytes, name: str) -> RuleReach:
         closed_by_variable=closed_by_variable,
         spans_by_variable=dict(sorted(spans.items())),
     )
+
+
+# =============================================================================
+# Private helpers
+# =============================================================================
 
 
 def _covered(

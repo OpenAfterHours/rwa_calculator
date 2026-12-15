@@ -2,10 +2,10 @@
 Stage-edge materialisation for the RWA pipeline.
 
 Pipeline position:
-    Called by PipelineOrchestrator at every stage exit, and by CRMProcessor at
-    the two sanctioned intra-stage checkpoints (``crm_post_ead`` and
-    ``crm_pre_guarantee_unified`` — both benchmark-justified; see
-    docs/architecture/pipeline-collect-barriers.md). ``materialise_frame`` is
+    Called at stage exits and at three intra-stage checkpoints in CRM
+    (``crm_post_ead`` and ``crm_pre_guarantee_unified``) and the calculator
+    fork (``calc_unified_sa``). See docs/architecture/pipeline-collect-barriers.md
+    for the measurements behind each checkpoint. ``materialise_frame`` is
     additionally called from ABOVE the engine, by the COREP and Pillar 3
     generators (via ``reporting/kernel/columns.py::materialise_results``),
     reading a finished results parquet.

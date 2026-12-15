@@ -199,22 +199,15 @@ class SecuritisationAllocator:
         # the source table matching its exposure_type to keep the lookup
         # surface narrow.
         # ------------------------------------------------------------------
-        known_refs = _collect_known_references(data)
-        raw = raw.with_columns(
-            pl.struct(["exposure_reference", "exposure_type"])
-            .map_elements(
-                lambda row: (row["exposure_reference"], row["exposure_type"]) in known_refs,
-                return_dtype=pl.Boolean,
-            )
-            .alias("_is_known"),
-        )
-        unknown = raw.filter(~pl.col("_is_known"))
-        if unknown.height > 0:
+        before_match = raw.height
+        raw = _known_allocations(raw, data)
+        unknown_count = before_match - raw.height
+        if unknown_count:
             errors.append(
                 securitisation_warning(
                     code=ERROR_SEC_UNKNOWN_REFERENCE,
                     message=(
-                        f"{unknown.height} securitisation allocation row(s) referenced "
+                        f"{unknown_count} securitisation allocation row(s) referenced "
                         "an exposure that does not exist in loans / contingents / "
                         "facilities; rows dropped."
                     ),
@@ -222,7 +215,6 @@ class SecuritisationAllocator:
                     regulatory_reference=CRR_ART_244,
                 )
             )
-        raw = raw.filter(pl.col("_is_known")).drop("_is_known")
 
         if raw.height == 0:
             return data, empty_resolved_lookup(), errors
@@ -479,34 +471,43 @@ def attach_securitisation_lookup(
     ).drop(["_sec_join_ref", "_sec_join_type"])
 
 
-def _collect_known_references(data: RawDataBundle) -> set[tuple[str, str]]:
-    """Collect the universe of valid (exposure_reference, exposure_type) pairs.
+def _known_allocations(allocations: pl.DataFrame, data: RawDataBundle) -> pl.DataFrame:
+    """Match SEC003 on the native reference and its source type in Polars.
 
-    Used by SEC003 to drop allocations that reference exposures absent from
-    every input table. Returns a Python set so the per-row lookup is O(1)
-    -- the alternative (a lazy join) would require materialising the join
-    key columns from three different frames and is no cheaper at this
-    scale (allocations tables are typically very small).
+    The semi-join preserves the left rows without multiplying a slice when
+    several source records share a reference. SEC004 keeps the first slice
+    in input order. Null keys on either side must never match.
     """
-    known: set[tuple[str, str]] = set()
+    known: list[pl.DataFrame] = []
     sources = (
         ("loan", data.loans, "loan_reference"),
         ("contingent", data.contingents, "contingent_reference"),
         ("facility", data.facilities, "facility_reference"),
     )
     for exposure_type, frame, ref_col in sources:
-        if frame is None:
+        if frame is None or exposure_type not in allocations["exposure_type"]:
             continue
+        # Collect each key projection separately so a partial source cannot
+        # invalidate the other two. The caller needs an immediate SEC003 count.
         try:
-            df = frame.select(pl.col(ref_col)).collect()
+            refs = frame.select(
+                pl.col(ref_col).cast(pl.String).alias("exposure_reference"),
+                pl.lit(exposure_type).alias("exposure_type"),
+            ).collect()
         except Exception:
             # If the source table does not expose the reference column
             # (badly shaped fixtures, partial loads), treat it as having
             # no known references rather than failing the whole stage.
             continue
-        for ref in df[ref_col].drop_nulls().to_list():
-            known.add((str(ref), exposure_type))
-    return known
+        known.append(refs)
+    if not known:
+        return allocations.head(0)
+    return allocations.join(
+        pl.concat(known),
+        on=["exposure_reference", "exposure_type"],
+        how="semi",
+        maintain_order="left",
+    )
 
 
 @cites("CRR Art. 244(1)")

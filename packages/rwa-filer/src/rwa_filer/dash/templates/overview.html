@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import deny_chip, issue_chip, severity_chip %}
+{% from "_macros.html" import deny_chip, issue_chip, severity_chip, structure_findings %}
 {% block title %}Overview · {{ current.name }} — rwa-filer dash{% endblock %}
 {% block content %}
 {% set header = current.ret.header %}
@@ -45,9 +45,7 @@
 <section class="panel" id="structure-findings">
   <h2>Structure findings</h2>
   <p class="small muted" style="margin: 0">What the taxonomy cannot express. A return with any of these cannot be written as XBRL at all.</p>
-  {% for finding in view.structure %}
-  <div class="failure"><div class="place"><span class="mono">{{ finding.code }}</span> · {{ finding.subject }}</div><ul><li style="font-family: var(--font-sans)">{{ finding.message }}</li></ul></div>
-  {% endfor %}
+  {{ structure_findings(view.structure, current.return_id, grid_findings) }}
 </section>
 {% endif %}
 

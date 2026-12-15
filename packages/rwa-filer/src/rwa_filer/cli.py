@@ -51,7 +51,10 @@ Commands:
     rwa-filer build FILE --out DIR [--monetary-decimals N] [--zip] [--force]
                     [--evidence FILE] [--all-breaks]
         Validate a return and write its filing package: the .xbrl instance, a
-        .zip where required, and a manifest.
+        .zip where required, and a manifest. Nothing is written while a
+        structure finding stands or a published rule is broken; --force writes
+        the file anyway, with every fact the taxonomy can express, and lists
+        the cells it had to leave out.
         With --adjustments FILE --author NAME, apply cell overrides first and
         record them in the manifest and the audit ledger.
     rwa-filer signoff MANIFEST --approver NAME --role ROLE
@@ -210,8 +213,10 @@ from rwa_filer.xbrl.writer import InstanceOptions
 
 if TYPE_CHECKING:
     from rwa_filer.boe.catalogue import Rule
+    from rwa_filer.filing import FilingPackage
     from rwa_filer.validate.returns import ReturnValidation
     from rwa_filer.workflow.attribution import Attribution
+    from rwa_filer.xbrl.writer import LeftOut
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -223,6 +228,8 @@ DASH_PORT = 8765
 
 #: Changed cells listed by ``diff`` in text form; the JSON form lists them all.
 _DIFF_ROWS_SHOWN = 40
+#: Cells ``build --force`` names of those it left out; the manifest lists more.
+_LEFT_OUT_SHOWN = 10
 #: The help of every command's ``--format`` option.
 _FORMAT_HELP = "how to print the result"
 
@@ -658,8 +665,11 @@ def _add_build_command(commands: argparse._SubParsersAction[argparse.ArgumentPar
         help="validate a return and write its filing package (.xbrl, manifest)",
         description=(
             _SOURCE_DESCRIPTION.format(verb="Validate a return and write its filing package.")
-            + " Nothing is written while a structure finding stands, or — unless --force is "
-            "given — while a published rule is broken."
+            + " Nothing is written while a structure finding stands or a published rule is "
+            "broken, unless --force is given. A file written with --force holds every fact "
+            "the taxonomy can express; the cells it cannot are left out and listed, here and "
+            "in the manifest. Such a file is for looking at: the exit status and the manifest "
+            "still say the return is not submittable."
         ),
     )
     build.add_argument("file", type=Path, metavar="FILE", help="the return to file")
@@ -682,7 +692,8 @@ def _add_build_command(commands: argparse._SubParsersAction[argparse.ArgumentPar
     build.add_argument(
         "--force",
         action="store_true",
-        help="write the instance even though a published rule is broken",
+        help="write the instance even though a structure finding stands or a published "
+        "rule is broken; cells the taxonomy cannot express are left out and listed",
     )
     build.add_argument(
         "--no-timestamp",
@@ -741,6 +752,7 @@ def _build(args: argparse.Namespace) -> int:
                 options=options,
                 name=args.name,
                 allow_rule_breaks=args.force,
+                allow_structure_findings=args.force,
                 always_zip=args.zip,
                 source_findings=source.findings,
                 adjustments=applied,
@@ -762,12 +774,7 @@ def _build(args: argparse.Namespace) -> int:
             f"({package.evidence.records['evaluation']} evaluation(s))."
         )
     if not package.written:
-        reason = (
-            "the return cannot be expressed in the taxonomy until the structure findings are fixed"
-            if package.blocked_by == BLOCKED_BY_STRUCTURE
-            else "the rule checks do not pass (--force writes the file anyway)"
-        )
-        _out(f"\nNOT WRITTEN: {reason}.")
+        _out(f"\nNOT WRITTEN: {_why_not_written(package, forced=args.force)}.")
         return EXIT_FAILED
 
     instance = package.instance
@@ -780,6 +787,8 @@ def _build(args: argparse.Namespace) -> int:
     if package.zip_path is not None:
         _out(f"Wrote {package.zip_path} — this is the file to upload.")
     _out(f"Wrote {package.manifest_path}")
+    if package.left_out:
+        _out(_left_out_text(package.left_out))
     if applied:
         _out(f"Applied {len(applied)} adjustment(s); each is recorded in the manifest.")
     if args.author:
@@ -797,6 +806,38 @@ def _build(args: argparse.Namespace) -> int:
             return _fail(str(exc))
         _out(f"Recorded in {ledger}")
     return EXIT_OK if package.validation.is_submittable else EXIT_FAILED
+
+
+def _why_not_written(package: FilingPackage, *, forced: bool) -> str:
+    """Why ``build`` wrote no file, and what would get one."""
+    if package.blocked_by != BLOCKED_BY_STRUCTURE:
+        return "the rule checks do not pass (--force writes the file anyway)"
+    if forced:
+        return (
+            "no fact of the return can be expressed in the taxonomy, so there is nothing to "
+            "write until the structure findings are fixed"
+        )
+    return (
+        "the return cannot be expressed in the taxonomy until the structure findings are "
+        "fixed (--force writes every fact that can be, and lists the cells it leaves out)"
+    )
+
+
+def _left_out_text(left_out: Sequence[LeftOut]) -> str:
+    """The cells a file written with ``--force`` does not hold, for the terminal."""
+    lines = [
+        f"Left out {len(left_out)} cell(s) that could not be written. The file is not the "
+        "whole return: it is for looking at, not for filing."
+    ]
+    for item in left_out[:_LEFT_OUT_SHOWN]:
+        finding = f" [{item.code}]" if item.code else ""
+        lines.append(f"  {item.cell}{finding} holds {item.holds}: {item.reason}")
+    if len(left_out) > _LEFT_OUT_SHOWN:
+        lines.append(
+            f"  ... and {len(left_out) - _LEFT_OUT_SHOWN} more; the manifest lists them "
+            "under `left_out`."
+        )
+    return "\n".join(lines)
 
 
 # =============================================================================

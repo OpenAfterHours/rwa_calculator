@@ -78,12 +78,25 @@ def record_build(  # noqa: PLR0913 - each argument is a separate fact about the 
 ) -> None:
     """Record a written package in the ledger: its adjustments, then the build.
 
+    The build's entry says how many cells the file leaves out (``left_out``)
+    where it was written despite a structure finding and leaves any out; an
+    entry without the key is a file that holds the whole return.
+
     Raises:
         ValueError: the package was not written, or the ledger cannot be read.
     """
     instance = package.instance
     if instance is None or package.instance_path is None:
         raise ValueError("nothing was written, so there is no build to record")
+    build: dict[str, object] = {
+        "instance": package.instance_path.name,
+        "sha256": hashlib.sha256(instance.content).hexdigest(),
+        "facts": instance.facts,
+        "submittable": package.validation.is_submittable,
+        "forced": forced,
+    }
+    if package.left_out:
+        build["left_out"] = len(package.left_out)
     if applied:
         append_entry(
             ledger,
@@ -92,19 +105,7 @@ def record_build(  # noqa: PLR0913 - each argument is a separate fact about the 
             author=author,
             at=at,
         )
-    append_entry(
-        ledger,
-        EVENT_BUILD,
-        {
-            "instance": package.instance_path.name,
-            "sha256": hashlib.sha256(instance.content).hexdigest(),
-            "facts": instance.facts,
-            "submittable": package.validation.is_submittable,
-            "forced": forced,
-        },
-        author=author,
-        at=at,
-    )
+    append_entry(ledger, EVENT_BUILD, build, author=author, at=at)
 
 
 def record_signoff(  # noqa: PLR0913 - each argument is a separate fact about the approval

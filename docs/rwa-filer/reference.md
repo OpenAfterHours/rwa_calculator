@@ -942,10 +942,53 @@ files into the output directory:
 | `<entity>_<module>_<date>.zip` | The instance, zipped. Written when the instance is over 10 MB, which the Bank requires, or when `--zip` is given. This is then the file to upload. |
 | `<entity>_<module>_<date>.manifest.json` | What was filed: the taxonomy, the fact and template counts, the SHA-256 of each file, and the full validation result. |
 
-Nothing is written while a structure finding stands: such a return cannot be
-expressed in the taxonomy. Nothing is written while a rule check fails either,
+Nothing is written while a structure finding stands or a rule check fails,
 unless `--force` is given. A forced file is still reported as not submittable,
 in the exit code and in the manifest.
+
+A structure finding means the taxonomy cannot express part of the return as it
+stands, so a file forced despite one is not the whole return. It holds every
+fact the taxonomy can express and leaves out the rest: the cells that findings
+`STR001` to `STR004`, `STR006` and `STR007` name, and any cell that cannot be
+written for want of one of them, such as a figure in an open row whose key is
+among them. `build` prints the cells it left out, and the manifest lists them
+under `left_out` — a key that is present only when something was left out:
+
+```json
+"left_out": {
+  "cells": 1,
+  "by_finding": {"STR003": 1},
+  "listed": [
+    {
+      "cell": "OF07.00.01.01[z0014][r0010][c0010]",
+      "finding": "STR003",
+      "holds": "1",
+      "reason": "the table has no such sheet"
+    }
+  ]
+}
+```
+
+`cells` and `by_finding` count every cell left out; `listed` names the first
+500, in the order the findings name them. A cell that no finding names, and
+that the writer could not write all the same, has `finding` `null` and is
+counted under `other`. With `--author`, the ledger's entry for the build
+records the count as `left_out`.
+
+A return read from an XBRL file can be short of that file before anything is
+written: a fact the reader could place in no cell (`XBR001`), or only in a
+template the file does not declare as reported (`XBR002`), never becomes part
+of the return. A forced file does not hold it either, and lists it with the
+rest, named by what it reports — its metric and dimension members — since it
+has no cell to be addressed by.
+
+Such a file is for looking at — to open in another tool, to compare, to see how
+the rest of the return is written — and not for filing. The other structure
+findings leave their facts in the file as the return gives them: a cell given
+twice with one value is written once (`STR005`), and an invalid identifier or
+currency (`STR008`), filing indicator (`STR010`) or accuracy (`STR012`) is
+written as stated. Where the return holds no fact the taxonomy can express,
+nothing is written even with `--force`.
 
 | Option | Effect |
 |--------|--------|
@@ -953,7 +996,7 @@ in the exit code and in the manifest.
 | `--percentage-decimals N` | The accuracy of percentages and ratios. The default, and the minimum the Bank accepts, is `4`. |
 | `--declare-unreported` | Also declare every template the return does not report as not reported. |
 | `--zip` | Write a zip whatever the size. |
-| `--force` | Write the instance even though a rule check fails. |
+| `--force` | Write the instance even though a structure finding stands or a rule check fails. Cells the taxonomy cannot express are left out, and listed in the output and the manifest. |
 | `--no-timestamp` | Leave out the creation time, so the same return always gives byte-identical files. |
 | `--progress` / `--no-progress` | Show, or never show, how far the build has got on stderr (see [Seeing how far a check has got](#seeing-how-far-a-check-has-got)). Shown by default in a terminal. |
 
@@ -1427,10 +1470,16 @@ structure findings (in `release_findings`) and never blocks.
 | `STR009` | The return carries no facts. |
 | `STR010` | The return declares its filing indicators, and one of them is not a template of the module, or a fact sits in a template not declared as reported. |
 | `STR011` | Warning. The return's reference date is outside the dates the chosen taxonomy release gives its module. The return is checked against that release; to file it, choose the release in force on its date. |
-| `STR012` | A monetary fact states fewer decimals than the module permits, either in its own accuracy or in the run default. The affected cells block filing, including a forced build. |
+| `STR012` | A monetary fact states fewer decimals than the module permits, either in its own accuracy or in the run default. The affected cells block filing; a forced build writes them with the accuracy stated. |
 
 Each fact is reported once, against its root cause. A fact in an unknown table
 is `STR001` only; it is not also reported as an unknown cell.
+
+A structure finding stops `build` and `build_filing` from writing a file unless
+they are told to write it regardless (`--force`; `allow_structure_findings=True`
+— a separate argument from `allow_rule_breaks`, which overrides broken rules
+only). What such a file holds and leaves out is described under
+[Writing the submission file](#writing-the-submission-file).
 
 The report behind the findings has one result per enforced rule.
 

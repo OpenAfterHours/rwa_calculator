@@ -112,6 +112,17 @@ what to change.
 - `rwa-filer build` on the command line still ends in a traceback when the
   system refuses the write.
 
+**Since** — a follow-up the same day changed what the override does, which two
+of the items above lean on. *Write it anyway* and `--force` now write the file
+despite a structure finding, leaving out and listing the cells the taxonomy
+cannot express (`packages/rwa-filer/tests/test_filing.py`, "A return written
+despite its structure findings", one broken return per kind of finding;
+`packages/rwa-filer/tests/xbrl/test_writer_expressible.py`). Keys written two
+ways are still passed by the structure check: in a forced file both cells are
+left out and listed, and on a return the validation calls submittable the
+writer still refuses them by name. "A structure finding cannot be overridden"
+no longer holds; what the check flags is unchanged.
+
 **Lesson** — graduated (ledger, 2026-12-15). A refusal that only the last step
 of a build can raise is found by the one user who forces the build.
 

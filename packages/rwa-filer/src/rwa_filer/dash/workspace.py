@@ -188,7 +188,8 @@ class FilingRecord:
         applied: The overrides applied before it was built.
         author: Who prepared it, or ``None`` (then nothing is in a ledger).
         ledger: The audit ledger its build was recorded in, if any.
-        forced: Whether it was written despite a broken rule.
+        forced: Whether "write it anyway" was chosen: written, if it was,
+            despite a broken rule or a structure finding.
     """
 
     built_at: datetime

@@ -118,13 +118,15 @@
       <div class="body">
         <div class="title" style="font-size: 15px">{{ "With the overrides" if working.adjusted else "As opened" }}, the return has {{ current.validation.blocking | length }} blocking finding{{ "s" if current.validation.blocking | length != 1 }}</div>
         {% if structure %}
-        <p>{{ structure | length }} of them {{ "are structure findings" if structure | length != 1 else "is a structure finding" }}: the taxonomy cannot express part of the return, so no XBRL file can be written until {{ "they are" if structure | length != 1 else "it is" }} fixed. “Write it anyway” overrides a broken rule only, so it is offered once {{ "they are" if structure | length != 1 else "it is" }} gone.</p>
+        <p>{{ structure | length }} of them {{ "are structure findings" if structure | length != 1 else "is a structure finding" }}: the taxonomy cannot express part of the return as it stands.</p>
         {{ structure_findings(structure, rid, grid_findings, limit=3) }}
         <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The overview lists every structure finding</a>.</p>
-        {% else %}
-        <p>Nothing is written while one of them stands unless you choose to write it anyway; the manifest records that you did. <a href="/returns/{{ rid }}/rules">Review the breaks</a>.</p>
-        <label class="check" style="margin-top: 8px"><input type="checkbox" name="force" value="yes"><strong>Write it anyway</strong></label>
         {% endif %}
+        <p>Nothing is written while one of them stands unless you choose to write it anyway; the manifest records that you did. <a href="/returns/{{ rid }}/rules">Review the breaks</a>.</p>
+        {% if structure %}
+        <p id="force-leaves-out">A file written anyway holds every fact the taxonomy can express and leaves out the cells the structure findings name. The page and the manifest list each cell it leaves out. It is a file for looking at, not for filing.</p>
+        {% endif %}
+        <label class="check" style="margin-top: 8px"><input type="checkbox" name="force" value="yes"><strong>Write it anyway</strong></label>
       </div>
     </div>
     {% endif %}
@@ -152,9 +154,27 @@
   </div></div>
   {% elif written %}
   {% set instance = package.instance %}
-  <p style="margin: 0">Wrote <span class="mono">{{ package.instance_path.name }}</span>: {{ instance.facts | count }} fact{{ "s" if instance.facts != 1 }} from {{ instance.cells | count }} cell{{ "s" if instance.cells != 1 }}, {{ instance.filing_indicators | length }} template{{ "s" if instance.filing_indicators | length != 1 }} reported, {{ instance.content | length | count }} bytes. {% if package.zip_path %}Upload <span class="mono">{{ package.zip_path.name }}</span>.{% else %}Upload the instance as it is.{% endif %}</p>
+  <p style="margin: 0">Wrote <span class="mono">{{ package.instance_path.name }}</span>: {{ instance.facts | count }} fact{{ "s" if instance.facts != 1 }} from {{ instance.cells | count }} cell{{ "s" if instance.cells != 1 }}, {{ instance.filing_indicators | length }} template{{ "s" if instance.filing_indicators | length != 1 }} reported, {{ instance.content | length | count }} bytes. {% if package.left_out %}{% elif package.zip_path %}Upload <span class="mono">{{ package.zip_path.name }}</span>.{% else %}Upload the instance as it is.{% endif %}</p>
   {% if latest.record.forced and not package.validation.is_submittable %}
   <div class="callout callout-warn" style="padding: 12px 16px"><div class="body"><p style="margin: 0">Written anyway: the manifest records that validation found {{ package.validation.blocking | length }} blocking finding{{ "s" if package.validation.blocking | length != 1 }}.</p></div></div>
+  {% endif %}
+  {% if package.left_out %}
+  {% set shown = package.left_out[:left_out_shown] %}
+  <div class="callout callout-fail" style="padding: 14px 16px" id="left-out"><div class="body">
+    <div class="title" style="font-size: 15px">This file is not the whole return: {{ package.left_out | length | count }} cell{{ "s" if package.left_out | length != 1 }} left out</div>
+    <p>{{ "They" if package.left_out | length != 1 else "It" }} could not be written, so the file holds the rest of the return without {{ "them" if package.left_out | length != 1 else "it" }}; the reason for each is below. It is a file for looking at, not for filing. The manifest lists the cells under <span class="mono">left_out</span>.</p>
+    <div class="table-wrap" style="margin-top: 10px">
+      <table class="data">
+        <thead><tr><th scope="col">Cell</th><th scope="col">Finding</th><th scope="col">Holds</th><th scope="col">Why it is not in the file</th></tr></thead>
+        <tbody>
+          {% for item in shown %}<tr><td class="mono">{{ item.cell }}</td><td class="mono">{{ item.code or "—" }}</td><td class="mono">{{ item.holds }}</td><td>{{ item.reason }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if shown | length < package.left_out | length %}<p class="small">… and {{ (package.left_out | length - shown | length) | count }} more.</p>{% endif %}
+    <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The overview lists every structure finding</a>.</p>
+  </div></div>
   {% endif %}
   {% if latest.record.applied %}<p class="small muted" style="margin: 0">{{ latest.record.applied | length }} override{{ "s" if latest.record.applied | length != 1 }} applied, each recorded in the manifest{% if latest.record.ledger %} and the ledger{% endif %}.</p>{% endif %}
   <div class="table-wrap">

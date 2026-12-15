@@ -32,7 +32,7 @@
     <div class="title">Blocked: {{ view.blocking }} finding{{ "s" if view.blocking != 1 }} would make the gateway reject this return</div>
     <p class="small" id="validation-status" data-status="{{ view.status }}">Validation status: {{ view.status_line }}</p>
     <p>
-      {% if view.structure %}{{ view.structure | length }} structure finding{{ "s" if view.structure | length != 1 }}: the taxonomy cannot express part of the return, so no XBRL file can be written until {{ "they are" if view.structure | length != 1 else "it is" }} fixed. {% else %}There are no structure findings: every fact has a cell in the taxonomy. {% endif %}
+      {% if view.structure %}{{ view.structure | length }} structure finding{{ "s" if view.structure | length != 1 }}: the taxonomy cannot express part of the return, so it cannot be filed until {{ "they are" if view.structure | length != 1 else "it is" }} fixed. {% else %}There are no structure findings: every fact has a cell in the taxonomy. {% endif %}
       {% if view.errors %}{{ view.errors }} Error-severity rule break{{ "s" if view.errors != 1 }} reject{{ "s" if view.errors == 1 }} a submission. {% endif %}
       {% if view.warnings %}{{ view.warnings }} Warning-severity break{{ "s" if view.warnings != 1 }} must be explained.{% endif %}{% if view.missing %} <a href="#missing-templates">{{ view.missing | length }} template{{ "s" if view.missing | length != 1 }} the reported ones are checked against {{ "are" if view.missing | length != 1 else "is" }} not in this return</a>, so {{ view.missing_rules | count }} rule{{ "s" if view.missing_rules != 1 }} did not run.{% endif %}
     </p>
@@ -44,7 +44,7 @@
 {% if view.structure %}
 <section class="panel" id="structure-findings">
   <h2>Structure findings</h2>
-  <p class="small muted" style="margin: 0">What the taxonomy cannot express. A return with any of these cannot be written as XBRL at all.</p>
+  <p class="small muted" style="margin: 0">What the taxonomy cannot express. A return with any of these cannot be filed. A file written anyway, on <a href="/returns/{{ current.return_id }}/filing#build">Build &amp; sign off</a>, leaves out the cells they name and lists them.</p>
   {{ structure_findings(view.structure, current.return_id, grid_findings) }}
 </section>
 {% endif %}

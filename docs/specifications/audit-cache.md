@@ -15,6 +15,44 @@ collects, no measurable overhead.
 > pins this — a run with the cache on must produce identical RWA totals to a
 > run with it off.
 
+## Reviewed calculation snapshots
+
+Use `capture_snapshot` to run the calculator against a read-only portfolio,
+write a separate ledger, audit trail, reporting evidence and generated COREP
+sheets, and publish them together in a new directory. Keep the source files
+and the intended taxonomy package in immutable storage for later verification.
+The calculator reads both sets of bytes for hashing before and after the run.
+Budget for the extra I/O and sufficient space for the audit outputs.
+
+```python
+from pathlib import Path
+from rwa_calc.api.snapshot import approve_snapshot, capture_snapshot, verify_snapshot
+
+run = Path("review/quarter-1")
+taxonomy = Path("reference/taxonomy.zip")
+digest = capture_snapshot(calculator, run, taxonomy=taxonomy)
+
+# An authorised reviewer inspects snapshot.json and the reports, then supplies
+# the digest they reviewed and a secret from the approval service.
+approval = approve_snapshot(run, expected=digest, reviewer=reviewer_id, key=approval_key)
+verify_snapshot(run, approval, key=approval_key, inputs=calculator.data_path, taxonomy=taxonomy)
+```
+
+Persist the returned `SnapshotApproval` separately, for example as the JSON
+encoding of `dataclasses.asdict(approval)`. The HMAC authenticates the digest,
+reviewer label and UTC approval time with a shared key of at least 32 random
+bytes. Keep the key outside the run and restrict its holders. Anyone with the
+key can create an approval. Enforce individual identity and separation of duties
+in the approval service. Snapshot capture itself never approves a run.
+
+`verify_snapshot` raises on mismatched approvals, input content, engine,
+outputs or taxonomy. The directory contains potentially sensitive customer
+and reviewer information and needs the same access controls as the source.
+The source tree includes reporting ledgers and `reporting/perimeter.json`.
+The stored taxonomy digest identifies the intended package. Reporting findings
+and missing controls remain visible in `snapshot.json`. Approval covers the
+calculation evidence only. Run the separate filing validation before submission.
+
 ## Enabling the cache
 
 Set `audit_cache_dir` on `CalculationConfig` (or pass it through
@@ -177,7 +215,11 @@ One JSON document per run, written after all parquet artifacts commit:
 }
 ```
 
-The `config` block is a deliberately narrow snapshot — it does not echo
+The `effective_config` block holds the full calculation configuration after
+FX synchronisation, including defaults and schedules. Dates use ISO strings
+and decimals keep their exact text. Operational paths describe the original
+run and may point to temporary locations. The existing
+`config` block is a deliberately narrow snapshot — it does not echo
 every regulatory scalar (those live in the rulepack —
 `rwa_calc/rulebook/packs/{common,crr,b31}.py` — and the full resolved,
 citation-carrying parameter set is recorded separately under the manifest's

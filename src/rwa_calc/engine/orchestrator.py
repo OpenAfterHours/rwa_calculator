@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from rwa_calc.contracts.bundles import AggregatedResultBundle
 from rwa_calc.contracts.context import ArtifactKey, PipelineContext
@@ -49,6 +49,7 @@ if TYPE_CHECKING:
         ClassifiedExposuresBundle,
         CRMAdjustedBundle,
         EquityResultBundle,
+        RawCCRBundle,
         RawDataBundle,
         ResolvedHierarchyBundle,
     )
@@ -67,6 +68,10 @@ if TYPE_CHECKING:
         SlottingCalculatorProtocol,
     )
     from rwa_calc.rulebook import RulepackV0
+
+    # An optional, run-local dispatch around just the SA-CCR exposure kernel.
+    # The adapter and every upstream/downstream control still run normally.
+    type CCRPricing = Callable[[RawCCRBundle, Callable[[RawCCRBundle], pl.LazyFrame]], pl.LazyFrame]
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +149,7 @@ def create_error_result(errors: Sequence[PipelineError]) -> AggregatedResultBund
 # sealed bundles; later slices decompose these into per-frame keys as each
 # stage converts to the uniform anatomy).
 RAW_DATA: ArtifactKey[RawDataBundle] = ArtifactKey("raw_data")
+CCR_PRICING: ArtifactKey[CCRPricing | None] = ArtifactKey("ccr_pricing")
 RESOLVED_HIERARCHY: ArtifactKey[ResolvedHierarchyBundle] = ArtifactKey("resolved_hierarchy")
 CLASSIFIED: ArtifactKey[ClassifiedExposuresBundle] = ArtifactKey("classified")
 CRM_ADJUSTED: ArtifactKey[CRMAdjustedBundle] = ArtifactKey("crm_adjusted")
@@ -168,6 +174,14 @@ GROUP_OBLIGOR_INCREMENTS: ArtifactKey[pl.LazyFrame | None] = ArtifactKey("group_
 SA_RESULTS: ArtifactKey[pl.DataFrame] = ArtifactKey("sa_results")
 IRB_RESULTS: ArtifactKey[pl.DataFrame] = ArtifactKey("irb_results")
 SLOTTING_RESULTS: ArtifactKey[pl.DataFrame] = ArtifactKey("slotting_results")
+
+# The final reader owns the lifetime of each intermediate. Keep RAW_DATA and
+# all finding channels for the facade's successful and halted error merges.
+RELEASE_AFTER_HIERARCHY = (GROUP_POPULATION, SECURITISATION_RESOLVED)
+RELEASE_AFTER_CLASSIFICATION = (RESOLVED_HIERARCHY,)
+RELEASE_AFTER_CRM = (CLASSIFIED,)
+RELEASE_AFTER_CALCULATORS = (GROUP_OBLIGOR_INCREMENTS,)
+RELEASE_AFTER_AGGREGATION = (CRM_ADJUSTED, SA_RESULTS, IRB_RESULTS, SLOTTING_RESULTS, EQUITY_RESULT)
 
 # Error channels, merged in a fixed order by the facade:
 # - STAGE_ERRORS: stage data-quality CalculationErrors, verbatim — original
@@ -201,6 +215,7 @@ class StageSpec:
         name: ``stage_timer`` label (pinned by the observability tests).
         fn: the stage function — ``Stage(ctx, rulepack, run_config)``.
         error_type: ``PipelineError.error_type`` recorded when ``fn`` raises.
+        release: Artifacts whose last consumer is this stage in the production fold.
         halt: failure policy when ``fn`` raises. ``"immediate"`` — the run
             returns the empty error result at once, carrying the findings
             the completed stages accumulated (BRANCH_ERRORS, bundle, then
@@ -215,6 +230,7 @@ class StageSpec:
     fn: StageFn
     error_type: str
     halt: Literal["immediate", "merged"] = "immediate"
+    release: tuple[ArtifactKey[Any], ...] = ()
 
 
 def run_stages(
@@ -222,6 +238,8 @@ def run_stages(
     rulepack: RulepackV0,
     run_config: RunConfig,
     stages: Sequence[StageSpec],
+    *,
+    release_intermediates: bool = False,
 ) -> PipelineContext:
     """Fold the context through the registered stages.
 
@@ -234,11 +252,16 @@ def run_stages(
 
     The crash error's message names the exception's type as well as its
     text (``crash_message``), so the cause stays diagnosable (P1.495).
+
+    The pipeline facade opts into last-use release. Callers inspecting a stage
+    prefix retain all its artifacts by default. Never discard findings on a halt.
     """
     for spec in stages:
         try:
             with stage_timer(logger, spec.name):
                 ctx = spec.fn(ctx, rulepack, run_config)
+                if release_intermediates and spec.release:
+                    ctx = ctx.without(spec.release)
         except Exception as exc:  # noqa: BLE001 — per-stage failure policy, never silent
             ctx = append_pipeline_error(
                 ctx,

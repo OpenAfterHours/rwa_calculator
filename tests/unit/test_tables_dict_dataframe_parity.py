@@ -32,7 +32,9 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from rwa_calc.domain.enums import CQS
 from rwa_calc.engine.crm import haircut_tables as haircuts
@@ -139,6 +141,33 @@ def test_b31_cqs_dataframe_matches_source_dict(name, df, source_dict, exposure_c
         key = row["cqs"]  # already int | None matching dict key type
         assert key in source_dict, f"{name}: key {key!r} missing from source dict"
         assert row["risk_weight"] == pytest.approx(float(source_dict[key]))
+
+
+# =============================================================================
+# Combined SA lookup projections
+# =============================================================================
+
+
+@pytest.mark.parametrize("basel31", [False, True])
+def test_combined_lookup_preserves_join_schema_and_row_order(basel31: bool) -> None:
+    """Check every rated and unrated row against the separate class projections."""
+    tables = [
+        crr._create_cgcb_df(),
+        crr._create_rgla_df(),
+        crr._create_pse_df(),
+        crr._create_mdb_df(),
+        crr._create_institution_df(is_basel_3_1=basel31),
+        b31._create_b31_corporate_df() if basel31 else crr._create_corporate_df(),
+        b31._create_b31_covered_bond_df() if basel31 else crr._create_covered_bond_df(),
+    ]
+    expected = pl.concat([frame.select("exposure_class", "cqs", "risk_weight") for frame in tables])
+    actual = (
+        b31.get_b31_combined_cqs_risk_weights() if basel31 else crr.get_combined_cqs_risk_weights()
+    )
+
+    assert actual.dtypes == [pl.String, pl.Int8, pl.Float64]
+    assert actual["cqs"].null_count() > 0
+    assert_frame_equal(actual, expected, check_exact=True)
 
 
 # =============================================================================

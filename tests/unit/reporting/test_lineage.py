@@ -193,7 +193,7 @@ def test_every_catalogued_template_except_c02_is_instrumented() -> None:
     from rwa_calc.reporting import catalog
 
     assert (
-        set(catalog._BY_ID) - set(lineage.LINEAGE_PLANS)
+        set(catalog._BY_ID) - set(lineage.LINEAGE_PLANS) - lineage.CCR_TEMPLATES
         == {"c_02_00", "c08_05_ranges", "c08_05_agencies"} | lineage.SOURCE_CONTROL_TEMPLATES
     )
 

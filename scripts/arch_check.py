@@ -182,6 +182,8 @@ _PATH_COLLAPSE = "engine/aggregator/_collapse.py"
 # explicit regulatory justification — regulatory values otherwise belong in
 # src/rwa_calc/data/tables/.
 REGULATORY_SCALAR_ALLOWLIST: dict[str, set[str]] = {
+    # Execution cost only. Both paths use the same FCCM term functions.
+    "engine/sft/fccm.py": {"_GROUP_TERMS_FROM"},
     # CRR Art. 62(d) 0.6% T2 credit cap — candidate for relocation to data/tables/
     _PATH_AGGREGATOR_SCHEMAS: {"T2_CREDIT_CAP_RATE"},
     "engine/equity/calculator.py": {

@@ -76,6 +76,7 @@ from rwa_calc.contracts.errors import (
     lending_group_warning_summary,
 )
 from rwa_calc.engine.hierarchy.graph import collect_distinct_edges
+from rwa_calc.engine.kernels import polars_plugins
 from rwa_calc.engine.utils import order_free_sum, partition_by_nullable
 
 if TYPE_CHECKING:
@@ -116,6 +117,8 @@ class LendingGroups:
 
     memberships: pl.LazyFrame | None
     errors: tuple[CalculationError, ...] = ()
+    # Known without executing another plan. Used only for choosing a window kernel.
+    lead_count: int = 0
 
 
 # =============================================================================
@@ -132,9 +135,8 @@ def resolve_lending_groups(
     """Resolve ``lending_mappings`` into groups of connected clients.
 
     Collects the small edge table once (``graph.collect_distinct_edges``) and
-    walks it in Python, as the org and facility graphs are walked: reachability over
-    a graph with cycles and several parents per node has no fixed-depth lazy
-    form, and the HIE007 warnings are Python objects. The graph's strongly
+    resolves forests by column lookup. Graphs with cycles or multiple parents
+    need full reachability and HIE007 diagnostics. For those graphs, the strongly
     connected components are found first (Tarjan), so a cycle is one node of the
     condensed graph; every component no other component reaches is a lead, and
     its group is everything reachable from it.
@@ -151,11 +153,17 @@ def resolve_lending_groups(
     if lending_mappings is None:
         return LendingGroups(memberships=None)
     endpoints = ["parent_counterparty_reference", "child_counterparty_reference"]
-    edges = collect_distinct_edges(lending_mappings, endpoints).drop_nulls().sort(endpoints)
+    edges = collect_distinct_edges(lending_mappings, endpoints).drop_nulls()
     if edges.is_empty():
         return LendingGroups(memberships=None)
+    # Keep small inputs on the cheap walk. Reuse these same distinct edges if
+    # the fast path detects a shared member or a cycle anywhere in the graph.
+    if edges.height >= 256 and all(dtype == pl.String for dtype in edges.dtypes):
+        forest = _resolve_forest(edges, *endpoints)
+        if forest is not None:
+            return forest
     children: dict[str, list[str]] = {}
-    for parent, child in edges.iter_rows():
+    for parent, child in edges.sort(endpoints).iter_rows():
         children.setdefault(parent, []).append(child)
         children.setdefault(child, [])
 
@@ -174,7 +182,9 @@ def resolve_lending_groups(
     logger.debug(
         "hierarchy: %d lending group(s) over %d mapped counterparties", len(groups), len(children)
     )
-    return LendingGroups(memberships=memberships.lazy(), errors=tuple(errors))
+    return LendingGroups(
+        memberships=memberships.lazy(), errors=tuple(errors), lead_count=len(groups)
+    )
 
 
 # =============================================================================
@@ -190,6 +200,7 @@ def attach_group_figures(
     single_key: pl.Expr | None = None,
     key_additions: pl.LazyFrame | None = None,
     rank_by: str | None = None,
+    many_groups: bool = False,
 ) -> pl.LazyFrame:
     """Add, per row, each measure summed over the LARGEST group containing its counterparty.
 
@@ -207,6 +218,7 @@ def attach_group_figures(
             key — ``single_key`` (default the counterparty) — and no expansion
             is needed.
         single_key: The key when ``memberships`` is None.
+        many_groups: Use the optional Float64 window on large group rosters.
         key_additions: ``obligor_group_key`` plus one column per measure name,
             added to the group's total before the largest group is taken (a
             scoped run's whole-group increments); a key it does not name adds
@@ -237,10 +249,17 @@ def attach_group_figures(
         )
         .with_columns(pl.coalesce(_GROUP, _COUNTERPARTY).alias(OBLIGOR_GROUP_KEY))
     )
+    # Only the hierarchy supplies the cardinality hint and sealed Float64
+    # measures. Other consumers keep the general Polars window.
+    library = polars_plugins.plugin_library() if many_groups else None
     expanded = expanded.with_columns(
         [
             partition_by_nullable(
-                order_free_sum(expr).over(OBLIGOR_GROUP_KEY), OBLIGOR_GROUP_KEY, expr
+                order_free_sum(expr).over(OBLIGOR_GROUP_KEY)
+                if library is None
+                else polars_plugins.ordered_window(library, OBLIGOR_GROUP_KEY, expr),
+                OBLIGOR_GROUP_KEY,
+                expr,
             ).alias(name)
             for name, expr in measures.items()
         ]
@@ -316,6 +335,8 @@ def group_key_sums(
 def enrich_with_lending_group(
     exposures: pl.LazyFrame,
     memberships: pl.LazyFrame | None,
+    *,
+    many_groups: bool = False,
 ) -> pl.LazyFrame:
     """Add each row's group of connected clients and its totals.
 
@@ -335,6 +356,7 @@ def enrich_with_lending_group(
     Args:
         exposures: Exposures with property coverage columns already added.
         memberships: :attr:`LendingGroups.memberships`, or None for none.
+        many_groups: Whether the resolved roster justifies the optional native window.
 
     Returns:
         Exposures with the three lending-group columns added, row order kept.
@@ -349,6 +371,7 @@ def enrich_with_lending_group(
         },
         memberships,
         rank_by="lending_group_adjusted_exposure",
+        many_groups=many_groups,
     ).rename({_GROUP: GROUP_REFERENCE})
 
 
@@ -386,6 +409,47 @@ def lending_group_totals(
 # =============================================================================
 # Private helpers
 # =============================================================================
+
+
+def _resolve_forest(edges: pl.DataFrame, parent: str, child: str) -> LendingGroups | None:
+    """Resolve a single-parent forest or decline the entire graph for diagnostics.
+
+    A row points to the edge for its parent. Missing parent edges denote roots.
+    Doubling the distance at each gather bounds the walk even for a long chain
+    or a cycle. A fixed point alone cannot distinguish a root from a cycle of
+    length two, so check terminal nodes against the original parent lookup.
+    """
+    children = edges[child]
+    if children.n_unique() != edges.height:
+        return None
+    parents = edges[parent]
+    if parents.is_in(children.implode()).any():
+        indexed = (
+            edges.select(parent)
+            .with_row_index("_self")
+            .join(
+                edges.select(child).with_row_index("_up"),
+                left_on=parent,
+                right_on=child,
+                how="left",
+                maintain_order="left",
+            )
+        )
+        up = indexed["_up"]
+        pointer = up.zip_with(up.is_not_null(), indexed["_self"])
+        for _ in range(edges.height.bit_length()):
+            previous = pointer
+            pointer = previous.gather(previous)
+            if pointer.equals(previous):
+                break
+        if up.gather(pointer).is_not_null().any():
+            return None
+        parents = parents.gather(pointer)
+    members = pl.DataFrame({GROUP_REFERENCE: parents, MEMBER_REFERENCE: children})
+    leads = parents.unique()
+    roots = pl.DataFrame({GROUP_REFERENCE: leads, MEMBER_REFERENCE: leads})
+    pairs = pl.concat([members, roots]).sort(GROUP_REFERENCE, MEMBER_REFERENCE)
+    return LendingGroups(memberships=pairs.lazy(), lead_count=len(leads))
 
 
 def _keyed_counterparty_sums(

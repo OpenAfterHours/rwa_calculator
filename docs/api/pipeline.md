@@ -70,6 +70,38 @@ raw_data = loader.load(Path("/path/to/data"))
 result = pipeline.run_with_data(raw_data, config)
 ```
 
+### Reprice derivative marks on a fixed book
+
+For a sequence of mark-to-market scenarios, prepare one in-memory baseline from a
+`RawDataBundle` containing derivatives. Supply absolute replacement amounts in each
+trade's original currency. Each scenario starts from the same baseline.
+
+```python
+from rwa_calc.api.ccr_repricing import CCRRepricingSession, TradeMark
+
+session = CCRRepricingSession.prepare(raw_data, config)
+scenario = session.reprice([TradeMark("NS-123", "SWAP-456", 2_000_000.0)])
+print(scenario.repriced_sets, scenario.reused_sets, scenario.fallback_reason)
+print(scenario.result.ead_ccr_total, scenario.result.cva_rwa)
+```
+
+The session retains the input snapshot and the synthetic SA-CCR rows before rating
+enrichment. Each mark must identify one existing trade by netting set and trade ID.
+The calculator reprices every trade in affected sets, following connections through
+counterparties and margin agreements. It uses whole-book SA-CCR pricing if the
+legal or wrong-way risk gates change a marked key, the population cannot be matched
+or every set is affected. Check `scenario.result.errors` as for any other run.
+
+Validation, scope, ratings, credit risk mitigation, credit weighting, CVA and the
+portfolio output floor still run on the whole book. A changed trade population,
+CSA terms, collateral, FX, date, scope or model configuration requires a new
+session. This interface is for derivative marks only.
+
+Run `uv run python -m scripts.benchmark_ccr_repricing` to compare five timed pairs
+after a warm-up. The benchmark checks every final ledger column against a fresh
+calculation. It reports the one-off preparation time separately. Results depend on
+the number of linked sets and the cost of downstream processing.
+
 ### Framework Comparison
 
 ```python

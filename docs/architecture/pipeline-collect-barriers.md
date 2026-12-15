@@ -236,6 +236,7 @@ fires none itself.
 | `crm_pre_guarantee_unified` | `engine/crm/processor.py` (`get_crm_unified_bundle`) | Only when valid guarantee inputs **and** a counterparty lookup are present | **Second sanctioned intra-stage checkpoint** — the collateral plan, before the guarantee module's 3-path concat (see next section) |
 | `crm_exit` | `engine/crm/processor.py` (producer-side) | Every run | The full CRM plan (guarantees + `_finalize_ead` + audit columns); the collateral-allocation / CRM-audit projections below it read in-memory data instead of re-executing the guarantee plan |
 | `re_split_exit` | `engine/stages/re_split.py` (`run`) | Every run (the splitter itself is a no-op when no rows carry `re_split_mode`) | The RE loan-splitter output before the calculators fork the plan three ways — this edge replaces the old `pipeline_pre_branch` barrier one stage later |
+| `calc_unified_sa` | `engine/stages/calc.py` (`run`) | Output-floor runs using in-memory CPU execution | The shared SA-equivalent calculation on all approaches, before the three branches inspect its schema |
 | `sa_branch` / `irb_branch` / `slotting_branch` | `engine/stages/calc.py` via `materialise_sealed_branches` | Every run | The three per-approach calculator chains; cpu mode collects all three in one `pl.collect_all` (CSE computes the shared upstream once), spill mode sinks each branch sequentially |
 
 **Removed at Phase 1:** the `classifier_output`, `crm_post_ead_fanout`,
@@ -252,12 +253,10 @@ legacy split path `get_crm_adjusted_bundle`/`apply_crm` it served.
 
 ---
 
-## The Two Intra-Stage Checkpoints
+## Intra-Stage Checkpoints
 
-Exactly two materialisations are sanctioned *inside* a stage — both in the CRM
-processor, both empirically justified on Polars 1.37, both pinned by the plan-node
-ceiling tests (re-validate per Polars upgrade before attempting removal; Do-not-do
-register, migration plan §5):
+The CRM processor has two checkpoints and the calculator has one. The plan-node
+ceiling tests cover all three. Recheck their performance on each Polars upgrade.
 
 - **`crm_post_ead`** (`_run_ead_pipeline`): the collateral step that follows builds
   several small lookup frames from the post-EAD frame; without the checkpoint each
@@ -271,6 +270,20 @@ register, migration plan §5):
   investigation's hardest finding. It only fires when guarantee inputs are present and
   valid; on guarantee-free runs the CRM stage runs as one unbroken lazy plan from
   `crm_post_ead` to `crm_exit`.
+- **`calc_unified_sa`** (calculator stage): the SA, IRB and slotting branches each
+  inspect their input schema before the shared branch collect. The optimizer can
+  share execution during that collect but cannot remove the earlier schema walks.
+  In-memory CPU runs with the output floor enabled evaluate the SA-equivalent
+  plan once before filtering by approach. Full and incremental pricing use the
+  same checkpoint, including IRB and slotting rows in the floor inputs. Spill
+  and legacy streaming runs retain the sequential branch sinks to avoid another
+  full-width parquet file.
+
+  In a local paired comparison on Polars 2.2.0 with two threads, this change
+  alone reduced median pricing time from 2.567 s to 2.035 s on 100,000
+  synthetic F-IRB loans and from 4.607 s to 4.167 s on 30,001 loans with 20,000
+  facilities. The ledger, output floor and expected loss matched exactly.
+  The extra in-memory frame can affect peak usage on wider books.
 
 ---
 
@@ -301,17 +314,18 @@ One execution semantics, two storage strategies:
   `end_edge_capture` in the `finally` block of the facade's `run_with_data`
   (`engine/pipeline.py`). The old module-global spill registry and `atexit` hook were
   removed — spill-file lifetime is now exactly the run's lifetime.
-- **Spill stops at the pipeline — reporting is not covered.** `spill_edges` governs the
-  eight stage edges and the branch fork; it has never reached the reporting read. Under
-  `spill_edges=True` all eight edges spill, the aggregator exit is absent from the map,
-  and `results` lands as an in-memory `DF` regardless — so `materialise_frame`'s collect
-  in the reporting generators violates no `SpillError` contract, before or after E2.
-  **But an operator who sets the flag for a memory ceiling gets no protection at
-  reporting time**, and E2 raised what they are unprotected from: the read went from ~30
-  pushed-down scans (peak ≈ the largest single population) to one full collect (peak ≈
-  the whole frame). This is a limit of the spill design's scope, not a defect introduced
-  by E2. Extending spill above the engine would mean threading a config into a layer
-  that is deliberately config-blind — cost it before assuming it is wanted.
+- **Artifact lifetimes.** The production fold drops its references to intermediate
+  bundles after their final readers in the registry. Caller-owned data, error
+  channels, the result and any buffers still referenced by lazy plans survive.
+  A standalone `run_stages` retains the full context for inspection by default.
+- **Reporting memory.** `spill_edges` applies inside the pipeline. The final
+  ledger still lands in memory. For a persisted, immutable Parquet ledger, call
+  `COREPGenerator().generate(response, low_memory=True)` or the equivalent on
+  `Pillar3Generator`. Both `generate_from_lazyframe` methods accept the same
+  keyword. This skips the up-front full-frame collect and lets templates scan
+  independently. Some templates still read every row. Expect more I/O and
+  measure peak process memory before sizing a worker. Keep the default for
+  speed and for sources that could change between reads.
 
 ---
 

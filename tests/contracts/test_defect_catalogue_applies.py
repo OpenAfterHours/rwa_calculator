@@ -44,6 +44,7 @@ References:
 from __future__ import annotations
 
 import dataclasses
+import shlex
 import sys
 from typing import TYPE_CHECKING
 
@@ -204,7 +205,7 @@ def test_injected_names_its_mutant_to_every_gate_and_only_while_applied(
     """A gate spawned by ``run_gate`` inherits the marker inside ``injected``, not after it."""
     # Arrange
     _plant_tree(tmp_path, monkeypatch, _SOURCE)
-    monkeypatch.setenv(defect_injection.INTERPRETER_ENV_VAR, sys.executable)
+    monkeypatch.setenv(defect_injection.INTERPRETER_ENV_VAR, shlex.quote(sys.executable))
     # Green only when the spawned gate inherits the marker naming _SOUND.
     reads_marker = (
         "import os, sys; sys.exit(0 if os.environ.get("

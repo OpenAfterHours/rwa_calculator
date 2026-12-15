@@ -75,6 +75,7 @@ from rwa_calc.engine.materialise import (
 )
 from rwa_calc.engine.orchestrator import (
     BRANCH_ERRORS,
+    CCR_PRICING,
     COMPONENTS,
     HALTED,
     PIPELINE_ERRORS,
@@ -113,6 +114,7 @@ if TYPE_CHECKING:
         SecuritisationAllocatorProtocol,
         SlottingCalculatorProtocol,
     )
+    from rwa_calc.engine.orchestrator import CCRPricing
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +240,7 @@ class PipelineOrchestrator:
         config: CalculationConfig,
         *,
         rulepack: RulepackV0 | None = None,
+        _ccr_pricing: CCRPricing | None = None,
     ) -> AggregatedResultBundle:
         """
         Execute pipeline with pre-loaded data.
@@ -393,12 +396,13 @@ class PipelineOrchestrator:
                 PipelineContext.empty()
                 .put(RAW_DATA, data)
                 .put(COMPONENTS, components)
+                .put(CCR_PRICING, _ccr_pricing)
                 .put(SECURITISATION_RESOLVED, None)
                 .put(PIPELINE_ERRORS, initial_errors)
                 .put(STAGE_ERRORS, ())
             )
 
-            ctx = run_stages(ctx, rulepack, config, PIPELINE_STAGES)
+            ctx = run_stages(ctx, rulepack, config, PIPELINE_STAGES, release_intermediates=True)
 
             pipeline_errors = list(ctx.get_or(PIPELINE_ERRORS, ()))
             halted = ctx.get_or(HALTED, "")
@@ -699,6 +703,7 @@ def _persist_audit_artifacts(
 
     from rwa_calc.observability.audit_cache import prune_audit_cache as _prune_audit_cache
     from rwa_calc.observability.audit_cache import sink_audit as _sink_audit
+    from rwa_calc.observability.config_snapshot import effective_config
 
     if config.audit_cache_dir is None:
         return
@@ -750,6 +755,7 @@ def _persist_audit_artifacts(
             "started_at": started_at.isoformat(),
             "finished_at": finished_at.isoformat(),
             "elapsed_ms": elapsed_ms,
+            "effective_config": effective_config(config),
             "config": {
                 "permission_mode": config.permission_mode.value,
                 "base_currency": config.base_currency,

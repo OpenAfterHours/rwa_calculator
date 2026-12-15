@@ -40,7 +40,8 @@ References:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 import polars as pl
@@ -91,6 +92,7 @@ from rwa_calc.reporting.corep.c34 import (
 from rwa_calc.reporting.corep.irb_movements import c08_04_frames, c08_04_plans
 from rwa_calc.reporting.corep.irb_sheets import TOTAL_AIRB_KEY, TOTAL_FIRB_SLOTTING_KEY
 from rwa_calc.reporting.corep.of02 import of_02_01_frames, of_02_01_plans
+from rwa_calc.reporting.corep.report_sources import CCR_TEMPLATES, ccr_sources, firm_sources
 from rwa_calc.reporting.corep.templates import C07_00_TOTAL_SHEET_KEY
 from rwa_calc.reporting.kernel import available_columns
 from rwa_calc.reporting.pillar3.ccr import (
@@ -125,6 +127,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from rwa_calc.reporting.cellspec import CellSpec, TemplateSpec, ValueBinding
+    from rwa_calc.reporting.corep.generator import COREPTemplateBundle
+    from rwa_calc.reporting.corep.source_plan import SourcePlan
     from rwa_calc.reporting.metadata import ResultsSource
     from rwa_calc.reporting.plans import SheetPlan
 
@@ -257,16 +261,10 @@ class _Provider:
 # Instrumented templates. Adding one = expose its `<t>_plans()` (the same
 # plan/generate extraction c07 made, returning `dict[str, SheetPlan]`) and
 # register a `_Provider` here — set `single_frame=True` for a template with no
-# sheet axis. The ONLY template absent from this map is C 02.00 (a kernel-plus-
-# thin-shell hybrid with no TemplateSpec to read); the whole COREP C 34 family
-# (R27a/R27b) and the Pillar 3 CCR1/2/3/8 family (R27c) are now instrumented.
-# These returns use portfolio controls or a different measurement grain from the
-# exposure-ledger drilldown. The API reports that limitation explicitly.
+# sheet axis. The C 34 plans in this map are the archived layouts.
+# These controls have no source-grain resolver yet.
 SOURCE_CONTROL_TEMPLATES = frozenset(
     {
-        "c34_03",
-        "c34_10",
-        "of34_07",
         "of25_methods",
         "of25_notional",
         "of25_summary",
@@ -533,23 +531,16 @@ LINEAGE_PLANS: dict[str, _Provider] = {
         plans=of_02_01_plans,
         generate=of_02_01_frames,
         scope=(
-            "The full sealed per-leg ledger (Basel 3.1 only — OF 02.01 is not "
-            "produced under CRR). Rows 0010 (credit risk excl. CCR) and 0020 "
-            "(CCR) partition the book by the derived of02_is_ccr flag (risk_type "
-            "in the CCR set), never by the approach label the output floor "
-            "relabels; row 0080 (Total) is the whole book and hence their sum",
+            "Rows 0010 to 0040 cover credit risk excluding CCR, CCR, BA-CVA and "
+            "securitisation. Row 0080 also includes signed market, operational "
+            "and settlement amounts from rows 0050 to 0070 where supplied.",
             "The columns PARTITION each row's population (Annex II): col 0010 sums "
             "rwa_pre_floor over the MODELLED approaches (derived of02_is_modelled: "
-            "foundation_irb / advanced_irb / slotting), col 0020 is their "
+            "foundation_irb / advanced_irb / slotting / securitisation_modelled), col 0020 is their "
             "COMPLEMENT (every non-modelled leg), so col 0030 = 0010 + 0020 is the "
             "complete portfolio; col 0040 (S-TREA) sums sa_rwa over the row's "
             "whole population, modelled or not (equity's sa_rwa carries its own "
             "pre-floor RWA)",
-            "Rows 0030-0070 (CVA / securitisation / market / op-risk / other) are "
-            "a FIXED all-null set — out of scope for a credit-risk calculator, and "
-            "null is not the same claim as 0.0. The OutputFloorConfig entity gate "
-            "stays with the reported generator; the drill-down plan is the "
-            "no-config view",
         ),
         sheet_label="",
         single_frame=True,
@@ -1117,20 +1108,24 @@ _SUMMED_SHEETS: dict[tuple[str, str], str] = {
             "average over them. Open the same cell on a class sheet to see the "
             "exposures behind it."
         )
-        for template_id in ("c08_01", "c08_02", "c08_03", "c08_05")
+        for template_id in ("c08_01", "c08_02", "c08_03", "c08_05", "of34_07")
         for total_key in (TOTAL_AIRB_KEY, TOTAL_FIRB_SLOTTING_KEY)
     },
 }
 
 
-def is_instrumented(template_id: str) -> bool:
+def is_instrumented(template_id: str, framework: str | None = None) -> bool:
     """Whether this template's cells can be explained.
 
     A template is instrumented when it exposes its execution plans, so lineage
     can read the very spec the generator executes. Consumers use this to offer a
     drill-down only where there is a truthful answer to give.
     """
-    return template_id in LINEAGE_PLANS
+    if framework == "BASEL_3_1" and template_id == "c34_04":
+        return False
+    if template_id == "c_02_00":
+        return framework == "BASEL_3_1"
+    return template_id in LINEAGE_PLANS or template_id in CCR_TEMPLATES
 
 
 def summed_sheet_reason(template_id: str, sheet: str | None) -> str | None:
@@ -1217,24 +1212,155 @@ class SheetLineage:
         )
 
 
+@dataclass(frozen=True)
+class SourceSheetLineage:
+    """One revision's source controls and, for OF 02.01, the underlying ledger plan."""
+
+    _trace: SourcePlan
+    _rendered: pl.DataFrame
+    _ledger: SheetLineage | None = None
+
+    @property
+    def template_id(self) -> str:
+        return self._trace.template
+
+    @property
+    def sheet(self) -> str | None:
+        return self._trace.sheet
+
+    def has_cell(self, row_ref: str, col_ref: str) -> bool:
+        return self.query(row_ref, col_ref) is not None
+
+    def query(self, row_ref: str, col_ref: str) -> CellQuery | None:
+        binding = self._trace.cells.get((row_ref, col_ref))
+        if binding is None:
+            return self._ledger.query(row_ref, col_ref) if self._ledger is not None else None
+        if _rendered_value(self._rendered, row_ref, col_ref) is None:
+            return None
+        label = self._rendered.filter(pl.col("row_ref") == row_ref)["row_name"].item()
+        return CellQuery(
+            template_id=self.template_id,
+            sheet=self.sheet,
+            row_ref=row_ref,
+            col_ref=col_ref,
+            row_name=label,
+            kind="rows",
+            metric=binding.metric,
+            metric_columns=("contribution",),
+            filter_terms=(),
+            scope=(f"Each row represents one {binding.grain}.",),
+            basis="PRA001",
+        )
+
+    def cell(
+        self, row_ref: str, col_ref: str, *, run_id: str = "", offset: int = 0, limit: int = 50
+    ) -> CellLineage | None:
+        binding = self._trace.cells.get((row_ref, col_ref))
+        if binding is None:
+            if self._ledger is None:
+                return None
+            return self._ledger.cell(row_ref, col_ref, run_id=run_id, offset=offset, limit=limit)
+        query = self.query(row_ref, col_ref)
+        value = _rendered_value(self._rendered, row_ref, col_ref)
+        if query is None or value is None:
+            return None
+        rows = binding.rows.collect()
+        total = _contribution(rows, query.metric, query.metric_columns)
+        if total is not None and not math.isclose(total, value, rel_tol=1e-9, abs_tol=1e-6):
+            # The sealed data no longer reproduce the selected report revision.
+            return None
+        # Grouped controls may arrive in a different order on the next page request.
+        keys = ["contribution", *[k for k, dtype in rows.schema.items() if dtype == pl.String]]
+        ordered = rows.sort(keys, descending=True, nulls_last=True, maintain_order=True)
+        return CellLineage(
+            query=query,
+            run_id=run_id,
+            cell_value=value,
+            contribution_total=total,
+            total_rows=rows.height,
+            rows=ordered.slice(max(0, offset), max(1, limit)),
+        )
+
+
+def _firm_lineage(
+    source: ResultsSource, template_id: str, bundle: COREPTemplateBundle | None
+) -> SheetLineage | SourceSheetLineage | None:
+    if bundle is None:
+        from rwa_calc.reporting.corep.generator import COREPGenerator
+
+        bundle = COREPGenerator().generate(
+            source, output_floor_summary=getattr(source, "output_floor_summary", None)
+        )
+    own = template_id == "c_02_00"
+    reported = bundle.c_02_00 if own else bundle.of_02_01
+    if reported is None:
+        return None
+    results = source.scan_results()
+    cols = available_columns(results)
+    provider = LINEAGE_PLANS["of_02_01"]
+    plan = provider.plans(results, cols, source.framework, []).get("of_02_01")
+    trace = firm_sources(source, template_id, bundle, plan)
+    ledger = (
+        SheetLineage(template_id, None, provider, plan, reported, cols)
+        if not own and plan is not None
+        else None
+    )
+    return SourceSheetLineage(trace, reported, ledger) if trace is not None else ledger
+
+
 def sheet_lineage(
-    source: ResultsSource, template_id: str, sheet: str | None = None
-) -> SheetLineage | None:
+    source: ResultsSource,
+    template_id: str,
+    sheet: str | None = None,
+    *,
+    corep_bundle: COREPTemplateBundle | None = None,
+) -> SheetLineage | SourceSheetLineage | None:
     """Bind a lineage resolver to one template sheet of one run.
 
     ``sheet`` defaults to the template's first sheet (and is always ``None`` for
     a single-frame template). Returns ``None`` when the template is not
     instrumented, produced nothing for this run, or has no such sheet — never a
-    fallback computation.
+    fallback computation. Pass the emitted ``corep_bundle`` for PRA001 controls
+    and overrides. Omitting it uses only the current run's own evidence.
     """
+    if corep_bundle is not None and source.framework != corep_bundle.framework:
+        return None
+    if source.framework == "BASEL_3_1":
+        if template_id == "c34_04":
+            return None
+        if template_id in CCR_TEMPLATES:
+            resolved_ccr = ccr_sources(source, template_id, sheet, corep_bundle)
+            if resolved_ccr is None:
+                return None
+            trace, rendered = resolved_ccr
+            if template_id != "of34_07":
+                return SourceSheetLineage(trace, rendered)
+            grade = trace.grades.get(trace.sheet or "")
+            if grade is None:
+                return None
+            grade_provider = replace(
+                LINEAGE_PLANS["c08_03"],
+                scope=(
+                    "IRB counterparty exposures by PD band. Count uses the original obligor. "
+                    "EAD and RWEA use the post-substitution class.",
+                ),
+            )
+            return SheetLineage(
+                template_id,
+                trace.sheet,
+                grade_provider,
+                grade,
+                rendered,
+                available_columns(source.scan_results()),
+            )
+        if template_id in {"of_02_01", "c_02_00"} and (
+            corep_bundle is not None or getattr(source, "reporting_evidence", None) is not None
+        ):
+            return _firm_lineage(source, template_id, corep_bundle)
     registered = _registered_template(template_id)
     if registered is None:
         return None
     canonical_id, provider = registered
-    # The archived CRR plans bind different concepts (e.g. C34.04 formerly
-    # stood for CVA). They cannot explain a PRA001 fact at the same coordinate.
-    if source.framework == "BASEL_3_1" and canonical_id in {"c34_01", "c34_02", "c34_04", "c34_08"}:
-        return None
 
     results = source.scan_results()
     cols = available_columns(results)
@@ -1283,6 +1409,7 @@ def drilldown(
     sheet: str | None = None,
     offset: int = 0,
     limit: int = 50,
+    corep_bundle: COREPTemplateBundle | None = None,
 ) -> CellLineage | None:
     """Explain one reported cell: what it means, and which legs produced it.
 
@@ -1290,7 +1417,7 @@ def drilldown(
     the template is not instrumented, the sheet is unknown, or the cell is not on
     the template — never a fallback computation.
     """
-    resolver = sheet_lineage(source, template_id, sheet)
+    resolver = sheet_lineage(source, template_id, sheet, corep_bundle=corep_bundle)
     if resolver is None:
         return None
     return resolver.cell(row_ref, col_ref, run_id=run_id, offset=offset, limit=limit)

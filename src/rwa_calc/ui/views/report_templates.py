@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from rwa_calc.reporting import catalog, lineage
+from rwa_calc.reporting.corep.report_sources import signed_own_cells
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -60,6 +61,7 @@ class TemplateCell:
     ref: str
     display: str
     is_null: bool
+    linkable: bool = True
 
 
 @dataclass(frozen=True)
@@ -149,6 +151,7 @@ def template_page(
             rows=(),
         )
 
+    rows = _rows(view, corep=corep)
     return TemplatePage(
         run_id=run_id,
         framework=framework,
@@ -157,8 +160,9 @@ def template_page(
         sheet=view.sheet,
         groups=column_groups(view.columns),
         columns=view.columns,
-        rows=_rows(view),
-        has_lineage=lineage.is_instrumented(view.info.id),
+        rows=rows,
+        has_lineage=lineage.is_instrumented(view.info.id, framework)
+        and any(cell.linkable for row in rows for cell in row.cells),
     )
 
 
@@ -227,15 +231,28 @@ def _known(candidates: Iterable[str], value: str | None) -> str:
     return _UNKNOWN_DISPLAY
 
 
-def _rows(view: catalog.TemplateSheet) -> tuple[TemplateRow, ...]:
+def _rows(
+    view: catalog.TemplateSheet, *, corep: COREPTemplateBundle | None = None
+) -> tuple[TemplateRow, ...]:
     """The sheet's rows, each cell formatted and keyed by its column ref."""
     refs = [col.ref for col in view.columns]
     rows: list[TemplateRow] = []
+    limited = (
+        corep is not None
+        and corep.framework == "BASEL_3_1"
+        and (view.info.id in lineage.CCR_TEMPLATES or view.info.id == "c_02_00")
+    )
+    own_cells = signed_own_cells(corep) if corep and view.info.id == "c_02_00" else None
     for record in view.frame.to_dicts():
         cells: list[TemplateCell] = []
         for ref in refs:
             display, is_null = format_value(record.get(ref))
-            cells.append(TemplateCell(ref=ref, display=display, is_null=is_null))
+            linkable = not limited or (
+                not is_null
+                and isinstance(record.get(ref), (int, float))
+                and (own_cells is None or (record.get("row_ref"), ref) in own_cells)
+            )
+            cells.append(TemplateCell(ref=ref, display=display, is_null=is_null, linkable=linkable))
         rows.append(
             TemplateRow(
                 row_ref=str(record.get("row_ref") or ""),

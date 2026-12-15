@@ -14,16 +14,25 @@ Usage:
     uv run pytest tests/benchmarks/test_pipeline_benchmark.py -k "100k" --benchmark-only
 """
 
+from __future__ import annotations
+
 from datetime import date
+from typing import Literal
 
 import polars as pl
 import pytest
 
-from rwa_calc.contracts.bundles import RawDataBundle
+from rwa_calc.contracts.bundles import AggregatedResultBundle, RawDataBundle
 from rwa_calc.contracts.config import CalculationConfig
-from rwa_calc.domain.enums import ApproachType, PermissionMode
+from rwa_calc.domain.enums import ApproachType, ExposureClass, PermissionMode
 from rwa_calc.engine.materialise import materialise_raw_inputs
 from rwa_calc.engine.pipeline import PipelineOrchestrator
+from tests.benchmarks.portfolio_run import check_results
+from tests.fixtures.irb_test_helpers import (
+    create_firb_only_model_permissions,
+    create_full_irb_model_permissions,
+    enrich_ratings_with_model_id,
+)
 from tests.fixtures.raw_bundle import make_raw_bundle
 
 # Default reporting date for benchmarks
@@ -50,8 +59,38 @@ def create_pipeline(raw_data: RawDataBundle) -> PipelineOrchestrator:
 # =============================================================================
 
 
-def create_raw_data_bundle(dataset: dict[str, pl.LazyFrame]) -> RawDataBundle:
-    """Create a RawDataBundle from benchmark dataset."""
+def create_raw_data_bundle(
+    dataset: dict[str, pl.LazyFrame],
+    *,
+    irb: Literal["full", "corporate", "slotting"] | None = None,
+) -> RawDataBundle:
+    """Supply the FX, models and permissions required for the advertised workload."""
+    ratings = dataset["ratings"]
+    permissions = specialised = None
+    if irb:
+        ratings = enrich_ratings_with_model_id(ratings)
+        permissions = create_full_irb_model_permissions()
+    if irb == "corporate":
+        permissions = create_firb_only_model_permissions().filter(
+            pl.col("exposure_class") == ExposureClass.CORPORATE
+        )
+    if irb == "slotting":
+        # SL borrowers in the original generator have categories embedded in
+        # individual loan IDs. Use a single consistent slot per borrower.
+        specialised = (
+            dataset["counterparties"]
+            .filter(pl.col("entity_type") == "specialised_lending")
+            .select(
+                "counterparty_reference",
+                sl_type=pl.lit("project_finance"),
+                slotting_category=pl.lit("strong"),
+                is_hvcre=pl.lit(False),
+            )
+        )
+        permissions = create_full_irb_model_permissions().filter(
+            (pl.col("exposure_class") != ExposureClass.SPECIALISED_LENDING)
+            | (pl.col("approach") == ApproachType.SLOTTING)
+        )
     return make_raw_bundle(
         counterparties=dataset["counterparties"],
         facilities=dataset["facilities"],
@@ -83,7 +122,16 @@ def create_raw_data_bundle(dataset: dict[str, pl.LazyFrame]) -> RawDataBundle:
                 "beneficiary_reference": pl.String,
             }
         ),
-        ratings=dataset["ratings"],
+        ratings=ratings,
+        model_permissions=permissions,
+        specialised_lending=specialised,
+        fx_rates=pl.LazyFrame(
+            {
+                "currency_from": ["EUR", "USD"],
+                "currency_to": ["GBP", "GBP"],
+                "rate": [0.85, 0.78],
+            }
+        ),
         facility_mappings=dataset["facility_mappings"],
         org_mappings=dataset["org_mappings"],
         lending_mappings=pl.LazyFrame(
@@ -93,6 +141,34 @@ def create_raw_data_bundle(dataset: dict[str, pl.LazyFrame]) -> RawDataBundle:
             }
         ),
     )
+
+
+def _check_pipeline(
+    result: AggregatedResultBundle,
+    data: RawDataBundle,
+    required: ApproachType = ApproachType.SA,
+) -> None:
+    """Guard against timing a failed pipeline, empty portfolio or silent SA fallback."""
+    frame = result.results.select(
+        "source_exposure_reference", "ead_final", "rwa_final", "approach_applied"
+    ).collect()
+    check_results(result, frame)
+    assert required.value in frame["approach_applied"].unique().to_list()
+    # Count source loans directly. Additional facilities, contingents and
+    # split legs must not hide omitted input loans.
+    missing = (
+        data.loans.select("loan_reference")
+        .join(
+            frame.lazy().select("source_exposure_reference"),
+            left_on="loan_reference",
+            right_on="source_exposure_reference",
+            how="anti",
+        )
+        .select(pl.len())
+        .collect()
+        .item()
+    )
+    assert missing == 0, f"Missing {missing} input loans"
 
 
 def create_stage_input_bundle(dataset: dict[str, pl.LazyFrame]) -> RawDataBundle:
@@ -136,7 +212,7 @@ class TestPipelineBenchmark10K:
 
         result = benchmark(lambda: pipeline.run(config))
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.SA)
         assert result.sa_results is not None
 
     def test_full_pipeline_crr_10k(
@@ -149,7 +225,7 @@ class TestPipelineBenchmark10K:
 
         Target: < 3 seconds
         """
-        raw_data = create_raw_data_bundle(dataset_10k)
+        raw_data = create_raw_data_bundle(dataset_10k, irb="full")
         config = CalculationConfig.crr(
             BENCHMARK_REPORTING_DATE,
             permission_mode=PermissionMode.IRB,
@@ -159,7 +235,7 @@ class TestPipelineBenchmark10K:
 
         result = benchmark(lambda: pipeline.run(config))
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.AIRB)
 
 
 # =============================================================================
@@ -194,7 +270,7 @@ class TestPipelineBenchmark100K:
             iterations=1,
         )
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.SA)
         assert result.sa_results is not None
 
     def test_full_pipeline_crr_100k(
@@ -207,7 +283,7 @@ class TestPipelineBenchmark100K:
 
         Target: < 3 seconds
         """
-        raw_data = create_raw_data_bundle(dataset_100k)
+        raw_data = create_raw_data_bundle(dataset_100k, irb="full")
         config = CalculationConfig.crr(
             BENCHMARK_REPORTING_DATE,
             permission_mode=PermissionMode.IRB,
@@ -222,7 +298,7 @@ class TestPipelineBenchmark100K:
             iterations=1,
         )
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.AIRB)
 
     def test_pipeline_throughput_100k(
         self,
@@ -245,8 +321,9 @@ class TestPipelineBenchmark100K:
             iterations=1,
         )
 
+        _check_pipeline(result, raw_data, ApproachType.SA)
         # Get timing from benchmark (stats is None when benchmarking is disabled)
-        if result is not None and result.sa_results is not None and benchmark.stats is not None:
+        if result.sa_results is not None and benchmark.stats is not None:
             sa_df = result.sa_results.collect()
             mean_time = benchmark.stats.stats.mean
             print(f"\nExposures processed: {len(sa_df)}")
@@ -286,7 +363,7 @@ class TestPipelineBenchmark1M:
             iterations=1,
         )
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.SA)
 
 
 # =============================================================================
@@ -400,7 +477,7 @@ class TestApproachBenchmarks100K:
             iterations=1,
         )
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.SA)
         assert result.sa_results is not None
 
     def test_full_irb_100k(
@@ -413,7 +490,7 @@ class TestApproachBenchmarks100K:
 
         All eligible exposures use IRB approach.
         """
-        raw_data = create_raw_data_bundle(dataset_100k)
+        raw_data = create_raw_data_bundle(dataset_100k, irb="full")
         config = CalculationConfig.crr(
             BENCHMARK_REPORTING_DATE,
             permission_mode=PermissionMode.IRB,
@@ -428,7 +505,7 @@ class TestApproachBenchmarks100K:
             iterations=1,
         )
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.AIRB)
 
     def test_irb_with_slotting_100k(
         self,
@@ -440,7 +517,7 @@ class TestApproachBenchmarks100K:
 
         Specialised lending uses slotting approach, others use IRB.
         """
-        raw_data = create_raw_data_bundle(dataset_100k)
+        raw_data = create_raw_data_bundle(dataset_100k, irb="slotting")
         config = CalculationConfig.crr(
             BENCHMARK_REPORTING_DATE,
             permission_mode=PermissionMode.IRB,
@@ -455,7 +532,7 @@ class TestApproachBenchmarks100K:
             iterations=1,
         )
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.SLOTTING)
 
     def test_partial_irb_corporate_only_100k(
         self,
@@ -467,7 +544,7 @@ class TestApproachBenchmarks100K:
 
         Only corporate exposures use F-IRB, all others use SA.
         """
-        raw_data = create_raw_data_bundle(dataset_100k)
+        raw_data = create_raw_data_bundle(dataset_100k, irb="corporate")
         config = CalculationConfig.crr(
             BENCHMARK_REPORTING_DATE,
             permission_mode=PermissionMode.IRB,
@@ -482,7 +559,7 @@ class TestApproachBenchmarks100K:
             iterations=1,
         )
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.FIRB)
 
     def test_basel_3_1_with_output_floor_100k(
         self,
@@ -494,7 +571,7 @@ class TestApproachBenchmarks100K:
 
         Uses Basel 3.1 framework with 72.5% output floor.
         """
-        raw_data = create_raw_data_bundle(dataset_100k)
+        raw_data = create_raw_data_bundle(dataset_100k, irb="full")
         config = CalculationConfig.basel_3_1(
             date(2030, 1, 1),  # Full output floor
             permission_mode=PermissionMode.IRB,
@@ -509,7 +586,7 @@ class TestApproachBenchmarks100K:
             iterations=1,
         )
 
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.AIRB)
 
 
 @pytest.mark.benchmark
@@ -538,7 +615,7 @@ class TestApproachBenchmarks1M:
             warmup_rounds=0,
             iterations=1,
         )
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.SA)
 
     def test_full_irb_1m(
         self,
@@ -546,7 +623,7 @@ class TestApproachBenchmarks1M:
         dataset_1m: dict[str, pl.LazyFrame],
     ):
         """Benchmark full IRB calculation at 1M scale."""
-        raw_data = create_raw_data_bundle(dataset_1m)
+        raw_data = create_raw_data_bundle(dataset_1m, irb="full")
         config = CalculationConfig.crr(
             BENCHMARK_REPORTING_DATE,
             permission_mode=PermissionMode.IRB,
@@ -560,7 +637,7 @@ class TestApproachBenchmarks1M:
             warmup_rounds=0,
             iterations=1,
         )
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.AIRB)
 
     def test_irb_with_slotting_1m(
         self,
@@ -568,7 +645,7 @@ class TestApproachBenchmarks1M:
         dataset_1m: dict[str, pl.LazyFrame],
     ):
         """Benchmark IRB + slotting calculation at 1M scale."""
-        raw_data = create_raw_data_bundle(dataset_1m)
+        raw_data = create_raw_data_bundle(dataset_1m, irb="slotting")
         config = CalculationConfig.crr(
             BENCHMARK_REPORTING_DATE,
             permission_mode=PermissionMode.IRB,
@@ -582,7 +659,7 @@ class TestApproachBenchmarks1M:
             warmup_rounds=0,
             iterations=1,
         )
-        assert result is not None
+        _check_pipeline(result, raw_data, ApproachType.SLOTTING)
 
 
 # =============================================================================
@@ -610,7 +687,8 @@ class TestPipelineMemoryBenchmark:
         pipeline = create_pipeline(raw_data)
 
         with memory_tracker as tracker:
-            pipeline.run(config)
+            result = pipeline.run(config)
+        _check_pipeline(result, raw_data, ApproachType.SA)
 
         print(f"\nPeak memory usage: {tracker.peak_mb:.2f} MB")
         assert tracker.peak_mb < 4000, (

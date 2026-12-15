@@ -32,7 +32,7 @@ References:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -211,6 +211,7 @@ class COREPTemplateBundle:
     reporting_evidence: ReportingEvidence | None = None
     c08_05_ranges: dict[str, pl.DataFrame] = field(default_factory=dict)
     c08_05_agencies: dict[str, pl.DataFrame] = field(default_factory=dict)
+    ccr_reporting_inputs: CCRReportingInputs | None = field(default=None, repr=False)
 
 
 # =============================================================================
@@ -245,8 +246,12 @@ class COREPGenerator:
         ccr_reporting_inputs: CCRReportingInputs | None = None,
         movement_bridge: IRBMovementBridge | None = None,
         reporting_evidence: ReportingEvidence | None = None,
+        low_memory: bool = False,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a calculation results source.
+
+        Set ``low_memory=True`` for an immutable source that can be re-read per
+        template to avoid keeping the entire ledger resident between reads.
 
         When ``previous_period_results`` (a prior-run results LazyFrame of the
         same sealed shape as the current results) is supplied, the C 08.04
@@ -274,6 +279,7 @@ class COREPGenerator:
             ccr_reporting_inputs=ccr_reporting_inputs,
             movement_bridge=movement_bridge,
             reporting_evidence=reporting_evidence,
+            low_memory=low_memory,
         )
 
     def generate_from_lazyframe(
@@ -287,8 +293,11 @@ class COREPGenerator:
         ccr_reporting_inputs: CCRReportingInputs | None = None,
         movement_bridge: IRBMovementBridge | None = None,
         reporting_evidence: ReportingEvidence | None = None,
+        low_memory: bool = False,
     ) -> COREPTemplateBundle:
         """Generate all COREP templates from a results LazyFrame.
+
+        ``low_memory=True`` allows repeated reads of an immutable source.
 
         Primary entry point for direct pipeline integration. Produces
         per-exposure-class DataFrames with correct row sections and
@@ -309,6 +318,14 @@ class COREPGenerator:
                 (row 0080). When ``None`` C 08.04 rows 0010-0080 stay null.
         """
         errors: list[str] = []
+        # Preserve the controls of this revision even if the caller subsequently
+        # edits its Polars frames in place. clone() shares the buffers.
+        if ccr_reporting_inputs is not None:
+            ccr_reporting_inputs = ccr_reporting_inputs.snapshot()
+        if reporting_evidence is not None and reporting_evidence.contributors is not None:
+            reporting_evidence = replace(
+                reporting_evidence, contributors=reporting_evidence.contributors.clone()
+            )
         cols = _available_columns(results)
         # The sealed aggregator exit carries the per-side gross carriers; a
         # direct/synthetic frame gets the same mirror derivation so every
@@ -317,7 +334,10 @@ class COREPGenerator:
         # Read the source once. Every ``generate_*`` below collects its own
         # population, so against a ``scan_parquet`` handle each would otherwise
         # re-read the parquet and re-derive the carriers just added above.
-        results = materialise_results(results)
+        # An immutable parquet source can instead be scanned per template.
+        # This trades extra reads for a shorter lifetime of the wide frame.
+        if not low_memory:
+            results = materialise_results(results)
         cols = _available_columns(results)
         # ``previous_period_results`` is deliberately left LAZY. Only C 08.04
         # reads it, and on a portfolio with no IRB rows ``generate_c08_04``
@@ -492,6 +512,7 @@ class COREPGenerator:
             c08_04=c08_04,
             c08_05=c08_05,
             reporting_evidence=reporting_evidence,
+            ccr_reporting_inputs=ccr_reporting_inputs,
             c08_05_ranges=graded,
             c08_05_agencies=agencies,
             c08_06=c08_06,

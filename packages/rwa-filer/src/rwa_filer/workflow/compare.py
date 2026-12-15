@@ -3,6 +3,8 @@ Compare — two returns for the same entity and date, and why they differ.
 
 Pipeline position:
     baseline SourceReading + candidate SourceReading  ->  compare_returns
+        ->  scope.comparison_scope (only when templates are named: each return
+            cut down to them, and the rules that read nothing else)
         ->  boe.engine._trace_lean (each file: the trace without its comparison log)
         ->  validate.execution.apply_deny_list (the gateway on the submission date)
         ->  explain.explain_differences
@@ -27,6 +29,10 @@ Key responsibilities:
   validations deny list switches off that day points at neither return and is
   listed as switched off; a rule it downgrades still runs, as a warning, and is
   compared like any other.
+- Compare only the templates named, when some are (``templates``): a parallel
+  run that covers one or two templates is judged on those, and the verdict says
+  which. What that leaves out is on the comparison (``ReturnComparison.scope``),
+  never implied.
 
 Which return is which: the BASELINE is the one already trusted — the filing
 already made, or the return the firm's current system produces — and the
@@ -35,6 +41,7 @@ baseline. Nothing here assumes the candidate is right.
 
 References:
 - rwa_filer.workflow.explain — the categories and how findings are formed
+- rwa_filer.workflow.scope — a comparison limited to named templates
 - rwa_filer.boe.engine.trace_rules — the rule evaluations both sides are judged by
 - rwa_filer.validate.execution — the Bank's deny list, applied after evaluation
 - BoE XBRL Filing Manual v1.0.1, rule 2.18 (interpretation of decimals)
@@ -78,8 +85,17 @@ from rwa_filer.workflow.explain import (
     Names,
     explain_differences,
 )
+from rwa_filer.workflow.scope import (
+    ComparisonScope,
+    comparison_scope,
+    restrict_return,
+    rules_within,
+    template_tables,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from rwa_filer.boe.engine import Evaluation
     from rwa_filer.model import CanonicalReturn
     from rwa_filer.readers import SourceReading
@@ -145,6 +161,10 @@ class ReturnComparison:
         switched_off: Rules the deny list switches off at the gateway that day
             whose published formula breaks in either return: neither return is
             judged by them, and they are named so the switch is never silent.
+        scope: The templates the comparison was limited to, with what that
+            left out; ``None`` for a comparison of the whole returns. Every
+            other attribute is then about those templates only — except what
+            the readers could not place, which belongs to no template.
     """
 
     names: Names
@@ -159,6 +179,7 @@ class ReturnComparison:
     rules_compared: bool
     submission_date: date | None = None
     switched_off: tuple[str, ...] = ()
+    scope: ComparisonScope | None = None
 
     def counts(self) -> dict[str, int]:
         """Cells per category, always with every category."""
@@ -170,7 +191,8 @@ class ReturnComparison:
         """Whether nothing differs that a reviewer would have to explain.
 
         Rounding within the files' stated accuracy, and a zero against a blank
-        that no rule minds, are not differences. Anything else is.
+        that no rule minds, are not differences. Anything else is. Under a
+        ``scope`` this is equivalence in the templates compared, and no more.
         """
         return not (
             self.header
@@ -188,6 +210,7 @@ class ReturnComparison:
         """A JSON-ready record of the whole comparison."""
         return {
             "equivalent": self.is_equivalent,
+            "scope": self.scope.as_record() if self.scope is not None else None,
             "names": {SIDE_BASELINE: self.names.baseline, SIDE_CANDIDATE: self.names.candidate},
             "header": {name: list(pair) for name, pair in self.header.items()},
             "indicators": {code: list(pair) for code, pair in self.indicators.items()},
@@ -217,6 +240,7 @@ def compare_returns(
     taxonomy: str | None = None,
     today: date | None = None,
     submission_date: date | None = None,
+    templates: Sequence[str] | None = None,
 ) -> ReturnComparison:
     """Compare ``candidate`` with ``baseline``, cell by cell and rule by rule.
 
@@ -237,10 +261,18 @@ def compare_returns(
             validations deny list in force that day decides which rules its
             gateway runs, and as what, as for ``validate_return``. Defaults to
             ``today``, and to the actual date when that is ``None`` too.
+        templates: Compare these templates only, each named as a person writes
+            it — ``"OF 07.00"``, its filing indicator ``"OF07.00.01"`` or one of
+            its tables (``scope.resolve_templates``). Each return is cut down
+            to their cells and declarations, and judged by the rules that read
+            nothing else; the rest is recorded on ``ReturnComparison.scope``.
+            ``None`` or empty for the whole returns.
 
     Raises:
         ReleaseNotFoundError: a side has no release and one could not be
             resolved for its module.
+        ValueError: ``templates`` names something that is no template of
+            either module, or a template neither return reports.
     """
     names = names or Names()
     baseline_release = baseline.release or resolve_release(
@@ -250,17 +282,25 @@ def compare_returns(
         candidate.ret.header.module, taxonomy, today=today
     )
     baseline_pack, candidate_pack = baseline_release.pack, candidate_release.pack
+    baseline_ret, candidate_ret = baseline.ret, candidate.ret
+    scope: ComparisonScope | None = None
+    if templates:
+        scope = comparison_scope(
+            [(baseline_ret, baseline_release), (candidate_ret, candidate_release)], templates
+        )
+        baseline_ret = restrict_return(baseline_ret, baseline_pack, scope.templates)
+        candidate_ret = restrict_return(candidate_ret, candidate_pack, scope.templates)
     indicators = {
-        SIDE_BASELINE: filing_indicators(baseline.ret, baseline_pack),
-        SIDE_CANDIDATE: filing_indicators(candidate.ret, candidate_pack),
+        SIDE_BASELINE: filing_indicators(baseline_ret, baseline_pack),
+        SIDE_CANDIDATE: filing_indicators(candidate_ret, candidate_pack),
     }
     differences = _categorise(
-        baseline.ret, candidate.ret, candidate_pack, indicators, tolerance=tolerance
+        baseline_ret, candidate_ret, candidate_pack, indicators, tolerance=tolerance
     )
     day = submission_date or today or date.today()
     traces = {
-        SIDE_BASELINE: _trace(baseline.ret, baseline_release, day),
-        SIDE_CANDIDATE: _trace(candidate.ret, candidate_release, day),
+        SIDE_BASELINE: _trace(baseline_ret, baseline_release, day, scope),
+        SIDE_CANDIDATE: _trace(candidate_ret, candidate_release, day, scope),
     }
     baseline_trace, candidate_trace = traces[SIDE_BASELINE], traces[SIDE_CANDIDATE]
     rules_compared = baseline_trace is not None and candidate_trace is not None
@@ -272,7 +312,7 @@ def compare_returns(
     )
     comparison = ReturnComparison(
         names=names,
-        header=_header_changes(baseline.ret, candidate.ret),
+        header=_header_changes(baseline_ret, candidate_ret),
         indicators=_indicator_changes(indicators),
         cells=_cell_frame(differences, findings),
         findings=findings,
@@ -283,11 +323,13 @@ def compare_returns(
         rules_compared=rules_compared,
         submission_date=day,
         switched_off=_switched_off(traces),
+        scope=scope,
     )
     logger.info(
-        "compared %s with %s: %d cell(s), %d finding(s)",
+        "compared %s with %s%s: %d cell(s), %d finding(s)",
         names.candidate,
         names.baseline,
+        f" in {', '.join(scope.templates)}" if scope is not None else "",
         comparison.cells.height,
         len(findings),
     )
@@ -302,6 +344,7 @@ def render_text(comparison: ReturnComparison) -> str:
         _verdict_line(comparison),
         f"  baseline   {names.baseline}",
         f"  candidate  {names.candidate}",
+        *_scope_lines(comparison.scope),
         "",
         f"{comparison.cells.height:>9,} cells",
     ]
@@ -473,12 +516,18 @@ def _cell_frame(
 # =============================================================================
 
 
-def _trace(ret: CanonicalReturn, release: Release, day: date) -> RuleTrace | None:
+def _trace(
+    ret: CanonicalReturn, release: Release, day: date, scope: ComparisonScope | None = None
+) -> RuleTrace | None:
     """Every enforced rule of the side's own release, traced on its return as run on ``day``.
 
     The deny list is applied after evaluation, as ``validate_return`` applies
     it: a rule switched off that day keeps its formula's verdict on
     ``RuleResult.formula`` but loses its evaluations, so no finding cites it.
+
+    Under a ``scope``, ``ret`` is the return cut down to it and only the rules
+    that read its templates and nothing else are traced (``scope.rules_within``
+    says why the others cannot be).
     """
     module = release.pack.info.module
     if release.rulebook is None:
@@ -492,7 +541,10 @@ def _trace(ret: CanonicalReturn, release: Release, day: date) -> RuleTrace | Non
     # sides, never the log of comparisons inside a rule, so the trace is made
     # without that log: about half the cost of tracing. A lean trace is never
     # evidence (``evidence.Evidence`` refuses one).
-    traced = _trace_lean(ret, release.pack, release.rulebook.enforced(module))
+    rules = release.rulebook.enforced(module)
+    if scope is not None:
+        rules, _ = rules_within(rules, template_tables(release.pack, scope.templates))
+    traced = _trace_lean(ret, release.pack, rules)
     return trace_as_run(traced, apply_deny_list(traced.results, release.deny_list, module, day))
 
 
@@ -615,6 +667,10 @@ def _source_record(item: Finding) -> dict[str, str]:
 
 _WIDTH: Final = 100
 _RULES_SHOWN: Final = 4
+#: The verdict names the templates compared up to this many; beyond, it counts them.
+_TEMPLATES_NAMED: Final = 3
+#: The indent of a header line's second and later lines, under its value.
+_CONTINUED: Final = " " * 13
 _CATEGORY_WORDS: Final = {
     CATEGORY_SAME: "the same",
     CATEGORY_ROUNDING: "within the rounding both files state",
@@ -626,6 +682,13 @@ _POINTS_WORDS: Final = {POINTS_AT_INPUTS: "the inputs", POINTS_AT_NEITHER: "neit
 
 
 def _verdict_line(comparison: ReturnComparison) -> str:
+    scope = comparison.scope
+    where = f" in {_scope_words(scope)}" if scope is not None else ""
+    if comparison.is_equivalent and scope is not None:
+        return (
+            f"EQUIVALENT{where}: the same header, and no difference in the templates compared "
+            "beyond the rounding the files state"
+        )
     if comparison.is_equivalent:
         return (
             "EQUIVALENT: the same header, the same templates, and no difference beyond the "
@@ -639,7 +702,41 @@ def _verdict_line(comparison: ReturnComparison) -> str:
         if sides.count(side)
     ]
     pointing = f" ({', '.join(parts)})" if parts else ""
-    return f"DIFFERENT: {len(findings)} finding{'s' if len(findings) != 1 else ''} to explain{pointing}"
+    count = f"{len(findings)} finding{'s' if len(findings) != 1 else ''}"
+    return f"DIFFERENT{where}: {count} to explain{pointing}"
+
+
+def _scope_words(scope: ComparisonScope) -> str:
+    """The templates compared, as the verdict names them: by code while they are few."""
+    if len(scope.templates) <= _TEMPLATES_NAMED:
+        return ", ".join(scope.templates)
+    return f"the {len(scope.templates)} templates compared"
+
+
+def _scope_lines(scope: ComparisonScope | None) -> list[str]:
+    """What was compared and what was left out; nothing for a whole comparison."""
+    if scope is None:
+        return []
+    lines = [
+        textwrap.fill(
+            f"{', '.join(scope.templates)} only",
+            width=_WIDTH,
+            initial_indent="  compared   ",
+            subsequent_indent=_CONTINUED,
+        )
+    ]
+    if scope.left_out:
+        count = len(scope.left_out)
+        lines.append(
+            textwrap.fill(
+                f"{count} other template{'s' if count != 1 else ''} either return reports: "
+                f"{', '.join(scope.left_out)}",
+                width=_WIDTH,
+                initial_indent="  left out   ",
+                subsequent_indent=_CONTINUED,
+            )
+        )
+    return lines
 
 
 def _filed(declared: bool | None) -> str:
@@ -666,6 +763,11 @@ def _also_lines(comparison: ReturnComparison) -> list[str]:
         lines.append(
             f"  {len(only_baseline)} rule(s) had cells to read in {names.baseline} only, "
             f"{len(only_candidate)} in {names.candidate} only"
+        )
+    if comparison.scope is not None and comparison.scope.rules_not_run:
+        lines.append(
+            f"  {len(comparison.scope.rules_not_run)} rule(s) also read a template outside the "
+            "comparison and were not run"
         )
     if not comparison.rules_compared:
         lines.append("  no rule book is packaged for the module: the rules were not compared")

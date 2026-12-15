@@ -16,6 +16,14 @@ Key responsibilities:
 - Build a package exactly as ``rwa-filer build`` does — the same validation,
   the same refusal while a structure finding stands, the same manifest — and
   record it in the audit ledger through the same call the command uses.
+- Say why a build wrote nothing in words a preparer can act on. A return with a
+  broken rule reaches the writing of its files only once "write it anyway" is
+  chosen, so a folder that cannot be written to, a ledger that does not verify
+  or a fact the writer refuses is met for the first time at that moment: what
+  is certain to fail is refused before the validation runs (``_unwritable``),
+  and what the system refuses while writing is put into a sentence that names
+  the folder and the remedy (``_write_failure``) — never passed on as the
+  operating system's own error text.
 - Lay out one build's state for the page: its files, its sign-off, its ledger,
   and on request whether the files on disk still agree with all three.
 
@@ -26,6 +34,7 @@ References:
 
 from __future__ import annotations
 
+import errno
 import getpass
 import hashlib
 import logging
@@ -37,13 +46,13 @@ from rwa_filer.boe.catalogue import SEVERITY_ERROR
 from rwa_filer.boe.engine import STATUS_FAIL, STATUS_NOT_EVALUATED, STATUS_PASS
 from rwa_filer.dash.views import REASON_TEXT, rule_label
 from rwa_filer.dash.workspace import FilingRecord
-from rwa_filer.filing import BLOCKED_BY_STRUCTURE, build_filing
+from rwa_filer.filing import BLOCKED_BY_STRUCTURE, INSTANCE_SUFFIX, build_filing, default_name
 from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
 from rwa_filer.workflow.acts import ledger_beside, ledger_for_instance, record_build, verify_filing
 from rwa_filer.workflow.adjustments import Adjustment, apply_adjustments
 from rwa_filer.workflow.ledger import read_ledger, verify_ledger
 from rwa_filer.workflow.signoff import read_signoff, signoff_path
-from rwa_filer.xbrl.writer import InstanceOptions
+from rwa_filer.xbrl.writer import InstanceOptions, UnwritableReturnError
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -251,33 +260,49 @@ def build_package(
     how far the build's validation, then its writing, has got.
 
     Raises:
-        ValueError: overrides are drafted but no author is given — an override
-            is recorded against a name — or the ledger cannot be written.
+        ValueError: the build could not be made, in words for the page:
+            overrides are drafted but no author is given (an override is
+            recorded against a name); the folder, the base name or the ledger
+            is one nothing can be written to; the system refused a write; or
+            the writer refused a fact the structure check let through.
     """
     drafts = workspace.adjustments(opened.return_id)
     author = (options.author or "").strip() or None
     if drafts and author is None:
         raise ValueError("Overrides are recorded against a name: say who is preparing the filing.")
+    problem = _unwritable(opened, options, recorded=author is not None)
+    if problem is not None:
+        raise ValueError(problem)
     ret, applied = apply_adjustments(opened.ret, drafts) if drafts else (opened.ret, ())
-    package = build_filing(
-        ret,
-        options.directory,
-        release=opened.release,
-        options=InstanceOptions(
-            monetary_decimals=options.monetary_decimals,
-            percentage_decimals=options.percentage_decimals,
-            created_at=None if options.reproducible else at,
-            declare_unreported=options.declare_unreported,
-        ),
-        name=options.name or None,
-        allow_rule_breaks=options.force,
-        always_zip=options.always_zip,
-        source_findings=opened.reading.findings,
-        adjustments=applied,
-        source=opened.validation.source,
-        progress=progress,
-        detail=opened.reading.detail,
-    )
+    try:
+        package = build_filing(
+            ret,
+            options.directory,
+            release=opened.release,
+            options=InstanceOptions(
+                monetary_decimals=options.monetary_decimals,
+                percentage_decimals=options.percentage_decimals,
+                created_at=None if options.reproducible else at,
+                declare_unreported=options.declare_unreported,
+            ),
+            name=options.name or None,
+            allow_rule_breaks=options.force,
+            always_zip=options.always_zip,
+            source_findings=opened.reading.findings,
+            adjustments=applied,
+            source=opened.validation.source,
+            progress=progress,
+            detail=opened.reading.detail,
+        )
+    except UnwritableReturnError as refusal:
+        raise ValueError(
+            f"The XBRL file could not be written: {str(refusal).rstrip('.')}. Nothing was "
+            "written. Correct the cell named — in the source, or by an override on the "
+            "template grid — and build again. The structure findings should have reported "
+            "this before the build was tried; that they did not is worth reporting."
+        ) from refusal
+    except OSError as failure:
+        raise ValueError(_write_failure(options.directory, failure)) from failure
     ledger = None
     if package.written and author is not None and package.instance_path is not None:
         ledger = ledger_for_instance(package.instance_path)
@@ -395,24 +420,128 @@ def default_directory(workspace: Workspace, opened: OpenedReturn) -> Path:
 
 
 def blocked_reason(record: FilingRecord) -> str | None:
-    """Why a build wrote nothing, in words, or ``None`` when it wrote its files."""
+    """Why a build wrote nothing, in words, or ``None`` when it wrote its files.
+
+    The words say what to do next, and for a structure finding that is never
+    "write it anyway": that choice overrides a broken rule, and cannot write a
+    fact the taxonomy has no place for. The page lists the findings themselves
+    beneath this sentence (``package.validation.structure``).
+    """
     package = record.package
     if package.written:
         return None
     if package.blocked_by == BLOCKED_BY_STRUCTURE:
         return (
             "The taxonomy cannot express part of the return, so no XBRL file can be written "
-            "until the structure findings are fixed."
+            "until the structure findings below are fixed. “Write it anyway” overrides a "
+            "broken rule only, so it does not apply here."
         )
+    blocking = len(package.validation.blocking)
     return (
-        "A published rule is broken, so nothing was written. Choose to write it anyway to "
-        "investigate it, and the manifest will record that you did."
+        f"The validation left {blocking} blocking finding{'s' if blocking != 1 else ''}, so "
+        "nothing was written. Tick “Write it anyway” on the build form to write the file "
+        "regardless — the manifest will record that you did — or resolve the findings first."
     )
 
 
 # =============================================================================
 # Private helpers
 # =============================================================================
+
+
+def _unwritable(opened: OpenedReturn, options: BuildOptions, *, recorded: bool) -> str | None:
+    """Why this build could write nothing whatever its validation finds, or ``None``.
+
+    Asked before the validation, which can take a minute on a full return: a
+    base name that is a path, a file where the folder should be, or a ledger
+    that does not verify would otherwise be met only at the build's last step.
+    Only what is certain to fail is refused here — a folder that does not exist
+    yet is made when the package is written, as it always was.
+
+    Args:
+        recorded: Whether the build is recorded in the audit ledger (it is when
+            a preparer is named), so the ledger must be one that can be extended.
+    """
+    name = options.name or ""
+    if name in (".", "..") or any(separator in name for separator in "/\\"):
+        return (
+            f"The base name {name!r} is a path, and it should be a file name: it names the "
+            "files inside the folder given under “Write to”. Leave out / and \\, or leave "
+            "it empty for the default name."
+        )
+    directory = options.directory
+    in_the_way = next(
+        (path for path in (directory, *directory.parents) if path.exists() and not path.is_dir()),
+        None,
+    )
+    if in_the_way is not None:
+        return (
+            f"The package cannot be written to {directory}: {in_the_way} is a file, not a "
+            "folder. Under “Write to”, give the folder the package should be written to."
+        )
+    if not recorded:
+        return None
+    ledger = ledger_for_instance(
+        directory / f"{options.name or default_name(opened.ret)}{INSTANCE_SUFFIX}"
+    )
+    problems = verify_ledger(ledger) if ledger.is_file() else []
+    if problems:
+        return (
+            f"The audit ledger {ledger} does not verify ({problems[0].rstrip('.')}), so this "
+            "build could not be recorded in it. Nothing was written. Restore the ledger from "
+            "a copy you trust, or build under another base name or into another folder, "
+            "which starts a new ledger."
+        )
+    return None
+
+
+def _write_failure(directory: Path, failure: OSError) -> str:
+    """Why the system refused to write the package, in words, with what to do about it.
+
+    The operating system's own text (``[Errno 13] Permission denied: ...``)
+    names neither the build nor a remedy. This names the folder the package
+    was going to, the file or folder the system stopped at, and the usual way
+    out for each kind of refusal.
+    """
+    stopped_at = Path(str(failure.filename)) if failure.filename else directory
+    if isinstance(failure, PermissionError) and stopped_at.parent == directory:
+        # A file of the package itself: the folder was there to be written to.
+        cause = (
+            f"{stopped_at} could not be written — this account is not allowed to change it, "
+            "or it is open in another program"
+        )
+        remedy = (
+            "Close any program that has the file open, or give a folder you can write to "
+            "under “Write to”"
+        )
+    elif isinstance(failure, PermissionError):
+        cause = f"this account is not allowed to write to {stopped_at}"
+        remedy = (
+            "Give a folder you can write to under “Write to”, or ask for write access to that one"
+        )
+    elif isinstance(failure, FileNotFoundError):
+        cause = f"{stopped_at} does not exist and could not be made"
+        remedy = (
+            "Check the folder under “Write to” — a drive or a network share that is not "
+            "connected reads as missing"
+        )
+    elif isinstance(failure, (NotADirectoryError, FileExistsError, IsADirectoryError)):
+        cause = f"{stopped_at} is in the way — a file where a folder is needed, or the reverse"
+        remedy = "Give another folder or base name"
+    elif failure.errno == errno.ENOSPC:
+        cause = "the disk is full"
+        remedy = "Free some space, or give a folder on another disk under “Write to”"
+    elif failure.errno == errno.EROFS:
+        cause = f"{stopped_at} is on a read-only file system"
+        remedy = "Give a folder that can be written to under “Write to”"
+    else:
+        cause = f"the system refused {stopped_at} ({failure.strerror or type(failure).__name__})"
+        remedy = "Check the folder under “Write to”"
+    return (
+        f"The package could not be written to {directory}: {cause}. {remedy}, then build "
+        "again. The validation itself ran to its end. If files of this package are in that "
+        "folder they may be incomplete: do not upload them."
+    )
 
 
 def _build_view(index: int, record: FilingRecord, *, verify: bool) -> BuildView:

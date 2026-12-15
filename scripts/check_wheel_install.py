@@ -142,17 +142,19 @@ PROBES: dict[str, InstallProbe] = {
     ),
     "rwa-filer": InstallProbe(
         import_name="rwa_filer",
-        # Every shipped release's validations deny list and publisher-issue
-        # register are package data in subdirectories of boe/data: a wheel that
-        # dropped either would run every rule the Bank's gateway has switched
-        # off, or label nothing, and ``load_deny_list`` / ``load_issues`` raise.
+        # Every shipped release's validations deny list, publisher-issue register
+        # and rule books are package data in boe/data and its subdirectories: a
+        # wheel that dropped one would run every rule the publisher's gateway
+        # has switched off, label nothing, or run no rule at all.
+        # ``load_deny_list`` / ``load_issues`` raise on a missing file.
         statements=(
             "from rwa_filer.boe.deny import load_deny_list",
             "from rwa_filer.boe.issues import load_issues",
-            "from rwa_filer.release import shipped_releases",
+            "from rwa_filer.release import release_rulebooks, shipped_releases",
             "assert all(load_deny_list(version).file for version in shipped_releases())",
             # The curated publisher-issue register, a second subdirectory of boe/data.
-            "assert all(load_issues(version).issues for version in shipped_releases())",
+            "assert all(load_issues(version).file for version in shipped_releases())",
+            "assert all(release_rulebooks(version) for version in shipped_releases())",
         ),
         commands=(
             ("rwa-filer", "--version"),

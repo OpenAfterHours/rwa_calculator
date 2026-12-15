@@ -16,6 +16,10 @@ Key responsibilities:
   the words the page that asked for it would have used — the work's own
   refusal for a condition in the data, and a plain "stopped unexpectedly" for
   anything else, which is also logged with its traceback.
+- Never end a failure with nothing to show. An exception's own text may be
+  empty (``MemoryError()``) or one bare word (``KeyError('mi53')``), and a page
+  draws an empty reason as no reason at all; so the kind of exception is always
+  part of what is kept, and an unexpected one says where its traceback is.
 - Be safe to read from the server's worker threads while the work runs.
 
 References:
@@ -188,9 +192,26 @@ def _run(task: Task, work: Work) -> None:
     try:
         destination = work(task.report)
     except REFUSALS as exc:
-        task.finish(error=str(exc), error_status=REFUSED_STATUS)
+        reason = str(exc).strip() or f"The work was refused ({type(exc).__name__}), with no reason."
+        task.finish(error=reason, error_status=REFUSED_STATUS)
     except Exception as exc:  # noqa: BLE001 - a background task must report, not vanish
         logger.exception("dashboard task %s (%s) failed", task.task_id, task.title)
-        task.finish(error=f"The work stopped unexpectedly: {exc}", error_status=UNEXPECTED_STATUS)
+        task.finish(error=_unexpected(exc), error_status=UNEXPECTED_STATUS)
     else:
         task.finish(destination=destination)
+
+
+def _unexpected(exc: Exception) -> str:
+    """What the page says of a failure that is not a condition in the data.
+
+    The exception's kind goes with its text: the text alone can be empty, or a
+    bare key. It is a defect in rwa-filer rather than something in the return
+    to correct, so the sentence says where the detail a report needs is.
+    """
+    said = str(exc).strip()
+    named = f"{type(exc).__name__}: {said}" if said else type(exc).__name__
+    return (
+        f"The work stopped unexpectedly ({named}). This is a fault in rwa-filer, not something "
+        "to correct in the return: the terminal running the dashboard has the full error, "
+        "which is what to send with a report of it."
+    )

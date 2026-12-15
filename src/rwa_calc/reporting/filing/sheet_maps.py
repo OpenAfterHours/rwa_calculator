@@ -285,8 +285,15 @@ _OF07_SHEETS: Final[tuple[SheetCode, ...]] = (
 # ── C 08.01 / C 08.02 / C 08.03 / C 08.05 (CRR / EBA) ────────────────────────
 # COREP Annex II §3.3.2 lists the CR IRB reporting classes as Total, then
 # Art. 147(2)(a)-(d) split into 10 sub-classes. The z-axis pairs each non-retail
-# class (F-IRB, A-IRB) and gives retail — where own estimates are mandatory —
-# one code each: 6 pairs + 5 retail = the 17 codes in use.
+# class (WITH own estimates of LGD and/or conversion factors — A-IRB — then
+# WITHOUT — F-IRB) and gives retail — where own estimates are mandatory — one
+# code each: 6 pairs + 5 retail = the 17 codes in use. The order within a pair,
+# and every label below, is the EBA taxonomy's own (reporting framework 3.0,
+# taxonomy 3.0.1, table C 08.01.a: sheet 0001 is "Total with own estimates of
+# LGD and/or conversion factors", member eba_AP:x66; 0002 "Total without own
+# estimates of LGD or conversion factors", eba_AP:x67). Until 2026-12-14 these
+# labels named the first code of each pair F-IRB, the wrong way round; the map
+# addresses both codes of a pair by one class key, so no figure moved.
 #
 # Read off the C 09.02 <-> C 08.01 rule family, which states the identity for
 # every C 09.02 exposure-class row (v0415_m r0010 = s0003-0004; v0420_m r0020 =
@@ -298,59 +305,69 @@ _OF07_SHEETS: Final[tuple[SheetCode, ...]] = (
 # PD floor on s0005-0017 but not s0001-0004 — sovereign exposures are the one
 # IRB class without it.
 _C08_SHEETS: Final[tuple[SheetCode, ...]] = (
-    SheetCode("0001", "Total, F-IRB", (), "COREP Annex II §3.3.2 item 1"),
-    SheetCode("0002", "Total, A-IRB", (), "COREP Annex II §3.3.2 item 1"),
+    SheetCode(
+        "0001", "Total, with own estimates of LGD (A-IRB)", (), "COREP Annex II §3.3.2 item 1"
+    ),
+    SheetCode(
+        "0002", "Total, without own estimates of LGD (F-IRB)", (), "COREP Annex II §3.3.2 item 1"
+    ),
     SheetCode(
         "0003",
-        "Art. 147(2)(a) central banks and central governments, F-IRB",
+        "Art. 147(2)(a) central governments and central banks, with own estimates (A-IRB)",
         ("central_govt_central_bank",),
         "v0415_m (C 09.02 row 0010)",
     ),
     SheetCode(
         "0004",
-        "Art. 147(2)(a) central banks and central governments, A-IRB",
+        "Art. 147(2)(a) central governments and central banks, without own estimates (F-IRB)",
         ("central_govt_central_bank",),
         "v0415_m (C 09.02 row 0010)",
     ),
     SheetCode(
-        "0005", "Art. 147(2)(b) institutions, F-IRB", ("institution",), "v0420_m (C 09.02 row 0020)"
+        "0005",
+        "Art. 147(2)(b) institutions, with own estimates (A-IRB)",
+        ("institution",),
+        "v0420_m (C 09.02 row 0020)",
     ),
     SheetCode(
-        "0006", "Art. 147(2)(b) institutions, A-IRB", ("institution",), "v0420_m (C 09.02 row 0020)"
+        "0006",
+        "Art. 147(2)(b) institutions, without own estimates (F-IRB)",
+        ("institution",),
+        "v0420_m (C 09.02 row 0020)",
     ),
     SheetCode(
         "0007",
-        "Art. 147(2)(c) corporates - SME, F-IRB",
+        "Art. 147(2)(c) corporates - SME, with own estimates (A-IRB)",
         ("corporate_sme",),
         "v0435_m (C 09.02 row 0050)",
     ),
     SheetCode(
         "0008",
-        "Art. 147(2)(c) corporates - SME, A-IRB",
+        "Art. 147(2)(c) corporates - SME, without own estimates (F-IRB)",
         ("corporate_sme",),
         "v0435_m (C 09.02 row 0050)",
     ),
     SheetCode(
         "0009",
-        "Art. 147(8) corporates - specialised lending, F-IRB",
+        "Art. 147(8) corporates - specialised lending, with own estimates (A-IRB)",
         ("specialised_lending",),
         "v0430_m (C 09.02 row 0042)",
     ),
     SheetCode(
         "0010",
-        "Art. 147(8) corporates - specialised lending, A-IRB",
+        "Art. 147(8) corporates - specialised lending, without own estimates (F-IRB)",
         ("specialised_lending",),
         "v0430_m (C 09.02 row 0042)",
     ),
     SheetCode(
         "0011",
-        "Art. 147(2)(c) corporates - other, F-IRB",
+        "Art. 147(2)(c) corporates - other, with own estimates (A-IRB)",
         ("corporate",),
         "v0425_m less v0430_m/v0435_m",
     ),
     SheetCode(
         "0012",
-        "Art. 147(2)(c) corporates - other, A-IRB",
+        "Art. 147(2)(c) corporates - other, without own estimates (F-IRB)",
         ("corporate",),
         "v0425_m less v0430_m/v0435_m",
     ),

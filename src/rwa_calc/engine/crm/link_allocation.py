@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -74,6 +75,8 @@ from rwa_calc.engine.kernels import polars_plugins
 from rwa_calc.engine.kernels.allocation import direct_level_lookup, grouped_level_lookup
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
 
@@ -387,7 +390,7 @@ class CollateralLinkAllocator:
         if library is not None:
             return ordered.lazy(), absent
 
-        slices = _residual_fill(
+        slices = _fill_kernel(ordered.height)(
             ordered.get_column("collateral_reference").to_list(),
             ordered.get_column("beneficiary_type").to_list(),
             ordered.get_column("beneficiary_reference").to_list(),
@@ -487,6 +490,22 @@ def _one_row_per_item(collateral: pl.LazyFrame, value: pl.Expr, columns: list[st
         )
         .unique(subset=["collateral_reference"], keep="first", maintain_order=True)
     )
+
+
+def _fill_kernel(edges: int) -> Callable[..., list[float]]:
+    """Use the optional extension on large link sets. Never hide a broken build."""
+    if edges < 4_096:
+        return _residual_fill
+    try:
+        native = import_module("rwa_calc_native")
+    except ModuleNotFoundError as exc:
+        if exc.name != "rwa_calc_native":
+            raise
+        return _residual_fill
+    kernel = getattr(native, "residual_fill", None)
+    if getattr(native, "ALLOCATION_API", None) != 1 or not callable(kernel):
+        raise ImportError("incompatible rwa_calc_native allocation API")
+    return kernel
 
 
 def _residual_fill(

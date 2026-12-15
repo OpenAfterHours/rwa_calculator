@@ -534,23 +534,22 @@ class _BatchPlan:
 def _plan_batch(request: BatchRequest) -> _BatchPlan:
     """Fingerprint every scope, drop the duplicates, and build the jobs.
 
-    The data signature is computed **once** and copied onto each scope's
-    fingerprint: the scopes differ only in framework / entity / basis, and
-    re-walking a multi-GB input tree once per entity would cost more than the
-    lookup saves. Fingerprinting before the batch (rather than per scope as
-    each is dispatched) is also the conservative direction — it is the same
-    pre-run convention ``run_index`` documents, so an input file changed
-    mid-batch invalidates the whole batch's reuse rather than half of it.
+    A scope can override the batch framework. Only the Basel 3.1 signature
+    includes reporting/perimeter.json, so share the pre-run fingerprint once
+    per effective framework, independently of the number of entities.
     """
-    base = run_index.compute_fingerprint(
-        data_path=request.data_path,
-        framework=request.framework,
-        reporting_date=request.reporting_date,
-        permission_mode=request.permission_mode,
-        data_format=request.data_format,
-        base_currency=request.base_currency,
-        eur_gbp_rate=request.eur_gbp_rate,
-    )
+    bases = {
+        framework: run_index.compute_fingerprint(
+            data_path=request.data_path,
+            framework=framework,
+            reporting_date=request.reporting_date,
+            permission_mode=request.permission_mode,
+            data_format=request.data_format,
+            base_currency=request.base_currency,
+            eur_gbp_rate=request.eur_gbp_rate,
+        )
+        for framework in {scope.framework or request.framework for scope in request.scopes}
+    }
     slots: list[_Slot] = []
     jobs: list[_ScopeJob] = []
     fingerprints: dict[str, run_index.CalculationFingerprint] = {}
@@ -558,8 +557,7 @@ def _plan_batch(request: BatchRequest) -> _BatchPlan:
 
     for scope in request.scopes:
         fingerprint = dataclasses.replace(
-            base,
-            framework=scope.framework or request.framework,
+            bases[scope.framework or request.framework],
             reporting_entity=scope.reporting_entity,
             reporting_basis=_basis_value(scope.reporting_basis),
         )

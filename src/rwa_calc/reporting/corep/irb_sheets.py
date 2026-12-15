@@ -64,8 +64,8 @@ Recorded decisions:
   to a neighbouring sheet.
 
 CRR is not described here. C 08.01 has its own published axis (class by own
-estimates or not) and no EBA taxonomy is held to lay it out against; the CRR
-sheets stay keyed by exposure class — see ``c08_sheets.py``.
+estimates or not, EBA taxonomy 3.0.1); the CRR sheets stay keyed by exposure
+class for now — see ``c08_sheets.py``.
 
 References:
 - PRA PS1/26 Art. 147(2), Art. 147A; Annex II §3.3.1-§3.3.2 (the OF CR IRB

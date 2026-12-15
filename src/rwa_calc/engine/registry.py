@@ -24,7 +24,14 @@ from __future__ import annotations
 
 import logging
 
-from rwa_calc.engine.orchestrator import StageSpec
+from rwa_calc.engine.orchestrator import (
+    RELEASE_AFTER_AGGREGATION,
+    RELEASE_AFTER_CALCULATORS,
+    RELEASE_AFTER_CLASSIFICATION,
+    RELEASE_AFTER_CRM,
+    RELEASE_AFTER_HIERARCHY,
+    StageSpec,
+)
 from rwa_calc.engine.stages import (
     aggregate,
     calc,
@@ -46,13 +53,35 @@ logger = logging.getLogger(__name__)
 PIPELINE_STAGES: tuple[StageSpec, ...] = (
     StageSpec("resolve_scope", scope.run, error_type="scope_error"),
     StageSpec("securitisation_allocator", securitisation.run, error_type="allocation_error"),
-    StageSpec("hierarchy_resolver", hierarchy_stage.run, error_type="resolution_error"),
+    StageSpec(
+        "hierarchy_resolver",
+        hierarchy_stage.run,
+        error_type="resolution_error",
+        release=RELEASE_AFTER_HIERARCHY,
+    ),
     StageSpec("ccr_sa_ccr", ccr.run, error_type="ccr_error"),
     StageSpec("sft_fccm", sft.run, error_type="sft_error"),
-    StageSpec("classifier", classify.run, error_type="classification_error"),
-    StageSpec("crm_processor", crm.run, error_type="crm_error"),
+    StageSpec(
+        "classifier",
+        classify.run,
+        error_type="classification_error",
+        release=RELEASE_AFTER_CLASSIFICATION,
+    ),
+    StageSpec("crm_processor", crm.run, error_type="crm_error", release=RELEASE_AFTER_CRM),
     StageSpec("re_splitter", re_split.run, error_type="re_split_error"),
-    StageSpec("calculators", calc.run, error_type="calculation_error", halt="merged"),
+    StageSpec(
+        "calculators",
+        calc.run,
+        error_type="calculation_error",
+        halt="merged",
+        release=RELEASE_AFTER_CALCULATORS,
+    ),
     StageSpec("equity_calculator", equity.run, error_type="equity_calculation_error"),
-    StageSpec("aggregator", aggregate.run, error_type="aggregation_error", halt="merged"),
+    StageSpec(
+        "aggregator",
+        aggregate.run,
+        error_type="aggregation_error",
+        halt="merged",
+        release=RELEASE_AFTER_AGGREGATION,
+    ),
 )

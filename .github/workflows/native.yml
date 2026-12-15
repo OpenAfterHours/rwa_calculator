@@ -1,0 +1,23 @@
+name: Optional native allocation
+on:
+  pull_request:
+    paths:
+      - "native/**"
+      - "src/rwa_calc/engine/crm/link_allocation.py"
+      - "tests/unit/crm/test_native_fill.py"
+      - ".github/workflows/native.yml"
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f
+      - run: uv sync --locked --python 3.13
+      - run: cargo fmt --manifest-path native/Cargo.toml --check
+      - run: uv pip install ./native
+      - run: uv run --no-sync python -c "import rwa_calc_native"
+      - run: uv run --no-sync ty check src/rwa_calc/engine/crm/link_allocation.py
+      - run: uv run --no-sync pytest -n0 tests/unit/crm/test_native_fill.py tests/unit/crm/test_collateral_link_allocation.py
+      - run: uv run --no-sync python native/benchmark.py

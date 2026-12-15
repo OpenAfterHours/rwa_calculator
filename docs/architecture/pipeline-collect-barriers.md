@@ -314,17 +314,18 @@ One execution semantics, two storage strategies:
   `end_edge_capture` in the `finally` block of the facade's `run_with_data`
   (`engine/pipeline.py`). The old module-global spill registry and `atexit` hook were
   removed — spill-file lifetime is now exactly the run's lifetime.
-- **Spill stops at the pipeline — reporting is not covered.** `spill_edges` governs the
-  eight stage edges and the branch fork; it has never reached the reporting read. Under
-  `spill_edges=True` all eight edges spill, the aggregator exit is absent from the map,
-  and `results` lands as an in-memory `DF` regardless — so `materialise_frame`'s collect
-  in the reporting generators violates no `SpillError` contract, before or after E2.
-  **But an operator who sets the flag for a memory ceiling gets no protection at
-  reporting time**, and E2 raised what they are unprotected from: the read went from ~30
-  pushed-down scans (peak ≈ the largest single population) to one full collect (peak ≈
-  the whole frame). This is a limit of the spill design's scope, not a defect introduced
-  by E2. Extending spill above the engine would mean threading a config into a layer
-  that is deliberately config-blind — cost it before assuming it is wanted.
+- **Artifact lifetimes.** The production fold drops its references to intermediate
+  bundles after their final readers in the registry. Caller-owned data, error
+  channels, the result and any buffers still referenced by lazy plans survive.
+  A standalone `run_stages` retains the full context for inspection by default.
+- **Reporting memory.** `spill_edges` applies inside the pipeline. The final
+  ledger still lands in memory. For a persisted, immutable Parquet ledger, call
+  `COREPGenerator().generate(response, low_memory=True)` or the equivalent on
+  `Pillar3Generator`. Both `generate_from_lazyframe` methods accept the same
+  keyword. This skips the up-front full-frame collect and lets templates scan
+  independently. Some templates still read every row. Expect more I/O and
+  measure peak process memory before sizing a worker. Keep the default for
+  speed and for sources that could change between reads.
 
 ---
 

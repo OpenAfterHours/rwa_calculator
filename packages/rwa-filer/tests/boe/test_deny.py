@@ -105,6 +105,31 @@ def test_a_resolved_typo_names_the_code_as_the_bank_wrote_it() -> None:
     assert "listed as boe_b04006_1" in entry.describe()
 
 
+def test_an_entry_from_another_publisher_names_it_and_its_document() -> None:
+    """A deny list is not always the Bank's: a translated rule book carries its publisher's."""
+    entry = DenyEntry(
+        "v0190_m",
+        "OTH001",
+        DENY_DEACTIVATED,
+        date(2014, 7, 17),
+        publisher="the European Banking Authority",
+        document="validation rules workbook",
+    )
+
+    assert entry.describe() == (
+        "deactivated by the European Banking Authority on 17 July 2014 (validation rules workbook)"
+    )
+
+
+def test_only_an_entry_that_names_a_publisher_records_one() -> None:
+    """The Bank's packaged list keeps the content — and so the hash — it has always had."""
+    foreign = DenyEntry("v0190_m", "OTH001", DENY_DEACTIVATED, APPLIED, publisher="P", document="D")
+
+    assert {"publisher", "document"}.isdisjoint(B0710.record())
+    assert (foreign.record()["publisher"], foreign.record()["document"]) == ("P", "D")
+    assert deny_list_from(_list(foreign).to_payload()).entries == (foreign,)
+
+
 def test_the_summary_lists_what_was_applied_and_what_was_not() -> None:
     summary = deny_summary(_list(B0710, PENDING, LATER), "PRA001", date(2026, 11, 1))
 

@@ -20,6 +20,31 @@ _EXTERNAL_RISKS = {
 }
 
 
+def signed_risk_sources(evidence: ReportingEvidence) -> pl.DataFrame | None:
+    """Re-use the renderer’s validation and row keys for drill-down."""
+    records = evidence.contributors
+    if records is None or records.is_empty():
+        return None
+    _signed_amounts(evidence, records, [], "OF 02")
+    return records.select(
+        "risk",
+        "reference_date",
+        "entity",
+        "basis",
+        "source",
+        "approved_by",
+        "own_modelled",
+        "own_standardised",
+        "standardised_floor",
+        *[
+            pl.col("risk")
+            .replace_strict({risk: refs[i] for risk, refs in _EXTERNAL_RISKS.items()})
+            .alias(label)
+            for i, label in enumerate(("own_row", "floor_row"))
+        ],
+    )
+
+
 def apply_external_contributions(
     own: pl.DataFrame | None,
     floor: pl.DataFrame | None,

@@ -32,7 +32,7 @@ import re
 from datetime import date
 from pathlib import Path
 
-from rwa_filer.boe.issues import load_issues
+from rwa_filer.boe.issues import IssueRegister, load_issues
 from rwa_filer.boe.issues_document import render_document
 from rwa_filer.release import release_deny_list, release_rulebook
 
@@ -45,6 +45,18 @@ ORACLE = (
     / "oracles"
     / "publisher_issues_oracle.json"
 )
+
+
+def test_a_register_with_no_issue_has_no_part_in_the_document() -> None:
+    """A release nobody has found an issue in has nothing to send its publisher."""
+    # Arrange
+    register = load_issues(RELEASE)
+
+    # Act
+    text = render_document([IssueRegister.empty("9.9.9"), register])
+
+    # Assert
+    assert text == render_document([register])
 
 
 def test_the_rule_book_line_says_how_many_rules_the_gateway_runs_after_the_deny_list() -> None:

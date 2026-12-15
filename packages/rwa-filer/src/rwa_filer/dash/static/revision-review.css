@@ -10,6 +10,15 @@
 .revision-files strong { color: var(--fg); font-weight: 600; }
 .revision-scope { margin: 0; font-size: 14px; color: var(--muted); }
 .revision-scope a { color: var(--warn); text-decoration: underline; text-underline-offset: 3px; }
+.revision-compared { margin: 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.revision-compared strong { color: var(--fg); font-weight: 600; }
+.revision-compared a { margin-left: 6px; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+.revision-template-chooser > summary { width: max-content; color: var(--muted); font-size: 14px; cursor: pointer; }
+.revision-template-form { margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.revision-template-form p { margin: 0 0 10px; }
+.revision-template-list { display: grid; gap: 8px; max-height: 336px; overflow-y: auto; margin-bottom: 12px; padding-right: 6px; }
+.revision-template-list label { display: grid; grid-template-columns: auto max-content minmax(0, 1fr); align-items: baseline; gap: 0 8px; font-size: 14px; cursor: pointer; }
+.revision-template-list label .small { overflow-wrap: anywhere; }
 .revision-evidence { min-width: 0; }
 .revision-evidence [hidden] { display: none; }
 .revision-tabs { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }

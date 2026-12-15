@@ -49,6 +49,75 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-15 — the referee's verdict on six OF 08.01 rules followed Python's hash seed
+
+- **Defect**: Arelle 2.47.5 builds the list of aspects it partitions a sequence
+  variable's facts on (`arelle/formula/FormulaEvaluator.py::orderAspects`)
+  through a dict keyed by each dimension's local name. `eba_dim:MCB` and
+  `boe_dim:MCB` (and likewise `MCV` and `TYH`) count as one there, and which
+  one Arelle keeps follows the iteration order of a set of QNames: the
+  process's string-hash seed. When it drops `eba_dim:MCB`, OF 08.01 row 0017
+  (revolving loan commitments, the one row that reports an EBA `MCB` member)
+  falls into one sequence with row 0010. The row-sum rules `boe_b0743`,
+  `_b0746`, `_b0747`, `_b0750`, `_b0751` and `_b1040` then gain unsatisfied
+  evaluations whatever is filed. The referee reported them as a disagreement
+  with the engine, which was right. arelle-release 2.48.1 has the same code.
+- **Rule**: **Not a regulatory escape.** The filed figures and the native
+  engine's verdicts were right. Arelle's second opinion was wrong, on about
+  half of all worker processes, for any return that reports row 0017. That
+  includes a user's `rwa-filer referee` run on every released version that
+  ships the referee.
+- **Origin**: Arelle, not this repository. It became visible when #610
+  (`f899bc95`, 2026-12-05) put row 0017 into the `irb-shapes` golden return.
+  The Referee Differential workflow was red on `master` from that merge until
+  this fix, on `irb-shapes`, `declined-guarantee`, `qrre-headroom` and
+  `qrre-mof`, varying from run to run.
+- **Escape class**: `caught-and-parked`. The same six rules had already given
+  two different counts when the sample oracles were measured. The difference
+  was recorded as `batching_artefact`, with an explanation nobody tested: that
+  a run of many assertions counts more than the same rules run alone. The
+  batched and isolated runs were two processes, so they had two hash seeds.
+  The record held the counts, and the wrong explanation became their resting
+  place. Two things slowed the diagnosis when the gate went red. Its workflow
+  uploaded no worker results, so the artifact showed that rules disagreed but
+  not which facts did it. And the workflow is not a required check, so ten
+  days of red on `master` reached no one.
+- **Gate change**:
+  - `rwa_filer.referee.worker.repair_order_aspects` makes Arelle keep every
+    aspect, ordered by local name with the namespace breaking a tie. The
+    runner asks every worker for it (`ARELLE_REPAIRS`, so it is part of the
+    cache key and is named in every result).
+  - `packages/rwa-filer/tests/referee/test_runner.py` pins the repair and the
+    spec that asks for it.
+  - `packages/rwa-filer/tests/referee/test_real_arelle_repairs.py` runs the
+    evaluator of a real Arelle (opt-in, `RWA_FILER_ARELLE_PYTHON`). It
+    requires the repaired order to keep both `MCB` dimensions. It also
+    requires stock Arelle still to drop one, so a release that fixes this
+    fails the test and makes someone re-measure rather than leave a repair
+    that no longer repairs anything.
+  - The workflow now uploads each worker's result (`chunk*.json`: counts and
+    the facts of each broken evaluation) and the instances it read.
+  - The two sample oracles' `batching_artefact` notes now give the cause.
+- **Verified red**:
+  - On the unfixed worker, `test_real_arelle_repairs.py` failed with
+    `AttributeError: ... has no attribute 'repair_order_aspects'`, and its stock
+    probe kept one `MCB` dimension of two, on both 2.47.5 and 2.48.1.
+  - The `irb-shapes` chunk holding the six rules was run under
+    `PYTHONHASHSEED` 0 to 13. Unrepaired, `boe_b0746` came out `[22, 2]` under
+    seeds 5 to 10 and 13 and `[22, 0]` under the rest, the same for each seed
+    on a rerun. Repaired, all 297 rules of the chunk gave seed 0's counts under
+    all 14 seeds.
+  - The full `scripts/referee_differential.py --check --no-cache` failed on
+    the four returns above without the repair. With it, all 33 golden returns
+    agree on all 1,441 rules, with no count differences.
+- **Not covered**: the EBA 3.0 sample's six C 06.02 existence rules
+  (`e8707_e` to `e8712_e`) still give the same verdict as Arelle with half
+  its count. That difference is parked too. It has not been run under several
+  seeds, so whether it is this defect is not known.
+- **Lesson**: an Arelle count that differs between two runs of the same rules
+  is a defect to find, not a property of batching. Run it under two hash seeds
+  before writing an explanation.
+
 ## 2026-12-15 — a forced build failed with a message that named no cell
 
 A user of the `rwa-filer` dashboard reported that a return with blocking

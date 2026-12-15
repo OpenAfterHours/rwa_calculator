@@ -96,6 +96,8 @@ _STDOUT_FD = 1
 _STDERR_FD = 2
 #: Marks the replacement match filter, so that it is installed once.
 _REPAIRED = "repaired_match_any"
+#: Marks the replacement aspect ordering, so that it is installed once.
+_REPAIRED_ORDER = "repaired_order_aspects"
 
 #: (seconds since start, level name, message code, text, log refs)
 _Record = tuple[float, str, str, str, list[dict[str, Any]]]
@@ -220,8 +222,52 @@ def repair_match_any() -> None:
     match_filter.filter = filter_
 
 
+def repair_order_aspects() -> None:
+    """Make Arelle split a sequence variable's facts on every aspect it should.
+
+    A variable bound as a sequence (``bindAsSequence="true"``) takes its facts
+    in partitions: facts that agree on every uncovered aspect are one sequence.
+    ``FormulaEvaluator.orderAspects`` puts those aspects in order through a
+    dict keyed by each dimension's LOCAL name, so of two dimensions that share
+    one it keeps whichever it meets last. The Banking Taxonomy has three such
+    pairs — ``eba_dim:MCB`` and ``boe_dim:MCB``, ``MCV`` and ``TYH`` likewise —
+    and which one survives follows the iteration order of a set of QNames: the
+    process's string-hash seed. When ``eba_dim:MCB`` is the one dropped, facts
+    that differ only in it fall into one partition: OF 08.01 row 0017, the one
+    row that reports it, is summed with row 0010 in the same evaluation, and
+    the row-sum rules (``boe_b0743``, ``_b0746``, ``_b0747``, ``_b0750``,
+    ``_b0751``, ``_b1040``) report extra evaluations, some unsatisfied, in
+    about half of all processes.
+
+    The replacement keeps every aspect. It orders them as Arelle does — by
+    local name, or the aspect code for the others — with the namespace
+    breaking a tie, so the order no longer depends on how the set iterates.
+    The order only decides which aspect is compared first; the partition is
+    the same either way. Idempotent.
+    """
+    importlib.import_module("arelle.ModelFormulaObject")  # first: it imports the evaluator
+    evaluator: Any = importlib.import_module("arelle.formula.FormulaEvaluator")
+    qname_type = importlib.import_module("arelle.ModelValue").QName
+    if getattr(evaluator.orderAspects, _REPAIRED_ORDER, False):
+        return
+
+    def key(aspect: Any) -> tuple[str, str]:
+        if isinstance(aspect, qname_type):
+            return aspect.localName, aspect.namespaceURI or ""
+        return str(aspect), ""
+
+    def order_aspects(aspects: Any) -> list[Any]:
+        return sorted(set(aspects), key=key)
+
+    setattr(order_aspects, _REPAIRED_ORDER, True)
+    evaluator.orderAspects = order_aspects
+
+
 #: The changes to Arelle's behaviour a spec may ask for, by name.
-REPAIRS: dict[str, Any] = {"match_any": repair_match_any}
+REPAIRS: dict[str, Any] = {
+    "match_any": repair_match_any,
+    "order_aspects": repair_order_aspects,
+}
 
 
 def end_process(code: int) -> NoReturn:

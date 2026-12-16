@@ -352,6 +352,7 @@ def test_written_anyway_despite_a_structure_finding_lists_the_cells_left_out(
     left_out = page[page.index('id="left-out"') : page.index('id="signoff"')]
     assert "OF07.00.01.01[z0008][r0010][c9999]" in left_out and "STR002" in left_out
     assert "not the whole return" in left_out
+    assert "Diagnostic file only. Do not submit." in page
     assert "Upload the instance as it is" not in page
     (instance,) = (tmp_path / "out").glob("*.xbrl")
     assert instance.read_text().count("<eba_met:") == 2
@@ -391,6 +392,48 @@ def test_a_file_written_anyway_records_how_many_cells_it_left_out_in_the_ledger(
     assert entry.event == EVENT_BUILD
     assert (entry.payload["forced"], entry.payload["submittable"]) == (True, False)
     assert entry.payload["left_out"] == 1
+
+
+@pytest.mark.parametrize("always_zip", ["", "yes"])
+def test_a_forced_coarse_accuracy_build_is_diagnostic_even_without_omissions(
+    client: TestClient, workspace: Workspace, tmp_path: Path, always_zip: str
+) -> None:
+    opened = _opened(
+        workspace,
+        tmp_path,
+        "table,sheet,row,column,value,decimals\nOF08.03.01.01,0012,0070,0010,101000,-6\n",
+    )
+    out = tmp_path / "out"
+
+    response = _build_response(client, opened, out, force="yes", always_zip=always_zip)
+
+    assert response.status_code == 200
+    page = response.text
+    assert "Package written" in page
+    assert "Diagnostic file only. Do not submit." in page
+    assert "Upload the instance as it is" not in page and "Upload <span" not in page
+    assert "before you upload" not in page
+    assert 'id="left-out"' not in page
+    (manifest_path,) = out.glob("*.manifest.json")
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["validation"]["submittable"] is False and "left_out" not in manifest
+    assert "STR012" in {finding["code"] for finding in manifest["validation"]["findings"]}
+    assert bool(list(out.glob("*.zip"))) == bool(always_zip)
+
+
+@pytest.mark.parametrize("always_zip", ["", "yes"])
+def test_a_submittable_package_keeps_the_upload_guidance(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path, always_zip: str
+) -> None:
+    make_fileable(client, broken)
+    page = _build(client, broken, tmp_path / "out", always_zip=always_zip)
+
+    assert "Package written" in page and "Do not submit" not in page
+    if always_zip:
+        (archive,) = (tmp_path / "out").glob("*.zip")
+        assert f'Upload <span class="mono">{archive.name}</span>.' in page
+    else:
+        assert "Upload the instance as it is" in page
 
 
 def test_a_build_that_left_nothing_out_says_nothing_of_it(

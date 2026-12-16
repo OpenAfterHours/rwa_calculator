@@ -784,8 +784,12 @@ def _build(args: argparse.Namespace) -> int:
         f"cell(s), {len(instance.filing_indicators)} template(s) reported, "
         f"{len(instance.content):,} bytes."
     )
+    submittable = package.validation.is_submittable
     if package.zip_path is not None:
-        _out(f"Wrote {package.zip_path} — this is the file to upload.")
+        upload_note = " — this is the file to upload" if submittable else ""
+        _out(f"Wrote {package.zip_path}{upload_note}.")
+    if not submittable:
+        _out("Diagnostic file only. Do not submit.")
     _out(f"Wrote {package.manifest_path}")
     if package.left_out:
         _out(_left_out_text(package.left_out))
@@ -805,7 +809,7 @@ def _build(args: argparse.Namespace) -> int:
         except ValueError as exc:
             return _fail(str(exc))
         _out(f"Recorded in {ledger}")
-    return EXIT_OK if package.validation.is_submittable else EXIT_FAILED
+    return EXIT_OK if submittable else EXIT_FAILED
 
 
 def _why_not_written(package: FilingPackage, *, forced: bool) -> str:

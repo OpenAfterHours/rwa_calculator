@@ -12,6 +12,9 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ### Changed
 - (Next release changes will go here)
 
+### Fixed
+- **The referee no longer reports six OF 08.01 rules broken on a return that meets them.** When Arelle groups the facts a rule sums, it keys the dimensions by local name alone. The EBA's `MCB`, `MCV` and `TYH` and the Bank of England's dimensions of the same names therefore count as one, and which one Arelle keeps depends on Python's hash seed for the process. On about half of all worker processes, row 0017 of OF 08.01 (revolving loan commitments, the one row reporting an EBA `MCB` member) was summed with row 0010. Rules `b0743`, `b0746`, `b0747`, `b0750`, `b0751` and `b1040` then came out unsatisfied whatever was filed, and `rwa-filer referee` reported a disagreement the engine was right about. The worker now orders the dimensions by local name and namespace (`order_aspects`, named in every result with the other repairs). Measured on arelle-release 2.47.5; 2.48.1 has the same code. The sample oracles' `batching_artefact` was this defect too: its "batched" and "isolated" runs were two processes, not two batch sizes. [The referee](https://openafterhours.github.io/rwa_calculator/rwa-filer/reference/#the-referee)
+
 ---
 
 ## [0.1.16] - 2026-12-15

@@ -3,6 +3,7 @@
 {% block container_mod %}container--wide{% endblock %}
 
 {% block content %}
+{% set sourced = panel.basis == "PRA001" %}
 <div class="page-intro">
   <p class="muted"><a href="{{ panel.back_url }}">← Back to {{ panel.template_title }}</a></p>
 
@@ -24,7 +25,7 @@
   {% endif %}
   <div class="stat">
     <div class="stat-num">{{ "{:,}".format(panel.total_rows) }}</div>
-    <div class="stat-lbl">Contributing legs</div>
+    <div class="stat-lbl">{{ "Source records" if sourced else "Contributing legs" }}</div>
   </div>
 </div>
 
@@ -34,7 +35,7 @@
 {% if panel.reconciles is not none %}
 <div class="callout {{ 'info' if panel.reconciles else 'error' }}">
   {% if panel.reconciles %}
-  The contributing legs reconcile to the reported figure{% if panel.sign == 'negated' %} (allowing for
+  The {{ "source records" if sourced else "contributing legs" }} reconcile to the reported figure{% if panel.sign == 'negated' %} (allowing for
   the deduction-column sign convention){% endif %}.
   {% else %}
   The contributing legs do <strong>not</strong> reconcile to the reported figure — this is a defect,
@@ -55,7 +56,7 @@
     of this row.</p>
   {% endif %}
 
-  {% if panel.kind == 'rows' %}
+  {% if panel.kind == 'rows' and not sourced %}
   <p><strong>A leg is included when:</strong></p>
   {% if panel.criteria %}
   <ul>{% for c in panel.criteria %}<li class="mono">{{ c }}</li>{% endfor %}</ul>
@@ -66,15 +67,20 @@
 
   <p><strong>Population:</strong></p>
   <ul>{% for step in panel.scope %}<li>{{ step }}</li>{% endfor %}</ul>
-  <p class="muted">Basis: <span class="mono">{{ panel.basis }}</span> — the sealed per-exposure ledger.</p>
+  <p class="muted">Basis: <span class="mono">{{ panel.basis }}</span> — {{ "the selected report and its source records" if sourced else "the sealed per-exposure ledger" }}.</p>
 </div>
 
 {% if panel.total_rows %}
 <div class="panel">
+  {% if sourced %}
+  <h3>Source records</h3>
+  <p class="muted">The contribution column shows each record’s amount. Grouped identifiers identify the records combined before measuring that amount.</p>
+  {% else %}
   <h3>Contributing exposure legs</h3>
   <p class="muted">A guaranteed exposure is split into legs (guaranteed / retained), so a row here is a
   <em>leg</em>, not necessarily a whole exposure — see <span class="mono">reporting_leg_role</span>.
   Largest contributor first.</p>
+  {% endif %}
   <div class="table-wrap">
     <table class="data">
       <thead>

@@ -461,11 +461,11 @@ def cell_lineage(  # noqa: PLR0913 - the cell key plus paging
     self-describing — and returns ``cell_value`` AS REPORTED (read from the
     generated template, never recomputed) alongside the contributing ledger legs.
 
-    A template with no lineage (only C 02.00, the imperative kernel hybrid) or a
+    A template with no lineage or a
     cell that is not on the template is a clean 404, never a re-derived guess.
     """
     response = _require_run(run_id)
-    if not lineage.is_instrumented(template):
+    if not lineage.is_instrumented(template, response.framework):
         raise HTTPException(
             status_code=404,
             detail=f"template {template!r} is not instrumented for lineage",
@@ -475,7 +475,17 @@ def cell_lineage(  # noqa: PLR0913 - the cell key plus paging
         # A distinct refusal: the sheet exists and the cell has a value, but it
         # is a sum of other sheets and has no population of its own.
         raise HTTPException(status_code=404, detail=summed)
-    resolver = lineage.sheet_lineage(response, template, sheet or None)
+    # Bind source-backed cells to the report shown by /templates, including
+    # its sign-offs and controls. Ordinary ledger queries remain sheet-local.
+    bundles = (
+        get_template_bundles(run_id)
+        if response.framework == "BASEL_3_1"
+        and (template in lineage.CCR_TEMPLATES or template in {"of_02_01", "c_02_00"})
+        else None
+    )
+    resolver = lineage.sheet_lineage(
+        response, template, sheet or None, corep_bundle=bundles.corep if bundles else None
+    )
     query = resolver.query(row, col) if resolver is not None else None
     if resolver is None or query is None:
         raise HTTPException(

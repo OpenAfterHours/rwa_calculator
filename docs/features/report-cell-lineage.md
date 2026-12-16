@@ -3,7 +3,7 @@
 Ask a reported figure where it came from: **which exposures and which rules produced this cell?**
 
 Given a cell address — template, sheet, row ref, column ref — lineage answers what the cell *means*
-(its metric, its filter criteria, the scope of its population) and lists the ledger legs that fed it.
+(its metric, its filter criteria, the scope of its population) and lists the contributing ledger legs or reporting controls.
 
 ## Using it
 
@@ -14,9 +14,9 @@ drill-down page shows:
   deduction-column sign convention — a mismatch is flagged as a defect, not hidden);
 - what the cell measures, and the criteria a leg must satisfy to be counted;
 - the population the criteria were applied to;
-- the contributing exposure legs, largest first.
+- the contributing legs or source records, largest first.
 
-Cells are only offered as links on templates that have lineage — a link never leads to a shrug.
+For an approach total with no underlying ledger of its own, open the relevant class sheet.
 
 ## The key idea: lineage is a query, not an index
 
@@ -100,7 +100,9 @@ exposure) or `derived` (a discriminator the template computes for its own row st
 risk-weight band). `scope` names the population steps that ran before the predicate. Together they are
 the full, reviewable answer to "which rules contributed".
 
-Everything runs on `basis: aggregator_exit` — the sealed per-leg ledger.
+The sealed ledger has `basis: aggregator_exit`. Source-backed PRA001 cells use `basis: PRA001`
+and a `contribution` column. The reported figure and contribution total cover the full population,
+even when the response contains only one page. Ratios have no additive total.
 
 !!! success "What it found first: a scope note that was not true"
     The `scope` line above used to read *"Standardised-approach legs, plus FCCM SFT rows (SA-CCR
@@ -130,44 +132,47 @@ and **CR10** (slotting specialised lending + CRR simple-RW equity, per subtempla
 **CR4** (SA exposure and CRM effects), **CR5** (SA risk-weight allocation), **CR6-A** (scope of IRB
 use), **CR7** (credit-derivatives effect on RWEA), **CR8** (IRB RWEA flow) and the Basel-3.1-only
 **CMS1** / **CMS2** (modelled vs standardised RWEA, by risk type / by asset class); and the
-**single-frame** COREP counterparty-credit-risk templates **C 34.01** (SA-CCR analysis by approach),
-**C 34.08** (CCP exposures) and the Basel-3.1-only **C 34.04** (CVA capital); and the **multi-sheet**
-**C 34.02** (SA-CCR EAD per netting set — one sheet per netting set).
+Pillar 3 **CCR1/2/3/8** family.
 
-That is the full COREP credit-risk estate (C 07.00, C 08.01–07, C 09.01/02), the full Pillar 3 estate
-(OV1, CR4–CR10, CMS1/2), all four in-scope **C 34** counterparty-credit-risk templates and — with
-R27c — the Pillar 3 **CCR1/2/3/8** family (CCR by approach, CVA capital, CCR by risk weight, CCP
-exposures). That leaves a **single** imperative residual: **C 02.00** (own-funds requirements) is a
-pre-pass kernel-plus-thin-shell hybrid that never runs through the executor, so it exposes no
-`TemplateSpec` to read — the only uninstrumented template. A lineage request for it — or for any cell
-not on a template — returns a clean `404`: *no lineage*, never a re-derived guess. **CR9.1** is a
-softer gap:
-it *is* instrumented, but the engine produces neither `ecai_pd_mapping` nor
-`external_rating_equivalent`, so it is empty on the real portfolio (the recorded S1 accept-empty
-decision) and comes alive only on a seeded ECAI book — so it carries a seeded unit pin rather than an
-acceptance tie-out.
+### PRA001 counterparty credit risk and firm totals
 
-**C 34.01**, **C 34.04** and **C 34.08** are the R27a instrumentation — the first
-counterparty-credit-risk templates, and the first to tie out against a *separate* source (the rich
-reporting portfolio has no derivatives, so they run against the CCR derivatives oracle). All three are
-single-frame. **C 34.01** pre-filters its plan frame to the SA-CCR netting-set population (the CR8
-pattern — the synthetic `ccr__` rows, FCCM SFTs excluded), so both cells sum the whole frame. **C
-34.08** keys three heterogeneous populations on one full-ledger plan: rows 0010/0020 partition the CCP
-subset (`cp_entity_type == ccp`) by the derived `c34_qccp` flag (`cp_is_qccp.fill_null(True)` — a
-bilateral OTC counterparty reaches NEITHER row, the R5 CCP restriction), while row 0030 keys the
-`CCR_DEFAULT_FUND` risk type — its own population. **C 34.04** (Basel 3.1 only, and only when a
-positive `cva_rwa` is present) reads the portfolio BA-CVA roll-up as a broadcast per-row constant
-(`FirstNonNull`, the OV1 row-26 idiom): a row-backed cell that does not reconcile to a signed total,
-and — having no producing golden fixture — pinned by the CVA-A1 unit estate plus a seeded lineage unit
-pin rather than an acceptance tie-out.
+Use the bundle from the report being reviewed. It retains a snapshot of the supplied CCR controls
+and signed contributions. The template viewer and REST endpoint use the cached preview for that run.
+For a separate reporting revision generated with additional controls, pass that bundle in Python.
 
-**C 34.02** (SA-CCR EAD per netting set) is the R27b instrumentation — the first **multi-sheet** C 34
-template. It keys one sheet per netting set on the `netting_set_id` stripped from the `ccr__` reference
-prefix (the C 08.04 pattern), each sheet's plan frame that netting set's slice of the same SA-CCR
-population C 34.01 reports whole (FCCM SFTs excluded). The single row 0010 sums that netting set's
-`ead_final` (CRR Art. 274(2) EAD = alpha * (RC + PFE) per netting set), so the tie-out sweep reconciles
-a per-sheet summed cell to the reported figure on the QCCP netting set the CCR derivatives oracle
-produces.
+```python
+from rwa_calc.reporting.corep.generator import COREPGenerator
+from rwa_calc.reporting.lineage import drilldown
+
+report = COREPGenerator().generate(
+    response,
+    ccr_reporting_inputs=controls,
+    output_floor_summary=response.output_floor_summary,
+)
+cell = drilldown(response, "c34_02", "0030", "0200", sheet="all", corep_bundle=report)
+```
+
+| Template | Source for a numeric cell |
+|---|---|
+| C 34.01 | Month-end record, with gross positions, internal hedges and accounting assets. |
+| C 34.02 | The `all` and `excluding_ccps` sheets separate the two populations. A counterparty counts once. Trade counts, notional and SA-CCR components use one row per method and netting set. Posted and received margin split after netting by agreement. EAD and RWEA include each capital leg, using pre-floor RWEA where present. |
+| C 34.03 | The `sa_ccr` sheet counts distinct trades. Market values and add-ons use the renderer’s grouping. Currency labels identify the ranked rows. |
+| C 34.08 | Collateral records at fair value, including direction, margin type and segregation. |
+| C 34.10 | CCP trade legs, venue or initial margin records and default fund charges. The total includes the contributing children once. |
+| OF 34.07 | The class sheet uses the same PD-band predicates as OF 08.03. Row 0180 spans the bands. The approach total sheets direct reviewers to their class sheets. |
+| OF 02.01 | Rows 0050 to 0070 identify signed market, operational and settlement amounts. Row 0080 combines these records with the ledger, including any calculated BA-CVA charge. |
+| OF 02.00 | With signed external risks, the available drill-downs cover their rows, the firm U-TREA total when the comparison is available, and the adjusted floor and signed adjustment when applied. Other own-funds rows have no drill-down. |
+
+Missing controls leave the relevant cells unavailable. A mismatched approval that suppresses OF 02
+also suppresses its drill-down. A recorded nil contribution remains visible as zero. These checks
+explain reported cells and do not change the filing decision.
+
+Archived CRR C 34.02 retains one sheet per netting set. Its C 34.01 and C 34.08 layouts remain
+separate from PRA001. Basel 3.1 never falls back to the archived spec for the same coordinate.
+C 34.04 and OF 25 have no PRA001 source drill-down here. An unsupported cell returns `None` in
+Python or HTTP 404.
+
+### Other ledger templates
 
 **C 09.01**, **C 09.02** and **CR6** are the R25 instrumentation. The two **C 09** geo templates are
 the first **C 09-family** sign-aware sweep: their plans pass the CRR supporting-factor adjustment
@@ -208,7 +213,7 @@ RWEA flow — its provider drills the **current-period** view (no prior frame), 
 a `prior_period` cell) and residual (row 0080, a `formula` deriving from it) rows are **refused** with
 the same distinct `404` as CR8's opening/residual rows, while the reported generator keeps threading
 the prior frame. **C 08.07** and **OF 02.01** each carry post-execute passes (C 08.07's col-0040
-percentage rescale and its fixed structural-null rows; OF 02.01's fixed out-of-scope rows) that live on
+percentage rescale and its fixed structural-null rows; OF 02.01's signed external amounts) that live on
 the *reported* frame — the drill-down reads a cell's value from there, so it honours them rather than
 contradicting the sheet.
 

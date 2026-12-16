@@ -10,7 +10,7 @@
   "facts": 22870
  },
  "batching_artefact": {
-  "_note": "As in the credit-risk oracle: a run that evaluates many assertions in one session reported more unsatisfied evaluations for these six rules than each reports when run alone (measured on the credit-risk carve, whose facts for these tables are the same). The verdict is FAIL either way. `rules` holds the isolated counts.",
+  "_note": "As in the credit-risk oracle (same six rules, same facts for these tables): one Arelle process reported more evaluations, and more of them unsatisfied, than another. It was not batching. Arelle 2.47.5's formula evaluator keys the aspects it partitions a sequence variable on by local name, so eba_dim:MCB/MCV/TYH and boe_dim:MCB/MCV/TYH collapse to one each, and which survives follows the process's string-hash seed. The 'batched' and 'isolated' runs were two processes. The referee repairs the evaluator (referee.worker.repair_order_aspects). The verdict is FAIL either way. `rules` holds the isolated counts, the ones the scope allows.",
   "rules": {
    "boe_b0743": {
     "batched": [

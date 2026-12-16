@@ -1296,8 +1296,8 @@ under a container's memory limit, where that is less), one per CPU at most;
 worker that is killed, or that returns no verdict for a rule, makes the run
 incomplete, and an incomplete run never counts as agreement.
 
-The referee changes Arelle's behaviour in two places, both measured on
-arelle-release 2.47.5 and both stated in every result.
+The referee changes Arelle's behaviour in three places, all measured on
+arelle-release 2.47.5 and all stated in every result.
 
 - It loads Arelle's math-functions plug-in. Two PRA001 rules call a logarithm
   function that is off by default, and without it Arelle evaluates none of the
@@ -1305,6 +1305,14 @@ arelle-release 2.47.5 and both stated in every result.
 - It hands a match filter marked `matchAny` its single matched fact as a list of
   one. Without that, Arelle matches nothing, and twelve PRA001 rules that join
   two tables on a desk number are reported broken whatever is filed.
+- It tells apart two dimensions that share a local name. When Arelle groups the
+  facts a rule sums, it keys the dimensions by local name only, so the EBA's
+  `MCB`, `MCV` and `TYH` and the Bank's dimensions of the same names count as
+  one, and which one it keeps depends on Python's hash seed for the process.
+  On about half of all runs it then adds row 0017 of OF 08.01 (revolving loan
+  commitments) into row 0010, and six row-sum rules on that table come out
+  broken whatever is filed. The referee sorts the dimensions by local name and
+  namespace instead, and keeps them all.
 
 It also drops one filing-rule message, `EBA.3.1` ("only one currency"), which
 Arelle raises on the Bank's own multi-currency MREL sample.

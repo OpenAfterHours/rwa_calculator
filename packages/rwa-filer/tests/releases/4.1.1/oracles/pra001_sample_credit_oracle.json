@@ -16,7 +16,7 @@
  },
  "rules_skipped_precondition_false": 985,
  "batching_artefact": {
-  "_note": "In the 4-chunk run Arelle reported a few more unsatisfied evaluations for these rules than when each was run on its own; the verdict (FAIL) is the same. The counts above are the isolated ones, which are also the largest the scope allows (listed rows x 2 sheets).",
+  "_note": "In the 4-chunk run Arelle reported a few more evaluations, and more of them unsatisfied, for these rules than when each was run on its own; the verdict (FAIL) is the same. The cause was not batching but Arelle 2.47.5's formula evaluator, which keys the aspects it partitions a sequence variable on by local name: eba_dim:MCB/MCV/TYH and boe_dim:MCB/MCV/TYH collapse to one each, and which survives follows the process's string-hash seed, so two processes can count differently. The referee repairs it (referee.worker.repair_order_aspects). The counts above are the isolated ones, which are also the largest the scope allows (listed rows x 2 sheets).",
   "rules": {
    "boe_b0743": {
     "batched": [

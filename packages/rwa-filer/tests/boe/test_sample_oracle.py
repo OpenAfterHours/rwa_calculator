@@ -190,8 +190,8 @@ def test_every_rule_pra001_enforces_is_counted_as_arelle_counts_it(
 
     Two families are recorded with the oracle rather than taken from the raw
     run, each for a measured reason the fixture states: six rules whose count
-    a batched Arelle run inflates, and twelve join rules stock Arelle cannot
-    match at all.
+    stock Arelle varies with the process's hash seed, and twelve join rules
+    stock Arelle cannot match at all.
     """
     # Act
     expected = all_tables_oracle["rules"]

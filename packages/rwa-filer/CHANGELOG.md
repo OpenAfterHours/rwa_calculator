@@ -10,6 +10,13 @@ and released independently of `rwa-calc`; its release tags are prefixed
 - (Next release changes will go here)
 
 ### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.1.17] - 2026-12-16
+
+### Changed
 - **Write it anyway now gives a file when a structure finding stands too.** `rwa-filer build --force` and the dashboard's *Write it anyway* overrode a broken published rule only: a structure finding stopped the file whatever was chosen, and the dashboard withdrew the box while one stood. Both now write the file. It holds every fact the taxonomy can express and leaves out the rest — the cells that findings `STR001` to `STR004`, `STR006` and `STR007` name, and any cell that cannot be written for want of one of them, such as a figure in an open row whose key is among them. Nothing else about a written fact changes: each is written exactly as it would be in a return without the cells left out.
 - **A file written despite a structure finding says what it left out.** `build` prints the cells, the dashboard lists them under *This file is not the whole return* (cell, finding, what it holds, why it is not in the file), the manifest records them under a new `left_out` key (present only when something was left out: `cells`, `by_finding`, and the first 500 `listed`), and the ledger's build entry counts them as `left_out`. Such a file is for looking at, not for filing: the exit code, the manifest and the sign-off form still say the return is not submittable, and the dashboard does not tell you to upload it. Where the return holds no fact the taxonomy can express, nothing is written even when asked, and the page and the command say so. A return read from an XBRL file also lists each fact of that file the reader could place in no cell (`XBR001`, `XBR002`): it never became part of the return, so the new file is short of the source by it.
 - **The other structure findings leave their facts in a forced file as the return gives them.** A cell given twice with one value is written once (`STR005`); an invalid entity identifier or currency (`STR008`), filing indicator (`STR010`) or monetary accuracy (`STR012`, which used to stop a forced build) is written as stated. A reporting currency that is not a code is written into the unit with its letters and digits only (`XXX` when it has none), so the file is well-formed whatever the header holds.

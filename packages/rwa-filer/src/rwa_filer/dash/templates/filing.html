@@ -8,7 +8,7 @@
 <div>
   <div class="small muted">Build &amp; sign off</div>
   <h1>Build, sign off, verify</h1>
-  <p class="lede">Write the XBRL filing package, record who approved it against the file's checksum, and check that the file you upload is the file that was approved. Each step is the one <span class="mono">rwa-filer build</span>, <span class="mono">signoff</span> and <span class="mono">verify</span> take, and records the same things.</p>
+  <p class="lede">Write the XBRL filing package, record who approved it against the file's checksum, and check that the built files still match the approval. Each step is the one <span class="mono">rwa-filer build</span>, <span class="mono">signoff</span> and <span class="mono">verify</span> take, and records the same things.</p>
 </div>
 
 {% if error %}
@@ -19,7 +19,7 @@
   <li class="step done"><span class="num">✓</span><span><strong>Validate</strong><span class="small muted">{{ "submittable" if current.validation.is_submittable else current.validation.blocking | length ~ " blocking" }}{% if working.adjusted %} with the overrides{% endif %}</span></span></li>
   <li class="step{{ ' done' if written else ' current' }}"><span class="num">{{ "✓" if written else "2" }}</span><span><strong>Build</strong><span class="small muted">{% if written %}{{ latest.record.package.instance.content | length | count }} bytes written{% elif latest %}not written{% else %}the .xbrl and its manifest{% endif %}</span></span></li>
   <li class="step{{ ' done' if latest and latest.signoff else (' current' if written else '') }}"><span class="num">{{ "✓" if latest and latest.signoff else "3" }}</span><span><strong>Sign off</strong><span class="small muted">{{ latest.signoff.approver if latest and latest.signoff else "bound to the file's checksum" }}</span></span></li>
-  <li class="step{{ ' done' if latest and latest.verification == () else (' current' if latest and latest.signoff else '') }}"><span class="num">{{ "✓" if latest and latest.verification == () else "4" }}</span><span><strong>Verify</strong><span class="small muted">{% if latest and latest.verification is not none %}{{ "the files agree" if not latest.verification else latest.verification | length ~ " problem(s)" }}{% else %}before you upload{% endif %}</span></span></li>
+  <li class="step{{ ' done' if latest and latest.verification == () else (' current' if latest and latest.signoff else '') }}"><span class="num">{{ "✓" if latest and latest.verification == () else "4" }}</span><span><strong>Verify</strong><span class="small muted">{% if latest and latest.verification is not none %}{{ "the files agree" if not latest.verification else latest.verification | length ~ " problem(s)" }}{% else %}check the files on disk{% endif %}</span></span></li>
 </ol>
 
 <div class="split">

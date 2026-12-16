@@ -49,6 +49,7 @@ if TYPE_CHECKING:
         ClassifiedExposuresBundle,
         CRMAdjustedBundle,
         EquityResultBundle,
+        RawCCRBundle,
         RawDataBundle,
         ResolvedHierarchyBundle,
     )
@@ -67,6 +68,10 @@ if TYPE_CHECKING:
         SlottingCalculatorProtocol,
     )
     from rwa_calc.rulebook import RulepackV0
+
+    # An optional, run-local dispatch around just the SA-CCR exposure kernel.
+    # The adapter and every upstream/downstream control still run normally.
+    type CCRPricing = Callable[[RawCCRBundle, Callable[[RawCCRBundle], pl.LazyFrame]], pl.LazyFrame]
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +149,7 @@ def create_error_result(errors: Sequence[PipelineError]) -> AggregatedResultBund
 # sealed bundles; later slices decompose these into per-frame keys as each
 # stage converts to the uniform anatomy).
 RAW_DATA: ArtifactKey[RawDataBundle] = ArtifactKey("raw_data")
+CCR_PRICING: ArtifactKey[CCRPricing | None] = ArtifactKey("ccr_pricing")
 RESOLVED_HIERARCHY: ArtifactKey[ResolvedHierarchyBundle] = ArtifactKey("resolved_hierarchy")
 CLASSIFIED: ArtifactKey[ClassifiedExposuresBundle] = ArtifactKey("classified")
 CRM_ADJUSTED: ArtifactKey[CRMAdjustedBundle] = ArtifactKey("crm_adjusted")

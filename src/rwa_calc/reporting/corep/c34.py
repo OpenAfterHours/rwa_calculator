@@ -219,15 +219,20 @@ def c34_02_plans(
     if ccr is None or len(ccr) == 0:
         return {}
     spec = _c34_02_spec()
-    plans: dict[str, SheetPlan] = {}
-    for ns_id in ccr["netting_set_id"].drop_nulls().unique().sort().to_list():
-        plans[ns_id] = SheetPlan(
+    # Split the ledger once. Keep each set's complete rows in input order for
+    # drill-down and sort only the sheet keys for deterministic workbook order.
+    partitions = ccr.drop_nulls("netting_set_id").partition_by(
+        "netting_set_id", maintain_order=True, as_dict=True
+    )
+    return {
+        ns_id: SheetPlan(
             spec=spec,
-            frame=ccr.filter(pl.col("netting_set_id") == ns_id),
+            frame=rows,
             ctx=ReportingContext(),
             negative_cols=frozenset(),
         )
-    return plans
+        for (ns_id,), rows in sorted(partitions.items())
+    }
 
 
 def c34_02_frames(

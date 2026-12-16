@@ -39,6 +39,7 @@ import polars as pl
 from rwa_calc.contracts.edges import CCR_EXIT_EDGE
 from rwa_calc.engine.materialise import materialise_sealed_edge
 from rwa_calc.engine.orchestrator import (
+    CCR_PRICING,
     RAW_DATA,
     RESOLVED_HIERARCHY,
     append_stage_errors,
@@ -46,6 +47,7 @@ from rwa_calc.engine.orchestrator import (
 from rwa_calc.engine.stages._ccr_shared import enrich_ccr_rows_with_ratings
 
 if TYPE_CHECKING:
+    from rwa_calc.contracts.bundles import RawCCRBundle
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.context import PipelineContext
     from rwa_calc.rulebook import RulepackV0
@@ -112,32 +114,37 @@ def run(
             )
         ),
     )
-    ccr_exposure_rows = ccr_rows_to_exposures(
-        raw_ccr_gated,
-        run_config.ccr,
-        run_config.reporting_date,
-        base_currency=run_config.base_currency,
-        fx_rates=data.fx_rates,
-        # Art. 276(1)(d): CCR collateral takes the run regime's Art. 224 haircuts;
-        # Art. 279b(3): amounts are rebased to the reporting currency unless the
-        # run has FX conversion switched off.
-        calculation_config=run_config,
-        rulepack=rulepack.pack,
-        rebase_amounts=run_config.apply_fx_conversion,
-        # Art. 274(2): the counterparty frame carries the ``counterparty_type``
-        # discriminator that selects the per-NS supervisory alpha — the α = 1
-        # NFC / pension carve-out is PS1/26 text, so it is gated on the cited
-        # pack Feature (off under CRR, where α = 1.4 for every netting set).
-        counterparties=data.counterparties,
-        alpha_nfc_carve_out_applicable=rulepack.pack.feature(
-            "sa_ccr_alpha_nfc_carve_out_applicable"
-        ),
-        # PRA PS1/26 Art. 274(2A): the transitional alpha add-on is
-        # Basel 3.1 only — gate it on the cited pack Feature so it never
-        # fires under CRR. The add-on branch keeps its ``is_basel_3_1`` bool
-        # plumbing param; only this regime read moves to the pack (S9a).
-        is_basel_3_1=rulepack.pack.feature("ccr_transitional_alpha_addon_applicable"),
-    )
+
+    def price(book: RawCCRBundle) -> pl.LazyFrame:
+        return ccr_rows_to_exposures(
+            book,
+            run_config.ccr,
+            run_config.reporting_date,
+            base_currency=run_config.base_currency,
+            fx_rates=data.fx_rates,
+            # Art. 276(1)(d): CCR collateral takes the run regime's Art. 224 haircuts;
+            # Art. 279b(3): amounts are rebased to the reporting currency unless the
+            # run has FX conversion switched off.
+            calculation_config=run_config,
+            rulepack=rulepack.pack,
+            rebase_amounts=run_config.apply_fx_conversion,
+            # Art. 274(2): the counterparty frame carries the ``counterparty_type``
+            # discriminator that selects the per-NS supervisory alpha — the α = 1
+            # NFC / pension carve-out is PS1/26 text, so it is gated on the cited
+            # pack Feature (off under CRR, where α = 1.4 for every netting set).
+            counterparties=data.counterparties,
+            alpha_nfc_carve_out_applicable=rulepack.pack.feature(
+                "sa_ccr_alpha_nfc_carve_out_applicable"
+            ),
+            # PRA PS1/26 Art. 274(2A): the transitional alpha add-on is
+            # Basel 3.1 only — gate it on the cited pack Feature so it never
+            # fires under CRR. The add-on branch keeps its ``is_basel_3_1`` bool
+            # plumbing param; only this regime read moves to the pack (S9a).
+            is_basel_3_1=rulepack.pack.feature("ccr_transitional_alpha_addon_applicable"),
+        )
+
+    dispatch = ctx.get_or(CCR_PRICING, None)
+    ccr_exposure_rows = price(raw_ccr_gated) if dispatch is None else dispatch(raw_ccr_gated, price)
     # Inherit the resolved counterparty rating columns onto each CCR
     # synthetic row so the downstream SA Institution lookup (CRR
     # Art. 120(1) Table 3, keyed off ``cqs``) and any IRB routing (keyed

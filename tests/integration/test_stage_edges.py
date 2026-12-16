@@ -83,6 +83,8 @@ from .conftest import (
 # plans shrank underneath them (crm_pre_guarantee_unified stood at 2100 against
 # 583 measured), and raises sa_branch from 200 to 230 (113 measured - it had
 # drifted to within 1.8x). ccr_exit is still not exercised here.
+# In-memory Basel 3.1 on Polars 2.2.0: calc_unified_sa 131 nodes plain,
+# 193 guaranteed. The three approaches now receive much smaller plans.
 _EDGE_NODE_CEILINGS: dict[str, int] = {
     "hierarchy_exit": 3200,
     "ccr_exit": 800,
@@ -91,6 +93,7 @@ _EDGE_NODE_CEILINGS: dict[str, int] = {
     "crm_pre_guarantee_unified": 1200,
     "crm_exit": 1650,
     "re_split_exit": 270,
+    "calc_unified_sa": 390,
     "sa_branch": 230,
     "irb_branch": 200,
     "slotting_branch": 120,
@@ -135,6 +138,7 @@ def _run_and_read_map(
     monkeypatch: pytest.MonkeyPatch,
     *,
     with_guarantee: bool = False,
+    config: CalculationConfig | None = None,
 ) -> list[dict[str, Any]]:
     """Run the pipeline with the audit cache on; return the materialisation map."""
     # Count plan nodes during this run (off by default in production).
@@ -161,10 +165,9 @@ def _run_and_read_map(
             ),
         )
 
-    config = CalculationConfig.crr(
-        reporting_date=date(2026, 12, 31),
-        audit_cache_dir=tmp_path,
-    )
+    if config is None:
+        config = CalculationConfig.crr(reporting_date=date(2026, 12, 31))
+    config = replace(config, audit_cache_dir=tmp_path)
     result = PipelineOrchestrator().run_with_data(bundle, config)
     assert result.results is not None
 
@@ -196,6 +199,42 @@ class TestEdgeInventory:
         edge_map = _run_and_read_map(tmp_path, monkeypatch)
 
         assert [e["label"] for e in edge_map] == _BASE_EDGE_SEQUENCE
+
+    @pytest.mark.parametrize("with_guarantee", [False, True])
+    def test_in_memory_floor_checkpoint_before_the_branch_fork(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_guarantee: bool
+    ) -> None:
+        """The floor plan is shared once, even when CRM also has a checkpoint."""
+        config = CalculationConfig.basel_3_1(reporting_date=date(2027, 1, 1))
+        edge_map = _run_and_read_map(
+            tmp_path, monkeypatch, config=config, with_guarantee=with_guarantee
+        )
+        labels = [event["label"] for event in edge_map]
+        assert labels.count("calc_unified_sa") == 1
+        position = labels.index("calc_unified_sa")
+        assert labels[position - 1] == "re_split_exit"
+        assert labels[position + 1 :] == ["sa_branch", "irb_branch", "slotting_branch"]
+        checkpoint = edge_map[position]
+        assert not checkpoint["spilled"]
+        assert checkpoint["rows"] == edge_map[position - 1]["rows"] > 0
+        for event in edge_map[position:]:
+            assert event["plan_nodes"] <= _EDGE_NODE_CEILINGS[event["label"]]
+
+    @pytest.mark.parametrize("streaming", [False, True])
+    def test_spill_floor_keeps_the_sequential_branch_sinks(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, streaming: bool
+    ) -> None:
+        """An extra full-width parquet file would duplicate the branch sinks."""
+        config = replace(
+            CalculationConfig.basel_3_1(reporting_date=date(2027, 1, 1)),
+            spill_edges=not streaming,
+            collect_engine="streaming" if streaming else "cpu",
+            spill_dir=tmp_path,
+        )
+        edge_map = _run_and_read_map(tmp_path, monkeypatch, config=config)
+        assert [event["label"] for event in edge_map] == _BASE_EDGE_SEQUENCE
+        assert all(event["spilled"] for event in edge_map)
+        assert not list(tmp_path.glob("*.parquet"))
 
     def test_guaranteed_run_adds_the_crm_checkpoint(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

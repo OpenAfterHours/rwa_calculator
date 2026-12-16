@@ -44,8 +44,6 @@ if TYPE_CHECKING:
         RawDataBundle,
     )
     from rwa_calc.contracts.config import CalculationConfig
-    from rwa_calc.contracts.errors import CalculationError
-    from rwa_calc.contracts.protocols import SACalculatorProtocol
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 _LOAN = "loan_reference"
@@ -200,28 +198,6 @@ def _neighbours(
             neighbours.setdefault(parent, set()).add(child)
             neighbours.setdefault(child, set()).add(parent)
     return neighbours
-
-
-def _component_calculator() -> SACalculatorProtocol:
-    """Evaluate the shared SA plan once before the three branch schema walks."""
-    from rwa_calc.engine.materialise import materialise_edge
-    from rwa_calc.engine.sa.calculator import SACalculator
-
-    class ComponentCalculator(SACalculator):
-        def calculate_unified(
-            self,
-            exposures: pl.LazyFrame,
-            config: CalculationConfig,
-            *,
-            errors: list[CalculationError] | None = None,
-            pack: ResolvedRulepack | None = None,
-        ) -> pl.LazyFrame:
-            # Only the repriced component is materialised. The default pipeline
-            # and full fallbacks retain their ordinary plan and memory profile.
-            plan = super().calculate_unified(exposures, config, errors=errors, pack=pack)
-            return materialise_edge(plan, config, "incremental_unified_sa")
-
-    return ComponentCalculator()
 
 
 def _partition(data: RawDataBundle, loans: pl.DataFrame, members: pl.Series) -> RawDataBundle:
@@ -645,9 +621,9 @@ class IncrementalCalculator:
             else sources.select(_SOURCE)
         )
         aggregator = _PortfolioAggregator(self._baseline, members, order)
-        result = PipelineOrchestrator(
-            output_aggregator=aggregator, sa_calculator=_component_calculator()
-        ).run_with_data(_partition(protected, subset, members), self._config)
+        result = PipelineOrchestrator(output_aggregator=aggregator).run_with_data(
+            _partition(protected, subset, members), self._config
+        )
         if result.errors or not _matches_sources(result, loans, self._facilities):
             return self._full(data, self._config, "Diagnostics or changed exposure identity")
         return IncrementalResult(

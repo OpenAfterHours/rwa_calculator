@@ -1,0 +1,23 @@
+[package]
+name = "rwa_calc_polars"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+polars = { version = "=0.55.2", default-features = false }
+pyo3 = "=0.29.3"
+pyo3-polars = { version = "=0.28.0", features = ["derive"] }
+
+# Limit the memory needed to compile Polars. Keep the two kernels fully optimised.
+[profile.release]
+debug = 0
+opt-level = 1
+codegen-units = 256
+
+[profile.release.package.rwa_calc_polars]
+opt-level = 3

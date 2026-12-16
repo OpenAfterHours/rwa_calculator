@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+- [Derivative mark repricing](../api/pipeline.md#reprice-derivative-marks-on-a-fixed-book) reuses independent SA-CCR netting sets between scenarios. It reprices linked sets together and reruns portfolio controls, credit weighting, CVA and the output floor.
+
 ### Added
 - **A parallel run can be compared on one or two templates.** `rwa-filer compare current-system.xbrl rwa-filer.xbrl --templates "OF 07.00"` compares only the templates named (`"C 07.00"` on a CRR return) and gives its verdict for those. It lists the templates left out and counts the rules not run because they also read another template. Revision review in the `rwa-filer` dashboard offers the same choice. [A parallel run on one or two templates](../rwa-filer/reference.md#a-parallel-run-on-one-or-two-templates)
 - [PRA001 cell lineage](../features/report-cell-lineage.md) traces numeric CCR cells to netting sets, trades, margin agreements and control records. OF 02 now shows the signed market, operational and settlement amounts behind firm totals and the approved floor adjustment.
@@ -20,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Collateral validation now recognises the engine's institution issuer types on cash deposits with a named third-party holder. Securities and cash without a named holder retain the usual issuer checks.
 
 ### Changed
+- In-memory output-floor runs share one standardised calculation across branches. Lending trees, repeated securities-financing terms, securitisation reference checks and per-netting-set C 34.02 plans use column operations. An [optional Rust plugin](../development/benchmarks.md#optional-rust-expressions) accelerates large mapped portfolios and shared collateral pools.
+
 - Independent reporting scopes can now [resume on shared storage](../api/service.md#restartable-batch-execution) using an opt-in batch runner with content hashes and atomic completion receipts.
 
 ### Fixed

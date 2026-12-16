@@ -199,6 +199,7 @@ def _project(rows: pl.DataFrame) -> pl.DataFrame | None:
     """Price all competing claims together, including any headroom that disappears."""
     from rwa_calc.engine.crm.link_allocation import CollateralLinkAllocator
     from rwa_calc.engine.hierarchy.facility_undrawn import _exceeds_headroom_dust
+    from rwa_calc.engine.kernels import polars_plugins
     from rwa_calc.engine.sa.factors_output import calculate_rwa
 
     utilisation = (
@@ -244,7 +245,12 @@ def _project(rows: pl.DataFrame) -> pl.DataFrame | None:
         )
     )
     # Every priority is unique within the pool. The ranking metric cannot break a tie.
-    allocated, missing = CollateralLinkAllocator._allocate_slices(claims)
+    # Count actual claims in the indexed rows, including several per loan.
+    # Do not run the explode or the sorted allocation twice to select a kernel.
+    claim_count = (
+        int(rows["_claims"].list.len().sum()) if polars_plugins.plugin_library() is not None else 0
+    )
+    allocated, missing = CollateralLinkAllocator._allocate_slices(claims, claim_count=claim_count)
     if missing:
         return None
     cover = (

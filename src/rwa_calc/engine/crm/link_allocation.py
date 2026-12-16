@@ -71,6 +71,7 @@ from watchfire import cites
 
 from rwa_calc.contracts.errors import collateral_link_item_absent_warning
 from rwa_calc.engine.crm.expressions import beneficiary_level_expr
+from rwa_calc.engine.kernels import polars_plugins
 from rwa_calc.engine.kernels.allocation import direct_level_lookup, grouped_level_lookup
 
 if TYPE_CHECKING:
@@ -144,7 +145,14 @@ class CollateralLinkAllocator:
         items = _one_row_per_item(collateral, self._finite_value_expr(collateral), coll_cols)
         demand_metric = self._beneficiary_demand_metric(exposures)
         links = self._resolve_links(collateral_links, items, demand_metric, link_cols)
-        links, absent = self._allocate_slices(links)
+        # Pipeline entry has already materialised the raw links. Read only
+        # their length for dispatch and never evaluate the demand joins twice.
+        claim_count = (
+            collateral_links.select(pl.len()).collect().item()
+            if polars_plugins.plugin_library() is not None
+            else 0
+        )
+        links, absent = self._allocate_slices(links, claim_count=claim_count)
         errors = [collateral_link_item_absent_warning(references=absent)] if absent else []
 
         expanded = self._build_expanded_collateral(items, links, coll_cols)
@@ -321,7 +329,9 @@ class CollateralLinkAllocator:
         return pl.coalesce(candidates).fill_null(0.0)
 
     @staticmethod
-    def _allocate_slices(links: pl.LazyFrame) -> tuple[pl.LazyFrame, list[str | None]]:
+    def _allocate_slices(
+        links: pl.LazyFrame, *, claim_count: int = 0
+    ) -> tuple[pl.LazyFrame, list[str | None]]:
         """Joint, residual-demand-aware split of finite collateral across links.
 
         Adds a ``_slice`` column to each link edge: the amount that edge
@@ -335,10 +345,10 @@ class CollateralLinkAllocator:
 
         An ordered walk is used because the two-sided residual (supply
         AND demand) cannot be expressed as a single vectorised cumulative sum.
-        The ``.collect()`` here is a one-time pre-pass over the small
-        collateral_links edge set — gated upstream by
-        ``enable_collateral_link_splitting`` so it never runs on the
-        per-exposure hot path — not a pipeline-branch barrier.
+        The optional Polars expression walks both residuals within the sorted
+        plan on large pools. The single collect supplies the immediate missing
+        item diagnostics as well as the slices reused by audit and expansion.
+        Small pools avoid plugin overhead. The count only affects dispatch.
         """
         links = links.with_columns(
             pl.when(pl.col("max_pledge_amount").is_not_null())
@@ -356,7 +366,7 @@ class CollateralLinkAllocator:
             # current beneficiary is not stranded by a more flexible item.
             pl.len().over("collateral_reference").alias("_item_fanout"),
         )
-        ordered = links.sort(
+        ranked = links.sort(
             by=[
                 "_ord_pri_null",
                 "_ord_priority",
@@ -366,7 +376,19 @@ class CollateralLinkAllocator:
                 "_item_fanout",
                 "collateral_reference",
             ]
-        ).collect()  # small link-set pre-pass; not a pipeline barrier
+        )
+        library = polars_plugins.plugin_library() if claim_count >= 1_500 else None
+        if library is not None:
+            ranked = ranked.with_columns(polars_plugins.residual_fill(library))
+        ordered = ranked.collect()
+        absent = (
+            ordered.filter(pl.col("_value").is_null())
+            .get_column("collateral_reference")
+            .unique(maintain_order=True)
+            .to_list()
+        )
+        if library is not None:
+            return ordered.lazy(), absent
 
         slices = _fill_kernel(ordered.height)(
             ordered.get_column("collateral_reference").to_list(),
@@ -375,12 +397,6 @@ class CollateralLinkAllocator:
             ordered.get_column("_value").to_list(),
             ordered.get_column("_demand").to_list(),
             ordered.get_column("_demand_eff").to_list(),
-        )
-        absent = (
-            ordered.filter(pl.col("_value").is_null())
-            .get_column("collateral_reference")
-            .unique(maintain_order=True)
-            .to_list()
         )
         sliced = ordered.with_columns(pl.Series("_slice", slices, dtype=pl.Float64)).lazy()
         return sliced, absent

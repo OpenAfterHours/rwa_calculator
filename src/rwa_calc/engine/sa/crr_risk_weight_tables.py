@@ -124,12 +124,7 @@ def _build_cqs_rw_df(
     }
     if extra_cols:
         data.update(extra_cols)
-    return pl.DataFrame(data).with_columns(
-        [
-            pl.col("cqs").cast(pl.Int8),
-            pl.col("risk_weight").cast(pl.Float64),
-        ]
-    )
+    return pl.DataFrame(data, schema_overrides={"cqs": pl.Int8, "risk_weight": pl.Float64})
 
 
 # =============================================================================
@@ -601,19 +596,18 @@ def get_combined_cqs_risk_weights() -> pl.DataFrame:
     Returns:
         Combined DataFrame with columns: exposure_class, cqs, risk_weight
     """
+    # All seven lookups have the same schema. Project into join order once.
     return pl.concat(
         [
-            _create_cgcb_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_rgla_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_pse_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_mdb_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_institution_df(is_basel_3_1=False).select(
-                ["exposure_class", "cqs", "risk_weight"]
-            ),
-            _create_corporate_df().select(["exposure_class", "cqs", "risk_weight"]),
-            _create_covered_bond_df().select(["exposure_class", "cqs", "risk_weight"]),
+            _create_cgcb_df(),
+            _create_rgla_df(),
+            _create_pse_df(),
+            _create_mdb_df(),
+            _create_institution_df(is_basel_3_1=False),
+            _create_corporate_df(),
+            _create_covered_bond_df(),
         ]
-    )
+    ).select("exposure_class", "cqs", "risk_weight")
 
 
 def calculate_residential_mortgage_rw(ltv: Decimal) -> tuple[Decimal, str]:

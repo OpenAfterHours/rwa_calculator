@@ -194,9 +194,12 @@ _METRICS: tuple[str, ...] = ("collect", "collect_schema", "collect_all")
 #: on 1.x).
 #: ``collect`` and ``collect_schema`` are unchanged to the integer, counted on
 #: both of Polars 2's collect paths (see "How the counting works").
+#: 2026-12-13: Typed CQS table construction removes seven eager casts and
+#: projecting once after concatenation removes six selects in both regimes.
+#: B31 also evaluates the shared SA plan once before its three consumers.
 _BANKED: dict[str, dict[str, int]] = {
-    "CRR": {"collect": 83, "collect_schema": 111, "collect_all": 9},
-    "B31": {"collect": 80, "collect_schema": 111, "collect_all": 10},
+    "CRR": {"collect": 70, "collect_schema": 111, "collect_all": 9},
+    "B31": {"collect": 68, "collect_schema": 111, "collect_all": 10},
 }
 
 _REGIMES: tuple[str, ...] = tuple(_BANKED)

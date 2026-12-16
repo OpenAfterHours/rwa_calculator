@@ -11,8 +11,8 @@ Key responsibilities:
   ``lending_mappings`` as the hierarchy stage resolved them (no-op when
   supporting factors are disabled — Basel 3.1).
 - Basel 3.1 output floor: run ``calculate_unified`` for the SA-equivalent
-  RW on all rows pre-split; the SA branch then only aliases
-  ``approach -> approach_applied`` / ``rwa_post_factor -> rwa_final``.
+  RW on all rows pre-split. In-memory CPU runs share that result through
+  ``calc_unified_sa`` before building the three branch plans.
 - Split once by approach and run each branch calculator on its subset
   (all still lazy).
 - Collect all branches via ``materialise_sealed_branches`` (conform each
@@ -42,7 +42,7 @@ from rwa_calc.engine.branch_split import (
     is_sa_branch_approach,
     is_slotting_approach,
 )
-from rwa_calc.engine.materialise import materialise_sealed_branches
+from rwa_calc.engine.materialise import materialise_edge, materialise_sealed_branches
 from rwa_calc.engine.orchestrator import (
     BRANCH_ERRORS,
     COMPONENTS,
@@ -81,9 +81,7 @@ def run(
     crm_adjusted = ctx.get(CRM_ADJUSTED)
     components = ctx.get(COMPONENTS)
 
-    # Eager-backed via the re_split_exit stage edge; the only lazy work
-    # below this point is e_star + (floor-enabled) unified SA + the
-    # per-branch calculator chains, collected at materialise_branches.
+    # Start from the re_split_exit edge, before the approach filters.
     exposures = crm_adjusted.exposures
 
     # Branch-path error channel: calculator data-quality warnings merge
@@ -118,6 +116,13 @@ def run(
         exposures = components.sa_calculator.calculate_unified(
             exposures, run_config, errors=branch_errors, pack=rulepack.pack
         )
+        # Each branch resolves the full SA schema several times before
+        # collect_all can share any execution. Flatten that plan once, after
+        # computing the floor inputs for every approach. Spill and legacy
+        # streaming keep their existing sequential branch sinks to avoid
+        # writing and rereading another full-width parquet file.
+        if run_config.collect_engine == "cpu" and not run_config.spill_edges:
+            exposures = materialise_edge(exposures, run_config, "calc_unified_sa")
 
     # Split once by approach. The three predicates come from
     # ``engine/branch_split.py`` so that ``calculate_unified`` — which decides

@@ -146,7 +146,15 @@ FUNCTION_PLUGINS: Final = ("functionsMath",)
 #: hands the filter the single fact as a sequence of one, which is what the
 #: specification's sequence semantics give. Measured: with it each of the
 #: twelve is evaluated once and holds, as the native engine finds.
-ARELLE_REPAIRS: Final = ("match_any",)
+#: ``order_aspects``: Arelle orders the aspects a sequence variable's facts are
+#: partitioned on through a dict keyed by LOCAL name, so of ``eba_dim:MCB`` and
+#: ``boe_dim:MCB`` (and ``MCV``, ``TYH``) it keeps one, chosen by the process's
+#: hash seed. When it drops ``eba_dim:MCB``, OF 08.01 row 0017 is summed with
+#: row 0010 and the six row-sum rules ``boe_b0743`` .. ``boe_b1040`` gain
+#: evaluations, some unsatisfied. Measured on the golden return irb-shapes,
+#: arelle-release 2.47.5: ``boe_b0746`` unsatisfied twice under 7 of 14 hash
+#: seeds without the repair, under none of them with it.
+ARELLE_REPAIRS: Final = ("match_any", "order_aspects")
 
 MODE_FULL: Final = "full"
 MODE_TRIM: Final = "trim"

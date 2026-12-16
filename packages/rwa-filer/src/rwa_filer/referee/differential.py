@@ -52,11 +52,14 @@ if TYPE_CHECKING:
 #: Same verdict, same number of satisfied and unsatisfied evaluations.
 AGREE: Final = "agree"
 #: Same verdict, reached over a different number of evaluations. Reported, not
-#: a finding. Measured on arelle-release 2.47.5: a formula run that evaluates
-#: many assertions in one session reports MORE evaluations for a handful of
-#: rules than the same rules run alone do (six of PRA001's 1,441 on the Bank's
-#: sample instance), and the isolated counts are the native engine's. A count
-#: is therefore weaker evidence than a verdict.
+#: a finding: a count is weaker evidence than a verdict. The one cause found so
+#: far was Arelle's, and is repaired (``runner.ARELLE_REPAIRS``,
+#: ``order_aspects``): stock arelle-release 2.47.5 drops one of two dimensions
+#: that share a local name when it partitions a sequence variable's facts,
+#: chosen by the process's hash seed, and so gives six OF 08.01 row-sum rules
+#: (``boe_b0743`` .. ``boe_b1040``) extra evaluations in some processes and not
+#: in others. That is what was once recorded as "a run of many assertions
+#: counts more than the same rules run alone": the two runs were two processes.
 COUNT_DIFFERS: Final = "count_differs"
 #: The two engines reached different verdicts.
 DISAGREE: Final = "disagree"

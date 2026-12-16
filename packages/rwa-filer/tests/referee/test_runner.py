@@ -213,8 +213,8 @@ def test_every_worker_loads_the_function_plugins_and_applies_the_repairs(
 
     # Assert — and the result says what was changed in Arelle.
     assert spec["function_plugins"] == bare["function_plugins"] == ["functionsMath"]
-    assert spec["repairs"] == bare["repairs"] == ["match_any"]
-    assert with_rules.to_record()["arelle_repairs"] == ["match_any"]
+    assert spec["repairs"] == bare["repairs"] == ["match_any", "order_aspects"]
+    assert with_rules.to_record()["arelle_repairs"] == ["match_any", "order_aspects"]
 
 
 def test_the_filing_rules_can_be_left_out(trimmed: Referee) -> None:
@@ -1103,6 +1103,106 @@ def test_the_repair_is_installed_once(match_filter: type) -> None:
 
     # Assert
     assert match_filter.filter is installed
+
+
+class _QName:
+    """Stands in for ``arelle.ModelValue.QName``: equal on namespace and local name."""
+
+    def __init__(self, namespace: str, local_name: str) -> None:
+        self.namespaceURI = namespace
+        self.localName = local_name
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _QName) and (other.namespaceURI, other.localName) == (
+            self.namespaceURI,
+            self.localName,
+        )
+
+    def __hash__(self) -> int:
+        return hash((self.namespaceURI, self.localName))
+
+    def __repr__(self) -> str:
+        return f"{{{self.namespaceURI}}}{self.localName}"
+
+
+EBA_MCB = _QName("http://www.eba.europa.eu/xbrl/crr/dict/dim", "MCB")
+BOE_MCB = _QName("http://www.bankofengland.co.uk/data/xbrl/dict/dim", "MCB")
+EBA_TRI = _QName("http://www.eba.europa.eu/xbrl/crr/dict/dim", "TRI")
+#: Arelle's own aspect codes are ints: 2 is the concept, 4 the period.
+CONCEPT, PERIOD = 2, 4
+
+
+def _stock_order_aspects(aspects: Any) -> list[Any]:
+    """Arelle 2.47.5's ``orderAspects``, as published: keyed by LOCAL name."""
+    by_key: dict[str, Any] = {}
+    for aspect in aspects:
+        by_key[aspect.localName if isinstance(aspect, _QName) else str(aspect)] = aspect
+    return [by_key[key] for key in sorted(by_key)]
+
+
+@pytest.fixture
+def formula_evaluator(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
+    """A stand-in ``arelle.formula.FormulaEvaluator`` holding the stock ``orderAspects``."""
+    evaluator = types.ModuleType("arelle.formula.FormulaEvaluator")
+    evaluator.orderAspects = _stock_order_aspects  # type: ignore[attr-defined]
+    model_value = types.ModuleType("arelle.ModelValue")
+    model_value.QName = _QName  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "arelle", types.ModuleType("arelle"))
+    monkeypatch.setitem(sys.modules, "arelle.ModelValue", model_value)
+    monkeypatch.setitem(
+        sys.modules, "arelle.ModelFormulaObject", types.ModuleType("arelle.ModelFormulaObject")
+    )
+    monkeypatch.setitem(sys.modules, "arelle.formula", types.ModuleType("arelle.formula"))
+    monkeypatch.setitem(sys.modules, "arelle.formula.FormulaEvaluator", evaluator)
+    worker.repair_order_aspects()
+    return evaluator
+
+
+def test_two_dimensions_that_share_a_local_name_are_both_partitioned_on(
+    formula_evaluator: types.ModuleType,
+) -> None:
+    """Stock Arelle keeps one of ``eba_dim:MCB`` and ``boe_dim:MCB``, by hash order.
+
+    The aspects ordered here are the ones a sequence variable's facts are split
+    on: drop ``eba_dim:MCB`` and OF 08.01 row 0017 (which reports it) is summed
+    with row 0010 (which does not).
+    """
+    # Arrange
+    aspects = {CONCEPT, EBA_MCB, BOE_MCB, EBA_TRI}
+
+    # Act
+    ordered = formula_evaluator.orderAspects(aspects)
+
+    # Assert
+    assert len(_stock_order_aspects(aspects)) == 3
+    assert sorted(map(repr, ordered)) == sorted(map(repr, aspects))
+
+
+def test_the_order_does_not_depend_on_the_order_the_aspects_arrive_in(
+    formula_evaluator: types.ModuleType,
+) -> None:
+    # Arrange
+    aspects = [PERIOD, EBA_TRI, BOE_MCB, CONCEPT, EBA_MCB]
+
+    # Act
+    forwards = formula_evaluator.orderAspects(aspects)
+    backwards = formula_evaluator.orderAspects(list(reversed(aspects)))
+
+    # Assert — Arelle's own order where nothing collides: aspect code, then local name.
+    assert forwards == backwards
+    assert forwards[:2] == [CONCEPT, PERIOD]
+    assert [aspect.localName for aspect in forwards[2:]] == ["MCB", "MCB", "TRI"]
+
+
+def test_the_order_repair_is_installed_once(formula_evaluator: types.ModuleType) -> None:
+    # Arrange
+    installed = formula_evaluator.orderAspects
+
+    # Act
+    worker.repair_order_aspects()
+
+    # Assert
+    assert formula_evaluator.orderAspects is installed
 
 
 @pytest.mark.parametrize(

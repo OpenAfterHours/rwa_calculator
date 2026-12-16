@@ -194,7 +194,10 @@ jobs:
           key: ${{ steps.referee-cache.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
 
       # Uploaded whether the gate passed or not: on a red run the per-worker
-      # files are what say why.
+      # files are what say why. The worker results (chunk*.json) hold Arelle's
+      # count and the facts of each broken evaluation; the instances are what
+      # it read, so a disagreement can be re-run locally with `rwa-filer
+      # referee`. About 0.5 MB compressed for all the returns.
       - name: Upload the measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -205,5 +208,7 @@ jobs:
             .referee-run/measured.json
             .referee-run/**/progress.json
             .referee-run/**/*.stderr.txt
+            .referee-run/*/arelle/chunk*.json
+            .referee-run/*/*.xbrl
           if-no-files-found: ignore
           retention-days: 30

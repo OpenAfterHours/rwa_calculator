@@ -12,18 +12,28 @@ Key responsibilities:
   for rounding according to each fact's ``decimals``, so the validation that
   decides whether the file is written uses the ``decimals`` it will be written
   with.
-- Decide whether a return may be written. A structure finding always stops it:
-  such a return cannot be expressed in the taxonomy at all. A broken published
-  rule stops it by default, because the regulator would reject the file — and
-  can be overridden, because a preparer sometimes needs the file to investigate.
+- Decide whether a return may be written. A structure finding stops it by
+  default: such a return cannot be expressed in the taxonomy as it stands. So
+  does a broken published rule, because the regulator would reject the file.
+  Each can be overridden, separately, because a preparer sometimes needs the
+  file to investigate — and neither override changes the verdict.
+- Say what a file written despite a structure finding leaves out. Every fact
+  the taxonomy can express is written; a fact it cannot — the cell a finding
+  names, or one the writer cannot write for want of it — is left out, and the
+  package and the manifest list each one. So is a fact of an XBRL source that
+  the reader could place in no cell: it never became part of the return, and
+  the file is short of the source by it. Such a file is never the whole
+  return, and nothing is written at all where no fact can be.
 - Check the structure once. The validation checks it; the writer is then handed
-  the return already checked (``xbrl.writer._write_checked``), which is sound
-  only because the return and the pack written are the ones just validated.
+  the return already checked (``xbrl.writer._write_checked``), or the findings
+  that check made (``xbrl.writer._write_expressible``), which is sound only
+  because the return and the pack written are the ones just validated.
 - Write the instance, and a zip beside it when the Filing Manual requires one
   (over 10 MB) or the caller asks for one.
 - Write a manifest: what was filed, against which taxonomy, with which checksum
-  and under which validation result — and which cells a preparer overrode, with
-  what each held before. It is the evidence that the file a firm uploaded is
+  and under which validation result — which cells a preparer overrode, with
+  what each held before, and which cells the file leaves out. It is the
+  evidence that the file a firm uploaded is
   the file that was checked. Its validation result is the report's record, so
   it carries the labels of known issues with the published rules (each
   finding's ``publisher_issues`` and the summary's) — beside the verdict,
@@ -57,7 +67,15 @@ from rwa_filer.progress import PHASE_WRITING, Progress, notify
 from rwa_filer.release import choose_release
 from rwa_filer.validate.report import to_record
 from rwa_filer.validate.returns import validate_return
-from rwa_filer.xbrl.writer import GENERATOR_ID, InstanceOptions, _write_checked
+from rwa_filer.xbrl.reader import FINDING_FACT_NOT_INDICATED, FINDING_UNKNOWN_DATAPOINT
+from rwa_filer.xbrl.writer import (
+    GENERATOR_ID,
+    InstanceOptions,
+    LeftOut,
+    _held,
+    _write_checked,
+    _write_expressible,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -95,6 +113,23 @@ MANIFEST_FORMAT: Final = 1
 BLOCKED_BY_STRUCTURE: Final = "structure"
 BLOCKED_BY_RULES: Final = "rules"
 
+#: How many of the cells a file leaves out the manifest lists one by one. Its
+#: counts cover them all; the validation's findings name the rest.
+LEFT_OUT_LISTED: Final = 500
+
+#: What the manifest counts a left-out cell under when no finding names it.
+LEFT_OUT_BY_NO_FINDING: Final = "other"
+
+#: The findings of reading an XBRL source about a fact the reader could place
+#: in no cell (``xbrl.reader``), each with why no file written from the return
+#: holds it: such a fact never became part of the return.
+_NOT_IN_THE_RETURN: Final[Mapping[str, str]] = {
+    FINDING_UNKNOWN_DATAPOINT: "the source file holds it, and the module has no cell for it",
+    FINDING_FACT_NOT_INDICATED: (
+        "the source file holds it only for templates it does not declare as reported"
+    ),
+}
+
 #: The timestamp of the instance inside a zip. Fixed, so a zip of the same
 #: instance is the same zip; it is the earliest date the format can hold.
 _ZIP_DATE: Final = (1980, 1, 1, 0, 0, 0)
@@ -114,6 +149,10 @@ class FilingPackage:
         blocked_by: ``None`` when the instance was written; otherwise
             ``"structure"`` or ``"rules"`` — what stopped it.
         instance: The written instance's counts, or ``None``.
+        left_out: What the written instance does not hold
+            (``xbrl.writer.LeftOut``): facts of an XBRL source the reader could
+            place in no cell first, then the cells of the return the writer
+            left out. Empty unless it was written despite a structure finding.
         instance_path: The ``.xbrl`` file, or ``None``.
         zip_path: The ``.zip`` holding it, where one was written.
         manifest_path: The manifest. Written whenever the instance is.
@@ -128,6 +167,7 @@ class FilingPackage:
     zip_path: Path | None = None
     manifest_path: Path | None = None
     evidence: EvidenceFile | None = None
+    left_out: tuple[LeftOut, ...] = ()
 
     @property
     def written(self) -> bool:
@@ -152,6 +192,7 @@ def build_filing(
     options: InstanceOptions | None = None,
     name: str | None = None,
     allow_rule_breaks: bool = False,
+    allow_structure_findings: bool = False,
     always_zip: bool = False,
     source_findings: Sequence[Finding] = (),
     adjustments: Sequence[AppliedAdjustment] = (),
@@ -179,6 +220,13 @@ def build_filing(
             ``<entity>_<module>_<reference date>``.
         allow_rule_breaks: Write the instance even though a published rule is
             broken or rule coverage is insufficient. The result still says so.
+        allow_structure_findings: Write the instance even though a structure
+            finding stands. The file holds every fact the taxonomy can express
+            and leaves out the rest, which ``FilingPackage.left_out`` and the
+            manifest list; the result still says it is not submittable. It is
+            a file to look at, not one to file. It does not override a broken
+            rule, and ``allow_rule_breaks`` does not override a structure
+            finding: a caller that means both passes both.
         always_zip: Write a zip whatever the instance's size.
         source_findings: Findings from reading the return's source, e.g. an
             XBRL instance. They count as structure findings.
@@ -202,10 +250,15 @@ def build_filing(
             This does not change validation or filing decisions.
 
     Returns:
-        A ``FilingPackage``. Nothing is written when ``blocked_by`` is set.
+        A ``FilingPackage``. Nothing is written when ``blocked_by`` is set —
+        which, for ``"structure"``, it is with ``allow_structure_findings``
+        too where the return holds no fact the taxonomy can express.
 
     Raises:
         ReleaseNotFoundError: the release could not be resolved.
+        UnwritableReturnError: the validation found nothing to stop the return
+            and the writer still cannot write a fact of it. The message names
+            the cell.
     """
     options = options or InstanceOptions()
     accuracy = Accuracy(options.monetary_decimals, options.percentage_decimals)
@@ -246,20 +299,33 @@ def build_filing(
             progress=progress,
             max_failures=max_failures,
         )
-    if validation.structure:
-        return FilingPackage(
-            validation=validation, blocked_by=BLOCKED_BY_STRUCTURE, evidence=evidence_file
-        )
-    if validation.blocking and not allow_rule_breaks:
+    by_structure = FilingPackage(
+        validation=validation, blocked_by=BLOCKED_BY_STRUCTURE, evidence=evidence_file
+    )
+    if validation.structure and not allow_structure_findings:
+        return by_structure
+    # Each override answers for its own kind of finding, so the rules are asked
+    # about on their own: a structure finding is not a rule break to allow.
+    if any(finding.is_blocking for finding in validation.rules) and not allow_rule_breaks:
         return FilingPackage(
             validation=validation, blocked_by=BLOCKED_BY_RULES, evidence=evidence_file
         )
 
     notify(progress, Progress(PHASE_WRITING))
     # The writer's own structure check is skipped, not its job: the validation
-    # above ran that check on this return against this pack, and the build
-    # stopped a few lines up unless it found nothing.
-    instance = _write_checked(ret, validation.pack, options)
+    # above ran that check on this return against this pack.
+    if allow_structure_findings and not validation.is_submittable:
+        # Written despite what was found: whatever cannot be a fact is left out
+        # and listed. Only a return already called not submittable is written
+        # this way, so a file that leaves something out never sits beside a
+        # verdict that says it may be filed.
+        instance = _write_expressible(ret, validation.pack, options, validation.structure)
+        if not instance.facts:
+            return by_structure
+        left_out = (*_unplaced(source_findings), *instance.left_out)
+    else:
+        instance = _write_checked(ret, validation.pack, options)
+        left_out = instance.left_out
     base = name or default_name(ret)
     directory.mkdir(parents=True, exist_ok=True)
     instance_path = directory / f"{base}{INSTANCE_SUFFIX}"
@@ -276,12 +342,15 @@ def build_filing(
     manifest["evidence"] = None if evidence_file is None else _evidence_record(evidence_file)
     if detail is not None:
         manifest["detail"] = detail.as_record()
+    if left_out:
+        manifest["left_out"] = _left_out_record(left_out)
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     logger.info(
-        "filing package written: %s (%d bytes, %d fact(s)); submittable=%s",
+        "filing package written: %s (%d bytes, %d fact(s), %d cell(s) left out); submittable=%s",
         instance_path.name,
         len(instance.content),
         instance.facts,
+        len(left_out),
         validation.is_submittable,
     )
     return FilingPackage(
@@ -291,6 +360,7 @@ def build_filing(
         zip_path=zip_path,
         manifest_path=manifest_path,
         evidence=evidence_file,
+        left_out=left_out,
     )
 
 
@@ -366,6 +436,45 @@ def _manifest(
             "summary": record["summary"],
             "findings": record["findings"],
         },
+    }
+
+
+def _unplaced(source_findings: Sequence[Finding]) -> tuple[LeftOut, ...]:
+    """The facts of an XBRL source that are not in the return, so not in its file.
+
+    Such a fact has no cell to be addressed by, so it is named as the reader
+    names it: by what it reports, its metric and dimension members.
+    """
+    return tuple(
+        LeftOut(
+            cell=position.source_ref or "a fact of the source file",
+            code=finding.code,
+            holds=_held(position.value, position.text_value),
+            reason=_NOT_IN_THE_RETURN[finding.code],
+        )
+        for finding in source_findings
+        if finding.code in _NOT_IN_THE_RETURN
+        for position in finding.positions
+    )
+
+
+def _left_out_record(left_out: Sequence[LeftOut]) -> dict[str, Any]:
+    """The cells the instance does not hold, as the manifest records them.
+
+    Counted in full, by the finding that names each; listed one by one up to
+    ``LEFT_OUT_LISTED``, in the order the package gives them.
+    """
+    by_finding: dict[str, int] = {}
+    for item in left_out:
+        code = item.code or LEFT_OUT_BY_NO_FINDING
+        by_finding[code] = by_finding.get(code, 0) + 1
+    return {
+        "cells": len(left_out),
+        "by_finding": dict(sorted(by_finding.items())),
+        "listed": [
+            {"cell": item.cell, "finding": item.code, "holds": item.holds, "reason": item.reason}
+            for item in left_out[:LEFT_OUT_LISTED]
+        ],
     }
 
 

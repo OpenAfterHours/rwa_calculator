@@ -38,6 +38,7 @@ from starlette.routing import Route
 from rwa_filer.dash.context import review_of
 from rwa_filer.dash.filing import (
     FILE_KINDS,
+    LEFT_OUT_SHOWN,
     BuildOptions,
     blocked_reason,
     build_file,
@@ -275,6 +276,7 @@ class FilingPages:
             error=error,
             failed_build=failed_build,
             blocked=blocked_reason(latest.record) if latest else None,
+            left_out_shown=LEFT_OUT_SHOWN,
             monetary_decimals=MONETARY_DECIMALS,
         )
 

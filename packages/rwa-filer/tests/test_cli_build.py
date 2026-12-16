@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,12 @@ BROKEN_CSV = (
     "OF07.00.01.01,0008,0010,0010,1000000\n"
     "OF07.00.01.01,0008,0010,0030,-5000\n"
 )
+
+
+#: The reported zero of ``GOOD_CSV``, and the same cell on sheet 0014, which
+#: OF 07.00 does not have: a structure finding (STR003), and one cell the
+#: taxonomy cannot express beside one it can.
+UNEXPRESSIBLE_CSV = GOOD_CSV + "OF07.00.01.01,0014,0010,0010,1\n"
 
 
 def _csv(tmp_path: Path, text: str = BROKEN_CSV) -> Path:
@@ -98,10 +105,67 @@ def test_build_writes_a_return_that_passes_and_exits_zero(
     assert "creationdate=" in (tmp_path / "out" / f"{BASE}.xbrl").read_text()
 
 
-def test_build_refuses_a_structure_error_even_when_forced(
+def test_build_refuses_a_structure_error_unless_forced(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Arrange — sheet 0014 does not exist on OF 07.00.
+    # Arrange
+    path = _csv(tmp_path, UNEXPRESSIBLE_CSV)
+
+    # Act
+    code = main(["build", str(path), "--out", str(tmp_path / "out"), *HEADER_ARGS])
+
+    # Assert — nothing written, and the way to get the file is named.
+    out = capsys.readouterr().out
+    assert code == EXIT_FAILED
+    assert "STR003" in out and "cannot be expressed in the taxonomy" in out
+    assert "NOT WRITTEN" in out and "--force" in out
+    assert not (tmp_path / "out").exists()
+
+
+def test_build_with_force_writes_what_can_be_expressed_and_lists_what_it_left_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange
+    path = _csv(tmp_path, UNEXPRESSIBLE_CSV)
+
+    # Act
+    code = main(["build", str(path), "--out", str(tmp_path / "out"), *HEADER_ARGS, "--force"])
+
+    # Assert — a file, the cell it does not hold, and still a failure.
+    out = capsys.readouterr().out
+    assert code == EXIT_FAILED
+    assert out.startswith("BLOCKED") and "NOT WRITTEN" not in out
+    assert "Left out 1 cell(s)" in out
+    assert "OF07.00.01.01[z0014][r0010][c0010]" in out and "not the whole return" in out
+    instance = (tmp_path / "out" / f"{BASE}.xbrl").read_text()
+    assert instance.count("<eba_met:") == 1
+    manifest = json.loads((tmp_path / "out" / f"{BASE}.manifest.json").read_text())
+    assert manifest["left_out"]["cells"] == 1
+    assert manifest["left_out"]["by_finding"] == {"STR003": 1}
+    assert manifest["validation"]["submittable"] is False
+
+
+def test_build_with_force_names_the_first_cells_it_left_out_and_counts_the_rest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange — the reported zero, and twelve figures in columns OF 07.00 does not have.
+    stray = "".join(f"OF07.00.01.01,0008,0010,{9000 + number},1\n" for number in range(12))
+    path = _csv(tmp_path, GOOD_CSV + stray)
+
+    # Act
+    main(["build", str(path), "--out", str(tmp_path / "out"), *HEADER_ARGS, "--force"])
+
+    # Assert — ten named, the other two counted, and where the rest are.
+    out = capsys.readouterr().out
+    assert "Left out 12 cell(s)" in out
+    assert "[c9009]" in out and "[c9010]" not in out
+    assert "... and 2 more; the manifest lists them" in out
+
+
+def test_build_with_force_writes_nothing_when_no_fact_can_be_expressed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange — the one cell of the return is on a sheet OF 07.00 does not have.
     path = _csv(tmp_path, "table,sheet,row,column,value\nOF07.00.01.01,0014,0010,0010,1\n")
 
     # Act
@@ -110,8 +174,37 @@ def test_build_refuses_a_structure_error_even_when_forced(
     # Assert
     out = capsys.readouterr().out
     assert code == EXIT_FAILED
-    assert "STR003" in out and "cannot be expressed in the taxonomy" in out
+    assert "NOT WRITTEN" in out and "no fact of the return can be expressed" in out
     assert not (tmp_path / "out").exists()
+
+
+def test_a_forced_build_from_an_instance_lists_the_facts_it_could_not_place(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange — a written instance, with its one fact repeated in the context
+    # that has no dimensions: a metric and members no cell of the module has.
+    main(["build", str(_csv(tmp_path, GOOD_CSV)), "--out", str(tmp_path / "first"), *HEADER_ARGS])
+    written = (tmp_path / "first" / f"{BASE}.xbrl").read_text()
+    fact = re.search(r'  <(eba_met:\w+) contextRef="\w+"([^>]*)>0</\1>\n', written)
+    assert fact is not None
+    stray = f'  <{fact.group(1)} contextRef="c0"{fact.group(2)}>5</{fact.group(1)}>\n'
+    source = tmp_path / "source.xbrl"
+    source.write_text(written.replace(fact.group(0), fact.group(0) + stray))
+    capsys.readouterr()
+
+    # Act
+    stopped = main(["build", str(source), "--out", str(tmp_path / "stopped")])
+    forced = main(["build", str(source), "--out", str(tmp_path / "out"), "--force"])
+
+    # Assert — stopped by the reader's finding; forced, written without the
+    # fact the return never held, and saying so.
+    out = capsys.readouterr().out
+    assert (stopped, forced) == (EXIT_FAILED, EXIT_FAILED)
+    assert not (tmp_path / "stopped").exists()
+    assert "Left out 1 cell(s)" in out and f"{fact.group(1)} [XBR001] holds 5" in out
+    assert (tmp_path / "out" / f"{BASE}.xbrl").read_text().count("<eba_met:") == 1
+    manifest = json.loads((tmp_path / "out" / f"{BASE}.manifest.json").read_text())
+    assert manifest["left_out"]["by_finding"] == {"XBR001": 1}
 
 
 def test_a_written_instance_validates_like_the_table_it_came_from(

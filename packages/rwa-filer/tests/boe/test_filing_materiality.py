@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
 from rwa_filer.boe.catalogue import load_rulebook
 from rwa_filer.boe.engine import Accuracy, evaluate_rules
+from rwa_filer.filing import BLOCKED_BY_STRUCTURE, build_filing
 from rwa_filer.taxonomy.pack import TaxonomyPack, load_packaged
 from rwa_filer.validate.returns import validate_return
 from rwa_filer.validate.review import ReviewFilter
@@ -77,6 +80,37 @@ def test_excessively_coarse_accuracy_blocks_validation_and_writing(
     assert any(f.code == "STR012" and f.is_blocking for f in checked.structure)
     with pytest.raises(UnwritableReturnError, match="STR012"):
         write_instance(ret, pack, options=InstanceOptions(monetary_decimals=default))
+
+
+@pytest.mark.parametrize(("stated", "default"), [(-6, -3), (None, -6), (None, -(10**40))])
+def test_a_file_written_anyway_states_a_coarse_accuracy_as_the_return_gives_it(
+    pack: TaxonomyPack, tmp_path: Path, stated: int | None, default: int
+) -> None:
+    # Arrange — the fact has a cell in the taxonomy; only its accuracy is refused.
+    ret = canonical_return(
+        "PRA001", [("OF08.03.01.01", "0012", None, "0070", "0010", 101000.0, None, stated)]
+    )
+    options = InstanceOptions(monetary_decimals=default)
+
+    # Act
+    stopped = build_filing(ret, tmp_path / "stopped", pack=pack, options=options)
+    package = build_filing(
+        ret,
+        tmp_path / "out",
+        pack=pack,
+        options=options,
+        allow_rule_breaks=True,
+        allow_structure_findings=True,
+    )
+
+    # Assert — in the file, with the accuracy stated, and still not submittable.
+    assert stopped.blocked_by == BLOCKED_BY_STRUCTURE
+    assert package.written and package.left_out == ()
+    assert not package.validation.is_submittable
+    assert package.instance_path is not None
+    root = ElementTree.fromstring(package.instance_path.read_bytes())
+    (fact,) = [element for element in root if "decimals" in element.attrib]
+    assert fact.attrib["decimals"] == str(stated if stated is not None else default)
 
 
 def test_working_list_filters_individual_occurrences_after_gateway_severity(

@@ -14,16 +14,21 @@ Key responsibilities:
   the breaks they fix, the ones they newly cause, and — never counted as fixed
   — the breaks that stop because the overrides left a rule nothing to read.
 - Build a package exactly as ``rwa-filer build`` does — the same validation,
-  the same refusal while a structure finding stands, the same manifest — and
-  record it in the audit ledger through the same call the command uses.
+  the same refusals, the same manifest — and record it in the audit ledger
+  through the same call the command uses. "Write it anyway" is the command's
+  ``--force``: it overrides a broken rule and a structure finding alike, so a
+  preparer who asks for the file gets one to look at. Despite a structure
+  finding that file holds every fact the taxonomy can express and leaves out
+  the rest, and the page lists each cell it left out
+  (``FilingPackage.left_out``).
 - Say why a build wrote nothing in words a preparer can act on. A return with a
-  broken rule reaches the writing of its files only once "write it anyway" is
-  chosen, so a folder that cannot be written to, a ledger that does not verify
-  or a fact the writer refuses is met for the first time at that moment: what
-  is certain to fail is refused before the validation runs (``_unwritable``),
-  and what the system refuses while writing is put into a sentence that names
-  the folder and the remedy (``_write_failure``) — never passed on as the
-  operating system's own error text.
+  finding reaches the writing of its files only once "write it anyway" is
+  chosen, so a folder that cannot be written to or a ledger that does not
+  verify is met for the first time at that moment: what is certain to fail is
+  refused before the validation runs (``_unwritable``), and what the system
+  refuses while writing is put into a sentence that names the folder and the
+  remedy (``_write_failure``) — never passed on as the operating system's own
+  error text.
 - Lay out one build's state for the page: its files, its sign-off, its ledger,
   and on request whether the files on disk still agree with all three.
 
@@ -71,6 +76,10 @@ logger = logging.getLogger(__name__)
 NUMERIC_TYPES: Final = frozenset({"monetary", "percentage", "integer", "decimal"})
 #: The files of a build a page may offer, by the name its address uses.
 FILE_KINDS: Final = ("instance", "zip", "manifest", "ledger", "signoff")
+#: Cells the page names of those a file written anyway leaves out; the
+#: manifest lists more, and the structure findings name them all.
+LEFT_OUT_SHOWN: Final = 10
+
 #: Where packages go when the return was uploaded rather than opened in place.
 DEFAULT_FOLDER: Final = "filing"
 #: How the overrides change a rule: it held as opened and holds now, and so on.
@@ -287,6 +296,7 @@ def build_package(
             ),
             name=options.name or None,
             allow_rule_breaks=options.force,
+            allow_structure_findings=options.force,
             always_zip=options.always_zip,
             source_findings=opened.reading.findings,
             adjustments=applied,
@@ -422,19 +432,27 @@ def default_directory(workspace: Workspace, opened: OpenedReturn) -> Path:
 def blocked_reason(record: FilingRecord) -> str | None:
     """Why a build wrote nothing, in words, or ``None`` when it wrote its files.
 
-    The words say what to do next, and for a structure finding that is never
-    "write it anyway": that choice overrides a broken rule, and cannot write a
-    fact the taxonomy has no place for. The page lists the findings themselves
-    beneath this sentence (``package.validation.structure``).
+    The words say what to do next. For a structure finding that is "write it
+    anyway" too — the file then leaves out the cells the findings name — unless
+    the box was ticked already: then no fact of the return can be expressed,
+    and only fixing the findings gives a file. The page lists the findings
+    themselves beneath this sentence (``package.validation.structure``).
     """
     package = record.package
     if package.written:
         return None
+    if package.blocked_by == BLOCKED_BY_STRUCTURE and record.forced:
+        return (
+            "No fact of the return can be expressed in the taxonomy, so there is nothing to "
+            "write, even with “Write it anyway” ticked. Fix the structure findings below "
+            "first."
+        )
     if package.blocked_by == BLOCKED_BY_STRUCTURE:
         return (
-            "The taxonomy cannot express part of the return, so no XBRL file can be written "
-            "until the structure findings below are fixed. “Write it anyway” overrides a "
-            "broken rule only, so it does not apply here."
+            "The taxonomy cannot express part of the return as it stands, so nothing was "
+            "written. Tick “Write it anyway” on the build form to write every fact the "
+            "taxonomy can express: the file leaves out the cells the structure findings below "
+            "name, and the page and the manifest list them. Or fix the findings first."
         )
     blocking = len(package.validation.blocking)
     return (

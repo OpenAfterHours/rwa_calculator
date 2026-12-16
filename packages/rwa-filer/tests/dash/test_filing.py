@@ -8,6 +8,7 @@ makes from the same return and overrides, byte for byte.
 
 from __future__ import annotations
 
+import json
 import re
 from html import unescape
 from typing import TYPE_CHECKING
@@ -43,6 +44,9 @@ UNPLACEABLE_CSV = BROKEN_CSV + "OF07.00.01.01,0008,0010,9999,5\n"
 #: BROKEN with free text in a cell that takes a choice from a list (C 34.01, the
 #: one enumeration cell of the module in a table of fixed rows and one sheet).
 UNLISTED_CHOICE_CSV = BROKEN_CSV + "C34.01.01.02,,0070,0100,Not a member\n"
+#: One figure, in a column OF 07.00 does not have: a return with no fact the
+#: taxonomy can express.
+NOTHING_PLACEABLE_CSV = "table,sheet,row,column,value\nOF07.00.01.01,0008,0010,9999,5\n"
 
 
 def _build(client: TestClient, opened: OpenedReturn, out: Path, **fields: str) -> str:
@@ -271,10 +275,9 @@ def test_a_blocked_return_is_not_written_unless_written_anyway(
 # A build that writes nothing says why, and what to do
 # ---------------------------------------------------------------------------
 #
-# A return with a broken rule reaches the writing of its files only once "write
-# it anyway" is chosen, so whatever stops the file there — a structure finding,
-# a folder that cannot be written to — is met for the first time with the box
-# ticked. Each of these is what the page then says.
+# Whatever stops the file — a broken rule, a structure finding, a folder that
+# cannot be written to — the page says which, and what to do next. For the
+# first two that includes "write it anyway".
 
 
 def test_a_build_a_structure_finding_stops_names_the_finding(
@@ -283,17 +286,18 @@ def test_a_build_a_structure_finding_stops_names_the_finding(
     # Arrange
     opened = _opened(workspace, tmp_path, UNPLACEABLE_CSV)
 
-    # Act — asked to write regardless.
-    page = unescape(_build(client, opened, tmp_path / "out", force="yes"))
+    # Act
+    page = unescape(_build(client, opened, tmp_path / "out"))
 
-    # Assert — which finding, in which cell, and where to see all of them.
+    # Assert — which finding, in which cell, where to see all of them, and the way round.
     assert "Nothing was written" in page and not (tmp_path / "out").exists()
     outcome = page[page.index('id="package"') :]
     assert "STR002" in outcome and "OF07.00.01.01[z0008][r0010][c9999]" in outcome
     assert f"/returns/{opened.return_id}#structure-findings" in outcome
+    assert "Write it anyway" in outcome and "leaves out" in outcome
 
 
-def test_write_it_anyway_is_not_offered_while_a_structure_finding_stands(
+def test_write_it_anyway_is_offered_while_a_structure_finding_stands(
     client: TestClient, workspace: Workspace, tmp_path: Path
 ) -> None:
     # Arrange
@@ -302,27 +306,143 @@ def test_write_it_anyway_is_not_offered_while_a_structure_finding_stands(
     # Act
     page = unescape(client.get(f"/returns/{opened.return_id}/filing").text)
 
-    # Assert — the box could change nothing, so the form says what must be fixed instead.
-    form = page[page.index('id="build"') :]
-    assert 'name="force"' not in page
+    # Assert — the box, the findings it overrides, and what the file would not hold.
+    form = page[page.index('id="build"') : page.index("Build package")]
+    assert 'name="force"' in form
     assert "STR002" in form and "OF07.00.01.01[z0008][r0010][c9999]" in form
+    assert "leaves out" in form and "not for filing" in form
 
 
-def test_a_choice_not_on_its_cells_list_stops_the_build_as_a_named_finding(
+def test_the_overview_says_a_structure_finding_stops_the_filing_not_the_file(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange
+    opened = _opened(workspace, tmp_path, UNPLACEABLE_CSV)
+
+    # Act
+    page = unescape(client.get(f"/returns/{opened.return_id}").text)
+
+    # Assert — it cannot be filed; a file can still be had, and from where.
+    findings = page[page.index('id="structure-findings"') :]
+    assert "cannot be filed" in findings and "cannot be written" not in page
+    assert f"/returns/{opened.return_id}/filing#build" in findings
+
+
+# ---------------------------------------------------------------------------
+# Written anyway, despite a structure finding
+# ---------------------------------------------------------------------------
+#
+# "Write it anyway" gives the preparer a file to look at whatever the findings:
+# every fact the taxonomy can express, and a list of the cells it could not.
+
+
+def test_written_anyway_despite_a_structure_finding_lists_the_cells_left_out(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange
+    opened = _opened(workspace, tmp_path, UNPLACEABLE_CSV)
+
+    # Act
+    response = _build_response(client, opened, tmp_path / "out", force="yes")
+
+    # Assert — a file, and on the page the cell it does not hold and why.
+    page = unescape(response.text)
+    assert response.status_code == 200 and "Package written" in page
+    assert 'id="filing-error"' not in page
+    left_out = page[page.index('id="left-out"') : page.index('id="signoff"')]
+    assert "OF07.00.01.01[z0008][r0010][c9999]" in left_out and "STR002" in left_out
+    assert "not the whole return" in left_out
+    assert "Upload the instance as it is" not in page
+    (instance,) = (tmp_path / "out").glob("*.xbrl")
+    assert instance.read_text().count("<eba_met:") == 2
+    (manifest,) = (tmp_path / "out").glob("*.manifest.json")
+    assert json.loads(manifest.read_text())["left_out"]["by_finding"] == {"STR002": 1}
+
+
+def test_the_page_names_the_first_cells_left_out_and_counts_the_rest(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange — twelve figures in columns OF 07.00 does not have.
+    stray = "".join(f"OF07.00.01.01,0008,0010,{9000 + number},1\n" for number in range(12))
+    opened = _opened(workspace, tmp_path, BROKEN_CSV + stray)
+
+    # Act
+    page = unescape(_build(client, opened, tmp_path / "out", force="yes"))
+
+    # Assert — ten rows, and the other two counted.
+    left_out = page[page.index('id="left-out"') : page.index('id="signoff"')]
+    assert "12 cells left out" in left_out
+    assert "[c9009]" in left_out and "[c9010]" not in left_out
+    assert "… and 2 more." in left_out
+
+
+def test_a_file_written_anyway_records_how_many_cells_it_left_out_in_the_ledger(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange
+    opened = _opened(workspace, tmp_path, UNPLACEABLE_CSV)
+
+    # Act
+    _build(client, opened, tmp_path / "out", force="yes")
+
+    # Assert
+    (ledger,) = (tmp_path / "out").glob("*.ledger.jsonl")
+    (entry,) = read_ledger(ledger)
+    assert entry.event == EVENT_BUILD
+    assert (entry.payload["forced"], entry.payload["submittable"]) == (True, False)
+    assert entry.payload["left_out"] == 1
+
+
+def test_a_build_that_left_nothing_out_says_nothing_of_it(
+    client: TestClient, broken: OpenedReturn, tmp_path: Path
+) -> None:
+    # Act — a broken rule only: every cell has its place.
+    page = unescape(_build(client, broken, tmp_path / "out", force="yes"))
+
+    # Assert
+    assert "Written anyway" in page and 'id="left-out"' not in page
+    (ledger,) = (tmp_path / "out").glob("*.ledger.jsonl")
+    (entry,) = read_ledger(ledger)
+    assert "left_out" not in entry.payload
+
+
+def test_a_choice_not_on_its_cells_list_is_left_out_of_a_file_written_anyway(
     client: TestClient, workspace: Workspace, tmp_path: Path
 ) -> None:
     # Arrange — free text where the cell takes one of a list of choices.
     opened = _opened(workspace, tmp_path, UNLISTED_CHOICE_CSV)
 
-    # Act — asked to write regardless of the rule breaks.
-    response = _build_response(client, opened, tmp_path / "out", force="yes")
+    # Act
+    stopped = _build_response(client, opened, tmp_path / "stopped")
+    forced = _build_response(client, opened, tmp_path / "out", force="yes")
 
-    # Assert — a finding with the cell and what it holds, not a failure of the build.
-    page = unescape(response.text)
-    assert response.status_code == 200 and "Nothing was written" in page
-    assert 'id="filing-error"' not in page
-    assert "STR006" in page and "C34.01.01.02[r0070][c0100]" in page
-    assert "'Not a member'" in page
+    # Assert — a finding with the cell and what it holds either way, never a
+    # failure of the build; and with the box ticked, a file without the cell.
+    for response in (stopped, forced):
+        page = unescape(response.text)
+        assert response.status_code == 200 and 'id="filing-error"' not in page
+        assert "STR006" in page and "C34.01.01.02[r0070][c0100]" in page
+        assert "'Not a member'" in page
+    assert "Nothing was written" in unescape(stopped.text)
+    assert not (tmp_path / "stopped").exists()
+    assert "Package written" in unescape(forced.text)
+    (instance,) = (tmp_path / "out").glob("*.xbrl")
+    assert "Not a member" not in instance.read_text()
+
+
+def test_written_anyway_writes_nothing_when_no_fact_can_be_expressed(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange
+    opened = _opened(workspace, tmp_path, NOTHING_PLACEABLE_CSV)
+
+    # Act
+    page = unescape(_build(client, opened, tmp_path / "out", force="yes"))
+
+    # Assert — said in so many words, with the finding beneath.
+    assert "Nothing was written" in page and not (tmp_path / "out").exists()
+    outcome = page[page.index('id="package"') :]
+    assert "No fact of the return can be expressed" in outcome and "STR002" in outcome
 
 
 def test_the_outcome_of_a_build_is_where_the_page_opens(
@@ -458,7 +578,11 @@ def test_a_base_name_that_is_a_path_is_refused_before_anything_is_made(
 def test_a_refusal_by_the_writer_says_what_it_is_and_that_nothing_was_written(
     client: TestClient, broken: OpenedReturn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Arrange — the writer refuses something the structure check let through.
+    # Arrange — a return the validation finds nothing against, and a writer
+    # that refuses a fact of it all the same. (A return with a finding is
+    # written, when asked, by the writer that leaves out instead of refusing.)
+    make_fileable(client, broken)
+
     def refuse(*_args: object) -> None:
         raise UnwritableReturnError("T01[r0010][c0010] holds nothing")
 

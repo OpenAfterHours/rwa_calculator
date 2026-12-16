@@ -289,20 +289,41 @@ shows which row and column are loading. You can pick another cell while you wait
 - *Build.* Choose the folder (beside the opened file by default, or a `filing`
   folder in the working directory for an uploaded one) and the options the
   command takes: monetary accuracy, percentage decimals, declaring unreported
-  templates, always zipping, omitting the creation time. A return a published
-  rule blocks is written only if you choose to write it anyway, and the manifest
-  records that you did. A structure finding stops the file whatever you choose,
-  so while one stands the form lists the structure findings in place of the
-  *Write it anyway* box — each with its code, its table, the cells and, where it
-  differs cell by cell, what is wrong with that cell — and the box is offered
-  again once they are gone. With a preparer's name the build — and the overrides
-  applied before it — go into the audit ledger beside the files. The written
-  files can be downloaded from the page; nothing else can.
+  templates, always zipping, omitting the creation time. A return with a
+  blocking finding is written only if you choose to write it anyway, and the
+  manifest records that you did. That holds for a broken published rule and for
+  a structure finding alike. With a preparer's name the build — and the
+  overrides applied before it — go into the audit ledger beside the files. The
+  written files can be downloaded from the page; nothing else can.
+- *Written anyway, despite a structure finding.* A structure finding means the
+  taxonomy cannot express part of the return as it stands, so a file written
+  despite one is not the whole return. While one stands the form lists the
+  structure findings above the *Write it anyway* box — each with its code, its
+  table, the cells and, where it differs cell by cell, what is wrong with that
+  cell — and says what ticking the box gives: a file holding every fact the
+  taxonomy can express, without the cells the findings name, and without any
+  cell that cannot be written for want of one of them (a figure in a row whose
+  key is among them, for instance). After the build the page lists each cell
+  left out under *This file is not the whole return*: the cell, the finding that
+  names it, what it holds and why it is not in the file. A return opened from an
+  XBRL file lists there, too, each fact of that file that has no cell in the
+  module, named by its metric and dimension members. The manifest lists the
+  same cells under `left_out`, and the ledger's entry for the build counts
+  them. Such a file is for looking at — to open in another tool, to compare, to
+  see how the rest of the return is written — and not for filing: the page, the
+  manifest and the sign-off form all still say the return is not submittable,
+  and the page does not tell you to upload it. A cell that a finding names but
+  the taxonomy can still express stays in the file as given: the same value
+  given twice is written once, and an invalid identifier, currency, filing
+  indicator or accuracy is written as the return states it.
 - *When nothing is written.* After a build the page opens at what the build
   did. *Nothing was written* gives the reason and the next step: for blocking
   findings, how many and a link to the breaks; for structure findings, the
   findings themselves, with each cell the taxonomy has linked to the template
-  grid, where it can be overridden. A build that could not be made at all is
+  grid, where it can be overridden, and what *Write it anyway* would give. Where
+  the box was ticked and still nothing was written, no fact of the return can be
+  expressed in the taxonomy at all, and the page says so: there is then nothing
+  to write until the findings are fixed. A build that could not be made at all is
   reported at the top of the page as *The package was not built*, in a sentence
   that names the folder or file and says what to do — a base name that is a
   path, a file where the folder should be, an audit ledger that does not verify

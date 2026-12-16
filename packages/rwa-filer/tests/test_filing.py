@@ -9,19 +9,50 @@ A build validates and then writes, and the writer is handed the return the
 validation has just found structurally sound: it does not check the structure a
 second time (``xbrl.writer._write_checked``). What that rests on is pinned in
 "What stops a return being written" and counted in "One structure check per
-build". Mutation evidence, each probe one change, measured 2026-11-22:
+build". Mutation evidence, each probe one change, measured 2026-12-15:
 
 - the build's own stop for a structure finding removed, so the unchecked writer
-  is reached: red on ``test_a_structure_finding_always_stops_the_file``,
+  is reached: red on ``test_overriding_the_rules_does_not_override_a_structure_finding``,
   ``test_findings_from_reading_the_source_stop_the_file``,
   ``test_a_blocked_build_still_writes_its_evidence``,
-  ``test_the_writer_called_on_its_own_still_refuses_what_a_build_would_stop``
-  and ``test_cli_build.py::test_build_refuses_a_structure_error_even_when_forced``;
+  ``test_a_forced_build_is_stopped_by_a_finding_not_by_the_writer_failing``,
+  ``test_the_writer_called_on_its_own_still_refuses_what_a_build_would_stop``,
+  every case of
+  ``test_whatever_the_structure_finding_a_file_is_written_and_says_what_it_left_out``
+  (each asks first that the return is stopped by default)
+  and ``test_cli_build.py::test_build_refuses_a_structure_error_unless_forced``;
 - the public ``write_instance`` writing without acting on its check: red on
   ``xbrl/test_writer.py::test_a_return_with_a_structure_finding_is_not_written``
   and on ``test_the_writer_called_on_its_own_still_refuses_what_a_build_would_stop``;
 - the build calling the public, checking writer again: red on
   ``test_a_build_checks_the_structure_once`` (2 checks, as before the change).
+
+A structure finding can be overridden too (``allow_structure_findings``), and the
+file then holds what the taxonomy can express and says what it left out. That is
+pinned in "A return written despite its structure findings", one broken return
+per kind of finding, because the point of the override is that it never ends in
+a refusal: the first report of this path was a build that failed at its last
+step with the box ticked. Mutation evidence, measured the same day:
+
+- the rule gate asking about every blocking finding, a structure finding
+  included, so that overriding the structure alone is refused as a rule break:
+  red on ``test_whatever_the_structure_finding_...``,
+  ``test_a_file_written_despite_a_structure_finding_holds_the_rest_of_the_return``,
+  ``test_the_manifest_lists_what_a_file_written_anyway_leaves_out``,
+  ``test_the_manifest_counts_every_cell_left_out_and_lists_the_first_of_them``,
+  ``test_a_file_written_anyway_lists_the_facts_of_the_source_it_could_not_place``
+  and ``test_a_build_written_despite_a_finding_still_checks_the_structure_once``;
+- the writer that leaves cells out used on a return the validation calls
+  submittable: red on
+  ``test_keys_written_two_ways_are_left_out_of_a_forced_file_and_refuse_a_clean_one``;
+- a file written with no fact in it: red on
+  ``test_nothing_is_written_when_no_fact_can_be``, and on the command's and the
+  dashboard's tests of the same;
+- the manifest silent about what was left out: red on
+  ``test_the_manifest_lists_what_a_file_written_anyway_leaves_out``, and on the
+  command's and the dashboard's tests that read the manifest.
+
+The writer's side of the override is ``xbrl/test_writer_expressible.py``.
 """
 
 from __future__ import annotations
@@ -33,6 +64,7 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 import polars as pl
 import pytest
@@ -49,7 +81,7 @@ from rwa_filer.filing import (
 from rwa_filer.model import CanonicalReturn
 from rwa_filer.taxonomy.pack import TaxonomyPack
 from rwa_filer.validate import structure
-from rwa_filer.validate.checker import Finding
+from rwa_filer.validate.checker import FactPosition, Finding
 from rwa_filer.xbrl.reader import read_instance
 from rwa_filer.xbrl.writer import InstanceOptions, UnwritableReturnError, write_instance
 
@@ -225,11 +257,13 @@ def test_the_threshold_is_the_filing_manuals_ten_megabytes() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_a_structure_finding_always_stops_the_file(pack: TaxonomyPack, tmp_path: Path) -> None:
+def test_overriding_the_rules_does_not_override_a_structure_finding(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
     # Arrange — a figure in a greyed cell.
     broken = ret(*SOUND, ("T01.00.01.01", None, None, "0030", "0020", 0.5))
 
-    # Act — even when asked to write regardless.
+    # Act — asked to write despite a broken rule, which is another override.
     package = build_filing(broken, tmp_path / "out", pack=pack, allow_rule_breaks=True)
 
     # Assert — nothing on disk at all.
@@ -339,6 +373,411 @@ def test_findings_from_reading_the_source_stop_the_file(pack: TaxonomyPack, tmp_
 
 
 # ---------------------------------------------------------------------------
+# A return written despite its structure findings
+# ---------------------------------------------------------------------------
+
+GREYED = ("T01.00.01.01", None, None, "0030", "0020", 0.5)
+
+#: One broken return per kind of structure finding: the rows added to ``SOUND``,
+#: the header fields changed, and the cells the file must then say it left out,
+#: each with the finding that names it (``None`` where only the writer could tell).
+WRITTEN_ANYWAY: dict[str, tuple[tuple[tuple[object, ...], ...], dict[str, Any], list[Any]]] = {
+    "a table the module does not have": (
+        (("T99.00.01.01", None, None, "0010", "0010", 1.0),),
+        {},
+        [("T99.00.01.01[r0010][c0010]", "STR001")],
+    ),
+    "a greyed cell": ((GREYED,), {}, [("T01.00.01.01[r0030][c0020]", "STR002")]),
+    "a sheet the table does not have": (
+        (("T02.00.01.01", "0009", None, "0010", "0010", 5.0),),
+        {},
+        [("T02.00.01.01[z0009][r0010][c0010]", "STR003")],
+    ),
+    "an open key the table does not accept": (
+        (("T03.00.01.01", None, "ZZ", "0010", "0010", 5.0),),
+        {},
+        [("T03.00.01.01[ZZ][r0010][c0010]", "STR004")],
+    ),
+    "a row with no key": (
+        (("T04.00.01.01", None, None, "1", "0010", 5.0),),
+        {},
+        [("T04.00.01.01[r1][c0010]", "STR004")],
+    ),
+    "a key of the wrong type, and the row it leaves without one": (
+        (
+            ("T04.00.01.01", None, None, "1", "0005", None, "seven"),
+            ("T04.00.01.01", None, None, "1", "0010", 5.0),
+        ),
+        {},
+        [("T04.00.01.01[r1][c0005]", "STR004"), ("T04.00.01.01[r1][c0010]", None)],
+    ),
+    "text where a number is expected": (
+        (("T01.00.01.01", None, None, "0010", "0020", None, "n/a"),),
+        {},
+        [("T01.00.01.01[r0010][c0020]", "STR006")],
+    ),
+    "a fraction in a whole-number cell": (
+        (
+            ("T04.00.01.01", None, None, "1", "0005", 7.0),
+            ("T04.00.01.01", None, None, "1", "0020", 1.5),
+        ),
+        {},
+        [("T04.00.01.01[r1][c0020]", "STR006")],
+    ),
+    "a malformed boolean": (
+        (("T06.00.01.01", None, None, "0010", "0010", None, "maybe"),),
+        {},
+        [("T06.00.01.01[r0010][c0010]", "STR006")],
+    ),
+    "a malformed date": (
+        (("T06.00.01.01", None, None, "0010", "0020", None, "31/03/2027"),),
+        {},
+        [("T06.00.01.01[r0010][c0020]", "STR006")],
+    ),
+    "a choice that is not on the list": (
+        (("T06.00.01.01", None, None, "0010", "0030", None, "Not a member"),),
+        {},
+        [("T06.00.01.01[r0010][c0030]", "STR006")],
+    ),
+    "two values for one data point": (
+        (
+            ("T05.00.01.01", None, None, "0010", "0010", 1.0),
+            ("T05.00.01.02", None, None, "0010", "0010", 2.0),
+        ),
+        {},
+        [("T05.00.01.01[r0010][c0010]", "STR007"), ("T05.00.01.02[r0010][c0010]", "STR007")],
+    ),
+    # Two copies of a cell that disagree are a duplicate (STR005) and, being
+    # one data point with two values, an inconsistent data point too. It is
+    # the second that leaves the cell with nothing to be written as, and the
+    # one the cell is listed under: an exact duplicate (below) is written.
+    "one cell given twice with different values": (
+        (
+            ("T01.00.01.01", None, None, "0010", "0020", 0.1),
+            ("T01.00.01.01", None, None, "0010", "0020", 0.2),
+        ),
+        {},
+        [("T01.00.01.01[r0010][c0020]", "STR007")],
+    ),
+    # In an open-row table the structure check does not compare data points
+    # (each row is its own fact), so it is the writer that finds the two
+    # copies cannot both be written — and the duplicate that names the cell.
+    "one cell of a keyed row given twice with different values": (
+        (
+            ("T04.00.01.01", None, None, "1", "0005", 7.0),
+            ("T04.00.01.01", None, None, "1", "0010", 5.0),
+            ("T04.00.01.01", None, None, "1", "0010", 6.0),
+        ),
+        {},
+        [("T04.00.01.01[r1][c0010]", "STR005")],
+    ),
+    "two rows with one key and different figures": (
+        (
+            ("T04.00.01.01", None, None, "1", "0005", 7.0),
+            ("T04.00.01.01", None, None, "1", "0010", 5.0),
+            ("T04.00.01.01", None, None, "2", "0005", 7.0),
+            ("T04.00.01.01", None, None, "2", "0010", 6.0),
+        ),
+        {},
+        [("T04.00.01.01[r1][c0010]", None), ("T04.00.01.01[r2][c0010]", None)],
+    ),
+    "one cell given twice with the same value": ((SOUND[0],), {}, []),
+    "an entity identifier that is not an LEI": ((), {"entity_identifier": "NOT-AN-LEI"}, []),
+    "a currency that is not a code": ((), {"currency": "pounds & pence"}, []),
+}
+
+
+@pytest.mark.parametrize("case", WRITTEN_ANYWAY)
+def test_whatever_the_structure_finding_a_file_is_written_and_says_what_it_left_out(
+    case: str, pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    # Arrange
+    rows, header, left_out = WRITTEN_ANYWAY[case]
+    padded = [(*row, *([None] * (len(COLUMNS) - len(row)))) for row in (*SOUND, *rows)]
+    broken = build_return(pl.DataFrame(padded, schema=COLUMNS, orient="row"), **header)
+
+    # Act
+    stopped = build_filing(broken, tmp_path / "stopped", pack=pack, rulebook=RULES)
+    package = build_filing(
+        broken, tmp_path / "out", pack=pack, rulebook=RULES, allow_structure_findings=True
+    )
+
+    # Assert — stopped by default; written when asked, and never as the whole return.
+    assert stopped.blocked_by == BLOCKED_BY_STRUCTURE and not (tmp_path / "stopped").exists()
+    assert package.written and package.blocked_by is None
+    assert [(item.cell, item.code) for item in package.left_out] == left_out
+    assert not package.validation.is_submittable
+    assert package.instance is not None and package.instance_path is not None
+    # The three sound facts are in the file, and nothing a finding names.
+    ElementTree.fromstring(package.instance_path.read_bytes())
+    assert package.instance.facts == len(SOUND)
+
+
+def test_a_file_written_despite_a_structure_finding_holds_the_rest_of_the_return(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    # Act
+    package = build_filing(
+        ret(*SOUND, GREYED), tmp_path, pack=pack, rulebook=RULES, allow_structure_findings=True
+    )
+    assert package.instance_path is not None
+    back = read_instance(package.instance_path, pack=pack)
+
+    # Assert — what was written reads back as the sound part, and only that.
+    assert back.findings == ()
+    assert back.ret.facts.sort("row")["value"].to_list() == [100.0, 60.0, 40.0]
+
+
+def test_the_manifest_lists_what_a_file_written_anyway_leaves_out(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    # Act
+    package = build_filing(
+        ret(*SOUND, GREYED), tmp_path, pack=pack, rulebook=RULES, allow_structure_findings=True
+    )
+    assert package.manifest_path is not None
+    manifest = json.loads(package.manifest_path.read_text())
+
+    # Assert — the cell, the finding that names it, what it held and why it is not written.
+    assert manifest["left_out"] == {
+        "cells": 1,
+        "by_finding": {"STR002": 1},
+        "listed": [
+            {
+                "cell": "T01.00.01.01[r0030][c0020]",
+                "finding": "STR002",
+                "holds": "0.5",
+                "reason": "the taxonomy has no reportable cell there",
+            }
+        ],
+    }
+    assert manifest["validation"]["submittable"] is False
+    assert manifest["instance"]["cells"] == 3
+
+
+def test_the_manifest_counts_every_cell_left_out_and_lists_the_first_of_them(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    # Arrange — two more cells in columns T01 does not have than the manifest lists.
+    stray = [
+        ("T01.00.01.01", None, None, "0010", f"{9000 + number}", 1.0)
+        for number in range(filing.LEFT_OUT_LISTED + 2)
+    ]
+
+    # Act
+    package = build_filing(
+        ret(*SOUND, *stray), tmp_path, pack=pack, rulebook=RULES, allow_structure_findings=True
+    )
+
+    # Assert — the counts are of all of them; the list stops where it says it does.
+    assert package.manifest_path is not None
+    left_out = json.loads(package.manifest_path.read_text())["left_out"]
+    assert len(package.left_out) == left_out["cells"] == len(stray)
+    assert left_out["by_finding"] == {"STR002": len(stray)}
+    assert len(left_out["listed"]) == filing.LEFT_OUT_LISTED
+    assert left_out["listed"][0]["cell"] == "T01.00.01.01[r0010][c9000]"
+
+
+def test_a_manifest_says_nothing_of_cells_left_out_when_none_was(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    # Act — the override allowed, on a return that needs none.
+    package = build_filing(
+        ret(*SOUND), tmp_path, pack=pack, rulebook=RULES, allow_structure_findings=True
+    )
+    assert package.manifest_path is not None
+
+    # Assert
+    assert package.left_out == ()
+    assert "left_out" not in json.loads(package.manifest_path.read_text())
+
+
+def test_allowing_the_overrides_changes_nothing_of_a_sound_return(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    # Act
+    plain = build_filing(ret(*SOUND), tmp_path / "plain", pack=pack, rulebook=RULES)
+    allowed = build_filing(
+        ret(*SOUND),
+        tmp_path / "allowed",
+        pack=pack,
+        rulebook=RULES,
+        allow_rule_breaks=True,
+        allow_structure_findings=True,
+    )
+
+    # Assert — the same instance and the same manifest, byte for byte.
+    for one, two in (
+        (plain.instance_path, allowed.instance_path),
+        (plain.manifest_path, allowed.manifest_path),
+    ):
+        assert one is not None and two is not None
+        assert one.read_bytes() == two.read_bytes()
+
+
+def test_overriding_the_structure_does_not_override_a_broken_rule(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    # Arrange — total 100 against parts of 60 + 30, and a figure in a greyed cell.
+    wrong = ret(SOUND[0], SOUND[1], ("T01.00.01.01", None, None, "0030", "0010", 30.0), GREYED)
+    exact = InstanceOptions(monetary_decimals=0)
+
+    # Act
+    half = build_filing(
+        wrong,
+        tmp_path / "half",
+        pack=pack,
+        rulebook=RULES,
+        options=exact,
+        allow_structure_findings=True,
+    )
+    both = build_filing(
+        wrong,
+        tmp_path / "both",
+        pack=pack,
+        rulebook=RULES,
+        options=exact,
+        allow_structure_findings=True,
+        allow_rule_breaks=True,
+    )
+
+    # Assert — each override answers for its own kind of finding.
+    assert half.blocked_by == BLOCKED_BY_RULES and not (tmp_path / "half").exists()
+    assert both.written and [item.cell for item in both.left_out] == ["T01.00.01.01[r0030][c0020]"]
+
+
+@pytest.mark.parametrize(
+    "rows", [(GREYED,), ()], ids=["nothing the taxonomy can express", "no fact at all"]
+)
+def test_nothing_is_written_when_no_fact_can_be(
+    rows: tuple[tuple[object, ...], ...], pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    # Arrange
+    padded = [(*row, *([None] * (len(COLUMNS) - len(row)))) for row in rows]
+    schema = dict.fromkeys(COLUMNS[:5], pl.String) | {"value": pl.Float64, "text_value": pl.String}
+    hollow = build_return(pl.DataFrame(padded, schema=schema, orient="row"))
+
+    # Act — every override given.
+    package = build_filing(
+        hollow,
+        tmp_path / "out",
+        pack=pack,
+        rulebook=RULES,
+        allow_rule_breaks=True,
+        allow_structure_findings=True,
+    )
+
+    # Assert — an instance with no fact is not a file to look at.
+    assert not package.written and package.blocked_by == BLOCKED_BY_STRUCTURE
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_file_written_anyway_lists_the_facts_of_the_source_it_could_not_place(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    """Read from an XBRL file, a fact with no cell in the module never reaches the return.
+
+    The reader reports it (``XBR001``; ``XBR002`` for one shown only in a
+    template the file does not declare) and leaves it out of the facts it hands
+    on. A file written from those facts cannot hold it, so a file written
+    anyway says so: the source held it, and this file does not.
+    """
+    # Arrange — a sound return, read from a source that held two facts more.
+    unknown = Finding(
+        "XBR001",
+        "ERROR",
+        "1 fact(s) are not data points",
+        "ref",
+        "TST001",
+        "",
+        "",
+        positions=(FactPosition(value=7.0, source_ref="tst_met:mi99 [tst_dim:BAS=tst_BA:x9]"),),
+    )
+    orphaned = Finding(
+        "XBR002",
+        "ERROR",
+        "1 fact(s) appear only in templates the file does not declare",
+        "ref",
+        "1.7.1",
+        "",
+        "",
+        positions=(FactPosition(text_value="true", source_ref="tst_met:bi7"),),
+    )
+    # A breach of a filing rule is about the source file, not about a fact the
+    # return lost: nothing of it is left out.
+    breach = Finding(
+        "XBR003",
+        "ERROR",
+        "Filing Manual rule 2.7 requires that no context is unused; 1 breach(es) found.",
+        "ref",
+        "2.7",
+        "",
+        "",
+        positions=(FactPosition(source_ref="context c9", detail="rule 2.7"),),
+    )
+
+    # Act
+    package = build_filing(
+        ret(*SOUND),
+        tmp_path,
+        pack=pack,
+        rulebook=RULES,
+        source_findings=[unknown, orphaned, breach],
+        allow_structure_findings=True,
+    )
+
+    # Assert — written, with the two facts named by what they report.
+    assert package.written and not package.validation.is_submittable
+    assert [(item.cell, item.code, item.holds) for item in package.left_out] == [
+        ("tst_met:mi99 [tst_dim:BAS=tst_BA:x9]", "XBR001", "7"),
+        ("tst_met:bi7", "XBR002", "'true'"),
+    ]
+    assert package.instance is not None and package.instance.facts == len(SOUND)
+    assert package.manifest_path is not None
+    manifest = json.loads(package.manifest_path.read_text())
+    assert manifest["left_out"]["by_finding"] == {"XBR001": 1, "XBR002": 1}
+
+
+def test_keys_written_two_ways_are_left_out_of_a_forced_file_and_refuse_a_clean_one(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    """One sheet named by its code and by its qualified name, with different figures.
+
+    The structure check reads the two as different sheets, so it has no finding;
+    the writer resolves both to one member and cannot write two values for it.
+    Where the validation already blocks the return, a file written anyway leaves
+    both cells out. Where it does not, the file would be short of a return the
+    verdict calls submittable — so there the writer still refuses.
+    """
+    # Arrange
+    twice = (
+        ("T03.00.01.01", None, "GB", "0010", "0010", 1.0),
+        ("T03.00.01.01", None, "eba_GA:GB", "0010", "0010", 2.0),
+    )
+    cells = ["T03.00.01.01[GB][r0010][c0010]", "T03.00.01.01[eba_GA:GB][r0010][c0010]"]
+    exact = InstanceOptions(monetary_decimals=0)
+    overrides: dict[str, Any] = {"allow_rule_breaks": True, "allow_structure_findings": True}
+    broken_rule = ret(
+        SOUND[0], SOUND[1], ("T01.00.01.01", None, None, "0030", "0010", 30.0), *twice
+    )
+
+    # Act
+    forced = build_filing(
+        broken_rule, tmp_path / "forced", pack=pack, rulebook=RULES, options=exact, **overrides
+    )
+
+    # Assert
+    assert forced.written and [(item.cell, item.code) for item in forced.left_out] == [
+        (cells[0], None),
+        (cells[1], None),
+    ]
+    with pytest.raises(UnwritableReturnError, match="hold different values"):
+        build_filing(
+            ret(*SOUND, *twice), tmp_path / "clean", pack=pack, rulebook=RULES, **overrides
+        )
+
+
+# ---------------------------------------------------------------------------
 # One structure check per build
 # ---------------------------------------------------------------------------
 
@@ -393,6 +832,23 @@ def test_a_build_checks_the_structure_once(
     assert package.written
     assert len(checked) == 1, f"{len(checked)} structure checks in one build"
     assert checked[0] is sound
+
+
+def test_a_build_written_despite_a_finding_still_checks_the_structure_once(
+    pack: TaxonomyPack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Arrange
+    broken = ret(*SOUND, GREYED)
+    checked = _structure_checks(monkeypatch)
+
+    # Act
+    package = build_filing(
+        broken, tmp_path / "out", pack=pack, rulebook=RULES, allow_structure_findings=True
+    )
+
+    # Assert — what is left out comes from the findings of that one check.
+    assert package.written and len(package.left_out) == 1
+    assert len(checked) == 1, f"{len(checked)} structure checks in one build"
 
 
 def test_the_writer_called_on_its_own_still_refuses_what_a_build_would_stop(

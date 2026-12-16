@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Collateral validation now recognises the engine's institution issuer types on cash deposits with a named third-party holder. Securities and cash without a named holder retain the usual issuer checks.
 
 ### Changed
+- **`rwa-filer`: *Write it anyway* now gives an XBRL file when a structure finding stands too.** `rwa-filer build --force` and the dashboard's *Write it anyway* used to override a broken published rule only; a structure finding stopped the file whatever was chosen. Both now write the file with every fact the taxonomy can express, and list the cells it had to leave out — on the page, in the command's output and in the manifest under `left_out`. The file is for looking at, not for filing: it is still reported as not submittable. `build_filing` gains `allow_structure_findings` for this, separate from `allow_rule_breaks`; `export_filing_package` and the REST filing endpoints are unchanged and still refuse a return with a structure finding. [Writing the submission file](../rwa-filer/reference.md#writing-the-submission-file).
+
 - In-memory output-floor runs share one standardised calculation across branches. Lending trees, repeated securities-financing terms, securitisation reference checks and per-netting-set C 34.02 plans use column operations. An [optional Rust plugin](../development/benchmarks.md#optional-rust-expressions) accelerates large mapped portfolios and shared collateral pools.
 
 - Independent reporting scopes can now [resume on shared storage](../api/service.md#restartable-batch-execution) using an opt-in batch runner with content hashes and atomic completion receipts.

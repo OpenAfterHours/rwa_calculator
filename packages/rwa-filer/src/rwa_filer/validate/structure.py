@@ -23,6 +23,10 @@ Key responsibilities:
   exception, not a finding: whatever only it catches is met for the first time
   when a file is asked for regardless, and without a cell list. A choice that
   is not on its cell's list (``_enumeration_findings``) was one such.
+- Say which facts a finding leaves with nothing to be written as
+  (``unwritable_facts``): the cells a file written despite its structure
+  findings leaves out, so that override ends in a file and a list, never in
+  the writer refusing.
 - Cost what the return names, not what the module has: codes are looked up
   once per (table, axis, code), facts are split by table once, and only the
   cells of the tables the return reports are joined against. What is read
@@ -102,6 +106,23 @@ FINDING_REFERENCE_DATE_OUTSIDE_RELEASE: Final = "STR011"
 #: A monetary fact claims less accuracy than the Banking Filing Manual permits.
 FINDING_MONETARY_ACCURACY: Final = "STR012"
 
+
+#: The findings about a fact that has nothing to be written as, each with why,
+#: in the words a list of cells left out of a file gives. Such a fact addresses
+#: no table, cell, sheet or member the taxonomy has, holds a value its cell's
+#: type cannot state, or is one of the cells that give one data point two
+#: values. The other findings are about a return that CAN be written and that
+#: the regulator would reject: its header, its filing indicators, an accuracy
+#: below the permitted one, the same cell or key given twice (written once
+#: where the copies agree; the writer leaves out the ones that do not).
+WHY_UNWRITABLE: Final[Mapping[str, str]] = {
+    FINDING_UNKNOWN_TABLE: "the module has no such table",
+    FINDING_CELL_NOT_REPORTABLE: "the taxonomy has no reportable cell there",
+    FINDING_SHEET_INVALID: "the table has no such sheet",
+    FINDING_OPEN_KEY_INVALID: "its key, or its sheet's member, is missing or not one the table takes",
+    FINDING_VALUE_TYPE: "its value is not of the cell's type",
+    FINDING_INCONSISTENT_DATAPOINT: "another cell gives the same data point a different value",
+}
 
 STRUCTURE_REFERENCE: Final = (
     "BoE XBRL Filing Manual; Bank of England Banking Taxonomy (reportable cells)"
@@ -262,7 +283,8 @@ def written_choice(text: str, enumeration: str | None, pack: TaxonomyPack) -> st
     - any other QName is written as given, provided its prefix is a namespace
       the taxonomy declares. Membership of the list is not required of it: a
       list compiled from the publisher's workbooks is not proof that the
-      taxonomy accepts nothing else, and a finding here cannot be overridden;
+      taxonomy accepts nothing else, and a finding here keeps the fact out of
+      every file, one written despite the finding included;
     - anything else has no QName to be written as: ``None``.
     """
     choice = text.strip()
@@ -299,6 +321,47 @@ def cell_address(row: Mapping[str, object]) -> str:
     sheet = f"[z{row['sheet']}]" if row.get("sheet") else ""
     key = f"[{row['open_key']}]" if row.get("open_key") else ""
     return f"{row['table']}{sheet}{key}[r{row['row']}][c{row['column']}]"
+
+
+def position_address(position: FactPosition) -> str:
+    """``cell_address`` of the fact a finding's position is about."""
+    return cell_address(
+        {
+            "table": position.table,
+            "sheet": position.sheet,
+            "open_key": position.open_key,
+            "row": position.row,
+            "column": position.column,
+        }
+    )
+
+
+def unwritable_facts(findings: Iterable[Finding]) -> list[tuple[Finding, FactPosition]]:
+    """The facts ``findings`` leave with nothing to be written as, each once.
+
+    One entry per cell, under the first finding that names it (see
+    ``WHY_UNWRITABLE`` for which findings do), in the findings' own order. A
+    file written despite its structure findings leaves exactly these out, and
+    whatever the writer then cannot write for want of them — a row whose key
+    is among them, say.
+
+    The positions carry each code as its table writes it (``_align_codes``),
+    which is how ``resolve_datapoints`` hands the facts to the writer.
+    """
+    named: dict[tuple[str | None, ...], tuple[Finding, FactPosition]] = {}
+    for finding in findings:
+        if finding.code not in WHY_UNWRITABLE:
+            continue
+        for position in finding.positions:
+            cell = (
+                position.table,
+                position.sheet,
+                position.open_key,
+                position.row,
+                position.column,
+            )
+            named.setdefault(cell, (finding, position))
+    return list(named.values())
 
 
 # =============================================================================
@@ -867,7 +930,7 @@ def _enumeration_findings(typed: pl.DataFrame, pack: TaxonomyPack) -> list[Findi
         lambda table, count: (
             f"{count} fact(s) of {table} hold a value that is not on the cell's list of "
             "choices. Such a cell takes one member of its list, given by its code or as "
-            "its qualified name; an XBRL file cannot be written while it holds anything else."
+            "its qualified name; anything else has nothing to be written as in an XBRL file."
         ),
         expected="one of the choices the cell lists",
         detail=lambda row: unwritable_choice(

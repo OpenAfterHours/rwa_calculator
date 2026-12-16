@@ -154,9 +154,12 @@
   </div></div>
   {% elif written %}
   {% set instance = package.instance %}
-  <p style="margin: 0">Wrote <span class="mono">{{ package.instance_path.name }}</span>: {{ instance.facts | count }} fact{{ "s" if instance.facts != 1 }} from {{ instance.cells | count }} cell{{ "s" if instance.cells != 1 }}, {{ instance.filing_indicators | length }} template{{ "s" if instance.filing_indicators | length != 1 }} reported, {{ instance.content | length | count }} bytes. {% if package.left_out %}{% elif package.zip_path %}Upload <span class="mono">{{ package.zip_path.name }}</span>.{% else %}Upload the instance as it is.{% endif %}</p>
-  {% if latest.record.forced and not package.validation.is_submittable %}
-  <div class="callout callout-warn" style="padding: 12px 16px"><div class="body"><p style="margin: 0">Written anyway: the manifest records that validation found {{ package.validation.blocking | length }} blocking finding{{ "s" if package.validation.blocking | length != 1 }}.</p></div></div>
+  {% set submittable = package.validation.is_submittable %}
+  <p style="margin: 0">Wrote <span class="mono">{{ package.instance_path.name }}</span>: {{ instance.facts | count }} fact{{ "s" if instance.facts != 1 }} from {{ instance.cells | count }} cell{{ "s" if instance.cells != 1 }}, {{ instance.filing_indicators | length }} template{{ "s" if instance.filing_indicators | length != 1 }} reported, {{ instance.content | length | count }} bytes. {% if submittable %}{% if package.zip_path %}Upload <span class="mono">{{ package.zip_path.name }}</span>.{% else %}Upload the instance as it is.{% endif %}{% endif %}</p>
+  {% if not submittable %}
+  <div class="callout callout-warn" style="padding: 12px 16px"><div class="body">
+    <p style="margin: 0"><strong>Diagnostic file only. Do not submit.</strong>{% if latest.record.forced %} Written anyway: the manifest records that validation found {{ package.validation.blocking | length }} blocking finding{{ "s" if package.validation.blocking | length != 1 }}.{% endif %}</p>
+  </div></div>
   {% endif %}
   {% if package.left_out %}
   {% set shown = package.left_out[:left_out_shown] %}
@@ -210,7 +213,7 @@
       <label class="field">In what capacity<input type="text" name="role" required placeholder="Head of Regulatory Reporting"></label>
     </div>
     <label class="field">Statement <span class="hint">optional, in the approver's own words</span><textarea name="statement" rows="2"></textarea></label>
-    {% if not package.validation.is_submittable %}
+    {% if not submittable %}
     <label class="check callout callout-fail" style="padding: 12px 14px"><input type="checkbox" name="acknowledge" value="yes"><span><strong>I acknowledge the validation found findings that block submission.</strong> A package that is not submittable is signed only with this acknowledgement.</span></label>
     {% endif %}
     <div class="btn-row"><button class="btn btn-primary" type="submit">Record sign-off</button></div>
@@ -221,7 +224,7 @@
 <section class="panel" id="verify">
   <div class="panel-head"><h2>Verify</h2><a class="btn" href="/returns/{{ rid }}/filing?verify=1#verify">Verify the files on disk</a></div>
   {% if latest.verification is none %}
-  <p class="small muted" style="margin: 0">Checks that the instance and zip are the files the manifest describes, that the sign-off was given for exactly them, and that the audit ledger is intact. Verify again just before you upload if the folder has been out of your hands.</p>
+  <p class="small muted" style="margin: 0">Checks that the instance and zip are the files the manifest describes, that the sign-off was given for exactly them, and that the audit ledger is intact. {% if submittable %}Verify again just before you upload if the folder has been out of your hands.{% endif %}</p>
   {% elif not latest.verification %}
   <div class="callout callout-pass" id="verified"><div class="body"><div class="title">The files, the sign-off and the ledger agree</div></div></div>
   {% else %}

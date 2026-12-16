@@ -76,7 +76,8 @@ def test_build_with_force_writes_the_package_and_still_reports_failure(
     out = capsys.readouterr().out
     assert code == EXIT_FAILED
     assert f"{BASE}.xbrl: 2 fact(s) from 2 cell(s), 1 template(s) reported" in out
-    assert "this is the file to upload" in out
+    assert "Diagnostic file only. Do not submit." in out
+    assert "this is the file to upload" not in out
     assert sorted(path.name for path in (tmp_path / "out").iterdir()) == [
         f"{BASE}.manifest.json",
         f"{BASE}.xbrl",
@@ -86,6 +87,7 @@ def test_build_with_force_writes_the_package_and_still_reports_failure(
     assert 'decimals="2" unitRef="uGBP">1000000<' in text and "creationdate" not in text
     manifest = json.loads((tmp_path / "out" / f"{BASE}.manifest.json").read_text())
     assert manifest["validation"]["submittable"] is False
+    assert "left_out" not in manifest
     assert "VAL001" in [finding["code"] for finding in manifest["validation"]["findings"]]
     assert manifest["instance"]["monetary_decimals"] == 2
 
@@ -95,13 +97,21 @@ def test_build_writes_a_return_that_passes_and_exits_zero(
 ) -> None:
     # Act — no --force: nothing blocks this one.
     code = main(
-        ["build", str(_csv(tmp_path, GOOD_CSV)), "--out", str(tmp_path / "out"), *HEADER_ARGS]
+        [
+            "build",
+            str(_csv(tmp_path, GOOD_CSV)),
+            "--out",
+            str(tmp_path / "out"),
+            *HEADER_ARGS,
+            "--zip",
+        ]
     )
 
     # Assert — and the creation time is stamped unless asked otherwise.
     out = capsys.readouterr().out
     assert code == EXIT_OK
     assert out.startswith("SUBMITTABLE") and "NOT WRITTEN" not in out
+    assert "this is the file to upload" in out and "Do not submit" not in out
     assert "creationdate=" in (tmp_path / "out" / f"{BASE}.xbrl").read_text()
 
 
@@ -135,6 +145,7 @@ def test_build_with_force_writes_what_can_be_expressed_and_lists_what_it_left_ou
     out = capsys.readouterr().out
     assert code == EXIT_FAILED
     assert out.startswith("BLOCKED") and "NOT WRITTEN" not in out
+    assert "Diagnostic file only. Do not submit." in out
     assert "Left out 1 cell(s)" in out
     assert "OF07.00.01.01[z0014][r0010][c0010]" in out and "not the whole return" in out
     instance = (tmp_path / "out" / f"{BASE}.xbrl").read_text()

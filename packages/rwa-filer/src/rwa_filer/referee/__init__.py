@@ -46,10 +46,12 @@ Module map:
 - ``report`` — the run and the comparison as text and as a record, and the one
   answer to "does this run support the instance?"
 
-The referee is not stock Arelle in two respects, both measured and both named
+The referee is not stock Arelle in three respects, each measured and each named
 in every result (``runner.FUNCTION_PLUGINS``, ``runner.ARELLE_REPAIRS``): it
-loads the math-functions plug-in two published rules need, and it corrects a
-match filter that otherwise never matches a single fact.
+loads the math-functions plug-in two published rules need, it corrects a match
+filter that otherwise never matches a single fact, and it keeps both of two
+dimensions that share a local name when a sequence variable's facts are split,
+which stock Arelle does or does not do by the process's hash seed.
 
 References:
 - Arelle (arelle-release) — https://arelle.org

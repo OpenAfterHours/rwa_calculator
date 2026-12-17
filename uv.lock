@@ -1909,7 +1909,7 @@ dev = [
 
 [[package]]
 name = "rwa-filer"
-version = "0.1.17"
+version = "0.1.18"
 source = { editable = "packages/rwa-filer" }
 dependencies = [
     { name = "jinja2" },

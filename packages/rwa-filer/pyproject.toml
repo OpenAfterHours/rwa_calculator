@@ -1,6 +1,6 @@
 [project]
 name = "rwa-filer"
-version = "0.1.17"
+version = "0.1.18"
 description = "Validate regulatory returns against the published supervisory rules and write them for submission"
 readme = "README.md"
 requires-python = ">=3.13"

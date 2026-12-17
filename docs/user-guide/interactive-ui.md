@@ -122,16 +122,28 @@ still write.
 ## Filing
 
 The **Filing status** button on a results page opens the filing page for that
-run. Enter the reporting entity's LEI and the page says whether the run can be
-written as the XBRL return the Bank of England's gateway accepts (PRA001).
+run. Enter the reporting entity's identifier and the page says whether the run
+can be written as the XBRL return the Bank of England's gateway accepts
+(PRA001).
 
-Three things can stand in the way, and the page names the first that applies.
+The identifier is the firm's LEI. A firm with no LEI files under its FCA Firm
+Reference Number instead: choose **FRN** under **Identifier scheme**, and the
+FRN is checked and filed under `http://www.fca.org.uk/register` in place of the
+LEI scheme (`http://standards.iso.org/iso/17442`). These are the two schemes
+the Bank of England's XBRL Filing Manual allows a bank (rule 2.8); the page
+refuses any other before it checks the run. The scheme chosen is carried into
+every download.
 
+The page names the first thing that stands in the way.
+
+- **Missing inputs.** A mandatory source the return is built from is absent,
+  for example the opening balance of a movement template.
 - **Figures with no cell in the taxonomy.** The run reports a non-zero figure
   in a row, column or sheet the published template does not have. The page
   lists them per template and reason.
-- **Structure findings.** A placed figure the taxonomy cannot express, for
-  example two cells that are one data point and hold different values.
+- **Structure findings.** Something the taxonomy cannot express: an entity
+  identifier that is not a valid LEI under the LEI scheme, or a placed figure
+  such as two cells that are one data point and hold different values.
 - **Rule breaks.** A validation rule the gateway would reject the return for.
 
 The download offered follows from the verdict. A return nothing blocks is

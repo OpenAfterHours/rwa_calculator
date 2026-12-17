@@ -85,6 +85,15 @@ FRN_SCHEME: Final = "http://www.fca.org.uk/register"  # NOSONAR
 #: the entity has one.
 ENTITY_SCHEMES: Final[tuple[tuple[str, str], ...]] = ((LEI_SCHEME, "LEI"), (FRN_SCHEME, "FRN"))
 
+#: Both spellings of the LEI scheme the Filing Manual accepts: the URI, and the
+#: plain string ``LEI``. A file may state either; this package writes the URI.
+LEI_SCHEMES: Final = frozenset({LEI_SCHEME, "LEI"})
+
+#: Every scheme the gateway accepts for a bank (rule 2.8(a),
+#: inappropriateSchemeOrIdentifier); any other is rejected with the whole file.
+#: The Lloyd's syndicate code the rule also names is the Insurance taxonomy's alone.
+ACCEPTED_SCHEMES: Final = LEI_SCHEMES | {FRN_SCHEME}
+
 #: The fact table, in column order.
 FACT_SCHEMA: Final = pl.Schema(
     {

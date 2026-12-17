@@ -772,6 +772,7 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     ccr_reporting_directory: str | None = None,
     movement_bridge: IRBMovementBridge | None = None,
     consolidation_basis: ReportingBasis | None = None,
+    entity_scheme: str | None = None,
 ) -> dict:
     """Answer "can this run be filed as an XBRL return, and if not, why not?".
 
@@ -800,6 +801,12 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
     gets as far as being validated — that is, not while unplaced figures block
     it. ``is_submittable`` is never true for a return written with an override.
 
+    ``entity_identifier`` is the reporting entity's LEI, or its FRN where it
+    has no LEI, with ``entity_scheme`` the scheme it is issued under (BoE XBRL
+    Filing Manual v1.0.1 rule 2.8): the LEI scheme when omitted, the FCA
+    register (``rwa_filer.model.FRN_SCHEME``) for an FRN. Any other scheme is
+    a ``structure`` finding — the gateway rejects the file.
+
     A CRR run with no consolidation basis, or one the given basis
     contradicts, is a 422: there is no one such return to file.
     """
@@ -816,6 +823,7 @@ def filing_status(  # noqa: PLR0913 - one query parameter each, mirroring /filin
             ccr_reporting_directory,
             movement_bridge,
             consolidation_basis,
+            entity_scheme,
         )
         return _filing_payload(outcome)
 
@@ -832,6 +840,7 @@ def filing_package(  # noqa: PLR0913 - one query parameter each, mirroring /fili
     ccr_reporting_directory: str | None = None,
     movement_bridge: IRBMovementBridge | None = None,
     consolidation_basis: ReportingBasis | None = None,
+    entity_scheme: str | None = None,
 ) -> FileResponse:
     """Download the run's XBRL filing package: the instance and its manifest, zipped.
 
@@ -846,8 +855,9 @@ def filing_package(  # noqa: PLR0913 - one query parameter each, mirroring /fili
     listing each one, so an incomplete file is never mistaken for a whole one.
 
     File names are built from server-validated run data only; the entity
-    identifier is caller input and is written inside the instance, never into
-    a path.
+    identifier and its scheme (``entity_scheme``, as ``/filing/status`` takes
+    it) are caller input and are written inside the instance, never into a
+    path.
     """
     response = _require_run(run_id)
     tmp = Path(tempfile.mkdtemp(prefix="rwa_filing_"))
@@ -863,6 +873,7 @@ def filing_package(  # noqa: PLR0913 - one query parameter each, mirroring /fili
             ccr_reporting_directory,
             movement_bridge,
             consolidation_basis,
+            entity_scheme,
         )
         package = outcome.package
         if package is None or package.instance_path is None or package.manifest_path is None:
@@ -1416,6 +1427,7 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
     ccr_reporting_directory: str | None = None,
     movement_bridge: IRBMovementBridge | None = None,
     consolidation_basis: ReportingBasis | None = None,
+    entity_scheme: str | None = None,
 ) -> FilingOutcome:
     """Build (or try to build) the run's filing package in ``directory``.
 
@@ -1448,6 +1460,7 @@ def _filing_outcome(  # noqa: PLR0913 - the endpoint's own parameters, passed th
             response,
             directory,
             entity_identifier=entity_identifier,
+            entity_scheme=entity_scheme,
             reference_date=response.reporting_date,
             previous_period_results=prior.scan_results() if prior else None,
             monetary_decimals=monetary_decimals,

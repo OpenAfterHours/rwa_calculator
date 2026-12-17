@@ -42,7 +42,8 @@ figures; they are facts the regulator's schema validation rejects on upload.
 
 References:
 - BoE XBRL Filing Manual v1.0.1 — no facts outside the reported tables, no
-  duplicate or inconsistent facts, one entity identifier, one currency
+  duplicate or inconsistent facts, one entity identifier, one currency; rule
+  2.8(a), the entity identifier schemes a bank may use
 - Bank of England Banking Taxonomy — hypercubes define the reportable cells
 """
 
@@ -56,7 +57,13 @@ from typing import TYPE_CHECKING, Final
 
 import polars as pl
 
-from rwa_filer.model import COORDINATE_COLUMNS, LEI_SCHEME
+from rwa_filer.model import (
+    ACCEPTED_SCHEMES,
+    COORDINATE_COLUMNS,
+    FRN_SCHEME,
+    LEI_SCHEME,
+    LEI_SCHEMES,
+)
 from rwa_filer.rules.catalogue import SEVERITY_ERROR, SEVERITY_WARNING
 from rwa_filer.taxonomy.pack import DIMENSION_EXPLICIT, Table
 from rwa_filer.validate.checker import FactPosition, Finding
@@ -583,7 +590,7 @@ def _check_header(ret: CanonicalReturn, pack: TaxonomyPack) -> list[Finding]:
                 actual=header.module,
             )
         )
-    if header.entity_scheme == LEI_SCHEME and not is_valid_lei(header.entity_identifier):
+    if header.entity_scheme in LEI_SCHEMES and not is_valid_lei(header.entity_identifier):
         findings.append(
             _finding(
                 FINDING_HEADER_INVALID,
@@ -592,6 +599,19 @@ def _check_header(ret: CanonicalReturn, pack: TaxonomyPack) -> list[Finding]:
                 subject="entity_identifier",
                 expected="a valid ISO 17442 LEI",
                 actual=header.entity_identifier,
+            )
+        )
+    if header.entity_scheme not in ACCEPTED_SCHEMES:
+        findings.append(
+            _finding(
+                FINDING_HEADER_INVALID,
+                f"Entity identifier scheme {header.entity_scheme!r} is not one the Bank of "
+                f"England accepts: identify the entity by its LEI, under {LEI_SCHEME}, or, "
+                f"if it has none, by its FRN, under {FRN_SCHEME}. Any other spelling is "
+                "another scheme, and the file is rejected.",
+                subject="entity_scheme",
+                expected=f'{LEI_SCHEME} (or "LEI") for an LEI; {FRN_SCHEME} for an FRN',
+                actual=header.entity_scheme,
             )
         )
     if not _CURRENCY.match(header.currency):

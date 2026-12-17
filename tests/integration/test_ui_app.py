@@ -23,8 +23,10 @@ and an empty index (``cold_client``). See the fixture docstrings.
 
 from __future__ import annotations
 
+import io
 import re
 import time
+import zipfile
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
@@ -451,6 +453,106 @@ def test_filing_page_shows_the_verdict_and_only_the_downloads_it_allows(
     assert (plain in resp.text) is (status["blocked_by"] is None)
     if status["blocked_by"] is not None:
         assert "allow_incomplete=true" in resp.text or 'id="filing-no-download"' in resp.text
+
+
+#: The FCA register scheme, as the BoE XBRL Filing Manual v1.0.1 rule 2.8(a)
+#: spells it, and the same URL-encoded for a query string.
+FRN_URI = "http://www.fca.org.uk/register"
+FRN_QUERY = "http%3A%2F%2Fwww.fca.org.uk%2Fregister"
+
+
+def _seed_b31_filing_run(run_id: str, results_dir: Path) -> None:
+    _seed_irb_run(
+        run_id,
+        date(2027, 3, 31),
+        firb_rwa=400_000.0,
+        airb_rwa=300_000.0,
+        results_dir=results_dir,
+        framework="BASEL_3_1",
+    )
+
+
+def _header_findings(payload: dict) -> list[tuple[str, str]]:
+    """The STR008 findings of a ``/filing/status`` payload, as (code, subject)."""
+    findings = (payload["validation"] or {}).get("findings", ())
+    return [(f["code"], f["subject"]) for f in findings if f["code"] == "STR008"]
+
+
+def test_filing_page_offers_the_frn_scheme_and_keeps_the_one_chosen(
+    client: TestClient, tmp_path: Path
+) -> None:
+    # Arrange
+    _seed_b31_filing_run("ui-filing-frn-form", tmp_path)
+
+    # Act
+    resp = client.get(
+        f"/results/ui-filing-frn-form/filing?entity_identifier=123456&entity_scheme={FRN_QUERY}"
+    )
+
+    # Assert — offered, kept on the form, and the verdict reached.
+    assert resp.status_code == 200
+    assert 'name="entity_scheme"' in resp.text
+    assert f'<option value="{FRN_URI}" selected>' in resp.text
+    assert 'id="filing-verdict"' in resp.text
+
+
+def test_an_frn_is_checked_under_the_fca_register_scheme_not_as_an_lei(
+    client: TestClient, tmp_path: Path
+) -> None:
+    # Arrange — asked with every override, so the return is validated whatever
+    # else stands in its way.
+    _seed_b31_filing_run("ui-filing-frn-status", tmp_path)
+    base = (
+        "/api/filing/status?run_id=ui-filing-frn-status&entity_identifier=123456"
+        "&allow_incomplete=true&allow_rule_breaks=true"
+    )
+
+    # Act
+    as_lei = client.get(base).json()
+    as_frn = client.get(f"{base}&entity_scheme={FRN_QUERY}").json()
+
+    # Assert — the scheme reached the check: an LEI that is not one, an FRN that is.
+    assert as_lei["validation"] is not None and as_frn["validation"] is not None
+    assert _header_findings(as_lei) == [("STR008", "entity_identifier")]
+    assert _header_findings(as_frn) == []
+
+
+def test_the_filing_package_names_the_entity_under_the_scheme_asked_for(
+    client: TestClient, tmp_path: Path
+) -> None:
+    # Arrange
+    _seed_b31_filing_run("ui-filing-frn-package", tmp_path)
+
+    # Act
+    resp = client.get(
+        "/api/filing/package?run_id=ui-filing-frn-package&entity_identifier=123456"
+        f"&entity_scheme={FRN_QUERY}&allow_incomplete=true&allow_rule_breaks=true"
+    )
+
+    # Assert
+    assert resp.status_code == 200, resp.text
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as package:
+        (instance,) = [name for name in package.namelist() if name.endswith(".xbrl")]
+        text = package.read(instance).decode()
+    identifiers = set(re.findall(r"<xbrli:identifier [^>]*>[^<]*<", text))
+    assert identifiers == {f'<xbrli:identifier scheme="{FRN_URI}">123456<'}
+
+
+def test_filing_page_refuses_a_scheme_it_does_not_offer(client: TestClient, tmp_path: Path) -> None:
+    # Arrange
+    _seed_b31_filing_run("ui-filing-bad-scheme", tmp_path)
+
+    # Act — the register with https, which the gateway rejects.
+    resp = client.get(
+        "/results/ui-filing-bad-scheme/filing?entity_identifier=123456"
+        "&entity_scheme=https%3A%2F%2Fwww.fca.org.uk%2Fregister"
+    )
+
+    # Assert
+    assert resp.status_code == 200
+    assert 'id="filing-problem"' in resp.text
+    assert "is not an identifier scheme" in unescape(resp.text)
+    assert 'id="filing-verdict"' not in resp.text
 
 
 def test_filing_page_unknown_run_is_not_found(client: TestClient) -> None:

@@ -19,6 +19,7 @@ References:
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -46,13 +47,24 @@ CLEAN = {"0010": {"0010": 0.0}}
 FIGURES = {"0010": {"0010": 1_000_000.0, "0030": -5_000.0}}
 
 
-def build(tmp_path: Path, cells: dict[str, dict[str, float]], **options: Any) -> FilingOutcome:
+#: An identifier scheme the Bank of England does not accept (XBRL Filing Manual
+#: rule 2.8(a)) — the reserved test scheme a synthetic demonstration return is
+#: written under so that it can never be filed. A structure finding.
+UNACCEPTED_SCHEME = "https://example.invalid/filing-id"
+
+
+def build(
+    tmp_path: Path,
+    cells: dict[str, dict[str, float]],
+    header: ReturnHeader = HEADER,
+    **options: Any,
+) -> FilingOutcome:
     corep = build_corep(
         FRAMEWORK,
         c07_00={"corporate": build_frame(cells)},
         reporting_evidence=quarterly_perimeter(LEI, irb_permission=False, filed=("OF07.00.01",)),
     )
-    return build_filing_package(corep, HEADER, tmp_path / "out", **options)
+    return build_filing_package(corep, header, tmp_path / "out", **options)
 
 
 def test_a_complete_clean_estate_is_written_and_is_submittable(tmp_path: Path) -> None:
@@ -138,3 +150,19 @@ def test_a_broken_rule_stops_the_file_unless_overridden(tmp_path: Path) -> None:
     assert stopped.package is not None
     assert "VAL001" in [finding.code for finding in stopped.package.validation.rules]
     assert forced.written and not forced.is_submittable
+
+
+def test_a_structure_finding_stops_the_file_unless_overridden(tmp_path: Path) -> None:
+    # Arrange — figures nothing else objects to, the scheme alone changed.
+    header = replace(HEADER, entity_scheme=UNACCEPTED_SCHEME)
+
+    # Act
+    stopped = build(tmp_path / "stopped", CLEAN, header)
+    forced = build(tmp_path / "forced", CLEAN, header, allow_structure_findings=True)
+
+    # Assert — refused; written on request as stated, and never submittable.
+    assert not stopped.written and stopped.blocked_by == "structure"
+    assert forced.written and not forced.is_submittable
+    assert forced.package is not None and forced.package.instance_path is not None
+    written = forced.package.instance_path.read_text()
+    assert f'<xbrli:identifier scheme="{UNACCEPTED_SCHEME}">{LEI}<' in written

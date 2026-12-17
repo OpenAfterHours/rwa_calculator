@@ -499,6 +499,7 @@ def _register_pages(app: FastAPI) -> None:
         entity_identifier: str | None = None,
         prior_run_id: str | None = None,
         consolidation_basis: str | None = None,
+        entity_scheme: str | None = None,
     ) -> HTMLResponse:
         """Show whether a completed run can be filed as the PRA's XBRL return.
 
@@ -511,6 +512,9 @@ def _register_pages(app: FastAPI) -> None:
         because the basis chooses its module (COREP_OF_IND or COREP_OF_CON). A
         run there is no such return for (a CRR run with no basis, or no
         packaged taxonomy) is the same page with the reason, not an error page.
+        The identifier is an LEI unless ``entity_scheme`` says it is an FRN; a
+        scheme the form does not offer is refused there too, before a return
+        is generated for it.
         """
         response = get_run(run_id)
         if response is None:
@@ -522,10 +526,11 @@ def _register_pages(app: FastAPI) -> None:
             else ()
         )
         chosen = (consolidation_basis or "").strip() if bases else ""
+        scheme = (entity_scheme or "").strip()
         status = review = None
-        problem = ""
+        problem = filing_view.scheme_problem(scheme)
         basis = None
-        if chosen:
+        if chosen and not problem:
             try:
                 basis = ReportingBasis(chosen)
             except ValueError:
@@ -533,7 +538,11 @@ def _register_pages(app: FastAPI) -> None:
         if identifier and not problem:
             try:
                 status = filing_status(
-                    run_id, identifier, prior_run_id=prior_run_id, consolidation_basis=basis
+                    run_id,
+                    identifier,
+                    prior_run_id=prior_run_id,
+                    consolidation_basis=basis,
+                    entity_scheme=scheme or None,
                 )
                 review = filing_status(
                     run_id,
@@ -542,6 +551,7 @@ def _register_pages(app: FastAPI) -> None:
                     allow_incomplete=True,
                     allow_rule_breaks=True,
                     consolidation_basis=basis,
+                    entity_scheme=scheme or None,
                 )
             except HTTPException as exc:
                 status = review = None
@@ -550,6 +560,7 @@ def _register_pages(app: FastAPI) -> None:
             run_id,
             response.framework,
             entity_identifier=identifier,
+            entity_scheme=scheme,
             consolidation_basis=chosen,
             bases=bases,
             status=status,

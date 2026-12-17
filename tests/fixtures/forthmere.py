@@ -357,6 +357,9 @@ def export(
         movement_bridge=bridge,
         allow_incomplete=diagnostic,
         allow_rule_breaks=diagnostic,
+        # The reserved test scheme is one the Bank rejects (STR008): the file is
+        # written only as a diagnostic, never as something that could be filed.
+        allow_structure_findings=diagnostic,
         name="FORTHMERE-NOT-FOR-SUBMISSION",
     )
 

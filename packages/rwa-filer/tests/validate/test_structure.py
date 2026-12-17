@@ -579,15 +579,73 @@ def test_a_reference_date_the_pack_covers_raises_nothing(pack: TaxonomyPack) -> 
     assert check_reference_date(build_return(CLEAN), pack) == []
 
 
-def test_a_non_lei_scheme_is_not_held_to_the_lei_format(pack: TaxonomyPack) -> None:
+# The schemes the BoE XBRL Filing Manual v1.0.1 rule 2.8(a) allows a bank, spelt
+# as the manual spells them — typed out, not imported, so a typo in the
+# package's own constants is caught rather than shared.
+LEI_URI = "http://standards.iso.org/iso/17442"
+FRN_URI = "http://www.fca.org.uk/register"
+
+
+def test_an_frn_under_the_fca_register_scheme_is_not_held_to_the_lei_format(
+    pack: TaxonomyPack,
+) -> None:
     # Act
     findings = check_structure(
-        build_return(CLEAN, entity_identifier="123456", entity_scheme="http://example.test/frn"),
-        pack,
+        build_return(CLEAN, entity_identifier="123456", entity_scheme=FRN_URI), pack
     )
 
     # Assert
     assert findings == []
+
+
+@pytest.mark.parametrize(
+    "scheme",
+    [
+        "https://www.fca.org.uk/register",  # https is another name
+        "http://fca.org.uk/register",  # so is the register without www.
+        "http://www.fca.org.uk/register/",
+        "https://standards.iso.org/iso/17442",
+        "http://example.test/frn",
+        "LSY",  # the Lloyd's syndicate code: the Insurance taxonomy's alone
+        "FRN",
+    ],
+)
+def test_a_scheme_the_filing_manual_does_not_allow_is_reported(
+    pack: TaxonomyPack, scheme: str
+) -> None:
+    # Act
+    findings = check_structure(
+        build_return(CLEAN, entity_identifier="123456", entity_scheme=scheme), pack
+    )
+
+    # Assert — inappropriateSchemeOrIdentifier: the gateway rejects the file.
+    assert [(f.code, f.subject, f.actual) for f in findings] == [
+        (FINDING_HEADER_INVALID, "entity_scheme", scheme)
+    ]
+    assert LEI_URI in findings[0].expected and FRN_URI in findings[0].expected
+
+
+def test_the_lei_scheme_written_as_the_string_lei_is_allowed(pack: TaxonomyPack) -> None:
+    # Act
+    findings = check_structure(build_return(CLEAN, entity_scheme="LEI"), pack)
+
+    # Assert
+    assert findings == []
+
+
+@pytest.mark.parametrize("scheme", [LEI_URI, "LEI"])
+def test_either_spelling_of_the_lei_scheme_holds_the_identifier_to_the_lei_format(
+    pack: TaxonomyPack, scheme: str
+) -> None:
+    # Act
+    findings = check_structure(
+        build_return(CLEAN, entity_identifier="123456", entity_scheme=scheme), pack
+    )
+
+    # Assert
+    assert [(f.code, f.subject) for f in findings] == [
+        (FINDING_HEADER_INVALID, "entity_identifier")
+    ]
 
 
 @pytest.mark.parametrize(

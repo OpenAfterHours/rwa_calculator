@@ -179,3 +179,69 @@ def test_the_chosen_basis_is_carried_into_every_download_link() -> None:
     # Assert
     assert page.downloads
     assert all("consolidation_basis=consolidated" in item.url for item in page.downloads)
+
+
+# The schemes the BoE XBRL Filing Manual v1.0.1 rule 2.8(a) allows a bank, typed
+# out rather than imported, so a typo in the constants is caught, not shared.
+LEI_URI = "http://standards.iso.org/iso/17442"
+FRN_URI = "http://www.fca.org.uk/register"
+
+
+def test_the_form_offers_the_lei_and_the_frn_schemes_lei_first() -> None:
+    # Act
+    page = filing_page("run-1", "BASEL_3_1")
+
+    # Assert — the LEI first: it is required where the entity has one.
+    assert [scheme for scheme, _name in page.schemes] == [LEI_URI, FRN_URI]
+    assert page.entity_scheme == ""
+
+
+def test_the_chosen_scheme_is_carried_into_every_download_link() -> None:
+    """A link without it would build the file under the LEI scheme instead."""
+    # Act
+    page = filing_page(
+        "run-1",
+        "BASEL_3_1",
+        entity_identifier="123456",
+        entity_scheme=FRN_URI,
+        status=status("rules", written=False),
+        review=status(None),
+    )
+
+    # Assert
+    assert page.downloads
+    assert all(
+        "entity_scheme=http%3A%2F%2Fwww.fca.org.uk%2Fregister" in item.url
+        for item in page.downloads
+    )
+
+
+def test_a_structure_verdict_does_not_blame_the_figures_alone() -> None:
+    """An identifier in the wrong scheme is a structure finding too: an FRN left
+    under the LEI scheme, say. The headline must not send the person to the figures."""
+    # Act
+    page = filing_page("run-1", "BASEL_3_1", entity_identifier="123456", status=status("structure"))
+
+    # Assert
+    assert "identifier" in page.headline and "figures" in page.headline
+
+
+@pytest.mark.parametrize(
+    ("blocked_by", "named"),
+    [
+        ("missing_sources", "opening balance"),
+        ("missing_reporting_inputs", "input"),
+        ("perimeter", "perimeter"),
+    ],
+)
+def test_every_reason_a_return_is_not_written_has_its_own_headline(
+    blocked_by: str, named: str
+) -> None:
+    # Act — a reason the page has no headline for would borrow the structure
+    # one, and blame the identifier for a missing ledger.
+    page = filing_page("run-1", "BASEL_3_1", entity_identifier="X", status=status(blocked_by))
+
+    # Assert
+    structure = filing_page("run-1", "BASEL_3_1", entity_identifier="X", status=status("structure"))
+    assert page.headline != structure.headline
+    assert named in page.headline

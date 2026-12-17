@@ -539,6 +539,7 @@ class ResultExporter:
         monetary_decimals: int = -3,
         allow_incomplete: bool = False,
         allow_rule_breaks: bool = False,
+        allow_structure_findings: bool = False,
         always_zip: bool = False,
         name: str | None = None,
     ) -> FilingOutcome:
@@ -572,13 +573,17 @@ class ResultExporter:
         Args:
             response: CalculationResponse with cached results, Basel 3.1 or CRR.
             output_dir: Directory the files are written into.
-            entity_identifier: The reporting entity's LEI.
+            entity_identifier: The reporting entity's identifier: its LEI, or
+                its FCA Firm Reference Number where it has none (with
+                ``entity_scheme``).
             reference_date: The date the return reports as at. The taxonomy
                 is the release the estate is laid out for; a date outside it
                 draws a warning (PRA001 v4.1.1 applies from 1 January 2027,
                 EBA 3.0.1 until 31 December 2026).
             currency: The reporting currency.
-            entity_scheme: The identifier scheme; the LEI scheme by default.
+            entity_scheme: The identifier scheme: the LEI scheme by default;
+                ``rwa_filer.model.FRN_SCHEME`` for an FRN. Any scheme the Bank
+                does not accept (Filing Manual rule 2.8) is a structure finding.
             consolidation_basis: The return's consolidation basis, a
                 ``ReportingBasis`` value. Defaults to the run's own; it must
                 agree with it where the run has one. Chooses the CRR module.
@@ -589,6 +594,9 @@ class ResultExporter:
             allow_incomplete: Write the file even though figures have no place
                 in the taxonomy; they are left out and listed on the outcome.
             allow_rule_breaks: Write the file even though a rule check fails.
+            allow_structure_findings: Write the file even though the return has
+                structure findings, leaving out what they leave unwritable.
+                Such a file is never submittable.
             always_zip: Write a zip whatever the instance's size.
             name: The files' base name. Defaults to
                 ``<entity>_<module>_<reference date>`` (the EBA writes the
@@ -676,6 +684,7 @@ class ResultExporter:
             name=name,
             allow_incomplete=allow_incomplete,
             allow_rule_breaks=allow_rule_breaks,
+            allow_structure_findings=allow_structure_findings,
             always_zip=always_zip,
         )
 

@@ -8,8 +8,9 @@ Pipeline position:
 Key responsibilities:
 - Take a file the browser uploaded, or the path of one on this machine, and
   the header a fact table needs, and make it ready to open in the workspace.
-- Refuse, in words a person can act on, a fact table without its header or a
-  reference date that is not a date — at once, before any reading is
+- Refuse, in words a person can act on, a fact table without its header, a
+  reference date that is not a date, or an identifier scheme the Filing Manual
+  does not allow — at once, before any reading is
   attempted, so a refusal the form can make is never kept waiting behind the
   long work of reading and validating.
 - Keep the Open page and the Compare page reading a file the same way.
@@ -19,6 +20,7 @@ Key responsibilities:
 
 References:
 - rwa_filer.readers.open_source — what opening a file means
+- BoE XBRL Filing Manual v1.0.1 rule 2.8 — the identifier schemes a bank may use
 - dash.tasks — where the opening itself runs
 """
 
@@ -32,6 +34,7 @@ from typing import TYPE_CHECKING, Final
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from rwa_filer.model import ENTITY_SCHEMES
 from rwa_filer.readers import DetailSpec, HeaderFields, carries_header
 
 if TYPE_CHECKING:
@@ -44,6 +47,7 @@ if TYPE_CHECKING:
 FORM_FIELDS: Final = (
     "path",
     "entity",
+    "entity_scheme",
     "reference_date",
     "module",
     "currency",
@@ -97,8 +101,9 @@ async def read_open_form(workspace: Workspace, form: FormData) -> OpenRequest:
 
     Raises:
         ValueError: nothing was named, the header is incomplete for a fact
-            table, the date is not a date, or the breakdown asked for is not
-            one that can be read.
+            table, the date is not a date, the identifier scheme is not one a
+            return can be filed under, or the breakdown asked for is not one
+            that can be read.
     """
     values = form_values(form)
     fields = header_fields(values)
@@ -122,19 +127,30 @@ def form_values(form: FormData) -> dict[str, str]:
 def header_fields(values: dict[str, str]) -> HeaderFields:
     """The header the person typed in.
 
+    An empty identifier scheme keeps the file's own, or the LEI scheme for a
+    fact table, which states none.
+
     Raises:
-        ValueError: the reference date is not a date.
+        ValueError: the reference date is not a date, or the identifier scheme
+            is not one of ``ENTITY_SCHEMES``.
     """
     text = values.get("reference_date", "")
     try:
         reference_date = date.fromisoformat(text) if text else None
     except ValueError:
         raise ValueError(f"{text!r} is not a date: write it as YYYY-MM-DD.") from None
+    scheme = values.get("entity_scheme") or None
+    if scheme is not None and scheme not in dict(ENTITY_SCHEMES):
+        allowed = " or ".join(f"{name} ({uri})" for uri, name in ENTITY_SCHEMES)
+        raise ValueError(
+            f"{scheme!r} is not an identifier scheme a return can be filed under: choose {allowed}."
+        )
     return HeaderFields(
         entity=values.get("entity") or None,
         reference_date=reference_date,
         module=values.get("module") or None,
         currency=values.get("currency") or None,
+        entity_scheme=scheme,
     )
 
 

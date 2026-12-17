@@ -8,7 +8,7 @@
   <div style="min-width: 0">
     <div class="small muted">Overview</div>
     <h1>{{ header.module }} return at {{ header.reference_date | long_date }}</h1>
-    <p class="lede">Entity <span class="mono">{{ header.entity_identifier }}</span> · {{ header.currency }} · taxonomy {{ current.pack.info.version }} · {{ current.ret.facts.height | count }} facts in {{ current.ret.tables | length }} tables · opened {{ current.opened_at | moment }}</p>
+    <p class="lede">Entity <span class="mono">{{ header.entity_identifier }}</span> ({{ header.scheme_name }}) · {{ header.currency }} · taxonomy {{ current.pack.info.version }} · {{ current.ret.facts.height | count }} facts in {{ current.ret.tables | length }} tables · opened {{ current.opened_at | moment }}</p>
   </div>
   {% if agent_enabled %}
   <form method="post" action="/returns/{{ current.return_id }}/sharing">

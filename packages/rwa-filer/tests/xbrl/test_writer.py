@@ -22,6 +22,7 @@ import pytest
 from pack_builders import SAMPLE_COMPILED, SAMPLE_VALID_FROM, build_pack, build_return
 from rwa_filer.model import DECIMALS_EXACT, CanonicalReturn
 from rwa_filer.taxonomy.pack import TaxonomyPack, load_pack, write_pack
+from rwa_filer.validate.structure import FINDING_HEADER_INVALID, check_structure
 from rwa_filer.xbrl import writer
 from rwa_filer.xbrl.writer import (
     BASE_CONTEXT,
@@ -536,10 +537,15 @@ def test_declared_indicators_are_written_as_declared(pack: TaxonomyPack) -> None
 
 
 def test_markup_characters_are_escaped_wherever_text_is_written(tmp_path: Path) -> None:
-    """Six places take text from the return or the pack; none may break the document."""
+    """Six places take text from the return or the pack; none may break the document.
+
+    A scheme holding markup is not one the Bank accepts, so the return reaches
+    the writer only as a file written despite that finding: through the build's
+    forced writer, which must still give a well-formed document.
+    """
     # Arrange — a pack whose open-row key is text, with a filing indicator and an
     # entry point that hold markup characters; a return with them in its entity,
-    # a text fact and a row key.
+    # its identifier scheme, a text fact and a row key.
     compiled = copy.deepcopy(SAMPLE_COMPILED)
     compiled["dimensions"]["tst_dim:OGR"]["typed_type"] = "string"
     compiled["tables"]["T04.00.01.01"]["open_keys"][0]["typed_type"] = "string"
@@ -557,12 +563,19 @@ def test_markup_characters_are_escaped_wherever_text_is_written(tmp_path: Path) 
         entity_scheme=scheme,
     )
 
+    findings = check_structure(sample, marked)
+    assert [(f.code, f.subject) for f in findings] == [(FINDING_HEADER_INVALID, "entity_scheme")], (
+        "only the scheme may be wrong, or the forced writer leaves facts out of this document"
+    )
+
     # Act
-    content = write_instance(sample, marked).content
+    instance = writer._write_expressible(sample, marked, InstanceOptions(), findings)
+    content = instance.content
     text = content.decode()
     root = parse(content)
 
     # Assert — the bytes, written out; then the document read back gives the text.
+    assert instance.left_out == ()
     assert "xlink:href='http://example.test/mod/tst001.xsd?a=1&amp;b=\"2\"'/>" in text
     assert (
         "<xbrli:identifier scheme='http://example.test/scheme?a=\"1\"&amp;b=2'>"

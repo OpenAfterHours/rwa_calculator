@@ -1474,7 +1474,7 @@ structure findings (in `release_findings`) and never blocks.
 | `STR005` | The same cell is reported more than once, or two rows of an open-row table carry the same key. |
 | `STR006` | A value is not of the cell's type, for example a fraction in a whole-number cell; or a cell that takes one of a list of choices holds something that cannot be written as one. Such a cell takes a member of its list, by its code (`x1`) or its qualified name (`eba_ZZ:x1`); free text, or a qualified name in a namespace the taxonomy does not declare, is the finding, and each cell's detail gives what it holds and the choices it takes. A qualified name in a declared namespace is written as given. |
 | `STR007` | One data point is reported in two cells with different values. |
-| `STR008` | The header is invalid: the identifier is not a valid LEI, or the module is unknown. |
+| `STR008` | The header is invalid: the identifier scheme is not one the Bank of England accepts (`http://standards.iso.org/iso/17442` or `LEI` for an LEI, `http://www.fca.org.uk/register` for an FRN; Filing Manual rule 2.8), an identifier under the LEI scheme is not a valid LEI, the currency is not an ISO 4217 code, or the module is unknown. |
 | `STR009` | The return carries no facts. |
 | `STR010` | The return declares its filing indicators, and one of them is not a template of the module, or a fact sits in a template not declared as reported. |
 | `STR011` | Warning. The return's reference date is outside the dates the chosen taxonomy release gives its module. The return is checked against that release; to file it, choose the release in force on its date. |

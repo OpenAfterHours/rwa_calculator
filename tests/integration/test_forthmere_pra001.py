@@ -65,7 +65,14 @@ def test_only_diagnostic_xbrl_is_written_and_checked(group, tmp_path):
     package = diagnostic.package
     assert package is not None and package.instance_path is not None
     assert package.validation.status == "BLOCKED"
-    assert {f.subject for f in package.validation.blocking} == {"boe_b0779", "boe_b0793"}
+    # The reserved test scheme is a structure finding of its own: the file
+    # cannot be filed whatever the figures say.
+    assert {f.subject for f in package.validation.blocking} == {
+        "boe_b0779",
+        "boe_b0793",
+        "entity_scheme",
+    }
+    assert package.left_out == ()
     readback = read_instance(package.instance_path, taxonomy="4.1.1")
     assert check_instance(readback.ret.facts).height == 21
 

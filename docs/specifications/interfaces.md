@@ -233,8 +233,12 @@ serves the read-only surface and mounts the REST API in the same process
   not a fault in the request. Writes nothing that is kept. With
   `allow_incomplete` / `allow_rule_breaks` it reports what would STILL stand in
   the way under those overrides; a return written with one is never reported as
-  submittable
+  submittable. `entity_identifier` is the LEI, or the FRN where the firm has
+  none, with `entity_scheme=http://www.fca.org.uk/register` (default: the LEI
+  scheme). Any scheme but those two is a structure finding — BoE XBRL Filing
+  Manual rule 2.8
 - `GET /api/filing/package?run_id=…&entity_identifier=…` — download the return
+  (the entity named under `entity_scheme`, as for `/filing/status`)
   as a zip of the `.xbrl` instance and its manifest (plus
   `unplaced_figures.csv` when the return is incomplete). `409` with the status
   payload when nothing was written; `allow_incomplete` and `allow_rule_breaks`

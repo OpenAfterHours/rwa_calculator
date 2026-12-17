@@ -33,6 +33,7 @@ from rwa_filer.boe.engine import STATUS_FAIL
 from rwa_filer.dash.referee_jobs import JobBoard
 from rwa_filer.dash.security import TOKEN_PARAMETER, served_securely
 from rwa_filer.dash.tasks import TaskBoard
+from rwa_filer.model import ENTITY_SCHEMES
 from rwa_filer.release import shipped_releases
 from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
 from rwa_filer.validate.structure import (
@@ -126,7 +127,11 @@ class DashContext:
         # Jinja types its globals after its own defaults; ours are of other types.
         shared = cast("dict[str, Any]", self.templates.env.globals)
         shared.update(
-            version=__version__, sections=SECTIONS, link=link, grid_findings=FINDINGS_ON_THE_GRID
+            version=__version__,
+            sections=SECTIONS,
+            link=link,
+            grid_findings=FINDINGS_ON_THE_GRID,
+            entity_schemes=ENTITY_SCHEMES,
         )
 
     def render(

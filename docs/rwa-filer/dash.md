@@ -54,6 +54,7 @@ and choose a returns directory. [Review returns through an agent](index.md#revie
 |--------|--------------|
 | `FILE` | A return to open as the dashboard starts: `.parquet`, `.csv`, `.xlsx`, `.xbrl` or a `.zip` holding one |
 | `--entity`, `--reference-date`, `--module`, `--currency` | The return header. Required with a fact table; with a workbook or an instance, each one given overrides the file's own |
+| `--entity-scheme URI` | The scheme `--entity` is in: the LEI's, `http://standards.iso.org/iso/17442`, unless given; `http://www.fca.org.uk/register` for a firm that has no LEI and reports under its FCA Firm Reference Number |
 | `--taxonomy VERSION` | The taxonomy release every return opened in this session is validated against, unless the open form names another. The default is the release live for each return's module (see [Taxonomy releases](index.md#taxonomy-releases)) |
 | `--mcp` | Enable agent connections and per-return sharing in the browser |
 | `--port N` | The port to try first (default 8765). If it is taken the next free one is used, so two dashboards can run side by side |
@@ -78,7 +79,12 @@ The screenshots below use the sample PRA001 return from the dashboard tests.
 **Open a return.** Choose a file, or type the path of one on this machine. A
 fact table needs its header (entity, reference date, module); a workbook or an
 XBRL instance states its own, and anything entered on the form overrides it.
-The form also names the taxonomy release to validate against; left at its
+**Identifier scheme** says what the entity identifier is: an LEI, or, for a
+firm that has none, its Firm Reference Number on the FCA register (the Bank of
+England's XBRL Filing Manual, rule 2.8). Left at its default, a fact table is
+filed under the LEI and a workbook or instance under the scheme it states. The
+Overview shows the scheme beside the entity, and every context of a built
+instance names the entity under it. The form also names the taxonomy release to validate against; left at its
 default, it is the release live for the return's module. Returns you open stay
 listed until the dashboard is stopped.
 

@@ -145,8 +145,14 @@
     <p class="small muted" style="margin: 4px 0 0">A fact table (.parquet or .csv) carries no header, so the entity, the reference date and the module are required for one. A workbook or an XBRL instance states its own; anything entered here overrides it.</p>
   </div>
   <div class="fields">
-    <label class="field" style="flex: 2 1 260px">Entity identifier (LEI)
+    <label class="field" style="flex: 2 1 260px">Entity identifier <span class="hint">LEI, or FRN if none</span>
       <input type="text" name="entity" value="{{ values.entity or '' }}" maxlength="40" spellcheck="false" class="mono">
+    </label>
+    <label class="field" style="flex: 2 1 320px">Identifier scheme
+      <select name="entity_scheme">
+        <option value="">From the file, else LEI</option>
+        {% for scheme, name in entity_schemes %}<option value="{{ scheme }}"{% if values.entity_scheme == scheme %} selected{% endif %}>{{ name }} · {{ scheme }}</option>{% endfor %}
+      </select>
     </label>
     <label class="field">Reference date
       <input type="date" name="reference_date" value="{{ values.reference_date or '' }}">

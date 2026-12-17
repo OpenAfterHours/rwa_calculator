@@ -134,6 +134,7 @@ def build_filing_package(
     name: str | None = None,
     allow_incomplete: bool = False,
     allow_rule_breaks: bool = False,
+    allow_structure_findings: bool = False,
     always_zip: bool = False,
 ) -> FilingOutcome:
     """Write the filing package for a generated COREP bundle.
@@ -154,6 +155,12 @@ def build_filing_package(
         allow_rule_breaks: Write the instance even though a published rule is
             broken or rule coverage is insufficient. A CRR return built from
             this estate alone needs it: see the module docstring.
+        allow_structure_findings: Write the instance even though the return
+            has structure findings — a header the Bank rejects, say, as a
+            synthetic return written under a reserved test scheme has. What the
+            findings leave with nothing to be written as is left out and listed
+            on the package (``rwa_filer.filing.build_filing``). Such a file is
+            never submittable.
         always_zip: Write a zip whatever the instance's size.
 
     Returns:
@@ -199,6 +206,7 @@ def build_filing_package(
         options=options,
         name=name,
         allow_rule_breaks=allow_rule_breaks,
+        allow_structure_findings=allow_structure_findings,
         always_zip=always_zip,
     )
     if package.written and (missing or sources):

@@ -154,7 +154,7 @@ from rwa_filer.entry import keep_collecting, run
 from rwa_filer.evidence import collect_evidence, write_evidence
 from rwa_filer.extras import MissingExtraError
 from rwa_filer.filing import BLOCKED_BY_STRUCTURE, build_filing
-from rwa_filer.model import LEI_SCHEME, CanonicalReturn, ReturnHeader
+from rwa_filer.model import FRN_SCHEME, LEI_SCHEME, CanonicalReturn, ReturnHeader
 from rwa_filer.progress import StreamProgress
 from rwa_filer.readers import (
     SUPPORTED_SUFFIXES,
@@ -466,12 +466,17 @@ def _accuracy(args: argparse.Namespace) -> Accuracy | None:
 
 def _add_header_arguments(parser: argparse.ArgumentParser) -> None:
     """The return-header options shared by the commands that need one."""
-    parser.add_argument("--entity", metavar="ID", help="the reporting entity's identifier (LEI)")
+    parser.add_argument(
+        "--entity",
+        metavar="ID",
+        help="the reporting entity's identifier: its LEI, or its FRN with --entity-scheme",
+    )
     parser.add_argument(
         "--entity-scheme",
         metavar="URI",
         default=None,
-        help=f"the identifier scheme (default: the LEI scheme, {LEI_SCHEME})",
+        help=f"the identifier scheme (default: the LEI scheme, {LEI_SCHEME}; "
+        f"{FRN_SCHEME} for an FRN)",
     )
     parser.add_argument(
         "--reference-date", type=date.fromisoformat, metavar="YYYY-MM-DD", help="the as-at date"

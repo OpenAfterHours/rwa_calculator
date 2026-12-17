@@ -47,8 +47,9 @@ What a fact is NOT: a cell that is not reported has NO row here. There is no
 and only the second one is a fact.
 
 References:
-- BoE XBRL Filing Manual v1.0.1 — entity identifier scheme, single reference
-  date, single reporting currency
+- BoE XBRL Filing Manual v1.0.1 — entity identifier scheme (rule 2.8: the LEI,
+  or the FRN where there is none), single reference date, single reporting
+  currency
 - Bank of England Banking Taxonomy — the table / row / column / sheet codes
 """
 
@@ -72,6 +73,17 @@ if TYPE_CHECKING:
 #: identifier, not a URL that is fetched: hence the line-end marker for
 #: python:S5332, held to that by test_identifier_literals.py.
 LEI_SCHEME: Final = "http://standards.iso.org/iso/17442"  # NOSONAR
+
+#: The identifier scheme for a Firm Reference Number on the FCA register — the
+#: national scheme the BoE Filing Manual allows where the reporting entity has
+#: no LEI. An identifier like ``LEI_SCHEME``, with ``www.`` and ``http://``:
+#: any other spelling is another name, and the gateway rejects it.
+FRN_SCHEME: Final = "http://www.fca.org.uk/register"  # NOSONAR
+
+#: The schemes a bank may identify itself by, each with the name a person knows
+#: it by (Filing Manual rule 2.8(a)). The LEI comes first: it is required where
+#: the entity has one.
+ENTITY_SCHEMES: Final[tuple[tuple[str, str], ...]] = ((LEI_SCHEME, "LEI"), (FRN_SCHEME, "FRN"))
 
 #: The fact table, in column order.
 FACT_SCHEMA: Final = pl.Schema(
@@ -138,6 +150,12 @@ class ReturnHeader:
     entity_scheme: str = LEI_SCHEME
     entity_name: str | None = None
     consolidation_basis: str | None = None
+
+    @property
+    def scheme_name(self) -> str:
+        """The name a person knows ``entity_scheme`` by — ``LEI`` or ``FRN`` —
+        or the scheme itself when it is neither."""
+        return dict(ENTITY_SCHEMES).get(self.entity_scheme, self.entity_scheme)
 
     def as_fields(self) -> dict[str, str]:
         """Ordered ``{label: value}`` pairs, for a metadata sheet or file.

@@ -15,7 +15,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dash_builders import BROKEN_CSV, CELL, HEADER, HEADER_ARGS_CLI, draft, make_fileable
+from dash_builders import (
+    BROKEN_CSV,
+    CELL,
+    FRN_HEADER_FORM,
+    FRN_SCHEME_TEXT,
+    HEADER,
+    HEADER_ARGS_CLI,
+    draft,
+    make_fileable,
+)
 from rwa_filer import filing
 from rwa_filer.cli import main
 from rwa_filer.dash import filing as dash_filing
@@ -241,6 +250,23 @@ def test_the_dashboard_builds_byte_for_byte_what_the_cli_builds(
     for name in dash:
         if name.endswith((".xbrl", ".manifest.json")):
             assert dash[name].read_bytes() == cli[name].read_bytes(), name
+
+
+def test_a_return_opened_under_the_frn_scheme_is_filed_under_it(
+    client: TestClient, workspace: Workspace, clean_csv: Path, tmp_path: Path
+) -> None:
+    # Arrange
+    client.post("/open", data={"path": str(clean_csv), **FRN_HEADER_FORM})
+    (opened,) = workspace.returns()
+
+    # Act
+    page = _build(client, opened, tmp_path / "out")
+
+    # Assert — every context names the firm by its FRN, under the FCA register.
+    assert "Package written" in page
+    (instance,) = (tmp_path / "out").glob("*.xbrl")
+    identifiers = set(re.findall(r"<xbrli:identifier [^>]*>[^<]*<", instance.read_text()))
+    assert identifiers == {f'<xbrli:identifier scheme="{FRN_SCHEME_TEXT}">123456<'}
 
 
 def test_a_build_records_the_overrides_and_itself_in_the_ledger(

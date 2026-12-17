@@ -9,7 +9,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dash_builders import HEADER, HEADER_FORM, make_fileable
+from dash_builders import (
+    FRN_HEADER_FORM,
+    FRN_SCHEME_TEXT,
+    HEADER,
+    HEADER_FORM,
+    LEI_SCHEME_TEXT,
+    make_fileable,
+)
 from rwa_filer.boe.engine import STATUS_FAIL, STATUS_PASS
 from rwa_filer.dash.views import rules_page
 from rwa_filer.extras import MissingExtraError
@@ -163,6 +170,60 @@ def test_a_reference_date_that_is_not_a_date_is_refused(
     # Assert
     assert response.status_code == 400
     assert "is not a date" in unescape(response.text)
+
+
+@pytest.mark.parametrize("scheme", [LEI_SCHEME_TEXT, FRN_SCHEME_TEXT])
+def test_the_open_form_offers_each_scheme_a_bank_may_identify_itself_by(
+    client: TestClient, scheme: str
+) -> None:
+    # Act
+    page = client.get("/").text
+
+    # Assert
+    assert f'<option value="{scheme}"' in page
+
+
+def test_a_return_opened_under_the_frn_scheme_is_shown_under_it(
+    client: TestClient, workspace: Workspace, clean_csv: Path
+) -> None:
+    # Act
+    page = client.get(_open(client, clean_csv, **FRN_HEADER_FORM)).text
+
+    # Assert
+    (opened,) = workspace.returns()
+    assert opened.ret.header.entity_scheme == FRN_SCHEME_TEXT
+    assert 'Entity <span class="mono">123456</span> (FRN)' in page
+
+
+def test_a_return_opened_without_a_scheme_is_shown_under_the_lei(
+    client: TestClient, workspace: Workspace, clean_csv: Path
+) -> None:
+    # Act
+    page = client.get(_open(client, clean_csv, **HEADER_FORM)).text
+
+    # Assert
+    (opened,) = workspace.returns()
+    assert opened.ret.header.entity_scheme == LEI_SCHEME_TEXT
+    assert "</span> (LEI)" in page
+
+
+def test_a_scheme_the_filing_manual_does_not_allow_is_refused(
+    client: TestClient, workspace: Workspace, clean_csv: Path
+) -> None:
+    # Act — the FCA register with https, which the gateway rejects.
+    response = client.post(
+        "/open",
+        data={
+            "path": str(clean_csv),
+            **FRN_HEADER_FORM,
+            "entity_scheme": "https://www.fca.org.uk/register",
+        },
+    )
+
+    # Assert
+    assert response.status_code == 400
+    assert "is not an identifier scheme a return can be filed under" in unescape(response.text)
+    assert workspace.returns() == []
 
 
 def test_neither_a_file_nor_a_path_asks_for_one(client: TestClient) -> None:

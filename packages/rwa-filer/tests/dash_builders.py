@@ -46,6 +46,13 @@ REFERENCE_DATE = "2027-03-31"
 #: The form fields a fact table needs.
 HEADER_FORM = {"entity": VALID_LEI, "reference_date": REFERENCE_DATE, "module": "PRA001"}
 HEADER = HeaderFields(entity=VALID_LEI, reference_date=date(2027, 3, 31), module="PRA001")
+#: The two schemes a bank may identify itself by, as the BoE XBRL Filing Manual
+#: v1.0.1 rule 2.8(a) spells them — typed out here, not imported, so a typo in
+#: the package's own constants is caught rather than shared.
+LEI_SCHEME_TEXT = "http://standards.iso.org/iso/17442"
+FRN_SCHEME_TEXT = "http://www.fca.org.uk/register"
+#: The form fields of a firm with no LEI, identified by its FCA Firm Reference Number.
+FRN_HEADER_FORM = {**HEADER_FORM, "entity": "123456", "entity_scheme": FRN_SCHEME_TEXT}
 #: A loopback address: the app answers loopback host names only.
 BASE_URL = "http://127.0.0.1:8765"
 #: The same header as command-line options.

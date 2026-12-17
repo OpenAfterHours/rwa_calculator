@@ -7,7 +7,7 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
-- (Next release changes will go here)
+- **The dashboard files a return under an FCA Firm Reference Number.** The Open and Compare forms have an **Identifier scheme** beside the entity identifier: LEI (`http://standards.iso.org/iso/17442`) or FRN (`http://www.fca.org.uk/register`), the two the Bank of England's XBRL Filing Manual allows a bank (rule 2.8). Left at its default, a fact table is filed under the LEI and a workbook or instance under the scheme it states, as before. The Overview shows the scheme beside the entity, and a built instance names the entity under it in every context. A scheme the form does not offer is refused before the file is read. The command line already took `--entity-scheme`; its help now names the FRN scheme. `rwa_filer.model` adds `FRN_SCHEME`, `ENTITY_SCHEMES` and `ReturnHeader.scheme_name`. [The dashboard](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/)
 
 ### Changed
 - (Next release changes will go here)

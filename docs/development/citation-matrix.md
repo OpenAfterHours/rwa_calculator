@@ -12,7 +12,7 @@ Regenerate after annotation changes:
 uv run python scripts/generate_citation_matrix.py
 ```
 
-Last generated: 2026-12-07.
+Last generated: 2026-12-17.
 
 ## CRR (Capital Requirements Regulation)
 
@@ -170,9 +170,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/eu_sovereign.py:177:216"
     ```
 
-??? quote "`_create_rgla_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:283"
+??? quote "`_create_rgla_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:278"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:283:295"
+    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:278:290"
     ```
 
 ??? quote "`build_guarantor_rw_expr` — src/rwa_calc/engine/sa/guarantor_rw.py:162"
@@ -208,9 +208,9 @@ Last generated: 2026-12-07.
 
 ### CRR Art. 116 — Exposures to public sector entities
 
-??? quote "`_create_pse_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:240"
+??? quote "`_create_pse_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:235"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:240:251"
+    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:235:246"
     ```
 
 ??? quote "`build_guarantor_rw_expr` — src/rwa_calc/engine/sa/guarantor_rw.py:163"
@@ -256,9 +256,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/sa/cqs_lift.py:48:84"
     ```
 
-??? quote "`_create_mdb_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:331"
+??? quote "`_create_mdb_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:326"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:331:339"
+    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:326:334"
     ```
 
 ??? quote "`build_guarantor_rw_expr` — src/rwa_calc/engine/sa/guarantor_rw.py:165"
@@ -274,9 +274,9 @@ Last generated: 2026-12-07.
 
 ### CRR Art. 118 — Exposures to international organisations
 
-??? quote "`_create_io_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:355"
+??? quote "`_create_io_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:350"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:355:369"
+    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:350:364"
     ```
 
 ??? quote "`build_guarantor_rw_expr` — src/rwa_calc/engine/sa/guarantor_rw.py:167"
@@ -389,9 +389,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/hierarchy/group_obligor.py:80:125"
     ```
 
-??? quote "`enrich_with_lending_group` — src/rwa_calc/engine/hierarchy/lending_groups.py:314"
+??? quote "`enrich_with_lending_group` — src/rwa_calc/engine/hierarchy/lending_groups.py:333"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/lending_groups.py:313:352"
+    --8<-- "src/rwa_calc/engine/hierarchy/lending_groups.py:332:375"
     ```
 
 ??? quote "`crr_sme_managed_as_retail_expr` — src/rwa_calc/engine/sa/issuer_rating_seniority.py:293"
@@ -524,9 +524,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/sa/covered_bond.py:88:106"
     ```
 
-??? quote "`_create_covered_bond_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:555"
+??? quote "`_create_covered_bond_df` — src/rwa_calc/engine/sa/crr_risk_weight_tables.py:550"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:555:562"
+    --8<-- "src/rwa_calc/engine/sa/crr_risk_weight_tables.py:550:557"
     ```
 
 
@@ -860,14 +860,14 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/hierarchy/facility_fx.py:98:154"
     ```
 
-??? quote "`resolve_lending_groups` — src/rwa_calc/engine/hierarchy/lending_groups.py:126"
+??? quote "`resolve_lending_groups` — src/rwa_calc/engine/hierarchy/lending_groups.py:129"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/lending_groups.py:126:177"
+    --8<-- "src/rwa_calc/engine/hierarchy/lending_groups.py:129:187"
     ```
 
-??? quote "`enrich_with_lending_group` — src/rwa_calc/engine/hierarchy/lending_groups.py:313"
+??? quote "`enrich_with_lending_group` — src/rwa_calc/engine/hierarchy/lending_groups.py:332"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/lending_groups.py:313:352"
+    --8<-- "src/rwa_calc/engine/hierarchy/lending_groups.py:332:375"
     ```
 
 
@@ -901,7 +901,7 @@ Last generated: 2026-12-07.
 
 ??? quote "`allocate` — src/rwa_calc/engine/securitisation/allocator.py:127"
     ```python
-    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:127:372"
+    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:127:364"
     ```
 
 
@@ -1198,9 +1198,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/sa/sovereign_derived.py:101:151"
     ```
 
-??? quote "`_derive_ccr_sft_maturity_years` — src/rwa_calc/engine/sft/fccm.py:323"
+??? quote "`_derive_ccr_sft_maturity_years` — src/rwa_calc/engine/sft/fccm.py:327"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:323:379"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:327:383"
     ```
 
 
@@ -1557,9 +1557,9 @@ Last generated: 2026-12-07.
 
 ### CRR Art. 220 — Using the Supervisory Volatility Adjustments Approach or the Own Estimates Volatility Adjustments Approach for master netting agreements
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:144"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:155"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:269"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:155:273"
     ```
 
 ??? quote "`apply_sft_netting_gate` — src/rwa_calc/engine/sft/netting.py:74"
@@ -1613,9 +1613,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/crm/netting.py:49:414"
     ```
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:145"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:156"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:269"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:155:273"
     ```
 
 
@@ -1641,14 +1641,14 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/crm/haircuts.py:1105:1126"
     ```
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:146"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:157"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:269"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:155:273"
     ```
 
-??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:740"
+??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:859"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:740:779"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:859:898"
     ```
 
 
@@ -1659,9 +1659,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/crm/haircut_tables.py:137:172"
     ```
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:147"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:158"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:269"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:155:273"
     ```
 
 
@@ -1690,9 +1690,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/crm/collateral.py:189:341"
     ```
 
-??? quote "`allocate_links` — src/rwa_calc/engine/crm/link_allocation.py:117"
+??? quote "`allocate_links` — src/rwa_calc/engine/crm/link_allocation.py:121"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/link_allocation.py:117:164"
+    --8<-- "src/rwa_calc/engine/crm/link_allocation.py:121:175"
     ```
 
 ??? quote "`record_below_min_collateralisation` — src/rwa_calc/engine/crm/min_collateralisation.py:88"
@@ -1703,9 +1703,9 @@ Last generated: 2026-12-07.
 
 ### CRR Art. 231 — Calculating risk-weighted exposure amounts and expected loss amounts in the case of mixed pools of collateral
 
-??? quote "`allocate_links` — src/rwa_calc/engine/crm/link_allocation.py:118"
+??? quote "`allocate_links` — src/rwa_calc/engine/crm/link_allocation.py:122"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/link_allocation.py:117:164"
+    --8<-- "src/rwa_calc/engine/crm/link_allocation.py:121:175"
     ```
 
 
@@ -1920,25 +1920,25 @@ Last generated: 2026-12-07.
 
 ### CRR Art. 244 — Traditional securitisation
 
-??? quote "`_with_recognition_evidence` — src/rwa_calc/engine/securitisation/allocator.py:512"
+??? quote "`_with_recognition_evidence` — src/rwa_calc/engine/securitisation/allocator.py:513"
     ```python
-    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:512:585"
+    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:513:586"
     ```
 
 
 ### CRR Art. 245 — Synthetic securitisation
 
-??? quote "`_with_recognition_evidence` — src/rwa_calc/engine/securitisation/allocator.py:513"
+??? quote "`_with_recognition_evidence` — src/rwa_calc/engine/securitisation/allocator.py:514"
     ```python
-    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:512:585"
+    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:513:586"
     ```
 
 
 ### CRR Art. 271 — Determination of the exposure value
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:148"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:159"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:269"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:155:273"
     ```
 
 
@@ -2059,14 +2059,14 @@ Last generated: 2026-12-07.
 
 ### CRR Art. 285 — Exposure value for netting sets subject to a margin agreement
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:149"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:160"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:269"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:155:273"
     ```
 
-??? quote "`_derive_margining_terms` — src/rwa_calc/engine/sft/fccm.py:277"
+??? quote "`_derive_margining_terms` — src/rwa_calc/engine/sft/fccm.py:281"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:277:320"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:281:324"
     ```
 
 
@@ -2540,9 +2540,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:551:603"
     ```
 
-??? quote "`get_b31_combined_cqs_risk_weights` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:475"
+??? quote "`get_b31_combined_cqs_risk_weights` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:471"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:475:506"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:471:501"
     ```
 
 ??? quote "`investment_grade_assessment_expr` — src/rwa_calc/engine/sa/investment_grade.py:100"
@@ -2573,9 +2573,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/classify/attributes.py:272:324"
     ```
 
-??? quote "`b31_sa_sl_rw_expr` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:1017"
+??? quote "`b31_sa_sl_rw_expr` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:1012"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:1017:1060"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:1012:1055"
     ```
 
 
@@ -2619,9 +2619,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/hierarchy/group_obligor.py:80:125"
     ```
 
-??? quote "`enrich_with_lending_group` — src/rwa_calc/engine/hierarchy/lending_groups.py:315"
+??? quote "`enrich_with_lending_group` — src/rwa_calc/engine/hierarchy/lending_groups.py:334"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/lending_groups.py:313:352"
+    --8<-- "src/rwa_calc/engine/hierarchy/lending_groups.py:332:375"
     ```
 
 ??? quote "`resolve_group_population` — src/rwa_calc/engine/scope/resolver.py:192"
@@ -2758,35 +2758,35 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/re_split/splitter.py:628:668"
     ```
 
-??? quote "`with_b31_loan_split_parts` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:576"
+??? quote "`with_b31_loan_split_parts` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:571"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:576:643"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:571:638"
     ```
 
-??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:886"
+??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:881"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:886:1014"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:881:1009"
     ```
 
 
 ### PS1/26, paragraph 124H — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`with_b31_loan_split_parts` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:577"
+??? quote "`with_b31_loan_split_parts` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:572"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:576:643"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:571:638"
     ```
 
-??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:887"
+??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:882"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:886:1014"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:881:1009"
     ```
 
 
 ### PS1/26, paragraph 124J — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:888"
+??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:883"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:886:1014"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:881:1009"
     ```
 
 ??? quote "`is_residential_property` — src/rwa_calc/engine/sa/re_class.py:73"
@@ -2797,9 +2797,9 @@ Last generated: 2026-12-07.
 
 ### PS1/26, paragraph 124L — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:889"
+??? quote "`with_b31_re_split_residual_rw` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:884"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:886:1014"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:881:1009"
     ```
 
 ??? quote "`with_re_obligor_unsecured_rw` — src/rwa_calc/engine/sa/re_obligor_rw.py:70"
@@ -2841,9 +2841,9 @@ Last generated: 2026-12-07.
 
 ### PS1/26, paragraph 129 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`_create_b31_covered_bond_df` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:453"
+??? quote "`_create_b31_covered_bond_df` — src/rwa_calc/engine/sa/b31_risk_weight_tables.py:449"
     ```python
-    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:453:463"
+    --8<-- "src/rwa_calc/engine/sa/b31_risk_weight_tables.py:449:459"
     ```
 
 ??? quote "`b31_unrated_cb_rw_expr` — src/rwa_calc/engine/sa/covered_bond.py:89"
@@ -3077,7 +3077,7 @@ Last generated: 2026-12-07.
 
 ??? quote "`allocate` — src/rwa_calc/engine/securitisation/allocator.py:129"
     ```python
-    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:127:372"
+    --8<-- "src/rwa_calc/engine/securitisation/allocator.py:127:364"
     ```
 
 
@@ -3260,9 +3260,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/irb/transforms.py:1079:1109"
     ```
 
-??? quote "`_derive_ccr_sft_maturity_years` — src/rwa_calc/engine/sft/fccm.py:324"
+??? quote "`_derive_ccr_sft_maturity_years` — src/rwa_calc/engine/sft/fccm.py:328"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:323:379"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:327:383"
     ```
 
 
@@ -3432,9 +3432,9 @@ Last generated: 2026-12-07.
     --8<-- "src/rwa_calc/engine/crm/guarantees.py:1223:1443"
     ```
 
-??? quote "`_one_row_per_item` — src/rwa_calc/engine/crm/link_allocation.py:432"
+??? quote "`_one_row_per_item` — src/rwa_calc/engine/crm/link_allocation.py:451"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/link_allocation.py:432:473"
+    --8<-- "src/rwa_calc/engine/crm/link_allocation.py:451:492"
     ```
 
 ??? quote "`_ambiguous_deposit_references` — src/rwa_calc/engine/crm/third_party_deposit.py:103"
@@ -3523,14 +3523,14 @@ Last generated: 2026-12-07.
 
 ### PS1/26, paragraph 224 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:150"
+??? quote "`sft_bundle_to_exposures` — src/rwa_calc/engine/sft/fccm.py:161"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:144:269"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:155:273"
     ```
 
-??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:741"
+??? quote "`_exposure_haircut_unscaled` — src/rwa_calc/engine/sft/fccm.py:860"
     ```python
-    --8<-- "src/rwa_calc/engine/sft/fccm.py:740:779"
+    --8<-- "src/rwa_calc/engine/sft/fccm.py:859:898"
     ```
 
 

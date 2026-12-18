@@ -52,10 +52,21 @@ def test_release_commands_keep_their_argument_boundaries(monkeypatch, tmp_path, 
         ["uv", "publish"],
         ["uv", "publish", str(wheel)],
     ]
-    for command in commands:
+    rebuilt_git_commands = [
+        ("git", "add", "--", *deploy.GIT_STAGE_FILES),
+        ("git", "add", "--", *member.stage_files),
+        ("git", "commit", "--message=Release with spaces and punctuation: v1.2.3"),
+        ("git", "tag", "-a", "--message=Release rwa-filer 1.2.3", "--", tag),
+        ("git", "push", "--atomic", "--", "origin", "release/next-1.2", f"refs/tags/{tag}"),
+        ("git", "push", "-u", "--", "origin", "release/next-1.2"),
+    ]
+    for index, command in enumerate(commands):
+        expected = (
+            rebuilt_git_commands[index] if index < len(rebuilt_git_commands) else tuple(command)
+        )
         assert deploy.run_command(command, "Test release")
         invoke.assert_called_once_with(
-            command, shell=False, cwd=root, capture_output=True, text=True
+            expected, shell=False, cwd=root, capture_output=True, text=True
         )
         invoke.reset_mock()
 

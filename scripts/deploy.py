@@ -756,122 +756,142 @@ def _release_branch_is_valid(branch: str) -> bool:
     )
 
 
-def _allowed_git_release_command(args: list[str]) -> bool:
+def _git_release_argv(args: list[str]) -> tuple[str, ...] | None:
     match args:
         case ["add", *paths]:
-            allowed = set(GIT_STAGE_FILES)
+            allowed = {p: p for p in GIT_STAGE_FILES}
             for member in MEMBER_RELEASES.values():
-                allowed.update(member.stage_files)
-            return bool(paths) and all(p in allowed for p in paths)
-        case ["commit", "-m", _]:
-            # One literal message consumed by -m; no additional arguments.
-            return True
-        case ["tag", "-a", tag, "-m", _]:
-            return _release_tag_is_valid(tag)
+                allowed.update({p: p for p in member.stage_files})
+            if paths and all(p in allowed for p in paths):
+                return ("git", "add", "--", *(allowed[p] for p in paths))
+        case ["commit", "-m", message]:
+            # Bind the message as a value of a fixed option, never as a CLI token.
+            return ("git", "commit", f"--message={message}")
+        case ["tag", "-a", tag, "-m", message]:
+            if _release_tag_is_valid(tag):
+                return ("git", "tag", "-a", f"--message={message}", "--", tag)
         case ["push", "--atomic", remote, branch, tag_ref]:
-            return (
+            tag = tag_ref.removeprefix("refs/tags/")
+            if (
                 remote == RELEASE_REMOTE
                 and _release_branch_is_valid(branch)
-                and tag_ref.startswith("refs/tags/")
-                and _release_tag_is_valid(tag_ref.removeprefix("refs/tags/"))
-            )
+                and tag_ref != tag
+                and _release_tag_is_valid(tag)
+            ):
+                return ("git", "push", "--atomic", "--", RELEASE_REMOTE, branch, f"refs/tags/{tag}")
         case ["push", "-u", remote, branch]:
-            return remote == RELEASE_REMOTE and _release_branch_is_valid(branch)
-        case _:
-            return False
+            if remote == RELEASE_REMOTE and _release_branch_is_valid(branch):
+                return ("git", "push", "-u", "--", RELEASE_REMOTE, branch)
+    return None
 
 
-def _allowed_gh_release_command(args: list[str]) -> bool:
+def _gh_release_argv(args: list[str]) -> tuple[str, ...] | None:
     match args:
         case ["workflow", "run", "docs.yml", "-f", field]:
-            return field.startswith("published_tag=") and _release_tag_is_valid(
-                field.removeprefix("published_tag=")
-            )
+            tag = field.removeprefix("published_tag=")
+            if field != tag and _release_tag_is_valid(tag):
+                return ("gh", "workflow", "run", "docs.yml", "-f", f"published_tag={tag}")
         case ["workflow", "run", "publish.yml", "--ref", tag, "-f", "index=pypi"]:
-            return _release_tag_is_valid(tag)
+            if _release_tag_is_valid(tag):
+                return ("gh", "workflow", "run", "publish.yml", "--ref", tag, "-f", "index=pypi")
         case ["release", "create", tag, *options]:
-            if not _release_tag_is_valid(tag):
-                return False
-            notes_dir = PROJECT_ROOT / "dist"
-            notes = notes_dir / f"release_notes_{tag}.md"
-            if notes.resolve() != notes.absolute():
-                return False
-            suffix = ["--title", tag, "--notes-file", str(notes), "--generate-notes"]
-            if options == ["--verify-tag", *suffix]:
-                return True
-            return (
-                len(options) == len(suffix) + 2
-                and options[0] == "--target"
-                and re.fullmatch(r"[a-f0-9]{40}", options[1]) is not None
-                and options[2:] == suffix
-            )
-        case _:
-            return False
+            if _release_tag_is_valid(tag):
+                return _gh_create_release_argv(tag, options)
+    return None
 
 
-def _allowed_uv_release_command(args: list[str]) -> bool:
-    fixed = {
-        ("sync",),
-        ("lock",),
-        ("build",),
-        ("publish",),
-        ROOT_TEST_COMMAND[1:],
-        ("run", "python", "scripts/generate_citation_matrix.py"),
-        ("run", "python", "scripts/generate_dependency_graph.py"),
-        ("run", "python", "scripts/generate_regulatory_tables.py"),
-        ("run", "python", "scripts/generate_confidence_matrix.py"),
-        ("run", "python", "scripts/check_distribution.py"),
-    }
-    for member in MEMBER_RELEASES.values():
-        fixed.update((member.test_command[1:], member.build_command[1:], member.check_command[1:]))
-    fixed.update((*WHEEL_INSTALL_COMMAND[1:], name) for name in (ROOT_PACKAGE, *MEMBER_RELEASES))
-    if tuple(args) in fixed:
-        return True
+def _gh_create_release_argv(tag: str, options: list[str]) -> tuple[str, ...] | None:
+    notes = PROJECT_ROOT / "dist" / f"release_notes_{tag}.md"
+    if notes.resolve() != notes.absolute():
+        return None
+    suffix = ["--title", tag, "--notes-file", str(notes), "--generate-notes"]
+    if options == ["--verify-tag", *suffix]:
+        return ("gh", "release", "create", tag, "--verify-tag", *suffix)
+    if (
+        len(options) == len(suffix) + 2
+        and options[0] == "--target"
+        and re.fullmatch(r"[a-f0-9]{40}", options[1]) is not None
+        and options[2:] == suffix
+    ):
+        return ("gh", "release", "create", tag, "--target", options[1], *suffix)
+    return None
 
-    if args[:1] != ["publish"] or len(args) < 2:
-        return False
-    return any(
-        _allowed_member_distributions(args[1:], member) for member in MEMBER_RELEASES.values()
+
+def _uv_release_argv(args: list[str]) -> tuple[str, ...] | None:
+    fixed = (
+        ("uv", "sync"),
+        ("uv", "lock"),
+        ("uv", "build"),
+        ("uv", "publish"),
+        ROOT_TEST_COMMAND,
+        ("uv", "run", "python", "scripts/generate_citation_matrix.py"),
+        ("uv", "run", "python", "scripts/generate_dependency_graph.py"),
+        ("uv", "run", "python", "scripts/generate_regulatory_tables.py"),
+        ("uv", "run", "python", "scripts/generate_confidence_matrix.py"),
+        ("uv", "run", "python", "scripts/check_distribution.py"),
     )
+    choices = {command[1:]: command for command in fixed}
+    for name, member in MEMBER_RELEASES.items():
+        for command in (member.test_command, member.build_command, member.check_command):
+            choices[command[1:]] = command
+        choices[(*WHEEL_INSTALL_COMMAND[1:], name)] = (*WHEEL_INSTALL_COMMAND, name)
+    choices[(*WHEEL_INSTALL_COMMAND[1:], ROOT_PACKAGE)] = (*WHEEL_INSTALL_COMMAND, ROOT_PACKAGE)
+    approved = choices.get(tuple(args))
+    if approved is not None:
+        return approved
+    if args[:1] == ["publish"] and len(args) > 1:
+        for member in MEMBER_RELEASES.values():
+            files = _member_distribution_args(args[1:], member)
+            if files is not None:
+                return ("uv", "publish", *files)
+    return None
 
 
-def _allowed_member_distributions(files: list[str], member: MemberRelease) -> bool:
+def _member_distribution_args(files: list[str], member: MemberRelease) -> tuple[str, ...] | None:
     directory = (PROJECT_ROOT / member.dist_dir).absolute()
     distribution_prefix = member.name.replace("-", "_") + "-"
-    return all(
-        (path := Path(file)).parent == directory
-        and path.resolve() == path
-        and path.name.startswith(distribution_prefix)
-        and path.name.endswith((".whl", ".tar.gz"))
-        for file in files
-    )
+    approved: list[str] = []
+    for file in files:
+        path = Path(file)
+        canonical = directory / path.name
+        if (
+            path != canonical
+            or canonical.resolve() != canonical
+            or not path.name.startswith(distribution_prefix)
+            or not path.name.endswith((".whl", ".tar.gz"))
+        ):
+            return None
+        approved.append(str(canonical))
+    return tuple(approved)
 
 
-def _allowed_release_command(cmd: list[str]) -> bool:
-    """Accept only release-specific argv shapes, not arbitrary CLI arguments."""
-    if not cmd or any("\0" in arg for arg in cmd):
-        return False
-    validators = {
-        "git": _allowed_git_release_command,
-        "gh": _allowed_gh_release_command,
-        "uv": _allowed_uv_release_command,
-    }
-    validate = validators.get(cmd[0])
-    return validate is not None and validate(cmd[1:])
+def _release_argv(cmd: list[str]) -> tuple[str, ...] | None:
+    """Rebuild approved commands; never pass through the supplied argv."""
+    if not cmd or any("\0" in token for token in cmd):
+        return None
+    match cmd:
+        case ["git", *args]:
+            return _git_release_argv(args)
+        case ["gh", *args]:
+            return _gh_release_argv(args)
+        case ["uv", *args]:
+            return _uv_release_argv(args)
+    return None
 
 
 def run_command(cmd: list[str], description: str) -> bool:
     """Run an approved release command and return success status."""
-    if not _allowed_release_command(cmd):
+    argv = _release_argv(cmd)
+    if argv is None:
         print("  ERROR: Refusing a command outside the release command allowlist.")
         return False
 
     print(f"\n{description}...")
-    print(f"  $ {shlex.join(cmd)}")
+    print(f"  $ {shlex.join(argv)}")
 
     try:
         result = subprocess.run(
-            cmd,
+            argv,
             shell=False,
             cwd=PROJECT_ROOT,
             capture_output=True,
@@ -885,7 +905,7 @@ def run_command(cmd: list[str], description: str) -> bool:
                 print(f"  {line}")
         return True
     except FileNotFoundError:
-        print(f"  ERROR: Command not found: {cmd[0]}")
+        print(f"  ERROR: Command not found: {argv[0]}")
         return False
 
 

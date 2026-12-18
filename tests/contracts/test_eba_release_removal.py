@@ -192,6 +192,9 @@ EDIT: Final = {
     "docs/development/scripts.md": "Remove build_filer_eba_release.py's entry.",
     "docs/development/workspace.md": "Remove the paragraph on the EBA release.",
     "docs/specifications/interfaces.md": "The filing endpoints file PRA001 only.",
+    "docs/development/module-dependencies.md": (
+        "Generated: uv run python scripts/generate_dependency_graph.py."
+    ),
     "docs/rwa-filer/reference.md": (
         "Remove the section on CRR returns before 2027, its row under What it does today and "
         "its mention under Taxonomy releases."

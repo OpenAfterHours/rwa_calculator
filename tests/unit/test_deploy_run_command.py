@@ -31,6 +31,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 import deploy  # noqa: E402  # ty: ignore[unresolved-import]
 
 
+@pytest.fixture(autouse=True)
+def allow_only_test_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise output capture with the test interpreter, not release commands."""
+    monkeypatch.setattr(
+        deploy, "_allowed_release_command", lambda cmd: cmd[:2] == [sys.executable, "-c"]
+    )
+
+
 def _python(code: str) -> list[str]:
     """The argv that runs ``code`` in a child interpreter.
 

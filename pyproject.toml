@@ -56,7 +56,9 @@ dependencies = [
     # rwa-calc never picks one up unannounced. Resolved from the workspace in
     # this repo ([tool.uv.sources]) and from PyPI in an installed wheel — which
     # is why an rwa-calc release needs that rwa-filer version published first.
-    "rwa-filer>=0.1,<0.2",
+    # The floor is the oldest rwa-filer whose API rwa-calc imports: 0.1.18 added
+    # rwa_filer.model.ENTITY_SCHEMES, which the rwa-ui filing page reads.
+    "rwa-filer>=0.1.18,<0.2",
 ]
 
 [project.scripts]

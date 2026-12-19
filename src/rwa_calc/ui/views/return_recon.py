@@ -439,7 +439,6 @@ class SheetCompare:
     rows: tuple[CompareRow, ...]
     worst: tuple[CompareCell, ...]
     unmeasurable: tuple[CompareCell, ...]
-    max_abs_delta: float
     material_count: int
     unmeasurable_count: int
     cell_count: int
@@ -664,12 +663,9 @@ class CellPairTable:
     term_label: str
     rows: tuple[PairRow, ...]
     shown_delta: float
-    shown_display: str
     total_delta: float
-    total_display: str
     hidden_keys: int
     hidden_delta: float
-    hidden_display: str
     keys: int
     limit: int | None
     refused: bool
@@ -1270,7 +1266,6 @@ def sheet_compare(
         rows=rows,
         worst=tuple(material[:WORST_CELLS_LIMIT]),
         unmeasurable=tuple(unmeasurable[:UNMEASURABLE_LIMIT]),
-        max_abs_delta=largest,
         material_count=len(material),
         unmeasurable_count=len(unmeasurable),
         cell_count=len(cells),
@@ -1934,12 +1929,9 @@ def _pair_table(  # noqa: PLR0913 - the cell's full address plus the filter and 
         term_label=label,
         rows=tuple(_pair_row(pair) for pair in table.pairs),
         shown_delta=table.shown_delta,
-        shown_display=_signed(table.shown_delta),
         total_delta=table.total_delta,
-        total_display=_signed(table.total_delta),
         hidden_keys=table.hidden_keys,
         hidden_delta=table.hidden_delta,
-        hidden_display=_signed(table.hidden_delta),
         keys=table.keys,
         limit=limit,
         refused=table.refusal is not None,

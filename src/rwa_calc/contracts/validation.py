@@ -1913,7 +1913,7 @@ def _colliding_references(
     from so the two cannot disagree. None when no namespace is supplied.
     """
     collisions = _namespace_collision_plan(frames, names)
-    return None if collisions is None else collisions.select("_value")
+    return None if collisions is None else collisions.select("_value").collect().lazy()
 
 
 def _unsuperseded(
@@ -2089,15 +2089,19 @@ def _reference_universe(
             checkable |= level.values
             if target.requires_headroom:
                 if target not in undrawn:
-                    undrawn[target] = _facility_undrawn_rows(
-                        frames,
-                        names,
-                        target,
-                        known.config,
-                        known.scope,
-                        known.facility_forest(frames, names),
-                        collided,
-                    ).cache()
+                    undrawn[target] = (
+                        _facility_undrawn_rows(
+                            frames,
+                            names,
+                            target,
+                            known.config,
+                            known.scope,
+                            known.facility_forest(frames, names),
+                            collided,
+                        )
+                        .collect()
+                        .lazy()
+                    )
                 keys = undrawn[target]
             else:
                 key = pl.col(target.column).cast(pl.String)
@@ -2208,10 +2212,13 @@ def _facility_undrawn_rows(
         return empty
     facility = _facility_attributes(facilities, fac_cols, target, scope)
     roots = forest.root_frame()
-    edges = _facility_mapping_edges(frames, names, collided, forest)
-    ambiguity = _drawing_ambiguity(edges, roots)
-    direct = _facility_drawings(frames, names, edges).join(
-        ambiguity, on=["_type", "_child"], how="left"
+    edges = _facility_mapping_edges(frames, names, collided, forest).collect().lazy()
+    ambiguity = _drawing_ambiguity(edges, roots).collect().lazy()
+    direct = (
+        _facility_drawings(frames, names, edges)
+        .join(ambiguity, on=["_type", "_child"], how="left")
+        .collect()
+        .lazy()
     )
     candidates = [
         _standalone_undrawn_candidates(facility, forest.tree_frame(), direct, target, scope)
@@ -3214,6 +3221,8 @@ def _polymorphic_plans(
             )
         )
         .drop("_target_bound")
+        .collect()
+        .lazy()
     )
 
     def labelled(plan: pl.LazyFrame, column: str, kind: str) -> pl.LazyFrame:

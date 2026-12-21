@@ -80,6 +80,7 @@ from rwa_calc.engine.hierarchy.graph import (
     filter_mappings_by_child_type,
     resolve_to_root_facility,
 )
+from rwa_calc.engine.materialise import materialise_shared
 from rwa_calc.engine.utils import has_required_columns
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.resolve import resolve
@@ -236,6 +237,7 @@ def calculate_facility_undrawn(
         contingents, facility_mappings, root_lookup, facility_currency, fx
     )
 
+    loan_drawn_totals, contingent_totals = materialise_shared(loan_drawn_totals, contingent_totals)
     facility_with_drawn = _compute_facility_undrawn_per_root(
         facilities, loan_drawn_totals, contingent_totals, root_lookup
     )
@@ -249,6 +251,7 @@ def calculate_facility_undrawn(
     facility_with_drawn = facility_with_drawn.with_columns(
         pl.lit(None).cast(pl.String).alias("share_counterparty_reference")
     )
+    (facility_with_drawn,) = materialise_shared(facility_with_drawn)
 
     # The run's rulepack, read only by the MOF waterfall: the regime's
     # obs_product -> risk_type map, and the ``firb_uses_sa_ccf`` Feature that
@@ -969,6 +972,7 @@ def _expand_mof_facility_undrawn(
 
     loan_per_sub = _per_sub_drawn(loans, "loan", "sub_drawn_loans")
     cont_per_sub = _per_sub_drawn(contingents, "contingent", "sub_drawn_contingents")
+    loan_per_sub, cont_per_sub = materialise_shared(loan_per_sub, cont_per_sub)
 
     # Pull sub-facility attributes from the facilities frame — risk_type,
     # counterparty, limit, currency and the committed flag (defaulting to True).
@@ -1127,6 +1131,8 @@ def _expand_mof_facility_undrawn(
             )
         )
     )
+
+    (waterfall,) = materialise_shared(waterfall)
 
     # Build sub waterfall rows: replicate parent's row per sub, then override
     # the per-row attributes (allocation, risk_type, counterparty, suffix, and

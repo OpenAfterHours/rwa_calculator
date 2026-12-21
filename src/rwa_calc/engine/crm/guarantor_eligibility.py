@@ -854,6 +854,11 @@ def _resolve_guarantor_model_rows(
     legs = ensure_columns(
         exposures, {"book_code": ColumnSpec(pl.String, required=False)}, present=schema_names
     ).with_row_index(_LEG_ROW)
+    # PROTOTYPE: the row index below is only a key while both readers see one
+    # execution of this plan, so collect it once instead of relying on the optimiser.
+    from rwa_calc.engine.materialise import materialise_shared
+
+    (legs,) = materialise_shared(legs)
     comparable_direct_exposure = legs.select(
         pl.col(_LEG_ROW),
         pl.col(_LEG_ROW).cast(pl.String).alias("exposure_reference"),

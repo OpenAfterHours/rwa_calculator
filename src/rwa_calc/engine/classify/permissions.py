@@ -44,6 +44,7 @@ from rwa_calc.contracts.errors import (
     classification_warning,
 )
 from rwa_calc.domain.enums import ApproachType, ExposureClass, PermissionMode
+from rwa_calc.engine.materialise import materialise_shared
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
@@ -128,7 +129,22 @@ def resolve_model_permissions(
     # (review finding RC-10, DQ019) — an SA-CCR and an SFT netting set with one
     # id both mint ``ccr__<id>`` with ``exposure_type`` ``ccr_netting_set``, and
     # keying the fold on (reference, type) still deleted one of them.
-    exposures = exposures.with_row_index("_mp_exposure_row")
+    (wide,) = materialise_shared(exposures.with_row_index("_mp_exposure_row"))
+    # PROTOTYPE: resolve permissions on the key columns only. The join fans each
+    # exposure out to one row per permission; carrying ~200 columns through that,
+    # the windows and the sort is what cost gigabytes.
+    names = wide.collect_schema().names()
+    needed = {
+        "_mp_exposure_row",
+        "exposure_reference",
+        "model_id",
+        "exposure_class_irb",
+        "cp_country_code",
+        "book_code",
+    }
+    if own_lgd_class is not None:
+        needed |= set(own_lgd_class.meta.root_names())
+    exposures = wide.select([c for c in names if c in needed])
 
     # The model_permissions frame is sealed at the loader edge
     # (raw_model_permissions), so the optional columns country_codes /
@@ -334,30 +350,19 @@ def resolve_model_permissions(
         )
         .unique(subset=["_mp_exposure_row"], keep="first", maintain_order=True)
         .select(
-            pl.exclude(
-                "mp_exposure_class",
-                "mp_approach",
-                "mp_country_codes",
-                "mp_excluded_book_codes",
-                "mp_ppu_reason",
-                "_sa_ppu_reason",
-                "_airb_match",
-                "_firb_match",
-                "_slotting_match",
-                "_sa_block_match",
-                "_sa_block",
-                "_airb_match_with_own_lgd",
-                "_sa_block_match_with_own_lgd",
-                "_sa_block_with_own_lgd",
-                "_mp_row_joined",
-                "_mp_joined_any",
-                "_diagnostic_priority",
-                "_mp_exposure_row",
-            )
+            "_mp_exposure_row",
+            "ppu_reason",
+            MODEL_AIRB_PERMITTED_WITH_OWN_LGD_COLUMN,
+            "model_airb_permitted",
+            "model_firb_permitted",
+            "model_slotting_permitted",
+            "_model_permission_diagnostic",
         )
     )
-
-    return result
+    keep = [c for c in names if c != "ppu_reason"]
+    return result.join(
+        wide.select(keep), on="_mp_exposure_row", how="left", maintain_order="left"
+    ).drop("_mp_exposure_row")
 
 
 def emit_model_permission_diagnostics(

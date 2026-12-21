@@ -53,6 +53,7 @@ from rwa_calc.engine.hierarchy.graph import (
     collect_facility_graph,
     resolve_exposure_mappings,
 )
+from rwa_calc.engine.materialise import materialise_shared
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import CounterpartyLookup
@@ -137,6 +138,9 @@ def unify_exposures(
     facility_mappings = resolve_exposure_mappings(
         facility_mappings, facility_edges, facility_root_lookup
     )
+    facility_root_lookup, facility_mappings = materialise_shared(
+        facility_root_lookup, facility_mappings
+    )
     facility_undrawn = calculate_facility_undrawn(
         facilities,
         loans,
@@ -185,6 +189,7 @@ def unify_exposures(
         exposures, facilities, fx=build_facility_fx(fx_rates, config)
     )
     exposures = attach_counterparty_rating(exposures, counterparty_lookup)
+    (exposures,) = materialise_shared(exposures)
 
     return exposures, errors
 

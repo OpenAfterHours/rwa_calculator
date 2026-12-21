@@ -98,7 +98,12 @@ from rwa_filer.validate.checker import (
 )
 from rwa_filer.validate.execution import apply_deny_list, formula_result, trace_as_run
 from rwa_filer.validate.issue_labels import label_results, needs_trace, tally
-from rwa_filer.validate.structure import check_reference_date, check_structure, filing_indicators
+from rwa_filer.validate.structure import (
+    check_advisories,
+    check_reference_date,
+    check_structure,
+    filing_indicators,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -326,6 +331,9 @@ class ReturnValidation:
         release_findings: Findings about the release chosen for the return —
             ``STR011`` when its reference date is outside the release's dates
             for the module. Warnings: they never block.
+        advisories: What looks wrong and may not be: a percentage that looks
+            multiplied by 100 (``STR014``), or a Filing Manual recommendation
+            the source file does not follow. Warnings: they never block.
         deny_date: The date the release's deny list was applied for — the
             submission date when one was given, else the run date. ``None``
             when no rule ran.
@@ -340,6 +348,7 @@ class ReturnValidation:
     rulebook: RuleBook | None = field(default=None, compare=False, repr=False)
     source: SourceIdentity | None = None
     release_findings: tuple[Finding, ...] = ()
+    advisories: tuple[Finding, ...] = ()
     deny_date: date | None = None
 
     @property
@@ -349,8 +358,8 @@ class ReturnValidation:
 
     @property
     def findings(self) -> tuple[Finding, ...]:
-        """Every finding: the release first, then structure, then the rules."""
-        return (*self.release_findings, *self.structure, *self.rules)
+        """Every finding: the release first, then structure, the advisories, then the rules."""
+        return (*self.release_findings, *self.structure, *self.advisories, *self.rules)
 
     @property
     def blocking(self) -> tuple[Finding, ...]:
@@ -574,8 +583,12 @@ def _validate(  # noqa: PLR0913 - validate_return's arguments, resolved
     notify(progress, Progress(PHASE_STRUCTURE, subject=chosen.version))
     effective = accuracy or Accuracy()
     structure = (
-        *source_findings,
+        *(finding for finding in source_findings if finding.is_blocking),
         *check_structure(ret, pack, monetary_decimals=effective.monetary_decimals),
+    )
+    advisories = (
+        *(finding for finding in source_findings if not finding.is_blocking),
+        *check_advisories(ret, pack),
     )
     if structure:
         # Told now, not with the report: the rules take most of the run, and a
@@ -605,6 +618,7 @@ def _validate(  # noqa: PLR0913 - validate_return's arguments, resolved
             accuracy_given=given,
             source=source,
             release_findings=release_findings,
+            advisories=advisories,
         )
         return unchecked, None
 
@@ -639,6 +653,7 @@ def _validate(  # noqa: PLR0913 - validate_return's arguments, resolved
         rulebook=rulebook,
         source=source,
         release_findings=release_findings,
+        advisories=advisories,
         deny_date=deny_date,
     )
     return validation, traced

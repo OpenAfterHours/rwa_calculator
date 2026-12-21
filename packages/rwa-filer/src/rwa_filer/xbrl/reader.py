@@ -3,6 +3,7 @@ XBRL instance reader — a submission file, from any system, as a canonical retu
 
 Pipeline position:
     <name>.xbrl | <name>.zip  ->  read_instance
+        (xbrl.document: what the file holds; xbrl.filing_rules: what it breaks)
         ->  InstanceReading(ret: CanonicalReturn, findings)
         ->  validate.returns.validate_return
 
@@ -30,34 +31,30 @@ collector is paused for the length of a read (``rwa_filer._gc``): a read builds
 thousands of small objects that all live until the return is assembled, which
 gives the collector a great deal to walk and nothing to free.
 
+A value is read as XML Schema writes one of its type, and no more widely: Python
+reads ``1E3``, ``1_000`` and ``INF`` as numbers and ``xs:decimal`` does not, so
+such a value is kept as the text it is and reported (``STR006``).
+
 What the reader does NOT do: validate the file as XBRL. It does not load the
 taxonomy's schemas or linkbases, so it cannot say that the file is valid
 against them — that is what the Arelle referee is for.
 
-Security: an instance is untrusted input. A document type declaration is
-refused outright — a filing never has one, and it is the only way an XML file
-can declare entities — and a zipped filing is read only if it holds exactly one
-instance of a bounded size.
-
 References:
-- BoE XBRL Filing Manual v1.0.1: 1.1 (.xbrl, .zip), 1.6 (filing indicators),
-  2.9-2.10 (one entity, one date), 2.14 (no segment), 2.16 (duplicates),
-  2.17-2.19 (decimals, no precision, no nil)
-- XBRL 2.1; XBRL Dimensions 1.0
+- BoE XBRL Filing Manual v1.0.1: 1.7.1 (facts of templates not indicated),
+  2.16 (duplicates), 3.1(b) (currency of denomination)
+- XBRL 2.1; XBRL Dimensions 1.0; XML Schema part 2 (the forms of a value)
 """
 
 from __future__ import annotations
 
-import io
 import logging
-import zipfile
+import re
 from dataclasses import dataclass
 from datetime import date
 from itertools import combinations
-from operator import lt
+from operator import itemgetter, lt
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
-from xml.etree import ElementTree
 
 import polars as pl
 
@@ -67,14 +64,31 @@ from rwa_filer.release import ReleaseNotFoundError, release_for_pack, resolve_re
 from rwa_filer.rules.catalogue import SEVERITY_ERROR
 from rwa_filer.taxonomy.pack import MEMBER_OPEN_OPTIONAL, MEMBER_TYPED_PREFIX
 from rwa_filer.validate.checker import FactPosition, Finding
-from rwa_filer.validate.structure import local_name
-from rwa_filer.xbrl.writer import NS_FIND, NS_ISO4217, NS_LINK, NS_XBRLDI, NS_XBRLI, NS_XLINK
+from rwa_filer.validate.currency import denominated_cells, row_currencies
+from rwa_filer.validate.structure import ROW_KEY_SEPARATOR, local_name
+from rwa_filer.xbrl.document import (
+    InstanceFormatError,
+    Value,
+    parse_document,
+    read_content,
+)
+from rwa_filer.xbrl.filing_rules import (
+    NUMERIC_TYPES,
+    READER_REFERENCE,
+    TYPE_INTEGER,
+    TYPE_MONETARY,
+    filing_rule_findings,
+    reporting_currency,
+    rule_finding,
+)
+from rwa_filer.xbrl.writer import NS_ISO4217
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
     from rwa_filer.release import Release
     from rwa_filer.taxonomy.pack import Table, TaxonomyPack
+    from rwa_filer.xbrl.document import Context, Document, RawFact
 
 logger = logging.getLogger(__name__)
 
@@ -87,42 +101,20 @@ logger = logging.getLogger(__name__)
 FINDING_UNKNOWN_DATAPOINT: Final = "XBR001"
 #: A fact that only templates the file does not declare as reported would show.
 FINDING_FACT_NOT_INDICATED: Final = "XBR002"
-#: The file breaks a Filing Manual rule the reader can see.
-FINDING_FILING_RULE: Final = "XBR003"
-
-READER_REFERENCE: Final = "BoE XBRL Filing Manual; Bank of England Banking Taxonomy"
+#: The currency assumed for a file that has no amount.
+DEFAULT_CURRENCY: Final = "GBP"
 
 #: Examples named in one finding.
 MAX_EXAMPLES: Final = 5
 
-#: The largest instance read from a zip, uncompressed. The Bank's own full
-#: PRA001 sample is 45 MB; this is a bound on a hostile archive, not on a return.
-MAX_INSTANCE_BYTES: Final = 2 * 1024**3
+#: How ``xs:decimal`` and ``xs:integer`` write a number, once trimmed.
+_DECIMAL: Final = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
+_INTEGER: Final = re.compile(r"[+-]?[0-9]+")
+#: The other way ``xs:boolean`` writes each value.
+_BOOLEAN_DIGITS: Final = {"1": "true", "0": "false"}
 
-_NS_XSI: Final = "http://www.w3.org/2001/XMLSchema-instance"
-_CONTEXT: Final = f"{{{NS_XBRLI}}}context"
-_UNIT: Final = f"{{{NS_XBRLI}}}unit"
-_SCHEMA_REF: Final = f"{{{NS_LINK}}}schemaRef"
-_INDICATORS: Final = f"{{{NS_FIND}}}fIndicators"
-_INDICATOR: Final = f"{{{NS_FIND}}}filingIndicator"
-_FILED: Final = f"{{{NS_FIND}}}filed"
-_HREF: Final = f"{{{NS_XLINK}}}href"
-_NIL: Final = f"{{{_NS_XSI}}}nil"
-_ENTITY: Final = f"{{{NS_XBRLI}}}entity"
-_IDENTIFIER: Final = f"{{{NS_XBRLI}}}identifier"
-_SEGMENT: Final = f"{{{NS_XBRLI}}}segment"
-_PERIOD: Final = f"{{{NS_XBRLI}}}period"
-_INSTANT: Final = f"{{{NS_XBRLI}}}instant"
-_EXPLICIT: Final = f"{{{NS_XBRLDI}}}explicitMember"
-_TYPED: Final = f"{{{NS_XBRLDI}}}typedMember"
-
-_NUMERIC_TYPES: Final = frozenset({"monetary", "percentage", "integer", "decimal"})
-
-#: Separates the key values in a regenerated open-row identifier.
-_ROW_KEY_SEPARATOR: Final = "|"
-
-#: One dimension of a fact as read: (member QName or typed value, typed element).
-_Value = tuple[str, str | None]
+#: One cell with its value: a row of ``model.FACT_SCHEMA``.
+_Cell = tuple[str, str | None, str | None, str | None, str, float | None, str | None, int | None]
 
 #: (dimension, member) pairs, as a data point lists them.
 _Pairs = tuple[tuple[str, str], ...]
@@ -131,10 +123,6 @@ _Pairs = tuple[tuple[str, str], ...]
 # =============================================================================
 # Public entry point
 # =============================================================================
-
-
-class InstanceFormatError(ValueError):
-    """The file is not an XBRL instance this package can read at all."""
 
 
 @dataclass(frozen=True)
@@ -147,7 +135,8 @@ class InstanceReading:
         release: The taxonomy release the file was read against — chosen from
             its ``schemaRef``, or the pack a caller passed.
         findings: What the file holds that the module does not accept
-            (``XBR001``-``XBR003``). All block submission.
+            (``XBR001``-``XBR003``). Each blocks submission, but for a
+            breach of what the Filing Manual only recommends: a warning.
         facts: XBRL facts in the file.
     """
 
@@ -185,19 +174,20 @@ def read_instance(
             instance, or declares a document type; or no shipped release can
             read it — none has its entry point, or the one named has another.
     """
-    document = _parse(_content(source))
+    document = parse_document(read_content(source))
     release = _release_for(document.schema_refs, pack, taxonomy, today)
     pack = release.pack
     header = _header(document, pack)
-    findings = _filing_rule_findings(document, pack)
+    findings = filing_rule_findings(document, pack)
 
     facts, duplicate_findings = _distinct_facts(document, pack)
     findings.extend(duplicate_findings)
     indicators = dict(sorted(document.indicators.items())) if document.indicators else None
-    rows, placement_findings = _place(facts, pack, indicators)
+    placed, placement_findings = _place(facts, pack, indicators)
     findings.extend(placement_findings)
 
-    frame = pl.DataFrame(rows, schema=FACT_SCHEMA, orient="row")
+    frame = pl.DataFrame([row for row, _fact in placed], schema=FACT_SCHEMA, orient="row")
+    findings.extend(_denomination_findings(placed, frame, pack))
     logger.info(
         "read %s %s instance: %d fact(s) into %d cell(s), %d finding(s)",
         pack.info.module,
@@ -212,247 +202,6 @@ def read_instance(
         findings=tuple(findings),
         facts=len(document.facts),
     )
-
-
-# =============================================================================
-# Private helpers — parsing
-# =============================================================================
-
-
-@dataclass(frozen=True)
-class _Context:
-    identifier: str
-    scheme: str
-    instant: str | None
-    members: tuple[tuple[str, _Value], ...]
-    has_segment: bool
-
-
-@dataclass(frozen=True)
-class _RawFact:
-    name: tuple[str, str]
-    context: str
-    unit: str | None
-    decimals: str | None
-    has_precision: bool
-    is_nil: bool
-    text: str
-    prefixes: tuple[tuple[str, str], ...]
-
-
-@dataclass
-class _Document:
-    schema_refs: list[str]
-    contexts: dict[str, _Context]
-    units: dict[str, tuple[str, str]]
-    indicators: dict[str, bool]
-    indicator_contexts: set[str]
-    facts: list[_RawFact]
-    uris: dict[str, str]
-
-
-@dataclass(frozen=True)
-class _Scope:
-    """The namespace prefixes in force at one point of the file.
-
-    One is built per set of declarations, not per element: a filing declares
-    its namespaces on the root, so one scope serves the whole file. A scope is
-    never added to — a later declaration that maps a prefix to another
-    namespace starts a new one — and that is what keeps ``clark``, the names
-    already resolved under it, true. A declaration that repeats the mapping in
-    force changes nothing and starts nothing: a writer that declares a fact's
-    prefix on every fact still reads under one scope.
-
-    In force means declared anywhere earlier in the file, not only on the
-    element or its ancestors: that is the reader's reading today, and not XML
-    Namespaces scoping (plan item P6.66).
-    """
-
-    pairs: tuple[tuple[str, str], ...]
-    uris: dict[str, str]
-    clark: dict[str, str]
-
-    def clark_of(self, qname: str) -> str:
-        """``qname`` as ``{uri}local`` under these prefixes."""
-        known = self.clark.get(qname)
-        if known is None:
-            known = self.clark[qname] = _clark(qname, self.uris)
-        return known
-
-
-def _content(source: Path | bytes) -> bytes:
-    """The instance's bytes, taken out of a zip where the source is one."""
-    data = source if isinstance(source, bytes) else Path(source).read_bytes()
-    if not data.startswith(b"PK\x03\x04"):
-        return data
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        members = [info for info in archive.infolist() if info.filename.lower().endswith(".xbrl")]
-        if len(members) != 1:
-            raise InstanceFormatError(
-                f"A zipped filing holds exactly one .xbrl file; this one holds {len(members)}"
-            )
-        if members[0].file_size > MAX_INSTANCE_BYTES:
-            raise InstanceFormatError("The .xbrl file in the zip is implausibly large")
-        return archive.read(members[0])
-
-
-def _parse(data: bytes) -> _Document:
-    """One streaming pass over the instance."""
-    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-        raise InstanceFormatError(
-            "The file declares a document type. An XBRL filing never has one, and it is "
-            "refused rather than processed."
-        )
-    document = _Document([], {}, {}, {}, set(), [], {})
-    prefixes: list[tuple[str, str]] = []
-    scope: _Scope | None = None
-    depth = 0
-    root_seen = False
-    try:
-        for event, payload in ElementTree.iterparse(
-            io.BytesIO(data), events=("start-ns", "start", "end")
-        ):
-            if event == "start-ns":
-                prefix, uri = payload
-                if document.uris.get(prefix) == uri:
-                    # Repeats what is in force: no new scope, and nothing to copy into one.
-                    continue
-                prefixes.append((prefix, uri))
-                document.uris[prefix] = uri
-                scope = None
-                continue
-            element = payload
-            if event == "start":
-                if depth == 0:
-                    root_seen = True
-                    if element.tag != f"{{{NS_XBRLI}}}xbrl":
-                        raise InstanceFormatError(
-                            "The file's root element is not xbrli:xbrl, so it is not an XBRL "
-                            "instance"
-                        )
-                depth += 1
-                continue
-            depth -= 1
-            if depth != 1:
-                continue
-            if scope is None:
-                scope = _Scope(tuple(prefixes), dict(document.uris), {})
-            _read_top_level(element, document, scope)
-            element.clear()
-    except ElementTree.ParseError as error:
-        raise InstanceFormatError(f"The file is not well-formed XML: {error}") from error
-    if not root_seen:
-        raise InstanceFormatError("The file is empty")
-    return document
-
-
-def _read_top_level(element: ElementTree.Element, document: _Document, scope: _Scope) -> None:
-    """Record one child of the root: a context, unit, schemaRef, indicator set or fact."""
-    tag = element.tag
-    if tag == _SCHEMA_REF:
-        document.schema_refs.append(element.get(_HREF, ""))
-    elif tag == _CONTEXT:
-        document.contexts[element.get("id", "")] = _read_context(element, scope)
-    elif tag == _UNIT:
-        measure = (element.findtext(f"{{{NS_XBRLI}}}measure") or "").strip()
-        document.units[element.get("id", "")] = _split(measure, scope.uris)
-    elif tag == _INDICATORS:
-        for indicator in element.iter(_INDICATOR):
-            code = (indicator.text or "").strip()
-            if code:
-                document.indicators[code] = indicator.get(_FILED, "true").strip().lower() != "false"
-                document.indicator_contexts.add(indicator.get("contextRef", ""))
-    elif element.get("contextRef") is not None and tag.startswith("{"):
-        uri, _, name = tag[1:].partition("}")
-        document.facts.append(
-            _RawFact(
-                name=(uri, name),
-                context=element.get("contextRef", ""),
-                unit=element.get("unitRef"),
-                decimals=element.get("decimals"),
-                has_precision=element.get("precision") is not None,
-                is_nil=element.get(_NIL, "false").strip().lower() in ("true", "1"),
-                text=element.text or "",
-                prefixes=scope.pairs,
-            )
-        )
-
-
-def _read_context(element: ElementTree.Element, scope: _Scope) -> _Context:
-    """One context: who reports, as at when, and the dimension members it carries.
-
-    The reporter is the first identifier directly under any entity, the date
-    the first instant directly under any period, and a segment counts where it
-    sits directly under an entity — read in one walk of the context's children.
-    Dimension members are taken wherever they sit, the explicit ones first.
-    """
-    identifier: ElementTree.Element | None = None
-    instant: ElementTree.Element | None = None
-    has_segment = False
-    for section in element:
-        if section.tag == _ENTITY:
-            identifier, segment_here = _read_entity(section, identifier)
-            has_segment = has_segment or segment_here
-        elif section.tag == _PERIOD and instant is None:
-            instant = next((part for part in section if part.tag == _INSTANT), None)
-    return _Context(
-        identifier=(identifier.text or "").strip() if identifier is not None else "",
-        scheme=identifier.get("scheme", "") if identifier is not None else "",
-        instant=((instant.text or "").strip() or None) if instant is not None else None,
-        members=_context_members(element, scope),
-        has_segment=has_segment,
-    )
-
-
-def _read_entity(
-    entity: ElementTree.Element, identifier: ElementTree.Element | None
-) -> tuple[ElementTree.Element | None, bool]:
-    """One entity's children: the reporter so far, and whether a segment sits directly under it.
-
-    ``identifier`` is the one an earlier entity of the context gave, and is kept
-    where there is one: the reporter is the first identifier under ANY entity.
-    """
-    has_segment = False
-    for part in entity:
-        if part.tag == _IDENTIFIER:
-            if identifier is None:
-                identifier = part
-        elif part.tag == _SEGMENT:
-            has_segment = True
-    return identifier, has_segment
-
-
-def _context_members(element: ElementTree.Element, scope: _Scope) -> tuple[tuple[str, _Value], ...]:
-    """A context's dimension members wherever they sit in it, the explicit ones first.
-
-    Each is ``(dimension, (member, None))`` for an explicit member and
-    ``(dimension, (value, element))`` for a typed one, every name in them as
-    ``{uri}local``. A typed member with no child element holds no value and is
-    left out.
-    """
-    clark = scope.clark_of
-    members: list[tuple[str, _Value]] = []
-    for explicit in element.iter(_EXPLICIT):
-        dimension = clark(explicit.get("dimension", ""))
-        members.append((dimension, (clark((explicit.text or "").strip()), None)))
-    for typed in element.iter(_TYPED):
-        dimension = clark(typed.get("dimension", ""))
-        child = next(iter(typed), None)
-        if child is not None:
-            members.append((dimension, ((child.text or "").strip(), child.tag)))
-    return tuple(members)
-
-
-def _split(qname: str, prefixes: dict[str, str]) -> tuple[str, str]:
-    """A QName in the file's own prefixes as ``(namespace URI, local name)``."""
-    prefix, _, name = qname.rpartition(":")
-    return prefixes.get(prefix, ""), name
-
-
-def _clark(qname: str, prefixes: dict[str, str]) -> str:
-    """A QName in the file's own prefixes as ``{uri}local``."""
-    uri, name = _split(qname, prefixes)
-    return f"{{{uri}}}{name}"
 
 
 # =============================================================================
@@ -482,7 +231,7 @@ def _release_for(
         raise InstanceFormatError(str(error)) from error
 
 
-def _header(document: _Document, pack: TaxonomyPack) -> ReturnHeader:
+def _header(document: Document, pack: TaxonomyPack) -> ReturnHeader:
     """Who is reporting and as at when, from the file's first context."""
     context = next(iter(document.contexts.values()), None)
     if context is None or context.instant is None:
@@ -491,12 +240,11 @@ def _header(document: _Document, pack: TaxonomyPack) -> ReturnHeader:
         reference_date = date.fromisoformat(context.instant[:10])
     except ValueError as error:
         raise InstanceFormatError(f"The file's period {context.instant!r} is not a date") from error
-    currencies = sorted(name for uri, name in document.units.values() if uri == NS_ISO4217 and name)
     return ReturnHeader(
         entity_identifier=context.identifier,
         reference_date=reference_date,
         module=pack.info.module,
-        currency=currencies[0] if currencies else "GBP",
+        currency=reporting_currency(document, pack) or DEFAULT_CURRENCY,
         entity_scheme=context.scheme,
     )
 
@@ -511,10 +259,12 @@ class _Fact:
     """One distinct fact, in the pack's own prefixes."""
 
     metric: str
-    members: tuple[tuple[str, _Value], ...]
+    members: tuple[tuple[str, Value], ...]
     value: float | None
     text: str | None
     decimals: int | None
+    #: The currency an amount is in, as its unit names it.
+    currency: str | None = None
 
     @property
     def label(self) -> str:
@@ -522,94 +272,122 @@ class _Fact:
         return f"{self.metric}[{members}]" if members else self.metric
 
 
-def _distinct_facts(document: _Document, pack: TaxonomyPack) -> tuple[list[_Fact], list[Finding]]:
-    """The file's facts in the pack's prefixes, one per metric and context content.
+@dataclass(frozen=True, slots=True)
+class _Names:
+    """The file's names in the pack's prefixes, each worked out once."""
 
-    Two facts that say the same thing twice are one fact. Two that disagree
-    cannot both be filed: the first is kept and the clash is reported.
-    """
-    prefix_of = {uri: prefix for prefix, uri in pack.namespaces.items()}
-    names: dict[str, str] = {}
+    units: Mapping[str, tuple[str, str]]
+    prefixes: Mapping[str, str]
+    known: dict[str, str]
 
-    def canonical(clark: str) -> str:
-        known = names.get(clark)
+    def qname(self, uri: str, name: str) -> str:
+        return f"{self.prefixes.get(uri, uri)}:{name}"
+
+    def canonical(self, clark: str) -> str:
+        """``{uri}local`` in the pack's prefixes."""
+        known = self.known.get(clark)
         if known is None:
             uri, _, name = clark[1:].partition("}")
-            known = names[clark] = f"{prefix_of.get(uri, uri)}:{name}"
+            known = self.known[clark] = self.qname(uri, name)
         return known
 
+    def currency_of(self, fact: RawFact) -> str | None:
+        """The currency ``fact``'s unit names, if any."""
+        uri, name = self.units.get(fact.unit or "", ("", ""))
+        return name if uri == NS_ISO4217 and name else None
+
+
+def _distinct_facts(document: Document, pack: TaxonomyPack) -> tuple[list[_Fact], list[Finding]]:
+    """The file's facts in the pack's prefixes, one per metric and context content.
+
+    A file may give a fact once. Of any others the first is kept, and every one
+    after it is reported: one that says the same (rule 2.16 forbids it no less),
+    one that disagrees, and one that is in another unit (rule 2.16.1).
+    """
+    names = _Names(document.units, {uri: prefix for prefix, uri in pack.namespaces.items()}, {})
     # Several facts refer to one context, and its members are the same for each.
-    members_of: dict[str, tuple[tuple[str, _Value], ...]] = {}
-    distinct: dict[tuple[str, tuple[tuple[str, _Value], ...]], _Fact] = {}
-    clashes: list[_Fact] = []
+    members_of: dict[str, tuple[tuple[str, Value], ...]] = {}
+    distinct: dict[tuple[str, tuple[tuple[str, Value], ...]], _Fact] = {}
+    repeats: list[FactPosition] = []
     for raw in document.facts:
         context = document.contexts.get(raw.context)
         if context is None:
             continue
-        metric = f"{prefix_of.get(raw.name[0], raw.name[0])}:{raw.name[1]}"
+        metric = names.qname(*raw.name)
         members = members_of.get(raw.context)
         if members is None:
-            members = members_of[raw.context] = _members_in_pack_prefixes(context, canonical)
-        fact = _typed_fact(metric, members, raw, pack, prefix_of)
+            members = members_of[raw.context] = _members_in_pack_prefixes(context, names.canonical)
+        fact = _typed_fact(metric, members, raw, pack, names)
         seen = distinct.setdefault((metric, members), fact)
-        if (seen.value, seen.text) != (fact.value, fact.text):
-            clashes.append(fact)
+        if seen is not fact:
+            repeats.append(_fact_position(fact, _repetition(seen, fact)))
 
     findings = (
         [
-            _finding(
-                FINDING_FILING_RULE,
-                f"{len(clashes)} fact(s) are reported more than once with different values "
-                f"(Filing Manual rule 2.16): {_examples([fact.label for fact in clashes])}.",
-                subject="2.16",
-                expected="one value per fact",
-                actual=f"{len(clashes)} inconsistent duplicate(s)",
-                positions=tuple(
-                    _fact_position(fact, "an earlier fact reports another value")
-                    for fact in clashes
-                ),
+            rule_finding(
+                "2.16", "each fact is reported once, in one unit", len(repeats), tuple(repeats)
             )
         ]
-        if clashes
+        if repeats
         else []
     )
     return list(distinct.values()), findings
 
 
+def _repetition(first: _Fact, fact: _Fact) -> str:
+    """How ``fact`` stands to the ``first`` fact of the same metric and members."""
+    if (first.value, first.text) != (fact.value, fact.text):
+        return "an earlier fact reports another value"
+    if first.currency != fact.currency:
+        return f"an earlier fact reports it in {first.currency or 'no currency'}"
+    return "an earlier fact reports the same"
+
+
 def _members_in_pack_prefixes(
-    context: _Context, canonical: Callable[[str], str]
-) -> tuple[tuple[str, _Value], ...]:
+    context: Context, canonical: Callable[[str], str]
+) -> tuple[tuple[str, Value], ...]:
     """A context's dimension members in the pack's own prefixes, sorted by dimension."""
     return tuple(
         sorted(
             (
-                canonical(dimension),
-                (value if element else canonical(value), canonical(element) if element else None),
-            )
-            for dimension, (value, element) in context.members
+                (
+                    canonical(dimension),
+                    (
+                        value if element else canonical(value),
+                        canonical(element) if element else None,
+                    ),
+                )
+                for dimension, (value, element) in context.members
+            ),
+            key=itemgetter(0),
         )
     )
 
 
 def _typed_fact(
     metric: str,
-    members: tuple[tuple[str, _Value], ...],
-    raw: _RawFact,
+    members: tuple[tuple[str, Value], ...],
+    raw: RawFact,
     pack: TaxonomyPack,
-    prefix_of: dict[str, str],
+    names: _Names,
 ) -> _Fact:
-    """``raw``'s value as the canonical model holds one of the metric's type."""
+    """``raw``'s value as the canonical model holds one of the metric's type.
+
+    A value the type does not take is kept as text, for the structure checks to
+    report: guessing at what it meant would file a figure nobody gave.
+    """
     definition = pack.metrics.get(metric)
+    kind = definition.data_type if definition is not None else None
     text = raw.text.strip()
-    if definition is not None and definition.data_type in _NUMERIC_TYPES:
-        try:
-            number: float | None = float(text)
-        except ValueError:
-            return _Fact(metric, members, None, text or None, None)
-        return _Fact(metric, members, number, None, _decimals(raw.decimals))
-    if definition is not None and definition.data_type == "enumeration" and ":" in text:
-        uri, name = _split(text, dict(raw.prefixes))
-        text = f"{prefix_of.get(uri, uri)}:{name}"
+    if kind in NUMERIC_TYPES:
+        currency = names.currency_of(raw) if kind == TYPE_MONETARY else None
+        if not (_INTEGER if kind == TYPE_INTEGER else _DECIMAL).fullmatch(text):
+            return _Fact(metric, members, None, text or None, None, currency)
+        return _Fact(metric, members, float(text), None, _decimals(raw.decimals), currency)
+    if kind == "enumeration" and ":" in text:
+        text = names.qname(*raw.scope.split(text))
+    elif kind == "boolean":
+        text = _BOOLEAN_DIGITS.get(text, text)
     return _Fact(metric, members, None, text or None, None)
 
 
@@ -631,8 +409,8 @@ def _decimals(text: str | None) -> int | None:
 
 def _place(
     facts: list[_Fact], pack: TaxonomyPack, indicators: dict[str, bool] | None
-) -> tuple[list[tuple[object, ...]], list[Finding]]:
-    """Each fact as the cell(s) the taxonomy shows it in.
+) -> tuple[list[tuple[_Cell, _Fact]], list[Finding]]:
+    """Each cell the taxonomy shows a fact in, with the fact it was filled from.
 
     A fact is placed in every reported template that shows its data point —
     some figures appear in two tables, and the rules of both read them.
@@ -641,7 +419,7 @@ def _place(
     reported = None if indicators is None else {code for code, filed in indicators.items() if filed}
     matched = [index.match(fact) for fact in facts]
     shown = _cells_showing(pack, matched)
-    rows: dict[tuple[object, ...], tuple[object, ...]] = {}
+    rows: dict[tuple[str | None, ...], tuple[_Cell, _Fact]] = {}
     unknown: list[_Fact] = []
     orphaned: list[_Fact] = []
     for fact, points in zip(facts, matched, strict=True):
@@ -656,7 +434,7 @@ def _place(
                     continue
                 placed = True
                 for cell in _cells(fact, table, row, column, sheet):
-                    rows.setdefault(cell[:5], cell)
+                    rows.setdefault(cell[:5], (cell, fact))
         if not placed:
             orphaned.append(fact)
 
@@ -764,7 +542,7 @@ class _DataPointIndex:
         self,
         found: int | tuple[int, ...],
         supplied: tuple[str, ...],
-        members: dict[str, _Value],
+        members: dict[str, Value],
         matches: list[int],
     ) -> None:
         """Append to ``matches`` each data point in ``found`` that accepts ``supplied``.
@@ -777,7 +555,7 @@ class _DataPointIndex:
             if self._accepts(number, set(supplied), members):
                 matches.append(number)
 
-    def _accepts(self, number: int, supplied: set[str], members: dict[str, _Value]) -> bool:
+    def _accepts(self, number: int, supplied: set[str], members: dict[str, Value]) -> bool:
         opened = self.opened.get(number, ())
         if not supplied <= {dimension for dimension, _placeholder in opened}:
             return False
@@ -843,7 +621,7 @@ def _index_of(pack: TaxonomyPack) -> _DataPointIndex:
 
 def _cells(
     fact: _Fact, table: Table, row: str | None, column: str, sheet: str | None
-) -> Iterator[tuple[object, ...]]:
+) -> Iterator[_Cell]:
     """The canonical fact row(s) for ``fact`` in one cell of ``table``.
 
     In an open-row table the row is identified by its key values, and each key
@@ -862,161 +640,67 @@ def _cells(
         (key.code, _key_text(members.get(key.dimension), key.kind == "explicit"))
         for key in table.open_keys
     ]
-    row_id = _ROW_KEY_SEPARATOR.join(text for _code, text in keys)
+    row_id = ROW_KEY_SEPARATOR.join(text for _code, text in keys)
     for code, text in keys:
         yield (table.code, sheet, open_key, row_id, code, None, text, None)
     yield (table.code, sheet, open_key, row_id, column, fact.value, fact.text, fact.decimals)
 
 
-def _key_text(value: _Value | None, explicit: bool) -> str:
+def _key_text(value: Value | None, explicit: bool) -> str:
     if value is None:
         return ""
     return local_name(value[0]) if explicit else value[0]
 
 
-# =============================================================================
-# Private helpers — Filing Manual rules the reader can see
-# =============================================================================
+def _denomination_findings(
+    placed: list[tuple[_Cell, _Fact]], frame: pl.DataFrame, pack: TaxonomyPack
+) -> list[Finding]:
+    """An amount in its currency of denomination that is in some other currency.
 
-
-def _filing_rule_findings(document: _Document, pack: TaxonomyPack) -> list[Finding]:
-    """Breaches visible without loading the taxonomy, one finding per rule."""
-    contexts = document.contexts.values()
-    used = {fact.context for fact in document.facts} | document.indicator_contexts
-    prefix_of = {uri: prefix for prefix, uri in pack.namespaces.items()}
-    numeric_names = {
-        (pack.namespaces[qname.split(":", 1)[0]], qname.split(":", 1)[1])
-        for qname, metric in pack.metrics.items()
-        if metric.data_type in _NUMERIC_TYPES and qname.split(":", 1)[0] in pack.namespaces
+    The row it is in names the currency (``validate.currency``). A row that
+    names none is a structure finding, whatever the return was read from.
+    """
+    columns = {table: column for table, column in denominated_cells(pack).columns.items() if column}
+    if not columns or not frame["table"].is_in(list(columns)).any():
+        return []
+    named = row_currencies(frame, pack)
+    marked = {
+        (table, column)
+        for table, column in pack.cells.filter(
+            pl.col("datapoint").is_in(list(denominated_cells(pack).datapoints))
+        )
+        .select("table", "column")
+        .iter_rows()
     }
-    numeric = [fact for fact in document.facts if fact.name in numeric_names]
-    foreign = sum(fact.name[0] not in prefix_of for fact in document.facts)
-
-    def named(fact: _RawFact) -> str:
-        return (
-            f"{prefix_of.get(fact.name[0], fact.name[0])}:{fact.name[1]} in context {fact.context}"
-        )
-
-    def facts(predicate: Callable[[_RawFact], bool], among: list[_RawFact]) -> list[str]:
-        return [named(fact) for fact in among if predicate(fact)]
-
-    entity = _commonest([(c.identifier, c.scheme) for c in contexts])
-    instant = _commonest([c.instant for c in contexts if c.instant is not None])
-    # (rule, requirement, breaches, what each breach is about). The breach count
-    # is the rule's own measure — for 2.9 and 2.10, how many values there are
-    # beyond the first — and the references name every context or fact
-    # outside the commonest value, or in breach.
-    checks: list[tuple[str, str, int, list[str]]] = [
-        (
-            "2.9",
-            "every context names the same reporting entity and identifier scheme",
-            max(len({(context.identifier, context.scheme) for context in contexts}) - 1, 0),
-            [
-                f"context {name}"
-                for name, context in document.contexts.items()
-                if (context.identifier, context.scheme) != entity
-            ],
-        ),
-        (
-            "2.10",
-            "every context carries the same instant date",
-            max(len({context.instant for context in contexts}) - 1, 0)
-            + sum(context.instant is None for context in contexts),
-            [
-                f"context {name}"
-                for name, context in document.contexts.items()
-                if context.instant is None or context.instant != instant
-            ],
-        ),
-        (
-            "2.14",
-            "no context uses xbrli:segment",
-            sum(c.has_segment for c in contexts),
-            [
-                f"context {name}"
-                for name, context in document.contexts.items()
-                if context.has_segment
-            ],
-        ),
-        (
-            "1.6",
-            "filing indicators refer to a context with no dimensions",
-            sum(
-                bool(document.contexts[name].members)
-                for name in document.indicator_contexts
-                if name in document.contexts
-            ),
-            [
-                f"context {name}"
-                for name in sorted(document.indicator_contexts)
-                if name in document.contexts and document.contexts[name].members
-            ],
-        ),
-        (
-            "2.7",
-            "no context is unused",
-            len(set(document.contexts) - used),
-            [f"context {name}" for name in sorted(set(document.contexts) - used)],
-        ),
-        (
-            "2.7",
-            "every fact refers to a context the file defines",
-            sum(fact.context not in document.contexts for fact in document.facts),
-            facts(lambda fact: fact.context not in document.contexts, document.facts),
-        ),
-        (
-            "2.17",
-            "no fact uses @precision",
-            sum(fact.has_precision for fact in document.facts),
-            facts(lambda fact: fact.has_precision, document.facts),
-        ),
-        (
-            "2.18",
-            "every numeric fact states @decimals",
-            sum(f.decimals is None for f in numeric),
-            facts(lambda fact: fact.decimals is None, numeric),
-        ),
-        (
-            "2.19",
-            "no fact is nil",
-            sum(fact.is_nil for fact in document.facts),
-            facts(lambda fact: fact.is_nil, document.facts),
-        ),
-        (
-            "2.19",
-            "no fact is empty",
-            sum(not fact.text.strip() and not fact.is_nil for fact in document.facts),
-            facts(lambda fact: not fact.text.strip() and not fact.is_nil, document.facts),
-        ),
-        (
-            "2.21",
-            "every numeric fact refers to a unit the file defines",
-            sum(fact.unit not in document.units for fact in numeric),
-            facts(lambda fact: fact.unit not in document.units, numeric),
-        ),
-    ]
-    if foreign:
-        logger.info("%d fact(s) are in a namespace the pack does not declare", foreign)
+    wrong: list[FactPosition] = []
+    for (table, sheet, open_key, row, column, *_value), fact in placed:
+        if (table, column) not in marked:
+            continue
+        currency = named.get((table, sheet, open_key, row))
+        if currency is not None and fact.currency != currency:
+            wrong.append(
+                FactPosition(
+                    table=table,
+                    sheet=sheet,
+                    open_key=open_key,
+                    row=row,
+                    column=column,
+                    value=fact.value,
+                    text_value=fact.text,
+                    detail=f"filed in {fact.currency or 'no currency'}; its row names {currency}",
+                    source_ref=fact.label,
+                )
+            )
+    if not wrong:
+        return []
     return [
-        _finding(
-            FINDING_FILING_RULE,
-            f"Filing Manual rule {rule} requires that {requirement}; {count} breach(es) found.",
-            subject=rule,
-            expected=requirement,
-            actual=f"{count} breach(es)",
-            positions=tuple(FactPosition(source_ref=ref, detail=f"rule {rule}") for ref in refs),
+        rule_finding(
+            "3.1",
+            "an amount in its currency of denomination is in the currency its row names",
+            len(wrong),
+            tuple(wrong),
         )
-        for rule, requirement, count, refs in checks
-        if count
     ]
-
-
-def _commonest[T](values: list[T]) -> T | None:
-    """The value that occurs most often (the first seen, on a tie); ``None`` for none."""
-    counts: dict[T, int] = {}
-    for value in values:
-        counts[value] = counts.get(value, 0) + 1
-    return max(counts, key=counts.__getitem__) if counts else None
 
 
 def _fact_position(fact: _Fact, detail: str = "") -> FactPosition:

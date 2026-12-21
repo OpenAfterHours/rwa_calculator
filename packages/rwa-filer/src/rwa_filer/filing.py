@@ -101,8 +101,10 @@ logger = logging.getLogger(__name__)
 # Constants
 # =============================================================================
 
-#: An instance larger than this MUST be zipped before upload (Filing Manual).
-ZIP_THRESHOLD_BYTES: Final = 10 * 1024 * 1024
+#: An instance larger than this MUST be zipped before upload (Filing Manual,
+#: "greater than 10Mb"). Read as the smaller of the two megabytes: a file zipped
+#: that need not be is accepted, and one not zipped that must be is not.
+ZIP_THRESHOLD_BYTES: Final = 10_000_000
 
 INSTANCE_SUFFIX: Final = ".xbrl"
 ZIP_SUFFIX: Final = ".zip"
@@ -227,7 +229,9 @@ def build_filing(
             a file to look at, not one to file. It does not override a broken
             rule, and ``allow_rule_breaks`` does not override a structure
             finding: a caller that means both passes both.
-        always_zip: Write a zip whatever the instance's size.
+        always_zip: Write a zip whatever the instance's size. Without it one is
+            written where the instance is too large to upload as it is, and
+            where an earlier build left one of the same name.
         source_findings: Findings from reading the return's source, e.g. an
             XBRL instance. They count as structure findings.
         adjustments: The overrides already applied to ``ret``
@@ -332,8 +336,11 @@ def build_filing(
     instance_path.write_bytes(instance.content)
 
     zip_path = None
-    if always_zip or len(instance.content) > ZIP_THRESHOLD_BYTES:
-        zip_path = directory / f"{base}{ZIP_SUFFIX}"
+    zipped = directory / f"{base}{ZIP_SUFFIX}"
+    # One an earlier build left is written again: it would hold that build's
+    # figures under this return's name, beside a file with the right ones.
+    if always_zip or len(instance.content) > ZIP_THRESHOLD_BYTES or zipped.exists():
+        zip_path = zipped
         _write_zip(zip_path, instance_path.name, instance.content)
 
     manifest_path = directory / f"{base}{MANIFEST_SUFFIX}"

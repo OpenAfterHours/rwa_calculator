@@ -141,8 +141,21 @@ def test_a_reported_zero_is_a_fact() -> None:
     assert facts.height == 1 and facts["value"][0] == 0.0
 
 
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
-def test_a_non_finite_number_is_not_a_reportable_figure(bad: float) -> None:
+def test_a_nan_is_how_a_source_writes_an_unreported_cell() -> None:
+    """A data frame library's missing marker, so it is no fact, as a null is none."""
+    # Arrange
+    frame = _frame(table=["T01"], row=["0010"], column=["0010"], value=[float("nan")])
+
+    # Act
+    facts = CanonicalReturn.from_frame(build_header(), frame).facts
+
+    # Assert
+    assert facts.is_empty()
+
+
+@pytest.mark.parametrize(("bad", "kept"), [(float("inf"), "inf"), (float("-inf"), "-inf")])
+def test_an_infinite_figure_is_kept_as_text_not_taken_as_unreported(bad: float, kept: str) -> None:
+    """It is a figure whose calculation failed: dropped, the cell would read as zero."""
     # Arrange
     frame = _frame(table=["T01"], row=["0010"], column=["0010"], value=[bad])
 
@@ -150,7 +163,7 @@ def test_a_non_finite_number_is_not_a_reportable_figure(bad: float) -> None:
     facts = CanonicalReturn.from_frame(build_header(), frame).facts
 
     # Assert
-    assert facts.is_empty()
+    assert facts.select("value", "text_value").rows() == [(None, kept)]
 
 
 @pytest.mark.parametrize("missing", ["table", "row", "column", "value"])
@@ -199,6 +212,59 @@ def test_decimals_is_optional_and_kept_as_given() -> None:
     # Assert
     assert ret.facts["decimals"].to_list() == [-3, None]
     assert ret.facts.schema["decimals"] == pl.Int32
+
+
+@pytest.mark.parametrize(
+    ("given", "read"),
+    [
+        (["-3", "2.0", " 0 ", "+4", ""], [-3, 2, 0, 4, None]),
+        (["INF", "inf", "+INF", None, "99"], [99, 99, 99, None, 99]),
+        ([-3.0, 2.0, float("nan"), float("inf"), None], [-3, 2, None, 99, None]),
+        ([-3, 2, 0, None, 99], [-3, 2, 0, None, 99]),
+    ],
+    ids=["text", "exact", "floats", "integers"],
+)
+def test_decimals_is_read_however_the_source_types_it(
+    given: list[object], read: list[int | None]
+) -> None:
+    """A column with a gap in it comes out of pandas as floats, and of a CSV as text."""
+    # Act
+    ret = CanonicalReturn.from_frame(build_header(), _with_decimals(given))
+
+    # Assert
+    assert ret.facts["decimals"].to_list() == read
+
+
+@pytest.mark.parametrize("given", ["thousands", "2.5", 2.5, float("-inf")])
+def test_decimals_that_cannot_be_read_are_refused_not_ignored(given: object) -> None:
+    """Ignored, the file would state the default accuracy as if the filer had chosen it."""
+    # Act / Assert
+    with pytest.raises(ValueError, match=r"decimals.*T01.*0010") as refusal:
+        CanonicalReturn.from_frame(build_header(), _with_decimals([given]))
+    assert str(given) in str(refusal.value)
+
+
+def test_a_fractional_code_is_left_as_written_not_cut_to_another_row() -> None:
+    # Arrange
+    frame = _frame(table=["T01", "T01"], row=[15.5, 20.0], column=["0010"] * 2, value=[1.0, 2.0])
+
+    # Act
+    facts = CanonicalReturn.from_frame(build_header(), frame).facts
+
+    # Assert
+    assert facts["row"].to_list() == ["15.5", "0020"]
+
+
+def _with_decimals(given: list[object]) -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "table": ["T01"] * len(given),
+            "row": [f"{10 * number:04d}" for number in range(1, len(given) + 1)],
+            "column": ["0010"] * len(given),
+            "value": [1000.0] * len(given),
+            "decimals": given,
+        }
+    )
 
 
 def test_filing_indicators_default_to_unset_and_are_kept_when_declared() -> None:

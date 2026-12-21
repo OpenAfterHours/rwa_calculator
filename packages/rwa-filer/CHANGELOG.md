@@ -6,11 +6,35 @@ and released independently of `rwa-calc`; its release tags are prefixed
 
 ## [Unreleased]
 
+A review of the package against the Bank of England's XBRL Filing Manual
+(v1.0.1), the published taxonomy and the reference processor, Arelle. Every item
+under Fixed is a case where a figure or a fault could reach a filed file unseen.
+
 ### Added
-- (Next release changes will go here)
+- **An amount in its currency of denomination is filed in that currency.** Some cells, such as the MRL003 columns for an instrument's amounts "in currency of issuance", are reported in the currency the row names (Filing Manual rule 3.1). They were written in the reporting currency, and read back as if they were in it. The unit of such a fact is now the row's own currency, and a row that names none is the new structure finding `STR013`. [Findings](https://openafterhours.github.io/rwa_calculator/rwa-filer/reference/#findings)
+- **Two warnings about figures that can be filed but look wrong.** `STR014`: a percentage over 1,250%, which may have been multiplied by 100. `STR015`: a cell that takes one of a list of choices holds a taxonomy member that is not on its list, which an XBRL processor refuses. Neither blocks a build. `validate` and `build` print them, and `ReturnValidation.advisories` holds them.
+- **The reader checks the Filing Manual rules it can see in a file**, and names the rule each `XBR003` breaks. New: filing indicators missing, repeated or in a context with dimensions (1.6); `xml:base`, a missing, repeated or relative `schemaRef`, a `linkbaseRef` (2.1 to 2.4); `xsi:schemaLocation`, XInclude and a standalone declaration (1.14, 1.15, 2.6); a period with a time or a duration (2.10, 2.13); other content in a scenario (2.15); a numeric fact with no `decimals` or too low an accuracy (2.17, 2.18); units and footnotes (2.21 to 2.25); more than one reporting currency (3.1). A SHOULD is a Warning. The Bank's own sample files raise no Error. [Reading an XBRL file](https://openafterhours.github.io/rwa_calculator/rwa-filer/reference/#reading-an-xbrl-file)
 
 ### Changed
-- (Next release changes will go here)
+- **`STR012` covers every number, not only money.** A percentage stated below 4 decimals and a count below 0 are findings too (Filing Manual rule 2.18). The accuracy the rules are run with is now the one the file states: a count is written, and judged, at `decimals` 0.
+- **`STR008` checks an FRN and the currency.** An FRN has six or seven digits, and a currency must be a code ISO 4217 lists, not any three letters.
+- **`STR006` covers more values that cannot be filed as given:** a date that is not `YYYY-MM-DD`, a cell holding both a number and text, and text with a character no XML file can hold (it gave a file no processor could open).
+- **The zip threshold is 10,000,000 bytes**, not 10 MiB, so a file between the two is zipped as the Bank requires. A zip left by an earlier build of the same name is rewritten with the new file, whether or not `--zip` is given.
+- **A refused build says so when an earlier build's file is still in the folder**, naming the file, so it is not submitted for the new figures.
+- The writer puts the filing indicators before the facts, as the Bank's sample files do.
+
+### Fixed
+- **A decimal comma is no longer read as thousands.** In a CSV, `1234,56` was read as 123,456, `0,125` as 125 and `1,2345` as 12,345. A comma is a thousands separator only where it groups the digits in threes; any other text stays text and is `STR006`.
+- **A `decimals` that is not a whole number stops the file.** `2.0`, `INF` or a typing error was ignored, and the figure was filed at the default accuracy. `INF` and `2.0` are now read, and anything else is refused, naming the rows. A column given twice under two spellings (`value` and `Value`) is refused by name.
+- **An infinite or not-a-number value is reported, not dropped.**
+- **Nothing entered in a workbook is dropped in silence.** A line of figures with no row code, and a number under a heading that had lost its code, were left out of the return. They are now `STR002`, named by their line or column. A formula with no saved result, as programs that write workbooks without calculating leave behind, was read as a blank or as zero; it now stops the file, naming the cells. So does a worksheet that has lost its table code or `Row` marker, which was skipped, and a sheet that understates its own extent is read whole. [The workbook](https://openafterhours.github.io/rwa_calculator/rwa-filer/reference/#the-workbook)
+- **A cell reported twice is no longer settled in silence.** An adjustments file made any duplicated cell in the return into one, keeping the last copy. Two spellings of one sheet (`8` and `0008`) or one member (`GB` and `eba_GA:GB`) were not seen as the same cell. `compare` could call two returns equivalent when one of them held a cell twice with different values.
+- **An adjustments file is read by the same rules as a return**, so a decimal comma, a stated accuracy or a code without its zeros means the same in both.
+- **`compare` matches cells by what they are, not how they are written.** The same return with codes written `10` and `0010`, or with open rows named differently, was reported as different.
+- **Three PRA001 rules now give Arelle's verdict** (`boe_b0198`, `boe_b0917`, `boe_b0919`). The engine compared a number with a true/false value where the Bank's formula stops with a type error, and evaluated a joined rule from the side that is not reported. It passed `boe_b0198` where the gateway's formula gives no answer, and broke `boe_b0919` twice for a trading desk reported in one table only, where the gateway breaks it once.
+- **The reader resolves each name in the scope that declares it.** A file that declares a namespace prefix again inside one context had its later facts read under the wrong namespace and reported as `XBR001`.
+- **The reader refuses a file that is not UTF-8** (rule 1.4). A UTF-16 file could carry a document type past the check that refuses one. A filing indicator written `filed="0"` is now read as not filed.
+- **A reason holding a line separator no longer breaks the audit ledger.** Text pasted from Word can carry one (U+2028), and the ledger then could not be read, verified or extended.
 
 ---
 

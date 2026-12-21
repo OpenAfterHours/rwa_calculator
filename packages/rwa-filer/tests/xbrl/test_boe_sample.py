@@ -32,9 +32,11 @@ import pytest
 from pack_builders import VALID_LEI
 from release_measurements import measurements
 from rwa_filer.model import CanonicalReturn
-from rwa_filer.taxonomy.pack import available_packs
+from rwa_filer.release import DEFAULT_PUBLISHER, release_publisher
+from rwa_filer.taxonomy.pack import TaxonomyPack, available_packs
 from rwa_filer.validate.structure import FINDING_HEADER_INVALID, check_structure
-from rwa_filer.xbrl.reader import InstanceReading, _content, _distinct_facts, _parse, read_instance
+from rwa_filer.xbrl.document import parse_document, read_content
+from rwa_filer.xbrl.reader import InstanceReading, _distinct_facts, read_instance
 from rwa_filer.xbrl.writer import write_instance
 
 BOE_DIR = os.environ.get("RWA_FILER_BOE_DIR")
@@ -60,8 +62,9 @@ def reading(sample_path: Path) -> InstanceReading:
 def test_every_fact_of_the_sample_is_a_data_point_of_the_packaged_pack(
     reading: InstanceReading,
 ) -> None:
-    # Assert — nothing unmatched, nothing orphaned, no filing-rule breach.
-    assert reading.findings == ()
+    # Assert — nothing unmatched, nothing orphaned, no rule the gateway enforces broken. The
+    # Bank's generator writes the filing indicators last, which rule 1.6.2 only advises against.
+    assert [finding.message for finding in reading.findings if finding.is_blocking] == []
     measured = _measured(reading)
     assert reading.facts == measured["facts"]
     assert len(reading.ret.tables) == measured["tables"]
@@ -90,8 +93,8 @@ def test_rewriting_the_sample_gives_the_same_facts(
     ret = CanonicalReturn(header, reading.ret.facts, reading.ret.indicators)
 
     def fact_set(content: bytes) -> set[tuple[object, ...]]:
-        facts, _findings = _distinct_facts(_parse(content), reading.pack)
-        return {(f.metric, f.members, f.value, f.text, f.decimals) for f in facts}
+        facts, _findings = _distinct_facts(parse_document(content), reading.pack)
+        return {(f.metric, f.members, f.value, f.text, f.decimals, f.currency) for f in facts}
 
     # Act
     instance = write_instance(ret, reading.pack)
@@ -99,7 +102,7 @@ def test_rewriting_the_sample_gives_the_same_facts(
     # Assert
     assert instance.facts == _measured(reading)["facts"]
     assert len(instance.filing_indicators) == _measured(reading)["filing_indicators"]
-    assert fact_set(instance.content) == fact_set(_content(sample_path))
+    assert fact_set(instance.content) == fact_set(read_content(sample_path))
 
 
 # ---------------------------------------------------------------------------
@@ -118,6 +121,11 @@ def _samples() -> dict[str, Path]:
     return found
 
 
+#: Rules the Bank's own sample for a module breaks. MRL003's names USD as the
+#: instrument's currency (column 150) and states its two amounts in EUR.
+SAMPLE_BREACHES = {"MRL003": ["3.1"]}
+
+
 def test_every_packaged_modules_sample_reads_and_rewrites_without_loss() -> None:
     """For each module: no unmatched fact, and the rewritten file holds the same facts.
 
@@ -130,6 +138,11 @@ def test_every_packaged_modules_sample_reads_and_rewrites_without_loss() -> None
         pytest.skip("the other modules' sample instances are not under RWA_FILER_BOE_DIR")
     problems: dict[str, str] = {}
 
+    def fact_set(content: bytes, pack: TaxonomyPack) -> dict[tuple[object, ...], str | None]:
+        """Each fact, with the currency it is in."""
+        facts, _findings = _distinct_facts(parse_document(content), pack)
+        return {(f.metric, f.members, f.value, f.text, f.decimals): f.currency for f in facts}
+
     for module, path in samples.items():
         # Act
         reading = read_instance(path)
@@ -139,22 +152,24 @@ def test_every_packaged_modules_sample_reads_and_rewrites_without_loss() -> None
             reference_date=max(reading.pack.info.valid_from, reading.ret.header.reference_date),
         )
         ret = CanonicalReturn(header, reading.ret.facts, reading.ret.indicators)
-        unmatched = [finding for finding in reading.findings if finding.code != "XBR003"]
-        if unmatched or check_structure(ret, reading.pack):
-            problems[module] = f"{len(unmatched)} reader finding(s), or a structure finding"
+        broken = [finding.subject for finding in reading.findings if finding.is_blocking]
+        if broken != SAMPLE_BREACHES.get(module, []) or check_structure(ret, reading.pack):
+            problems[module] = f"breaks {broken}, or has a structure finding"
             continue
-        original, _ = _distinct_facts(_parse(_content(path)), reading.pack)
-        rewritten, _ = _distinct_facts(
-            _parse(write_instance(ret, reading.pack).content), reading.pack
-        )
-        if {(f.metric, f.members, f.value, f.text, f.decimals) for f in original} != {
-            (f.metric, f.members, f.value, f.text, f.decimals) for f in rewritten
-        }:
+        original = fact_set(read_content(path), reading.pack)
+        rewritten = fact_set(write_instance(ret, reading.pack).content, reading.pack)
+        if set(original) != set(rewritten):
             problems[module] = "the rewritten instance does not hold the same facts"
+        elif not broken and original != rewritten:
+            problems[module] = "the rewritten instance states a fact in another currency"
 
     # Assert
     assert problems == {}
-    assert set(samples) == {info.module for info in available_packs()}
+    assert set(samples) == {
+        info.module
+        for info in available_packs()
+        if release_publisher(info.version) == DEFAULT_PUBLISHER
+    }, "a module of the Bank's has no sample here to be checked against"
 
 
 def _measured(reading: InstanceReading) -> dict[str, int]:

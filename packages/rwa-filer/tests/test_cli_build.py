@@ -53,6 +53,26 @@ def test_build_writes_nothing_while_the_rule_checks_do_not_pass(
     assert not (tmp_path / "out").exists()
 
 
+def test_a_refused_build_says_that_an_earlier_file_is_still_there(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The folder holds a file to upload, and it is not of the figures just refused."""
+    # Arrange
+    out = tmp_path / "out"
+    assert main(["build", str(_csv(tmp_path, GOOD_CSV)), "--out", str(out), *HEADER_ARGS]) == 0
+    written = (out / f"{BASE}.xbrl").read_bytes()
+    capsys.readouterr()
+
+    # Act
+    code = main(["build", str(_csv(tmp_path)), "--out", str(out), *HEADER_ARGS])
+
+    # Assert
+    printed = capsys.readouterr().out
+    assert code == EXIT_FAILED
+    assert f"{BASE}.xbrl is from an earlier build" in printed
+    assert (out / f"{BASE}.xbrl").read_bytes() == written
+
+
 def test_build_with_force_writes_the_package_and_still_reports_failure(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -18,13 +18,13 @@ import polars as pl
 import pytest
 
 from pack_builders import VALID_LEI, build_pack, build_return
-from reader_builders import HandFact, instance_of
+from reader_builders import HandFact, foreign, instance_of
 from rwa_filer.model import CanonicalReturn
 from rwa_filer.taxonomy.pack import TaxonomyPack
 from rwa_filer.validate.structure import check_structure
+from rwa_filer.xbrl.filing_rules import FINDING_FILING_RULE
 from rwa_filer.xbrl.reader import (
     FINDING_FACT_NOT_INDICATED,
-    FINDING_FILING_RULE,
     FINDING_UNKNOWN_DATAPOINT,
     InstanceFormatError,
     read_instance,
@@ -33,40 +33,6 @@ from rwa_filer.xbrl.writer import InstanceOptions, write_instance
 
 COLUMNS = ["table", "sheet", "open_key", "row", "column", "value", "text_value", "decimals"]
 COORDINATES = ["table", "sheet", "open_key", "row", "column"]
-
-ENTRY_POINT = "http://example.test/xbrl/fws/test/2027-01-01/mod/tst001.xsd"
-
-#: A hand-written instance in ANOTHER system's style: its own prefixes (``m``,
-#: ``d``, ``ba``), the filing indicators first, a context named freely.
-FOREIGN_INSTANCE = f"""<?xml version="1.0" encoding="utf-8"?>
-<xbrl xmlns="http://www.xbrl.org/2003/instance"
-      xmlns:link="http://www.xbrl.org/2003/linkbase"
-      xmlns:xlink="http://www.w3.org/1999/xlink"
-      xmlns:fi="http://www.eurofiling.info/xbrl/ext/filing-indicators"
-      xmlns:xbrldi="http://xbrl.org/2006/xbrldi"
-      xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
-      xmlns:m="http://example.test/xbrl/dict/met"
-      xmlns:d="http://example.test/xbrl/dict/dim"
-      xmlns:ba="http://example.test/xbrl/dict/dom/BA">
-  <link:schemaRef xlink:type="simple" xlink:href="{ENTRY_POINT}"/>
-  <context id="plain">
-    <entity><identifier scheme="http://standards.iso.org/iso/17442">{VALID_LEI}</identifier></entity>
-    <period><instant>2027-03-31</instant></period>
-  </context>
-  <fi:fIndicators>
-    <fi:filingIndicator contextRef="plain">T01.00.01</fi:filingIndicator>
-    <fi:filingIndicator contextRef="plain" fi:filed="false">T02.00.01</fi:filingIndicator>
-  </fi:fIndicators>
-  <context id="total">
-    <entity><identifier scheme="http://standards.iso.org/iso/17442">{VALID_LEI}</identifier></entity>
-    <period><instant>2027-03-31</instant></period>
-    <scenario><xbrldi:explicitMember dimension="d:BAS">ba:x1</xbrldi:explicitMember></scenario>
-  </context>
-  <unit id="pounds"><measure>iso4217:GBP</measure></unit>
-  <m:mi1 contextRef="total" unitRef="pounds" decimals="0">1500</m:mi1>
-EXTRA
-</xbrl>
-"""
 
 
 @pytest.fixture
@@ -77,10 +43,6 @@ def pack(tmp_path: Path) -> TaxonomyPack:
 def ret(*rows: tuple[object, ...]) -> CanonicalReturn:
     padded = [(*row, *([None] * (len(COLUMNS) - len(row)))) for row in rows]
     return build_return(pl.DataFrame(padded, schema=COLUMNS, orient="row"))
-
-
-def foreign(extra: str = "") -> bytes:
-    return FOREIGN_INSTANCE.replace("EXTRA", extra).encode("utf-8")
 
 
 def cells(reading_or_return: object) -> list[tuple[object, ...]]:
@@ -266,7 +228,10 @@ def test_a_fact_only_an_unreported_template_shows_is_reported(pack: TaxonomyPack
     assert len(cells(reading)) == 1
 
 
-def test_the_same_fact_twice_is_one_fact_unless_the_values_differ(pack: TaxonomyPack) -> None:
+def test_a_fact_given_twice_is_one_cell_and_a_breach_whatever_the_second_says(
+    pack: TaxonomyPack,
+) -> None:
+    """Rule 2.16 forbids the identical copy as well as the one that disagrees."""
     # Arrange
     same = '\n  <m:mi1 contextRef="total" unitRef="pounds" decimals="0">1500</m:mi1>'
     different = '\n  <m:mi1 contextRef="total" unitRef="pounds" decimals="0">1600</m:mi1>'
@@ -276,8 +241,16 @@ def test_the_same_fact_twice_is_one_fact_unless_the_values_differ(pack: Taxonomy
     inconsistent = read_instance(foreign(different), pack=pack)
 
     # Assert
-    assert consistent.findings == () and len(cells(consistent)) == 1
-    assert [(f.code, f.subject) for f in inconsistent.findings] == [(FINDING_FILING_RULE, "2.16")]
+    details = {}
+    for name, reading in (("same", consistent), ("different", inconsistent)):
+        (finding,) = reading.findings
+        assert (finding.code, finding.subject) == (FINDING_FILING_RULE, "2.16")
+        assert [cell[5] for cell in cells(reading)] == [1500.0], "the first value is kept"
+        details[name] = [position.detail for position in finding.positions]
+    assert details == {
+        "same": ["an earlier fact reports the same"],
+        "different": ["an earlier fact reports another value"],
+    }
 
 
 @pytest.mark.parametrize(
@@ -285,7 +258,7 @@ def test_the_same_fact_twice_is_one_fact_unless_the_values_differ(pack: Taxonomy
     [
         ('\n  <m:mi1 contextRef="total" unitRef="pounds" precision="4">1500</m:mi1>', "2.17"),
         ('\n  <m:mi1 contextRef="total" unitRef="pounds">1500</m:mi1>', "2.18"),
-        ('\n  <m:mi1 contextRef="total" unitRef="missing" decimals="0">1500</m:mi1>', "2.21"),
+        ('\n  <m:mi1 contextRef="total" unitRef="missing" decimals="0">1500</m:mi1>', "1.9"),
         (
             f"""
   <context id="spare">
@@ -313,7 +286,7 @@ def test_a_filing_manual_breach_the_reader_can_see_is_reported(
 
     # Assert
     assert (FINDING_FILING_RULE, rule) in [(f.code, f.subject) for f in reading.findings]
-    assert all(finding.is_blocking for finding in reading.findings)
+    assert all(finding.is_blocking == (finding.subject != "2.7") for finding in reading.findings)
 
 
 def test_a_breach_names_every_fact_or_context_it_is_about(pack: TaxonomyPack) -> None:
@@ -342,7 +315,7 @@ def test_a_breach_names_every_fact_or_context_it_is_about(pack: TaxonomyPack) ->
 def test_a_context_no_fact_refers_to_is_reported_as_unused_whatever_it_holds(
     pack: TaxonomyPack,
 ) -> None:
-    """Only a context some fact uses is put in the pack's terms; this one cannot be."""
+    """A dimension given twice is no valid context; it is reported for that as well."""
     # Arrange — one dimension given twice, as a listed member and as a typed value.
     extra = f"""
   <context id="odd">
@@ -358,8 +331,11 @@ def test_a_context_no_fact_refers_to_is_reported_as_unused_whatever_it_holds(
     reading = read_instance(foreign(extra), pack=pack)
 
     # Assert
-    assert [(f.code, f.subject) for f in reading.findings] == [(FINDING_FILING_RULE, "2.7")]
-    assert [p.source_ref for p in reading.findings[0].positions] == ["context odd"]
+    assert [(f.code, f.subject) for f in reading.findings] == [
+        (FINDING_FILING_RULE, "1.9"),
+        (FINDING_FILING_RULE, "2.7"),
+    ]
+    assert [p.source_ref for p in reading.findings[1].positions] == ["context odd"]
     assert len(cells(reading)) == 1
 
 

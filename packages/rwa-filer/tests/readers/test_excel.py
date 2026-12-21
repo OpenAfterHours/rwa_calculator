@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import sys
+import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 import polars as pl
@@ -14,6 +17,7 @@ from rwa_filer.model import FACT_SCHEMA
 from rwa_filer.readers import read_return
 from rwa_filer.readers.excel import RETURN_SHEET, read_workbook, write_workbook
 from rwa_filer.taxonomy.pack import TaxonomyPack
+from rwa_filer.validate.structure import FINDING_CELL_NOT_REPORTABLE, check_structure
 
 
 @pytest.fixture
@@ -189,6 +193,194 @@ def test_a_figure_typed_into_a_greyed_cell_is_read_so_structure_can_report_it(
 
     # Assert
     assert facts_read.row(0)[3:6] == ("0030", "0020", 0.5)
+
+
+def test_a_row_with_figures_and_no_code_is_reported_not_dropped(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    """A figure somebody typed is in the return, or is said not to be."""
+    # Arrange — row 0020's code is deleted; its figure is left.
+    path = tmp_path / "return.xlsx"
+    write_workbook(pack, path, tables=["T01.00.01.01"])
+    workbook = load_workbook(path)
+    worksheet = workbook["T01.00.01.01"]
+    worksheet["A8"], worksheet["C8"] = None, 60.0
+    workbook.save(path)
+
+    # Act
+    ret = read_workbook(path, build_header())
+
+    # Assert
+    assert ret.facts.select("row", "column", "value").rows() == [("line 8", "0010", 60.0)]
+    (finding,) = check_structure(ret, pack)
+    assert finding.code == FINDING_CELL_NOT_REPORTABLE
+    assert "line 8" in finding.message
+
+
+def test_an_open_row_needs_no_identifier_of_its_own(pack: TaxonomyPack, tmp_path: Path) -> None:
+    """Column A only tells rows apart: the key columns say what each one is."""
+    # Arrange — the template with two rows typed in, column A left empty.
+    path = tmp_path / "return.xlsx"
+    write_workbook(pack, path, tables=["T04.00.01.01"])
+    workbook = load_workbook(path)
+    worksheet = workbook["T04.00.01.01"]
+    for line, (key, amount) in enumerate(((1, 5.0), (2, 6.0)), start=7):
+        worksheet.cell(row=line, column=3, value=key)
+        worksheet.cell(row=line, column=4, value=amount)
+    workbook.save(path)
+
+    # Act
+    ret = read_workbook(path, build_header())
+
+    # Assert
+    assert ret.facts.select("row", "column", "value").rows() == [
+        ("line 7", "0005", 1.0),
+        ("line 7", "0010", 5.0),
+        ("line 8", "0005", 2.0),
+        ("line 8", "0010", 6.0),
+    ]
+    assert check_structure(ret, pack) == []
+
+
+def test_a_figure_in_a_column_with_no_code_among_the_others_is_reported(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    """A total beside the grid is the preparer's own; a gap inside it is a lost column."""
+    # Arrange — column 0020's code (D5) is deleted; a check total is added at the right.
+    path = tmp_path / "return.xlsx"
+    write_workbook(pack, path, tables=["T01.00.01.01"])
+    workbook = load_workbook(path)
+    worksheet = workbook["T01.00.01.01"]
+    worksheet["D5"], worksheet["D7"] = None, 0.5
+    worksheet["H7"] = 999.0
+    workbook.save(path)
+
+    # Act
+    ret = read_workbook(path, build_header())
+
+    # Assert
+    assert ret.facts.select("row", "column", "value").rows() == [("0010", "column D", 0.5)]
+    assert [finding.code for finding in check_structure(ret, pack)] == [FINDING_CELL_NOT_REPORTABLE]
+
+
+def test_a_formula_saved_without_its_result_is_refused(pack: TaxonomyPack, tmp_path: Path) -> None:
+    """Programs that write workbooks save formulas uncalculated; the cell then reads as blank."""
+    # Arrange — openpyxl does not calculate.
+    path = tmp_path / "return.xlsx"
+    write_workbook(pack, path, tables=["T01.00.01.01"])
+    workbook = load_workbook(path)
+    workbook["T01.00.01.01"]["C7"] = "=40+60"
+    workbook.save(path)
+
+    # Act / Assert
+    with pytest.raises(ValueError, match=r"T01\.00\.01\.01!C7.*open it in Excel and save it"):
+        read_workbook(path, build_header())
+
+
+def test_a_formula_with_a_result_is_read_even_where_the_result_is_blank(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    """``=IF(x="","",x)`` is how a linked template leaves a cell empty."""
+    # Arrange — the results Excel would have saved, put in the file by hand.
+    path = tmp_path / "return.xlsx"
+    write_workbook(pack, path, tables=["T01.00.01.01"])
+    workbook = load_workbook(path)
+    worksheet = workbook["T01.00.01.01"]
+    worksheet["C7"], worksheet["C8"] = "=40+60", '=""'
+    # Outside the grid, and never read: its result does not matter.
+    worksheet["H7"] = "=C7"
+    workbook.save(path)
+    _calculate(path, {"C7": ("n", "100"), "C8": ("str", "")})
+
+    # Act
+    facts_read = read_workbook(path, build_header()).facts
+
+    # Assert
+    assert facts_read.select("row", "column", "value").rows() == [("0010", "0010", 100.0)]
+
+
+def test_a_zero_no_program_calculated_is_refused(pack: TaxonomyPack, tmp_path: Path) -> None:
+    """XlsxWriter saves 0 for every formula and asks for the workbook to be calculated on opening."""
+    # Arrange — openpyxl asks for that too; Excel drops the request when it saves.
+    path = tmp_path / "return.xlsx"
+    write_workbook(pack, path, tables=["T01.00.01.01"])
+    workbook = load_workbook(path)
+    workbook["T01.00.01.01"]["C7"] = "=40+60"
+    workbook.save(path)
+    _calculate(path, {"C7": ("n", "0")}, by_excel=False)
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="never saved"):
+        read_workbook(path, build_header())
+
+
+@pytest.mark.parametrize(
+    ("cell", "lost"), [("A1", "no table code"), ("B1", "no table code"), ("A5", "no 'Row'")]
+)
+def test_a_template_that_has_lost_a_marker_is_refused_not_skipped(
+    pack: TaxonomyPack, tmp_path: Path, cell: str, lost: str
+) -> None:
+    # Arrange
+    path = tmp_path / "return.xlsx"
+    write_workbook(pack, path, ret=build_return(FULL))
+    workbook = load_workbook(path)
+    workbook["T02.00.01.01 z0001"][cell] = None
+    workbook.save(path)
+
+    # Act / Assert
+    with pytest.raises(ValueError, match=f"'T02.00.01.01 z0001'.*{lost}"):
+        read_workbook(path)
+
+
+def test_a_worksheet_is_read_whole_whatever_extent_the_file_claims(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    """Some programs write ``<dimension ref="A1"/>`` for every worksheet."""
+    # Arrange
+    path = tmp_path / "return.xlsx"
+    write_workbook(pack, path, ret=build_return(FULL))
+    _rewrite_worksheets(
+        path, lambda text: re.sub(r'<dimension ref="[^"]*"', '<dimension ref="A1"', text)
+    )
+
+    # Act / Assert
+    assert _sorted(read_workbook(path).facts).equals(_sorted(build_return(FULL).facts))
+
+
+def _calculate(path: Path, results: dict[str, tuple[str, str]], *, by_excel: bool = True) -> None:
+    """Give each formula cell a saved result, ``{cell: (type, result)}``, as if calculated."""
+
+    def saved(text: str) -> str:
+        for cell, (kind, result) in results.items():
+            text, made = re.subn(
+                rf'<c r="{cell}"([^>]*)>(<f>.*?</f>)(?:<v ?/>|<v></v>)',
+                rf'<c r="{cell}"\1 t="{kind}">\2<v>{result}</v>',
+                text,
+            )
+            count[cell] = count.get(cell, 0) + made
+        return text
+
+    count: dict[str, int] = {}
+    _rewrite_worksheets(path, saved)
+    assert count == dict.fromkeys(results, 1)
+    if by_excel:
+        _rewrite(path, "xl/workbook.xml", lambda text: text.replace('fullCalcOnLoad="1"', ""))
+
+
+def _rewrite_worksheets(path: Path, change: Callable[[str], str]) -> None:
+    _rewrite(path, "xl/worksheets/", change)
+
+
+def _rewrite(path: Path, prefix: str, change: Callable[[str], str]) -> None:
+    """Change the text of every part of a workbook whose name starts with ``prefix``."""
+    with zipfile.ZipFile(path) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, content in parts.items():
+            if name.startswith(prefix) and name.endswith(".xml"):
+                changed = change(content.decode("utf-8"))
+                content = changed.encode("utf-8")  # noqa: PLW2901
+            archive.writestr(name, content)
 
 
 def test_a_header_argument_overrides_the_workbooks_own(pack: TaxonomyPack, tmp_path: Path) -> None:

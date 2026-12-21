@@ -464,6 +464,12 @@ A Parquet or CSV return is a table with one row per reported cell.
 A monetary value is in units of the reporting currency, never thousands or
 millions. A percentage or ratio is a decimal fraction: 9.31% is `0.0931`.
 
+A number is read only where it can be read one way: `1234.5`, `1,234.50` and
+`-1.2e3` are numbers. Anything else is kept as text and reported as `STR006`,
+among them a decimal comma (`1234,50`), an accountant's negative (`(1,234)`), a
+percent sign and an infinite value. A `decimals` that is not a whole number (or `INF`, for exact) stops
+the file, naming the rows, as does a column given twice under two spellings.
+
 A fact table carries no header, so the reporting entity, reference date and
 module are given on the command line.
 
@@ -581,6 +587,21 @@ uvx "rwa-filer[excel]@latest" template --module PRA001 --reference-date 2027-03-
 ```
 
 Reading and writing workbooks needs the `rwa-filer[excel]` extra.
+
+Nothing entered in the grid is dropped in silence:
+
+- **A line with figures and no row code** is read as row `line 12`, its line in
+  the worksheet, and reported as `STR002`. In an open-row table column A only
+  tells the rows apart, so it can be left empty.
+- **A number under a column heading that has lost its code**, between two that
+  have theirs, is read as column `column F` and reported as `STR002`. To the
+  right of the last code, notes and workings are your own and are ignored.
+- **A formula with no saved result** stops the file, naming the cells. A workbook
+  holds each formula with the result it last gave, and a program that writes
+  workbooks without calculating leaves the result out: open the file in Excel
+  and save it. A formula whose result is blank is a blank cell.
+- **A worksheet that has lost one of its markers** (`Table`, its code, or `Row`)
+  stops the file. A worksheet with none of them is not a template and is skipped.
 
 ### From Python
 
@@ -939,17 +960,18 @@ files into the output directory:
 | File | What it is |
 |------|------------|
 | `<entity>_<module>_<date>.xbrl` | The XBRL instance. |
-| `<entity>_<module>_<date>.zip` | The instance, zipped. Written when the instance is over 10 MB, which the Bank requires, or when `--zip` is given. This is then the file to upload. |
+| `<entity>_<module>_<date>.zip` | The instance, zipped. Written when the instance is over 10 MB (10,000,000 bytes), which the Bank requires, when `--zip` is given, or when the folder already holds a zip of that name, so that it is never an earlier build's. This is then the file to upload. |
 | `<entity>_<module>_<date>.manifest.json` | What was filed: the taxonomy, the fact and template counts, the SHA-256 of each file, and the full validation result. |
 
 Nothing is written while a structure finding stands or a rule check fails,
 unless `--force` is given. A forced file is still reported as not submittable,
-in the exit code and in the manifest.
+in the exit code and in the manifest. Where the folder holds a file from an
+earlier build, `build` says it is not of these figures and leaves it alone.
 
 A structure finding means the taxonomy cannot express part of the return as it
 stands, so a file forced despite one is not the whole return. It holds every
 fact the taxonomy can express and leaves out the rest: the cells that findings
-`STR001` to `STR004`, `STR006` and `STR007` name, and any cell that cannot be
+`STR001` to `STR004`, `STR006`, `STR007` and `STR013` name, and any cell that cannot be
 written for want of one of them, such as a figure in an open row whose key is
 among them. `build` prints the cells it left out, and the manifest lists them
 under `left_out` — a key that is present only when something was left out:
@@ -1003,8 +1025,14 @@ nothing is written even with `--force`.
 The file follows the Bank of England XBRL Filing Manual. Each data point is
 written once, even where the templates show it in two tables. Values are
 written as known, in units, with `decimals` stating their accuracy; the unit is
-the reporting currency for money and `pure` for everything else. A positive
+the reporting currency for money and `pure` for everything else. A count is
+always stated at `decimals` 0, or at `INF` where the return says so. A positive
 filing indicator is written for every template that has a fact.
+
+Some cells take an amount in its currency of denomination: the MRL003 columns
+for an instrument's amounts "in currency of issuance", say. Such a fact is
+written in the currency its own row names, not the reporting currency (Filing
+Manual rule 3.1), and a row that names none is `STR013`.
 
 !!! note "How the writer is checked"
     The Bank publishes a sample PRA001 file holding one fact for every data
@@ -1038,6 +1066,9 @@ uvx rwa-filer@latest build return.parquet --out filing/ \
 The adjustments are applied first, and the adjusted return is validated like
 any other. The batch is applied whole or not at all: it is refused if any row
 gives no reason, targets a cell twice, or removes a cell that is not reported.
+The file is read as a return is: numbers, codes and accuracy by the same rules.
+A cell the return holds twice stays twice after an adjustment to another cell,
+and is still `STR005`.
 The manifest lists every adjustment with what the cell held before and after.
 
 ### The audit ledger
@@ -1233,13 +1264,29 @@ by any system. Each fact is put back in the cell the taxonomy shows it in, and
 the same structure checks and rules then run. The release must have the entry
 point the file's own `schemaRef` names (see [Taxonomy releases](#taxonomy-releases)).
 
-Three findings are specific to a file. All are Errors.
+Three findings are specific to a file. `XBR001` and `XBR002` are Errors;
+`XBR003` is an Error where the Filing Manual says MUST and a Warning where it
+says SHOULD, and names the rule either way.
 
 | Code | Meaning |
 |------|---------|
 | `XBR001` | A fact is not a data point of the module: no reportable cell has that metric with those dimension members. |
 | `XBR002` | A fact appears only in templates the file does not declare as reported. |
-| `XBR003` | The file breaks a Filing Manual rule the reader can see without loading the taxonomy: more than one entity or date, a `segment`, `precision` instead of `decimals`, a `nil` or empty fact, an unused context, an undefined unit, or one fact reported twice with different values. |
+| `XBR003` | The file breaks a Filing Manual rule the reader can see without loading the taxonomy. The table below lists them. |
+
+| Rules | What the reader reports |
+|-------|-------------------------|
+| 1.6, 1.6.1, 1.6.2 | No filing indicator, one given twice, or one in a context with dimensions; a template declared as reported that has no fact (Warning). |
+| 1.9, 2.1 to 2.4 | An undefined context or unit, an `xml:base`, a `schemaRef` that is missing, repeated or relative, a `linkbaseRef`. |
+| 1.14, 1.15, 2.6 | A standalone declaration, an `xsi:schemaLocation`, an XInclude. |
+| 2.7, 2.21, 2.22 | An unused context, a repeated unit, an unused unit (Warnings). |
+| 2.9, 2.10, 2.13 to 2.15 | More than one entity, more than one date, a period that is not an instant or has a time, a `segment`, anything but dimensions in a `scenario`. |
+| 2.16 | One fact reported twice, with one value or two. |
+| 2.17 to 2.19 | `precision` in place of `decimals`, a numeric fact with neither, an accuracy below the minimum, a `nil` or empty fact. |
+| 2.23 to 2.25 | A unit that is neither a currency nor `pure`, a footnote. |
+| 3.1 | Amounts in more than one currency; an amount in its currency of denomination whose unit is not the currency its row names. |
+
+A file that is not UTF-8 (rule 1.4) or that declares a document type is refused.
 
 The reader does not load the taxonomy's own schemas, so it cannot say that a
 file is valid XBRL against them. That is what the referee is for.
@@ -1457,13 +1504,13 @@ The JSON report lists the same templates under `summary.templates_missing`, each
 with its rules and the reported templates they read.
 
 `validate_return` adds the structure findings. All are Errors: the regulator
-rejects a file that has any of them. Each names the first five facts in its
+rejects a file that has any of them. Three Warnings about the return stand apart
+from them and never block: `STR011` (in `release_findings`), `STR014` and
+`STR015` (in `advisories`). Each finding names the first five facts in its
 message; `Finding.positions` holds every one, uncapped, with what it holds and,
 where it differs fact by fact, what is wrong with it. A fact an XBRL instance
 holds that has no cell in the module is located by `source_ref` (its metric and
-dimension members, or the context it is in) instead of coordinates. It also adds
-`STR011`, a Warning about the release chosen, which is reported apart from the
-structure findings (in `release_findings`) and never blocks.
+dimension members, or the context it is in) instead of coordinates.
 
 | Code | Meaning |
 |------|---------|
@@ -1472,13 +1519,16 @@ structure findings (in `release_findings`) and never blocks.
 | `STR003` | A fact names a sheet the table does not have, or omits one it needs. |
 | `STR004` | A fact's open-axis member is not one the table accepts, or a row of an open-row table has a key that is missing or of the wrong type. |
 | `STR005` | The same cell is reported more than once, or two rows of an open-row table carry the same key. |
-| `STR006` | A value is not of the cell's type, for example a fraction in a whole-number cell; or a cell that takes one of a list of choices holds something that cannot be written as one. Such a cell takes a member of its list, by its code (`x1`) or its qualified name (`eba_ZZ:x1`); free text, or a qualified name in a namespace the taxonomy does not declare, is the finding, and each cell's detail gives what it holds and the choices it takes. A qualified name in a declared namespace is written as given. |
+| `STR006` | A value is not of the cell's type, for example a fraction in a whole-number cell; or a cell that takes one of a list of choices holds something that cannot be written as one. Such a cell takes a member of its list, by its code (`x1`) or its qualified name (`eba_ZZ:x1`); free text, or a qualified name in a namespace the taxonomy does not declare, is the finding, and each cell's detail gives what it holds and the choices it takes. A qualified name in a declared namespace is written as given (`STR015`). Also a date that is not `YYYY-MM-DD`, a cell that holds both a number and text, and text with a character no XML file can hold or that stands for a byte the source could not be read as. |
 | `STR007` | One data point is reported in two cells with different values. |
-| `STR008` | The header is invalid: the identifier scheme is not one the Bank of England accepts (`http://standards.iso.org/iso/17442` or `LEI` for an LEI, `http://www.fca.org.uk/register` for an FRN; Filing Manual rule 2.8), an identifier under the LEI scheme is not a valid LEI, the currency is not an ISO 4217 code, or the module is unknown. |
+| `STR008` | The header is invalid: the identifier scheme is not one the Bank of England accepts (`http://standards.iso.org/iso/17442` or `LEI` for an LEI, `http://www.fca.org.uk/register` for an FRN; Filing Manual rule 2.8), an identifier under the LEI scheme is not a valid LEI, one under the register is not a six- or seven-digit FRN, the currency is not an ISO 4217 code, or the module is unknown. |
 | `STR009` | The return carries no facts. |
 | `STR010` | The return declares its filing indicators, and one of them is not a template of the module, or a fact sits in a template not declared as reported. |
 | `STR011` | Warning. The return's reference date is outside the dates the chosen taxonomy release gives its module. The return is checked against that release; to file it, choose the release in force on its date. |
-| `STR012` | A monetary fact states fewer decimals than the module permits, either in its own accuracy or in the run default. The affected cells block filing; a forced build writes them with the accuracy stated. |
+| `STR012` | A figure states fewer decimals than the Filing Manual permits (rule 2.18), either in its own accuracy or in the run default: a monetary fact below the module's minimum, a percentage below 4, or a count below 0. The affected cells block filing; a forced build writes them with the accuracy stated. |
+| `STR013` | An amount in its currency of denomination sits in a row that does not say which currency that is. |
+| `STR014` | Warning. A percentage is over 1,250%, so it may have been multiplied by 100: 45% is `0.45`. |
+| `STR015` | Warning. A cell that takes one of a list of choices holds a qualified name of the taxonomy that is not on its list. It is written as given, and an XBRL processor refuses a member outside the cell's domain. |
 
 Each fact is reported once, against its root cause. A fact in an unknown table
 is `STR001` only; it is not also reported as an unknown cell.

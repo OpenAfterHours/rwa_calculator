@@ -49,6 +49,80 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-21 — rwa-filer read, changed or passed figures without saying so
+
+A review of `rwa-filer` asked for before users file with it, not a user's
+report. Each defect below was in the published package (0.1.18 and earlier) and
+was reproduced on a hand-made or randomly varied return. Whether any filed
+return met one is **not known**.
+
+- **Numbers.** In a CSV `1234,56` was read as 123,456 and `0,125` as 125. A
+  `decimals` of `2.0`, `INF` or a typing error was ignored, and an infinite
+  value dropped. A count was judged at one accuracy and filed at another.
+- **Workbooks.** A line of figures with no row code, a number under a heading
+  that had lost its code, a worksheet without its markers and a formula with no
+  saved result were each left out of the return, or read as zero.
+- **Currency.** An amount in its currency of denomination (MRL003) was filed in
+  the reporting currency (Filing Manual rule 3.1).
+- **Duplicates.** An adjustments file merged any cell reported twice, two
+  spellings of one sheet were not seen as one, and `compare` could call such a
+  return equivalent to another.
+- **The reader** passed files that break Filing Manual MUST rules it could have
+  seen, and read a prefix declared again inside one context as declared for
+  the rest of the file (plan item P6.66).
+- **The rule engine** gave `boe_b0198`, `boe_b0917` and `boe_b0919` a verdict
+  Arelle does not give, on a PRA001 return with some cells left out.
+- **The ledger** could never be read or extended again after a reason holding a
+  line separator, U+2028, which text pasted from Word can carry.
+
+**Escape class** — `test-shared-the-assumption` for the numbers, the currency
+and the reader: the tests stated what the code did, and nothing tied them to the
+Filing Manual rule by rule. `path-never-exercised` for the rest. Workbook tests
+filled in the template as intended. The engine's oracles use returns where
+every cell a rule joins on is reported, so a join with one side missing was
+never put to Arelle.
+
+**Gate change** — all under `packages/rwa-filer/tests/`:
+
+- `xbrl/test_reader_filing_rules.py` holds one broken file per Filing Manual rule
+  the reader can see, and requires the finding to name that rule.
+- `validate/test_structure_values.py`, `xbrl/test_denomination.py`,
+  `test_model.py` and `readers/test_tabular.py` hold the values, currencies,
+  accuracies and number formats.
+- `readers/test_excel.py` damages a template one marker, code or formula at a
+  time and requires each to be reported or refused.
+- `boe/test_joined_oracle.py` pins the engine to Arelle's own evaluation counts
+  (`releases/4.1.1/oracles/joined_oracle.json`, measured with Arelle 2.47.5) on
+  returns with one side of a join missing.
+- `workflow/test_adjustments.py`, `workflow/test_compare.py`,
+  `workflow/test_ledger.py`, `test_filing.py` and `test_cli_build.py` hold the
+  duplicates, the ledger and the files an earlier build left.
+
+**Verified red** — the new tests run on the package as released (commit
+`8dd4948`), `pytest tests -n 3`: 49 failed, 8 errors, 2862 passed. The failures:
+`readers/test_tabular.py` 10, `test_model.py` 10, `readers/test_excel.py` 9,
+`workflow/test_adjustments.py` 6, `boe/test_joined_oracle.py` 3,
+`workflow/test_ledger.py` 3, `test_filing.py` 3, `workflow/test_compare.py` 2,
+`boe/test_engine_equivalence.py` 2, `test_cli_build.py` 1. The 8 errors are
+files that import a module the fix adds, `validate/test_structure_values.py` and
+the `xbrl/` tests among them. For those, the fault was shown on the old package
+before each fix, not by the file as it stands now.
+
+**Not covered**
+
+- The random comparison with Arelle that found the engine's three differences is
+  not a gate. It took two PRA001 returns holding 30% of the cells and 60 returns
+  of the 12 smaller modules, all built once by a scratch script.
+- The Bank's own formula for `boe_b0198` stops with a type error when SA-CVA
+  figures are filed and the box saying the approach is used is not. What the
+  gateway does with such an error is not known (plan item P6.72).
+- `STR015` is a Warning because the packaged lists of choices differ from the
+  taxonomy's on a few metrics, where an Error would stop a correct return.
+- The dashboard does not show `STR014` and `STR015`; the command line does.
+
+**Lesson** — graduated (ledger, 2026-12-21). A test that states what a reader
+does with its input cannot say what the reader left out.
+
 ## 2026-12-15 — the referee's verdict on six OF 08.01 rules followed Python's hash seed
 
 - **Defect**: Arelle 2.47.5 builds the list of aspects it partitions a sequence

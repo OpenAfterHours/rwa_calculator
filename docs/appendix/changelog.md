@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - (Next release changes will go here)
 
+### Fixed
+- **`rwa-filer`: figures and faults that could reach a filed file unseen.** A review against the Bank of England's XBRL Filing Manual, the taxonomy and Arelle found and fixed, among others: decimal commas read as thousands in a CSV; workbook rows, columns and formulas dropped in silence; amounts in a currency of denomination filed in the reporting currency; cells reported twice being settled without a word by an adjustment or a comparison; Filing Manual rules the reader did not check; and three PRA001 rules read differently from the gateway's formulas. New findings: `STR013`, `STR014` and `STR015`. [Findings](../rwa-filer/reference.md#findings), [The workbook](../rwa-filer/reference.md#the-workbook)
+
 ---
 
 ## [0.4.1] - 2026-12-17

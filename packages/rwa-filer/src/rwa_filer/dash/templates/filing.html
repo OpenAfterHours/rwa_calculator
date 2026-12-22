@@ -14,13 +14,13 @@
 <div class="callout callout-fail" role="alert" id="filing-error"><div class="body"><div class="title">{{ "The package was not built" if failed_build else "Not done" }}</div><p>{{ error }}</p></div></div>
 {% endif %}
 
-{% macro step(number, title, text, done, current=false, href="") %}
-<li class="step{{ ' done' if done else (' current' if current else '') }}"><span class="num">{{ number }}</span><span><strong>{{ title }}</strong><span class="small muted">{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}</span></span></li>
-{% endmacro %}
 {% set signed = latest and latest.signoff %}
 {% set verified = latest and latest.verification == () %}
 {% set todo = readiness.steps | rejectattr("done") | first %}
 <ol class="steps" aria-label="Progress">
+  {% macro step(number, title, text, done, current=false, href="") %}
+  <li class="step{{ ' done' if done else (' current' if current else '') }}"><span class="num">{{ number }}</span><span><strong>{{ title }}</strong><span class="small muted">{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}</span></span></li>
+  {% endmacro %}
   {% for item in readiness.steps %}{{ step(loop.index, item.title, item.text, item.done, not written and item == todo, link("/returns/" ~ rid, kind=item.kind) if item.kind else "") }}{% endfor %}
   {{ step(4, "Build", (latest.record.package.instance.content | length | count ~ " bytes written") if written else ("not written" if latest else "the .xbrl and its manifest"), written, not todo) }}
   {{ step(5, "Sign off", latest.signoff.approver if signed else "bound to the file's checksum", signed, written) }}

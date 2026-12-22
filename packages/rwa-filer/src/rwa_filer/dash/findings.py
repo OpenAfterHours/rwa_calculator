@@ -289,11 +289,9 @@ class Findings:
 
     def entry(self, group: Group) -> Entry:
         """``group`` as a list shows it."""
-        first = group.breaks[0]
         figure = group.figure
         title, place = self._title(group)
-        anchor = figure.cell if figure else coordinates(first.cells[0]) if first.cells else None
-        name = self.name(anchor) if anchor else None
+        name = self.name(group.anchor) if group.anchor else None
         return Entry(
             key=group.key,
             kind=group.kind,

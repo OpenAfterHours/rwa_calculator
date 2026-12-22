@@ -76,7 +76,9 @@ if TYPE_CHECKING:
     from rwa_filer.dash.breakdown import CellBreakdown
     from rwa_filer.dash.context import DashContext
     from rwa_filer.dash.filter_bar import FilteredBreaks
+    from rwa_filer.dash.findings import PanelGroup
     from rwa_filer.dash.grid import TemplateGrid
+    from rwa_filer.dash.selection import Selection
     from rwa_filer.dash.workspace import WorkingReturn
     from rwa_filer.progress import ProgressCallback
     from rwa_filer.workflow.attribution import Attribution
@@ -571,9 +573,7 @@ class ReturnPages:
         side = query.get("side", "")
         if side not in SIDES:
             picked = bool(address["row"] or address["col"] or query.get("row_q"))
-            # A sheet with breaks lists them, and a filter that finds none here says so.
-            listed = filtered.selection.active or bool(grid and grid.page.breaks)
-            side = SIDE_SHEET if listed and not picked else SIDE_CELL
+            side = _first_side(grid, filtered.selection, picked=picked)
         on_sheet = (
             filtered.shown.on_sheet((grid.table, grid.page.sheet, grid.page.open_key))
             if grid
@@ -582,6 +582,10 @@ class ReturnPages:
         at = query.get("at", "")
         # The sheet's own figure to correct comes before the ones its breaks lead to.
         own = next((g.key for g in on_sheet.groups if grid and grid.holds(g.figure_cells)), "")
+        panel: tuple[PanelGroup, ...] = ()
+        if side != SIDE_CELL:
+            listed = on_sheet if side == SIDE_SHEET else filtered.shown
+            panel = filtered.findings.panel(listed, at or own)
         by, breakdown, breakdown_failed = "", None, False
         detail = working.opened.detail
         if detail and detail.dimensions:
@@ -601,11 +605,7 @@ class ReturnPages:
             grid=grid,
             side=side,
             on_sheet=len(on_sheet.breaks),
-            panel=filtered.findings.panel(
-                on_sheet if side == SIDE_SHEET else filtered.shown, at or own
-            )
-            if side != SIDE_CELL
-            else (),
+            panel=panel,
             at=at,
             by=by,
             breakdown=breakdown,
@@ -710,6 +710,13 @@ def _map_title(filtered: FilteredBreaks, at: str) -> str:
     if named:
         return filtered.findings.rule_name(named[0].rule_id)
     return filtered.label or "Every sheet of the return"
+
+
+def _first_side(grid: TemplateGrid | None, selection: Selection, *, picked: bool) -> str:
+    """The side panel a sheet opens with, where the address does not say."""
+    # A sheet with breaks lists them, and a filter that finds none here says so.
+    listed = selection.active or bool(grid and grid.page.breaks)
+    return SIDE_SHEET if listed and not picked else SIDE_CELL
 
 
 def _view_suffix(key: str) -> str:

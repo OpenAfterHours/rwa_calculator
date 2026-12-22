@@ -397,7 +397,7 @@ def test_the_grid_marks_a_cell_a_broken_rule_read(client: TestClient, broken: Op
         page,
     )
     assert cell is not None
-    assert "cell-marked" in cell.group(1) and "cell-selected" in cell.group(1)
+    assert {"cell-marked", "cell-selected"} <= set(cell.group(1).split())
 
 
 def test_the_grid_greys_cells_the_sheet_does_not_accept(

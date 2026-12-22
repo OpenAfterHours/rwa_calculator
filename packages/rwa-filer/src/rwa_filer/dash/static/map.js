@@ -31,7 +31,8 @@
 
   draw();
   new ResizeObserver(draw).observe(area);
-  document.fonts?.ready.then(draw);
+  // The names around the sheets change size when their font arrives. That never fails.
+  void document.fonts?.ready.then(draw);
   if (area.closest(".focused")) {
     const first = area.querySelector(".mark.lit");
     const pane = area.closest(".map-sheets");

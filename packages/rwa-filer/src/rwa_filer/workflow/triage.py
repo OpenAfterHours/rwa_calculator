@@ -189,6 +189,14 @@ class Group:
         return frozenset((self.figure.cell, *self.figure.also)) if self.figure else frozenset()
 
     @property
+    def anchor(self) -> Cell | None:
+        """The cell it is shown at: its figure's, or else the first its breaks read."""
+        if self.figure:
+            return self.figure.cell
+        addresses = (address for item in self.breaks for address in item.cells)
+        return next(map(coordinates, addresses), None)
+
+    @property
     def is_error(self) -> bool:
         """Whether any of its breaks stops the return being accepted."""
         return any(item.is_error for item in self.breaks)

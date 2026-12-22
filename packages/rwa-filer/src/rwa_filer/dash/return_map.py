@@ -59,6 +59,12 @@ ROWS_DRAWN: Final = 120
 LINES_DRAWN: Final = 160
 #: Space between two boxes, in the drawing's units.
 _GAP: Final = 0.8
+#: The width of a box on a sheet with more than so many columns, and its height on one
+#: with more than so many rows: smaller where a sheet has many.
+_BOX_WIDTHS: Final = ((20, 4.0), (9, 5.5), (3, 8.0))
+_WIDEST_BOX: Final = 24.0
+_BOX_HEIGHTS: Final = ((90, 3.4), (40, 3.0))
+_TALLEST_BOX: Final = 4.0
 
 
 # =============================================================================
@@ -310,8 +316,8 @@ def _draw(  # noqa: PLR0913 - one sheet, each part from its own source
 
 def _box(columns: int, rows: int) -> tuple[float, float]:
     """The size of one cell: smaller where a sheet has many."""
-    width = 4.0 if columns > 20 else 5.5 if columns > 9 else 8.0 if columns > 3 else 24.0
-    height = 3.4 if rows > 90 else 3.0 if rows > 40 else 4.0
+    width = next((size for above, size in _BOX_WIDTHS if columns > above), _WIDEST_BOX)
+    height = next((size for above, size in _BOX_HEIGHTS if rows > above), _TALLEST_BOX)
     return width, height
 
 

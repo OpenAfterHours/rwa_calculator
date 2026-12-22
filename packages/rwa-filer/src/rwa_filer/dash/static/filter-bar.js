@@ -86,6 +86,12 @@
     }
   }
 
+  function step(down) {
+    if (menu.hidden) void ask();
+    else if (down) pick(picked + 1);
+    else pick(Math.max(picked, 0) - 1);
+  }
+
   input.addEventListener("focus", ask);
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(ask, 120); });
   input.addEventListener("blur", close);
@@ -97,8 +103,7 @@
       close();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (menu.hidden) ask();
-      else pick(picked < 0 && event.key === "ArrowUp" ? -1 : picked + (event.key === "ArrowDown" ? 1 : -1));
+      step(event.key === "ArrowDown");
     } else if (event.key === "Enter" && picked >= 0) {
       event.preventDefault();
       options()[picked].click();

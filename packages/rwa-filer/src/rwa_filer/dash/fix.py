@@ -24,7 +24,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from rwa_filer.dash.findings import KIND_HEADINGS, KIND_LABELS, KIND_NOTES, counted
-from rwa_filer.workflow.figure_search import coordinates
 from rwa_filer.workflow.triage import (
     KIND_CHECK,
     KIND_CORRECT,
@@ -190,7 +189,6 @@ def entry_page(findings: Findings, group: Group, wanted: int = COMPARISONS_SHOWN
     """One group of breaks, in full."""
     figure = group.figure
     note, issue = findings.issue(group)
-    first = next((address for item in group.breaks for address in item.cells), None)
     about = (figure.cell, *figure.also) if figure else ()
     return EntryPage(
         entry=findings.entry(group),
@@ -198,7 +196,7 @@ def entry_page(findings: Findings, group: Group, wanted: int = COMPARISONS_SHOWN
         comparisons=_comparisons(
             findings, group.breaks if group.kind != KIND_STRUCTURE else (), about, wanted
         ),
-        cell=figure.cell if figure else coordinates(first) if first else None,
+        cell=group.anchor,
         typed=_typed(figure.expected) if figure else "",
         data_type=findings.data_type(figure.cell) if figure else "",
         also=figure.also if figure else (),
@@ -236,31 +234,8 @@ def _lead(found: Triage) -> str:
     if not total:
         return "No rule that ran breaks on this return."
     first = next(kind for kind in KINDS if found.count(kind))
-    count, rest = found.count(first), total - found.count(first)
-    if first == KIND_CORRECT:
-        groups = len(found.of_kind(first))
-        causes = "They cause" if groups > 1 else "It causes"
-        opening = (
-            f"{causes} {counted(count, 'break')}, and there are no others."
-            if not rest
-            else f"{causes} {count:,} of the {counted(total, 'break')}."
-        )
-    elif first == KIND_STRUCTURE:
-        opening = "The taxonomy has no place for them, so the return cannot be filed yet."
-    elif first == KIND_CHECK:
-        one = "It fails" if count == 1 else f"It fails in {count:,} places"
-        fails = one if len(found.of_kind(first)) == 1 else "Each one fails"
-        opening = f"{fails}, and the return alone does not show which figure is wrong."
-    elif first == KIND_RULE:
-        opening = (
-            f"{counted(count, 'break')} {'comes' if count == 1 else 'come'} from published rules "
-            "that look wrong, not from your figures."
-        )
-    else:
-        opening = (
-            f"{counted(count, 'Warning')} {'needs' if count == 1 else 'need'} a reason when you "
-            "submit, if the figures are right."
-        )
+    rest = total - found.count(first)
+    opening = _opening(found, first)
     if not rest or first in (KIND_RULE, KIND_EXPLAIN):
         return opening
     left_alone = found.count(KIND_RULE) + found.count(KIND_EXPLAIN)
@@ -268,6 +243,33 @@ def _lead(found: Triage) -> str:
         needs = "needs" if rest == 1 else "need"
         return f"{opening} The other {rest:,} {needs} no change to your figures."
     return f"{opening} Work through the rest in the order below."
+
+
+def _opening(found: Triage, first: str) -> str:
+    """What the headline's own breaks come from; ``first`` is their kind."""
+    count, groups = found.count(first), len(found.of_kind(first))
+    if first == KIND_CORRECT:
+        causes = "They cause" if groups > 1 else "It causes"
+        total = len(found.breaks)
+        if count == total:
+            return f"{causes} {counted(count, 'break')}, and there are no others."
+        return f"{causes} {count:,} of the {counted(total, 'break')}."
+    if first == KIND_STRUCTURE:
+        return "The taxonomy has no place for them, so the return cannot be filed yet."
+    if first == KIND_CHECK:
+        one = "It fails" if count == 1 else f"It fails in {count:,} places"
+        fails = one if groups == 1 else "Each one fails"
+        return f"{fails}, and the return alone does not show which figure is wrong."
+    if first == KIND_RULE:
+        comes = "comes" if count == 1 else "come"
+        return (
+            f"{counted(count, 'break')} {comes} from published rules "
+            "that look wrong, not from your figures."
+        )
+    needs = "needs" if count == 1 else "need"
+    return (
+        f"{counted(count, 'Warning')} {needs} a reason when you submit, if the figures are right."
+    )
 
 
 def _bar_label(found: Triage, kind: str) -> str:

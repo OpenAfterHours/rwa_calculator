@@ -215,7 +215,7 @@ Cell semantics (recorded decisions, this slice):
   asymmetric dedicated flag names preserved), B31 adjustment/output-floor
   columns, and the provisions ladder (SCRA/GCRA sums falling back, when they
   net to ~0, to ``provision_held`` if the frame carries it else the sealed
-  ``provision_allocated`` — R10b; a value-dependent PER-CELL branch applied as
+  ``provision_allocated`` plus ``reporting_own_funds_reductions`` — R10b; a value-dependent PER-CELL branch applied as
   a module post-step). The Annex II §1.3 "(-)" negation covers
   the CRM substitution outflows 0040/0050/0060/0070 (both frameworks), B31's
   on-BS netting adjustment 0035 and slotting FCCM adjustments 0102/0103

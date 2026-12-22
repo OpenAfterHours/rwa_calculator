@@ -131,16 +131,16 @@ _BENEFICIAL_COL: str = "is_guarantee_beneficial"
 IRB_UNFUNDED_COL: str = "c08_prot_unfunded"
 IRB_BLOCK_COL: str = "c08_prot_block"
 
-# C 08.01/02 col 0060 "OTHER FUNDED CREDIT PROTECTION" — the Art. 232(1) /
-# Art. 200(1) list (third-party deposits, pledged life policies, instruments
-# repurchased on request), i.e. protection treated AS A GUARANTEE and therefore
-# acting on the OBLIGOR'S PD through substitution.
+# C 08.01/02 col 0060 "OTHER FUNDED CREDIT PROTECTION" — the Art. 200(1) protection
+# Art. 232 treats AS A GUARANTEE (third-party deposits and instruments repurchased on
+# request), which therefore acts on the OBLIGOR'S PD through substitution. A pledged
+# life policy is not: Art. 232(2)(b) gives it an LGD, so it is in col 0172.
 #
 # THE SEALED, ROUTED CARRIER — not the raw ``life_ins_collateral_value`` /
 # ``third_party_deposit_value`` pair. Those raw carriers say only that the
 # protection EXISTS; ``engine/crm/ofcp_routing.py`` decides whether it takes the
-# Art. 232 substitution route (here) or the AIRB LGD Modelling Collateral Method
-# route (:data:`OFCP_LGD_CARRIERS`, cols 0171/0172), and emits the substitution
+# Art. 232 substitution route (here) or the LGD route
+# (:data:`OFCP_LGD_CARRIERS`, cols 0171/0172), and emits the substitution
 # limb uncapped precisely so this block cap can size it jointly with cols
 # 0040/0050. Reading the raw pair here instead would double-count an amount the
 # router had already sent to 0171/0172, and would leave col 0060 reporting a

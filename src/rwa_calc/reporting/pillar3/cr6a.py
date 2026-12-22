@@ -24,11 +24,12 @@ Cell semantics (recorded keying decision, this slice):
   the SA exposures). Keyed on the raw class it was claimed by no row while the
   Total kept it.
 - Column a = EAD on the IRB-family origin approaches (foundation_irb /
-  advanced_irb / slotting); column b = EAD across all approaches; c/d are
-  the SA/IRB percentage pair derived from a and b (the SA share is exactly
-  b - a — the two approach subsets partition the row); e (% subject to a
-  roll-out plan) is the recorded constant 0.0 — roll-out plans are not
-  pipeline data.
+  advanced_irb / slotting); column b = EAD across all approaches; d is the IRB
+  share a / b. The SA share is split in two: e (% subject to a roll-out plan,
+  Art. 148) is the SA-treated legs ``kernel.sa_use_reason`` puts under a plan,
+  and c (% subject to permanent partial use, Art. 150(1)) is the rest, so
+  c + d + e = 100 on every row with exposure. The disclosure twin of C 08.07
+  columns 0030-0050.
 - Empty class rows report a/b = 0.0 with null percentages; the Total row
   spans the whole frame.
 
@@ -44,6 +45,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import polars as pl
 from watchfire import cites
 
 from rwa_calc.reporting.cellspec import (
@@ -52,17 +54,17 @@ from rwa_calc.reporting.cellspec import (
     RowPredicate,
     Sum,
     TemplateSpec,
+    WeightedAvg,
     execute,
 )
 from rwa_calc.reporting.kernel.art147 import ART147_CLASS_COL, with_art147_class
+from rwa_calc.reporting.kernel.sa_use_reason import ROLLOUT_REASON, sa_use_reason_expr
 from rwa_calc.reporting.metadata import ReportingContext
 from rwa_calc.reporting.pillar3.templates import CR6A_COLUMNS, get_cr6a_rows
 from rwa_calc.reporting.plans import SheetPlan
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-    import polars as pl
 
     from rwa_calc.reporting.pillar3.templates import P3Row
 
@@ -74,13 +76,20 @@ _SHEET_KEY = "cr6a"
 # (slotting is an IRB permission — templates and the retired imperative agree).
 _IRB_FAMILY: tuple[str, ...] = ("foundation_irb", "advanced_irb", "slotting")
 
+# 1.0 on an SA-treated leg under an Art. 148 roll-out plan, else 0.0; column e is
+# its exposure-weighted average.
+_ROLLOUT_COL = "cr6a_rollout"
 
-def _sa_percentage(cells: Mapping[str, float | None], _prior: bool) -> float | None:
-    """Column c = (b - a) / b x100 — the SA (non-IRB) share of the row."""
+
+def _permanent_partial_use_percentage(
+    cells: Mapping[str, float | None], _prior: bool
+) -> float | None:
+    """Column c = (b - a) / b x100 less column e: the SA share of the row that no
+    roll-out plan covers."""
     total = cells["b"]
     if total is None or total <= 0:
         return None
-    return (total - (cells["a"] or 0.0)) / total * 100.0
+    return (total - (cells["a"] or 0.0)) / total * 100.0 - (cells["e"] or 0.0)
 
 
 def _irb_percentage(cells: Mapping[str, float | None], _prior: bool) -> float | None:
@@ -89,11 +98,6 @@ def _irb_percentage(cells: Mapping[str, float | None], _prior: bool) -> float | 
     if total is None or total <= 0:
         return None
     return (cells["a"] or 0.0) / total * 100.0
-
-
-def _rollout_percentage(_cells: Mapping[str, float | None], _prior: bool) -> float | None:
-    """Column e — roll-out plans are not pipeline data; recorded 0.0."""
-    return 0.0
 
 
 def _membership(row: P3Row) -> RowPredicate | None:
@@ -133,9 +137,13 @@ def build_cr6a_spec(framework: str) -> TemplateSpec:
             Sum("reporting_ead"), predicate=irb_member, empty_cell="zero"
         )
         cells[(row.ref, "b")] = CellSpec(Sum("reporting_ead"), predicate=member, empty_cell="zero")
-        cells[(row.ref, "c")] = CellSpec(Formula(refs=("a", "b"), fn=_sa_percentage))
+        cells[(row.ref, "c")] = CellSpec(
+            Formula(refs=("a", "b", "e"), fn=_permanent_partial_use_percentage)
+        )
         cells[(row.ref, "d")] = CellSpec(Formula(refs=("a", "b"), fn=_irb_percentage))
-        cells[(row.ref, "e")] = CellSpec(Formula(refs=(), fn=_rollout_percentage))
+        cells[(row.ref, "e")] = CellSpec(
+            WeightedAvg(_ROLLOUT_COL, weight="reporting_ead", scale=100.0), predicate=member
+        )
     return TemplateSpec(
         name="cr6a",
         rows=rows,
@@ -176,11 +184,22 @@ def cr6a_plans(
     return {
         _SHEET_KEY: SheetPlan(
             spec=spec,
-            frame=with_art147_class(results.collect(), framework),
+            frame=_with_rollout_flag(with_art147_class(results.collect(), framework)),
             ctx=ReportingContext(),
             negative_cols=frozenset(),
         )
     }
+
+
+def _with_rollout_flag(data: pl.DataFrame) -> pl.DataFrame:
+    """Mark the SA-treated legs under a roll-out plan (``_ROLLOUT_COL``). A frame
+    that seals no origin approach marks none, and column a finds none on IRB."""
+    cols = set(data.columns)
+    if "reporting_approach_origin" not in cols:
+        return data.with_columns(pl.lit(0.0).alias(_ROLLOUT_COL))
+    on_irb = pl.col("reporting_approach_origin").is_in(list(_IRB_FAMILY)).eq_missing(pl.lit(True))
+    under_plan = sa_use_reason_expr(cols).eq_missing(pl.lit(ROLLOUT_REASON))
+    return data.with_columns((~on_irb & under_plan).cast(pl.Float64).alias(_ROLLOUT_COL))
 
 
 def generate_cr6a(

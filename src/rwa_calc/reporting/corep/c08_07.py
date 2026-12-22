@@ -37,12 +37,16 @@ Cell semantics (recorded decisions):
 - Cols 0030/0040/0050 are DPM FRACTIONS, not 0-100 percentages — see
   ``_pct_ppu`` for the instruction text and the published bounds.
 - Col 0040 ("% subject to a roll-out plan", CRR Art. 148) carves the roll-out
-  slice out of the SA coverage: the SA-treated legs (``~c0807_irb``) flagged by
-  the optional ``is_under_irb_rollout`` INPUT column go to 0040 and col 0030 drops
-  to permanent-partial-use only (Art. 150), preserving 0030 + 0040 == the whole SA
-  share. Absent the input column the slice is empty, 0040 = 0.0 and 0030 keeps the
-  whole SA share. Col 0040 first carries the roll-out EAD Sum and is rescaled to a
-  fraction post-execute (``_c08_07_rollout_pct``).
+  slice out of the SA coverage: the SA-treated legs (``~c0807_irb``) that the
+  input puts under an Art. 148 plan go to 0040 and col 0030 drops to
+  permanent-partial-use only (Art. 150), preserving 0030 + 0040 == the whole SA
+  share. The input says so on the permission (``ppu_reason``) or on the exposure
+  (``is_under_irb_rollout``); ``kernel.sa_use_reason`` gives C 07.00 row 0060 and
+  this column one answer. With neither the slice is empty, 0040 = 0.0 and 0030
+  keeps the whole SA share. Col 0040 first carries the roll-out EAD Sum and is
+  rescaled to a fraction post-execute (``_c08_07_rollout_pct``).
+- OF 08.07 cols 0070-0130 split the SA RWEA by the permission's legal basis
+  (``_RWEA_REASON_COLS``); 0140 "Other" is what is left (``_other_sa_rwea``).
 - Empty real-class rows keep 0.0 in their AMOUNT columns — the opposite of
   C 07.00's empty-subset rule; only the FIXED structural-null set is nulled
   (``_null_fixed_rows``). Their three SHARE columns (0030/0040/0050) are EMPTY,
@@ -75,6 +79,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.domain.enums import PpuReason
 from rwa_calc.reporting.cellspec import (
     CellSpec,
     Formula,
@@ -91,6 +96,7 @@ from rwa_calc.reporting.corep.templates import (
 )
 from rwa_calc.reporting.kernel import own_rwea, pick
 from rwa_calc.reporting.kernel.art147 import ART147_CLASS_COL, with_art147_class
+from rwa_calc.reporting.kernel.sa_use_reason import ROLLOUT_REASON, sa_use_reason_expr
 from rwa_calc.reporting.metadata import ReportingContext
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -102,6 +108,21 @@ if TYPE_CHECKING:
 _C08_07_SHEET_KEY = "c08_07"
 
 _Terms = tuple[tuple[str, str | bool], ...]
+
+# An SA-treated leg's reason for being on SA; null on an IRB leg.
+_REASON_COL = "c0807_sa_reason"
+
+# OF 08.07 RWEA column -> the reason it reports (PS1/26 Annex II §3.3.10.2, columns
+# 0070-0130). Everything else on SA is column 0140, "Other".
+_RWEA_REASON_COLS: dict[str, str] = {
+    "0070": PpuReason.ART_150_1_E.value,
+    "0080": PpuReason.ART_150_1_K_I.value,
+    "0090": PpuReason.ART_150_1_K_II.value,
+    "0100": PpuReason.ART_150_1_K_III.value,
+    "0110": PpuReason.ART_150_1_L_I.value,
+    "0120": PpuReason.ART_150_1_L_II.value,
+    "0130": ROLLOUT_REASON,
+}
 
 
 class _Row:
@@ -138,6 +159,7 @@ def generate_c08_07(
     optional ``is_under_irb_rollout`` INPUT column, carved out of col 0030
     (permanent partial use, Art. 150) so 0030 + 0040 == the whole SA coverage;
     with no roll-out input col 0040 is 0.0 and 0030 keeps the whole SA share.
+    OF 08.07 splits the SA RWEA over cols 0070-0140 by the same reason.
     Rows with no exposure class binding (and no aggregate rule) render ALL-NULL;
     empty real-class rows stay 0.0 — the opposite split from C 07.00. The B31
     materiality columns 0160-0180 are structurally null regardless of reporting
@@ -186,19 +208,12 @@ def _c08_07_prepared(
     data = with_art147_class(data, framework).with_columns(
         pl.col(approach_col).is_in(sorted(C08_07_IRB_APPROACHES)).alias("c0807_irb")
     )
-    # CRR Art. 148/150 roll-out-plan discriminator (col 0040): an SA-treated leg
-    # (``~c0807_irb``) that the firm's approved sequential-implementation plan
-    # schedules to move to IRB. Derived ONLY when the optional input flag is
-    # present — an absent flag leaves ``c0807_rollout`` off the frame, so the
-    # tolerant col-0040 predicate matches nothing (0.0) and col 0030 keeps the
-    # whole SA share, byte-identical to the pre-R14 output.
-    rollout_col = pick(cols, "is_under_irb_rollout")
-    if rollout_col is not None:
-        data = data.with_columns(
-            (~pl.col("c0807_irb") & pl.col(rollout_col).fill_null(value=False)).alias(
-                "c0807_rollout"
-            )
-        )
+    # Why an SA-treated leg (``~c0807_irb``) is on SA: the roll-out share (col
+    # 0040) and the OF 08.07 RWEA split (cols 0070-0130). A leg with no stated
+    # reason stays null here and lands in cols 0030 / 0140.
+    data = data.with_columns(
+        pl.when(~pl.col("c0807_irb")).then(sa_use_reason_expr(cols)).alias(_REASON_COL)
+    )
     rwa_col = own_rwea(cols, "rwa_final", "rwa_post_factor", "rwa")
     row_defs = get_c08_07_rows(framework)
     spec, null_rows = _c08_07_spec(row_defs, ART147_CLASS_COL, ead_col, rwa_col, framework)
@@ -215,7 +230,7 @@ def c08_07_plans(
 
     C 08.07 has no sheet axis, so its one plan keys under the canonical
     single-frame key. The plan frame is the FULL prepared population (carrying
-    the derived ``c0807_irb`` / ``c0807_rollout`` discriminators) and each cell's
+    the derived ``c0807_irb`` / ``c0807_sa_reason`` discriminators) and each cell's
     own predicate narrows it. C 08.07 has no "(-)"-labelled deduction column, so
     ``negative_cols`` is empty. The two post-execute passes
     (``_c08_07_rollout_pct`` rescaling col 0040 to a percentage,
@@ -295,13 +310,14 @@ def _c08_07_spec(
             continue
         total_pred = RowPredicate(equals=class_terms, any_of=union)
         irb_pred = RowPredicate(equals=(*class_terms, ("c0807_irb", True)), any_of=union)
-        rollout_pred = RowPredicate(equals=(*class_terms, ("c0807_rollout", True)), any_of=union)
+        rollout_pred = RowPredicate(
+            equals=(*class_terms, (_REASON_COL, ROLLOUT_REASON)), any_of=union
+        )
         cells[(row_ref, "0010")] = CellSpec(Sum(ead_col), predicate=irb_pred)
         cells[(row_ref, "0020")] = CellSpec(Sum(ead_col), predicate=total_pred)
         # Col 0040 first carries the roll-out-plan EAD (SA-treated AND under an
         # Art. 148 plan); ``_c08_07_rollout_pct`` rescales it to a percentage of
-        # the row total post-execute. A frame without ``c0807_rollout`` makes the
-        # tolerant predicate match nothing -> 0.0 (permanent-partial-use only).
+        # the row total post-execute.
         cells[(row_ref, "0040")] = CellSpec(Sum(ead_col), predicate=rollout_pred)
         cells[(row_ref, "0030")] = CellSpec(Formula(refs=("0010", "0020", "0040"), fn=_pct_ppu))
         cells[(row_ref, "0050")] = CellSpec(Formula(refs=("0010", "0020"), fn=_pct_irb))
@@ -309,7 +325,16 @@ def _c08_07_spec(
             if rwa_col is not None:
                 cells[(row_ref, "0060")] = CellSpec(Sum(rwa_col), predicate=total_pred)
                 cells[(row_ref, "0150")] = CellSpec(Sum(rwa_col), predicate=irb_pred)
-                cells[(row_ref, "0140")] = CellSpec(Formula(refs=("0060", "0150"), fn=_sa_rwea))
+                for ref, reason in _RWEA_REASON_COLS.items():
+                    cells[(row_ref, ref)] = CellSpec(
+                        Sum(rwa_col),
+                        predicate=RowPredicate(
+                            equals=(*class_terms, (_REASON_COL, reason)), any_of=union
+                        ),
+                    )
+                cells[(row_ref, "0140")] = CellSpec(
+                    Formula(refs=("0060", *_RWEA_REASON_COLS, "0150"), fn=_other_sa_rwea)
+                )
             for ref in ("0160", "0170", "0180"):
                 cells[(row_ref, ref)] = CellSpec(Formula(refs=(), fn=_const(None)))
     spec = TemplateSpec(
@@ -376,11 +401,15 @@ def _c08_07_rollout_pct(frame: pl.DataFrame) -> pl.DataFrame:
     return frame.with_columns(pct.alias("0040"))
 
 
-def _sa_rwea(cells: Mapping[str, float | None], _prior: bool) -> float | None:
-    """B31 0140 = SA RWEA lumped as "other" (total 0060 minus IRB 0150 —
-    no ``sa_use_reason`` carrier exists, so 0070-0130 stay 0.0 and the
-    additive identity 0060 = Σ(0070..0140) + 0150 holds by construction)."""
-    return (cells["0060"] or 0.0) - (cells["0150"] or 0.0)
+def _other_sa_rwea(cells: Mapping[str, float | None], _prior: bool) -> float | None:
+    """B31 0140 = the SA RWEA no permission or roll-out plan accounts for: the
+    total less the reason columns 0070-0130 and the IRB column 0150, so
+    0060 = Σ(0070..0150) holds by construction (Annex II ¶84). "Institutions
+    shall usually leave this column blank" — a figure here says that the input
+    names no reason (``model_permissions.ppu_reason``) for those exposures, or
+    names an Art. 150(1) point PS1/26 deleted."""
+    named = sum(cells[ref] or 0.0 for ref in (*_RWEA_REASON_COLS, "0150"))
+    return (cells["0060"] or 0.0) - named
 
 
 def _null_fixed_rows(frame: pl.DataFrame, row_refs: list[str]) -> pl.DataFrame:

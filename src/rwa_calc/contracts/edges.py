@@ -2342,6 +2342,9 @@ SA_BRANCH_EDGE: EdgeContract = EdgeContract(
         "original_maturity_years": EdgeColumn(dtype=pl.Float64),
         "residual_maturity_years": EdgeColumn(dtype=pl.Float64),
         "sl_project_phase": EdgeColumn(dtype=pl.String),
+        # The specific part of ``provision_allocated``, which C 09.01 reports apart from
+        # the general part (cols 0055 / 0050).
+        "provision_specific_allocated": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 110"),
         "ead_calculation_method": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "pre_fcsm_risk_weight": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         # PS1/26 Art. 110A / 122(4) audit flag: True where the due-diligence override
@@ -2730,6 +2733,23 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
                 "(the carrier is absent upstream) — NOT a zero amount; must NOT "
                 "be filled to 0.0"
             ),
+        ),
+        # The parts of the Art. 159 comparison amount, by type: C 09.01/02 cols
+        # 0055/0050/0061, and the whole of it in C 08 and Pillar 3 CR6.
+        "reporting_specific_provision": EdgeColumn(
+            dtype=pl.Float64,
+            citation="CRR Art. 110",
+            null_meaning="no provision was resolved for this leg (a counterparty credit risk row)",
+        ),
+        "reporting_general_provision": EdgeColumn(
+            dtype=pl.Float64,
+            citation="CRR Art. 110",
+            null_meaning="no provision was resolved for this leg (a counterparty credit risk row)",
+        ),
+        "reporting_own_funds_reductions": EdgeColumn(
+            dtype=pl.Float64,
+            citation=_CITE_CRR_159,
+            null_meaning="the input states no additional value adjustment or other reduction",
         ),
         # Phase 7 decision F8 (recorded): the additive per-leg substitution
         # relief, ead_final x guarantee_benefit_rw (borrower-basis RW minus

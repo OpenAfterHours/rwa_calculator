@@ -130,7 +130,7 @@ docs/plans/phase7-declarative-reporting.md §6):
   collateral in cols 0130 / 0140 and the chain nets once, unchanged. See
   ``_reports_netting_apart``.
 - COLLATERAL IS CAPPED AT THE EXPOSURE IT SECURES (recorded fix, 2026-11-13).
-  Col 0130 is each exposure's Cvam, no more than its own share of col 0110;
+  Col 0130 is each exposure's Cvam, no more than its own share of cols 0110-0120;
   col 0140 is the adjustment as calculated; both are zero on a Simple-Method
   row, whose collateral is col 0070. Summed whole and floored only at the cell,
   one loan's unused collateral came off every other loan (col 0150 < col 0200,
@@ -244,6 +244,18 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
+from rwa_calc.reporting.corep.c07_collateral import (
+    COLLATERAL_ADJUSTED_COL,
+    COLLATERAL_MARKET_COL,
+    EXPOSURE_VOL_ADJ_COL,
+    FCSM_CARRIER,
+    FIN_COLLATERAL_COL,
+    HE_COL,
+    NETTING_ADJUSTED_COL,
+    VOL_MAT_ADJ_COL,
+    exposure_volatility_expr,
+    financial_collateral_exprs,
+)
 from rwa_calc.reporting.corep.c07_ecai import ECAI_EXCLUDED_SHEETS, lending_assessments
 from rwa_calc.reporting.corep.c07_rw_bands import (
     RW_BAND_COL,
@@ -294,6 +306,12 @@ from rwa_calc.reporting.kernel import (
     sheet_axis,
 )
 from rwa_calc.reporting.kernel.bases import ORIGIN_APPROACH_SOURCE, in_origin_approaches
+from rwa_calc.reporting.kernel.sa_use_reason import (
+    PERMANENT_PARTIAL_USE_PREFIX,
+    ROLLOUT_REASON,
+    SA_USE_REASON_INPUTS,
+    sa_use_reason_expr,
+)
 from rwa_calc.reporting.metadata import SUBSTITUTION_INFLOW_RW_PREFIX, ReportingContext
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -401,24 +419,8 @@ _OFF_BS_ADJUSTED_COL: str = "c07_off_bs_pre_conversion"
 # mortgage put 666,667 of property against a 400,000 exposure).
 _OFCP_CARRIERS: tuple[str, ...] = ("life_ins_collateral_value", "third_party_deposit_value")
 
-# Col 0070 "(-) Financial collateral: Simple method" (Art. 222(1)-(2)).
-_FCSM_CARRIER: str = "fcsm_collateral_value"
-
-# The Financial Collateral Comprehensive Method valuations (cols 0130 / 0140)
-# and the on-balance-sheet netting PART of each — Art. 219 makes the netted
-# deposit synthetic cash collateral, so the collateral columns include it. See
-# the module docstring ("ON-BALANCE-SHEET NETTING IS DEDUCTED ONCE").
-_COLLATERAL_ADJUSTED_COL: str = "collateral_adjusted_value"
-_COLLATERAL_MARKET_COL: str = "collateral_market_value"
-_NETTING_ADJUSTED_COL: str = "on_bs_netting_adjusted_value"
-_NETTING_ALLOCATION_COL: str = "on_bs_netting_amount"
-# Derived per row by ``_prepare``: col 0035's capped reduction (Basel 3.1 only),
-# col 0130's Cvam (the deposit taken out under Basel 3.1; capped at the exposure
-# it secures in both regimes) and col 0140's adjustment. See the module docstring
-# ("COLLATERAL IS CAPPED AT THE EXPOSURE IT SECURES").
+# Derived per row by ``_prepare``: col 0035's capped reduction (Basel 3.1 only).
 _NETTING_REDUCTION_COL: str = "c07_netting"
-_FIN_COLLATERAL_COL: str = "c07_fin_collateral"
-_VOL_MAT_ADJ_COL: str = "c07_vol_mat_adj"
 
 # The four per-row substitution-block magnitudes ``_protection_exprs`` derives
 # (cols 0050-0080, already capped together at the row's exposure). The col 0130
@@ -601,15 +603,16 @@ def _net_after_substitution(cells: Mapping[str, float | None], _prior: bool) -> 
 
 
 def _fully_adjusted(cells: Mapping[str, float | None], _prior: bool) -> float | None:
-    """0150 = max(0, 0110 - 0130).
+    """0150 = max(0, 0110 + 0120 - 0130).
 
     E* is floored at zero PER EXPOSURE (Art. 223(5)), and that floor is applied
-    where it belongs — col 0130 is capped at each exposure's own share of col
-    0110 (``_collateral_cap_expr``), so ``0110 - 0130`` is already a sum of
-    non-negative terms and this cell-level ``max`` never binds. It used to be the
-    only floor, which let one loan's unused collateral reduce every other loan.
+    where it belongs — col 0130 is capped at each exposure's own share of cols
+    0110 + 0120 (``_collateral_cap_expr``), so the sum is already of non-negative
+    terms and this cell-level ``max`` never binds. It used to be the only floor,
+    which let one loan's unused collateral reduce every other loan.
     """
-    return max(0.0, (cells["0110"] or 0.0) - (cells["0130"] or 0.0))
+    exposure = (cells["0110"] or 0.0) + (cells["0120"] or 0.0)
+    return max(0.0, exposure - (cells["0130"] or 0.0))
 
 
 @cites("PS1/26, paragraph 1.3")
@@ -1008,13 +1011,14 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
         exprs.append(pl.col("is_income_producing").fill_null(value=False).alias("c07_md"))
 
     exprs.extend(re_limb_exprs(cols, prefix="c07"))  # the Art. 124 limb (rows 0330-0360)
-    if "ppu_reason" in cols:
+    if SA_USE_REASON_INPUTS & cols:  # rows 0050 / 0060, one answer with C 08.07
+        reason = sa_use_reason_expr(cols)
         exprs.append(
-            pl.col("ppu_reason")
-            .str.starts_with("art_150_1_")
+            reason.str.starts_with(PERMANENT_PARTIAL_USE_PREFIX)
             .fill_null(value=False)
             .alias("c07_ppu")
         )
+        exprs.append(reason.eq_missing(pl.lit(ROLLOUT_REASON)).alias("c07_rollout"))
     if "sa_cqs" in cols:
         exprs.append(pl.col("sa_cqs").is_not_null().alias("c07_rated"))
 
@@ -1065,7 +1069,7 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
 
     # Financial collateral: col 0130's Cvam and col 0140 = market - Cvam.
     netting_apart = _reports_netting_apart(cols, is_b31=framework == "BASEL_3_1")
-    exprs.extend(_financial_collateral_exprs(cols, netting_apart=netting_apart))
+    exprs.extend(financial_collateral_exprs(cols, netting_apart=netting_apart))
 
     # The null-safe infrastructure discriminator col 0216 excludes on, so the two
     # "(-)" columns stay disjoint. Derived on its own source-column gate rather
@@ -1150,11 +1154,19 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
     if netting_apart:
         second_pass.append(_netting_reduction_expr(prepared_cols))
     prepared = prepared.with_columns(second_pass)
-    # Third pass: col 0130's cap is what the exposure has LEFT after col 0035 and
-    # the substitution block, both derived by the second pass.
-    collateral_cap = _collateral_cap_expr(set(prepared.columns), netting_apart=netting_apart)
+    # Third pass: cols 0120 and 0130 read what the exposure has LEFT after col 0035
+    # and the substitution block, both derived by the second pass.
+    prepared_cols = set(prepared.columns)
+    exposure_left = _exposure_left_expr(prepared_cols, netting_apart=netting_apart)
+    third_pass = [
+        pl.lit(0.0).alias(EXPOSURE_VOL_ADJ_COL)
+        if exposure_left is None
+        else exposure_volatility_expr(prepared_cols, exposure_left).alias(EXPOSURE_VOL_ADJ_COL)
+    ]
+    collateral_cap = _collateral_cap_expr(prepared_cols, netting_apart=netting_apart)
     if collateral_cap is not None:
-        prepared = prepared.with_columns(collateral_cap)
+        third_pass.append(collateral_cap)
+    prepared = prepared.with_columns(third_pass)
     if framework == "BASEL_3_1" and _OFF_BS_GROSS_COL in cols:
         prepared = prepared.with_columns(_off_balance_pre_conversion(set(prepared.columns)))
     return prepared
@@ -1170,7 +1182,7 @@ def _off_balance_pre_conversion(cols: set[str]) -> pl.Expr:
     capped collateral contributes to c0130. c0010 remains gross.
     """
     adjusted = pl.col(_OFF_BS_GROSS_COL)
-    for column in (_OFF_BS_PROVISION_COL, _FIN_COLLATERAL_COL):
+    for column in (_OFF_BS_PROVISION_COL, FIN_COLLATERAL_COL):
         if column in cols:
             adjusted = adjusted - pl.col(column).fill_null(0.0)
     return adjusted.clip(lower_bound=0.0).alias(_OFF_BS_ADJUSTED_COL)
@@ -1190,71 +1202,7 @@ def _reports_netting_apart(cols: set[str], *, is_b31: bool) -> bool:
     cap), so they cannot disagree; ``_row_cells`` binds col 0035 on the regime
     alone, because an underived reduction is the structural null it should be.
     """
-    return is_b31 and _NETTING_ADJUSTED_COL in cols
-
-
-@cites("PS1/26 Art. 223")
-def _financial_collateral_exprs(cols: set[str], *, netting_apart: bool) -> list[pl.Expr]:
-    """Per-row magnitudes for cols 0130 (Cvam, UNCAPPED) and 0140 (market value - Cvam).
-
-    PS1/26 Annex II: col 0130 is the "Financial collateral adjusted value (Cvam)"
-    and col 0140 the "joint impact of volatility and maturity adjustments
-    (Cvam-C)" — an "of which" of col 0130. PS1/26 Art. 223(3) starts the
-    comprehensive method from E = "where Article 219 applies, the exposure value
-    calculated in accordance with that Article", so where col 0035 has already
-    taken the netted deposit off the exposure (``netting_apart``) BOTH columns
-    are the collateral that is NOT the deposit: each collateral carrier less its
-    netting part. Otherwise they are the collateral carriers as sealed.
-
-    BOTH ARE ZERO ON A SIMPLE-METHOD ROW. Annex II: cols 0120-0140 "shall be
-    reported for exposures subject to the Financial Collateral Comprehensive
-    Method", and EBA Q&A 2015_2010 puts Simple-Method collateral in cols 050-100
-    (here col 0070). For an SA row under Art. 222 the engine zeroes
-    ``collateral_adjusted_value`` (the method does not reduce the exposure
-    value) and KEEPS ``collateral_market_value``, so market less adjusted
-    reported the whole collateral as a "volatility and maturity adjustment" under
-    a col 0130 of zero (``boe_b0555``). See ``_under_comprehensive_method``.
-
-    Col 0130's Cvam is capped at the exposure it secures afterwards, by
-    ``_collateral_cap_expr``; col 0140 is not (it is reported as calculated).
-    """
-
-    def money(column: str) -> pl.Expr:
-        return pl.col(column).fill_null(0.0) if column in cols else pl.lit(0.0)
-
-    adjusted = money(_COLLATERAL_ADJUSTED_COL)
-    market = money(_COLLATERAL_MARKET_COL)
-    if netting_apart:
-        adjusted = adjusted - money(_NETTING_ADJUSTED_COL)
-        market = market - money(_NETTING_ALLOCATION_COL)
-
-    comprehensive = _under_comprehensive_method(cols)
-    exprs: list[pl.Expr] = []
-    if _COLLATERAL_ADJUSTED_COL in cols:
-        exprs.append(
-            pl.when(comprehensive).then(adjusted).otherwise(0.0).alias(_FIN_COLLATERAL_COL)
-        )
-    if _COLLATERAL_MARKET_COL in cols:
-        exprs.append(
-            pl.when(comprehensive).then(market - adjusted).otherwise(0.0).alias(_VOL_MAT_ADJ_COL)
-        )
-    return exprs
-
-
-def _under_comprehensive_method(cols: set[str]) -> pl.Expr:
-    """True on a row whose collateral the Financial Collateral Comprehensive Method values.
-
-    The Art. 191A election is firm-wide and the ledger states it per row:
-    ``engine/crm/simple_method.py::compute_fcsm_columns`` runs only under the
-    Simple Method and writes a non-null ``fcsm_collateral_value`` on every
-    exposure (``0.0`` where nothing is pledged); under the Comprehensive Method
-    the carrier is never produced and the sealed ledger carries it as a typed
-    null. A frame without the column (a synthetic or projected extract) has no
-    Simple Method on it at all.
-    """
-    if _FCSM_CARRIER not in cols:
-        return pl.lit(value=True)
-    return pl.col(_FCSM_CARRIER).is_null()
+    return is_b31 and NETTING_ADJUSTED_COL in cols
 
 
 @cites("CRR Art. 223")
@@ -1280,21 +1228,34 @@ def _collateral_cap_expr(cols: set[str], *, netting_apart: bool) -> pl.Expr | No
     in line with validation rule v0307_m", col 0140 left as calculated (its
     worked example caps c130 from -110 to -105 and keeps c140 at -10).
 
-    The cap is the row's own share of col 0110 — its exposure net of provisions
-    (``_net_exposure_basis``), less the netted deposit col 0035 already took
-    (Basel 3.1) and less the covered part the substitution block moved out —
-    which is EVA, col 0120 (the exposure volatility adjustment) not being
-    modelled. Under CRR the netted deposit is part of the Cvam being capped.
-    Uncapped (None) on a frame with no gross carrier, as col 0035 is.
+    The cap is EVA, the row's own share of cols 0110 + 0120 (``_exposure_left_expr``
+    and ``exposure_volatility_expr``). Under CRR the netted deposit is part of the
+    Cvam being capped. Uncapped (None) on a frame with no gross carrier, as col
+    0035 is.
+    """
+    remaining = _exposure_left_expr(cols, netting_apart=netting_apart)
+    if remaining is None or FIN_COLLATERAL_COL not in cols:
+        return None
+    adjusted_exposure = remaining + exposure_volatility_expr(cols, remaining)
+    return pl.min_horizontal(pl.col(FIN_COLLATERAL_COL), adjusted_exposure).alias(
+        FIN_COLLATERAL_COL
+    )
+
+
+def _exposure_left_expr(cols: set[str], *, netting_apart: bool) -> pl.Expr | None:
+    """The row's own share of col 0110 — or None on a frame with no gross carrier.
+
+    Its exposure net of provisions (``_net_exposure_basis``), less the netted deposit
+    col 0035 already took (Basel 3.1) and less the covered part the substitution block
+    moved out: the E that Art. 223(3) adjusts.
     """
     basis = _net_exposure_basis(cols, _GROSS_CARRIERS)
-    if basis is None or _FIN_COLLATERAL_COL not in cols:
+    if basis is None:
         return None
     taken = [pl.col(col) for col in _SUBSTITUTION_BLOCK_COLS]
     if netting_apart:
         taken.append(pl.col(_NETTING_REDUCTION_COL))
-    remaining = (basis - pl.sum_horizontal(taken)).clip(lower_bound=0.0)
-    return pl.min_horizontal(pl.col(_FIN_COLLATERAL_COL), remaining).alias(_FIN_COLLATERAL_COL)
+    return (basis - pl.sum_horizontal(taken)).clip(lower_bound=0.0)
 
 
 @cites("PS1/26 Art. 219")
@@ -1315,7 +1276,7 @@ def _netting_reduction_expr(cols: set[str]) -> pl.Expr:
     credit risk adjustments". It is the basis the substitution block is capped
     on. Uncapped on a frame with no gross carrier.
     """
-    reduction = pl.col(_NETTING_ADJUSTED_COL).fill_null(0.0)
+    reduction = pl.col(NETTING_ADJUSTED_COL).fill_null(0.0)
     basis = _net_exposure_basis(cols, _GROSS_CARRIERS)
     if basis is not None:
         reduction = pl.min_horizontal(reduction, basis)
@@ -1393,7 +1354,7 @@ def _protection_exprs(cols: set[str]) -> list[pl.Expr]:
         guarantee = pl.when(applied).then(guarantee).otherwise(pl.lit(0.0))
         credit_derivative = pl.when(applied).then(credit_derivative).otherwise(pl.lit(0.0))
 
-    fcsm = pl.col(_FCSM_CARRIER).fill_null(0.0) if _FCSM_CARRIER in cols else pl.lit(0.0)
+    fcsm = pl.col(FCSM_CARRIER).fill_null(0.0) if FCSM_CARRIER in cols else pl.lit(0.0)
     if _FCSM_APPLIED_COL in cols:  # a DECLINED Simple-Method leg (docstring; P1.346)
         fcsm = pl.when(pl.col(_FCSM_APPLIED_COL) == True).then(fcsm).otherwise(0.0)  # noqa: E712
     ofcp_parts = [pl.col(col).fill_null(0.0) for col in _OFCP_CARRIERS if col in cols]
@@ -1735,7 +1696,7 @@ def _terms_for_row(  # noqa: PLR0911, PLR0912, C901 - a direct table of the reti
         if ref == "0050":
             return _terms(("c07_ppu", True))
         if ref == "0060":
-            return _terms(("ppu_reason", "art_148_rollout"))
+            return _terms(("c07_rollout", True))
         return None
     if section_index == 1:
         if ref == "0070":
@@ -1962,8 +1923,8 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
         "0060": CellSpec(Sum("c07_prot_credit_derivative"), predicate=member),
         "0070": (
             CellSpec(Sum("c07_prot_fcsm"), predicate=member)
-            if _FCSM_CARRIER in cols
-            else CellSpec(SafeSum((_FCSM_CARRIER,)), predicate=member)
+            if FCSM_CARRIER in cols
+            else CellSpec(SafeSum((FCSM_CARRIER,)), predicate=member)
         ),
         "0080": (
             CellSpec(Sum("c07_prot_other_funded"), predicate=member)
@@ -1972,26 +1933,26 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
         ),
         "0090": CellSpec(Formula(refs=("0050", "0060", "0070", "0080"), fn=_substitution_outflow)),
         "0110": CellSpec(Formula(refs=("0040", "0090", "0100"), fn=_net_after_substitution)),
-        "0120": CellSpec(Formula(refs=(), fn=_const(0.0))),
+        "0120": (
+            CellSpec(Sum(EXPOSURE_VOL_ADJ_COL), predicate=member)
+            if HE_COL in cols
+            else CellSpec(Formula(refs=(), fn=_const(0.0)))
+        ),
         # Col 0130: each exposure's Cvam capped at what it secures, with the netted
         # deposit taken out where col 0035 reports it (Basel 3.1) and nothing on a
-        # Simple-Method row (``_financial_collateral_exprs`` / ``_collateral_cap_expr``).
+        # Simple-Method row (``financial_collateral_exprs`` / ``_collateral_cap_expr``).
         # The sealed carrier stays the binding on a frame without it, where it is
         # the recorded structural null.
         "0130": CellSpec(
-            Sum(
-                _FIN_COLLATERAL_COL
-                if _COLLATERAL_ADJUSTED_COL in cols
-                else _COLLATERAL_ADJUSTED_COL
-            ),
+            Sum(FIN_COLLATERAL_COL if COLLATERAL_ADJUSTED_COL in cols else COLLATERAL_ADJUSTED_COL),
             predicate=member,
         ),
         "0140": (
-            CellSpec(Sum(_VOL_MAT_ADJ_COL), predicate=member)
-            if _COLLATERAL_MARKET_COL in cols
+            CellSpec(Sum(VOL_MAT_ADJ_COL), predicate=member)
+            if COLLATERAL_MARKET_COL in cols
             else CellSpec(Formula(refs=(), fn=_const(None)))
         ),
-        "0150": CellSpec(Formula(refs=("0110", "0130"), fn=_fully_adjusted)),
+        "0150": CellSpec(Formula(refs=("0110", "0120", "0130"), fn=_fully_adjusted)),
         # Col 0200 onwards are POST-basis. Annex II defines col 0200 as the
         # "exposure value after taking into account value adjustments, ALL CREDIT
         # RISK MITIGANTS and conversion factors that is to be assigned to risk

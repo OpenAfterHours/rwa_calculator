@@ -6,8 +6,8 @@ Pipeline position:
 
 Key responsibilities:
 - Decide, once per run, whether Art. 200(1) protection reports through the
-  Art. 232 substitution block (C 08.01/02 col 0060) or through the A-IRB LGD
-  Modelling Collateral Method block (cols 0171/0172/0173)
+  Art. 232 substitution block (C 08.01/02 col 0060) or through the
+  LGD-estimates block (cols 0171/0172/0173)
 - Emit the three mutually-exclusive-by-construction reporting carriers that
   the aggregator seals for those cells
 
@@ -16,7 +16,19 @@ blocks mutually exclusive per leg: "Other funded credit protection that is
 treated as a guarantee in accordance with Article 232 ... shall be included.
 ... Other funded credit protection recognised by firms applying the AIRB
 approach and using the LGD Modelling Collateral Method shall be reported in
-columns 0171, 0172 and 0173." Which route applies turns on the run-level
+columns 0171, 0172 and 0173."
+
+A LIFE POLICY IS NEVER TREATED AS A GUARANTEE. Art. 232(1) gives that treatment to
+a third-party deposit and Art. 232(4) to an instrument repurchased on request;
+Art. 232(2)(b) gives a life policy on an F-IRB exposure an LGD of 40%. So on every
+IRB leg a policy reports in col 0172: PS1/26 Annex II col 0060 "protection that i[s]
+not treated as a guarantee ... shall be reported in 0172" and col 0170 "For other
+funded credit protection recognised by applying the FIRB approach ... in accordance
+with Article 232(2), institutions shall report life insurance policies according to
+the current surrender value"; CRR Annex II col 0060 "Where an adjustment is made in
+the LGD, that amount shall be reported in column 170".
+
+For the deposit, which route applies turns on the run-level
 ``AIRBCollateralMethod`` election, and that election never reaches the COREP
 generator — ``generate_c08_01`` and siblings take only
 ``(results, cols, framework, errors)``. Re-deriving it in ``reporting/`` would
@@ -42,8 +54,8 @@ risk weight for the Basel 3.1 output floor; the blend is benefit-only capped, so
 it could only lower that floor wherever it binds. It needs its own review and
 its own regression evidence against the floor.
 
-``life_ins_collateral_value`` is not gated, so col 0172 populates on an A-IRB
-leg and the published cols 0170-0173 rules stop passing vacuously.
+``life_ins_collateral_value`` is not gated, so col 0172 populates on both IRB
+approaches and the published cols 0170-0173 rules stop passing vacuously.
 
 References:
     CRR Art. 200(1): other funded credit protection (deposits, life policies,
@@ -94,13 +106,14 @@ def route_other_funded_protection(
     carrier                         cell  content
     ==============================  ====  ==================================
     ``ofcp_lgd_cash_deposit``       0171  deposit, on the LGD-Modelling route
-    ``ofcp_lgd_life_insurance``     0172  policy, on the LGD-Modelling route
-    ``ofcp_substitution_amount``    0060  both, on the Art. 232 route
+    ``ofcp_lgd_life_insurance``     0172  policy, on every IRB leg
+    ``ofcp_substitution_amount``    0060  the rest, on the Art. 232 route
     ==============================  ====  ==================================
 
-    One boolean selects all three branches, so for any leg a positive
-    ``ofcp_lgd_*`` implies a zero ``ofcp_substitution_amount`` and vice versa —
-    the exclusivity is structural, not a convention a consumer must uphold.
+    One boolean per amount selects its branch, so no pound of either is in both
+    blocks — the exclusivity is structural, not a convention a consumer must uphold.
+    A Standardised leg keeps both amounts in ``ofcp_substitution_amount``: Art. 232(3)
+    replaces the risk weight there.
     Col 0173 (Art. 200(1)(c), instruments repurchased on request) has no engine
     carrier and stays 0.0 downstream.
 
@@ -129,10 +142,10 @@ def route_other_funded_protection(
     Omitted, the schema is resolved exactly as before.
     """
     resolved_pack = pack if pack is not None else RulepackV0.from_config(config).pack
-    # The route exists only where the firm both CAN and DID elect LGD Modelling.
+    # The deposit's route exists only where the firm both CAN and DID elect LGD Modelling.
     # ``airb_lgd_collateral_method_applicable`` is a Basel-3.1-only Feature, so
-    # under CRR this is False and every amount stays on the Art. 232 route —
-    # today's behaviour, unchanged. Read as a Feature, never a regime bool.
+    # under CRR this is False and every deposit stays on the Art. 232 route.
+    # Read as a Feature, never a regime bool.
     lgd_modelling_elected = (
         bool(resolved_pack.feature("airb_lgd_collateral_method_applicable"))
         and config.airb_collateral_method == AIRBCollateralMethod.LGD_MODELLING
@@ -140,7 +153,17 @@ def route_other_funded_protection(
 
     deposit = pl.col("third_party_deposit_value")
     life_insurance = pl.col("life_ins_collateral_value")
-    substitution_total = pl.sum_horizontal(deposit, life_insurance)
+    exposure_cap = pl.col("ead_gross")
+    on_irb_leg = pl.col("approach").is_in([ApproachType.FIRB.value, ApproachType.AIRB.value])
+    policy_in_lgd = (
+        pl.when(on_irb_leg)
+        .then(pl.min_horizontal(life_insurance, exposure_cap))
+        .otherwise(pl.lit(0.0))
+        .alias("ofcp_lgd_life_insurance")
+    )
+    substitution_total = (
+        pl.when(on_irb_leg).then(deposit).otherwise(pl.sum_horizontal(deposit, life_insurance))
+    )
     # PRA CRM Appendix 1, Part Two directs a slotting exposure to FCCM.
     # A third-party deposit or life policy is Other Funded Credit Protection,
     # recognised on the separate assumed-SA floor leg but not the own slotting
@@ -153,10 +176,10 @@ def route_other_funded_protection(
         )
 
     if not lgd_modelling_elected:
-        logger.debug("Art. 200(1) protection routed wholly to the Art. 232 substitution block")
+        logger.debug("Art. 200(1)(a) deposits routed wholly to the Art. 232 substitution block")
         return exposures.with_columns(
             pl.lit(0.0).alias("ofcp_lgd_cash_deposit"),
-            pl.lit(0.0).alias("ofcp_lgd_life_insurance"),
+            policy_in_lgd,
             substitution_total.alias("ofcp_substitution_amount"),
         )
 
@@ -179,17 +202,13 @@ def route_other_funded_protection(
     on_lgd_route = airb_lgd_preserved_expr(
         config, {"has_sufficient_collateral_data"}, pack=resolved_pack
     )
-    exposure_cap = pl.col("ead_gross")
-    logger.debug("Art. 200(1) protection routed per-leg (LGD Modelling Collateral Method elected)")
+    logger.debug("Art. 200(1)(a) deposits routed per-leg (LGD Modelling Collateral Method elected)")
     return exposures.with_columns(
         pl.when(on_lgd_route)
         .then(pl.min_horizontal(deposit, exposure_cap))
         .otherwise(pl.lit(0.0))
         .alias("ofcp_lgd_cash_deposit"),
-        pl.when(on_lgd_route)
-        .then(pl.min_horizontal(life_insurance, exposure_cap))
-        .otherwise(pl.lit(0.0))
-        .alias("ofcp_lgd_life_insurance"),
+        policy_in_lgd,
         pl.when(on_lgd_route)
         .then(pl.lit(0.0))
         .otherwise(substitution_total)

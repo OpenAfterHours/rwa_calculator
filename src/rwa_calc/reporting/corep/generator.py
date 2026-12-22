@@ -389,6 +389,12 @@ class COREPGenerator:
         c08_06 = generate_c08_06(results, cols, framework, errors)
 
         # C 08.07 / OF 08.07 — IRB scope of use
+        if framework == "BASEL_3_1" and reporting_evidence is None:
+            errors.append(
+                "OF 08.07: not produced, because it is for firms with permission to use the "
+                "IRB Approach and the run does not say; state irb_permission in the "
+                "reporting evidence"
+            )
         c08_07 = (
             generate_c08_07(results, cols, framework, errors)
             if framework != "BASEL_3_1"
@@ -484,12 +490,13 @@ class COREPGenerator:
 
         cva_returns = generate_cva(results, cols, framework, ccr_reporting_inputs)
         if (
-            framework == "BASEL_3_1"
-            and "reporting_cva_coverage_complete" in cols
+            "reporting_cva_coverage_complete" in cols
             and results.select((~pl.col("reporting_cva_coverage_complete")).any()).collect().item()
         ):
             missing.append(
                 "OF 02.00/25: unresolved BA-CVA population or valuation inputs; reconcile the run's named CVA errors"
+                if framework == "BASEL_3_1"
+                else "C 02.00 row 0640: the CRR Art. 384 CVA requirement is not calculated; add your own figure"
             )
         if "of25_summary" in cva_returns and "of25_methods" not in cva_returns:
             missing.append(

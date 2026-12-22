@@ -22,14 +22,15 @@ existing Art. 200(1) carriers:
     third_party_deposit_value (Art. 200(1)(a), engine/crm/third_party_deposit.py)
     life_ins_collateral_value (Art. 200(1)(b), engine/crm/life_insurance.py)
 
-        ->  ofcp_lgd_cash_deposit    (route condition true: third_party_deposit_value)
-        ->  ofcp_lgd_life_insurance  (route condition true: life_ins_collateral_value)
-        ->  ofcp_substitution_amount (route condition false: the sum of both)
+        ->  ofcp_lgd_cash_deposit    (deposit route condition true)
+        ->  ofcp_lgd_life_insurance  (every IRB leg)
+        ->  ofcp_substitution_amount (the rest)
 
-Route condition: the leg's own approach is A-IRB AND the firm has elected
+Deposit route condition: the leg's own approach is A-IRB AND the firm has elected
 the LGD Modelling Collateral Method (``AIRBCollateralMethod.LGD_MODELLING``,
 gated by the Basel-3.1-only pack Feature
-``airb_lgd_collateral_method_applicable``).
+``airb_lgd_collateral_method_applicable``). A life policy has no such condition: it
+is never treated as a guarantee (Art. 232(2)(b)).
 
 Both source carriers are ALREADY capped at the exposure value by their
 existing producers (``third_party_deposit.py``:
@@ -284,117 +285,60 @@ class TestLgdModellingElectionRoutesToLgdCarriers:
 
 
 # =============================================================================
-# 2. B3.1 A-IRB + FOUNDATION -> the mirror: substitution carries the sum
+# 2. Every other IRB leg: the policy is still in the LGD block
 # =============================================================================
 
 
-class TestFoundationElectionRoutesToSubstitutionCarrier:
-    """RD-8 assertion #2."""
+class TestAPolicyIsNeverTreatedAsAGuaranteeOnAnIrbLeg:
+    """Art. 232(1) treats a third-party DEPOSIT as a guarantee. Art. 232(2)(b) gives a
+    life policy an LGD of 40%, and Annex II col 0060 sends protection "not treated as a
+    guarantee in accordance with Article 232" to col 0172 (CRR: "Where an adjustment is
+    made in the LGD, that amount shall be reported in column 170").
 
-    def test_airb_foundation_routes_life_insurance_to_substitution(
-        self, processor: CRMProcessor
+    These three legs reported the policy in col 0060 until the pipeline review of
+    2026-12-21: the RD-8 routing sent both amounts wherever the deposit belonged."""
+
+    @pytest.mark.parametrize(
+        ("approach", "config"),
+        [
+            (ApproachType.AIRB.value, _b31_config(AIRBCollateralMethod.FOUNDATION)),
+            (ApproachType.AIRB.value, _crr_config()),
+            (ApproachType.FIRB.value, _b31_config(AIRBCollateralMethod.LGD_MODELLING)),
+            (ApproachType.FIRB.value, _crr_config()),
+        ],
+        ids=["airb_foundation", "airb_crr", "firb_b31", "firb_crr"],
+    )
+    def test_the_policy_reports_in_the_lgd_block(
+        self, processor: CRMProcessor, approach: str, config: CalculationConfig
     ) -> None:
-        """``ofcp_substitution_amount`` is 200,000 (life insurance only),
-        NOT 350,000: the third-party deposit's source is 0.0 on this A-IRB
-        leg regardless of election (see module docstring) -- FOUNDATION
-        changes WHERE the life-insurance amount routes (here, not the two
-        LGD carriers), it does not resurrect the deferred deposit."""
-        # Arrange: identical fixture, FOUNDATION election instead.
-        exposures = _exposure_row(approach=ApproachType.AIRB.value, ead=1_000_000.0)
-        collateral = [
-            _life_insurance_row("EXP1", 200_000.0),
-            _third_party_deposit_row("EXP1", 150_000.0),
-        ]
-        bundle = _make_bundle(exposures, collateral)
-        config = _b31_config(AIRBCollateralMethod.FOUNDATION)
-
-        # Act
-        df = _run_crm(processor, config, bundle)
-        row = df.filter(pl.col("exposure_reference") == "EXP1")
-
-        # Assert
-        assert row["ofcp_substitution_amount"][0] == pytest.approx(200_000.0)
-        assert row["ofcp_lgd_cash_deposit"][0] == pytest.approx(0.0)
-        assert row["ofcp_lgd_life_insurance"][0] == pytest.approx(0.0)
-
-
-# =============================================================================
-# 3. CRR A-IRB -> substitution route, unchanged (the regression that matters
-#    most: the Basel-3.1-only Feature means the LGD-Modelling route can
-#    never arise under CRR)
-# =============================================================================
-
-
-class TestCrrAirbRoutesToSubstitutionUnchanged:
-    """RD-8 assertion #3 -- the regression guard that matters most: a CRR
-    A-IRB leg must never take the LGD-Modelling route (the Feature is
-    Basel-3.1-only)."""
-
-    def test_crr_airb_routes_life_insurance_to_substitution(self, processor: CRMProcessor) -> None:
-        """200,000 (life insurance), NOT 350,000 -- same reason as the
-        FOUNDATION case: the deposit's source is already 0.0 on this A-IRB
-        leg (untouched, out of this branch's scope). The structural point
-        this test exists for is unaffected: neither LGD carrier is
-        populated under CRR, ruling out an accidental LGD-Modelling route."""
+        """The deposit is 0.0 on every carrier: its source is deferred on an IRB leg
+        (CRM017, module docstring)."""
         # Arrange
-        exposures = _exposure_row(approach=ApproachType.AIRB.value, ead=1_000_000.0)
+        exposures = _exposure_row(approach=approach, ead=1_000_000.0)
         collateral = [
             _life_insurance_row("EXP1", 200_000.0),
             _third_party_deposit_row("EXP1", 150_000.0),
         ]
         bundle = _make_bundle(exposures, collateral)
-        config = _crr_config()
 
         # Act
         df = _run_crm(processor, config, bundle)
         row = df.filter(pl.col("exposure_reference") == "EXP1")
 
         # Assert
-        assert row["ofcp_substitution_amount"][0] == pytest.approx(200_000.0)
+        assert row["ofcp_lgd_life_insurance"][0] == pytest.approx(200_000.0)
         assert row["ofcp_lgd_cash_deposit"][0] == pytest.approx(0.0)
-        assert row["ofcp_lgd_life_insurance"][0] == pytest.approx(0.0)
+        assert row["ofcp_substitution_amount"][0] == pytest.approx(0.0)
 
 
 # =============================================================================
-# 4. F-IRB and SA legs -> substitution route
+# 3. SA leg -> substitution route
 # =============================================================================
 
 
-class TestNonAirbLegsRouteToSubstitution:
-    """RD-8 assertion #4: the LGD-Modelling route requires the LEG's own
-    approach to be A-IRB -- electing LGD_MODELLING at firm level does not
-    pull an F-IRB or SA leg onto the LGD carriers."""
-
-    def test_firb_leg_routes_to_substitution_even_under_lgd_modelling_election(
-        self, processor: CRMProcessor
-    ) -> None:
-        """F-IRB's substitution total is 200,000 (life insurance only), NOT
-        350,000: ``third_party_deposit.py`` already deferred the third-party
-        deposit's benefit to 0.0 for F-IRB specifically, citing Art. 232's
-        F-IRB holder-RW substitution as "a deferred follow-up" (CRM017,
-        unconditional on this leg's collateral method -- verified
-        empirically pre-fix). CONFIRMED (team-lead, after this file's first
-        revision): the deferral -- for BOTH F-IRB and A-IRB -- is
-        intentionally out of scope for RD-8, so 200,000 is the correct,
-        final expected value here, not a flagged guess.
-        """
-        # Arrange
-        exposures = _exposure_row(approach=ApproachType.FIRB.value, ead=1_000_000.0)
-        collateral = [
-            _life_insurance_row("EXP1", 200_000.0),
-            _third_party_deposit_row("EXP1", 150_000.0),
-        ]
-        bundle = _make_bundle(exposures, collateral)
-        config = _b31_config(AIRBCollateralMethod.LGD_MODELLING)
-
-        # Act
-        df = _run_crm(processor, config, bundle)
-        row = df.filter(pl.col("exposure_reference") == "EXP1")
-
-        # Assert
-        assert row["ofcp_substitution_amount"][0] == pytest.approx(200_000.0)
-        assert row["ofcp_lgd_cash_deposit"][0] == pytest.approx(0.0)
-        assert row["ofcp_lgd_life_insurance"][0] == pytest.approx(0.0)
+class TestStandardisedLegRoutesToSubstitution:
+    """RD-8 assertion #4: electing LGD_MODELLING at firm level does not pull an SA leg
+    onto the LGD carriers. Art. 232(3) replaces the risk weight there."""
 
     def test_sa_leg_routes_to_substitution_even_under_lgd_modelling_election(
         self, processor: CRMProcessor
@@ -419,7 +363,7 @@ class TestNonAirbLegsRouteToSubstitution:
 
 
 # =============================================================================
-# 5. Structural exclusivity as ONE invariant over a parametrized matrix
+# 4. Structural exclusivity as ONE invariant over a parametrized matrix
 # =============================================================================
 
 

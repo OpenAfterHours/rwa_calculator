@@ -793,9 +793,10 @@ def _c09_01_spec(
                 gross_pre_ccf,
                 predicate=_conjoin(memo_pred, ("c09_defaulted", True)),
             )
-        cells[(ref, "0050")] = CellSpec(Sum("gcra_provision_amount"), predicate=pred)
-        cells[(ref, "0055")] = CellSpec(Sum("scra_provision_amount"), predicate=pred)
-        for null_ref in ("0040", "0060", "0061", "0070"):
+        cells[(ref, "0050")] = CellSpec(Sum("reporting_general_provision"), predicate=pred)
+        cells[(ref, "0055")] = CellSpec(Sum("reporting_specific_provision"), predicate=pred)
+        cells[(ref, "0061")] = CellSpec(Sum("reporting_own_funds_reductions"), predicate=pred)
+        for null_ref in ("0040", "0060", "0070"):
             cells[(ref, null_ref)] = CellSpec(Formula(refs=(), fn=_const(None)))
         # ¶87 ULTIMATE-obligor columns: the exposure value (0075) and the RWEA
         # (0080/0090), plus the CRR supporting-factor adjustments that must foot
@@ -1178,8 +1179,8 @@ def _c09_02_spec(
             cells[(ref, "0030")] = CellSpec(gross_pre_ccf, predicate=def_pred)
         for null_ref in ("0040", "0060", "0070"):
             cells[(ref, null_ref)] = CellSpec(Formula(refs=(), fn=_const(None)))
-        cells[(ref, "0050")] = CellSpec(Sum("gcra_provision_amount"), predicate=pred)
-        cells[(ref, "0055")] = CellSpec(Sum("scra_provision_amount"), predicate=pred)
+        cells[(ref, "0050")] = CellSpec(Sum("reporting_general_provision"), predicate=pred)
+        cells[(ref, "0055")] = CellSpec(Sum("reporting_specific_provision"), predicate=pred)
         for column, parameter, population in (
             ("0080", pd_col, pred),
             ("0090", lgd_col, pred),

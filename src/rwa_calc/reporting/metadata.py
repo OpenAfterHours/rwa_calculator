@@ -49,6 +49,12 @@ SUBSTITUTION_INFLOW_RW_PREFIX = "substitution_inflow_rw::"
 # the suffix is a row ref, and a row the sheet did not receive resolves to 0.0.
 SUBSTITUTION_INFLOW_CCF_PREFIX = "substitution_inflow_ccf::"
 
+# "Value adjustments and provisions", as CRR / PS1/26 Art. 159 counts them against
+# expected loss: specific and general credit risk adjustments, then additional value
+# adjustments and other own funds reductions (C 08.01/02 col 0290, C 08.03 col 0110,
+# C 08.06 col 0100, Pillar 3 CR6 col m).
+VALUE_ADJUSTMENT_COLS: tuple[str, ...] = ("provision_allocated", "reporting_own_funds_reductions")
+
 
 def model_reporting_scope(results: pl.LazyFrame, cols: set[str], carrier: str) -> bool:
     """Read the firm-level permission recorded with the run; for older ledgers

@@ -44,7 +44,7 @@ from rwa_calc.contracts.errors import (
     classification_warning,
 )
 from rwa_calc.domain.enums import ApproachType, ExposureClass, PermissionMode
-from rwa_calc.engine.materialise import materialise_shared
+from rwa_calc.engine.materialise import materialise_frame
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
@@ -129,12 +129,16 @@ def resolve_model_permissions(
     # (review finding RC-10, DQ019) — an SA-CCR and an SFT netting set with one
     # id both mint ``ccr__<id>`` with ``exposure_type`` ``ccr_netting_set``, and
     # keying the fold on (reference, type) still deleted one of them.
-    (wide,) = materialise_shared(exposures.with_row_index("_mp_exposure_row"))
-    # PROTOTYPE: resolve permissions on the key columns only. The join fans each
-    # exposure out to one row per permission; carrying ~200 columns through that,
-    # the windows and the sort is what cost gigabytes.
-    names = wide.collect_schema().names()
-    needed = {
+    #
+    # Collected because it is a join key read twice: the match below runs on the
+    # key columns alone, and its verdict is joined back on this row number.
+    numbered = materialise_frame(exposures.with_row_index("_mp_exposure_row"))
+
+    # Match on the key columns only. The join fans each row out to one per
+    # permission of its model, and the windows, sort and de-duplication then run
+    # on the fanned-out frame: carrying the classifier's ~200 columns through them
+    # cost 5.9 GB at 100k counterparties, for a 310 MB result.
+    key_columns = {
         "_mp_exposure_row",
         "exposure_reference",
         "model_id",
@@ -143,8 +147,8 @@ def resolve_model_permissions(
         "book_code",
     }
     if own_lgd_class is not None:
-        needed |= set(own_lgd_class.meta.root_names())
-    exposures = wide.select([c for c in names if c in needed])
+        key_columns.update(own_lgd_class.meta.root_names())
+    keys = numbered.select(sorted(key_columns))
 
     # The model_permissions frame is sealed at the loader edge
     # (raw_model_permissions), so the optional columns country_codes /
@@ -154,7 +158,7 @@ def resolve_model_permissions(
 
     # Join exposures with model_permissions on model_id
     # Each exposure may match multiple permission rows (AIRB + FIRB for same model)
-    joined = exposures.join(
+    joined = keys.join(
         model_permissions.select(
             pl.col("model_id").alias("mp_model_id"),
             pl.col("exposure_class").alias("mp_exposure_class"),
@@ -359,10 +363,14 @@ def resolve_model_permissions(
             "_model_permission_diagnostic",
         )
     )
-    keep = [c for c in names if c != "ppu_reason"]
-    return result.join(
-        wide.select(keep), on="_mp_exposure_row", how="left", maintain_order="left"
-    ).drop("_mp_exposure_row")
+
+    # Every numbered row has exactly one verdict row, so the right join adds the
+    # verdict columns after the row's own and keeps the verdicts' order.
+    return (
+        numbered.drop("ppu_reason", strict=False)
+        .join(result, on="_mp_exposure_row", how="right", maintain_order="right")
+        .drop("_mp_exposure_row")
+    )
 
 
 def emit_model_permission_diagnostics(

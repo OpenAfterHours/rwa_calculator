@@ -83,10 +83,15 @@ from .conftest import (
 # plans shrank underneath them (crm_pre_guarantee_unified stood at 2100 against
 # 583 measured), and raises sa_branch from 200 to 230 (113 measured - it had
 # drifted to within 1.8x). ccr_exit is still not exercised here.
+# Re-measured 2026-12-22: hierarchy_exit 38 (1573 before). ``unify_exposures`` now
+# hands its frame over collected, so the enrichment that reads it many times no
+# longer carries a copy of the unify plan per read. The other edges are unchanged.
+# The tight ceiling is the guard on that: the plan it prevents was 3,402 joins on a
+# real run, half the run's time and most of its peak memory.
 # In-memory Basel 3.1 on Polars 2.2.0: calc_unified_sa 131 nodes plain,
 # 193 guaranteed. The three approaches now receive much smaller plans.
 _EDGE_NODE_CEILINGS: dict[str, int] = {
-    "hierarchy_exit": 3200,
+    "hierarchy_exit": 80,
     "ccr_exit": 800,
     "classifier_exit": 270,
     "crm_post_ead": 60,

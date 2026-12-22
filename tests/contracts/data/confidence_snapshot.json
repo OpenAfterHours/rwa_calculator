@@ -2217,7 +2217,8 @@
         "tests/properties/test_branch_census_limbs.py",
         "tests/unit/classifier/test_model_permissions_null_book_code.py",
         "tests/unit/classifier/test_p1_145_model_permissions_dedup_determinism.py",
-        "tests/unit/crm/test_p1_397_art_201_internal_rating_psm_only.py"
+        "tests/unit/crm/test_p1_397_art_201_internal_rating_psm_only.py",
+        "tests/unit/test_row_number_joins.py"
       ],
       "watchfire_index_gap": false
     },
@@ -3815,7 +3816,8 @@
         "tests/unit/crm/test_p1_384_art_201_natural_person_guarantor.py",
         "tests/unit/crm/test_p1_395_art_201_flagged_natural_person_guarantor.py",
         "tests/unit/crm/test_p1_396_ccp_guarantor.py",
-        "tests/unit/crm/test_p1_397_art_201_internal_rating_psm_only.py"
+        "tests/unit/crm/test_p1_397_art_201_internal_rating_psm_only.py",
+        "tests/unit/test_row_number_joins.py"
       ],
       "watchfire_index_gap": false
     },

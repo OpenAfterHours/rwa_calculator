@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+- A calculation takes a little over half the time it did. On a synthetic book of 100,000 counterparties a Basel 3.1 IRB run falls from 39 s to 21 s and its peak memory from 6.7 GB to 4.7 GB; CRR IRB falls from 34 s to 18 s, Basel 3.1 SA from 36 s to 20 s and CRR SA from 32 s to 16 s. Standardised runs use the same memory as before. No figure moves: every column of the results is identical. The hierarchy, model-permission and input-check queries repeated the same work many times over, and each shared part now [runs once](../architecture/pipeline-collect-barriers.md#shared-sub-plans-run-once).
+
 ### Added
 - (Next release changes will go here)
 
 ### Changed
 - (Next release changes will go here)
+
+### Fixed
+- The guarantor's own IRB model permission is now matched to its guarantee leg by a row number assigned once. The number was assigned in a query that could run twice, in a different row order each time, which would have given one guarantor's permission to another's leg. No run has been seen to do so.
 
 ---
 

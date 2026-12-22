@@ -268,17 +268,6 @@ def materialise_frame(lf: pl.LazyFrame) -> pl.LazyFrame:
     return lf.collect().lazy()
 
 
-def _edge_engine(label: str) -> str:
-    """PROTOTYPE: per-edge engine choice, for measuring streaming against in-memory."""
-    chosen = os.environ.get("RWA_STREAM_EDGES", "").split(",")
-    return "streaming" if label in chosen or "all" in chosen else "in-memory"
-
-
-def materialise_shared(*plans: pl.LazyFrame) -> tuple[pl.LazyFrame, ...]:
-    """PROTOTYPE: collect sub-plans that several later plans read, once, together."""
-    return tuple(df.lazy() for df in pl.collect_all(plans))
-
-
 def materialise_edge(
     lf: pl.LazyFrame,
     config: CalculationConfig,
@@ -308,7 +297,7 @@ def materialise_edge(
         spilled = True
         result = out
     else:
-        df = lf.collect(engine=_edge_engine(label))
+        df = lf.collect()
         rows = df.height
         columns = df.width
         estimated_bytes = cast("int", df.estimated_size())
@@ -410,7 +399,7 @@ def materialise_branches(
             results.append(pl.read_parquet(spill_path))
         spilled = True
     else:
-        results = list(pl.collect_all(branches, engine=_edge_engine("branches")))
+        results = list(pl.collect_all(branches))
         spilled = False
     wall_ms = round((time.perf_counter() - started) * 1000.0, 2)
 

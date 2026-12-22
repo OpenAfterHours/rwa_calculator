@@ -31,12 +31,13 @@ Key responsibilities:
   split also changes the exposure frame this module receives).
 - Give a link whose item is not in the collateral frame this module receives
   no slice, and report it (one CRM009 WARNING per run, beside the input gate's
-  CRM009 ERROR): its ``collateral_reference`` is null, the item has no
-  collateral row, or the CRM stage removed it before the split (own-issue
-  collateral, CRM015). Never raises, null references included. The link rows
-  of a reference whose every row is a third-party deposit never get here: the
-  processor takes them out first and reports them as CRM032
-  (``third_party_deposit.py::drop_third_party_deposit_links``, P1.494).
+  CRM009 ERROR): its ``collateral_reference`` is null or the item has no
+  collateral row. Never raises, null references included. Two kinds of link
+  never get here, because the processor takes them out first and reports them:
+  a link that would secure an exposure to the item's own issuer (CRM015,
+  ``own_issue.py``, P1.501), and the links of a reference whose every row is a
+  third-party deposit (CRM032,
+  ``third_party_deposit.py::drop_third_party_deposit_links``, P1.494).
 
 The split is a JOINT, residual-demand-aware fill across all collateral items
 at once: link edges are walked in a single global order (explicit ``priority``

@@ -29,6 +29,11 @@ Key responsibilities:
   because the treatment is the article's own limb, not a fallback. CCR038
   (ERROR) instead when that notional is 0 or null: neither limb gives the trade
   an adjusted notional, so it adds nothing to its add-on.
+- CCR038 (ERROR, P1.506) on every other risk category too
+  (:func:`ccr_missing_notional_findings`): an interest-rate, credit or
+  other-risks trade with a null or zero ``notional``, and an FX trade whose
+  Art. 279b(1)(b) leg has none. Which FX leg the rule takes depends on the run's
+  reporting currency, so like CCR037 it is raised by the configured call only.
 - CCR036 (WARNING) / CCR037 (ERROR), P1.406 — an FX trade with no
   ``notional_leg2``: engine/ccr takes its first leg's notional as the adjusted
   notional. CCR036 when ``currency_leg2`` is null too (read as a transaction of
@@ -47,6 +52,8 @@ References:
   hedging sets); Art. 280 (supervisory factors); Art. 280f (other risks).
 - CRR Art. 272(4); CCR (CRR) Part Art. 274(1) (a transaction with no recognised
   netting agreement is its own netting set).
+- CCR (CRR) Part Art. 279b(1)(a) (interest-rate / credit adjusted notional: the
+  notional x supervisory duration); (1)(d) (other risks).
 - CCR (CRR) Part Art. 279b(1)(c) (equity / commodity adjusted notional: market
   price x units, or the notional of a transaction expressed as one).
 - CCR (CRR) Part Art. 279b(1)(b) (FX adjusted notional: one payment leg, or the
@@ -121,6 +128,12 @@ _NOTIONAL_LIMB_FINDINGS = (
     (ERROR_CCR_NOTIONAL_LIMB_APPLIED, False, ErrorSeverity.WARNING, "market_price"),
     (ERROR_CCR_NO_ADJUSTED_NOTIONAL, True, ErrorSeverity.ERROR, "notional"),
 )
+
+#: The limb of Art. 279b(1) that gives each remaining risk category its adjusted
+#: notional: (a) duration-scaled, (b) FX legs. Every other label, unrecognised ones
+#: included, is priced as other risks under (d) (``_OTHER_RISKS_LIMB``).
+_NOTIONAL_LIMB_BY_CATEGORY = {"interest_rate": "(a)", "credit": "(a)", "fx": "(b)"}
+_OTHER_RISKS_LIMB = "(d)"
 
 #: The extra trade columns the CCR036 / CCR037 FX second-leg check reads.
 _FX_LEG_READ_COLUMNS = {
@@ -412,6 +425,134 @@ def ccr_notional_limb_errors(findings: pl.DataFrame, sample_cap: int = 5) -> lis
     return errors
 
 
+def ccr_missing_notional_findings(
+    bundle: RawDataBundle,
+    trade_columns: frozenset[str],
+    *,
+    base_currency: str | None,
+) -> pl.LazyFrame | None:
+    """The lazy plan of the CCR038 findings outside the equity / commodity limb, or None.
+
+    One row per derivative trade (``transaction_type`` not ``"sft"``) whose
+    Art. 279b(1) adjusted notional has no notional to be formed from, so
+    ``engine/ccr`` prices it at a zero add-on (P1.506):
+
+    - interest rate and credit (limb (a)): ``notional`` null or 0;
+    - FX (limb (b)): the notional of the leg the rule takes is null or 0 — the
+      second leg's against a reporting-currency first leg (ii), the first leg's
+      against a reporting-currency second leg (ii) or with no ``notional_leg2``
+      (i), and both legs' when neither is the reporting currency (iii, the
+      larger). The same branches, in the same order, as
+      ``compute_adjusted_notional_fx``;
+    - other risks (limb (d)), which is also where a missing or unrecognised
+      ``asset_class`` is priced: no market price x units and ``notional`` null
+      or 0, as ``compute_adjusted_notional_other`` reads them.
+
+    Equity and commodity trades are :func:`ccr_notional_limb_findings`'s.
+
+    Args:
+        bundle: The raw input bundle.
+        trade_columns: The ``ccr.trades`` frame's column names, already resolved
+            by the input gate.
+        base_currency: The run's reporting currency, or None when the caller has
+            no configuration — nothing is planned then, because the FX leg the
+            rule takes is not known; the configured call reports every category.
+
+    Returns:
+        The findings plan, or None when the bundle has no CCR book or the caller
+        has no reporting currency.
+    """
+    if bundle.ccr is None or base_currency is None:
+        return None
+    trades = ensure_columns(
+        bundle.ccr.trades.trades,
+        {**_READ_COLUMNS, **_UNIT_READ_COLUMNS, **_FX_LEG_READ_COLUMNS},
+        present=trade_columns,
+    )
+    asset = pl.col("asset_class").cast(pl.String).str.strip_chars().str.to_lowercase()
+    limb = asset.replace_strict(
+        _NOTIONAL_LIMB_BY_CATEGORY, default=_OTHER_RISKS_LIMB, return_dtype=pl.String
+    )
+    # Kleene OR: a null amount is True on its own, no fill needed.
+    no_leg1 = pl.col("notional").is_null() | pl.col("notional").eq(0.0)
+    no_leg2 = pl.col("notional_leg2").is_null() | pl.col("notional_leg2").eq(0.0)
+    leg1_is_base = pl.col("currency").cast(pl.String).eq_missing(pl.lit(base_currency))
+    leg2_is_base = pl.col("currency_leg2").cast(pl.String).eq_missing(pl.lit(base_currency))
+    unit_priced = (pl.col("market_price") * pl.col("number_of_units")).is_not_null()
+    missing = (
+        pl.when(limb.eq("(a)"))
+        .then(no_leg1)
+        .when(limb.eq(_OTHER_RISKS_LIMB))
+        .then(no_leg1 & ~unit_priced)
+        .when(pl.col("notional_leg2").is_null())
+        .then(no_leg1)
+        .when(leg1_is_base)
+        .then(no_leg2)
+        .when(leg2_is_base)
+        .then(no_leg1)
+        .otherwise(no_leg1 & no_leg2)
+    )
+    return (
+        trades.filter(
+            pl.col("transaction_type").cast(pl.String).ne_missing("sft")
+            & ~asset.is_in(_UNIT_PRICED_CATEGORIES).eq_missing(True)
+            & missing
+        )
+        .select(
+            pl.col("trade_id").cast(pl.String),
+            pl.col("netting_set_id").cast(pl.String),
+            asset.alias("asset_class"),
+            limb.alias("_limb"),
+            pl.col("notional").cast(pl.Float64),
+            pl.col("currency").cast(pl.String),
+            pl.col("notional_leg2").cast(pl.Float64),
+            pl.col("currency_leg2").cast(pl.String),
+        )
+        .join(
+            _netting_set_counterparties(bundle.ccr.netting_sets.netting_sets),
+            on="netting_set_id",
+            how="left",
+        )
+        .sort("trade_id", nulls_last=True)
+    )
+
+
+def ccr_missing_notional_errors(
+    findings: pl.DataFrame, sample_cap: int = 5
+) -> list[CalculationError]:
+    """Turn the collected :func:`ccr_missing_notional_findings` frame into CCR038 errors.
+
+    Follows the input gate's sampling contract: up to ``sample_cap`` row-named
+    entries, then one summary carrying the truthful count of the rows it omits.
+
+    Args:
+        findings: The collected findings frame.
+        sample_cap: Maximum row-named entries.
+
+    Returns:
+        The CCR038 errors.
+    """
+    errors = [
+        _missing_notional_error(row) for row in findings.head(sample_cap).iter_rows(named=True)
+    ]
+    omitted = findings.height - len(errors)
+    if omitted:
+        errors.append(
+            CalculationError(
+                code=ERROR_CCR_NO_ADJUSTED_NOTIONAL,
+                message=(
+                    f"[ccr.trades] 'notional': {omitted} additional trade(s) with no Art. "
+                    f"279b(1)(a), (b) or (d) notional omitted beyond sample_cap={sample_cap}"
+                ),
+                severity=ErrorSeverity.ERROR,
+                category=ErrorCategory.DATA_QUALITY,
+                regulatory_reference="CCR (CRR) Part Art. 279b(1)",
+                field_name="notional",
+            )
+        )
+    return errors
+
+
 def ccr_fx_second_leg_findings(
     bundle: RawDataBundle,
     trade_columns: frozenset[str],
@@ -596,6 +737,36 @@ def _no_adjusted_notional_error(row: Mapping[str, object]) -> CalculationError:
         field_name="notional",
         expected_value="market_price and number_of_units, or a non-zero notional",
         actual_value=f"notional={shown_notional}",
+    )
+
+
+def _missing_notional_error(row: Mapping[str, object]) -> CalculationError:
+    """One row-named CCR038 error for the interest-rate, credit, FX or other trade in ``row``."""
+    limb = row["_limb"]
+    if limb == _NOTIONAL_LIMB_BY_CATEGORY[_FX_CATEGORY]:
+        shown = (
+            f"notional {_amount(row['notional'])} ({_shown(row['currency'])}), notional_leg2 "
+            f"{_amount(row['notional_leg2'])} ({_shown(row['currency_leg2'])})"
+        )
+        reason = "the payment leg the rule takes has no notional"
+    else:
+        shown = f"notional {_amount(row['notional'])} ({_shown(row['currency'])})"
+        reason = "there is no notional to form it from"
+    return CalculationError(
+        code=ERROR_CCR_NO_ADJUSTED_NOTIONAL,
+        message=(
+            f"[ccr.trades] {_shown(row['asset_class'])} trade '{row['trade_id']}' (netting set "
+            f"'{row['netting_set_id']}'): {shown} - {reason}, so the trade has no Art. "
+            f"279b(1){limb} adjusted notional and is left out of the add-on, understating the "
+            "exposure."
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        counterparty_reference=_optional_str(row.get("counterparty_reference")),
+        regulatory_reference=f"CCR (CRR) Part Art. 279b(1){limb}",
+        field_name="notional",
+        expected_value="a non-zero notional",
+        actual_value=shown,
     )
 
 

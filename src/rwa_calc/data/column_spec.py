@@ -306,26 +306,17 @@ class ReferenceLevel:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RowTest:
-    """One column test on a child row: populated, holding one of ``values``, or not.
+    """One column test on a child row: populated, or holding one of ``values``.
 
     Attributes:
         column: The child column tested. A table that does not carry it fails
             the test — the engine step it guards skips such a table too.
         values: Lower-cased values the column must hold (compared lower-cased,
             as the engine compares them), or None for "is not null".
-        excluded: True to invert a ``values`` test: the column is null or
-            holds none of ``values`` — the rows an engine step's equality
-            filter leaves out, a null among them (``null == 'x'`` keeps no
-            row). Needs ``values``.
     """
 
     column: str
     values: frozenset[str] | None = None
-    excluded: bool = False
-
-    def __post_init__(self) -> None:
-        if self.excluded and self.values is None:
-            raise ValueError("RowTest.excluded inverts a values test and needs values")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -341,18 +332,10 @@ class OwnPairReader:
         when: Tests that must ALL hold for the step to read the row.
         reason: Which step reads the pair and what the engine substitutes when
             the pair names nothing — the reason a finding on such a row carries.
-        decisive: True when a broken pair always changes what the step does
-            with the row, so the finding is an ERROR. False when the outcome
-            also turns on a fact the input gate does not resolve. The own-issue
-            gate is the case: it excludes an item only when the issuer is the
-            obligor or in the obligor's group, and the hierarchy stage resolves
-            the group. A broken pair read by such a step alone is reported as a
-            WARNING that the step could not run.
     """
 
     when: tuple[RowTest, ...]
     reason: str
-    decisive: bool = True
 
     def __post_init__(self) -> None:
         if not self.when or not self.reason.strip():

@@ -85,10 +85,7 @@ def apply_sovereign_floor_for_institutions(
     Exception: Self-liquidating trade-related contingent items arising
     from the movement of goods with an original maturity of LESS THAN one
     year are not subject to this floor (PS1/26 Art. 121(6)(b); CRE20.22
-    footnote 13). The bound is the pack scalar
-    ``sa_sovereign_floor_trade_exemption_original_maturity_years`` and the
-    comparison is strict — a 365-day item (original maturity 1.0y) is floored
-    (review TR-10).
+    footnote 13); see :func:`art_121_6_b_exempt_expr`.
 
     Exception: QCCP **trade** exposures, which CRR Art. 306 pins at 2%
     (clearing member's own) / 4% (client-cleared) as lex specialis. CRR
@@ -171,14 +168,11 @@ def apply_sovereign_floor_for_institutions(
         .otherwise(~is_domestic_currency_expr)
     )
 
-    # Exception: self-liquidating trade items with an original maturity of LESS
-    # THAN one year (PS1/26 Art. 121(6)(b) / CRE20.22 footnote 13 — both key on
-    # ORIGINAL maturity). Strict ``<``: "less than one year" (review TR-10).
-    trade_exemption_years = float(
-        pack.scalar("sa_sovereign_floor_trade_exemption_original_maturity_years")
-    )
-    _is_trade_exempt = pl.col("is_short_term_trade_lc").fill_null(False) & (
-        pl.col("original_maturity_years").fill_null(5.0) < trade_exemption_years
+    _is_trade_exempt = art_121_6_b_exempt_expr(
+        trade_lc=pl.col("is_short_term_trade_lc"),
+        nominal_amount=pl.col("nominal_amount"),
+        original_maturity_years=pl.col("original_maturity_years"),
+        pack=pack,
     )
 
     # Exception: QCCP TRADE exposures (CRR Art. 306 / CRE54.14-15), which the
@@ -259,4 +253,38 @@ def apply_sovereign_floor_for_institutions(
     return exposures.with_columns(
         floor_value.alias("risk_weight"),
         floor_reason.alias(SA_RISK_WEIGHT_BRANCH_REASON),
+    )
+
+
+@cites("PS1/26, paragraph 121")
+def art_121_6_b_exempt_expr(
+    *,
+    trade_lc: pl.Expr,
+    nominal_amount: pl.Expr,
+    original_maturity_years: pl.Expr,
+    pack: ResolvedRulepack,
+) -> pl.Expr:
+    """True on "a self-liquidating, trade-related contingent item"; never null.
+
+    PS1/26 Art. 121(6)(b) takes out of the floor "a self-liquidating, trade-related
+    contingent item arising from the movement of goods with an original maturity of
+    less than one year". Three tests, and a fact that is not known proves no exemption:
+
+    - trade-related: the trade letter-of-credit flag. A loan inherits it from its
+      facility, so the flag alone does not say that the item is contingent (P1.505);
+    - contingent: the row carries an off-balance-sheet ``nominal_amount``. A drawn
+      loan, and a contingent booked on balance sheet, carry their amount in
+      ``drawn_amount`` and are not contingent items;
+    - ORIGINAL maturity under the pack's
+      ``sa_sovereign_floor_trade_exemption_original_maturity_years``. The comparison
+      is strict: a 365-day item is floored (review TR-10).
+
+    Read by the direct floor above and by the floor on an exposure to an institution
+    guarantor (``guarantor_sovereign.py``, P1.335), so the two cannot differ.
+    """
+    bound = float(pack.scalar("sa_sovereign_floor_trade_exemption_original_maturity_years"))
+    return (
+        trade_lc.eq_missing(True)
+        & (nominal_amount > 0.0).eq_missing(True)
+        & (original_maturity_years < bound).eq_missing(True)
     )

@@ -236,7 +236,7 @@ class TestOwnIssueGate:
         warnings = _crm015_errors(result)
         assert len(warnings) == 1
         assert warnings[0].exposure_reference == "EXP1"
-        assert warnings[0].regulatory_reference == "CRR Art. 194(4)"
+        assert warnings[0].regulatory_reference == "CRR / PS1/26 Art. 207(2)"
 
 
 class TestConnectedIssuerGroupGate:
@@ -291,7 +291,7 @@ class TestConnectedIssuerGroupGate:
 class TestMultiLevelPledgeResolution:
     """The obligor-map union resolves the obligor at every pledge level (Art. 194(4)).
 
-    ``_build_beneficiary_obligor_map`` unions exposure / facility / counterparty
+    ``own_issue._beneficiary_obligors`` unions exposure / facility / counterparty
     key spaces, so an own-issue match must fire whether the collateral is pledged
     against the loan, its parent facility, or the counterparty — not just the
     exposure-level case the earlier tests exercise.

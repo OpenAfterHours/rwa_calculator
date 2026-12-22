@@ -65,7 +65,12 @@ from rwa_calc.data.schemas import (
     LARGE_CORPORATE_TEST_ENTITY_TYPES,
     NATURAL_PERSON_ENTITY_TYPES,
 )
-from rwa_calc.domain.enums import ExposureClass, ProjectPhase, SpecialisedLendingType
+from rwa_calc.domain.enums import (
+    ExposureClass,
+    ProjectPhase,
+    PropertyType,
+    SpecialisedLendingType,
+)
 from rwa_calc.engine.entity_class_maps import (
     entity_type_to_irb_class,
     entity_type_to_sa_class,
@@ -750,9 +755,9 @@ def _build_is_adc_expr(schema_names: set[str]) -> pl.Expr:
           (``is_under_construction=True`` on the loan/facility), OR
         - ``product_type`` indicates development finance / construction, OR
         - a real-estate collateral row linked to the exposure (at any level)
-          carries ``is_adc=True`` (``re_collateral_is_adc``, review RE-01 —
-          the flag the input documentation asks for, which before this was
-          read by nothing),
+          carries ``is_adc=True`` or ``property_type="adc"``
+          (``re_collateral_is_adc``, review RE-01 and P1.536), OR
+        - the exposure row itself carries ``property_type="adc"``,
     AND the borrower passes the corporate gate:
         - counterparty entity_type is one of {corporate, company,
           specialised_lending}, AND
@@ -776,7 +781,11 @@ def _build_is_adc_expr(schema_names: set[str]) -> pl.Expr:
         ["corporate", "company", "specialised_lending"]
     )
     is_natural_person = pl.col("cp_is_natural_person").eq_missing(True)
-    adc_signal = is_under_construction | is_adc_product | pl.col("re_collateral_is_adc")
+    # Lowercased by the hierarchy (``enrich._lowercase_property_type``).
+    is_adc_typed = pl.col("property_type").eq_missing(PropertyType.ADC.value)
+    adc_signal = (
+        is_under_construction | is_adc_product | pl.col("re_collateral_is_adc") | is_adc_typed
+    )
     derived = is_corporate_entity & ~is_natural_person & adc_signal
 
     # KEEP (presence guard on a non-contract column): an ``is_adc`` column is

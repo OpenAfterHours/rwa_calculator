@@ -387,7 +387,7 @@ class TestB31GroupG_PortfolioELSummary:
     # £175k hierarchy loans, £80k G2/G3, £50k facility, £35k SMEs, £25k bank.
     # Each source balance contributes once across its guaranteed and retained legs.
     _POOL_PROVISIONS = 1_165_000.0
-    _EXPECTED_EXCESS = _POOL_PROVISIONS - (383_364.9133618003 + 740_000.0)
+    _EXPECTED_EXCESS = _POOL_PROVISIONS - (386_674.3365245787 + 740_000.0)
 
     def test_el_summary_populated(self, firb_pipeline_results) -> None:
         """The aggregated bundle should contain a portfolio-level EL summary."""
@@ -410,12 +410,12 @@ class TestB31GroupG_PortfolioELSummary:
         AVA and other_own_funds_reductions are zero across the whole book):
 
             Non-defaulted pool (58 F-IRB rows + 9 slotting rows = 67):
-                IRB      A_irb  = 383,364.9133618003   B_irb  = 1,165,000.00
+                IRB      A_irb  = 386,674.3365245787   B_irb  = 1,165,000.00
                 Slotting A_slot = 740,000.0            B_slot = 0.0
-                A = ΣEL     = 1,123,364.9133618003
+                A = ΣEL     = 1,126,674.3365245787
                 B = Σpool_b = 1,165,000.00
                 nd_shortfall = max(0, A - B) = 0.0
-                nd_excess    = max(0, B - A) = 41,635.0866382
+                nd_excess    = max(0, B - A) = 38,325.6634754
 
             (A_slot rose by 80,000 with P1.204: PS1/26 Art. 153(5)(d) column A / C is
             a firm election and this config makes none, so the two short-dated
@@ -448,6 +448,14 @@ class TestB31GroupG_PortfolioELSummary:
             unchanged (580,645, the bond haircut already applied), so LGD* goes
             0.40 - 0.15 x ES/E = 0.398258 -> 0.40 - 0.40 x ES/E = 0.395355, and EL =
             0.0005 x 50,000,000 x LGD goes 9,956.450892 -> 9,883.869046.)
+
+            (A_irb then rose by 3,309.423163 with P1.503: a bank is a financial sector
+            entity by its entity type, so its senior LGD is Art. 161(1)(a)'s 45% and not
+            (aa)'s 40%. EL rises by one eighth on each claim on a bank: 1,000 ->
+            1,125 (CONT_CCF_100PCT), 10,000 -> 11,250 and 5,000 -> 5,625 (the two
+            undrawn facilities), 9,883.87 -> 11,119.35 (LOAN_INST_UK_001), 480 -> 540
+            (LOAN_INST_UK_003) and 111.52 -> 125.46 (the bank-guaranteed leg of
+            LOAN_GUAR_TEST_002).)
             Defaulted pool: 0 rows -> C = D = 0 -> d_shortfall = d_excess = 0
 
             art_159_3_applies = (nd_shortfall>0) and (d_excess>0)
@@ -469,12 +477,12 @@ class TestB31GroupG_PortfolioELSummary:
         Same aggregate ingredients as ``test_el_shortfall_pool_aggregate_nets_to_zero``:
 
             Non-defaulted: nd_excess = max(0, B - A)
-                         = 1,165,000.00 - 1,123,364.9133618003
-                         = 41,635.0866382
+                         = 1,165,000.00 - 1,126,674.3365245787
+                         = 38,325.6634754
             Defaulted:     d_excess = 0
 
             art_159_3_applies = False -> combined branch:
-            total_el_excess = nd_excess + d_excess = 41,635.0866382
+            total_el_excess = nd_excess + d_excess = 38,325.6634754
 
         The earlier provision total included £503,571.43 twice across guarantee
         legs. The original £300k and £75k and £100k loan provisions and the
@@ -491,8 +499,10 @@ class TestB31GroupG_PortfolioELSummary:
 
         Own Funds (CRR) Part Art. 62(d): "up to 0,6% of risk-weighted exposure
         amounts calculated under Chapter 3 of Title II of Part Three CRR" - the
-        58 F-IRB legs' pre-floor ``rwa_final`` (86,980,862.00) plus the 9 slotting
-        legs' (67,000,000.00) = 153,980,862.00, cap 923,885.17.
+        58 F-IRB legs' pre-floor ``rwa_final`` (93,877,058.83) plus the 9 slotting
+        legs' (67,000,000.00) = 160,877,058.83, cap 965,262.35. The F-IRB legs rose by
+        6,896,196.82 with P1.503: 45% LGD on every claim on a bank, and the 1.25
+        correlation multiplier on those whose own assets pass the large-entity threshold.
 
         This test used to assert ``cap == total_irb_rwa x 0.006``, which held at
         0 == 0: the base summed ``rwa_post_factor``, a typed null on every sealed
@@ -509,10 +519,10 @@ class TestB31GroupG_PortfolioELSummary:
             pytest.approx(branch_rwea, rel=1e-9),
             pytest.approx(0.006 * branch_rwea, rel=1e-9),
         )
-        assert float(el.t2_credit_cap) == pytest.approx(923_885.1720299119, rel=1e-6)
+        assert float(el.t2_credit_cap) == pytest.approx(965_262.3529601394, rel=1e-6)
 
     def test_t2_credit_is_the_uncapped_excess(self, firb_pipeline_results) -> None:
-        """T2 credit = min(excess 41,635.09, cap 923,885.17) = 41,635.09 (P1.385).
+        """T2 credit = min(excess 38,325.66, cap 965,262.35) = 38,325.66 (P1.385).
 
         The cap does not bind here, so the whole Art. 159(3)(d) net excess is
         IRB T2. Pre-fix 0.0 (the zero cap clamped it), which the old relative
@@ -523,10 +533,10 @@ class TestB31GroupG_PortfolioELSummary:
         assert float(el.t2_credit) == pytest.approx(self._EXPECTED_EXCESS, rel=1e-6)
 
     def test_of_adj_carries_the_irb_t2_credit(self, firb_pipeline_results) -> None:
-        """PS1/26 Art. 92(2A): OF-ADJ is 12.5 times the £41,635.09 IRB T2 credit.
+        """PS1/26 Art. 92(2A): OF-ADJ is 12.5 times the £38,325.66 IRB T2 credit.
 
         The fixture has zero IRB CET1, GCRA in the floor adjustment and SA T2.
-        The floor threshold adds £520,438.58 to the transitional share of S-TREA.
+        The floor threshold adds £479,070.79 to the transitional share of S-TREA.
         This check takes S-TREA from the summary to isolate the adjustment.
         """
         summary = firb_pipeline_results.output_floor_summary

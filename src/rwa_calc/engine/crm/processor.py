@@ -55,7 +55,6 @@ from rwa_calc.contracts.errors import (
     ERROR_AIRB_MODEL_COLLATERAL_MISDIRECTED,
     ERROR_INELIGIBLE_COLLATERAL,
     ERROR_INVALID_GUARANTEE,
-    ERROR_OWN_ISSUE_COLLATERAL,
     crm_warning,
 )
 from rwa_calc.domain.enums import CRMCollateralMethod
@@ -77,6 +76,7 @@ from rwa_calc.engine.crm.look_through import apply_funded_only_look_through
 from rwa_calc.engine.crm.min_collateralisation import record_below_min_collateralisation
 from rwa_calc.engine.crm.netting import generate_netting_collateral
 from rwa_calc.engine.crm.ofcp_routing import route_other_funded_protection
+from rwa_calc.engine.crm.own_issue import apply_own_issue_gate
 from rwa_calc.engine.crm.sa_equivalent import add_sa_equivalent_basis, finalise_sa_equivalent
 from rwa_calc.engine.crm.simple_method import compute_fcsm_columns, undo_sa_ead_reduction
 from rwa_calc.engine.crm.third_party_deposit import (
@@ -91,7 +91,7 @@ from rwa_calc.engine.kernels.allocation import (
     join_items_to_level_lookups,
     switch_by_beneficiary_level,
 )
-from rwa_calc.engine.materialise import materialise_edge, materialise_frame
+from rwa_calc.engine.materialise import materialise_edge
 from rwa_calc.engine.utils import has_required_columns
 from rwa_calc.observability.audit_cache import sink_audit
 from rwa_calc.rulebook import RulepackV0
@@ -99,7 +99,6 @@ from rwa_calc.rulebook import RulepackV0
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-    from rwa_calc.contracts.bundles import CounterpartyLookup
     from rwa_calc.contracts.config import CalculationConfig
     from rwa_calc.contracts.errors import CalculationError
     from rwa_calc.rulebook.resolve import ResolvedRulepack
@@ -464,70 +463,6 @@ def _join_netting_amounts(
     return exposures
 
 
-def _build_beneficiary_obligor_map(exposures: pl.LazyFrame, exp_names: list[str]) -> pl.LazyFrame:
-    """Map any collateral beneficiary reference to its obligor counterparty.
-
-    A collateral row's ``beneficiary_reference`` may name an exposure, a facility,
-    or a counterparty. This builds the union of all three key spaces so a single
-    left join resolves the obligor (``_obligor_cp``) regardless of pledge level.
-    """
-    parts: list[pl.LazyFrame] = [
-        exposures.select(
-            pl.col("counterparty_reference").alias("_ben_key"),
-            pl.col("counterparty_reference").alias("_obligor_cp"),
-        )
-    ]
-    if "exposure_reference" in exp_names:
-        parts.append(
-            exposures.select(
-                pl.col("exposure_reference").alias("_ben_key"),
-                pl.col("counterparty_reference").alias("_obligor_cp"),
-            )
-        )
-    if "parent_facility_reference" in exp_names:
-        parts.append(
-            exposures.filter(pl.col("parent_facility_reference").is_not_null()).select(
-                pl.col("parent_facility_reference").alias("_ben_key"),
-                pl.col("counterparty_reference").alias("_obligor_cp"),
-            )
-        )
-    return pl.concat(parts, how="vertical").unique(subset="_ben_key")
-
-
-def _record_own_issue_collateral(
-    collateral: pl.LazyFrame,
-    names: list[str],
-    errors: list[CalculationError],
-) -> None:
-    """Append one CRM015 warning per Art. 194(4) own-issue collateral row dropped.
-
-    Reads the ``_own_issue`` flag off the materialised collateral frame — an
-    in-memory scan of the gated rows only (the accepted DQ-emission idiom, P1.264).
-    """
-    select_cols: list[pl.Expr] = [
-        pl.col(c)
-        for c in ("collateral_reference", "beneficiary_reference", "issuer_counterparty_reference")
-        if c in names
-    ]
-    gated = collateral.filter(pl.col("_own_issue")).select(select_cols).collect()
-    for row in gated.iter_rows(named=True):
-        coll_ref = row.get("collateral_reference")
-        ben_ref = row.get("beneficiary_reference")
-        issuer_ref = row.get("issuer_counterparty_reference")
-        errors.append(
-            crm_warning(
-                ERROR_OWN_ISSUE_COLLATERAL,
-                f"Collateral '{coll_ref}' securing exposure '{ben_ref}' is issued by "
-                f"'{issuer_ref}', which is the obligor or a member of the obligor's "
-                f"group; its value is materially correlated with the obligor's credit "
-                f"quality, so it is ineligible funded protection (Art. 194(4)) and is "
-                f"excluded from credit risk mitigation.",
-                exposure_reference=ben_ref,
-                regulatory_reference="CRR Art. 194(4)",
-            )
-        )
-
-
 class CRMProcessor:
     """
     Apply credit risk mitigation to exposures.
@@ -625,13 +560,13 @@ class CRMProcessor:
             exposures, collateral_lf, errors, config.reporting_date, pack=netting_pack
         )
 
-        # Step 3.6: CRR/PS1-26 Art. 194(4) own-issue / connected-issuer gate.
-        # Zero collateral whose issuer_counterparty_reference resolves to the
-        # obligor or a member of the obligor's group (materially correlated with
-        # obligor credit quality -> ineligible funded protection). Runs before the
-        # links split / haircut chain so the zeroed value cascades everywhere.
-        collateral = self._apply_own_issue_collateral_gate(
-            collateral, exposures, data.counterparty_lookup, errors
+        # Step 3.6: CRR/PS1-26 Art. 207(2) own-issue / connected-issuer gate. Takes
+        # out a security, or one link of it, that would protect an exposure to its
+        # own issuer or the issuer's group. Runs before the links split so another
+        # beneficiary of the item gets the value the barred one may not use.
+        links = data.collateral_links if config.enable_collateral_link_splitting else None
+        collateral, links = apply_own_issue_gate(
+            collateral, links, exposures, data.counterparty_lookup, errors
         )
 
         # Step 3.65: Art. 200(a)/232(1) deposits leave the ordinary cash path.
@@ -640,7 +575,7 @@ class CRMProcessor:
         # Step 3.7: split each finite collateral value across its linked beneficiaries (CRR
         # Art. 230-231); links naming only a third-party deposit are dropped (CRM032, P1.494).
         collateral, link_allocation = self._apply_collateral_links(
-            exposures, collateral, data, config, errors, third_party_deposits
+            exposures, collateral, links, config, errors, third_party_deposits
         )
 
         # Step 3.8: Pre-compute FCSM columns if Simple Method is elected
@@ -911,130 +846,23 @@ class CRMProcessor:
         return exposures, collateral
 
     @cites("CRR Art. 194")
-    def _apply_own_issue_collateral_gate(
-        self,
-        collateral: pl.LazyFrame | None,
-        exposures: pl.LazyFrame,
-        counterparty_lookup: CounterpartyLookup | None,
-        errors: list[CalculationError],
-    ) -> pl.LazyFrame | None:
-        """CRR/PS1-26 Art. 194(4): drop collateral issued by the obligor or its group.
-
-        Funded protection is ineligible where its value is materially positively
-        correlated with the obligor's credit quality — the canonical case (BCBS
-        CRE22) being a security issued by the obligor or a group member. Each
-        collateral row's ``issuer_counterparty_reference`` is resolved against the
-        obligor (the counterparty of the exposure it secures) and, via
-        ``ultimate_parent_mappings``, the obligor's group. On a match the row is
-        removed before the haircut / allocation chain (so it yields no CRM benefit
-        by any path — filtering also side-steps the pledge-percentage re-resolution
-        that would revive a merely value-zeroed row) and one CRM015 warning raised.
-
-        Null ``issuer_counterparty_reference`` is PERMISSIVE — the gate never fires,
-        so existing data (which does not populate the field) is number-neutral.
-
-        Returns the collateral dimension materialised in memory
-        (``materialise_frame``, outside the stage-edge map) on every path. It
-        is the frame every later collateral consumer reads — the third-party-
-        deposit split, the link allocator, the type check, the AIRB
-        misdirection finder, the lookup joins, the life-insurance and deposit
-        aggregates — and each of those re-executed the netting concat and the
-        joins below for itself (~10 evaluations of the plan per run).
-        Materialising once here is what turns the CRM015 / CRM006 / CRM020 /
-        CRM021 recorders into in-memory scans.
-        """
-        if collateral is None:
-            return None
-        coll_names = collateral.collect_schema().names()
-        exp_names = exposures.collect_schema().names()
-        if "issuer_counterparty_reference" not in coll_names or "beneficiary_reference" not in (
-            coll_names
-        ):
-            return materialise_frame(collateral)
-        if "counterparty_reference" not in exp_names:
-            return materialise_frame(collateral)
-
-        # Resolve each collateral's obligor counterparty (any pledge level).
-        obligor_map = _build_beneficiary_obligor_map(exposures, exp_names)
-        collateral = collateral.join(
-            obligor_map, left_on="beneficiary_reference", right_on="_ben_key", how="left"
-        )
-
-        # Resolve obligor and issuer ultimate parents for the group limb.
-        if counterparty_lookup is not None:
-            up = counterparty_lookup.ultimate_parent_mappings.select(
-                pl.col("counterparty_reference"),
-                pl.col("ultimate_parent_reference"),
-            )
-            collateral = collateral.join(
-                up.rename(
-                    {
-                        "counterparty_reference": "_obligor_cp",
-                        "ultimate_parent_reference": "_obligor_ult",
-                    }
-                ),
-                on="_obligor_cp",
-                how="left",
-            ).join(
-                up.rename(
-                    {
-                        "counterparty_reference": "issuer_counterparty_reference",
-                        "ultimate_parent_reference": "_issuer_ult",
-                    }
-                ),
-                on="issuer_counterparty_reference",
-                how="left",
-            )
-        else:
-            collateral = collateral.with_columns(
-                pl.lit(None).cast(pl.String).alias("_obligor_ult"),
-                pl.lit(None).cast(pl.String).alias("_issuer_ult"),
-            )
-
-        issuer = pl.col("issuer_counterparty_reference")
-        obligor = pl.col("_obligor_cp")
-        obligor_ult = pl.col("_obligor_ult")
-        issuer_ult = pl.col("_issuer_ult")
-        # fill_null(False): an unresolved obligor (null) must NOT drop the row.
-        is_own_issue = (
-            issuer.is_not_null()
-            & (
-                (issuer == obligor)
-                | (issuer == obligor_ult)
-                | (obligor == issuer_ult)
-                | (issuer_ult.is_not_null() & (issuer_ult == obligor_ult))
-            )
-        ).fill_null(value=False)
-
-        # Materialised with the flag on it, so the CRM015 recorder and every later
-        # consumer scan memory (see the docstring); the flag is scratch.
-        collateral = materialise_frame(collateral.with_columns(is_own_issue.alias("_own_issue")))
-        _record_own_issue_collateral(collateral, coll_names, errors)
-
-        return collateral.filter(~pl.col("_own_issue")).drop(
-            "_own_issue", "_obligor_cp", "_obligor_ult", "_issuer_ult", strict=False
-        )
-
     def _apply_collateral_links(
         self,
         exposures: pl.LazyFrame,
         collateral: pl.LazyFrame | None,
-        data: ClassifiedExposuresBundle,
+        links: pl.LazyFrame | None,
         config: CalculationConfig,
         errors: list[CalculationError],
         third_party_deposits: pl.LazyFrame | None,
     ) -> tuple[pl.LazyFrame | None, pl.LazyFrame | None]:
         """Expand the M:N collateral_links table into per-beneficiary slices.
 
-        Returns the (possibly expanded) collateral frame and the per-link audit,
-        after dropping links naming only a third-party deposit (CRM032). No-op
-        (collateral unchanged, audit None) with no links table or splitting off.
+        ``links`` is None with no links table or with splitting off, and the
+        collateral is then returned unchanged with no audit. Otherwise returns the
+        expanded collateral frame and the per-link audit, after dropping links
+        naming only a third-party deposit (CRM032).
         """
-        if (
-            collateral is None
-            or data.collateral_links is None
-            or not config.enable_collateral_link_splitting
-        ):
+        if collateral is None or links is None:
             return collateral, None
         # Demand is sized on the loan-table pooling basis: a CCR-engine row
         # demands nothing, so no finite item is spent on a row it cannot reduce
@@ -1042,9 +870,7 @@ class CRMProcessor:
         ranked = with_crm_pool_basis(
             self._annotate_link_rank_metric(exposures, config)
         ).with_columns(pl.col(CRM_POOL_BASIS).alias("ead_for_crm"))
-        links = drop_third_party_deposit_links(
-            data.collateral_links, third_party_deposits, collateral, errors
-        )
+        links = drop_third_party_deposit_links(links, third_party_deposits, collateral, errors)
         result = CollateralLinkAllocator().allocate_links(ranked, collateral, links, config)
         errors.extend(result.errors)
         return result.collateral, result.audit

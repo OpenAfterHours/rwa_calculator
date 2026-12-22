@@ -41,9 +41,11 @@ import polars as pl
 import pytest
 from tests.fixtures.p2_36.p2_36 import (
     EXPECTED_RW_B31_FLOORED,
+    EXPECTED_RW_B31_INST_FLOORED,
+    EXPECTED_RW_B31_INST_OVERRIDE,
     EXPECTED_RW_B31_SOV_OVERRIDE,
-    EXPECTED_RWA_B31_FLOORED,
-    EXPECTED_RWA_B31_SOV_OVERRIDE,
+    EXPECTED_RWA_B31_INST_FLOORED,
+    EXPECTED_RWA_B31_INST_OVERRIDE,
     EXPECTED_RWA_SOV_CRR_UNFLOORED,
     INSTITUTION_LOAN_REF,
     PD_SOVEREIGN,
@@ -253,33 +255,33 @@ class TestOverrideRegressionDispatch:
             f"P2.36-4: {INSTITUTION_LOAN_REF!r} must appear in IRB results with override config."
         )
 
-        # Assert — default: RW ≈ 0.174504 (PD floor 0.0005, LGD=0.40, M=2.5, scaling=1.0)
+        # Assert — default: RW ≈ 0.196512 (PD floor 0.0005, LGD=0.45, M=2.5, scaling=1.0)
         actual_rw_default = row_default["risk_weight"]
-        assert actual_rw_default == pytest.approx(EXPECTED_RW_B31_FLOORED, rel=1e-4), (
-            f"P2.36-4 default: risk_weight should be ≈{EXPECTED_RW_B31_FLOORED:.6f} "
-            f"(PD=0.0005, LGD=0.40, M=2.5, B31 no scaling). "
+        assert actual_rw_default == pytest.approx(EXPECTED_RW_B31_INST_FLOORED, rel=1e-4), (
+            f"P2.36-4 default: risk_weight should be ≈{EXPECTED_RW_B31_INST_FLOORED:.6f} "
+            f"(PD=0.0005, LGD=0.45, M=2.5, B31 no scaling). "
             f"Got {actual_rw_default:.6f}."
         )
 
         actual_rwa_default = row_default["rwa"]
-        assert actual_rwa_default == pytest.approx(EXPECTED_RWA_B31_FLOORED, rel=1e-4), (
-            f"P2.36-4 default: rwa should be ≈{EXPECTED_RWA_B31_FLOORED:,.0f}. "
+        assert actual_rwa_default == pytest.approx(EXPECTED_RWA_B31_INST_FLOORED, rel=1e-4), (
+            f"P2.36-4 default: rwa should be ≈{EXPECTED_RWA_B31_INST_FLOORED:,.0f}. "
             f"Got {actual_rwa_default:,.0f}."
         )
 
-        # Assert — override: RW ≈ 0.263930 (PD floor 0.001, LGD=0.40, M=2.5, scaling=1.0)
+        # Assert — override: RW ≈ 0.296540 (PD floor 0.001, LGD=0.45, M=2.5, scaling=1.0)
         actual_rw_override = row_override["risk_weight"]
-        assert actual_rw_override == pytest.approx(EXPECTED_RW_B31_SOV_OVERRIDE, rel=1e-4), (
-            f"P2.36-4 override: risk_weight should be ≈{EXPECTED_RW_B31_SOV_OVERRIDE:.6f} "
-            f"(PD=0.001, LGD=0.40, M=2.5, B31 no scaling — institution floor=0.001). "
+        assert actual_rw_override == pytest.approx(EXPECTED_RW_B31_INST_OVERRIDE, rel=1e-4), (
+            f"P2.36-4 override: risk_weight should be ≈{EXPECTED_RW_B31_INST_OVERRIDE:.6f} "
+            f"(PD=0.001, LGD=0.45, M=2.5, B31 no scaling — institution floor=0.001). "
             f"Got {actual_rw_override:.6f}. "
-            f"If equal to the default ({EXPECTED_RW_B31_FLOORED:.6f}), the engine is NOT "
+            f"If equal to the default ({EXPECTED_RW_B31_INST_FLOORED:.6f}), the engine is NOT "
             f"consuming the new institution field — it is still using the corporate fallback."
         )
 
         actual_rwa_override = row_override["rwa"]
-        assert actual_rwa_override == pytest.approx(EXPECTED_RWA_B31_SOV_OVERRIDE, rel=1e-4), (
-            f"P2.36-4 override: rwa should be ≈{EXPECTED_RWA_B31_SOV_OVERRIDE:,.0f}. "
+        assert actual_rwa_override == pytest.approx(EXPECTED_RWA_B31_INST_OVERRIDE, rel=1e-4), (
+            f"P2.36-4 override: rwa should be ≈{EXPECTED_RWA_B31_INST_OVERRIDE:,.0f}. "
             f"Got {actual_rwa_override:,.0f}."
         )
 

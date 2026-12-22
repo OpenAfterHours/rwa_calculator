@@ -346,13 +346,13 @@ ERROR_INELIGIBLE_GUARANTOR = "CRM013"
 # row (flag False/unset), or a receivable whose ORIGINAL maturity is populated
 # > 1 year (Art. 199(5)), is zeroed and this warning is raised (one per row).
 ERROR_INELIGIBLE_IRB_COLLATERAL = "CRM014"
-# Own-issue / connected-issuer collateral (CRR/PS1-26 Art. 194(4)): funded credit
-# protection is ineligible where its value is materially positively correlated
-# with the obligor's credit quality — the canonical case being a security ISSUED
-# by the obligor or a member of the obligor's group (BCBS CRE22). When a
-# collateral row's issuer_counterparty_reference resolves to the obligor, or to a
-# counterparty sharing the obligor's ultimate parent, the row is zeroed (no CRM
-# benefit) and this warning is raised (one per row). Null issuer is permissive.
+# Own-issue / connected-issuer collateral (CRR/PS1-26 Art. 207(2)): a security
+# issued by the obligor, or by a related group entity, is not eligible collateral.
+# When a collateral row's issuer_counterparty_reference resolves to the obligor of
+# an exposure it secures (by its own pair, or by a collateral_links row), or to a
+# counterparty sharing that obligor's ultimate parent, it gives the exposure no CRM
+# benefit and this warning is raised (one per item and beneficiary). Null issuer is
+# permissive.
 ERROR_OWN_ISSUE_COLLATERAL = "CRM015"
 # Cross-counterparty on-balance-sheet netting (CRR/PS1-26 Art. 195/205(a)): the
 # set-off perimeter is the netting_agreement_reference, so a deposit from
@@ -615,6 +615,10 @@ ERROR_CCR_FX_SECOND_LEG_NOTIONAL_MISSING = "CCR037"
 # trade adds nothing to its add-on (the 0.0 placeholder notional of a
 # unit-priced trade whose units are missing is the common shape). ERROR, one
 # row-named entry per trade up to a sample cap; raised instead of CCR035.
+# Also every other risk category (P1.506): an interest-rate, credit or other-risks
+# trade with a 0 or null notional, and an FX trade whose Art. 279b(1)(b) leg has
+# none. Those are raised by the configured (pipeline-entry) gate call only,
+# because the FX leg the rule takes depends on the reporting currency.
 ERROR_CCR_NO_ADJUSTED_NOTIONAL = "CCR038"
 
 # Basel 3.1 regulatory netting-set inputs and covered SFT scope.
@@ -1332,12 +1336,11 @@ def collateral_link_item_absent_warning(*, references: Sequence[str | None]) -> 
     (``contracts/validation.py``): a ``collateral_links`` row whose
     ``collateral_reference`` names no row of the collateral frame the allocator
     receives (``engine/crm/link_allocation.py``) gives no slice - the item has
-    no supply to split. Three causes reach it: the reference is null, the item
-    has no collateral row at all (the gate's CRM009 reports both), or the CRM
-    stage removed the item before the split, as it does own-issue collateral
-    (CRM015, CRR / PS1/26 Art. 194(4)). A link to a reference whose every row is
-    a third-party deposit is taken out before the allocator runs and is
-    reported as CRM032 instead. One rolled-up warning per run.
+    no supply to split. Two causes reach it: the reference is null, or the item
+    has no collateral row at all (the gate's CRM009 reports both). A link to a
+    reference whose every row is a third-party deposit, and a link Art. 207(2)
+    bars, are taken out before the allocator runs and are reported as CRM032 and
+    CRM015 instead. One rolled-up warning per run.
 
     ``references`` holds each distinct absent reference once; a null reference
     is shown as ``(null)``, after up to five named references sorted, in both
@@ -1358,8 +1361,7 @@ def collateral_link_item_absent_warning(*, references: Sequence[str | None]) -> 
             f"[collateral_links] {len(references)} linked collateral_reference value(s) "
             f"name no item the CRM link allocator holds: {listed}. Each such link is given "
             "no slice of collateral. The reference is null or the item has no collateral "
-            "row (see the input gate's CRM009), or the CRM stage removed it before the "
-            "split (own-issue collateral, CRM015)."
+            "row (see the input gate's CRM009)."
         ),
         severity=ErrorSeverity.WARNING,
         category=ErrorCategory.CRM,

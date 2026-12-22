@@ -214,6 +214,7 @@ SA_INPUT_CONTRACT: dict[str, ColumnSpec] = {
     "ead_final": ColumnSpec(pl.Float64, required=False),
     "re_split_role": ColumnSpec(pl.String, required=False),
     "is_short_term_trade_lc": ColumnSpec(pl.Boolean, default=False, required=False),
+    "nominal_amount": ColumnSpec(pl.Float64, required=False),
     "has_short_term_ecai": ColumnSpec(pl.Boolean, default=False, required=False),
     # Art. 140(2) obligor-level short-term contamination flags (P1.225),
     # broadcast per-counterparty by the hierarchy stage. ``is_guaranteed`` is

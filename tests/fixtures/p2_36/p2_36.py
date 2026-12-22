@@ -195,6 +195,15 @@ EXPECTED_EL_B31: float = 200.0  # 0.0005 × 0.40 × 1,000,000
 EXPECTED_RW_B31_SOV_OVERRIDE: float = 0.263591  # ≈26.36% risk weight
 EXPECTED_RWA_B31_SOV_OVERRIDE: float = 263_591.0  # GBP 263,591
 
+# The institution loan is a claim on a bank, a financial sector entity, so its senior
+# LGD is Art. 161(1)(a)'s 45% and not (aa)'s 40%. K is linear in LGD, and the bank
+# states no total assets, so the 1.25 correlation multiplier does not apply:
+#   RW = 0.174677 x 45/40 = 0.196512; override floor 0.263591 x 45/40 = 0.296540
+EXPECTED_RW_B31_INST_FLOORED: float = 0.196512
+EXPECTED_RWA_B31_INST_FLOORED: float = 196_512.0
+EXPECTED_RW_B31_INST_OVERRIDE: float = 0.296540
+EXPECTED_RWA_B31_INST_OVERRIDE: float = 296_540.0
+
 
 # ---------------------------------------------------------------------------
 # Minimal dataclasses for this scenario

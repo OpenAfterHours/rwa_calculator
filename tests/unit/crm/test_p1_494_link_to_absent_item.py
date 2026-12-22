@@ -8,9 +8,9 @@ Pipeline position:
 
 Three kinds of link name no item the allocator holds: one whose
 ``collateral_reference`` is null and one naming an item with no collateral row
-at all (both the input gate's CRM009), and one naming an item the CRM stage
-removed before the split — a deposit held by a third-party institution
-(Step 3.65) or own-issue collateral (Step 3.6, CRM015). Before the fix the
+at all (both the input gate's CRM009), and one naming a deposit held by a
+third-party institution, which the CRM stage removed before the split (Step
+3.65). Before the fix the
 allocator's value join left such a link's ``_value`` null and the greedy fill
 raised ``TypeError: '<' not supported between instances of 'float' and
 'NoneType'`` (``link_allocation.py::_residual_fill``), failing the whole run.

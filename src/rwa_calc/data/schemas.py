@@ -1189,14 +1189,13 @@ COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
     # deferred follow-up — under FIRB a third-party deposit currently gives NO
     # benefit (conservative) and raises CRM017.
     "held_by_counterparty_reference": ColumnSpec(pl.String, required=False),
-    # CRR/PS1-26 Art. 194(4): funded protection is ineligible where its value is
-    # materially positively correlated with the obligor's credit quality — the
-    # canonical case (BCBS CRE22) being a security ISSUED by the obligor or a
-    # group member. This optional reference identifies the counterparty that
+    # CRR/PS1-26 Art. 207(2): a security issued by the obligor, or by a related
+    # group entity, is not eligible collateral. This optional reference identifies the counterparty that
     # ISSUED the collateral security (distinct from posted_by_counterparty_reference,
     # which is who PROVIDED it). When it resolves to the obligor or a counterparty
-    # sharing the obligor's ultimate parent, the CRM engine zeroes the row and
-    # raises CRM015. Null is PERMISSIVE (issuer unknown / not an issued security,
+    # sharing the obligor's ultimate parent, the CRM engine gives that exposure no
+    # relief from it and raises CRM015. An item listed in ``collateral_links`` is
+    # tested against each linked exposure (P1.501). Null is PERMISSIVE (issuer unknown / not an issued security,
     # e.g. cash on deposit) — the gate never fires, so existing data is unaffected.
     "issuer_counterparty_reference": ColumnSpec(pl.String, required=False),
     # CRR Art. 181 / CRE36 / Basel 3.1 Art. 169A: AIRB own LGD already reflects
@@ -3993,72 +3992,23 @@ _EXPOSURE_BENEFICIARY_LEVELS = (
 )
 
 #: The steps that read a collateral item's OWN pair although ``collateral_links``
-#: lists it. The link allocator expands a listed item at CRM step 3.7; each step
-#: below reads the collateral table before that, or takes the row out of the
-#: frame the allocator sees, and none of them reads the links. So a linked item
-#: any of them reads is checked by its own pair, with that step's reason — and
-#: only those: a plain linked cash or bond item is read by the allocator alone.
+#: lists it. The link allocator expands a listed item at CRM step 3.7. A step that
+#: reads the collateral table before that, or takes the row out of the frame the
+#: allocator sees, and does not read the links, is named here, so the item's own
+#: pair is checked with that step's reason.
 #:
-#: A linked REAL-ESTATE item is not among them. With link splitting on, the
-#: hierarchy stage's property enrichment — the coverage that classes an exposure
-#: as secured by real estate, the LTV join and the derived LTV — reads a view in
-#: which each such item is one row per link and its own pair is dropped
-#: (P1.450, ``engine/hierarchy/re_links.py::expand_real_estate_links``, the same
-#: switch as the allocator). Its property reaches every exposure the links name
-#: whatever its own pair says, so the pair is the allocator's alone and not
-#: checked; the links are CRM010's. Only an item whose ``collateral_type`` is
-#: not ``real_estate`` (lower-cased, so a synonym such as
-#: ``residential_property`` too — the view's own test) and that carries a
-#: ``property_ltv`` is still read by its pair there: the view passes it through.
+#: There is one, the third-party-deposit split. The two others read a listed item
+#: through its links: the hierarchy stage's property enrichment (P1.450,
+#: ``engine/hierarchy/re_links.py::expand_real_estate_links``; it reads
+#: ``real_estate`` items only, P1.502) and the own-issue gate (P1.501,
+#: ``engine/crm/own_issue.py``).
 #:
-#: The three steps below do not read the links, so a pair that resolves does not
-#: by itself cover every exposure the links name. A pair naming ONE exposure
-#: leaves the other link beneficiaries unread by the step, and the gate cannot
-#: see that: it checks that the pair resolves, not what it covers. A facility-
-#: or counterparty-level pair whose level holds every exposure the links name
-#: covers them all. Each reason says so, because the remedy for a broken pair is
-#: to choose that level, not to name one of the links. Two engine gaps sit
-#: behind these readers and are not the gate's to close: the own-issue gate
-#: finds its obligor from the pair, not from the link beneficiaries the item
-#: actually secures; and a ``collateral_links`` row naming a third-party
-#: deposit is not used, because the deposit has left the frame the allocator
-#: expands - the CRM stage drops the row and reports it as CRM032, whether or
-#: not the pair resolves (P1.494, owner decision 2026-11-30: own pair only),
-#: unless the reference is also stated on a row that is not a deposit (DQ004),
-#: whose split keeps the links.
+#: A ``collateral_links`` row naming a third-party deposit is not used, because the
+#: deposit has left the frame the allocator expands - the CRM stage drops the row
+#: and reports it as CRM032, whether or not the pair resolves (P1.494, owner
+#: decision 2026-11-30: own pair only), unless the reference is also stated on a
+#: row that is not a deposit (DQ004), whose split keeps the links.
 _COLLATERAL_OWN_PAIR_READERS = (
-    OwnPairReader(
-        when=(
-            RowTest(column="property_ltv"),
-            RowTest(column="collateral_type", values=frozenset({"real_estate"}), excluded=True),
-        ),
-        reason=(
-            "The hierarchy stage joins this item's property_ltv onto the exposures "
-            "this pair names, not onto the links' beneficiaries: only a real-estate "
-            "item is read through its links (engine/hierarchy/enrich.py::"
-            "add_collateral_ltv, engine/hierarchy/re_links.py). A pair that names no "
-            "exposure gives none of them the loan-to-value a real-estate risk "
-            "weight is read from. A pair naming one of them gives it to that one "
-            "only; name the facility or counterparty that holds all of them."
-        ),
-    ),
-    OwnPairReader(
-        when=(RowTest(column="issuer_counterparty_reference"),),
-        decisive=False,
-        reason=(
-            "The own-issue gate (CRM015; CRR / PS1/26 Art. 207(2): securities "
-            "issued by the obligor or a related group entity are not eligible "
-            "collateral) finds the obligor from this pair, before the links are "
-            "expanded (engine/crm/processor.py::_apply_own_issue_collateral_gate). "
-            "This pair names no exposure, so the gate could not run on the item. "
-            "If the issuer is an obligor the links name, or in that obligor's "
-            "group, the item gives relief through its links that Art. 207(2) "
-            "forbids. Issued by an unrelated party, the item is recognised "
-            "correctly. The input gate cannot tell which: the hierarchy stage "
-            "resolves the group. Name the exposure, facility or counterparty the "
-            "item secures, so the check runs."
-        ),
-    ),
     OwnPairReader(
         when=(
             RowTest(

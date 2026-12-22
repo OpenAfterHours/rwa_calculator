@@ -83,6 +83,7 @@ def calculate_single_sa_exposure(
     original_maturity_years: float | None = None,
     entity_type: str | None = None,
     is_short_term_trade_lc: bool = False,
+    nominal_amount: Decimal | None = None,
     collateral_re_value: Decimal | None = None,
     collateral_receivables_value: Decimal | None = None,
     collateral_other_physical_value: Decimal | None = None,
@@ -147,6 +148,10 @@ def calculate_single_sa_exposure(
         ],
         "cp_entity_type": [entity_type],
         "is_short_term_trade_lc": [is_short_term_trade_lc],
+        # The off-balance-sheet amount: supplied, the row is a contingent item.
+        "nominal_amount": pl.Series(
+            [None if nominal_amount is None else float(nominal_amount)], dtype=pl.Float64
+        ),
         "cp_is_natural_person": [cp_is_natural_person],
         "cp_is_social_housing": [cp_is_social_housing],
         "is_payroll_loan": [is_payroll_loan],

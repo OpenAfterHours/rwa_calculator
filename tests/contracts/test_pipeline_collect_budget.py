@@ -206,8 +206,8 @@ _METRICS: tuple[str, ...] = ("collect", "collect_schema", "collect_all")
 #: overhead; at 100,000 counterparties the run falls from 39 s to 21 s and its
 #: peak memory from 6.7 GB to 4.7 GB (Basel 3.1 IRB, 4 cores).
 _BANKED: dict[str, dict[str, int]] = {
-    "CRR": {"collect": 72, "collect_schema": 111, "collect_all": 10},
-    "B31": {"collect": 70, "collect_schema": 111, "collect_all": 11},
+    "CRR": {"collect": 72, "collect_schema": 110, "collect_all": 10},
+    "B31": {"collect": 70, "collect_schema": 110, "collect_all": 11},
 }
 
 _REGIMES: tuple[str, ...] = tuple(_BANKED)

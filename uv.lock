@@ -1831,7 +1831,7 @@ wheels = [
 
 [[package]]
 name = "rwa-calc"
-version = "0.4.1"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -1909,7 +1909,7 @@ dev = [
 
 [[package]]
 name = "rwa-filer"
-version = "0.1.18"
+version = "0.1.19"
 source = { editable = "packages/rwa-filer" }
 dependencies = [
     { name = "jinja2" },

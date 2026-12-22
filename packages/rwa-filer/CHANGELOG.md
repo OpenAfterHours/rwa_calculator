@@ -6,6 +6,16 @@ and released independently of `rwa-calc`; its release tags are prefixed
 
 ## [Unreleased]
 
+### Added
+- (Next release changes will go here)
+
+### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.1.19] - 2026-12-22
+
 A review of the package against the Bank of England's XBRL Filing Manual
 (v1.0.1), the published taxonomy and the reference processor, Arelle. Every item
 under Fixed is a case where a figure or a fault could reach a filed file unseen.

@@ -4,7 +4,7 @@
 
 Every cited regulatory value in the rulepack packs `src/rwa_calc/rulebook/packs/{common,crr,b31}.py`, rendered from `rwa_calc.rulebook.resolve.resolve(regime, date)`. **This page is generated** — a wrong value here is a rulepack finding, never a docs edit. Entries identical under both regimes appear once; divergent entries appear per regime.
 
-Package version `0.4.1`. Resolved packs:
+Package version `0.5.0`. Resolved packs:
 
 - **CRR** (`crr` @ 2026-01-01) — 245 entries, content hash `4d6c138d44ae8b1a`
 - **Basel 3.1** (`b31` @ 2027-01-01) — 281 entries, content hash `1a5e672002371731`

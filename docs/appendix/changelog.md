@@ -11,10 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A calculation takes a little over half the time it did. On a synthetic book of 100,000 counterparties a Basel 3.1 IRB run falls from 39 s to 21 s and its peak memory from 6.7 GB to 4.7 GB; CRR IRB falls from 34 s to 18 s, Basel 3.1 SA from 36 s to 20 s and CRR SA from 32 s to 16 s. Standardised runs use the same memory as before. No figure moves: every column of the results is identical. The hierarchy, model-permission and input-check queries repeated the same work many times over, and each shared part now [runs once](../architecture/pipeline-collect-barriers.md#shared-sub-plans-run-once).
 
 ### Added
-- (Next release changes will go here)
+- **`rwa-filer`: the dashboard names the figure behind several breaks, draws a map of the return, and filters every view by a rule or a cell.** [The dashboard](../rwa-filer/dash.md)
 
 ### Changed
-- (Next release changes will go here)
+- **`rwa-filer`: the dashboard is laid out as Fix, Templates, Map and File.** Fix lists what is left to do with the figures to correct first, Templates shows each sheet as the template with its breaks beside it, Map shows the whole return at once, and File leads from the checks to the build and sign-off. Every earlier page is still there, under *More* or in one of the four. No verdict, rule outcome or written instance changes. [The pages](../rwa-filer/dash.md#the-pages)
 
 ### Fixed
 - **`rwa-filer`: figures and faults that could reach a filed file unseen.** A review against the Bank of England's XBRL Filing Manual, the taxonomy and Arelle found and fixed, among others: decimal commas read as thousands in a CSV; workbook rows, columns and formulas dropped in silence; amounts in a currency of denomination filed in the reporting currency; cells reported twice being settled without a word by an adjustment or a comparison; Filing Manual rules the reader did not check; and three PRA001 rules read differently from the gateway's formulas. New findings: `STR013`, `STR014` and `STR015`. [Findings](../rwa-filer/reference.md#findings), [The workbook](../rwa-filer/reference.md#the-workbook)

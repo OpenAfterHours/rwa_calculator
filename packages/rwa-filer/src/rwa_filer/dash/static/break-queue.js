@@ -37,8 +37,7 @@
     const next = new DOMParser().parseFromString(markup, "text/html");
     const content = next.getElementById("main");
     const header = next.querySelector(".topbar");
-    const sections = next.getElementById("sections");
-    if (!content?.querySelector("#break-queue") || !header || !sections) {
+    if (!content?.querySelector("#break-queue") || !header) {
       throw new Error("Use ordinary navigation");
     }
     const input = document.activeElement;
@@ -49,10 +48,9 @@
       if (previous && refreshed) refreshed.open = previous.open;
     }
     main.replaceChildren(...content.childNodes);
-    // Another tab can change the working return. Take its verdict, override
-    // and navigation counts from the same rendering as the queue evidence.
+    // Another tab can change the working return. Take its verdict and
+    // navigation counts from the same rendering as the queue evidence.
     document.querySelector(".topbar").replaceWith(header);
-    document.getElementById("sections").replaceChildren(...sections.childNodes);
     for (const theme of ["t-dark", "t-light"]) {
       document.documentElement.classList.toggle(theme, next.documentElement.classList.contains(theme));
     }

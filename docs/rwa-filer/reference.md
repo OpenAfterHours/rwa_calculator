@@ -71,7 +71,7 @@ turn it back on before serving.
 | XBRL submission file: `rwa-filer build` writes the instance, a zip where required, and a manifest | Available |
 | Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ, on the whole return or on [chosen templates](#a-parallel-run-on-one-or-two-templates) | Available |
 | Arelle referee: `rwa-filer referee` runs an independent XBRL processor on a written file and compares its verdict on every rule with this package's own | Available (needs Arelle and the Bank's taxonomy package) |
-| Local web dashboard: `rwa-filer dash` — the verdict, the rules and the template grid in a browser ([guide](dash.md)) | Available |
+| Local web dashboard: `rwa-filer dash` — what to fix, each template with its breaks, a map of the return and the filing steps in a browser ([guide](dash.md)) | Available |
 | Agent review over MCP with `rwa-filer mcp` or `rwa-filer dash --mcp` | Available |
 
 ## Review returns through an agent
@@ -816,9 +816,10 @@ break from one in the return, the label says the break "may be" the issue.
 - The evidence export: each rule record's labels, and on each unsatisfied
   evaluation of a labelled break the issues whose footprint holds it (`[]` when
   none does).
-- The dashboard: a "Known issue" chip ("Open question" for a clarification) on
-  the rules list, the overview and the module reference page; a callout in the
-  rule detail and in the cell panel.
+- The dashboard: the breaks an issue explains listed under that issue on the Fix
+  page; a "Known issue" chip ("Open question" for a clarification) on the rules
+  list and the module reference page; a callout in the rule detail and in the
+  cell panel.
 - The filing manifest, which copies the report's findings and summary.
 
 There is no separate exit code: `validate`'s exit code is the verdict's. A
@@ -941,7 +942,7 @@ print(evidence.validation.status, evidence.identity["evidence_id"])
 
 `build --evidence FILE` writes the evidence whether or not the return is
 written, and records its checksum and `evidence_id` in the manifest, so a
-sign-off of the manifest covers the evidence too. The dashboard's overview
+sign-off of the manifest covers the evidence too. The dashboard's Fix page
 offers the same file as **Download evidence**: it is collected once for each
 validation of the return and served from then on, so a second click is
 immediate and two clicks at once get the same whole file. Each validation's file

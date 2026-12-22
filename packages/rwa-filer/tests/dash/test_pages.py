@@ -50,7 +50,7 @@ def test_the_open_page_offers_every_packaged_module(client: TestClient) -> None:
     assert '<option value="PRA001"' in page and '<option value="LVR001"' in page
 
 
-def test_a_fact_table_with_its_header_opens_on_its_overview(
+def test_a_fact_table_with_its_header_opens_on_what_there_is_to_fix(
     client: TestClient, broken_csv: Path
 ) -> None:
     # Act
@@ -60,7 +60,7 @@ def test_a_fact_table_with_its_header_opens_on_its_overview(
     # Assert
     assert re.fullmatch(r"/returns/[0-9a-f]{8}", location)
     assert 'data-verdict="blocked"' in page
-    assert "PRA001 return at 31 March 2027" in page
+    assert "PRA001, 31 March 2027" in page
 
 
 def test_an_uploaded_file_is_opened_like_a_named_one(
@@ -256,18 +256,33 @@ def test_the_overview_states_how_many_rules_ran_and_why_others_did_not(
         assert reason in page
 
 
-def test_the_overview_lists_each_broken_rule(client: TestClient, broken: OpenedReturn) -> None:
+def test_the_fix_page_leads_to_every_break_of_every_broken_rule(
+    client: TestClient, broken: OpenedReturn
+) -> None:
     # Arrange
     report = broken.validation.report
     assert report is not None
-    failed = [result.rule_id for result in report.results if result.status == STATUS_FAIL]
-    assert failed, "the fixture must break a rule, or this test checks nothing"
+    expected = {
+        f"{result.rule_id}.{index}"
+        for result in report.results
+        if result.status == STATUS_FAIL
+        for index in range(len(result.failures))
+    }
+    assert expected, "the fixture must break a rule, or this test checks nothing"
+    base = f"/returns/{broken.return_id}"
 
-    # Act
-    page = client.get(f"/returns/{broken.return_id}").text
+    # Act — open each entry the page lists, with room for every comparison.
+    entries = re.findall(r'data-entry="([^"]+)"', client.get(base).text)
+    found = [
+        key
+        for entry in entries
+        for key in re.findall(
+            r'data-break="([^"]+)"', client.get(base, params={"item": entry, "show": "99"}).text
+        )
+    ]
 
-    # Assert
-    assert all(rule_id in page for rule_id in failed)
+    # Assert — each once: a break belongs to one entry.
+    assert sorted(found) == sorted(expected)
 
 
 def test_the_overview_names_each_linked_template_not_in_the_return(
@@ -376,13 +391,13 @@ def test_the_grid_marks_a_cell_a_broken_rule_read(client: TestClient, broken: Op
         },
     ).text
 
-    # Assert — the cell's <td> carries the error mark and the selection.
+    # Assert — the cell's <td> carries the mark and the selection.
     cell = re.search(
         rf'<td class="([^"]*)">\s*<a href="[^"]*\?row={address.row}&amp;col={address.column}(?:&amp;|")',
         page,
     )
     assert cell is not None
-    assert "cell-error" in cell.group(1) and "cell-selected" in cell.group(1)
+    assert {"cell-marked", "cell-selected"} <= set(cell.group(1).split())
 
 
 def test_the_grid_greys_cells_the_sheet_does_not_accept(
@@ -408,7 +423,8 @@ def test_the_grid_greys_cells_the_sheet_does_not_accept(
 
     # Act
     page = client.get(
-        f"/returns/{broken.return_id}/templates", params={"table": table.code, "sheet": "0008"}
+        f"/returns/{broken.return_id}/templates",
+        params={"table": table.code, "sheet": "0008", "all": "1"},
     ).text
 
     # Assert
@@ -419,16 +435,17 @@ def test_the_grid_greys_cells_the_sheet_does_not_accept(
     assert cell is not None and "cell-locked" in cell.group(1)
 
 
-def test_focusing_one_rule_leaves_the_others_cells_unmarked(
+def test_filtering_to_one_rule_leaves_the_others_cells_unmarked(
     client: TestClient, broken: OpenedReturn
 ) -> None:
     # Arrange — two rules that read different cells of sheet 0008.
     marks_page = client.get(
-        f"/returns/{broken.return_id}/templates", params={"table": "OF07.00.01.01", "sheet": "0008"}
-    ).text
-    focused = client.get(
         f"/returns/{broken.return_id}/templates",
-        params={"table": "OF07.00.01.01", "sheet": "0008", "focus": "boe_b0721"},
+        params={"table": "OF07.00.01.01", "sheet": "0008", "all": "1"},
+    ).text
+    filtered = client.get(
+        f"/returns/{broken.return_id}/templates",
+        params={"table": "OF07.00.01.01", "sheet": "0008", "all": "1", "rule": "boe_b0721"},
     ).text
 
     # Assert — boe_b0708 marks column 0040; boe_b0721 does not read it.
@@ -439,8 +456,8 @@ def test_focusing_one_rule_leaves_the_others_cells_unmarked(
         assert match is not None
         return match.group(1)
 
-    assert "cell-error" in column_0040(marks_page)
-    assert "cell-error" not in column_0040(focused)
+    assert "cell-marked" in column_0040(marks_page)
+    assert "cell-marked" not in column_0040(filtered)
 
 
 def _cell_panel(client: TestClient, broken: OpenedReturn, **params: str) -> str:
@@ -492,11 +509,11 @@ def test_the_cell_panel_still_links_each_rule_to_the_rules_page(
     assert f'href="/returns/{broken.return_id}/rules?rule=boe_b0713"' in panel
 
 
-def test_the_focused_rule_opens_expanded_and_the_others_closed(
+def test_the_rule_filtered_to_opens_expanded_and_the_others_closed(
     client: TestClient, broken: OpenedReturn
 ) -> None:
     # Act
-    panel = _cell_panel(client, broken, focus="boe_b0713")
+    panel = _cell_panel(client, broken, rule="boe_b0713")
 
     # Assert
     opened = re.findall(r'<details class="mark-more" data-rule="([^"]+)" open>', panel)
@@ -700,7 +717,8 @@ def test_a_known_issue_is_called_out_on_the_rules_page_and_in_the_cell_panel(
     rules = unescape(client.get(f"{base}/rules?rule=boe_b0779").text)
     listed = client.get(f"{base}/rules?q=boe_b0779").text
     cell = unescape(client.get(f"{base}/templates?table=OF08.07.01.01&row=0260&col=0050").text)
-    overview = unescape(client.get(base).text)
+    todo = unescape(client.get(base).text)
+    entry = unescape(client.get(f"{base}?item=PI-23").text)
 
     # Assert
     detail = rules[rules.index('id="rule-detail"') :]
@@ -709,7 +727,8 @@ def test_a_known_issue_is_called_out_on_the_rules_page_and_in_the_cell_panel(
     assert "rwa-filer rulebook issues PI-23" in detail
     assert "Known issue with the published rule" in cell
     assert "PI-23" in cell
-    assert "Known issue PI-23" in overview
+    assert 'data-entry="PI-23"' in todo
+    assert "rwa-filer rulebook issues PI-23" in entry
 
 
 def test_the_reference_page_marks_the_rules_a_known_issue_names(client: TestClient) -> None:

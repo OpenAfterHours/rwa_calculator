@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dash_builders import HEADER
+from dash_builders import HEADER, grid_of
 from rwa_filer.boe.engine import MAX_FAILURES, STATUS_FAIL, STATUS_NOT_EVALUATED, STATUS_PASS
-from rwa_filer.dash.grid import display_value, failure_marks, template_grid
+from rwa_filer.dash.grid import display_value, failure_marks
 from rwa_filer.dash.views import RULES_PER_PAGE, overview, rule_label, rules_page, title_case
 from rwa_filer.dash.workspace import safe_file_name
 
@@ -71,15 +71,6 @@ def test_the_overview_lists_the_templates_the_reported_ones_are_checked_against(
         (item.rules for item in missing), reverse=True
     )
     assert {code for item in missing for code in item.linked_from} == {"OF07.00.01"}
-
-
-def test_the_overview_lists_errors_before_warnings(broken: OpenedReturn) -> None:
-    # Act
-    severities = [row.severity for row in overview(broken).breaks]
-
-    # Assert
-    assert "WARNING" in severities, "the fixture must break a Warning rule"
-    assert severities == sorted(severities)
 
 
 @pytest.mark.parametrize("status", [STATUS_FAIL, STATUS_PASS, STATUS_NOT_EVALUATED])
@@ -175,8 +166,9 @@ def test_a_cell_marked_by_a_late_break_is_explained_by_it(
 ) -> None:
     """The last row of the last sheet: a break no report would have recorded."""
     # Act
-    grid = template_grid(
-        workspace.working(unadjusted),
+    grid = grid_of(
+        workspace,
+        unadjusted,
         table="OF08.01.01.01",
         sheet="0010",
         row="0070",
@@ -184,7 +176,6 @@ def test_a_cell_marked_by_a_late_break_is_explained_by_it(
     )
 
     # Assert
-    assert grid is not None
     assert grid.cell is not None
     rule = next(item.rule for item in grid.cell.rules if item.mark.rule_id == "boe_b0751")
     assert [failure.place for failure in rule.failures] == ["row 0070, sheet 0010"]
@@ -205,11 +196,10 @@ def test_the_grid_opens_on_a_flagged_sheet_with_a_flagged_cell_picked(
     workspace: Workspace, broken: OpenedReturn
 ) -> None:
     # Act
-    grid = template_grid(workspace.working(broken))
+    grid = grid_of(workspace, broken)
 
     # Assert
-    assert grid is not None
-    assert grid.page.marks > 0
+    assert grid.page.breaks > 0
     assert grid.cell is not None and grid.cell.marks
 
 
@@ -221,12 +211,9 @@ def test_the_picked_cell_carries_each_rule_that_read_it_in_full(
     place = ("OF07.00.01.01", "0008", None, "0010", "0010")
 
     # Act
-    grid = template_grid(
-        workspace.working(broken), table=place[0], sheet=place[1], row=place[3], column=place[4]
-    )
+    grid = grid_of(workspace, broken, table=place[0], sheet=place[1], row=place[3], column=place[4])
 
     # Assert — one entry per mark, each with the publisher's label and expression.
-    assert grid is not None
     assert grid.cell is not None
     rules = grid.cell.rules
     assert [item.mark for item in rules] == list(grid.cell.marks)
@@ -246,12 +233,9 @@ def test_the_picked_cell_keeps_only_the_breaks_that_read_it(
     assert len(every) > 1, "a rule with one break leaves nothing to narrow — this proves nothing"
 
     # Act
-    grid = template_grid(
-        workspace.working(broken), table=place[0], sheet=place[1], row=place[3], column=place[4]
-    )
+    grid = grid_of(workspace, broken, table=place[0], sheet=place[1], row=place[3], column=place[4])
 
     # Assert
-    assert grid is not None
     assert grid.cell is not None
     kept = next(item for item in grid.cell.rules if item.mark.rule_id == "boe_b0713").rule.failures
     assert kept
@@ -269,12 +253,11 @@ def test_the_grid_lays_a_table_out_in_the_taxonomys_rows_and_columns(
     table = broken.pack.tables["OF07.00.01.01"]
 
     # Act
-    grid = template_grid(workspace.working(broken), table=table.code, sheet="0008")
+    grid = grid_of(workspace, broken, table=table.code, sheet="0008", whole=True)
 
     # Assert
-    assert grid is not None
     assert [row.code for row in grid.rows] == list(table.row_codes)
-    assert [code for code, _ in grid.columns] == list(table.column_codes)
+    assert [column.code for column in grid.columns] == list(table.column_codes)
     assert grid.page.sheet == "0008"
 
 

@@ -610,13 +610,13 @@ def _prepare(data: pl.DataFrame, cols: set[str]) -> pl.DataFrame:
                 )
             )
 
-    # B31 section-3 unrated-corporate discriminators (retired
-    # _filter_section3_unrated_corp / _filter_section3_unrated_ig).
+    # B31 section-3 unrated-corporate discriminators. "Unrated" is the obligor's own
+    # ECAI assessment, as CR5's "of which: unrated" reads it.
     if "exposure_class" in cols:
         corp = (
             pl.col("exposure_class").str.contains("corporate", literal=True).fill_null(value=False)
         )
-        unrated = pl.col("sa_cqs").is_null() if "sa_cqs" in cols else pl.lit(value=True)
+        unrated = pl.col("external_cqs").is_null() if "external_cqs" in cols else pl.lit(value=True)
         exprs.append((corp & unrated).alias("c08_unrated_corp"))
         # Row 0200: legs Art. 122(8)(b) weights at the para 6(a) 65% (Annex II: "consistent
         # with" the floor approach); never where para 11, Art. 133 or Art. 127 sets the weight.

@@ -470,7 +470,7 @@ def _sa_frame_with_substitution_inflows() -> pl.LazyFrame:
 
     ``post_crm_exposure_class_guaranteed`` is the destination-class carrier the
     inflow half of the substitution block keys on
-    (``c07.py::_add_sa_origin_inflows`` -> ``_accumulate`` ->
+    (``c07_inflows.py::add_sa_origin_inflows`` -> ``_accumulate`` ->
     ``_art112_sheet_key``). Four legs:
 
     - ``SA_CORP_1`` — unguaranteed, so ``corporate`` has a population of its own.
@@ -481,7 +481,7 @@ def _sa_frame_with_substitution_inflows() -> pl.LazyFrame:
       carries 200 of its own before any inflow arrives.
 
     ``is_guarantee_beneficial`` is stated on both guaranteed legs rather than
-    left absent: ``_add_sa_origin_inflows`` books an inflow only where Art. 235
+    left absent: ``add_sa_origin_inflows`` books an inflow only where Art. 235
     substitution was ACTUALLY applied, and absence says "the CRM sub-step never
     ran" rather than "the guarantee was recognised".
     """

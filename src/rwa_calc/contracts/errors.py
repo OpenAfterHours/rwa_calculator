@@ -1839,11 +1839,10 @@ def re_dependence_defaulted_warning(*, n: int) -> CalculationError:
     held. Under Basel 3.1 the hierarchy reads ``is_income_producing`` from the
     property rows linked at each collateral level — the exposure's own (``loan``
     / ``contingent`` pledges), its facility's, its counterparty's; rows of
-    ``collateral_type`` real_estate or carrying ``property_ltv`` — and the
-    exposure row's ``has_income_cover``
+    ``collateral_type`` real_estate — and the exposure row's ``has_income_cover``
     (``engine/hierarchy/re_income_flag.py::income_flag_level_lookups``). A flag
-    on a row it does not read (an unrecognised ``beneficiary_type``, a
-    non-canonical ``collateral_type`` without ``property_ltv``) is supplied but
+    on a row it does not read (an unrecognised ``beneficiary_type``, another
+    ``collateral_type``) is supplied but
     not read, so the message must never say the flag was "not supplied" (P1.262
     review round 7). On commercial security Art. 124E(6) looks at EACH property,
     so one unreported row leaves the exposure unassessed even beside a row that

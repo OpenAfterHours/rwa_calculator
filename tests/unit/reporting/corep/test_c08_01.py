@@ -213,7 +213,7 @@ def _irb_results_with_slotting() -> pl.LazyFrame:
 def _irb_results_b31_unrated_corporates() -> pl.LazyFrame:
     """Synthetic B31 IRB results for testing unrated corporates (rows 0190/0200).
 
-    Corporate class: 4 rows — 2 rated (sa_cqs present), 2 unrated (sa_cqs null)
+    Corporate class: 4 rows — 2 rated (external_cqs present), 2 unrated (null)
     Of the 2 unrated: 1 investment grade, 1 non-investment grade
 
     ``sa_investment_grade_assessed`` is what an Art. 122(8)(b) run seals on the
@@ -257,7 +257,7 @@ def _irb_results_b31_unrated_corporates() -> pl.LazyFrame:
             "scra_provision_amount": [10.0, 5.0, 3.0, 4.0],
             "gcra_provision_amount": [5.0, 5.0, 2.0, 4.0],
             "counterparty_reference": ["CP_A", "CP_B", "CP_C", "CP_D"],
-            "sa_cqs": [2, 3, None, None],
+            "external_cqs": [2, 3, None, None],
             "cp_is_investment_grade": [None, None, True, False],
             "sa_investment_grade_assessed": [None, None, True, False],
         }

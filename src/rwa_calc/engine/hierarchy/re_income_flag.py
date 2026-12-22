@@ -79,9 +79,8 @@ combine decides its weight:
   there surfaced True flags that send the exposure to its counterparty weight
   (the round-6 mixed problem again), so it keeps the pre-P1.262 precedence too,
   as mixed security does, and the classifier reads its null as not dependent.
-  That ``is_adc`` never reads ``property_type`` "adc" (so the exposure misses
-  Art. 124K) is a pre-existing defect, a P1.262 residual. All of this needs the
-  type to reach the exposure, and ``enrich.add_collateral_ltv`` reads no property
+  For a corporate borrower the type also sets ``is_adc`` (P1.536), so the
+  exposure takes Art. 124K. The rest needs the type to reach the exposure, and ``enrich.add_collateral_ltv`` reads no property
   attribute through a ``contingent`` pledge: a typed property pledged to a
   contingent arrives with a null type and takes the untyped reading (P1.527).
 

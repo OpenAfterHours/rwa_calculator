@@ -103,7 +103,7 @@ def rw_band_expr(framework: str, cols: set[str]) -> pl.Expr:
     """The POST-basis band label of one row — the label the inflow router lands on.
 
     One definition, used twice: ``rw_band_exprs`` derives ``c07_rw_band`` from it,
-    and ``c07._sa_inflows`` hands the SAME expression to the substitution router, so
+    and ``c07_inflows.sa_inflows`` hands the SAME expression to the substitution router, so
     a banded inflow lands on a row that exists. The ladder is regime-shaped
     (``get_sa_risk_weight_bands``; Basel 3.1 adds 15/25/30/40/45/60/65/80/85/105/
     110/130/135% sub-bands) and ends in the "Other risk weights" catch-all, so a

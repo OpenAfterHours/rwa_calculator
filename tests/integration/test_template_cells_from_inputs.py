@@ -44,6 +44,30 @@ MILLION = 1_000_000.0
 
 
 # =============================================================================
+# The rating a corporate has
+# =============================================================================
+
+
+def test_only_a_corporate_with_no_rating_is_reported_as_unrated() -> None:
+    """OF 08.01 row 0190: "where a credit assessment by a nominated ECAI is not available"."""
+    book = run_book(
+        "B31",
+        counterparties=[counterparty("RATED"), counterparty("UNRATED")],
+        ratings=[
+            internal_rating("RATED", pd=0.01),
+            external_rating("RATED", cqs=3),
+            internal_rating("UNRATED", pd=0.01),
+        ],
+        loans=[loan("R", "RATED", MILLION), loan("U", "UNRATED", 3 * MILLION)],
+    )
+
+    corporates = _irb_corporates(_corep("B31", book))
+
+    assert _row(corporates, "0010")["0110"] == pytest.approx(4 * MILLION)
+    assert _row(corporates, "0190")["0110"] == pytest.approx(3 * MILLION)
+
+
+# =============================================================================
 # Provisions and other value adjustments
 # =============================================================================
 
@@ -179,6 +203,52 @@ def test_life_insurance_on_a_foundation_irb_loan_is_other_funded_protection(
     assert not cells["0060"]
 
 
+@pytest.mark.parametrize("regime", REGIMES)
+@pytest.mark.parametrize(
+    ("protection", "arrives_in"),
+    [
+        (
+            {"collateral_type": "life_insurance", "insurer_risk_weight": 0.5},
+            "corporate",
+        ),
+        (
+            {
+                "collateral_type": "cash",
+                "is_eligible_financial_collateral": True,
+                "issuer_type": "institution",
+                "issuer_cqs": 2,
+                "held_by_counterparty_reference": "BANK",
+            },
+            "institution",
+        ),
+    ],
+    ids=["life_insurance", "deposit_with_another_bank"],
+)
+@pytest.mark.parametrize("obligor", ["corporate", "institution"])
+def test_other_funded_protection_leaves_one_class_and_arrives_in_another(
+    regime: Regime, protection: dict[str, Any], arrives_in: str, obligor: str
+) -> None:
+    """C 07.00: the covered part leaves the obligor's class (column 0090) and arrives in
+    the class of the insurer, or of the bank that holds the deposit (column 0100)."""
+    terms = dict(protection)
+    book = run_book(
+        regime,
+        irb=False,
+        counterparties=[counterparty("O", obligor), counterparty("BANK", "institution")],
+        ratings=[external_rating("O", cqs=4), external_rating("BANK", cqs=2)],
+        loans=[loan("L", "O", MILLION)],
+        collateral=[collateral("L", terms.pop("collateral_type"), POLICY, **terms)],
+    )
+    sheets = _corep(regime, book).c07_00
+
+    assert _row(sheets[obligor], "0010")["0080"] == pytest.approx(-POLICY)
+    assert _row(sheets[obligor], "0010")["0090"] == pytest.approx(-POLICY)
+    for row in ("0010", "0070"):  # the class total, and its on-balance-sheet part
+        assert _row(sheets[arrives_in], row)["0100"] == pytest.approx(POLICY)
+    whole = _row(sheets["total"], "0010")
+    assert whole["0110"] == pytest.approx(MILLION)
+
+
 # =============================================================================
 # Why a firm with an IRB permission still uses the Standardised Approach
 # =============================================================================
@@ -302,6 +372,30 @@ def test_the_sa_capital_is_split_by_the_permission_that_allows_it(
     assert scope["0140"] == pytest.approx(book.row("unexplained")["rwa_pre_floor"])
     split = sum(scope[f"{ref:04d}"] for ref in range(70, 151, 10))
     assert split == pytest.approx(scope["0060"])
+
+
+def test_two_inputs_that_contradict_each_other_are_reported() -> None:
+    """A roll-out flag under a permanent-partial-use permission: the return says which
+    of the two it followed."""
+    book = run_book(
+        "B31",
+        counterparties=[counterparty("O")],
+        ratings=[internal_rating("O", pd=0.01, model_id="PPU")],
+        loans=[loan("L", "O", MILLION, is_under_irb_rollout=True)],
+        permissions=[
+            {
+                "model_id": "PPU",
+                "exposure_class": "corporate",
+                "approach": "standardised",
+                "ppu_reason": "art_150_1_e",
+            }
+        ],
+    )
+    corep = _corep("B31", book, irb_permission=True)
+
+    (message,) = [e for e in corep.errors if "is_under_irb_rollout" in e]
+    assert "1 exposure row(s)" in message
+    assert _row(corep.c07_00["corporate"], "0050")["0010"] == pytest.approx(MILLION)
 
 
 def test_a_missing_scope_of_use_template_is_explained(

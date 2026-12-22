@@ -323,9 +323,9 @@ def irb_origin_inflows(
     obligor's own ``approach_applied`` otherwise, so an SA-ORIGIN leg lands on an
     SA destination under BOTH branches — it can never reach C 08.01. C 07.00
     therefore adds its own SA-origin half in-frame, off its own capped columns
-    (``corep/c07.py::_sa_inflows``), and C 08.01 needs nothing further. If that
+    (``corep/c07_inflows.py::sa_inflows``), and C 08.01 needs nothing further. If that
     aggregator rule ever grows a branch that maps an SA origin to an IRB
-    destination, this docstring and ``_sa_inflows`` are the two places to revisit.
+    destination, this docstring and ``sa_inflows`` are the two places to revisit.
 
     ONLY LEGS WHOSE SUBSTITUTION WAS ACTUALLY APPLIED PRODUCE AN INFLOW, and that
     needs no filter here: :func:`_decline_gate` has already zeroed the covered

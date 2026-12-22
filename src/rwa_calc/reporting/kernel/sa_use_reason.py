@@ -9,7 +9,8 @@ Key responsibilities:
 - Read the two input facts that say why a firm with an IRB permission still
   applies the Standardised Approach, ``model_permissions.ppu_reason`` (the legal
   basis of the permission) and ``is_under_irb_rollout`` (the exposure's own
-  roll-out flag), and give every template ONE answer.
+  roll-out flag), and give every template ONE answer
+- Report exposures on which the two contradict each other
 
 Why: the two facts name the same thing and each template read a different one.
 C 07.00 row 0060 read only ``ppu_reason`` and C 08.07 column 0040 read only
@@ -61,3 +62,30 @@ def sa_use_reason_expr(cols: set[str]) -> pl.Expr:
         else pl.lit(None, dtype=pl.String)
     )
     return pl.coalesce(stated, flagged)
+
+
+def sa_use_reason_conflict_message(results: pl.LazyFrame, cols: set[str]) -> str | None:
+    """Say which reading was taken where the two input facts contradict each other.
+
+    An exposure flagged as under a roll-out plan, on a permission whose stated basis is
+    permanent partial use, is reported on the basis the permission states. None when no
+    exposure is in that position.
+    """
+    if not cols >= SA_USE_REASON_INPUTS:
+        return None
+    conflicting = (
+        results.filter(
+            pl.col("is_under_irb_rollout"),
+            pl.col("ppu_reason").str.starts_with(PERMANENT_PARTIAL_USE_PREFIX),
+        )
+        .select(pl.len())
+        .collect()
+        .item()
+    )
+    if not conflicting:
+        return None
+    return (
+        f"C 07.00 rows 0050/0060 and C 08.07: {conflicting} exposure row(s) are flagged "
+        "is_under_irb_rollout under a model permission whose ppu_reason is permanent partial "
+        "use; they are reported as permanent partial use, so correct whichever input is wrong"
+    )

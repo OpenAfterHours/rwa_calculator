@@ -310,7 +310,7 @@ def _collateral() -> pl.DataFrame:
             _pledge(
                 "OC-PLEDGE-E",
                 LN_E,
-                collateral_type="govt_bond",
+                collateral_type="bond",
                 issuer_type="sovereign",
                 issuer_cqs=1,
                 residual_maturity_years=_PLEDGE_E_RESIDUAL_YEARS,

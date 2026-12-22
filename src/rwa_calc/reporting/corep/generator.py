@@ -93,6 +93,7 @@ from rwa_calc.reporting.kernel import (
     write_metadata_sheet,
     write_template_sheet,
 )
+from rwa_calc.reporting.kernel.sa_use_reason import sa_use_reason_conflict_message
 from rwa_calc.reporting.metadata import ResultsSource
 
 if TYPE_CHECKING:
@@ -371,6 +372,12 @@ class COREPGenerator:
         graded, agencies = {}, {}
         if framework != "BASEL_3_1":
             c08_05 = self._generate_all_c08_05(results, cols, framework, errors)
+            if c08_05 and "prior_year_obligor_count" not in cols:
+                errors.append(
+                    "C 08.05: columns 0020 and 0050 are estimated from today's obligors, because "
+                    "a run holds no earlier period; replace them with the number of obligors at "
+                    "the end of last year and your historical default rate"
+                )
         elif reporting_evidence is None:
             c08_05 = {}
             errors.append("OF 08.05: dated opening cohort and firm reporting scope unavailable")
@@ -389,6 +396,9 @@ class COREPGenerator:
         c08_06 = generate_c08_06(results, cols, framework, errors)
 
         # C 08.07 / OF 08.07 — IRB scope of use
+        conflict = sa_use_reason_conflict_message(results, cols)
+        if conflict is not None:
+            errors.append(conflict)
         if framework == "BASEL_3_1" and reporting_evidence is None:
             errors.append(
                 "OF 08.07: not produced, because it is for firms with permission to use the "

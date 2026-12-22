@@ -2703,6 +2703,29 @@ DOUBLE_DEFAULT_PROVIDER_ENTITY_TYPES: tuple[str, ...] = (
     "bank",
 )
 
+# Entity types that ARE financial sector entities by definition, whatever the
+# counterparty's ``is_financial_sector_entity`` flag says. CRR Art. 4(1)(27)
+# defines the term as "any of the following: (a) an institution; (b) a financial
+# institution; ...", so an obligor booked under one of these types is an FSE with
+# no further input. The flag can only ADD status (an insurer or an asset manager
+# booked ``corporate``); its schema default is False, so a book that leaves it
+# out cannot be told from one that sets it, and reading False as "not an FSE"
+# priced every F-IRB bank exposure at the 40% non-FSE corporate LGD (PS1/26
+# Art. 161(1)(aa) against (a)) with no message.
+#
+# Left out on purpose: ccp (Standardised in both regimes, so no IRB consumer
+# reads it), and rgla_* / pse_* / mdb* / international_org, which Art. 147 may
+# TREAT as institutions but which Art. 4(1)(27) does not list.
+#
+# PS1/26 IRB Part rule 1.4 takes a captive group treasury company out of the
+# definition. The input cannot identify one, so a firm relying on that rule books
+# it ``corporate``, not ``financial_institution``.
+FSE_BY_DEFINITION_ENTITY_TYPES: tuple[str, ...] = (
+    "institution",
+    "bank",
+    "financial_institution",
+)
+
 VALID_COLLATERAL_TYPES = {
     "cash",
     "gold",

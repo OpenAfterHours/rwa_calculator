@@ -60,6 +60,7 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.data.schemas import (
+    FSE_BY_DEFINITION_ENTITY_TYPES,
     INSTITUTION_TREATED_RGLA_PSE_ENTITY_TYPES,
     LARGE_CORPORATE_TEST_ENTITY_TYPES,
     NATURAL_PERSON_ENTITY_TYPES,
@@ -154,8 +155,10 @@ def add_counterparty_attributes(
         pl.col("qualifying_property_count").alias("cp_qualifying_property_count"),
         # Social housing flag — Art. 124L RRE residual RW routing
         pl.col("is_social_housing").alias("cp_is_social_housing"),
-        # FSE flag — Art. 147A(1)(e) approach restriction
-        pl.col("is_financial_sector_entity").alias("cp_is_financial_sector_entity"),
+        # FSE status (the flag, or an entity type that is one by definition) —
+        # Art. 153(2) large-FSE multiplier, Art. 147A(1)(e) approach restriction,
+        # Art. 161(1)(a) senior supervisory LGD
+        financial_sector_entity_expr().alias("cp_is_financial_sector_entity"),
         # Basel 3.1 SCRA / investment-grade fields
         pl.col("scra_grade").alias("cp_scra_grade"),
         pl.col("is_investment_grade").alias("cp_is_investment_grade"),
@@ -232,6 +235,31 @@ def group_size_exprs() -> tuple[pl.Expr, pl.Expr]:
     return (
         pl.max_horizontal("annual_revenue", "group_annual_revenue"),
         pl.max_horizontal("total_assets", "group_total_assets"),
+    )
+
+
+@cites("CRR Art. 142")
+def financial_sector_entity_expr() -> pl.Expr:
+    """FSE status read off a counterparty lookup row; keeps an unreported flag null.
+
+    True where the firm's ``is_financial_sector_entity`` flag is True, or where the
+    ``entity_type`` is one CRR Art. 4(1)(27) lists as a financial sector entity
+    (``FSE_BY_DEFINITION_ENTITY_TYPES``: an institution or a financial
+    institution). Every other row keeps the flag as supplied, null included.
+
+    Shared by the obligor join (``add_counterparty_attributes``), the CLS0xx
+    counterparty audit and the CRM guarantor join, so a bank is an FSE on all
+    three without a second input. Read by the Art. 142(1)(4) / 153(2) large-FSE
+    test in both regimes, and under Basel 3.1 by the Art. 161(1)(a) senior
+    supervisory LGD and the Art. 147A(1)(e) A-IRB block.
+    """
+    by_definition = (
+        pl.col("entity_type").str.to_lowercase().is_in(list(FSE_BY_DEFINITION_ENTITY_TYPES))
+    )
+    return (
+        pl.when(by_definition)
+        .then(pl.lit(value=True))
+        .otherwise(pl.col("is_financial_sector_entity"))
     )
 
 

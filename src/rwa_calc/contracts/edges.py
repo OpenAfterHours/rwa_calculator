@@ -1712,6 +1712,20 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             citation="CRR Art. 116(5)",
         ),
         "guarantor_scra_grade": EdgeColumn(dtype=pl.String, required=False),
+        # What a direct exposure to the guarantor would take (P1.503): the
+        # Art. 161(1)(a) FSE senior LGD and the Art. 153(2) large-FSE multiplier.
+        "guarantor_is_financial_sector_entity": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            null_meaning="not a financial sector entity (no guarantor, or none matched)",
+            citation="PS1/26, paragraph 161",
+        ),
+        "guarantor_requires_fi_scalar": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            null_meaning="no multiplier (no guarantor, or none matched)",
+            citation="PS1/26, paragraph 236",
+        ),
         # The guarantor's OWN sovereign_cqs / local_currency (joined off its
         # counterparty row, P1.335): the home-sovereign CQS an unrated institution,
         # non-named MDB, PSE or RGLA guarantor is weighted off, and the currency the
@@ -2394,6 +2408,7 @@ IRB_BRANCH_EDGE: EdgeContract = EdgeContract(
         "guarantor_is_financial_sector_entity": EdgeColumn(
             dtype=pl.Boolean, required=False, inject=False
         ),
+        "guarantor_requires_fi_scalar": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
         "guarantor_rw_irb": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "guarantor_rw_post_nbd": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "irb_lgd_double_default": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
@@ -2849,6 +2864,7 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         "guarantor_is_financial_sector_entity": EdgeColumn(
             dtype=pl.Boolean, required=False, inject=False
         ),
+        "guarantor_requires_fi_scalar": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
         "guarantor_rw_irb": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "guarantor_rw_post_nbd": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "irb_lgd_double_default": EdgeColumn(dtype=pl.Float64, required=False, inject=False),

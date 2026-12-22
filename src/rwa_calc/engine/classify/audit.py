@@ -104,6 +104,7 @@ from rwa_calc.engine.classify.approach import (
     SLOTTING_DEFAULT_MISMATCH_COLUMN,
 )
 from rwa_calc.engine.classify.attributes import (
+    financial_sector_entity_expr,
     group_size_exprs,
     is_sme_by_size_expr,
     large_corporate_test_entity_expr,
@@ -150,8 +151,8 @@ def collect_input_warnings(
     — the same figures the classifier sizes on:
 
     - **LFSE size undetermined** (CLS009, Art. 153(2), BOTH regimes): a
-      counterparty flagged ``is_financial_sector_entity=True`` whose LFSE asset
-      figure is null (own assets under CRR; group assets under Basel 3.1, see the
+      financial sector entity (flagged ``is_financial_sector_entity=True`` or, in
+      a run that can use IRB, one by entity type) whose LFSE asset figure is null (own assets under CRR; group assets under Basel 3.1, see the
       ``lfse_assets_at_highest_consolidation`` Feature) and with no explicit
       ``apply_fi_scalar`` election: the mandatory 1.25x correlation multiplier
       cannot be derived, so it is not applied and the gap is never silent.
@@ -610,9 +611,9 @@ def _input_warning_filters(config: CalculationConfig, pack: ResolvedRulepack) ->
     b31_restrictions = pack.feature("approach_restrictions_b31_applicable")
     group_revenue_null = is_corporate & pl.col("group_annual_revenue").is_null()
     return {
-        # CLS009: the flagged FSE's LFSE asset figure is unknown.
+        # CLS009: an FSE's (flagged, or one by entity type) LFSE asset figure is unknown.
         ERROR_LFSE_ASSETS_NULL: (
-            pl.col("is_financial_sector_entity").fill_null(False)
+            _lfse_census_population_expr(config)
             & lfse_assets.is_null()
             & ~pl.col("apply_fi_scalar").fill_null(False)
         ),
@@ -653,6 +654,26 @@ def _input_warning_filters(config: CalculationConfig, pack: ResolvedRulepack) ->
             else off
         ),
     }
+
+
+def _lfse_census_population_expr(config: CalculationConfig) -> pl.Expr:
+    """The financial sector entities CLS009 asks an asset figure of; never null.
+
+    A counterparty the firm flagged is always counted. One that is an FSE by
+    entity type alone (``financial_sector_entity_expr``) is counted only in a run
+    whose permission map lets an institution take an IRB approach: the multiplier
+    belongs to the IRB risk-weight function, so on a Standardised-only book every
+    bank without an asset figure would raise a warning about nothing.
+    """
+    permissions = config.irb_permissions
+    can_use_irb = permissions is not None and any(
+        permissions.is_permitted(ExposureClass.INSTITUTION, approach)
+        for approach in (ApproachType.FIRB, ApproachType.AIRB)
+    )
+    population = (
+        financial_sector_entity_expr() if can_use_irb else pl.col("is_financial_sector_entity")
+    )
+    return population.fill_null(value=False)
 
 
 def _input_warning(

@@ -86,6 +86,7 @@ from rwa_calc.engine.eu_sovereign import (
     funding_currency_expr,
 )
 from rwa_calc.engine.materialise import materialise_frame
+from rwa_calc.engine.thresholds import regulatory_threshold
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -112,13 +113,17 @@ GUARANTOR_MANAGED_AS_RETAIL = "_guarantor_managed_as_retail"
 
 #: Scratch columns ``apply_guarantees`` joins from the guarantor's own counterparty
 #: row for the classifier's Basel 3.1 Art. 147A(1)(e) financial-sector test on a
-#: comparable direct exposure to it (P1.397): its ``is_financial_sector_entity``
-#: and ``apply_fi_scalar``, read as ``subtypes.derive_effective_fse_status`` reads
-#: an obligor's. Dropped by ``assign_guarantor_approach``; a frame without them
-#: reads as not flagged. Not ``guarantor_is_financial_sector_entity``, the
-#: F-IRB-LGD carrier ``engine/irb/guarantee.py`` reads (P1.503).
+#: comparable direct exposure to it (P1.397): its financial-sector status
+#: (``attributes.financial_sector_entity_expr``), its ``apply_fi_scalar`` and, for
+#: the large-FSE size test, its OWN total assets (the group figure is
+#: ``GUARANTOR_GROUP_ASSETS``), read as the classifier reads an obligor's. Dropped
+#: by ``assign_guarantor_approach``, which first settles them into the two
+#: carriers ``engine/irb/guarantee.py`` prices the covered part on (P1.503):
+#: ``guarantor_is_financial_sector_entity`` and ``guarantor_requires_fi_scalar``.
+#: A frame without them reads as not flagged.
 GUARANTOR_FSE_FLAG = "_guarantor_fse_flag"
 GUARANTOR_APPLY_FI_SCALAR = "_guarantor_apply_fi_scalar"
+GUARANTOR_OWN_ASSETS = "_guarantor_own_assets"
 
 #: Every scratch column ``apply_guarantees`` joins for ``assign_guarantor_approach``.
 GUARANTOR_DIRECT_EXPOSURE_COLUMNS: tuple[str, ...] = (
@@ -128,6 +133,7 @@ GUARANTOR_DIRECT_EXPOSURE_COLUMNS: tuple[str, ...] = (
     GUARANTOR_MANAGED_AS_RETAIL,
     GUARANTOR_FSE_FLAG,
     GUARANTOR_APPLY_FI_SCALAR,
+    GUARANTOR_OWN_ASSETS,
 )
 
 #: Scratch column for the processor's CRM033 recorder (stripped by the exit seal):
@@ -387,6 +393,12 @@ def assign_guarantor_approach(
         .then(pl.lit(""))
         .otherwise(pl.col("guarantor_exposure_class"))
         .alias("guarantor_exposure_class"),
+        # P1.503: what a direct exposure to the guarantor would take — the FSE
+        # senior supervisory LGD and the large-FSE correlation multiplier.
+        _guarantor_fse_status_expr(resolved_pack).alias("guarantor_is_financial_sector_entity"),
+        _guarantor_requires_fi_scalar_expr(config, resolved_pack).alias(
+            "guarantor_requires_fi_scalar"
+        ),
         # Scratch for the processor's CRM013 recorder (stripped by the exit seal):
         # the decline, and which limb made it, decided here once.
         guarantor_ineligible.alias("_guarantor_ineligible"),
@@ -943,21 +955,7 @@ def _guarantor_airb_blocked_expr(config: CalculationConfig, pack: ResolvedRulepa
     from rwa_calc.engine.classify.attributes import is_large_corporate_expr
 
     irb_class = pl.col(GUARANTOR_IRB_CLASS)
-    is_fse = pl.col(GUARANTOR_FSE_FLAG).eq_missing(True)
-    if pack.feature("fi_scalar_population_is_fse"):
-        retail_classes = [
-            ExposureClass.RETAIL_MORTGAGE.value,
-            ExposureClass.RETAIL_QRRE.value,
-            ExposureClass.RETAIL_OTHER.value,
-        ]
-        outside_scope = (
-            _is_natural_person_guarantor()
-            | pl.col("guarantor_exposure_class").is_in(retail_classes, nulls_equal=True)
-            | irb_class.is_in(retail_classes, nulls_equal=True)
-        )
-        is_fse = is_fse | (
-            pl.col(GUARANTOR_APPLY_FI_SCALAR).eq_missing(True) & outside_scope.not_()
-        )
+    is_fse = _guarantor_fse_status_expr(pack)
     is_large = is_large_corporate_expr(
         config,
         pack=pack,
@@ -966,6 +964,68 @@ def _guarantor_airb_blocked_expr(config: CalculationConfig, pack: ResolvedRulepa
         group_assets=pl.col(GUARANTOR_GROUP_ASSETS),
     )
     return irb_class.eq_missing(ExposureClass.INSTITUTION.value) | is_fse | is_large
+
+
+def _guarantor_fse_status_expr(pack: ResolvedRulepack) -> pl.Expr:
+    """True where the guarantor is a financial sector entity; never null.
+
+    The guarantor-side twin of ``subtypes.derive_effective_fse_status``: its own
+    status (the flag, or an entity type that is one by definition), or its
+    ``apply_fi_scalar`` election where the pack Feature
+    ``fi_scalar_population_is_fse`` holds and a direct exposure to it would not be
+    retail.
+    """
+    is_fse = pl.col(GUARANTOR_FSE_FLAG).eq_missing(True)
+    if pack.feature("fi_scalar_population_is_fse"):
+        is_fse = is_fse | _guarantor_fi_scalar_elected_expr()
+    return is_fse
+
+
+@cites("CRR Art. 142(1)(4)")
+@cites("CRR Art. 153(2)")
+@cites("PS1/26, paragraph 153")
+def _guarantor_requires_fi_scalar_expr(
+    config: CalculationConfig, pack: ResolvedRulepack
+) -> pl.Expr:
+    """True where a direct exposure to the guarantor takes the 1.25 multiplier; never null.
+
+    The guarantor-side twin of the ``requires_fi_scalar`` derivation in
+    ``subtypes.classify_exposure_subtypes``: a financial sector entity whose total
+    assets reach the large-FSE threshold, on the regime's own asset basis, or the
+    firm's ``apply_fi_scalar`` election. An unknown asset figure is not large, as
+    for an obligor; CLS009 counts the guarantor's counterparty row, so the gap is
+    reported.
+
+    The covered part is priced as "a comparable direct exposure to the protection
+    provider" (PS1/26 Art. 236(1)(a)(i)), and Art. 153(2) multiplies the
+    correlation of every exposure to a large financial sector entity, so a
+    guarantee from one carries the multiplier the direct exposure would.
+    """
+    threshold = float(
+        regulatory_threshold(pack, "lfse_total_assets_threshold", config.eur_gbp_rate)
+    )
+    assets = pl.col(
+        GUARANTOR_GROUP_ASSETS
+        if pack.feature("lfse_assets_at_highest_consolidation")
+        else GUARANTOR_OWN_ASSETS
+    )
+    is_large = pl.col(GUARANTOR_FSE_FLAG).eq_missing(True) & (assets >= threshold).eq_missing(True)
+    return is_large | _guarantor_fi_scalar_elected_expr()
+
+
+def _guarantor_fi_scalar_elected_expr() -> pl.Expr:
+    """True where the guarantor carries ``apply_fi_scalar`` and is not retail; never null."""
+    retail_classes = [
+        ExposureClass.RETAIL_MORTGAGE.value,
+        ExposureClass.RETAIL_QRRE.value,
+        ExposureClass.RETAIL_OTHER.value,
+    ]
+    outside_scope = (
+        _is_natural_person_guarantor()
+        | pl.col("guarantor_exposure_class").is_in(retail_classes, nulls_equal=True)
+        | pl.col(GUARANTOR_IRB_CLASS).is_in(retail_classes, nulls_equal=True)
+    )
+    return pl.col(GUARANTOR_APPLY_FI_SCALAR).eq_missing(True) & outside_scope.not_()
 
 
 def _is_natural_person_guarantor() -> pl.Expr:

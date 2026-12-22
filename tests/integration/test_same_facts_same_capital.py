@@ -135,3 +135,28 @@ def test_a_stated_fact_changes_the_capital(book: BookResult, fact: Fact, booking
     assert _capital(book, f"{fact.name}-{booking}-fact") != pytest.approx(
         _capital(book, f"{fact.name}-{booking}-plain")
     )
+
+
+@pytest.mark.parametrize("regime", ["CRR", "B31"])
+def test_a_holding_costs_the_same_whichever_value_column_states_it(regime: Regime) -> None:
+    """A holding with only a carrying value had no exposure value at all."""
+    capital = [
+        run_book(
+            regime,
+            irb=False,
+            counterparties=[counterparty("E1")],
+            equity_exposures=[
+                {
+                    "exposure_reference": "Q1",
+                    "counterparty_reference": "E1",
+                    "equity_type": "listed",
+                    "currency": "GBP",
+                    column: EXPOSURE,
+                }
+            ],
+        ).rwa
+        for column in ("fair_value", "carrying_value")
+    ]
+
+    assert capital[0] > 0.0
+    assert capital[1] == pytest.approx(capital[0])

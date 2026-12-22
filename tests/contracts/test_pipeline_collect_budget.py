@@ -205,9 +205,15 @@ _METRICS: tuple[str, ...] = ("collect", "collect_schema", "collect_all")
 #: the colliding references of the referential gate. On one row they are
 #: overhead; at 100,000 counterparties the run falls from 39 s to 21 s and its
 #: peak memory from 6.7 GB to 4.7 GB (Basel 3.1 IRB, 4 cores).
+#: 2026-12-22 (P1.500): ``collect_all`` 10 -> 11 (CRR) and 11 -> 12 (B31) -
+#: the third deliberate RISE. ``normalise_input_spelling`` asks every input table once, in one
+#: batch, which coded columns hold a value in another letter case or with padding, and
+#: rewrites only those. The batch reads frames ``materialise_raw_inputs`` has already
+#: collected. Without it, "Subordinated" passed the input check and lost its 150%
+#: weight, because the check ignored letter case and half of the readers did not.
 _BANKED: dict[str, dict[str, int]] = {
-    "CRR": {"collect": 72, "collect_schema": 110, "collect_all": 10},
-    "B31": {"collect": 70, "collect_schema": 110, "collect_all": 11},
+    "CRR": {"collect": 72, "collect_schema": 110, "collect_all": 11},
+    "B31": {"collect": 70, "collect_schema": 110, "collect_all": 12},
 }
 
 _REGIMES: tuple[str, ...] = tuple(_BANKED)

@@ -214,7 +214,6 @@ _READ_FROM_ITS_OWN_TABLE: dict[str, str] = {
     "is_lease_collateral_attested": "collateral",
     "is_main_index": "collateral",
     "is_own_issued_cln": "collateral",
-    "issuer_counterparty_reference": "collateral",
     "look_through_election": "guarantees",
     "is_legacy_cva_exempt": "ccr.trades",
 }
@@ -235,21 +234,39 @@ def _produced_and_guarded() -> tuple[set[str], set[str]]:
     produced: set[str] = set()
     guarded: set[str] = set()
     for path in (SRC / "engine").rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        constants = _module_strings(tree)
+        for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 method = node.func.attr
                 if method == "alias" and node.args and isinstance(node.args[0], ast.Constant):
                     produced.add(str(node.args[0].value))
                 elif method in ("with_columns", "select", "agg"):
                     produced |= {keyword.arg for keyword in node.keywords if keyword.arg}
-            elif (
-                isinstance(node, ast.Compare)
-                and isinstance(node.left, ast.Constant)
-                and isinstance(node.left.value, str)
-                and isinstance(node.ops[0], (ast.In, ast.NotIn))
-            ):
-                guarded.add(node.left.value)
+            elif isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn)):
+                asked = _string(node.left, constants)
+                if asked is not None:
+                    guarded.add(asked)
     return produced, guarded
+
+
+def _module_strings(tree: ast.Module) -> dict[str, str]:
+    """Module-level names bound to a string: a guard may ask after ``_ISSUER``."""
+    return {
+        target.id: node.value.value
+        for node in tree.body
+        if isinstance(node, (ast.Assign, ast.AnnAssign))
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        if isinstance(target, ast.Name)
+    }
+
+
+def _string(node: ast.expr, constants: dict[str, str]) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return constants.get(node.id) if isinstance(node, ast.Name) else None
 
 
 def test_a_presence_guard_names_a_column_that_can_be_present() -> None:

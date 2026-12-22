@@ -47,6 +47,7 @@ import pytest
 
 from rwa_calc.contracts.config import CalculationConfig
 from rwa_calc.contracts.edges import brand, sealed_edge_of
+from rwa_calc.domain.enums import ErrorSeverity
 from rwa_calc.engine.loader import CSVLoader, DataLoadError, DataSourceConfig, ParquetLoader
 from rwa_calc.engine.materialise import _lazy_leaves
 from rwa_calc.engine.pipeline import PipelineOrchestrator
@@ -324,21 +325,54 @@ class TestFileLoaders:
         assert loans.schema["maturity_date"] == pl.Date
         assert loans["maturity_date"].null_count() == 3
 
-    def test_a_table_unreadable_in_full_is_a_load_error(self, tmp_path: Path) -> None:
-        """A file that passes its schema probe but cannot be read fails at the load.
+    def test_one_bad_csv_amount_is_reported_wherever_it_is(self, tmp_path: Path) -> None:
+        """A CSV column is typed from all of its values, so a bad one far down is the
+        same finding as a bad one at the top: the column is named and the rest is kept.
 
-        ``scan_csv`` infers ``drawn_amount`` as a number from the first rows;
-        a value far below them that is not one cannot be parsed. Lazily that
-        surfaced wherever the table was first read in full - a raw Polars error
-        from inside a stage. The loader reads every table once, so it is a
-        ``DataLoadError`` at the boundary that owns loading.
+        Typed from the first rows only, row 451 stopped the load with a parse error.
         """
         # Arrange
         source = _write_minimal_csv_dataset(tmp_path, loan_rows=500, bad_amount_at=450)
 
+        # Act
+        bundle = CSVLoader(tmp_path, config=source, enforce_schemas=True).load()
+
+        # Assert
+        (finding,) = [e for e in bundle.errors if e.code == "DQ014"]
+        assert (finding.field_name, finding.severity) == ("drawn_amount", ErrorSeverity.ERROR)
+        assert bundle.loans.collect()["drawn_amount"].null_count() == 1
+
+    def test_a_table_unreadable_in_full_is_a_load_error(self, tmp_path: Path) -> None:
+        """A file that passes its schema probe but cannot be read fails at the load.
+
+        The footer of a Parquet file states its schema, so damaged data pages pass the
+        probe. Lazily that surfaced wherever the table was first read in full - a raw
+        Polars error from inside a stage. The loader reads every table once, so it is a
+        ``DataLoadError`` at the boundary that owns loading.
+        """
+        # Arrange
+        source = _write_minimal_csv_dataset(tmp_path, loan_rows=500)
+        files = {}
+        for field in _MINIMAL_TABLES:
+            frame = pl.read_csv(tmp_path / f"{field}.csv")
+            frame.write_parquet(tmp_path / f"{field}.parquet")
+            files[f"{field}_file"] = tmp_path / f"{field}.parquet"
+        damaged = bytearray((tmp_path / "loans.parquet").read_bytes())
+        damaged[4:200] = bytes(196)
+        (tmp_path / "loans.parquet").write_bytes(damaged)
+
         # Act / Assert
         with pytest.raises(DataLoadError, match="Failed to read input tables"):
-            CSVLoader(tmp_path, config=source, enforce_schemas=True).load()
+            ParquetLoader(tmp_path, config=replace(source, **files), enforce_schemas=True).load()
+
+
+_MINIMAL_TABLES = (
+    "counterparties",
+    "facilities",
+    "loans",
+    "facility_mappings",
+    "lending_mappings",
+)
 
 
 def _write_minimal_csv_dataset(

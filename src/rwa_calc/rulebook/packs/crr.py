@@ -1017,6 +1017,14 @@ ENTRIES: dict[str, RuleEntry] = {
             "CRR", "123", "non-compliant exposures not eligible for the retail exposure class"
         ),
     ),
+    # The CRR has no ADC weight, so a development loan to an SME is an ordinary SME
+    # corporate exposure and Art. 501(2)(a) admits it to the SME supporting factor.
+    # Gates engine/classify/subtypes.py::classify_exposure_subtypes (see packs/b31.py).
+    "adc_exposure_leaves_the_sme_class": Feature(
+        name="adc_exposure_leaves_the_sme_class",
+        enabled=False,
+        citation=Citation("CRR", "501", "(2)(a) SME exposures in the corporate class qualify"),
+    ),
     # CRR regulatory monetary thresholds: the EUR source amounts (CRR Art. 123/123A/
     # 501/142(1)(4)) converted to GBP at the run's EUR/GBP rate. The pack holds the
     # FX-INVARIANT EUR bases; the engine applies × eur_gbp_rate (a market input that

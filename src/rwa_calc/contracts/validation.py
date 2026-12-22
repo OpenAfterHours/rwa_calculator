@@ -17,6 +17,8 @@ Key responsibilities:
   ``validate_column_values`` against ``COLUMN_VALUE_CONSTRAINTS``, which is
   itself derived from the same declarations
 - Non-finite (NaN / +-inf) input scrubbing
+- Values supplied but not applied (DQ025) and empty values the run fills in itself
+  (DQ027), ``contracts/input_value_checks.py``
 - Declared referential integrity — single-parent links and the polymorphic
   ``beneficiary_type`` / ``beneficiary_reference`` links of collateral,
   guarantees and provisions (DQ005 / DQ001), and the collateral-link table's
@@ -109,11 +111,13 @@ from rwa_calc.contracts.errors import (
     non_finite_raw_input_error,
     orphan_beneficiary_error,
     orphan_reference_error,
+    repeated_input_row_error,
     unconfirmed_undrawn_beneficiary_warning,
     unresolved_beneficiary_type_error,
     unresolved_obs_risk_type_warning,
     unsupported_ciu_holding_class_warning,
 )
+from rwa_calc.contracts.input_value_checks import input_value_check
 from rwa_calc.contracts.reporting_scope import analyse_mapping, analyse_registry, membership
 from rwa_calc.data.column_spec import PolymorphicForeignKey
 from rwa_calc.domain.branch_reasons import (
@@ -655,12 +659,18 @@ def validate_bundle_values(
     checks: list[_TableCheck] = []
     if reporting_input is not None:
         checks.append(_TableCheck(plan=reporting_input.plan(bundle), decode=reporting_input.decode))
+    supplied = {table_name for table_name, lf in frames.items() if lf is not None}
     for table_name, lf in frames.items():
         if lf is None:
             continue
         checks.extend(
             _table_checks(lf, table_name, constraints.get(table_name, {}), columns[table_name])
         )
+        # Values supplied but not applied (DQ025), and empty values the run fills in
+        # with a reading of its own (DQ027).
+        value_check = input_value_check(lf, table_name, columns[table_name], supplied=supplied)
+        if value_check is not None:
+            checks.append(_TableCheck(plan=value_check.plan, decode=value_check.decode))
     # SA-CCR trade inputs that engine/ccr prices with a conservative fallback
     # (CCR021 risk category, CCR022 risk factor, CCR023 orphan trade). A
     # cross-table plan (trades + netting sets) riding the same single collect.
@@ -1639,24 +1649,29 @@ def validate_duplicate_keys(
     Returns:
         List of CalculationError objects (empty when every key is unique).
     """
-    from rwa_calc.data.schemas import TABLE_UNIQUE_KEYS
+    from rwa_calc.data.schemas import (
+        OBLIGOR_KEYED_TABLES,
+        TABLE_UNIQUE_KEYS,
+        TABLES_COUNTED_PER_ROW,
+    )
 
     frames = bundle_frames(bundle)
     names = _table_column_names(frames) if columns is None else columns
     plans: list[pl.LazyFrame] = []
-    for table, key_column in TABLE_UNIQUE_KEYS.items():
+    for table, key_columns in TABLE_UNIQUE_KEYS.items():
         lf = frames.get(table)
-        if lf is None or key_column not in names[table]:
+        if lf is None or not names[table].issuperset(key_columns):
             continue
+        key = pl.concat_str([pl.col(name).cast(pl.String) for name in key_columns], separator=" / ")
         plans.append(
-            lf.select(pl.col(key_column).cast(pl.String).alias("_value"))
+            lf.select(key.alias("_value"))
             .drop_nulls()
             .group_by("_value")
             .len("_count")
             .filter(pl.col("_count") > 1)
             .with_columns(
                 pl.lit(table).alias("_table"),
-                pl.lit(key_column).alias("_column"),
+                pl.lit(" / ".join(key_columns)).alias("_column"),
                 pl.lit(_KIND_DUPLICATE).alias("_kind"),
             )
         )
@@ -1682,13 +1697,18 @@ def validate_duplicate_keys(
                 duplicate_collateral_reference_error(value=row["_value"], count=int(row["_count"]))
             )
             continue
+        duplicate_key_error = (
+            repeated_input_row_error
+            if row["_table"] in TABLES_COUNTED_PER_ROW
+            else duplicate_input_key_error
+        )
         errors.append(
-            duplicate_input_key_error(
+            duplicate_key_error(
                 table=row["_table"],
                 column=row["_column"],
                 value=row["_value"],
                 count=int(row["_count"]),
-                names_a_counterparty=row["_table"] == "counterparties",
+                names_a_counterparty=row["_table"] in OBLIGOR_KEYED_TABLES,
             )
         )
     return errors + collisions

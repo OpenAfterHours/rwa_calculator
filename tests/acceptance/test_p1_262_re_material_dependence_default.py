@@ -1973,11 +1973,12 @@ _ADC_TYPED_EXPECTED_RWA = {
         Q5_ADC_TRUE_LTV90.ref: 600_000.0,
     },
 }
-# Basel 3.1: (exposure class, property_type, resolved flag) of the one priced leg —
-# every leg keeps its obligor's class and its "adc" type, and none is loan-split.
+# Basel 3.1: (exposure class, property_type, resolved flag) of the one priced leg.
+# Every leg keeps its "adc" type and none is loan-split. An ADC exposure stays in the
+# corporate class whatever the borrower's size, because Art. 124K weights it.
 _ADC_TYPED_EXPECTED_B31_LEG = {
     Q1_ADC_NULL.ref: ("corporate", "adc", False),
-    SME_ADC_NULL.ref: ("corporate_sme", "adc", False),
+    SME_ADC_NULL.ref: ("corporate", "adc", False),
     Q1_ADC_TRUE.ref: ("corporate", "adc", True),
     Q5_ADC_TRUE.ref: ("corporate", "adc", True),
     Q5_ADC_TRUE_LTV90.ref: ("corporate", "adc", True),

@@ -220,6 +220,17 @@ ERROR_FACILITY_MAPPING_CYCLE = "DQ022"
 # Replaces the DQ006 such a value would otherwise draw.
 ERROR_ENGINE_ONLY_RISK_TYPE = "DQ023"
 ERROR_FUTURE_PROVISION = "DQ024"
+# A value supplied in a column this version accepts but does not apply
+# (``data/schemas.py::NOT_APPLIED_COLUMNS``), or a property fact on a collateral row
+# that is not real estate (``PROPERTY_ROW_COLUMNS``). WARNING, one per (table, column).
+ERROR_INPUT_NOT_APPLIED = "DQ025"
+# An input file column no schema declares. The loader drops it, so a misspelt optional
+# column reads as "not supplied" (``engine/loader.py::_report_ignored_columns``). WARNING.
+ERROR_IGNORED_INPUT_COLUMN = "DQ026"
+# An empty value the run replaces with a reading of its own, listed with the reading in
+# ``data/schemas.py::UNSTATED_INPUTS``. ERROR where that reading can drop an exposure or
+# a charge altogether, WARNING otherwise. One per (table, column).
+ERROR_INPUT_NOT_STATED = "DQ027"
 
 # Hierarchy error codes
 ERROR_CIRCULAR_HIERARCHY = "HIE001"
@@ -251,6 +262,11 @@ ERROR_FACILITY_LIMIT_MISSING = "HIE006"
 # every group that reaches it and is tested against the largest; a cycle is one
 # group), and this names each case so the resolution is visible. CRR Art. 4(1)(39).
 ERROR_LENDING_GROUP_OVERLAP = "HIE007"
+# Exposures on the IRB Approach whose obligor has no internal rating of its own and
+# takes its ultimate parent's (engine/hierarchy/ratings.py). The firm elected this
+# (P1.464); WARNING, one per run, because CRR / PS1/26 Art. 172(1)(d) rate each legal
+# entity separately.
+ERROR_INTERNAL_RATING_INHERITED = "HIE008"
 
 # Classification error codes
 ERROR_UNKNOWN_EXPOSURE_CLASS = "CLS001"
@@ -637,6 +653,10 @@ ERROR_CVA_SFT_SCOPE_UNKNOWN = "CCR041"
 # counterparty. QCCP derivatives (exclusion (1)(a)) and counterparties listed
 # with cva_in_scope=False are not warned. Basel 3.1 only (cva_ba_cva Feature).
 ERROR_CVA_COUNTERPARTY_NOT_SUPPLIED = "CCR030"
+# The CVA own funds requirement of the current UK CRR (Art. 381-384) is not
+# calculated: a CRR run with OTC derivatives reports a total without it, and C 02.00
+# row 0640 is empty (P7.9). One WARNING per run. Basel 3.1 runs take BA-CVA instead.
+ERROR_CRR_CVA_NOT_CALCULATED = "CCR042"
 
 # Failed-trade side unknown (CRR Art. 378, CC-09): a DvP failed trade whose
 # ``is_purchase`` is null and whose agreed price differs from the market value.
@@ -984,6 +1004,29 @@ def hierarchy_error(
         category=ErrorCategory.HIERARCHY,
         exposure_reference=exposure_reference,
         counterparty_reference=counterparty_reference,
+    )
+
+
+def internal_rating_inherited_warning(*, obligors: Sequence[str]) -> CalculationError:
+    """Create the HIE008 warning naming the obligors priced on a parent's rating.
+
+    ``obligors`` are ``"SUB (PARENT)"`` labels in a stable order. The message names the
+    first ten; the classification audit trail holds the parent of every exposure.
+    """
+    named = ", ".join(obligors[:10]) + (", ..." if len(obligors) > 10 else "")
+    return CalculationError(
+        code=ERROR_INTERNAL_RATING_INHERITED,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.HIERARCHY,
+        message=(
+            f"{len(obligors)} counterparty(ies) are priced on their parent's internal rating, "
+            f"because they have none of their own: {named}. The parent is in brackets. "
+            "Art. 172(1)(d) requires each legal entity to be rated separately, so supply "
+            "their own ratings where you have them."
+        ),
+        regulatory_reference="CRR Art. 172(1)(d); PRA PS1/26 Art. 172(1)(d)",
+        field_name="pd",
+        actual_value=str(len(obligors)),
     )
 
 
@@ -2499,6 +2542,33 @@ def duplicate_input_key_error(
     )
 
 
+def repeated_input_row_error(
+    *, table: str, column: str, value: str, count: int, names_a_counterparty: bool
+) -> CalculationError:
+    """Create a DQ004 error for a key repeated in a table that is counted once per row.
+
+    The sibling of :func:`duplicate_input_key_error` for the tables nothing
+    de-duplicates (``data/schemas.py::TABLES_COUNTED_PER_ROW``): a trade, an equity
+    holding or a slotting row supplied twice raises the result instead of losing part
+    of it. Only an obligor key fills a reference field; the others travel in
+    ``actual_value``, because a trade or holding reference names no exposure row.
+    """
+    return CalculationError(
+        code=ERROR_DUPLICATE_KEY,
+        message=(
+            f"[{table}] {count} input rows share '{column}' = '{value}'. Every row is "
+            "used, so what it states is counted, or joined to its exposures, once per "
+            "row. Supply each one once."
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        counterparty_reference=value if names_a_counterparty else None,
+        field_name=column,
+        expected_value="one row per key",
+        actual_value=str(count) if names_a_counterparty else value,
+    )
+
+
 def duplicate_collateral_reference_error(*, value: str, count: int) -> CalculationError:
     """Create a DQ004 error for a ``collateral_reference`` stated on several rows.
 
@@ -2802,6 +2872,84 @@ def missing_required_column_error(*, table: str, column: str) -> CalculationErro
     )
 
 
+def input_not_applied_error(
+    *, table: str, column: str, count: int, references: Sequence[str], what_happens: str
+) -> CalculationError:
+    """Create a DQ025 warning for a supplied value the run does not apply.
+
+    An election that is silently not honoured reads as one that was, so the message
+    says what the run does instead. One per (table, column), naming up to five rows.
+    """
+    return CalculationError(
+        code=ERROR_INPUT_NOT_APPLIED,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.DATA_QUALITY,
+        message=(
+            f"[{table}] '{column}' is supplied on {_rows_named(count, references)} but is "
+            f"not applied: {what_happens}."
+        ),
+        field_name=column,
+        actual_value=str(count),
+    )
+
+
+def input_not_stated_error(
+    *,
+    table: str,
+    column: str,
+    count: int,
+    references: Sequence[str],
+    treatment: str,
+    understates: bool,
+) -> CalculationError:
+    """Create a DQ027 finding for an empty value the run replaced with its own reading.
+
+    ERROR where the reading can drop an exposure or a charge from the result
+    altogether, WARNING otherwise. One per (table, column), naming up to five rows.
+    """
+    return CalculationError(
+        code=ERROR_INPUT_NOT_STATED,
+        severity=ErrorSeverity.ERROR if understates else ErrorSeverity.WARNING,
+        category=ErrorCategory.DATA_QUALITY,
+        message=(
+            f"[{table}] '{column}' is not stated on {_rows_named(count, references)}, "
+            f"so {treatment}."
+        ),
+        field_name=column,
+        expected_value="a stated value",
+        actual_value=str(count),
+    )
+
+
+def misspelt_input_column_error(*, table: str, column: str, declared: str) -> CalculationError:
+    """Create a DQ026 warning for an unknown column that is close to a missing one."""
+    return CalculationError(
+        code=ERROR_IGNORED_INPUT_COLUMN,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.SCHEMA_VALIDATION,
+        message=(
+            f"[{table}] column '{column}' is not an input column and was ignored. The file "
+            f"has no '{declared}': did you mean that?"
+        ),
+        field_name=column,
+        expected_value=declared,
+        actual_value=column,
+    )
+
+
+def ignored_input_columns_error(*, table: str, columns: Sequence[str]) -> CalculationError:
+    """Create one DQ026 warning naming every other unknown column of an input file."""
+    named = ", ".join(columns)
+    return CalculationError(
+        code=ERROR_IGNORED_INPUT_COLUMN,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.SCHEMA_VALIDATION,
+        message=f"[{table}] {len(columns)} column(s) are not input columns and were ignored: "
+        f"{named}.",
+        actual_value=named,
+    )
+
+
 def unreadable_input_dtype_error(
     *, table: str, column: str, supplied: str, declared: str
 ) -> CalculationError:
@@ -2980,3 +3128,12 @@ def _airb_demotion_landing(approach: str) -> str:
         "SA whatever other IRB permission it holds (and keeps an SME in the corporate "
         "class, out of the retail class an own LGD would give it)"
     )
+
+
+def _rows_named(count: int, references: Sequence[str]) -> str:
+    """``3 rows (L1, L2, L3)``, with a trailing ellipsis when more rows are affected."""
+    rows = "1 row" if count == 1 else f"{count} rows"
+    if not references:
+        return rows
+    more = ", ..." if count > len(references) else ""
+    return f"{rows} ({', '.join(references)}{more})"

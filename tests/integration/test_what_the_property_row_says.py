@@ -10,6 +10,9 @@ Two collateral rows were read for something they did not say:
   property. The engine read its ``property_ltv`` anyway and priced the loan as a
   mortgage (P1.502).
 
+ADC is a Basel 3.1 class. The engine also took a development loan out of the SME class
+under the CRR, which has no ADC weight, and with it the Art. 501 supporting factor.
+
 References:
 - PS1/26 Glossary "ADC exposure": "an exposure to a corporate or special purpose entity
   financing any land acquisition for development and construction purposes, or financing
@@ -92,6 +95,38 @@ class TestDevelopmentProperty:
         property_row = collateral("L", "real_estate", 800_000.0, property_type="adc")
         weight = self._risk_weight("B31", entity_type="individual", collateral=[property_row])
         assert weight != pytest.approx(1.5)
+
+
+class TestDevelopmentLoanToAnSme:
+    """A £400,000 development loan to an unrated corporate with a £10m turnover."""
+
+    @staticmethod
+    def _rwa(regime: Regime, **loan_fields: Any) -> float:
+        return run_book(
+            regime,
+            irb=False,
+            counterparties=[counterparty("DEV", annual_revenue=10_000_000.0)],
+            loans=[loan("L", "DEV", 400_000.0, **loan_fields)],
+        ).rwa
+
+    @pytest.mark.parametrize(
+        "says_development",
+        [
+            {"is_under_construction": True},
+            {"product_type": "development_finance"},
+            {"property_type": "adc"},
+        ],
+        ids=["under_construction", "product", "property_type"],
+    )
+    def test_crr_keeps_the_sme_factor(self, says_development: dict[str, Any]) -> None:
+        # 400,000 x 100% x 0.7619 (Art. 501), as for any loan to the same firm.
+        assert self._rwa("CRR", **says_development) == pytest.approx(304_760.0)
+        assert self._rwa("CRR") == pytest.approx(304_760.0)
+
+    def test_basel_3_1_weights_it_as_adc_not_as_an_sme(self) -> None:
+        # Art. 124K(1) 150%, against Art. 122(11)'s 85% for an ordinary SME loan.
+        assert self._rwa("B31", is_under_construction=True) == pytest.approx(600_000.0)
+        assert self._rwa("B31") == pytest.approx(340_000.0)
 
 
 class TestSecurityThatIsNotProperty:

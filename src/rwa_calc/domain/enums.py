@@ -821,12 +821,18 @@ class PpuReason(StrEnum):
       cross-refers to a paragraph the UK omitted (see ``ART_150_1_F``).
     - Basel 3.1 (PS1/26, from 1 Jan 2027): points (a)-(d) and (f)-(j) are
       "[Note: Provision left blank]", i.e. deleted. Of these members only point (e)
-      survives; the new points (k) (roll-out classes) and (l) (types of exposures)
-      have no member yet. The deleted codes are still accepted on Basel 3.1 runs —
-      the value is provenance only and moves no risk weight.
+      survives, beside the new points (k) (whole roll-out classes) and (l) (types of
+      exposures), whose limbs are the ``ART_150_1_K_*`` / ``ART_150_1_L_*`` members.
+      The deleted codes are still accepted on Basel 3.1 runs — the value is
+      provenance only and moves no risk weight — but OF 08.07 has no column for
+      them, so their RWEA is reported in column 0140 ("Other").
+
+    On Basel 3.1 the member also picks the OF 08.07 RWEA column: (e) 0070,
+    (k)(i)-(iii) 0080-0100, (l)(i)-(ii) 0110-0120, Art. 148 0130.
 
     References:
     - CRR Art. 150(1)(a)-(j): permanent partial use (PPU) conditions
+    - PRA PS1/26 Appendix 1, Art. 150(1)(e), (k), (l) and (1A); Annex II §3.3.10.2
     - CRR Art. 148: sequential IRB roll-out
     """
 
@@ -871,6 +877,21 @@ class PpuReason(StrEnum):
 
     ART_150_1_J = "art_150_1_j"
     """Art. 150(1)(j): State / State-reinsured guarantees within Art. 215(2)."""
+
+    ART_150_1_K_I = "art_150_1_k_i"
+    """PS1/26 Art. 150(1)(k)(i): whole roll-out class — SA not significantly lower capital."""
+
+    ART_150_1_K_II = "art_150_1_k_ii"
+    """PS1/26 Art. 150(1)(k)(ii): whole roll-out class — cannot reasonably be modelled."""
+
+    ART_150_1_K_III = "art_150_1_k_iii"
+    """PS1/26 Art. 150(1)(k)(iii): whole roll-out class — immaterial."""
+
+    ART_150_1_L_I = "art_150_1_l_i"
+    """PS1/26 Art. 150(1)(l)(i): type of exposures — cannot reasonably be modelled."""
+
+    ART_150_1_L_II = "art_150_1_l_ii"
+    """PS1/26 Art. 150(1)(l)(ii): type of exposures — immaterial in aggregate."""
 
     ART_148_ROLLOUT = "art_148_rollout"
     """Art. 148: sequential IRB roll-out — temporary SA during a PRA-approved IRB plan."""

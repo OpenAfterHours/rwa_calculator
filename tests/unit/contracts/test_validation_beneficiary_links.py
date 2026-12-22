@@ -3010,24 +3010,17 @@ def test_the_orphan_at_a_colliding_name_names_the_key_it_was_rekeyed_to(item: st
     assert "DQ019" in messages[0]
 
 
-#: The DQ019 re-key reads ``beneficiary_type`` STRIPPED
-#: (``engine/hierarchy/namespace.py::_qualify_pointers``); the CRM stage reads it
-#: lower-cased only. Review round 4, F2: loan X (1,000,000 drawn, 100%) and
-#: contingent X (1,000,000 nominal, full risk, 100%) collide (DQ019); a 5,000,000
-#: item typed ``' loan'`` at X is re-keyed to X#loan before any CRM step, so:
-#: - collateral (its own pair) and a collateral link read ``' loan'`` as an
-#:   unrecognised type, which they treat as a direct pointer: at X#loan, the loan.
-#:   RWA 0 + 1,000,000 = 1,000,000, and no referential finding (DQ006 names the
-#:   spelling). The gate used to decide the re-key from the unstripped reading
-#:   and reported an ERROR saying the item reached nothing.
-#: - a guarantee drops an unrecognised type: 2,000,000, DQ005 on the type.
+#: ``beneficiary_type`` is written once, in its permitted spelling, before the input
+#: gate and every stage read it (``contracts/input_spelling.py``, P1.500). Review round
+#: 4, F2: loan X (1,000,000 drawn, 100%) and contingent X (1,000,000 nominal, full
+#: risk, 100%) collide (DQ019); a 5,000,000 item typed ``' loan'`` at X is a loan item:
+#: re-keyed to X#loan, it covers the loan alone. RWA 0 + 1,000,000 = 1,000,000 with no
+#: referential finding, for each kind of item. A guarantee used to lose its relief on
+#: the padded type while collateral kept it.
 _STRIPPED_TYPE_AGREEMENT = {
     "collateral": (set(), 1_000_000.0),
     "links": (set(), 1_000_000.0),
-    "guarantees": (
-        {(ERROR_ORPHAN_REFERENCE, "beneficiary_type", ErrorSeverity.ERROR)},
-        2_000_000.0,
-    ),
+    "guarantees": (set(), 1_000_000.0),
 }
 
 
@@ -3062,7 +3055,7 @@ def _stripped_type_run(regime: str, item: str) -> AggregatedResultBundle:
 @pytest.mark.parametrize("regime", _REGIMES)
 @pytest.mark.parametrize("item", sorted(_STRIPPED_TYPE_AGREEMENT))
 class TestTheGateAgreesWithTheEngineOnAStrippedType:
-    """The DQ019 re-key and the CRM stage each read the type their own way."""
+    """The DQ019 re-key, the CRM stage and the gate read one spelling of the type."""
 
     def test_rwa_is_the_hand_calculation(self, regime: str, item: str) -> None:
         expected_rwa = _STRIPPED_TYPE_AGREEMENT[item][1]

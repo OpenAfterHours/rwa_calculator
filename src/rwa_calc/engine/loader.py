@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from difflib import get_close_matches
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -54,7 +55,9 @@ from rwa_calc.contracts.edges import (
 )
 from rwa_calc.contracts.errors import (
     CalculationError,
+    ignored_input_columns_error,
     missing_required_column_error,
+    misspelt_input_column_error,
     optional_file_load_error,
     unreadable_input_dtype_error,
 )
@@ -178,7 +181,44 @@ def normalize_columns(lf: pl.LazyFrame) -> pl.LazyFrame:
     Returns:
         LazyFrame with normalized column names
     """
-    return lf.rename(lambda col: col.lower().replace(" ", "_"))
+    return lf.rename(lambda col: col.strip().lower().replace(" ", "_"))
+
+
+def _column_names(lf: pl.LazyFrame) -> list[str]:
+    """The columns a file supplied, resolving its schema.
+
+    Doubles as the point where a corrupt file or a failed scan surfaces, which
+    ``has_rows``' broad except clause would otherwise swallow.
+    """
+    return lf.collect_schema().names()
+
+
+def _report_ignored_columns(
+    supplied: Sequence[str],
+    declared: Collection[str],
+    table: str,
+    errors: list[CalculationError],
+) -> None:
+    """Append a DQ026 warning for the supplied columns no schema declares.
+
+    The seal drops them, so a misspelt optional column reads as "not supplied" and its
+    default is used. One close to a column the file lacks is named with it; the rest
+    share one warning.
+    """
+    absent = [name for name in declared if name not in supplied]
+    others: list[str] = []
+    for name in supplied:
+        if name in declared:
+            continue
+        # A dropped underscore or a shortened word scores well above 0.8 alike; two
+        # different fields that share a prefix score below it.
+        near = get_close_matches(name, absent, n=1, cutoff=0.8)
+        if near:
+            errors.append(misspelt_input_column_error(table=table, column=name, declared=near[0]))
+        else:
+            others.append(name)
+    if others:
+        errors.append(ignored_input_columns_error(table=table, columns=others))
 
 
 # Legacy input-column spellings, translated to canonical names at load.
@@ -207,6 +247,7 @@ def _translate_input_aliases(lf: pl.LazyFrame, field_name: str) -> pl.LazyFrame:
 
 def _seal_table(
     lf: pl.LazyFrame,
+    supplied: Sequence[str],
     field_name: str,
     enforce_schemas: bool,
     errors: list[CalculationError],
@@ -217,7 +258,7 @@ def _seal_table(
     required columns become typed nulls plus one DQ001 error each, dtype
     mismatches are cast with invalid values nulled plus one DQ014 error
     per column whose cast can destroy a value, undeclared columns are
-    stripped, Boolean defaults filled, and the frame is branded for
+    stripped and named (DQ026), Boolean defaults filled, and the frame is branded for
     bundle ``__post_init__`` validation.
 
     The two codes report DIFFERENT findings and are deliberately not
@@ -230,6 +271,7 @@ def _seal_table(
         # without conforming so bundle construction still works. The brand
         # on this path is attested, not verified.
         return brand(lf, edge.name)
+    _report_ignored_columns(supplied, edge.columns, field_name, errors)
     sealed, missing, lossy = seal_lenient(lf, edge)
     errors.extend(
         missing_required_column_error(table=field_name, column=column) for column in missing
@@ -387,7 +429,7 @@ def _load_file(
     full_path = base_path / relative_path
     try:
         lf = _translate_input_aliases(normalize_columns(scan_fn(full_path)), field_name)
-        return _seal_table(lf, field_name, enforce_schemas, errors)
+        return _seal_table(lf, _column_names(lf), field_name, enforce_schemas, errors)
     except DataLoadError:
         raise
     except FileNotFoundError:
@@ -447,13 +489,10 @@ def _load_file_optional(
         lf = _translate_input_aliases(
             normalize_columns(scan_fn(base_path / relative_path)), field_name
         )
-        # Force schema resolution so corrupt parquet / scan failures
-        # surface here rather than being swallowed by ``has_rows``'
-        # broad except clause downstream.
-        lf.collect_schema()
+        supplied = _column_names(lf)
         if not has_rows(lf):
             return None
-        return _seal_table(lf, field_name, enforce_schemas, errors)
+        return _seal_table(lf, supplied, field_name, enforce_schemas, errors)
     except FileNotFoundError:
         logger.debug("optional input %s not present; treating as absent", relative_path)
         return None
@@ -538,15 +577,14 @@ def _load_ccr_file_optional(
         return None
     try:
         lf = normalize_columns(scan_fn(base_path / relative_path))
-        # Force schema resolution so corrupt parquet / scan failures
-        # surface here rather than being swallowed downstream.
-        lf.collect_schema()
+        supplied = _column_names(lf)
         if field_name in RAW_TABLE_EDGES:
-            return _seal_table(lf, field_name, enforce_schemas, errors)
+            return _seal_table(lf, supplied, field_name, enforce_schemas, errors)
         if field_name in ("ccr.failed_trades", "ccr.default_fund_contributions"):
             edge = EdgeContract(name=field_name, columns=edge_columns_from_specs(schema))
-            return _seal_optional_table(lf, edge, field_name, enforce_schemas, errors)
+            return _seal_optional_table(lf, supplied, edge, field_name, enforce_schemas, errors)
         if enforce_schemas:
+            _report_ignored_columns(supplied, schema, field_name, errors)
             lf = enforce_schema(lf, schema, strict=False)
         return lf
     except FileNotFoundError:
@@ -668,6 +706,7 @@ def _build_raw_ccr_bundle(
 
 def _seal_optional_table(
     lf: pl.LazyFrame,
+    supplied: Sequence[str],
     edge: EdgeContract,
     field_name: str,
     enforce_schemas: bool,
@@ -686,6 +725,7 @@ def _seal_optional_table(
     """
     if not enforce_schemas:
         return brand(lf, edge.name)
+    _report_ignored_columns(supplied, edge.columns, field_name, errors)
     sealed, missing, lossy = seal_lenient(lf, edge)
     errors.extend(
         missing_required_column_error(table=field_name, column=column) for column in missing
@@ -723,13 +763,11 @@ def _load_sft_file_optional(
         return None
     try:
         lf = normalize_columns(scan_fn(base_path / relative_path))
-        # Force schema resolution so corrupt parquet / scan failures surface
-        # here rather than being swallowed by ``has_rows``' broad except.
-        lf.collect_schema()
+        supplied = _column_names(lf)
         if not has_rows(lf):
             return None
         return _seal_optional_table(
-            lf, SFT_TABLE_EDGES[field_name], field_name, enforce_schemas, errors
+            lf, supplied, SFT_TABLE_EDGES[field_name], field_name, enforce_schemas, errors
         )
     except FileNotFoundError:
         logger.debug("optional SFT input %s not present; treating as absent", relative_path)
@@ -798,7 +836,7 @@ def _build_raw_sft_bundle(
 
 
 def _scrub_and_validate(bundle: RawDataBundle) -> tuple[RawDataBundle, list[CalculationError]]:
-    """Null non-finite inputs, then validate column domains on the result.
+    """Respell coded values, null non-finite inputs, then validate the result.
 
     Returns the scrubbed bundle (carrying any DQ011 errors the scrub
     raised) and the domain errors validated against it. The order is
@@ -808,12 +846,13 @@ def _scrub_and_validate(bundle: RawDataBundle) -> tuple[RawDataBundle, list[Calc
     the bundle from being returned: input validation is non-blocking.
     """
     try:
+        from rwa_calc.contracts.input_spelling import normalise_input_spelling
         from rwa_calc.contracts.validation import (
             scrub_non_finite_values,
             validate_bundle_values,
         )
 
-        scrubbed = scrub_non_finite_values(bundle)
+        scrubbed = scrub_non_finite_values(normalise_input_spelling(bundle))
         return scrubbed, validate_bundle_values(scrubbed)
     except Exception as e:
         logger.warning("Bundle value validation failed: %s", e)
@@ -1013,7 +1052,7 @@ class CSVLoader(LoaderProtocol):
     Load data from CSV files.
 
     Implements LoaderProtocol for loading from a directory structure
-    of CSV files. Uses Polars scan_csv for lazy evaluation.
+    of CSV files.
 
     Useful for development and testing when Parquet files are not available.
     """
@@ -1034,7 +1073,17 @@ class CSVLoader(LoaderProtocol):
 
     @staticmethod
     def _scan_csv(path: Path) -> pl.LazyFrame:
-        return pl.scan_csv(path, try_parse_dates=True)
+        """Read a CSV file, typing each column from all of its values.
+
+        Read whole rather than scanned: a CSV has no types of its own, and Polars
+        types a column with no value as text. The seal then reported every empty
+        optional column as unreadable (DQ014), and a column whose first values are
+        whole numbers failed on the first decimal. An empty column is handed on
+        untyped, so it takes its declared type.
+        """
+        frame = pl.read_csv(path, try_parse_dates=True, infer_schema_length=None)
+        empty = [name for name in frame.columns if frame[name].null_count() == frame.height]
+        return frame.with_columns(pl.col(empty).cast(pl.Null)).lazy()
 
     def _load_csv(
         self,

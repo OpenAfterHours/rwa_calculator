@@ -35,6 +35,34 @@ if TYPE_CHECKING:
     from polars._typing import PolarsDataType
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UnstatedInput:
+    """An empty value the run replaces with a reading of its own (``DQ027``).
+
+    A null is never a domain violation, and most nulls mean "does not apply". This
+    declares the ones that do not: the column holds a fact the row must have, and
+    the run goes on without it.
+
+    Attributes:
+        column: The column left empty.
+        treatment: What the run does instead, as the clause that ends "the value is
+            not stated, so ...".
+        understates: True where the reading can drop an exposure or a charge from
+            the result altogether, which is reported as an ERROR; a WARNING otherwise.
+        unless: Columns that state the same fact another way. A row that fills any
+            of them is not reported.
+        only_where: ``(column, values)`` restricting the rows the fact applies to.
+        only_with_table: An input table without which the fact is never read.
+    """
+
+    column: str
+    treatment: str
+    understates: bool = False
+    unless: tuple[str, ...] = ()
+    only_where: tuple[str, frozenset[str]] | None = None
+    only_with_table: str | None = None
+
+
 # =============================================================================
 # INPUT DOMAINS
 # =============================================================================

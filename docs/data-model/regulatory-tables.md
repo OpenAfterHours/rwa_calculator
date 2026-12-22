@@ -6,8 +6,8 @@ Every cited regulatory value in the rulepack packs `src/rwa_calc/rulebook/packs/
 
 Package version `0.4.1`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — 244 entries, content hash `ab915aab5875fc83`
-- **Basel 3.1** (`b31` @ 2027-01-01) — 280 entries, content hash `738b5a20fbb9ef68`
+- **CRR** (`crr` @ 2026-01-01) — 245 entries, content hash `4d6c138d44ae8b1a`
+- **Basel 3.1** (`b31` @ 2027-01-01) — 281 entries, content hash `1a5e672002371731`
 
 ## Regime features
 
@@ -15,6 +15,7 @@ On/off behaviour switches (`Feature`).
 
 | Name | CRR | Basel 3.1 | Citation |
 |---|---|---|---|
+| `adc_exposure_leaves_the_sme_class` | off | on | CRR Art. 501 / PS1/26, paragraph 124K |
 | `airb_ead_floor_applies` | off | on | CRR Art. 166 / PS1/26, paragraph 166D |
 | `airb_lgd_collateral_method_applicable` | off | on | CRR Art. 181 / PS1/26, paragraph 169A |
 | `airb_lgd_floor` | off | on | CRR Art. 164 / PS1/26, paragraph 161 |

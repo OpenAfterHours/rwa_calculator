@@ -228,14 +228,14 @@ def test_column_0130_is_each_loans_collateral_no_more_than_it_owes(
 ) -> None:
     """The waterfall of the over-collateralised book, cell by cell.
 
-    Before the fix (the module docstring of the fixture): CRR 0130 -984,210.53,
-    0150 815,789.47; Basel 3.1 0130 -684,210.53, 0150 1,015,789.47.
+    With a sheet-wide cap (the module docstring of the fixture): CRR 0130
+    -1,308,557.84, 0150 591,442.16; Basel 3.1 0130 -1,008,557.84, 0150 791,442.16.
 
     Arrange: the over-collateralised portfolio.
     Act:     generate C 07.00 / OF 07.00 under ``regime``.
-    Assert:  0130 = -(each loan's Cvam capped at what it owes) — 500,000 under
-             CRR, where the netted deposit is collateral, 400,000 under Basel 3.1,
-             where column 0035 carries it; 0150 = 0200 = 1,300,000. The OC-B
+    Assert:  0130 = -(each loan's Cvam capped at what it owes) — 536,842.11 under
+             CRR, where the netted deposit is collateral, 436,842.11 under Basel
+             3.1, where column 0035 carries it; 0150 = 0200 = 1,363,157.89. The OC-B
              pledge's 200,000 is in that figure untouched, so a fix that zeroed
              the column fails here.
     """
@@ -259,13 +259,13 @@ def test_column_0140_keeps_the_adjustment_as_calculated(regime: str) -> None:
     """Column 0140 is the joint adjustment C - Cvam as CALCULATED, not scaled by the cap.
 
     The reading of EBA Q&A 2015_2010 (c130 capped from -110 to -105, c140 left
-    at -10). The OC-C pledge pins it: Cvam 184,210.53 is capped to the 100,000
-    the loan owes, and its adjustment stays 315,789.47 — a cap that scaled the
-    pledge down pro rata would report 171,428.57.
+    at -10). The OC-E pledge pins it: Cvam 471,715.73 is capped to the 100,000
+    the loan owes, and its adjustment stays 28,284.27 — a cap that scaled the
+    pledge down pro rata would report 5,996.04. OC-C adds its own 463,157.89.
 
     Arrange: the over-collateralised portfolio.
     Act:     generate C 07.00 / OF 07.00 under ``regime``.
-    Assert:  0140 = -315,789.47 on the corporate total row.
+    Assert:  0140 = -491,442.16 on the corporate total row.
     """
     # Arrange + Act
     _ledger, sheets = _comprehensive("over-collateralised", regime)
@@ -275,11 +275,13 @@ def test_column_0140_keeps_the_adjustment_as_calculated(regime: str) -> None:
 
 
 @pytest.mark.parametrize("regime", _REGIMES)
-def test_no_exposure_value_or_rwa_moves(regime: str) -> None:
-    """The fix is template-only: every leg's engine figures are the hand calculation.
+def test_every_exposure_value_and_rwa_is_the_hand_calculation(regime: str) -> None:
+    """The ledger under the templates: each leg's engine figures, by hand.
 
-    Green before and after the fix BY DESIGN — it states that the defect was
-    never in the engine, so the cap must not be implemented there.
+    The column 0130 cap is template-only and moves nothing here. The OC-C leg is
+    the engine's own Art. 239(2) cap: its pledge covers two years of the loan, so
+    the loan keeps an exposure value of 63,157.89 however large the pledge (P1.482;
+    it was 0 while the engine scaled the uncapped pledge).
 
     Arrange: the over-collateralised portfolio.
     Act:     run the pipeline under ``regime``.

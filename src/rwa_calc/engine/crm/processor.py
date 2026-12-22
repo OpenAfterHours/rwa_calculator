@@ -38,6 +38,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
 from rwa_calc.contracts.bundles import (
@@ -57,6 +58,7 @@ from rwa_calc.contracts.errors import (
     ERROR_OWN_ISSUE_COLLATERAL,
     crm_warning,
 )
+from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.domain.enums import CRMCollateralMethod
 from rwa_calc.engine.ccf import CCFCalculator
 from rwa_calc.engine.crm import collateral as collateral_mod
@@ -65,7 +67,11 @@ from rwa_calc.engine.crm import provisions as provisions_mod
 from rwa_calc.engine.crm.collateral_type_check import record_unrecognised_collateral_type
 from rwa_calc.engine.crm.expressions import CRM_POOL_BASIS, with_crm_pool_basis
 from rwa_calc.engine.crm.guarantor_eligibility import record_ineligible_guarantors
-from rwa_calc.engine.crm.haircuts import HaircutCalculator
+from rwa_calc.engine.crm.haircuts import (
+    PROTECTED_EXPOSURE_AMOUNT,
+    HaircutCalculator,
+    protected_exposure_amount_expr,
+)
 from rwa_calc.engine.crm.life_insurance import compute_life_insurance_columns
 from rwa_calc.engine.crm.link_allocation import RANK_METRIC_COLUMN, CollateralLinkAllocator
 from rwa_calc.engine.crm.look_through import apply_funded_only_look_through
@@ -334,6 +340,7 @@ def _join_collateral_to_lookups(
             direct_lookup.select(
                 pl.col("_ben_ref_direct"),
                 pl.col("_ead_direct").alias("_beneficiary_ead"),
+                pl.col("_ead_direct").alias(PROTECTED_EXPOSURE_AMOUNT),
                 pl.col("_currency_direct").alias("exposure_currency"),
                 pl.col("_maturity_direct").alias("exposure_maturity"),
                 pl.col("_floor_direct").alias("exposure_has_one_day_maturity_floor"),
@@ -345,8 +352,9 @@ def _join_collateral_to_lookups(
         )
 
     # 3 left joins — each adds level-specific EAD, currency, maturity columns
+    airb_flag = {"is_airb_model_collateral": ColumnSpec(pl.Boolean, required=False)}
     collateral = join_items_to_level_lookups(
-        collateral,
+        ensure_columns(collateral, airb_flag, present=coll_schema.names()),
         [
             (direct_lookup, "_ben_ref_direct"),
             (facility_lookup, "_ben_ref_facility"),
@@ -365,6 +373,7 @@ def _join_collateral_to_lookups(
                 pl.col("_ead_cp"),
                 pl.lit(0.0),
             ).alias("_beneficiary_ead"),
+            protected_exposure_amount_expr().alias(PROTECTED_EXPOSURE_AMOUNT),
             switch_by_beneficiary_level(
                 pl.col("_currency_direct"),
                 pl.col("_currency_facility"),
@@ -393,29 +402,7 @@ def _join_collateral_to_lookups(
                 pl.lit(False),
             ).alias("exposure_is_sft"),
         ]
-    ).drop(
-        [
-            "_ead_direct",
-            "_ead_facility",
-            "_ead_facility_airb",
-            "_ead_facility_non_airb",
-            "_ead_cp",
-            "_ead_cp_airb",
-            "_ead_cp_non_airb",
-            "_currency_direct",
-            "_currency_facility",
-            "_currency_cp",
-            "_maturity_direct",
-            "_maturity_facility",
-            "_maturity_cp",
-            "_floor_direct",
-            "_floor_facility",
-            "_floor_cp",
-            "_sft_direct",
-            "_sft_facility",
-            "_sft_cp",
-        ]
-    )
+    ).drop(cs.matches("^_(ead|currency|maturity|floor|sft)_(direct|facility|cp)(_|$)"))
 
     return collateral
 

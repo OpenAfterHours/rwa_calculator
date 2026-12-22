@@ -26,11 +26,11 @@ not see the IRB treatment. This module asserts three things:
 2. THE LEGS, on the ledger. Art. 237-239 read the same in CRR and PS1/26 for
    this book, so each leg's Art. 219(1)(b)(ii) adjusted deposit
    (``on_bs_netting_adjusted_value``) is the same figure in both regimes. It is
-   C_VAM = min(C, exposure) x (t - 0.25) / (T - 0.25) (Art. 239(2)), and every
-   deposit is below its loan, so C_VA is the deposit: the book never reaches the
-   exposure cap, which the engine applies only after the factor (open item
-   P1.482, OWNER: P1.482). Each test that compares the engine to the hand C_VAM
-   first asserts that adequacy from the bundle (LESSONS C11). By leg:
+   C_VAM = min(C, exposure) x (t - 0.25) / (T - 0.25) (Art. 239(2)). One deposit
+   is larger than its loan, so the cap at the exposure binds there, BEFORE the
+   factor (P1.482); on the rest C_VA is the deposit. Each test that compares the
+   engine to the hand C_VAM first asserts, from the bundle, that exactly that leg
+   reaches the cap (LESSONS C11). By leg:
    matched legs net in full whatever the tenor (Art. 237(1) needs the protection
    SHORTER); the seven-year deposit against a ten-year loan nets in full too,
    because Art. 239(2) caps T at five years and t at T, so t reaches T (the row
@@ -76,7 +76,7 @@ column 0180 carries the deposit as well, and column 0110 is not net of column
 netting reduces the exposure value under PS1/26 Art. 219(4). Registering the
 Basel 3.1 run also needs the referee-differential baseline re-banked with Arelle.
 One Basel 3.1 fact that registration will rely on IS asserted: the output floor
-does not bind on this book (U-TREA 8,799,820.38 against a floor of 8,563,229.65),
+does not bind on this book (U-TREA 9,259,038.59 against a floor of 6,858,927.02),
 so no cell of that run will be floor-dependent until something moves it.
 
 References:
@@ -136,9 +136,11 @@ _EXPECTED_CVAM: dict[str, float] = {
     "partial_1y_vs_3y": 190_687.40,
     # 800,000 x (730/365.25 - 0.25) / (5 - 0.25): T capped at five years
     "partial_2y_vs_10y": 294_506.29,
+    # min(1,500,000, 1,000,000) x (730/365.25 - 0.25) / (1,096/365.25 - 0.25)
+    "partial_2y_vs_3y_larger": 635_707.62,
 }
-_TOTAL_CVAM: float = 2_235_193.69
-_GROSS: float = 10_000_000.0
+_TOTAL_CVAM: float = 2_870_901.31
+_GROSS: float = 11_000_000.0
 
 _MONEY_TOLERANCE: float = 0.01
 
@@ -259,7 +261,7 @@ def test_every_leg_nets_its_deposit_at_the_mismatch_adjusted_value(regime: str) 
              adjusted deposit is the hand C_VAM.
     """
     # Arrange
-    _assert_no_leg_reaches_the_cva_cap(regime)
+    _assert_only_the_larger_deposit_reaches_the_cva_cap(regime)
 
     # Act
     ledger = _ledger(regime).results.collect()
@@ -290,7 +292,7 @@ def test_crr_every_leg_carries_its_cvam_as_lgd_star_financial_collateral() -> No
     Assert:  every loan's ``reporting_crm_lgd_financial`` is the hand C_VAM.
     """
     # Arrange
-    _assert_no_leg_reaches_the_cva_cap("crr")
+    _assert_only_the_larger_deposit_reaches_the_cva_cap("crr")
 
     # Act
     ledger = _ledger("crr").results.collect()
@@ -316,7 +318,7 @@ def test_the_partial_legs_are_neither_the_mismatch_nor_the_matched_treatment(
 
     Arrange: the interbank netting portfolio under the regime.
     Act:     run the pipeline.
-    Assert:  0 < adjusted < allocation on both partial legs; the rolled-up
+    Assert:  0 < adjusted < allocation on every partial leg; the rolled-up
              Art. 237 maturity-mismatch warning (CRM002, one per run whatever the
              row count) is raised once — the two zeroed legs are not silent.
     """
@@ -419,13 +421,12 @@ def test_b31_output_floor_does_not_bind_on_this_book() -> None:
     The fixture states this, and the held Basel 3.1 registration will lean on it:
     whether the book binds decides which of its cells are floor-dependent (P1.461,
     P3.8) and whether it joins the binding set the floor-state census banks
-    (P5.64). Measured 2026-12-01: U-TREA 8,799,820.38 against 0.6 x S-TREA +
-    OF-ADJ = 0.6 x 11,647,209.47 - 436,770.35 = 6,551,555.32. S-TREA itself is not
+    (P5.64). Measured 2026-12-22: U-TREA 9,259,038.59 against 0.6 x S-TREA +
+    OF-ADJ = 0.6 x 12,193,648.04 - 457,261.80 = 6,858,927.02. S-TREA itself is not
     asserted here: since P1.474 (which absorbed P1.461) each loan's S-TREA leg nets
     its deposit through the Comprehensive Method's E* where the firm elects SA
-    funded CRM (the default), so it is below the gross 15,000,000 it was before
-    (threshold then 8,563,229.65, 236,590.74 under U-TREA). A change that flips
-    the state fails here.
+    funded CRM (the default), so it is well below the gross amount. A change that
+    flips the state fails here.
 
     Arrange: the interbank netting portfolio under Basel 3.1, IRB permission.
     Act:     run the pipeline.
@@ -444,7 +445,7 @@ def test_b31_output_floor_does_not_bind_on_this_book() -> None:
     # Assert
     assert summary is not None, "Basel 3.1 run carries no output-floor summary"
     assert summary.portfolio_floor_binding is False, summary
-    assert summary.u_trea == pytest.approx(8_799_820.38, abs=_MONEY_TOLERANCE)
+    assert summary.u_trea == pytest.approx(9_259_038.59, abs=_MONEY_TOLERANCE)
     assert summary.u_trea > summary.floor_threshold, summary
     assert loans.height == len(ibn.LEGS), loans
     for row in loans.iter_rows(named=True):
@@ -474,18 +475,18 @@ def test_crr_c08_01_reports_the_netted_deposits_as_cash_collateral_at_cvam(
     """C 08.01 institutions sheet: 0020 gross, 0180 = sum of C_VAM, no amount in 0170.
 
     Every leg is a drawn on-balance-sheet loan assigned to an obligor grade, so
-    the three rows hold the same ten loans (CRR Annex II, C 08.01 rows).
+    the three rows hold the same eleven loans (CRR Annex II, C 08.01 rows).
 
     Arrange: the registered ``crr/interbank-netting`` run.
     Act:     generate C 08.01.
     Assert:  rows 0010 ("TOTAL EXPOSURES"), 0020 ("On balance sheet items
              subject to credit risk") and 0070 ("EXPOSURES ASSIGNED TO OBLIGOR
-             GRADES OR POOLS: TOTAL") report column 0020 = 10,000,000, column
-             0180 = 2,235,193.69, no amount in column 0170 (0.0 or empty), no
+             GRADES OR POOLS: TOTAL") report column 0020 = 11,000,000, column
+             0180 = 2,870,901.31, no amount in column 0170 (0.0 or empty), no
              column 0035, and columns 0090 / 0110 gross.
     """
     # Arrange
-    _assert_no_leg_reaches_the_cva_cap("crr")
+    _assert_only_the_larger_deposit_reaches_the_cva_cap("crr")
 
     # Act
     sheet = _crr_sheets("c08_01")["institution"]
@@ -504,14 +505,14 @@ def test_crr_c08_01_lgd_reflects_the_netting_through_lgd_star() -> None:
 
     With every leg's exposure value at 1,000,000 and LGD* = 45% x (E - C_VAM) / E
     (CRR Art. 228(2), cash at 0% haircut), the sheet's exposure-weighted LGD is
-    45% x (10,000,000 - 2,235,193.69) / 10,000,000.
+    45% x (11,000,000 - 2,870,901.31) / 11,000,000.
 
     Arrange: the registered ``crr/interbank-netting`` run.
     Act:     generate C 08.01.
     Assert:  row 0010 column 0230 is that figure.
     """
     # Arrange
-    _assert_no_leg_reaches_the_cva_cap("crr")
+    _assert_only_the_larger_deposit_reaches_the_cva_cap("crr")
 
     # Act
     sheet = _crr_sheets("c08_01")["institution"]
@@ -526,11 +527,11 @@ def test_crr_c08_02_grade_row_reports_the_same_cash_collateral() -> None:
 
     Arrange: the registered ``crr/interbank-netting`` run (one PD, one grade).
     Act:     generate C 08.02.
-    Assert:  one grade row; 0020 = 10,000,000, 0180 = 2,235,193.69, no amount in
+    Assert:  one grade row; 0020 = 11,000,000, 0180 = 2,870,901.31, no amount in
              0170 (0.0 or empty).
     """
     # Arrange
-    _assert_no_leg_reaches_the_cva_cap("crr")
+    _assert_only_the_larger_deposit_reaches_the_cva_cap("crr")
 
     # Act
     sheet = _crr_sheets("c08_02")["institution"]
@@ -595,28 +596,22 @@ def _escape_shaped_netted_loans(run: GateInput) -> list[str]:
     )
 
 
-def _assert_no_leg_reaches_the_cva_cap(regime: str) -> None:
-    """LESSONS C11: every deposit is below its loan, so C_VA is the deposit.
+def _assert_only_the_larger_deposit_reaches_the_cva_cap(regime: str) -> None:
+    """LESSONS C11: one deposit exceeds its loan, and no other reaches it.
 
     Art. 239(2) caps C_VA at the amount of the exposure before the maturity
-    factor; the engine caps only after it (open item P1.482). The hand C_VAM in
-    ``_EXPECTED_CVAM`` is the capped figure only while no deposit reaches its
-    loan, so this is read from the bundle's own drawn amounts, not the fixture's
-    constants.
+    factor. The cap must bind on a leg, or the hand C_VAM in ``_EXPECTED_CVAM``
+    could not tell the rule from scaling the uncapped deposit (P1.482), and on one
+    leg only, or the others would stop testing the factor alone. Read from the
+    bundle's own drawn amounts, not the fixture's constants.
     """
     loans = ibn.build_interbank_netting_bundle(_REPORTING_DATE[regime]).loans
     assert loans is not None
     drawn = dict(loans.select("loan_reference", "drawn_amount").collect().iter_rows())
-    reached = {
-        label: (-drawn[leg.deposit_ref], drawn[leg.loan_ref])
-        for label, leg in ibn.LEGS.items()
-        if -drawn[leg.deposit_ref] >= drawn[leg.loan_ref]
-    }
-    assert not reached, (
-        f"{regime}: deposit >= loan on {reached} - Art. 239(2) caps C_VA at the exposure "
-        "there and the engine does not (OWNER: P1.482), so the engine's figure is no "
-        "longer the rule's and a hand C_VAM matched to it would pin the defect"
-    )
+    reached = [
+        label for label, leg in ibn.LEGS.items() if -drawn[leg.deposit_ref] >= drawn[leg.loan_ref]
+    ]
+    assert reached == list(ibn.LARGER_THAN_LOAN), f"{regime}: {reached}"
 
 
 def _config(regime: str) -> CalculationConfig:

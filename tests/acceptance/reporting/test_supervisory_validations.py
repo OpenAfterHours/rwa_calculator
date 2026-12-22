@@ -1328,18 +1328,17 @@ RUNS: tuple[GateInput, ...] = (
     # agreement at all: CRR C 08.01 / C 08.02 column 0180 ("on-balance sheet
     # netting ... shall be treated as cash collateral", at C_VAM) had never carried
     # a netted deposit, and the 2026-09-05 escape (a matched pair inside three
-    # months floored into a mismatch) was pinned only on the ledger. Ten F-IRB
+    # months floored into a mismatch) was pinned only on the ledger. Eleven F-IRB
     # institution legs, each its own agreement and a different deposit: matched
     # at 7 / 60 / 89 days, past-dated and six months (full); a seven-year
     # deposit against a ten-year loan (full: Art. 239(2) caps T at five years
     # and t at T — the row past the clamp); two zeroed legs against two-year
     # loans, each failing one gate alone — a 30-day deposit (Art. 237(1)) and a
     # four-month deposit with a 340-day original term (Art. 237(2)(a)), one
-    # CRM002 between them; and two partial (t - 0.25) / (T - 0.25) legs, one
-    # with T at the five-year cap. Every deposit is below its loan, so the book
-    # stays short of the Art. 239(2) cap on C_VA, which the engine applies only
-    # after the maturity factor (open item P1.482 owns the leg past it). The cells
-    # are asserted in ``test_c08_interbank_netting.py``.
+    # CRM002 between them; and three partial (t - 0.25) / (T - 0.25) legs, one
+    # with T at the five-year cap and one whose deposit is larger than its loan, so
+    # the Art. 239(2) cap on C_VA binds before the factor (P1.482). The cells are
+    # asserted in ``test_c08_interbank_netting.py``.
     #
     # CRR ONLY, deliberately. On Basel 3.1 the same book exposes open item P2.75
     # (OF 08.01 col 0035 sums the pre-mismatch allocation, col 0180 carries the

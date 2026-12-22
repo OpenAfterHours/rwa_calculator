@@ -387,11 +387,10 @@ RECONCILABLE_COMPONENTS: tuple[ReconcilableComponent, ...] = (
         # Two sides computing a plausible number from different bases is precisely
         # the silent basis difference this feature exists to expose.
         #
-        # ONE component, not a specific/general pair: the sealed ledger carries no
-        # such split, so a ``general_provisions`` component would have no our-side
-        # column to compare against and could only ever report REC001. A firm that
-        # distinguishes the two maps their SUM here — which is what all three
-        # template cells compute anyway (each is a ``SafeSum`` of the pair).
+        # ONE component, not a specific/general pair. The sealed ledger does split
+        # them (``reporting_specific_provision`` / ``reporting_general_provision``,
+        # for C 09.01/02 cols 0055/0050), but the three cells above add the two, so a
+        # firm that distinguishes them maps their SUM here.
         "provisions",
         "numeric",
         our_columns=("provision_allocated", "provision_deducted"),

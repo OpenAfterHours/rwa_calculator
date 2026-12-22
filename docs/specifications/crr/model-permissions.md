@@ -316,17 +316,11 @@ per-exposure `model_id` lookup against the `model_permissions` data source.
   [`data/schemas.py`](https://github.com/OpenAfterHours/rwa_calculator/blob/master/src/rwa_calc/data/schemas.py)
   (constraints map entry `"model_permissions"`).
 
-!!! info "Roadmap"
-    A future enhancement could introduce an explicit `ppu_reason` column on the
-    `model_permissions` data source enumerating the Art. 150(1) condition under
-    which a model-permission-less exposure is being treated as SA (e.g.
-    `"art_150_1_a"`, `"art_150_1_d"`). This would give COREP OF 08.07 / C 08.07
-    column-0050 ("of which: Exposures under permanent partial use of SA")
-    deterministic provenance under the CRR pathway. The current implementation
-    aggregates all SA-routed IRB-class exposures into the column without
-    distinguishing PPU, sequential roll-out (Art. 148), or no-permission cases.
-    See [`../../features/corep-reporting.md`](../../features/corep-reporting.md)
-    for the column populated today.
+!!! info "Stating the reason"
+    `model_permissions.ppu_reason` on a `standardised` row states the condition: a point
+    of Art. 150(1), or `art_148_rollout`. It moves no risk weight. It decides the
+    permanent partial use and roll-out rows and columns of
+    [C 07.00, C 08.07 and UKB CR6-A](../../features/corep-reporting.md#why-an-exposure-is-on-the-standardised-approach).
 
 ---
 

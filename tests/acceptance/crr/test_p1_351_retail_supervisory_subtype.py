@@ -26,11 +26,10 @@ The guard is asymmetric, and the asymmetry is the whole test:
   the corporate ``senior`` row (Art. 161(1)(e) authorises it).
 
 The silent limb is the EXACT spelling ``dilution_risk``, not an allowlist of
-``senior`` / ``subordinated``. The input gate's DQ006 lower-cases both sides, so
-``Subordinated`` or ``Dilution_Risk`` passes it; the engine dispatch matches
-exactly, so it prices those rows on the Art. 161(1)(a)/(b) seniority fallback.
-``TestCaseVariantSubtypes`` runs that input in both regimes: IRB009 is the only
-finding that names those rows.
+``senior`` / ``subordinated``. A subtype supplied in another letter case is read as
+the permitted one before anything looks at it (``contracts/input_spelling.py``,
+P1.500), so ``Dilution_Risk`` takes the Art. 164(1) rate and stays silent too.
+``TestCaseVariantSubtypes`` runs that input in both regimes.
 
 Both regimes are covered and each can fail on its own (the error-channel class
 is parametrised). The Basel 3.1 leg needs two input deltas
@@ -103,17 +102,9 @@ _UNAUTHORISED_RETAIL_REFS = frozenset(
 )
 
 
-#: Case-variant leg: the four retail rows, each priced on an Art. 161(1) corporate
-#: rate, the respelled ``Dilution_Risk`` row included.
-_RESPELLED_UNAUTHORISED_RETAIL_REFS = frozenset(_RETAIL_REFS)
-
-#: The Art. 161(1)(a) senior seniority fallback each regime prices a respelled
-#: senior-seniority row on: CRR 45%; PS1/26 40% for a non-financial obligor
-#: (Art. 161(1)(aa)). Not the Art. 164(1) dilution rate (CRR 75%, PS1/26 100%).
-_SENIOR_FALLBACK_LGD = {"crr": 0.45, "b31": 0.40}
-
-#: The Art. 161(1)(b) subordinated fallback, in both regimes — not (f)'s 100%.
-_SUBORDINATED_FALLBACK_LGD = 0.75
+#: The Art. 164(1) retail dilution rate: CRR 75%, PS1/26 100%. The Art. 161(1)
+#: seniority fallback a respelled row used to miss it for was 45% / 40%.
+_RETAIL_DILUTION_LGD = {"crr": 0.75, "b31": 1.00}
 
 
 @cache
@@ -358,45 +349,33 @@ def respelled_run(request) -> tuple[str, object, dict[str, dict]]:
 
 
 class TestCaseVariantSubtypes:
-    """A respelled subtype passes the input gate and misses the dispatch: IRB009 names it.
+    """A subtype supplied in another letter case is priced as the permitted one.
 
-    DQ006 lower-cases both sides before checking (``contracts/validation.py``),
-    so ``Senior`` / ``Subordinated`` / ``Dilution_Risk`` are valid input. The
-    engine dispatch (``engine/irb/transforms.py::apply_firb_lgd``) matches the
-    exact lower-case spelling, so each respelled row takes the ``otherwise``
-    seniority fallback — an Art. 161(1)(a)/(b) corporate rate — on the
-    ``supervisory_subtype`` branch. ``Dilution_Risk`` is therefore NOT priced on
-    the Art. 164(1) retail dilution rate, and IRB009 is the only finding that
-    names it. A guard that allowlisted ``senior`` / ``subordinated`` (and left an
-    off-vocabulary spelling to DQ006) lets all three through in silence.
+    DQ006 ignores letter case, so ``Senior`` / ``Subordinated`` / ``Dilution_Risk`` are
+    valid input. The engine dispatch (``engine/irb/transforms.py::apply_firb_lgd``)
+    compares exactly, so each of them used to miss it and take the Art. 161(1)(a)/(b)
+    seniority fallback: a ``Dilution_Risk`` row was on 45% instead of 75%. The input gate
+    now rewrites the spelling first (P1.500).
     """
 
-    def test_respelled_rows_take_the_seniority_fallback_on_the_subtype_branch(
-        self, respelled_run
-    ) -> None:
-        """Adequacy: the respelled rows reach the dispatch and miss every subtype rate.
+    def test_respelled_rows_are_priced_as_the_permitted_spelling(self, respelled_run) -> None:
+        """Every respelled row carries the LGD and RWA of its lower-case twin.
 
-        Arrange: the case-variant leg under one regime.
-        Act:     read the respelled retail rows.
-        Assert:  each is on ``supervisory_subtype`` and priced on the Art. 161(1)
-                 seniority fallback by its ``seniority`` column — so the
-                 ``Dilution_Risk`` row is on the corporate senior rate, not the
-                 Art. 164(1) dilution rate.
+        Arrange: the case-variant leg and the lower-case leg under one regime.
+        Act:     read the respelled rows of both.
+        Assert:  spelling, LGD branch, LGD and RWA all agree, and the
+                 ``Dilution_Risk`` row is on the Art. 164(1) retail dilution rate.
         """
         regime, _, rows = respelled_run
-        senior_fallback = _SENIOR_FALLBACK_LGD[regime]
-        expected_lgd = {
-            LOAN_REF_RETAIL_SENIOR: senior_fallback,
-            LOAN_REF_RETAIL_SUB: _SUBORDINATED_FALLBACK_LGD,
-            LOAN_REF_RETAIL_DILUTION: senior_fallback,
-        }
+        as_permitted = _rows_by_reference(_run(regime))
 
-        for ref, lgd in expected_lgd.items():
-            row = rows[ref]
-            assert row["purchased_receivables_subtype"] == CASE_VARIANT_SUBTYPES[ref]
-            assert row["exposure_class_irb"] == "retail_other", f"{regime}: {ref}"
-            assert row["irb_lgd_branch_reason"] == "supervisory_subtype", f"{regime}: {ref}"
-            assert row["lgd_floored"] == pytest.approx(lgd, abs=1e-9), f"{regime}: {ref}"
+        for ref, supplied in CASE_VARIANT_SUBTYPES.items():
+            assert rows[ref]["purchased_receivables_subtype"] == supplied.lower()
+            for column in ("irb_lgd_branch_reason", "lgd_floored", "rwa_final"):
+                assert rows[ref][column] == as_permitted[ref][column], f"{regime}: {ref} {column}"
+        assert rows[LOAN_REF_RETAIL_DILUTION]["lgd_floored"] == pytest.approx(
+            _RETAIL_DILUTION_LGD[regime], abs=1e-9
+        )
 
     def test_input_gate_names_only_the_out_of_vocabulary_spelling(self, respelled_run) -> None:
         """DQ006 runs on this path and accepts every respelling: it names ``junior`` only.
@@ -410,12 +389,12 @@ class TestCaseVariantSubtypes:
 
         assert dq006 == ["junior"], f"{regime}: DQ006 raised on {dq006}"
 
-    def test_irb009_names_every_retail_row_on_a_corporate_rate(self, respelled_run) -> None:
-        """All four retail rows fire, ``Dilution_Risk`` included; both corporate rows do not.
+    def test_irb009_names_the_retail_rows_on_a_corporate_rate(self, respelled_run) -> None:
+        """The same three rows as in lower case; ``Dilution_Risk`` and both corporates do not.
 
         Arrange: the case-variant leg under one regime.
         Act:     read the IRB009 errors the pipeline exit raised.
-        Assert:  they name exactly the four retail rows, once each. The corporate
+        Assert:  they name exactly the three retail rows, once each. The corporate
                  ``Senior`` and ``junior`` rows are Art. 161(1)'s own population
                  and stay silent, whatever the spelling.
         """
@@ -423,8 +402,8 @@ class TestCaseVariantSubtypes:
 
         named = [e.exposure_reference for e in result.errors if e.code == _IRB009]
 
-        assert sorted(named) == sorted(_RESPELLED_UNAUTHORISED_RETAIL_REFS), (
+        assert sorted(named) == sorted(_UNAUTHORISED_RETAIL_REFS), (
             f"{regime}: IRB009 named {sorted(named)}; expected exactly "
-            f"{sorted(_RESPELLED_UNAUTHORISED_RETAIL_REFS)}"
+            f"{sorted(_UNAUTHORISED_RETAIL_REFS)}"
         )
         assert LOAN_REF_CORP_JUNIOR not in named

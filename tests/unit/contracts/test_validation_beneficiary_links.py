@@ -71,16 +71,13 @@ What each test pins, and why the valid universe is per TABLE rather than shared:
   (:class:`TestTheGateAgreesWithTheEngineOnAMappingRowTheHierarchyDrops`).
 - A collateral item listed in ``collateral_links`` is allocated by its links, so
   its own pair is not checked while link splitting is on — unless a step that
-  runs before the links are expanded reads it anyway (the LTV join for an item
-  that is not ``real_estate``, the own-issue gate, the third-party-deposit
-  split), in which case it is checked and the finding names that step. A linked
-  ``real_estate`` item is not among them: the hierarchy stage reads its property
-  through its links (P1.450), so a broken own pair loses nothing and is not
-  reported (:class:`TestALinkedRealEstateItemIsReadThroughItsLinks`,
-  :class:`TestTheGateAgreesWithTheEngineOnStillReadPairs`). A broken pair only
-  the own-issue gate reads is a WARNING: the gate could not run, and whether it
-  would have excluded the item turns on the issuer's group, which the input gate
-  does not resolve.
+  runs before the links are expanded reads it anyway (the third-party-deposit
+  split), in which case it is checked and the finding names that step. The
+  hierarchy stage reads a linked property (P1.450), and the own-issue gate a
+  linked item's obligors (P1.501), through the links, so a broken own pair loses
+  nothing there and is not reported
+  (:class:`TestALinkedItemIsReadThroughItsLinks`,
+  :class:`TestTheGateAgreesWithTheEngineOnLinkedItems`).
 - A ``collateral_links`` row at a netting set (``ccr__``) is CRM010: the link
   allocator gives a CCR row no demand and, unlike for a collateral-table
   pointer, the CRM stage raises no CRM025 for it.
@@ -92,8 +89,7 @@ What each test pins, and why the valid universe is per TABLE rather than shared:
 
 The ``TestTheGateAgreesWithTheEngine*`` classes run the production path in both
 regimes and pin that the gate raises an ERROR on an item exactly when the
-engine gives it no relief (or, for the own-issue gate, a WARNING exactly when
-that gate could not run); every other class calls the input gate alone (no
+engine gives it no relief; every other class calls the input gate alone (no
 pipeline). Assertions are absolute: an exact set of (code, field, value)
 findings, never a count relative to a baseline.
 
@@ -1622,40 +1618,16 @@ class TestALinkedCollateralItem:
         assert found == expected
 
 
-#: The steps that read a LINKED item's own pair anyway, each keyed to the item
-#: columns that make it read the row, a phrase its reason must carry, and the
-#: severity of a broken pair. Every step but the own-issue gate loses the item's
-#: effect outright, so its finding is an ERROR. The own-issue gate only COULD
-#: NOT RUN: it excludes the item when the issuer is the obligor or in its group,
-#: which the input gate cannot resolve, so its finding is a WARNING.
-#: - the hierarchy stage's LTV join (``add_collateral_ltv``) reads a row
-#:   carrying a ``property_ltv`` by its own pair unless it is a ``real_estate``
-#:   item, which it reads through its links (P1.450; see
-#:   :data:`_LINKED_REAL_ESTATE`);
-#: - the own-issue gate (CRM015; the Art. 207(2) bar on securities issued by the
-#:   obligor or its group) reads any row with an issuer
-#:   (``processor.py::_apply_own_issue_collateral_gate``, step 3.6);
-#: - the Art. 232(1) third-party-deposit split takes a cash / deposit row with a
-#:   holder out of the collateral (step 3.65).
-#: All three run before the links are expanded (step 3.7) or never see them.
+#: The step that reads a LINKED item's own pair anyway: the Art. 232(1) third-party-
+#: deposit split takes a cash / deposit row with a holder out of the collateral
+#: (step 3.65) before the links are expanded (step 3.7). Keyed to the item columns
+#: that make it read the row and a phrase its reason must carry.
 _STILL_READ = {
-    "property_ltv": (
-        {"collateral_type": "other_physical", "property_ltv": 0.5},
-        "property_ltv",
-        ErrorSeverity.ERROR,
-    ),
-    "own_issue": (
-        {"collateral_type": "bond", "issuer_type": "corporate", "issuer_cqs": 1,
-         "issuer_counterparty_reference": "CP_B"},
-        "could not run",
-        ErrorSeverity.WARNING,
-    ),
     "third_party_deposit": (
         {"collateral_type": "cash", "held_by_counterparty_reference": "CP_A"},
         "Art. 232(1)",
-        ErrorSeverity.ERROR,
     ),
-}  # fmt: skip
+}
 
 #: The configured gate, link splitting on (the default).
 _LINKS_ON = CalculationConfig.crr(reporting_date=date(2026, 6, 30))
@@ -1665,18 +1637,14 @@ class TestALinkedItemWhoseOwnPairIsStillRead:
     """A linked item is still checked where a step before the link split reads its pair.
 
     The link allocator supersedes the item's own pair only for the CRM
-    ALLOCATION. The hierarchy stage's LTV join (for an item that is not
-    ``real_estate``), the own-issue gate (Art. 207(2)) and the Art. 232(1)
-    third-party-deposit split read it first, from the collateral table, and
-    never read the links — a broken pair there loses the item's effect or lets
-    own-issued collateral through
-    (:class:`TestTheGateAgreesWithTheEngineOnStillReadPairs` measures the
-    own-issue gate). The finding's reason names that step, not the CRM relief
-    the links do give. All of that holds only while link splitting is on, so
-    these run the configured gate; the configless loader call leaves a listed
-    item to it (:meth:`test_the_configless_call_leaves_it_to_the_pipeline`). A
-    linked ``real_estate`` item is read through its links
-    (:class:`TestALinkedRealEstateItemIsReadThroughItsLinks`).
+    ALLOCATION. The Art. 232(1) third-party-deposit split reads it first, from the
+    collateral table, and never reads the links, so a broken pair there loses the
+    deposit. The finding's reason names that step, not the CRM relief the links do
+    give. All of that holds only while link splitting is on, so these run the
+    configured gate; the configless loader call leaves a listed item to it
+    (:meth:`test_the_configless_call_leaves_it_to_the_pipeline`). Every other
+    linked item is read through its links
+    (:class:`TestALinkedItemIsReadThroughItsLinks`).
     """
 
     @pytest.mark.parametrize("reader", sorted(_STILL_READ))
@@ -1689,7 +1657,7 @@ class TestALinkedItemWhoseOwnPairIsStillRead:
     )
     def test_its_broken_own_pair_is_reported(self, reader: str, own: str, expected: set) -> None:
         # Arrange
-        fields, _, _ = _STILL_READ[reader]
+        fields, _ = _STILL_READ[reader]
         bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS[own], **fields)
 
         # Act
@@ -1705,14 +1673,14 @@ class TestALinkedItemWhoseOwnPairIsStillRead:
         # or as one a step still reads (splitting on) is the run's choice, and
         # the two findings are worded differently: the loader, which has no
         # configuration, reports neither, so the file path cannot carry both.
-        fields, _, _ = _STILL_READ[reader]
+        fields, _ = _STILL_READ[reader]
         bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS[own], **fields)
 
         assert _link_findings(validate_bundle_values(bundle), "collateral") == set()
 
     @pytest.mark.parametrize("reader", sorted(_STILL_READ))
     def test_the_reason_names_the_step_that_reads_it(self, reader: str) -> None:
-        fields, phrase, _ = _STILL_READ[reader]
+        fields, phrase = _STILL_READ[reader]
         bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS["stale"], **fields)
 
         [error] = [
@@ -1727,9 +1695,9 @@ class TestALinkedItemWhoseOwnPairIsStillRead:
 
     @pytest.mark.parametrize("reader", sorted(_STILL_READ))
     @pytest.mark.parametrize("own", sorted(_LINKED_OWN_POINTERS))
-    def test_the_severity_says_whether_the_loss_is_certain(self, reader: str, own: str) -> None:
+    def test_the_loss_is_an_error(self, reader: str, own: str) -> None:
         # Arrange
-        fields, _, severity = _STILL_READ[reader]
+        fields, _ = _STILL_READ[reader]
         bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS[own], **fields)
 
         # Act
@@ -1740,28 +1708,12 @@ class TestALinkedItemWhoseOwnPairIsStillRead:
         }
 
         # Assert
-        assert severities == {severity}
-
-    def test_a_decisive_step_beside_the_own_issue_gate_keeps_it_an_error(self) -> None:
-        # An item with a property_ltv and an issuer is read by both: the LTV
-        # join's loss is certain, so the finding stays an ERROR and names both.
-        fields = {**_STILL_READ["property_ltv"][0], "issuer_counterparty_reference": "CP_B"}
-        bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS["stale"], **fields)
-
-        [error] = [
-            e
-            for e in validate_bundle_values(bundle, config=_LINKS_ON)
-            if e.code in _LINK_CODES and e.message.startswith("[collateral]")
-        ]
-
-        assert error.severity == ErrorSeverity.ERROR
-        assert "property_ltv" in error.message
-        assert "could not run" in error.message
+        assert severities == {ErrorSeverity.ERROR}
 
     @pytest.mark.parametrize("reader", sorted(_STILL_READ))
     def test_a_resolving_own_pair_is_clean(self, reader: str) -> None:
         # Adequacy: the item is sound once its own pair names its exposure.
-        fields, _, _ = _STILL_READ[reader]
+        fields, _ = _STILL_READ[reader]
         bundle = _linked_collateral_bundle("loan", "LN_B", **fields)
 
         assert (
@@ -1785,16 +1737,33 @@ class TestALinkedItemWhoseOwnPairIsStillRead:
         )
 
 
-#: A linked ``real_estate`` item, without and with a supplied ``property_ltv``.
-#: With link splitting on the hierarchy stage's property enrichment (coverage,
-#: LTV join, derived LTV) reads it through its links and drops its own pair
-#: (P1.450, ``engine/hierarchy/re_links.py::expand_real_estate_links``), so no
-#: step reads the pair before the allocator does.
-_LINKED_REAL_ESTATE = {
-    "no_ltv": {"collateral_type": "real_estate", "property_type": "residential"},
-    "ltv_supplied": {
+#: Linked items whose own pair no step reads while link splitting is on. A
+#: ``real_estate`` item's property is read through its links (P1.450,
+#: ``engine/hierarchy/re_links.py::expand_real_estate_links``); an item naming its
+#: issuer is tested against each linked exposure's obligor (P1.501,
+#: ``engine/crm/own_issue.py``); and a ``property_ltv`` is read on a ``real_estate``
+#: item only (P1.502), so on any other type nothing reads it by either route.
+_READ_THROUGH_LINKS = {
+    "property": {"collateral_type": "real_estate", "property_type": "residential"},
+    "property_with_ltv": {
         "collateral_type": "real_estate",
         "property_type": "residential",
+        "property_ltv": 0.5,
+    },
+    "property_with_issuer": {
+        "collateral_type": "real_estate",
+        "property_type": "residential",
+        "issuer_counterparty_reference": "CP_B",
+    },
+    "issued_bond": {
+        "collateral_type": "bond",
+        "issuer_type": "corporate",
+        "issuer_cqs": 1,
+        "issuer_counterparty_reference": "CP_B",
+    },
+    "ltv_on_other_security": {"collateral_type": "other_physical", "property_ltv": 0.5},
+    "ltv_on_a_property_synonym": {
+        "collateral_type": "residential_property",
         "property_ltv": 0.5,
     },
 }
@@ -1805,27 +1774,28 @@ _LINKS_OFF = CalculationConfig.crr(
 )
 
 
-class TestALinkedRealEstateItemIsReadThroughItsLinks:
-    """A linked real-estate item's broken own pair is not reported while splitting is on.
+class TestALinkedItemIsReadThroughItsLinks:
+    """A linked item's broken own pair is not reported while splitting is on.
 
     Review round 6, F1: the gate used to treat the property coverage and LTV as
     readers of the own pair, and raised an ERROR saying the property was lost
     when P1.450 had made the hierarchy read it through its links (measured in
-    :class:`TestTheGateAgreesWithTheEngineOnStillReadPairs`: the linked loan
-    keeps the real-estate weight). The pair is checked again where a step that
-    still reads it does — the own-issue gate — and when splitting is off.
+    :class:`TestTheGateAgreesWithTheEngineOnLinkedItems`: the linked loan
+    keeps the real-estate weight). Until P1.501 the own-issue gate read the pair,
+    and a broken one let an own-issued security through its links with a WARNING.
+    The pair is checked again when splitting is off.
     """
 
-    @pytest.mark.parametrize("item", sorted(_LINKED_REAL_ESTATE))
+    @pytest.mark.parametrize("item", sorted(_READ_THROUGH_LINKS))
     @pytest.mark.parametrize("own", sorted(_LINKED_OWN_POINTERS))
     def test_its_broken_own_pair_is_not_reported(self, item: str, own: str) -> None:
-        bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS[own], **_LINKED_REAL_ESTATE[item])
+        bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS[own], **_READ_THROUGH_LINKS[item])
 
         found = _link_findings(validate_bundle_values(bundle, config=_LINKS_ON), "collateral")
 
         assert found == set()
 
-    @pytest.mark.parametrize("item", sorted(_LINKED_REAL_ESTATE))
+    @pytest.mark.parametrize("item", sorted(_READ_THROUGH_LINKS))
     @pytest.mark.parametrize(
         ("own", "expected"),
         [
@@ -1838,38 +1808,11 @@ class TestALinkedRealEstateItemIsReadThroughItsLinks:
     ) -> None:
         # The control: the same rows ARE reported once the links are ignored,
         # so the silence above is the supersession, not a blind gate.
-        bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS[own], **_LINKED_REAL_ESTATE[item])
+        bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS[own], **_READ_THROUGH_LINKS[item])
 
         found = _link_findings(validate_bundle_values(bundle, config=_LINKS_OFF), "collateral")
 
         assert found == expected
-
-    def test_with_an_issuer_only_the_own_issue_gate_reads_it(self) -> None:
-        # Before P1.450 this was an ERROR naming the property coverage; now the
-        # own-issue gate is the item's only pair reader, which could not run.
-        fields = {**_LINKED_REAL_ESTATE["no_ltv"], "issuer_counterparty_reference": "CP_B"}
-        bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS["stale"], **fields)
-
-        [error] = [
-            e
-            for e in validate_bundle_values(bundle, config=_LINKS_ON)
-            if e.code in _LINK_CODES and e.message.startswith("[collateral]")
-        ]
-
-        assert error.severity == ErrorSeverity.WARNING
-        assert "could not run" in error.message
-        assert "property" not in error.message
-
-    def test_a_real_estate_synonym_with_an_ltv_is_still_read_by_its_pair(self) -> None:
-        # The link expansion takes collateral_type 'real_estate' only (the
-        # property coverage's own test); an item spelt 'residential_property'
-        # passes through it, so the LTV join reads its property_ltv by its pair.
-        fields = {"collateral_type": "residential_property", "property_ltv": 0.5}
-        bundle = _linked_collateral_bundle(*_LINKED_OWN_POINTERS["stale"], **fields)
-
-        found = _link_findings(validate_bundle_values(bundle, config=_LINKS_ON), "collateral")
-
-        assert found == {(ERROR_ORPHAN_REFERENCE, "beneficiary_reference", "LN_OLD")}
 
 
 # =============================================================================
@@ -3067,24 +3010,17 @@ def test_the_orphan_at_a_colliding_name_names_the_key_it_was_rekeyed_to(item: st
     assert "DQ019" in messages[0]
 
 
-#: The DQ019 re-key reads ``beneficiary_type`` STRIPPED
-#: (``engine/hierarchy/namespace.py::_qualify_pointers``); the CRM stage reads it
-#: lower-cased only. Review round 4, F2: loan X (1,000,000 drawn, 100%) and
-#: contingent X (1,000,000 nominal, full risk, 100%) collide (DQ019); a 5,000,000
-#: item typed ``' loan'`` at X is re-keyed to X#loan before any CRM step, so:
-#: - collateral (its own pair) and a collateral link read ``' loan'`` as an
-#:   unrecognised type, which they treat as a direct pointer: at X#loan, the loan.
-#:   RWA 0 + 1,000,000 = 1,000,000, and no referential finding (DQ006 names the
-#:   spelling). The gate used to decide the re-key from the unstripped reading
-#:   and reported an ERROR saying the item reached nothing.
-#: - a guarantee drops an unrecognised type: 2,000,000, DQ005 on the type.
+#: ``beneficiary_type`` is written once, in its permitted spelling, before the input
+#: gate and every stage read it (``contracts/input_spelling.py``, P1.500). Review round
+#: 4, F2: loan X (1,000,000 drawn, 100%) and contingent X (1,000,000 nominal, full
+#: risk, 100%) collide (DQ019); a 5,000,000 item typed ``' loan'`` at X is a loan item:
+#: re-keyed to X#loan, it covers the loan alone. RWA 0 + 1,000,000 = 1,000,000 with no
+#: referential finding, for each kind of item. A guarantee used to lose its relief on
+#: the padded type while collateral kept it.
 _STRIPPED_TYPE_AGREEMENT = {
     "collateral": (set(), 1_000_000.0),
     "links": (set(), 1_000_000.0),
-    "guarantees": (
-        {(ERROR_ORPHAN_REFERENCE, "beneficiary_type", ErrorSeverity.ERROR)},
-        2_000_000.0,
-    ),
+    "guarantees": (set(), 1_000_000.0),
 }
 
 
@@ -3119,7 +3055,7 @@ def _stripped_type_run(regime: str, item: str) -> AggregatedResultBundle:
 @pytest.mark.parametrize("regime", _REGIMES)
 @pytest.mark.parametrize("item", sorted(_STRIPPED_TYPE_AGREEMENT))
 class TestTheGateAgreesWithTheEngineOnAStrippedType:
-    """The DQ019 re-key and the CRM stage each read the type their own way."""
+    """The DQ019 re-key, the CRM stage and the gate read one spelling of the type."""
 
     def test_rwa_is_the_hand_calculation(self, regime: str, item: str) -> None:
         expected_rwa = _STRIPPED_TYPE_AGREEMENT[item][1]
@@ -3473,7 +3409,7 @@ _OWN_ISSUED_BOND = {
 
 
 def _own_issue_escape_rwa(regime: str) -> float:
-    """LN_B's RWA when the own-issued bond is NOT excluded: E* = E x Hc at 100%.
+    """LN_B's RWA when the bond protects it: E* = E x Hc at 100%.
 
     C1 = E = 1,000,000 all allocated to LN_B, so E* = E - C(1 - Hc) = E x Hc,
     with Hc the Art. 224 corporate CQS 1 >5y 10-day haircut rescaled to the
@@ -3487,25 +3423,23 @@ def _own_issue_escape_rwa(regime: str) -> float:
     return 1_000_000.0 * float(haircut_10day) * math.sqrt(20 / 10)
 
 
-#: (own pair, links supplied, issuer, own-issue gate excludes C1, finding on C1).
-#: - Own pair at LN_B, no links, issued by LN_B's obligor CP_B: the gate drops C1
-#:   (CRM015) and LN_B keeps 1,000,000. Nothing to report.
-#: - Own pair null, links in force, issued by CP_B: the gate has no obligor, so
-#:   C1 survives and its link gives LN_B relief Art. 207(2) forbids.
-#: - Own pair null, links in force, issued by CP_X, a third party related to no
-#:   obligor: the gate has no obligor either, but would not have excluded C1, so
-#:   LN_B's relief is correct.
-#: The input gate cannot tell the last two apart (the issuer's group is resolved
-#: in the hierarchy stage), so both get the same WARNING that the gate could
-#: not run, and neither gets an ERROR. (Own pair at LN_B WITH links crashes the
-#: CRM stage, HEAD and fix alike — an engine defect outside this gate.)
+#: (own pair, links supplied, issuer, LN_B is protected, beneficiaries CRM015 names).
+#: C1 may protect every exposure whose obligor is not its issuer, whatever its own
+#: pair says once the links are in force (Art. 207(2), P1.501):
+#: - issued by CP_B, LN_B's obligor: LN_B keeps 1,000,000 by its own pair with no
+#:   links, and through the links with the pair null or naming LN_B;
+#: - issued by CP_X, a third party related to no obligor: LN_B's relief stands;
+#: - issued by CP_A, LN_A's obligor: only the link to LN_A is barred, so LN_B is
+#:   protected although the item's own pair names LN_A.
+#: No case raises a finding on the own pair: with the links in force nothing reads
+#: it, and with none it resolves.
 _OWN_ISSUE_AGREEMENT = {
-    "own_pair_at_LN_B_no_links": (("loan", "LN_B"), False, "CP_B", True, None),
-    "own_pair_null_issued_by_obligor": ((None, None), True, "CP_B", False, ErrorSeverity.WARNING),
-    "own_pair_null_issued_by_third_party": (
-        (None, None), True, "CP_X", False, ErrorSeverity.WARNING
-    ),
-}  # fmt: skip
+    "own_pair_at_LN_B_no_links": (("loan", "LN_B"), False, "CP_B", False, {"LN_B"}),
+    "own_pair_null_issued_by_obligor": ((None, None), True, "CP_B", False, {"LN_B"}),
+    "own_pair_at_LN_B_issued_by_obligor": (("loan", "LN_B"), True, "CP_B", False, {"LN_B"}),
+    "own_pair_null_issued_by_third_party": ((None, None), True, "CP_X", True, set()),
+    "own_pair_at_LN_A_issued_by_its_obligor": (("loan", "LN_A"), True, "CP_A", True, {"LN_A"}),
+}
 
 
 @cache
@@ -3537,16 +3471,14 @@ def _item_severities(result: AggregatedResultBundle, table: str, item: str) -> s
 
 
 @pytest.mark.parametrize("regime", _REGIMES)
-class TestTheGateAgreesWithTheEngineOnStillReadPairs:
-    """A linked item's own pair, where a step may still read it, against what that step does.
+class TestTheGateAgreesWithTheEngineOnLinkedItems:
+    """A linked item's own pair against what the engine does with the item.
 
     Real-estate property: the pair is an ERROR exactly when the property is lost
     to L1, which moves its RWA — only with link splitting off, because with it on
     the hierarchy stage reads a linked property through its links (P1.450). The
-    own-issue gate: the pair is a WARNING exactly when the gate could not run,
-    whether or not its exclusion would have applied — the third-party issuer's
-    RWA is correct, the obligor's escapes — and is never an ERROR, because the
-    input gate cannot tell those two apart.
+    own-issue gate reads the links too (P1.501), so the pair is never a finding
+    and the exclusion never depends on it.
     """
 
     @pytest.mark.parametrize("case", sorted(_PROPERTY_AGREEMENT))
@@ -3563,23 +3495,25 @@ class TestTheGateAgreesWithTheEngineOnStillReadPairs:
 
     @pytest.mark.parametrize("case", sorted(_OWN_ISSUE_AGREEMENT))
     def test_own_issue_rwa_is_the_hand_calculation(self, regime: str, case: str) -> None:
-        _, _, _, excluded, _ = _OWN_ISSUE_AGREEMENT[case]
-        expected = 1_000_000.0 if excluded else _own_issue_escape_rwa(regime)
+        _, _, _, protected, _ = _OWN_ISSUE_AGREEMENT[case]
+        expected = _own_issue_escape_rwa(regime) if protected else 1_000_000.0
 
         result = _own_issue_run(regime, case)
 
         assert _rwa_of(result, "LN_B") == pytest.approx(expected, rel=1e-9)
-        assert any(e.code == ERROR_OWN_ISSUE_COLLATERAL for e in result.errors) is excluded
 
     @pytest.mark.parametrize("case", sorted(_OWN_ISSUE_AGREEMENT))
-    def test_own_issue_warned_exactly_when_the_gate_could_not_run(
-        self, regime: str, case: str
-    ) -> None:
-        *_, severity = _OWN_ISSUE_AGREEMENT[case]
+    def test_own_issue_names_the_exposures_it_may_not_protect(self, regime: str, case: str) -> None:
+        *_, barred = _OWN_ISSUE_AGREEMENT[case]
 
-        found = _item_severities(_own_issue_run(regime, case), "collateral", "C1")
+        errors = _own_issue_run(regime, case).errors
 
-        assert found == (set() if severity is None else {severity})
+        named = {e.exposure_reference for e in errors if e.code == ERROR_OWN_ISSUE_COLLATERAL}
+        assert named == barred
+
+    @pytest.mark.parametrize("case", sorted(_OWN_ISSUE_AGREEMENT))
+    def test_own_issue_raises_no_finding_on_the_own_pair(self, regime: str, case: str) -> None:
+        assert _item_severities(_own_issue_run(regime, case), "collateral", "C1") == set()
 
 
 # =============================================================================
@@ -3608,9 +3542,10 @@ def _fx_undrawn_bundle() -> RawDataBundle:
 
 #: (bundle, configuration settings, table, item, (code, severity) of every
 #: finding the item must carry — once each).
-#: - The linked own-issued bond C1 with a null own pair is a DQ001 WARNING with
-#:   link splitting on (only the own-issue gate still reads the pair, and could
-#:   not run) and a DQ001 ERROR with it off (the pair is the item's only pointer).
+#: - The linked third-party deposit C1 with a null own pair is a DQ001 ERROR
+#:   either way, worded differently: with link splitting on the finding names the
+#:   deposit split, the one step that still reads the pair; with it off the pair is
+#:   the item's only pointer.
 #: - The linked real-estate item P1 with a null own pair is nothing with link
 #:   splitting on (the property enrichment reads it through its link, P1.450)
 #:   and a DQ001 ERROR with it off — so the loader, which cannot tell, must
@@ -3624,12 +3559,12 @@ def _fx_undrawn_bundle() -> RawDataBundle:
 #:   unscoped run mints none, a DQ005 ERROR.
 _FILE_PATH_CASES: dict[str, tuple[Any, dict[str, Any], str, str, list[tuple[str, ErrorSeverity]]]] = {
     "link_splitting_on": (
-        lambda: _linked_collateral_bundle(None, None, **_OWN_ISSUED_BOND),
+        lambda: _linked_collateral_bundle(None, None, held_by_counterparty_reference="CP_A"),
         {"enable_collateral_link_splitting": True},
-        "collateral", "C1", [(ERROR_MISSING_FIELD, ErrorSeverity.WARNING)],
+        "collateral", "C1", [(ERROR_MISSING_FIELD, ErrorSeverity.ERROR)],
     ),
     "link_splitting_off": (
-        lambda: _linked_collateral_bundle(None, None, **_OWN_ISSUED_BOND),
+        lambda: _linked_collateral_bundle(None, None, held_by_counterparty_reference="CP_A"),
         {"enable_collateral_link_splitting": False},
         "collateral", "C1", [(ERROR_MISSING_FIELD, ErrorSeverity.ERROR)],
     ),

@@ -17,24 +17,18 @@ carried a netted deposit, and the supervisory register, the cell census and the
 goldens were blind to the whole IRB treatment. This portfolio is the IRB twin.
 
 One F-IRB institution obligor per leg, each with its own agreement, one loan of
-GBP 1,000,000 and one smaller deposit (a negative-drawn loan) in GBP. The
-deposits are all different, so a template total moved by one leg's treatment
-names the leg.
+GBP 1,000,000 and one deposit (a negative-drawn loan) in GBP. The deposits are
+all different, so a template total moved by one leg's treatment names the leg.
 
-Every deposit is smaller than its loan, ON PURPOSE, because the book must stay
-short of the Art. 239(2) cap on C_VA ("the volatility adjusted value of the
-collateral ... or the amount of the exposure, whichever is lower"), which the
-engine does not apply where the rule does: ``apply_maturity_mismatch`` scales the
-UNCAPPED deposit, and the deposit is capped at the exposure only after the factor
-(for these F-IRB loans, in the Art. 231 fill in ``engine/crm/collateral.py``). A
-partially matched deposit larger than its loan therefore nets more than Art.
-239(2) allows, in both regimes (open item P1.482, OWNER: P1.482; a
-deposit-larger-than-loan leg is that item's fail-first and is deliberately NOT in
-this book). Below the cap, C_VA is the deposit itself on every leg, so the hand
-C_VAM below is the capped one and the engine's figure is the rule's.
-``test_c08_interbank_netting.py`` asserts that adequacy from the bundle's own
-columns (LESSONS C11). A second, narrower reason applies to the matched legs
-only: a matched deposit as large as its loan would net it to LGD* 0 and RW 0,
+One deposit, ``partial_2y_vs_3y_larger``, is LARGER than its loan, which is what
+makes the Art. 239(2) cap on C_VA bind ("the volatility adjusted value of the
+collateral ... or the amount of the exposure, whichever is lower"). The engine
+used to scale the uncapped deposit and cap it at the exposure only after the
+maturity factor, so this leg netted 953,561.43 against the 635,707.62 the rule
+allows (P1.482). Every other deposit is below its loan, so its C_VA is the deposit
+itself. ``test_c08_interbank_netting.py`` asserts both from the bundle's own
+columns (LESSONS C11). The matched legs stay below their loans for a second
+reason: a matched deposit as large as its loan would net it to LGD* 0 and RW 0,
 which cannot show a basis move (LESSONS C2).
 
     leg                  deposit  deposit t  loan T   deposit orig.  netting
@@ -48,6 +42,8 @@ which cannot show a basis move (LESSONS C2).
     mismatch_4m_vs_2y    900,000   120 d     730 d     340 d         ZERO, Art. 237(2)(a)
     partial_1y_vs_3y     700,000   365 d   1,096 d     730 d         scaled
     partial_2y_vs_10y    800,000   730 d   3,653 d   1,096 d         scaled, T cap
+    partial_2y_vs_3y_larger
+                       1,500,000   730 d   1,096 d   1,096 d         scaled, C_VA cap
 
 ``t`` and ``T`` are stated in days after the reporting date (negative = already
 passed, a rolled position); the engine reads them as days / 365.25. The deposit's
@@ -61,8 +57,8 @@ C 08.04 run uses (six months earlier under CRR, five under Basel 3.1).
 Art. 239(2): C_VAM = C_VA x (t - 0.25) / (T - 0.25), and it caps all three of
 its inputs before the formula. C_VA is the deposit's volatility-adjusted value
 (Art. 223(2); cash in the loan's currency, so no haircut) or the amount of the
-exposure, whichever is lower — the deposit itself on every leg here, each being
-below its 1,000,000 loan. T is the loan's residual or five years, whichever is
+exposure, whichever is lower — the deposit itself on every leg here but the last,
+each being below its 1,000,000 loan. T is the loan's residual or five years, whichever is
 lower, and t is the deposit's residual or T, whichever is lower. So the deposit
 nets in full wherever t reaches T, and the formula is reached only where t falls
 short of the capped T.
@@ -88,6 +84,9 @@ short of the capped T.
                              = 700,000 x 0.749316 / 2.750684 = 190,687.40
     partial_2y_vs_10y    as above with T capped at five years (Art. 238(1)):
                              = 800,000 x 1.748631 / 4.75     = 294,506.29
+    partial_2y_vs_3y_larger
+                         C_VA = min(1,500,000, 1,000,000), then the factor:
+                             = 1,000,000 x 1.748631 / 2.750684 = 635,707.62
 
 The partial legs' deposits are opened a year or more before they mature. A
 deposit opened thirty days before maturity — the ``matched_short_netting`` rule —
@@ -99,11 +98,11 @@ either gate from the engine leaves its zero standing and no cell moves
 
 What the reporting templates must show (CRR C 08.01, institutions sheet):
 
-    0020  original exposure      10,000,000.00   NOT reduced by netting (Annex II)
+    0020  original exposure      11,000,000.00   NOT reduced by netting (Annex II)
     0170  other funded protection    no amount   own-LGD OFCP only; netting is not
                                                  it (whether the F-IRB cell is a
                                                  zero or empty is not claimed)
-    0180  financial collateral    2,235,193.69   netting "treated as cash
+    0180  financial collateral    2,870,901.31   netting "treated as cash
                                                  collateral" at C_VAM (Annex II)
 
 CRR has no column 0035; the netted deposit is reported as cash collateral in
@@ -111,11 +110,11 @@ column 0180.
 
 Pillar 3 UK CR7-A is frozen in the same registered golden
 (``interbank_netting_crr``) but is NOT claimed here. Its foundation-IRB sheet
-reports column a = 10,000,000 and column b ("part of exposures covered by
+reports column a = 11,000,000 and column b ("part of exposures covered by
 financial collaterals", a percentage) = 0.0 on row 2 (Institutions) and row 5
 (Total). Column b reads ``collateral_financial_value``, whose collateral category
 is "financial" only; the netted deposit is category "cash", so none of it is
-there. Whether CRR CR7-A column b should count on-balance-sheet netting (22.35,
+there. Whether CRR CR7-A column b should count on-balance-sheet netting (26.10,
 the C_VAM share of the exposure value, if it does) is open item P2.80: the CRR
 disclosure instructions are not in docs/assets. The golden banks the 0.0 as the
 current figure, not as a correct one (OWNER: P2.80).
@@ -223,9 +222,7 @@ class Leg:
 
         The deposit is cash in the loan's currency, so its Art. 223(2)
         volatility-adjusted value is the deposit itself; the exposure is the
-        drawn loan. Every leg's deposit is below ``LOAN_DRAWN``, so this is the
-        deposit on every leg — the only reason the engine, which applies the
-        factor to the uncapped deposit (open item P1.482), agrees with it here.
+        drawn loan. The cap binds on ``partial_2y_vs_3y_larger`` only.
         """
         return min(self.deposit, LOAN_DRAWN)
 
@@ -248,6 +245,7 @@ LEGS: dict[str, Leg] = {
         Leg("mismatch_4m_vs_2y", 900_000.0, 120, 730, 340),
         Leg("partial_1y_vs_3y", 700_000.0, 365, 1_096, 730),
         Leg("partial_2y_vs_10y", 800_000.0, 730, 3_653, 1_096),
+        Leg("partial_2y_vs_3y_larger", 1_500_000.0, 730, 1_096, 1_096),
     )
 }
 
@@ -257,7 +255,9 @@ MATCHED: tuple[str, ...] = tuple(label for label in LEGS if label.startswith("ma
 PAST_CAP: tuple[str, ...] = ("past_cap_7y_vs_10y",)
 #: The two zeroed legs, each failing one Art. 237 gate alone: (1) and (2)(a).
 INELIGIBLE: tuple[str, ...] = ("mismatch_30d_vs_2y", "mismatch_4m_vs_2y")
-PARTIAL: tuple[str, ...] = ("partial_1y_vs_3y", "partial_2y_vs_10y")
+PARTIAL: tuple[str, ...] = ("partial_1y_vs_3y", "partial_2y_vs_10y", "partial_2y_vs_3y_larger")
+#: The leg whose deposit exceeds its loan, so the Art. 239(2) cap on C_VA binds (P1.482).
+LARGER_THAN_LOAN: tuple[str, ...] = ("partial_2y_vs_3y_larger",)
 
 #: Netting per LOAN reference: the pre-haircut allocation and the adjusted C_VAM.
 NETTING_ALLOCATION: dict[str, float] = {leg.loan_ref: leg.deposit for leg in LEGS.values()}

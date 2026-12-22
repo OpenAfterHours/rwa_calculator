@@ -35,9 +35,9 @@ docs/plans/phase7-declarative-reporting.md §6):
 - Column f reports the EAD-weighted POST-floor ``pd_floored`` x100 and
   column h the post-floor ``lgd_floored`` x100 (mandated post-floor basis);
   column i weights ``irb_maturity_m``; g counts distinct obligors; k is the
-  RWEA density; l sums ``expected_loss``; m sums ``scra_provision_amount``
-  — never produced by the engine, so the cell is recorded permanently null
-  (plan F6).
+  RWEA density; l sums ``expected_loss``; m sums the Art. 159 comparison
+  amount — specific and general credit risk adjustments, additional value
+  adjustments and other own funds reductions.
 - Column a is the String PD-range label (= the row name), injected after
   the executor runs (the executor's value cells are uniformly Float64).
 - An EMPTY PD band renders as an all-null row (the imperative contract);
@@ -75,12 +75,13 @@ from rwa_calc.reporting.cellspec import (
     Count,
     Ratio,
     RowPredicate,
+    SafeSum,
     Sum,
     TemplateSpec,
     WeightedAvg,
     execute,
 )
-from rwa_calc.reporting.metadata import ReportingContext
+from rwa_calc.reporting.metadata import VALUE_ADJUSTMENT_COLS, ReportingContext
 from rwa_calc.reporting.pillar3.irb_scope import irb_credit_risk_population
 from rwa_calc.reporting.pillar3.templates import (
     CR6_PD_RANGES,
@@ -144,9 +145,7 @@ def _row_cells(row: P3Row, exposure_class: str) -> dict[str, CellSpec]:
         "j": CellSpec(Sum("rwa_final"), predicate=member, empty_cell="zero"),
         "k": CellSpec(Ratio("rwa_final", "reporting_ead"), predicate=member),
         "l": CellSpec(Sum("expected_loss"), predicate=member),
-        # F6 recorded fallback: the provision source columns are never
-        # produced by the engine, so the cell is permanently null.
-        "m": CellSpec(Sum("scra_provision_amount"), predicate=member),
+        "m": CellSpec(SafeSum(VALUE_ADJUSTMENT_COLS), predicate=member),
     }
 
 

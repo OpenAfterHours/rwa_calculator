@@ -72,6 +72,7 @@ from rwa_calc.engine.sa.sovereign_derived import (
     cqs_table_lookup_expr,
     crr_art_121_4_trade_finance_expr,
 )
+from rwa_calc.engine.sa.sovereign_floor import art_121_6_b_exempt_expr
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -139,7 +140,8 @@ def guarantor_sovereign_terms(
       not evaluated and Table 5 applies (pipeline frames always carry both
       columns: the hierarchy-exit edge requires them);
     - no ``residual_maturity_years``: the residual comes off ``maturity_date``;
-    - no ``original_maturity_years``: no Art. 121(6)(b) exemption is shown;
+    - no ``original_maturity_years`` or no ``nominal_amount``: no Art. 121(6)(b)
+      exemption is shown;
     - no currency: not shown to be in sterling, and no Art. 121(6) floor (its
       (a)(i) limb cannot be tested).
 
@@ -188,7 +190,18 @@ def guarantor_sovereign_terms(
     )
     sovereign_floor = None
     if currency is not None and pack.feature("sa_unrated_institution_sovereign_floor_applies"):
-        sovereign_floor = _sovereign_floor_predicate(original, currency, trade_lc, pack)
+        nominal = (
+            pl.col("nominal_amount")
+            if "nominal_amount" in names
+            else pl.lit(None, dtype=pl.Float64)
+        )
+        is_exempt = art_121_6_b_exempt_expr(
+            trade_lc=trade_lc,
+            nominal_amount=nominal,
+            original_maturity_years=original,
+            pack=pack,
+        )
+        sovereign_floor = _is_foreign_currency_cover(currency) & ~is_exempt
 
     # SA retains the calendar comparison before imputing years from day count.
     # An IRB or standalone caller can reach substitution before any SA pass.
@@ -331,27 +344,16 @@ def floor_unrated_institution_guarantor_rw_expr(
 # =============================================================================
 
 
-def _sovereign_floor_predicate(
-    original: pl.Expr, currency: pl.Expr, trade_lc: pl.Expr, pack: ResolvedRulepack
-) -> pl.Expr:
-    """PS1/26 Art. 121(6)(a) and (b) for the exposure to an institution guarantor.
+def _is_foreign_currency_cover(currency: pl.Expr) -> pl.Expr:
+    """PS1/26 Art. 121(6)(a)(i) for the exposure to an institution guarantor.
 
-    (a)(i): the cover is not in the local currency of the guarantor's jurisdiction
+    The cover is not in the local currency of the guarantor's jurisdiction
     of incorporation — ``guarantor_local_currency``, else the UK / EU member-state
     domestic currency of ``guarantor_country_code``. Where neither is known the
     comparison is null and the floor does not fire, as on the direct path (P1.333).
-    (b): not a self-liquidating trade-related contingent item with an ORIGINAL
-    maturity of LESS THAN one year (strict ``<``, the pack's
-    ``sa_sovereign_floor_trade_exemption_original_maturity_years``). An unknown
-    original maturity proves no exemption.
     """
     local_currency = pl.coalesce(
         pl.col(GUARANTOR_LOCAL_CURRENCY_COL),
         country_domestic_currency_expr(_GUARANTOR_COUNTRY_COL),
     )
-    is_foreign = currency.ne(local_currency)
-    exemption_years = float(
-        pack.scalar("sa_sovereign_floor_trade_exemption_original_maturity_years")
-    )
-    is_exempt = trade_lc & original.is_not_null() & (original < exemption_years)
-    return is_foreign & ~is_exempt
+    return currency.ne(local_currency)

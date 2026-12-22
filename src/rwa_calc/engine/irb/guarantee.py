@@ -823,6 +823,7 @@ def _ensure_parameter_substitution_columns(lf: pl.LazyFrame, cols: list[str]) ->
         ("has_one_day_maturity_floor", pl.lit(False)),
         ("guarantor_seniority", pl.lit(None).cast(pl.String)),
         ("guarantor_is_financial_sector_entity", pl.lit(False)),
+        ("guarantor_requires_fi_scalar", pl.lit(False)),
     ]
     ensure_cols = [expr.alias(name) for name, expr in defaults if name not in cols]
     if not ensure_cols:
@@ -918,13 +919,16 @@ def _apply_no_better_than_direct_floor(
 
     # Swap in guarantor-driving values. Guarantor-specific turnover is not
     # carried through CRM today, so disable the SME correlation adjustment
-    # by setting turnover_m to NULL. Ditto requires_fi_scalar (the FI scalar
-    # is a property of the borrower's own corporate exposure under
-    # Art. 153(2) and does not transfer to the guarantor's PSM correlation).
+    # by setting turnover_m to NULL. The Art. 153(2) large-FSE multiplier is
+    # part of "the correlation coefficient that would be assigned to a
+    # comparable direct exposure to the protection provider" (PS1/26
+    # Art. 236(1)(a)(i)), so it follows the GUARANTOR's status, never the
+    # borrower's: a guarantee from a large bank carries it, a guarantee GIVEN
+    # to one does not (P1.503).
     swap_cols = [
         pl.col("guarantor_exposure_class").alias("exposure_class"),
         pl.lit(None).cast(pl.Float64).alias("turnover_m"),
-        pl.lit(False).alias("requires_fi_scalar"),
+        pl.col("guarantor_requires_fi_scalar").eq_missing(True).alias("requires_fi_scalar"),
     ]
     if "is_qrre_transactor" in schema_names:
         swap_cols.append(pl.lit(False).alias("is_qrre_transactor"))

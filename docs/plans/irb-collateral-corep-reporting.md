@@ -66,6 +66,13 @@ Quoted verbatim from the primary sources in `docs/assets/`:
   collateral method. The amount to be included in the numerator shall be the
   estimated market value of the collateral, capped at the individual exposure
   value."*
+> **Corrected 2026-12-22 (RD-3 and RD-8).** Both decisions read Art. 232 as one treatment
+> for every protection in Art. 200(1). It has two. Art. 232(1) treats a third-party deposit
+> as a guarantee. Art. 232(2) gives a life policy an LGD: the covered part of an exposure
+> without own LGD estimates takes 40%. So a life policy on an IRB exposure reports in col
+> 0172 in both regimes, and never in col 0060. See `docs/development/escape-log.md`,
+> 2026-12-22.
+
 - **RD-3 — cols 0170-0173 are conditional on the recognition method, not
   unconditionally zero.** Art. 200(1) protection the engine recognises via the
   Art. 232 guarantee treatment belongs in col 0060 and must NOT restate in

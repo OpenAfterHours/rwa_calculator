@@ -165,7 +165,7 @@ class TestC0700QCCPDerivativeRows:
 #: only the one the census corpus happens to reach. Reachable shapes:
 #: ``foundation_irb`` is ``golden_ccr_irb1``'s ``ccr__NS_IRB_001`` derivative,
 #: ``advanced_irb`` is ``tests/properties/corpus.py::BRANCH_LIMBS``' repo;
-#: ``slotting`` is the third member of ``c07._IRB_ORIGINS`` and is pinned so that set
+#: ``slotting`` is the third member of ``c07_inflows.IRB_ORIGINS`` and is pinned so that set
 #: cannot be narrowed silently. ``standardised_ccr`` is the output floor's relabel of
 #: an SA CCR row (``engine/stages/calc.py``), ``standardised`` the same row under CRR,
 #: and a null label is a row no approach was stamped on — all three SA, all admitted.

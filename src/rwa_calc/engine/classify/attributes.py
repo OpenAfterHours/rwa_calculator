@@ -60,11 +60,17 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.data.schemas import (
+    FSE_BY_DEFINITION_ENTITY_TYPES,
     INSTITUTION_TREATED_RGLA_PSE_ENTITY_TYPES,
     LARGE_CORPORATE_TEST_ENTITY_TYPES,
     NATURAL_PERSON_ENTITY_TYPES,
 )
-from rwa_calc.domain.enums import ExposureClass, ProjectPhase, SpecialisedLendingType
+from rwa_calc.domain.enums import (
+    ExposureClass,
+    ProjectPhase,
+    PropertyType,
+    SpecialisedLendingType,
+)
 from rwa_calc.engine.entity_class_maps import (
     entity_type_to_irb_class,
     entity_type_to_sa_class,
@@ -79,6 +85,9 @@ if TYPE_CHECKING:
     from rwa_calc.rulebook.resolve import ResolvedRulepack
 
 logger = logging.getLogger(__name__)
+
+#: Scratch: the parent whose internal rating the obligor takes, null for its own.
+INHERITED_RATING_COLUMN = "_internal_rating_inherited_from"
 
 _B31_PACK = resolve("b31", date(2027, 1, 1))
 # Optional 0.2% retail-granularity test (BCBS CRE20.66) a firm may elect to evidence
@@ -154,8 +163,10 @@ def add_counterparty_attributes(
         pl.col("qualifying_property_count").alias("cp_qualifying_property_count"),
         # Social housing flag — Art. 124L RRE residual RW routing
         pl.col("is_social_housing").alias("cp_is_social_housing"),
-        # FSE flag — Art. 147A(1)(e) approach restriction
-        pl.col("is_financial_sector_entity").alias("cp_is_financial_sector_entity"),
+        # FSE status (the flag, or an entity type that is one by definition) —
+        # Art. 153(2) large-FSE multiplier, Art. 147A(1)(e) approach restriction,
+        # Art. 161(1)(a) senior supervisory LGD
+        financial_sector_entity_expr().alias("cp_is_financial_sector_entity"),
         # Basel 3.1 SCRA / investment-grade fields
         pl.col("scra_grade").alias("cp_scra_grade"),
         pl.col("is_investment_grade").alias("cp_is_investment_grade"),
@@ -191,6 +202,8 @@ def add_counterparty_attributes(
         pl.col("internal_model_id").alias("cp_internal_model_id"),
         pl.col("grade_model_id").alias("cp_grade_model_id"),
         pl.col("internal_grade").alias("cp_internal_rating_grade"),
+        # Scratch for the HIE008 roll-up and the audit trail; the seal strips it.
+        pl.col("internal_rating_inherited_from").alias(INHERITED_RATING_COLUMN),
         # Highest-level-of-consolidation figures (see group_size_exprs):
         # the SME size test, the PS1/26 Art. 147(4C)(b)(ii) large-corporate
         # subclass test and the Basel 3.1 large-FSE asset test read these;
@@ -232,6 +245,31 @@ def group_size_exprs() -> tuple[pl.Expr, pl.Expr]:
     return (
         pl.max_horizontal("annual_revenue", "group_annual_revenue"),
         pl.max_horizontal("total_assets", "group_total_assets"),
+    )
+
+
+@cites("CRR Art. 142")
+def financial_sector_entity_expr() -> pl.Expr:
+    """FSE status read off a counterparty lookup row; keeps an unreported flag null.
+
+    True where the firm's ``is_financial_sector_entity`` flag is True, or where the
+    ``entity_type`` is one CRR Art. 4(1)(27) lists as a financial sector entity
+    (``FSE_BY_DEFINITION_ENTITY_TYPES``: an institution or a financial
+    institution). Every other row keeps the flag as supplied, null included.
+
+    Shared by the obligor join (``add_counterparty_attributes``), the CLS0xx
+    counterparty audit and the CRM guarantor join, so a bank is an FSE on all
+    three without a second input. Read by the Art. 142(1)(4) / 153(2) large-FSE
+    test in both regimes, and under Basel 3.1 by the Art. 161(1)(a) senior
+    supervisory LGD and the Art. 147A(1)(e) A-IRB block.
+    """
+    by_definition = (
+        pl.col("entity_type").str.to_lowercase().is_in(list(FSE_BY_DEFINITION_ENTITY_TYPES))
+    )
+    return (
+        pl.when(by_definition)
+        .then(pl.lit(value=True))
+        .otherwise(pl.col("is_financial_sector_entity"))
     )
 
 
@@ -722,9 +760,9 @@ def _build_is_adc_expr(schema_names: set[str]) -> pl.Expr:
           (``is_under_construction=True`` on the loan/facility), OR
         - ``product_type`` indicates development finance / construction, OR
         - a real-estate collateral row linked to the exposure (at any level)
-          carries ``is_adc=True`` (``re_collateral_is_adc``, review RE-01 —
-          the flag the input documentation asks for, which before this was
-          read by nothing),
+          carries ``is_adc=True`` or ``property_type="adc"``
+          (``re_collateral_is_adc``, review RE-01 and P1.536), OR
+        - the exposure row itself carries ``property_type="adc"``,
     AND the borrower passes the corporate gate:
         - counterparty entity_type is one of {corporate, company,
           specialised_lending}, AND
@@ -748,7 +786,11 @@ def _build_is_adc_expr(schema_names: set[str]) -> pl.Expr:
         ["corporate", "company", "specialised_lending"]
     )
     is_natural_person = pl.col("cp_is_natural_person").eq_missing(True)
-    adc_signal = is_under_construction | is_adc_product | pl.col("re_collateral_is_adc")
+    # Lowercased by the hierarchy (``enrich._lowercase_property_type``).
+    is_adc_typed = pl.col("property_type").eq_missing(PropertyType.ADC.value)
+    adc_signal = (
+        is_under_construction | is_adc_product | pl.col("re_collateral_is_adc") | is_adc_typed
+    )
     derived = is_corporate_entity & ~is_natural_person & adc_signal
 
     # KEEP (presence guard on a non-contract column): an ``is_adc`` column is

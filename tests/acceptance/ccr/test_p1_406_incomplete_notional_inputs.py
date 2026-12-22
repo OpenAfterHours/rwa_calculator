@@ -617,6 +617,77 @@ def test_notional_limb_with_a_zero_notional_is_reported_as_an_error(
     assert finding.counterparty_reference == "CP-FIN"
 
 
+#: scenario -> (trade with no notional the rule can take, the Art. 279b(1) limb) — P1.506.
+_NO_ADJUSTED_NOTIONAL_SCENARIOS: dict[str, tuple[dict[str, Any], str]] = {
+    "interest_rate_null": ({"asset_class": "interest_rate", "notional": None}, "(a)"),
+    "interest_rate_zero": ({"asset_class": "interest_rate", "notional": 0.0}, "(a)"),
+    "credit_null": (
+        {"asset_class": "credit", "notional": None, "credit_quality": "IG", "is_index": False},
+        "(a)",
+    ),
+    # (i): no second-leg notional, so the first leg's is the contract notional.
+    "fx_one_leg_null": ({"asset_class": "fx", "notional": None, "currency": "GBP"}, "(b)"),
+    # (ii): the leg that is not the reporting currency.
+    "fx_gbp_usd_leg2_zero": (
+        {"asset_class": "fx", **_FX_LEGS["gbp_usd"], "notional_leg2": 0.0},
+        "(b)",
+    ),
+    "fx_usd_gbp_leg1_null": (
+        {"asset_class": "fx", **_FX_LEGS["usd_gbp"], "notional": None},
+        "(b)",
+    ),
+    "other_null": ({"asset_class": "other", "notional": None}, "(d)"),
+}
+
+
+@pytest.mark.parametrize("regime", _REGIMES)
+@pytest.mark.parametrize("scenario", list(_NO_ADJUSTED_NOTIONAL_SCENARIOS))
+def test_trade_with_no_notional_is_reported_as_an_error(scenario: str, regime: str) -> None:
+    """P1.506: a trade whose Art. 279b(1) notional is null or 0 is priced at zero AND named.
+
+    Measured before the fix: EAD 0.0 and no finding at all on every scenario, except the
+    one-leg FX trade, whose CCR036 WARNING said its null notional "is the adjusted notional".
+    """
+    # Arrange
+    trade, limb = _NO_ADJUSTED_NOTIONAL_SCENARIOS[scenario]
+
+    # Act
+    row, errors = _run(regime, trade, _WITH_USD)
+
+    # Assert
+    assert row["ead_final"] == pytest.approx(0.0, abs=1e-6)
+    (finding,) = [e for e in errors if e.code == "CCR038"]
+    assert finding.severity == ErrorSeverity.ERROR
+    assert "trade 'T1'" in finding.message
+    assert finding.counterparty_reference == "CP-FIN"
+    assert finding.regulatory_reference == f"CCR (CRR) Part Art. 279b(1){limb}"
+
+
+@pytest.mark.parametrize("regime", _REGIMES)
+@pytest.mark.parametrize(
+    "trade",
+    [
+        {"asset_class": "interest_rate", "notional": 100e6},
+        # (ii) never reads a reporting-currency leg's notional, and (iii) takes the larger leg.
+        {"asset_class": "fx", **_FX_LEGS["gbp_usd"], "notional": None},
+        {"asset_class": "fx", **_FX_LEGS["usd_gbp"], "notional_leg2": 0.0},
+        {"asset_class": "fx", **_FX_LEGS["eur_usd"], "notional": None},
+        {"asset_class": "other", "notional": None, "market_price": 10.0, "number_of_units": 1e6},
+    ],
+    ids=["rate", "fx_base_leg1", "fx_base_leg2", "fx_both_foreign", "other_unit_priced"],
+)
+def test_trade_the_rule_can_price_raises_no_missing_notional_error(
+    trade: dict[str, Any], regime: str
+) -> None:
+    """Control for P1.506: the notional the rule takes is there, so the trade is priced."""
+    # Act
+    row, errors = _run(regime, trade, [*_WITH_USD, *_ONLY_EUR])
+
+    # Assert
+    assert row["ead_final"] > 0.0
+    assert [e for e in errors if e.code == "CCR038"] == []
+
+
 @pytest.mark.parametrize("regime", _REGIMES)
 def test_equity_notional_limb_offsets_a_priced_trade_on_the_same_entity(regime: str) -> None:
     """Art. 279b(1)(c)'s notional limb is the rule's value, so it nets like any other.

@@ -955,7 +955,11 @@ def _apply_collateral_unified(
     # untouched. Art. 199(7)/211 (P1.273): a leased asset attested via
     # ``is_lease_collateral_attested`` is an alternative attestation route (OR-ed
     # below), so a lessor row is recognised without the general IRB flag.
-    _non_financial = ~pl.col("is_financial_collateral_type")
+    # A pledged life policy is Art. 200(1)(b) protection (LGD 40%, Art. 232(2)(b)), so
+    # the Art. 199 attestation is not asked of it.
+    _art199_collateral = ~pl.col("is_financial_collateral_type") & (
+        pl.col("_coll_category") != "life_insurance"
+    )
     _attested = (
         pl.col("is_eligible_irb_collateral").fill_null(False)
         if "is_eligible_irb_collateral" in collateral_schema.names()
@@ -976,12 +980,8 @@ def _apply_collateral_unified(
             "_coll_category"
         ).is_in(["real_estate", "other_physical"])
         _attested = _attested | _lease_attested
-    _not_attested = _non_financial & ~_attested
+    _not_attested = _art199_collateral & ~_attested
     if "original_maturity_years" in collateral_schema.names():
-        # NULL original maturity is PERMISSIVE (recorded deviation — the
-        # attestation covers the maturity condition, absence doesn't contradict
-        # it), so fill the *Boolean* > 1y test to False rather than the float
-        # column to 0.0 (the latter would be an anti-conservative float fill).
         _receivables_too_long = (pl.col("_coll_category") == "receivables") & (
             pl.col("original_maturity_years") > 1.0
         ).fill_null(False)

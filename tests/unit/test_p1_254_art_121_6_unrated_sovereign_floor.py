@@ -159,6 +159,7 @@ class TestArt1216UnratedSovereignFloor:
             currency="USD",
             country_code="ZW",
             is_short_term_trade_lc=True,
+            nominal_amount=_EAD,
             original_maturity_years=0.9,
         )
 

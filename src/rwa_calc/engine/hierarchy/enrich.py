@@ -747,13 +747,14 @@ def add_collateral_ltv(
         )
         return add_unlinked_income_flag_scratch(exposures) if defers else exposures
 
-    # Rows with LTV data, plus real-estate rows without it (their property
-    # attributes still describe the security). A stable sort puts LTV-bearing
-    # rows first, so the per-level keep-first lookup below picks one of them
-    # whenever a beneficiary has any — the pre-fix choice for such a beneficiary.
+    # Real-estate rows only, the test the property-coverage, linked-property and
+    # LTV-derivation steps apply: a ``property_ltv`` on a machine or a receivable
+    # describes no property, and read here it priced the loan as a mortgage
+    # (P1.502). A row without an LTV counts, because its other attributes still
+    # describe the security. A stable sort puts LTV-bearing rows first, so the
+    # per-level keep-first lookup below picks one whenever a beneficiary has any.
     ltv_collateral = collateral.filter(
-        pl.col("property_ltv").is_not_null()
-        | (pl.col("collateral_type").str.to_lowercase() == "real_estate")
+        pl.col("collateral_type").str.to_lowercase() == "real_estate"
     ).sort(pl.col("property_ltv").is_null(), maintain_order=True)
     # The loan row's own property data, kept as the last fallback. Its
     # ``property_type`` / ``has_income_cover`` survive only under Basel 3.1.
@@ -1080,10 +1081,14 @@ def _join_property_collateral_multi_level(
         any_positive={"has_facility_property_collateral": "property_collateral_value"},
         # Review RE-01 / RE-02: the collateral-level ADC flags, any-True per
         # beneficiary and OR-ed across levels (``is_adc`` / ``is_presold`` are
-        # loader-defaulted False, so ``any`` needs no fill).
+        # loader-defaulted False, so ``any`` needs no fill). A property typed
+        # "adc" states the same fact as the flag (P1.536), so either one counts.
         flag_values={
             "re_collateral_non_qualifying": is_non_qualifying_re.any(),
-            "re_collateral_is_adc": pl.col("is_adc").any(),
+            "re_collateral_is_adc": (
+                pl.col("is_adc")
+                | pl.col("property_type").str.to_lowercase().eq_missing(PropertyType.ADC.value)
+            ).any(),
             "re_collateral_is_presold": pl.col("is_presold").any(),
             "_re_collateral_non_residential": (~is_residential.fill_null(False)).any(),
             **primary_residence_flags,

@@ -35,10 +35,10 @@ Two readings this module pins, each easy to reverse in one predicate
   ``is_null() | (... == "senior")`` apart from a null-propagating
   ``~(... == "subordinated")`` term, which would route null to factor 1.0.
 - **Anything that is not "senior" (case-folded) is denied** — ``"subordinated"``
-  in any case, and out-of-domain values such as ``"junior"``, ``""`` or a
-  whitespace-padded ``" senior"`` (not stripped). Validation only
-  warns on those (DQ006) and lets them through, and (h) is a requirement the
-  input has to evidence, so a value that does not say "senior" does not.
+  in any case, and out-of-domain values such as ``"junior"`` or ``""``.
+  Validation only warns on those (DQ006) and lets them through, and (h) is a
+  requirement the input has to evidence, so a value that does not say "senior"
+  does not. Letter case and padding are put right at the input gate before this.
 
 The legs
 --------
@@ -410,17 +410,20 @@ class TestP1375FixtureAdequacy:
         assert _row(label)["approach_applied"] == leg.expected_approach
 
     @pytest.mark.parametrize("label", sorted(LEGS))
-    def test_p1_375_seniority_reaches_the_calculators_unchanged(self, label: str) -> None:
+    def test_p1_375_seniority_reaches_the_calculators(self, label: str) -> None:
         """The input value survives to the results — including a real null.
 
         The NULL leg must arrive as None, not as a loader-filled "senior";
         otherwise it cannot tell a null-safe predicate from one that denies
-        null (LESSONS B1). SUBCAP and JUNIOR must arrive unnormalised, or they
-        test nothing about case-folding or the out-of-domain reading.
+        null (LESSONS B1). JUNIOR must arrive as supplied, or it tests nothing
+        about the out-of-domain reading. SUBCAP arrives in the permitted spelling,
+        because the input gate rewrites a letter-case variant (P1.500);
+        ``TestP1375SeniorityVocabulary`` drives the predicate's own case-folding.
         """
         leg = LEGS[label]
+        expected = leg.seniority.lower() if label == "SUBCAP" else leg.seniority
 
-        assert _row(label)["seniority"] == leg.seniority
+        assert _row(label)["seniority"] == expected
 
     def test_p1_375_seniority_is_a_required_crm_exit_column(self) -> None:
         """The column ``apply_factors`` reads is sealed on the edge it reads from.
@@ -578,9 +581,9 @@ class TestP1375SeniorityVocabulary:
         """Limb (h) requires the obligation to BE senior; any other value fails it.
 
         The empty string is not null, so it does not get the null reading.
-        Whitespace is not stripped: validation does not strip either, so a
-        padded ``" senior"`` is already an out-of-domain DQ006 value, and
-        denying it is the conservative direction.
+        Whitespace is not stripped by the predicate: the input gate has already
+        rewritten a padded ``" senior"`` to ``"senior"`` (P1.500), so one that still
+        gets here did not come through the gate and is denied.
         """
         assert _factor_for(_one_row_frame(seniority)) == pytest.approx(1.0)
 

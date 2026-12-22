@@ -72,7 +72,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _is_third_party_deposit_expr() -> pl.Expr:
+def is_third_party_deposit_expr() -> pl.Expr:
     """A cash/deposit collateral row that carries a third-party holder reference."""
     return (
         pl.col("collateral_type").str.to_lowercase().is_in(THIRD_PARTY_DEPOSIT_COLLATERAL_TYPES)
@@ -95,7 +95,7 @@ def split_third_party_deposits(
     names = collateral.collect_schema().names()
     if "held_by_counterparty_reference" not in names or "collateral_type" not in names:
         return collateral, None
-    is_tpd = _is_third_party_deposit_expr()
+    is_tpd = is_third_party_deposit_expr()
     return collateral.filter(~is_tpd), collateral.filter(is_tpd)
 
 

@@ -1952,21 +1952,16 @@ class TestPropertyWithNoPropertyType:
 # A property typed "adc" without ``is_adc`` (review round 10)
 # ---------------------------------------------------------------------------
 
-# Hand calculations in the fixture docstring (a property typed "adc"). Every figure is
-# the one before P1.262, in both regimes.
+# A property typed "adc" is the statement that the loan finances development, so the
+# exposure is ADC and PS1/26 Art. 124K(1) gives 150% whatever the obligor's own weight,
+# the LTV or the material-dependence flag: 400,000 x 150% = 600,000 (P1.536). CRR has no
+# Art. 124K and keeps the counterparty weight.
 _ADC_TYPED_EXPECTED_RWA = {
     "b31": {
-        # Read as not dependent and loan-split on the commercial reading, as before
-        # P1.262: Art. 124H(3) max(60%, min(20%, 100%)) = 60% (round 9: RE007, 124I
-        # 100% -> 400,000).
-        Q1_ADC_NULL.ref: 240_000.0,
-        # Art. 124H(1): inside 55% of the value -> 60% (round 9: 400,000).
-        SME_ADC_NULL.ref: 240_000.0,
-        # Not split, the corporate 20% (round 9: whole to Art. 124I -> 400,000).
-        Q1_ADC_TRUE.ref: 80_000.0,
-        # Not split, the corporate 150% (round 9: 400,000 / 440,000 — the reduction
-        # the reviewer measured outside the signed-off untyped slice).
-        Q5_ADC_TRUE.ref: 600_000.0,
+        Q1_ADC_NULL.ref: 600_000.0,  # 240,000 before P1.536 (Art. 124H(3) 60%)
+        SME_ADC_NULL.ref: 600_000.0,  # 240,000 before P1.536 (Art. 124H(1) 60%)
+        Q1_ADC_TRUE.ref: 600_000.0,  # 80,000 before P1.536 (the corporate 20%)
+        Q5_ADC_TRUE.ref: 600_000.0,  # equal by its own 150% before P1.536
         Q5_ADC_TRUE_LTV90.ref: 600_000.0,
     },
     # CRR: RE004 (no rental coverage) -> the counterparty weight.
@@ -1978,11 +1973,12 @@ _ADC_TYPED_EXPECTED_RWA = {
         Q5_ADC_TRUE_LTV90.ref: 600_000.0,
     },
 }
-# Basel 3.1: (exposure class, property_type, resolved flag) of the one priced leg —
-# the flagged legs stay corporate and keep their "adc" type.
+# Basel 3.1: (exposure class, property_type, resolved flag) of the one priced leg.
+# Every leg keeps its "adc" type and none is loan-split. An ADC exposure stays in the
+# corporate class whatever the borrower's size, because Art. 124K weights it.
 _ADC_TYPED_EXPECTED_B31_LEG = {
-    Q1_ADC_NULL.ref: ("commercial_mortgage", "commercial", False),
-    SME_ADC_NULL.ref: ("commercial_mortgage", "commercial", False),
+    Q1_ADC_NULL.ref: ("corporate", "adc", False),
+    SME_ADC_NULL.ref: ("corporate", "adc", False),
     Q1_ADC_TRUE.ref: ("corporate", "adc", True),
     Q5_ADC_TRUE.ref: ("corporate", "adc", True),
     Q5_ADC_TRUE_LTV90.ref: ("corporate", "adc", True),
@@ -1998,8 +1994,8 @@ def adc_typed_run(
     return request.param, df, errors
 
 
-class TestPropertyTypedAdcIsLeftWhereItWas:
-    """A property typed "adc" is not "a property with no property_type".
+class TestPropertyTypedAdcIsAnAdcExposure:
+    """A property typed "adc" is an ADC exposure, not "a property with no property_type".
 
     ``property_type`` "adc" is a valid input (``VALID_PROPERTY_TYPES``, no DQ006),
     and the property-value allocation counts such a row as commercial by value,
@@ -2010,11 +2006,9 @@ class TestPropertyTypedAdcIsLeftWhereItWas:
     True fell from 600,000 to 400,000, outside the signed-off untyped slice. Under
     PS1/26 an ADC exposure is not a regulatory real estate exposure (Art. 124A(1)
     "if it is not an ADC exposure") and takes Art. 124K, so neither the Art. 124E
-    default nor an Art. 124I route is its treatment. The untyped predicate now
-    reads a NULL ``property_type`` only, and P1.262 leaves an "adc"-typed row
-    where it was. That the classifier's ``is_adc`` never reads ``property_type``
-    "adc" (so these legs miss Art. 124K 150%) is a pre-existing defect recorded
-    as a P1.262 residual, not fixed here.
+    default nor an Art. 124I route is its treatment. The untyped predicate
+    reads a NULL ``property_type`` only, and since P1.536 the type itself makes
+    the exposure ADC, whether or not ``is_adc`` is also set.
     """
 
     @pytest.mark.parametrize("case", ADC_TYPED_PROPERTY_CASES, ids=lambda c: c.ref)
@@ -2065,7 +2059,7 @@ class TestPropertyTypedAdcIsLeftWhereItWas:
     def test_the_flagged_150_percent_legs_are_150_percent_obligors(self, adc_typed_run) -> None:
         # Arrange — adequacy (LESSONS C11): a re-route to any Art. 124I weight (137.5%
         # at most) would LOWER these legs, so the pin can fail in the direction the
-        # reviewer measured. The CRR run prices them at the counterparty weight.
+        # round-9 reviewer measured. The CRR run prices them at the counterparty weight.
         regime, df, _ = adc_typed_run
         if regime != "crr":
             pytest.skip("the counterparty weight is read off the CRR legs")
@@ -2159,16 +2153,18 @@ class TestAdcExposureIsOutsideTheMaterialDependenceDefault:
 # Hand calculations in the fixture docstring (property typed, pledged to a contingent).
 # OWNER: P1.527 — the hierarchy reads no property attribute through a contingent
 # pledge, ``property_type`` included, so both legs reach the exposure untyped. These
-# are the figures that gives, recorded so the move is a decision. The qualifying flag
-# is not read through the pledge either, and the Basel 3.1 preference needs an
-# affirmative Art. 124A assessment (master, 2026-12-01), so both legs are non-qualifying
-# and take Art. 124J: the "adc" leg dependent, Art. 124J(1) 150% (600,000; 400,000
-# before master's rule), the natural person's commercial leg not dependent, Art. 124J(2)
-# at the Art. 124L(1)(a) 75% (300,000; 80,000 before). P1.527 settles both.
+# are the figures that gives, recorded so the move is a decision. The ADC flag is the
+# exception: it is an any-True over every linked property row, whatever the pledge, and
+# since P1.536 the "adc" type sets it. So the "adc" leg is an ADC exposure, Art. 124K(1)
+# 150% (600,000), outside the Art. 124E default. The qualifying flag is not read through
+# the pledge, and the Basel 3.1 preference needs an affirmative Art. 124A assessment
+# (master, 2026-12-01), so the natural person's commercial leg is non-qualifying and not
+# dependent, Art. 124J(2) at the Art. 124L(1)(a) 75% (300,000; 80,000 before). P1.527
+# settles that leg.
 _CONTINGENT_TYPED_EXPECTED = {
     # case ref -> (RWA, exposure class, property_type, resolved flag) of the priced leg
     "b31": {
-        CT_ADC_NULL_Q1.ref: (600_000.0, "commercial_mortgage", "commercial", True),
+        CT_ADC_NULL_Q1.ref: (600_000.0, "corporate", None, False),
         CT_CRE_NULL_NP.ref: (300_000.0, "retail_mortgage", None, False),
     },
     "crr": {
@@ -2193,12 +2189,11 @@ class TestTypedPropertyOnAContingentPledgeReachesTheExposureUntyped:
     ``engine/hierarchy/enrich.py::add_collateral_ltv`` reads the property attributes
     from ``exposure`` / ``loan`` pledges only; round 7 taught it the material-
     dependence flag of a ``contingent`` pledge, not the attributes. So under Basel
-    3.1 a property the firm typed "adc" is resolved and routed as untyped (RE007,
-    Art. 124I 100%: 400,000 where its loan-pledged twin is 240,000), and a natural
-    person's property typed "commercial" is left not dependent as untyped (RE008,
-    80,000 where Art. 124E(6) / 124I give 400,000). The statements the P1.262 docs
-    make about "adc"-typed and commercial property hold for property pledged to an
-    exposure or a loan, not to a contingent. CRR is unchanged by P1.262.
+    3.1 a natural person's property typed "commercial" is left not dependent as
+    untyped (RE008, 80,000 where Art. 124E(6) / 124I give 400,000). A property typed
+    "adc" arrives untyped too, but the type also makes the exposure ADC (P1.536), and
+    that flag is read through every pledge: Art. 124K(1), as its loan-pledged twin.
+    CRR is unchanged by P1.262.
     """
 
     @pytest.mark.parametrize("case", CONTINGENT_TYPED_CASES, ids=lambda c: c.ref)
@@ -2214,9 +2209,7 @@ class TestTypedPropertyOnAContingentPledgeReachesTheExposureUntyped:
             expected_leg
         )
 
-    def test_b31_counts_the_adc_leg_in_re007_and_the_natural_person_in_re008(
-        self, contingent_typed_run
-    ) -> None:
+    def test_b31_counts_only_the_natural_person_and_in_re008(self, contingent_typed_run) -> None:
         # Arrange
         regime, _, errors = contingent_typed_run
         if regime != "b31":
@@ -2225,7 +2218,7 @@ class TestTypedPropertyOnAContingentPledgeReachesTheExposureUntyped:
         re007 = [e.message for e in errors if e.code == "RE007"]
         re008 = [e.message for e in errors if e.code == "RE008"]
         # Assert
-        assert len(re007) == 1 and re007[0].startswith("1 real estate exposure(s)")
+        assert re007 == []
         assert len(re008) == 1
         assert "1 with property that has no property_type" in re008[0]
 

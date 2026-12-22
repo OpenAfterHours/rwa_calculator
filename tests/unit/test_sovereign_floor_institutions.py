@@ -272,11 +272,36 @@ class TestTradeExemption:
             currency="USD",
             country_code="TR",
             is_short_term_trade_lc=True,
+            nominal_amount=Decimal("1000000"),
             residual_maturity_years=0.5,  # ≤ 1yr
         )
         # SCRA Grade A short-term (Art. 121(4) trade-LC extension) = 20% —
         # well below the 100% sovereign floor, confirming the trade exemption.
         assert result["risk_weight"] == pytest.approx(0.20)
+
+    def test_a_drawn_loan_under_a_trade_facility_is_not_exempt(
+        self, sa_calculator: SACalculator, b31_config: CalculationConfig
+    ) -> None:
+        """Art. 121(6)(b) exempts a "contingent item"; a drawn loan is not one (P1.505).
+
+        A loan inherits the trade flag from its facility, so before P1.505 this row
+        kept 20% where the floor gives 100%.
+        """
+        result = calculate_single_sa_exposure(
+            sa_calculator,
+            ead=Decimal("1000000"),
+            exposure_class="institution",
+            config=b31_config,
+            scra_grade="A",
+            sovereign_cqs=4,
+            local_currency="TRY",
+            currency="USD",
+            country_code="TR",
+            is_short_term_trade_lc=True,
+            nominal_amount=Decimal("0"),
+            residual_maturity_years=0.5,
+        )
+        assert result["risk_weight"] == pytest.approx(1.0)
 
     def test_trade_lc_over_1yr_not_exempt(
         self, sa_calculator: SACalculator, b31_config: CalculationConfig
@@ -293,6 +318,7 @@ class TestTradeExemption:
             currency="USD",
             country_code="TR",
             is_short_term_trade_lc=True,
+            nominal_amount=Decimal("1000000"),
             residual_maturity_years=1.5,  # > 1yr
         )
         # Sovereign floor 100% binds over SCRA A 40%
@@ -313,6 +339,7 @@ class TestTradeExemption:
             currency="USD",
             country_code="TR",
             is_short_term_trade_lc=True,
+            nominal_amount=Decimal("1000000"),
             original_maturity_years=364 / 365,
             residual_maturity_years=0.5,
         )
@@ -333,6 +360,7 @@ class TestTradeExemption:
             currency="USD",
             country_code="TR",
             is_short_term_trade_lc=False,
+            nominal_amount=Decimal("1000000"),
             residual_maturity_years=0.5,
         )
         # Sovereign floor 100% binds — not trade LC
@@ -358,6 +386,7 @@ class TestTradeExemption:
             currency="USD",
             country_code="TR",
             is_short_term_trade_lc=True,
+            nominal_amount=Decimal("1000000"),
             residual_maturity_years=1.0,
         )
         assert result["risk_weight"] == pytest.approx(1.0)

@@ -185,7 +185,6 @@ def write_inputs(directory: Path) -> None:
                 "is_qualifying_re": True,
                 "property_type": "residential",
                 "is_income_producing": False,
-                "is_first_lien": True,
                 "is_eligible_financial_collateral": False,
                 "is_eligible_irb_collateral": True,
             }

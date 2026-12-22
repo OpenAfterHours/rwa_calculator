@@ -30,7 +30,9 @@ References:
     CRR Art. 229(1) / PS1/26 Art. 229(1)(b): property value net of prior claims
     CRR Art. 229 / PS1/26 Art. 230(2): HC on non-financial collateral (0% / 40%)
     CRR Art. 237: Maturity mismatch — eligibility conditions
-    CRR Art. 238: Maturity mismatch — adjustment formula (CVAM)
+    CRR Art. 238: Maturity mismatch — t and T
+    CRR / PS1/26 Art. 239(2): adjustment formula (CVAM), the value capped at the
+        exposure before the factor
     CRE22.52-53: Basel 3.1 supervisory haircuts (5 maturity bands, higher equity/long-dated)
 """
 
@@ -42,11 +44,16 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
 from rwa_calc.contracts.errors import ERROR_MATURITY_MISMATCH, crm_warning
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
-from rwa_calc.data.schemas import NON_FINANCIAL_COLLATERAL_TYPES, REAL_ESTATE_COLLATERAL_TYPES
+from rwa_calc.data.schemas import (
+    NON_FINANCIAL_COLLATERAL_TYPES,
+    REAL_ESTATE_COLLATERAL_TYPES,
+    SECURITY_LENT_LOOKUP_TYPES,
+)
 from rwa_calc.domain.enums import CRMCollateralMethod
 from rwa_calc.engine.crm.eligibility import (
     credit_linked_note_ineligible_expr,
@@ -56,12 +63,16 @@ from rwa_calc.engine.crm.eligibility import (
 )
 from rwa_calc.engine.crm.expressions import fcm_non_financial_haircut_expr
 from rwa_calc.engine.crm.haircut_tables import (
+    BASEL31_COLLATERAL_HAIRCUTS,
+    COLLATERAL_HAIRCUTS,
+    UNPLACED_COLLATERAL_HAIRCUT,
     calculate_adjusted_collateral_value,
     calculate_maturity_mismatch_adjustment,
     lookup_collateral_haircut,
     lookup_fcm_non_financial_haircut,
     lookup_fx_haircut,
 )
+from rwa_calc.engine.kernels.allocation import switch_by_beneficiary_level
 from rwa_calc.rulebook import RulepackV0
 from rwa_calc.rulebook.compile import decision_table_df, scalar_value
 from rwa_calc.rulebook.resolve import resolve
@@ -80,6 +91,12 @@ _PACK = resolve("crr", date(2026, 1, 1))
 _ZERO_HAIRCUT_MAX_SOVEREIGN_CQS = _PACK.int_param("zero_haircut_max_sovereign_cqs").value
 _LIQUIDATION_PERIOD_REPO = _PACK.int_param("liquidation_period_repo").value
 _LIQUIDATION_PERIOD_SECURED_LENDING = _PACK.int_param("liquidation_period_secured_lending").value
+
+#: Scratch column: the amount of the exposure(s) a collateral row protects, the
+#: Art. 239(2) cap on its value before the maturity factor. Joined with the other
+#: beneficiary figures (``protected_exposure_amount_expr``) and dropped by
+#: ``HaircutCalculator.apply_maturity_mismatch``.
+PROTECTED_EXPOSURE_AMOUNT = "_protected_exposure_amount"
 
 # Optional collateral inputs ``apply_haircuts`` reads. Production collateral
 # carries every one (``COLLATERAL_SCHEMA``, plus the exposure lookups' SFT flag);
@@ -383,9 +400,9 @@ class HaircutCalculator:
         """
         Add ``exposure_volatility_haircut`` (HE) column per CRR Art. 223(5).
 
-        HE is drawn from the same Art. 224 Table 1 as HC and is non-zero when
-        the exposure itself is a debt security — typical for SFTs where the
-        firm lends out a bond. Cash exposures and standard loan exposures (no
+        HE is drawn from the same Art. 224 Tables 1 and 3 as HC and is non-zero when
+        the institution lends a security. A security that is not eligible collateral
+        takes the Art. 224(4) value. Cash exposures and standard loan exposures (no
         ``exposure_collateral_type``) carry HE = 0.
 
         Liquidation-period scaling (Art. 226(2)) mirrors the collateral-side
@@ -401,6 +418,7 @@ class HaircutCalculator:
             CRR Art. 223(5): E* = max(0, E(1 + HE) - CVA(1 - HC - HFX))
             CRR Art. 224 Table 1: supervisory haircuts (10-day base)
             CRR Art. 224(2)(a)/(c): liquidation periods (20d / 5d)
+            CRR / PS1/26 Art. 224(4): non-eligible securities and commodities lent
             CRR Art. 226(2): H_m = H_n × sqrt(T_m / 10)
         """
         schema = exposures.collect_schema()
@@ -415,16 +433,10 @@ class HaircutCalculator:
         resolved_pack = _resolve_pack_for_haircut(pack, None, is_b31)
         ct = pl.col("exposure_collateral_type").str.to_lowercase()
 
-        # Map exposure security type to the canonical haircut-table key. Cash
-        # collapses to HE = 0, equity / non-bond rows fall through to "other".
-        # We only model bond securities here — other types are exotic on the
-        # exposure side and HE remains 0 conservatively.
-        norm_type = (
-            pl.when(ct.is_in(["govt_bond", "sovereign_bond", "government_bond", "gilt"]))
-            .then(pl.lit("govt_bond"))
-            .when(ct.is_in(["corp_bond", "corporate_bond"]))
-            .then(pl.lit("corp_bond"))
-            .otherwise(pl.lit(None, dtype=pl.String))
+        # Map the security lent to its haircut-table key with the map the SFT trade path
+        # uses, so a repo states the same HE whichever table it arrives in.
+        norm_type = ct.replace_strict(
+            SECURITY_LENT_LOOKUP_TYPES, default=None, return_dtype=pl.String
         )
 
         # Reuse the collateral maturity-band classifier but key off the
@@ -471,9 +483,8 @@ class HaircutCalculator:
             ]
         )
 
-        # Reuse the haircut table; only bond rows (cqs IS NOT NULL) are joined
-        # on. Equity / cash / null types miss the join → haircut becomes null
-        # → HE = 0.
+        # Debt securities join on the Art. 224 Table 1 rows; a bond that fails the
+        # Art. 197 credit quality test has no row and takes the Art. 224(4) value below.
         ht = (
             decision_table_df(
                 resolved_pack.decision("collateral_haircuts"),
@@ -505,13 +516,24 @@ class HaircutCalculator:
         )
         scaling_factor = (liq / 10.0).sqrt()
 
-        # HE only applies on the SFT path (Art. 223(5) — exposures lending out
-        # debt securities). Non-SFT rows force HE = 0 even if a bond was tagged.
-        he_expr = (
-            pl.when(sft_flag & pl.col("_he_haircut").is_not_null())
-            .then(pl.col("_he_haircut") * scaling_factor)
-            .otherwise(pl.lit(0.0))
+        # Art. 224(4): a security that is not eligible collateral, and a commodity, take
+        # the value of a listed equity outside the main indices. A type that cannot be
+        # placed at all keeps the higher fall-through, as on the SFT trade path.
+        table = BASEL31_COLLATERAL_HAIRCUTS if is_b31 else COLLATERAL_HAIRCUTS
+        unplaced = max(table["equity_other"], UNPLACED_COLLATERAL_HAIRCUT)
+        base_haircut = (
+            pl.when(ct.is_null() | (pl.col("_he_lookup_type") == "cash"))
+            .then(pl.lit(0.0))
+            .when(pl.col("_he_lookup_type") == "gold")
+            .then(pl.lit(float(table["gold"])))
+            .when(pl.col("_he_lookup_type").is_not_null())
+            .then(pl.coalesce("_he_haircut", pl.lit(float(table["equity_other"]))))
+            .otherwise(pl.lit(float(unplaced)))
         )
+
+        # HE applies to securities financing transactions only (Art. 223(5)): a loan
+        # that is not one lends cash, whatever its security columns say.
+        he_expr = pl.when(sft_flag).then(base_haircut * scaling_factor).otherwise(pl.lit(0.0))
 
         return exposures.with_columns(he_expr.alias("exposure_volatility_haircut")).drop(
             ["_he_lookup_type", "_he_lookup_cqs", "_he_lookup_maturity_band", "_he_haircut"]
@@ -738,6 +760,8 @@ class HaircutCalculator:
 
     @cites("CRR Art. 237")
     @cites("CRR Art. 238")
+    @cites("CRR Art. 239")
+    @cites("PS1/26, paragraph 239")
     def apply_maturity_mismatch(
         self,
         collateral: pl.LazyFrame,
@@ -768,14 +792,23 @@ class HaircutCalculator:
           maturity floor — ANY mismatch makes protection ineligible (repos/SFTs
           with daily margining)
 
-        Formula (Art. 238): CVAM = CVA × (t - 0.25) / (T - 0.25)
-        where t = collateral residual maturity, T = min(exposure residual maturity, 5).
+        Formula (Art. 239(2)): CVAM = CVA × (t - 0.25) / (T - 0.25)
+        where t = collateral residual maturity, T = min(exposure residual maturity, 5)
+        and CVA is "the volatility adjusted value of the collateral ... or the amount
+        of the exposure, whichever is lower". The cap binds BEFORE the factor: value
+        beyond the exposure cannot make up for the time it does not cover, so £1.5m
+        of two-year cash protects a £1m three-year loan exactly as £1m does. The
+        exposure amount is ``PROTECTED_EXPOSURE_AMOUNT``; a direct caller's frame
+        without it is not capped here. Values with no mismatch are left whole: the
+        allocation caps them at the exposure, and the reported collateral value is
+        the pledge's own.
 
         Args:
             collateral: Collateral with value_after_haircut, residual_maturity_years,
                 and exposure_maturity (Date) columns. Optionally:
-                original_maturity_years (Float64) and
-                exposure_has_one_day_maturity_floor (Boolean).
+                original_maturity_years (Float64),
+                exposure_has_one_day_maturity_floor (Boolean) and
+                PROTECTED_EXPOSURE_AMOUNT (Float64).
             config: Calculation configuration (provides reporting_date)
             errors: CRM error channel. When supplied, ONE rolled-up CRM002
                 warning records how many rows the gates zeroed and how many the
@@ -853,13 +886,21 @@ class HaircutCalculator:
             ]
         )
 
-        # Apply maturity adjustment
-        collateral = collateral.with_columns(
-            [
-                (pl.col("value_after_haircut") * pl.col("maturity_adjustment_factor")).alias(
-                    "value_after_maturity_adj"
-                ),
-            ]
+        # Apply maturity adjustment, to no more than the exposure where it bites
+        # (Art. 239(2)). ``min_horizontal`` skips a null exposure amount: a pledge
+        # whose beneficiary is not in the book protects nothing anyway.
+        value = pl.col("value_after_haircut")
+        value = (
+            pl.when(has_mismatch)
+            .then(pl.min_horizontal(value, pl.col(PROTECTED_EXPOSURE_AMOUNT)))
+            .otherwise(value)
+        )
+        collateral = ensure_columns(
+            collateral,
+            {PROTECTED_EXPOSURE_AMOUNT: ColumnSpec(pl.Float64, required=False)},
+            present=coll_schema.names(),
+        ).with_columns(
+            (value * pl.col("maturity_adjustment_factor")).alias("value_after_maturity_adj")
         )
 
         # CRR/PS1-26 Art. 237-239: say what was taken away. Until the 2026-09-05
@@ -868,7 +909,13 @@ class HaircutCalculator:
         if errors is not None:
             _record_maturity_mismatch_adjustments(collateral, errors)
 
-        return collateral.drop(["_exposure_maturity_years", "_orig_maturity", "_has_1d_floor"])
+        return collateral.drop(
+            "_exposure_maturity_years",
+            "_orig_maturity",
+            "_has_1d_floor",
+            PROTECTED_EXPOSURE_AMOUNT,
+            strict=False,
+        )
 
     def calculate_single_haircut(
         self,
@@ -1253,6 +1300,41 @@ def _apply_optional_maturity_mismatch(
     if adjusted > Decimal("0") and denominator > Decimal("0"):
         maturity_adj = adjusted / denominator
     return adjusted, maturity_adj
+
+
+@cites("CRR Art. 239")
+@cites("PS1/26, paragraph 239")
+def protected_exposure_amount_expr() -> pl.Expr:
+    """The amount of the exposure(s) one collateral row is shared over.
+
+    Read off the joined beneficiary lookups, on the basis the allocation shares
+    the row on (``collateral._apply_collateral_unified``): the exposure's own
+    amount for a direct pledge, the pool's total for a facility or counterparty
+    pledge. An internal-model pledge (``is_airb_model_collateral``) is shared over
+    the A-IRB pool and any other over the rest; one with no such exposure is
+    sized on the whole population, as the S-TREA share is. Because a pool pledge
+    is shared pro rata to exposure amount, capping it at the pool's total caps
+    every member's share at that member's own amount.
+    """
+    # Netting deposits alone reach here without the flag: no internal model values them.
+    flagged = pl.coalesce(
+        cs.by_name("is_airb_model_collateral", require_all=False), pl.lit(None, dtype=pl.Boolean)
+    ).eq_missing(True)
+
+    def _pool_total(level: str) -> pl.Expr:
+        pool = (
+            pl.when(flagged)
+            .then(pl.col(f"_ead_{level}_airb"))
+            .otherwise(pl.col(f"_ead_{level}_non_airb"))
+        )
+        return pl.when(pool > 0.0).then(pool).otherwise(pl.col(f"_ead_{level}"))
+
+    return switch_by_beneficiary_level(
+        pl.col("_ead_direct"),
+        _pool_total("facility"),
+        _pool_total("cp"),
+        pl.lit(None, dtype=pl.Float64),
+    )
 
 
 def _record_maturity_mismatch_adjustments(

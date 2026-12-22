@@ -80,6 +80,15 @@ def build_rating_inheritance_lazy(
     - external_cqs: Art. 138-resolved external CQS (own only — not inherited)
     - cqs: Alias of external_cqs
     - pd: Alias of internal_pd
+    - internal_rating_inherited_from: The parent whose PD or model the entity takes;
+      null for an entity that takes neither
+
+    Inheriting is the firm's election (P1.464, owner decision 2026-12-22): a
+    counterparty that ``org_mappings`` link to a parent takes the ultimate parent's
+    internal rating when it has none, and one with no such link has no rating and goes
+    to the Standardised Approach. CRR and PS1/26 Art. 172(1)(d) ask for each legal
+    entity to be rated separately, so the classifier names every obligor an exposure is
+    priced on this way (HIE008).
 
     REVIEWER NOTE: the dual coalesce on internal_pd / internal_model_id
     below (paired ``own → parent`` joins followed by independent
@@ -130,7 +139,11 @@ def build_rating_inheritance_lazy(
     ).select(
         pl.col("counterparty_reference").alias("_ext_cp"),
         pl.col("cqs").alias("external_cqs"),
-        pl.col("rating_is_issue_specific").alias("external_rating_is_issue_specific"),
+        # PS1/26 Art. 139(2B): a rating inferred from a related entity or issue is not
+        # "directly applicable", whichever of the two provenance flags says so.
+        (pl.col("rating_is_issue_specific") & pl.col("rating_is_inferred").ne_missing(True)).alias(
+            "external_rating_is_issue_specific"
+        ),
     )
 
     # Materialise the per-counterparty best-rating aggregates before joining.
@@ -180,8 +193,14 @@ def build_rating_inheritance_lazy(
 
     # Internal-only inheritance: coalesce own → parent for internal ratings
     # External ratings are NOT inherited — they stay as the entity's own value
+    takes_the_parents = (
+        pl.col("internal_pd").is_null() & pl.col("parent_internal_pd").is_not_null()
+    ) | (pl.col("internal_model_id").is_null() & pl.col("parent_internal_model_id").is_not_null())
     result = result.with_columns(
         [
+            pl.when(takes_the_parents)
+            .then(pl.col("ultimate_parent_reference"))
+            .alias("internal_rating_inherited_from"),
             pl.when(pl.col("internal_pd").is_not_null())
             .then(pl.col("internal_grade"))
             .otherwise(pl.col("parent_internal_grade"))
@@ -216,6 +235,7 @@ def build_rating_inheritance_lazy(
             "external_rating_is_issue_specific",
             "cqs",
             "pd",
+            "internal_rating_inherited_from",
         ]
     )
 

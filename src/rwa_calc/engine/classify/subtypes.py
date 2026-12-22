@@ -224,9 +224,12 @@ def classify_exposure_subtypes(
 
     # PRA PS1/26 Art. 124(3) / Art. 124K: ADC exposures retain the CORPORATE
     # class and route to the 150% Art. 124K(1) ADC RW — they must not be
-    # reclassified to CORPORATE_SME. ``is_adc`` is always present after
-    # ``_derive_independent_flags``.
-    is_adc = pl.col("is_adc").fill_null(False)
+    # reclassified to CORPORATE_SME. The CRR has no ADC weight, so there a
+    # development loan to an SME stays an SME exposure and keeps the Art. 501
+    # factor. ``is_adc`` is always present after ``_derive_independent_flags``.
+    leaves_sme_class = pl.col("is_adc").fill_null(False) & pl.lit(
+        resolved_pack.feature("adc_exposure_leaves_the_sme_class")
+    )
 
     # Conditions reused across expressions. ``is_sme_by_size`` evaluates
     # CRR Art. 4(1)(128D) / Commission Rec 2003/361/EC using turnover when
@@ -234,7 +237,9 @@ def classify_exposure_subtypes(
     # eligibility is handled separately in sa/supporting_factors.py and
     # remains turnover-only per Art. 501(2)(c).
     is_corporate_sme = (
-        (pl.col("exposure_class") == ExposureClass.CORPORATE.value) & is_sme_by_size & ~is_adc
+        (pl.col("exposure_class") == ExposureClass.CORPORATE.value)
+        & is_sme_by_size
+        & ~leaves_sme_class
     )
     is_retail_sme = (
         (pl.col("exposure_class") == ExposureClass.RETAIL_OTHER.value)

@@ -196,6 +196,9 @@ _FRAMEWORKS: dict[str, str] = {"crr": "CRR", "b31": "BASEL_3_1"}
 #     the rich book's income-producing commercial mortgage (10,000,000, LTV 0.5)
 #     took the inverted CRR Art. 126 50%; Art. 126(2)(b) denies it, so Art. 124(1)
 #     100% — 10,000,000 x (1.00 - 0.50). UK 4a is untouched.
+# absent (b31) rows 1 / 29 rose by 181,012.35 with P1.503: the F-IRB claim on a bank
+#     (1,800,000, PD 0.4%, M 5) takes Art. 161(1)(a)'s 45% LGD for a financial
+#     sector entity, not (aa)'s 40%: 1,448,098.83 -> 1,629,111.19.
 _EXPECTED: dict[tuple[str, str], dict[str, float | None]] = {
     ("rich", "crr"): {
         "1": 175_050_803.769868,
@@ -216,10 +219,10 @@ _EXPECTED: dict[tuple[str, str], dict[str, float | None]] = {
         "29": 30_098_477.213579975,
     },
     ("absent", "b31"): {
-        "1": 29_211_099.92781734,
+        "1": 29_392_112.28211435,
         _ROW_SA: 9_937_500.0,
         _ROW_EQUITY_SIMPLE: None,
-        "29": 29_211_099.92781734,
+        "29": 29_392_112.28211435,
     },
 }
 

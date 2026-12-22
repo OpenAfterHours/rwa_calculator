@@ -19,6 +19,7 @@ import pytest
 from tests.fixtures.raw_bundle import make_raw_bundle
 
 from rwa_calc.contracts.bundles import RawDataBundle
+from rwa_calc.contracts.errors import ERROR_INVALID_COLUMN_VALUE, CalculationError
 from rwa_calc.contracts.validation import (
     validate_bundle_values,
     validate_column_values,
@@ -30,6 +31,12 @@ from rwa_calc.data.schemas import (
     RATINGS_SCHEMA,
 )
 from rwa_calc.domain.enums import ErrorCategory, ErrorSeverity, ExposureClass
+
+
+def _value_findings(bundle: RawDataBundle) -> list[CalculationError]:
+    """The DQ006 findings alone: a toy frame of two columns also leaves out a currency,
+    an amount and a type, which the gate reports too (DQ025, DQ027)."""
+    return [e for e in validate_bundle_values(bundle) if e.code == ERROR_INVALID_COLUMN_VALUE]
 
 
 def _domain(schema: dict, column: str):
@@ -267,9 +274,7 @@ class TestValidateBundleValues:
     def test_multiple_table_errors(self):
         """Errors from multiple tables should all be collected.
 
-        Both toy frames carry a resolvable ``counterparty_reference``. Without
-        one the facility row asserts no obligor at all, which the referential
-        gate reports as a third error — true, but not what this test counts.
+        Both toy frames carry a resolvable ``counterparty_reference``.
         """
         bundle = self._make_bundle(
             counterparties=pl.LazyFrame(
@@ -278,7 +283,7 @@ class TestValidateBundleValues:
             facilities=pl.LazyFrame({"counterparty_reference": ["CP1"], "seniority": ["WRONG"]}),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert len(errors) == 2
         tables = {e.message.split("]")[0].strip("[") for e in errors}
@@ -304,7 +309,7 @@ class TestValidateBundleValues:
             ),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert errors == []
 
@@ -314,7 +319,7 @@ class TestValidateBundleValues:
             equity_exposures=pl.LazyFrame({"ciu_approach": ["look_through", "INVALID_APPROACH"]}),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert len(errors) == 1
         assert errors[0].field_name is not None
@@ -324,9 +329,7 @@ class TestValidateBundleValues:
     def test_valid_adc_property_type_accepted(self):
         """ADC property type should be accepted as a valid value.
 
-        Each collateral row is pledged to a counterparty that exists. A row
-        pledged to nothing protects nothing, which the referential gate reports
-        (DQ001, P5.52) — true, but not what this test is about.
+        Each collateral row is pledged to a counterparty that exists.
         """
         bundle = self._make_bundle(
             counterparties=pl.LazyFrame({"counterparty_reference": ["CP1"]}),
@@ -339,7 +342,7 @@ class TestValidateBundleValues:
             ),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert errors == []
 
@@ -360,7 +363,7 @@ class TestValidateBundleValues:
             ),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert len(errors) == 1
         assert errors[0].field_name is not None
@@ -384,7 +387,7 @@ class TestValidateBundleValues:
             ),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert errors == []
 
@@ -397,7 +400,7 @@ class TestValidateBundleValues:
             ),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert len(errors) == 1
         assert errors[0].field_name is not None
@@ -434,7 +437,7 @@ class TestValidateBundleValues:
             ),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert errors == []
 
@@ -449,7 +452,7 @@ class TestValidateBundleValues:
             ),
         )
 
-        errors = validate_bundle_values(bundle)
+        errors = _value_findings(bundle)
 
         assert len(errors) == 2
         fields = {e.field_name for e in errors}
@@ -659,6 +662,7 @@ class TestNumericInputDomainGate:
                 {
                     "loan_reference": ["L1"],
                     "counterparty_reference": ["C1"],
+                    "currency": ["GBP"],
                     "lgd": [0.45],
                     "drawn_amount": [1000.0],
                 }
@@ -667,6 +671,7 @@ class TestNumericInputDomainGate:
                 {
                     "facility_reference": ["F1"],
                     "counterparty_reference": ["C1"],
+                    "currency": ["GBP"],
                     "limit": [5000.0],
                     "ccf_modelled": [0.75],
                     # "Clean" also means the 4,000 of undrawn commitment names a

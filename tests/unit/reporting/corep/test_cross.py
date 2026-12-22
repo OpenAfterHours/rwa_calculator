@@ -368,12 +368,15 @@ class TestCombinedGeneration:
         assert bundle.framework == "BASEL_3_1"
 
     def test_bundle_errors_empty_on_success(self) -> None:
-        """No errors for well-formed input data (geo info messages are acceptable)."""
+        """No errors for well-formed input data, beyond the notes on what a run cannot know.
+
+        C 09.01 / 09.02 say when the country is absent, and C 08.05 says that two of its
+        columns need last year's obligors.
+        """
         gen = LedgerShimCorepGenerator()
         bundle = gen.generate_from_lazyframe(_combined_results())
-        # C 09.01/09.02 emit info messages when cp_country_code is absent
-        non_geo_errors = [e for e in bundle.errors if "C09" not in e]
-        assert len(non_geo_errors) == 0
+        notes = ("C09", "C 08.05: columns 0020 and 0050 are estimated")
+        assert not [e for e in bundle.errors if not any(note in e for note in notes)]
 
     def test_framework_affects_column_set(self) -> None:
         """CRR and Basel 3.1 produce different column sets."""

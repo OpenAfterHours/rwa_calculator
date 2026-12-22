@@ -305,7 +305,9 @@
         "kind": "dict",
         "keys": []
       },
-      "missing_reporting_inputs": [],
+      "missing_reporting_inputs": [
+        "C 02.00 row 0640: the CRR Art. 384 CVA requirement is not calculated; add your own figure"
+      ],
       "of25_notional": null,
       "of25_methods": null,
       "of25_summary": null,

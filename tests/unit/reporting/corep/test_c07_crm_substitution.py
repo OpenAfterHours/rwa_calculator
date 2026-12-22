@@ -212,7 +212,9 @@ class TestSubstitutionOutflowSubtotal:
         """``v0306_m`` / ``boe_b0697``: 0110 = 0040 + 0090 + 0100.
 
         With 0090 emitted negative, 4,500 of protection against a 9,000 net
-        exposure leaves 4,500 — not 0 as the double-counting waterfall gave.
+        exposure leaves 4,500 — not 0 as the double-counting waterfall gave. The
+        800 of it that is a life policy comes back in col 0100, because the insurer
+        is a corporate too (Annex II col 0090).
         """
         # Arrange
         gen = LedgerShimCorepGenerator()
@@ -224,7 +226,8 @@ class TestSubstitutionOutflowSubtotal:
         # Assert
         expected = total["0040"][0] + total["0090"][0] + total["0100"][0]
         assert total["0110"][0] == pytest.approx(expected)
-        assert total["0110"][0] == pytest.approx(4_500.0)
+        assert total["0100"][0] == pytest.approx(800.0)
+        assert total["0110"][0] == pytest.approx(5_300.0)
 
     def test_fully_adjusted_exposure_foots_the_waterfall(self) -> None:
         """``v0307_m`` / ``boe_b0699``: 0150 = 0110 + 0120 + 0130.
@@ -237,7 +240,8 @@ class TestSubstitutionOutflowSubtotal:
         Method, and cols 0120-0140 report only Comprehensive-Method exposures —
         so on the row as built col 0130 is zero and the identity would hold
         without its col 0130 term. Here the block is 3,000 (guarantee 2,000,
-        Art. 232 1,000), 0110 = 9,000 - 3,000 = 6,000, and 0150 = 6,000 - 500.
+        Art. 232 1,000), of which the 800 life policy arrives back on this sheet, so
+        0110 = 9,000 - 3,000 + 800 = 6,800, and 0150 = 6,800 - 500.
         """
         # Arrange
         gen = LedgerShimCorepGenerator()
@@ -253,7 +257,7 @@ class TestSubstitutionOutflowSubtotal:
         assert total["0130"][0] == pytest.approx(-500.0)
         expected = total["0110"][0] + total["0120"][0] + total["0130"][0]
         assert total["0150"][0] == pytest.approx(expected)
-        assert total["0150"][0] == pytest.approx(5_500.0)
+        assert total["0150"][0] == pytest.approx(6_300.0)
 
 
 def _sa_results_same_class_guarantee() -> pl.LazyFrame:

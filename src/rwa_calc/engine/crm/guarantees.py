@@ -53,6 +53,7 @@ from rwa_calc.engine.crm.guarantor_eligibility import (
     GUARANTOR_GROUP_REVENUE,
     GUARANTOR_MANAGED_AS_RETAIL,
     GUARANTOR_MODEL_ID,
+    GUARANTOR_OWN_ASSETS,
     assign_guarantor_approach,
 )
 from rwa_calc.engine.crm.protection_screen import screen_unfunded_protection
@@ -354,19 +355,16 @@ def _join_guarantor_counterparty(
     A lookup without either column (a direct caller's) reads as the schema default,
     False; an unmatched guarantor is null, which the gate reads as not flagged.
 
-    The guarantor's consolidated revenue and total assets (the classifier's
-    ``group_size_exprs`` over its own and its group figures), its
-    ``is_managed_as_retail``, ``is_financial_sector_entity`` and
-    ``apply_fi_scalar`` are joined as scratch columns
-    (``GUARANTOR_GROUP_REVENUE`` / ``GUARANTOR_GROUP_ASSETS`` /
-    ``GUARANTOR_MANAGED_AS_RETAIL`` / ``GUARANTOR_FSE_FLAG`` /
-    ``GUARANTOR_APPLY_FI_SCALAR``): the IRB class of a comparable direct exposure
-    to the guarantor, and the approach the classifier would give it (the Basel 3.1
-    Art. 147A(1)(b)/(e) A-IRB block on institutions, financial sector entities and
-    large corporates), are read off them as the classifier reads a direct
-    exposure's (``guarantor_eligibility``, P1.397). A lookup without the figures
-    reads as null (not SME-sized; large under the Art. 147(4C)(b)(ii) default);
-    without the two flags, as the schema default False.
+    What the classifier would read on a direct exposure to the guarantor is joined
+    as the ``GUARANTOR_DIRECT_EXPOSURE_COLUMNS`` scratch columns: its consolidated
+    revenue and total assets (``group_size_exprs``), its own total assets, its
+    ``is_managed_as_retail``, its financial-sector status
+    (``financial_sector_entity_expr``) and its ``apply_fi_scalar``. The comparable
+    direct exposure's IRB class, approach (Basel 3.1 Art. 147A(1)(b)/(e) A-IRB
+    block, P1.397), supervisory LGD and correlation (P1.503) are settled off them
+    in ``guarantor_eligibility``. A lookup without the figures reads as null (not
+    SME-sized; large under the Art. 147(4C)(b)(ii) default); without the flags, as
+    the schema default False.
 
     ``guarantor_is_equivalent_jurisdiction`` is always joined too: it is the
     guarantor's OWN ``is_equivalent_jurisdiction``, which the CRR Art. 116(5)
@@ -389,7 +387,7 @@ def _join_guarantor_counterparty(
     """
     # Imported here, not at module top: ``engine.classify`` imports ``engine.irb``,
     # which imports this package, so a top-level import is a cycle.
-    from rwa_calc.engine.classify.attributes import group_size_exprs
+    from rwa_calc.engine.classify.attributes import financial_sector_entity_expr, group_size_exprs
 
     cp_names = counterparty_lookup.collect_schema().names()
     counterparty_lookup = ensure_columns(
@@ -426,8 +424,9 @@ def _join_guarantor_counterparty(
         pl.col("local_currency").alias("guarantor_local_currency"),
         group_revenue.alias(GUARANTOR_GROUP_REVENUE),
         group_assets.alias(GUARANTOR_GROUP_ASSETS),
+        pl.col("total_assets").alias(GUARANTOR_OWN_ASSETS),
         pl.col("is_managed_as_retail").alias(GUARANTOR_MANAGED_AS_RETAIL),
-        pl.col("is_financial_sector_entity").alias(GUARANTOR_FSE_FLAG),
+        financial_sector_entity_expr().alias(GUARANTOR_FSE_FLAG),
         pl.col("apply_fi_scalar").alias(GUARANTOR_APPLY_FI_SCALAR),
     ]
     if "country_code" in cp_names:

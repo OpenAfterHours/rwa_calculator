@@ -38,8 +38,8 @@ Resolution under Basel 3.1 (``re_unassessed_material_dependence_is_dependent``):
   reads (``engine/hierarchy/re_income_flag.py::income_flag_level_lookups``):
   ``is_income_producing`` on the property rows linked at each collateral level
   — the exposure's own (``loan`` / ``exposure`` / ``contingent`` pledges), its
-  facility's, its counterparty's; rows of ``collateral_type`` real_estate or
-  carrying ``property_ltv``. On PURE residential security it is the first
+  facility's, its counterparty's; rows of ``collateral_type`` real_estate.
+  On PURE residential security it is the first
   reported one per level, most specific level first, then the exposure row's
   ``has_income_cover``. On PURE commercial security it is every linked row's,
   at every level (Art. 124E(6) "each property"): True if any reports True,
@@ -81,8 +81,8 @@ Resolution under Basel 3.1 (``re_unassessed_material_dependence_is_dependent``):
   (``other_typed_commercial_security_expr``) — is outside this resolution for
   the same reason, and a null flag reads as not dependent with no warning, as
   before P1.262 (review round 10: round 9 resolved it dependent and the RE split
-  routed it to Art. 124I). That ``is_adc`` does not read ``property_type`` "adc"
-  is a P1.262 residual. The type must REACH the row: the hierarchy reads no
+  routed it to Art. 124I). For a corporate borrower the type "adc" also sets
+  ``is_adc`` (P1.536), the case above. The type must REACH the row: the hierarchy reads no
   property attribute through a ``contingent`` pledge, so a property typed "adc"
   (or "commercial") pledged to a contingent arrives untyped and is resolved as
   untyped below (P1.527);

@@ -281,6 +281,19 @@ the 0.0 placeholder notional of a unit-priced trade (`make_equity_trade`'s
 convention) whose `number_of_units` or `market_price` is missing: measured
 through `PipelineOrchestrator`, both regimes, EAD 0.0 with CCR038.
 
+The other risk categories raise the same **CCR038** where their limb has no notional to
+take (P1.506, `contracts/ccr_input_checks.py::ccr_missing_notional_findings`):
+
+- interest rate and credit (limb (a)): `notional` is 0 or null;
+- FX (limb (b)): the leg the rule takes is 0 or null. That is the second leg against a
+  reporting-currency first leg, the first leg against a reporting-currency second leg or
+  with no second leg, and both legs where neither is the reporting currency;
+- other risks (limb (d)), which is also where an unrecognised `asset_class` is priced: no
+  `notional`, and no market price × units.
+
+Before P1.506 those trades were priced at zero with no finding, or with the CCR036 warning
+alone.
+
 The notional limb is the rule's value, not a fallback, so the trade nets like
 any other trade in its hedging set, and pricing it can lower a netting set's
 add-on. Measured through `PipelineOrchestrator`, both regimes: a long

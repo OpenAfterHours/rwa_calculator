@@ -562,7 +562,9 @@
       "framework": "CRR",
       "reporting_basis": null,
       "institution_type": null,
-      "errors": []
+      "errors": [
+        "C 08.05: columns 0020 and 0050 are estimated from today's obligors, because a run holds no earlier period; replace them with the number of obligors at the end of last year and your historical default rate"
+      ]
     },
     "pillar3": {
       "cr6": {

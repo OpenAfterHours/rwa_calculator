@@ -201,10 +201,14 @@ def _trade_lc_crr(maturity: date, *, residual_col: bool = True) -> dict[str, tup
     return extra
 
 
-def _trade_lc_b31(original_years: float | None, *, trade_lc: bool = True) -> dict[str, Any]:
+def _trade_lc_b31(
+    original_years: float | None, *, trade_lc: bool = True, nominal: float = 1_000_000.0
+) -> dict[str, Any]:
     """A Basel 3.1 cover with the given trade-LC flag and ORIGINAL maturity."""
     return {
         "is_short_term_trade_lc": (trade_lc, pl.Boolean()),
+        # An off-balance-sheet amount makes the covered exposure a contingent item.
+        "nominal_amount": (nominal, pl.Float64()),
         "original_maturity_years": (original_years, pl.Float64()),
     }
 
@@ -519,6 +523,12 @@ _B31_CASES: dict[str, _Case] = {
         {**_SCRA_A_FX, "sovereign_cqs": 6, "extra": _TRADE_LC_B31},
         0.40,
         None,
+    ),
+    # ... a drawn loan that inherits the trade flag is not a contingent item (P1.505).
+    "scra-a-fx-trade-lc-drawn-sov6": (
+        {**_SCRA_A_FX, "sovereign_cqs": 6, "extra": _trade_lc_b31(0.75, nominal=0.0)},
+        1.50,
+        0.40,
     ),
     # ... strictly LESS than one year: at exactly one year, and beyond, the floor binds.
     "scra-a-fx-trade-lc-original-1y-sov6": (

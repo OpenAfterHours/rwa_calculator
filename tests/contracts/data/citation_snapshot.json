@@ -210,6 +210,9 @@
     "CRR Art. 147",
     "PS1/26, paragraph 147"
   ],
+  "rwa_calc.engine.classify.attributes::financial_sector_entity_expr": [
+    "CRR Art. 142"
+  ],
   "rwa_calc.engine.classify.attributes::is_large_corporate_expr": [
     "PS1/26, paragraph 147"
   ],
@@ -422,6 +425,11 @@
   "rwa_calc.engine.crm.guarantor_eligibility::_guarantor_airb_blocked_expr": [
     "PS1/26, paragraph 147A"
   ],
+  "rwa_calc.engine.crm.guarantor_eligibility::_guarantor_requires_fi_scalar_expr": [
+    "CRR Art. 142(1)(4)",
+    "CRR Art. 153(2)",
+    "PS1/26, paragraph 153"
+  ],
   "rwa_calc.engine.crm.guarantor_eligibility::assign_guarantor_approach": [
     "CRR Art. 201",
     "CRR Art. 194",
@@ -461,7 +469,9 @@
   ],
   "rwa_calc.engine.crm.haircuts::HaircutCalculator.apply_maturity_mismatch": [
     "CRR Art. 237",
-    "CRR Art. 238"
+    "CRR Art. 238",
+    "CRR Art. 239",
+    "PS1/26, paragraph 239"
   ],
   "rwa_calc.engine.crm.haircuts::collateral_currency_mismatch_expr": [
     "CRR Art. 224",
@@ -470,6 +480,10 @@
   "rwa_calc.engine.crm.haircuts::prior_claim_amount_expr": [
     "CRR Art. 229",
     "PS1/26 Art. 229"
+  ],
+  "rwa_calc.engine.crm.haircuts::protected_exposure_amount_expr": [
+    "CRR Art. 239",
+    "PS1/26, paragraph 239"
   ],
   "rwa_calc.engine.crm.haircuts::with_derived_residual_maturity": [
     "CRR Art. 238",
@@ -501,7 +515,11 @@
     "CRR Art. 232",
     "PS1/26, paragraph 169A"
   ],
-  "rwa_calc.engine.crm.processor::CRMProcessor._apply_own_issue_collateral_gate": [
+  "rwa_calc.engine.crm.own_issue::apply_own_issue_gate": [
+    "CRR Art. 207",
+    "PS1/26, paragraph 207"
+  ],
+  "rwa_calc.engine.crm.processor::CRMProcessor._apply_collateral_links": [
     "CRR Art. 194"
   ],
   "rwa_calc.engine.crm.processor::CRMProcessor.get_crm_unified_bundle": [
@@ -721,6 +739,14 @@
   ],
   "rwa_calc.engine.hierarchy.enrich::enrich_with_residential_security": [
     "PS1/26, paragraph 147"
+  ],
+  "rwa_calc.engine.hierarchy.facility_default::attach_facility_default": [
+    "CRR Art. 178",
+    "PS1/26, paragraph 178"
+  ],
+  "rwa_calc.engine.hierarchy.facility_default::with_inherited_default": [
+    "CRR Art. 178",
+    "PS1/26, paragraph 178"
   ],
   "rwa_calc.engine.hierarchy.facility_fx::with_facility_currency_factor": [
     "CRR Art. 4(1)"
@@ -1241,6 +1267,9 @@
     "CRR Art. 121",
     "PS1/26, paragraph 121"
   ],
+  "rwa_calc.engine.sa.sovereign_floor::art_121_6_b_exempt_expr": [
+    "PS1/26, paragraph 121"
+  ],
   "rwa_calc.engine.sa.subordinated_debt::is_b31_subordinated_debt": [
     "PS1/26, paragraph 133"
   ],
@@ -1334,9 +1363,6 @@
     "CRR Art. 223",
     "PS1/26 Art. 223"
   ],
-  "rwa_calc.reporting.corep.c07::_financial_collateral_exprs": [
-    "PS1/26 Art. 223"
-  ],
   "rwa_calc.reporting.corep.c07::_netting_reduction_expr": [
     "PS1/26 Art. 219"
   ],
@@ -1354,6 +1380,13 @@
   ],
   "rwa_calc.reporting.corep.c07::generate_c07_with_total": [
     "PS1/26, paragraph 1.3"
+  ],
+  "rwa_calc.reporting.corep.c07_collateral::exposure_volatility_expr": [
+    "CRR Art. 223",
+    "PS1/26 Art. 223"
+  ],
+  "rwa_calc.reporting.corep.c07_collateral::financial_collateral_exprs": [
+    "PS1/26 Art. 223"
   ],
   "rwa_calc.reporting.corep.c07_ecai::lending_assessments": [
     "PS1/26 Art. 112"
@@ -1461,6 +1494,10 @@
   ],
   "rwa_calc.reporting.kernel.columns::slotting_maturity_band": [
     "PS1/26, paragraph 153"
+  ],
+  "rwa_calc.reporting.kernel.sa_use_reason::sa_use_reason_expr": [
+    "CRR Art. 148",
+    "CRR Art. 150"
   ],
   "rwa_calc.reporting.pillar3.ccr::generate_ccr1": [
     "CRR Art. 274"

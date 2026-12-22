@@ -83,6 +83,7 @@ from rwa_calc.contracts.errors import (
 )
 from rwa_calc.data.column_spec import ensure_columns
 from rwa_calc.data.schemas import (
+    SECURITY_LENT_LOOKUP_TYPES,
     SFT_COLLATERAL_SCHEMA,
     SFT_FCCM_HAIRCUT_LOOKUP_TYPES,
     SFT_TRADE_SCHEMA,
@@ -867,7 +868,7 @@ def _exposure_haircut_unscaled(
 ) -> float:
     """10-BD base HE for the security lent / sold, Art. 224(1) and 224(4).
 
-    An eligible security (a type in ``SFT_FCCM_HAIRCUT_LOOKUP_TYPES`` that also
+    An eligible security (a type in ``SECURITY_LENT_LOOKUP_TYPES`` that also
     passes the Art. 197 CQS test) takes its Table 1/3 value. Anything else is a
     "non-eligible security or commodity lent or sold" and takes the Art. 224(4)
     volatility adjustment — "the same volatility adjustment as ... equities
@@ -878,7 +879,7 @@ def _exposure_haircut_unscaled(
     security at all (``other_physical``, an unknown string) keeps its higher
     40% fall-through rather than being lowered.
     """
-    lookup_type = SFT_FCCM_HAIRCUT_LOOKUP_TYPES.get(security_type.lower())
+    lookup_type = SECURITY_LENT_LOOKUP_TYPES.get(security_type.lower())
     if lookup_type is not None:
         eligible = _lookup_haircut_unscaled(
             lookup_type, cqs, residual_maturity_years, revised_table=revised_table

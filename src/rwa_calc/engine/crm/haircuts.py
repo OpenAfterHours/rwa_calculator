@@ -49,7 +49,11 @@ from watchfire import cites
 
 from rwa_calc.contracts.errors import ERROR_MATURITY_MISMATCH, crm_warning
 from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
-from rwa_calc.data.schemas import NON_FINANCIAL_COLLATERAL_TYPES, REAL_ESTATE_COLLATERAL_TYPES
+from rwa_calc.data.schemas import (
+    NON_FINANCIAL_COLLATERAL_TYPES,
+    REAL_ESTATE_COLLATERAL_TYPES,
+    SECURITY_LENT_LOOKUP_TYPES,
+)
 from rwa_calc.domain.enums import CRMCollateralMethod
 from rwa_calc.engine.crm.eligibility import (
     credit_linked_note_ineligible_expr,
@@ -59,6 +63,9 @@ from rwa_calc.engine.crm.eligibility import (
 )
 from rwa_calc.engine.crm.expressions import fcm_non_financial_haircut_expr
 from rwa_calc.engine.crm.haircut_tables import (
+    BASEL31_COLLATERAL_HAIRCUTS,
+    COLLATERAL_HAIRCUTS,
+    UNPLACED_COLLATERAL_HAIRCUT,
     calculate_adjusted_collateral_value,
     calculate_maturity_mismatch_adjustment,
     lookup_collateral_haircut,
@@ -393,9 +400,9 @@ class HaircutCalculator:
         """
         Add ``exposure_volatility_haircut`` (HE) column per CRR Art. 223(5).
 
-        HE is drawn from the same Art. 224 Table 1 as HC and is non-zero when
-        the exposure itself is a debt security — typical for SFTs where the
-        firm lends out a bond. Cash exposures and standard loan exposures (no
+        HE is drawn from the same Art. 224 Tables 1 and 3 as HC and is non-zero when
+        the institution lends a security. A security that is not eligible collateral
+        takes the Art. 224(4) value. Cash exposures and standard loan exposures (no
         ``exposure_collateral_type``) carry HE = 0.
 
         Liquidation-period scaling (Art. 226(2)) mirrors the collateral-side
@@ -411,6 +418,7 @@ class HaircutCalculator:
             CRR Art. 223(5): E* = max(0, E(1 + HE) - CVA(1 - HC - HFX))
             CRR Art. 224 Table 1: supervisory haircuts (10-day base)
             CRR Art. 224(2)(a)/(c): liquidation periods (20d / 5d)
+            CRR / PS1/26 Art. 224(4): non-eligible securities and commodities lent
             CRR Art. 226(2): H_m = H_n × sqrt(T_m / 10)
         """
         schema = exposures.collect_schema()
@@ -425,16 +433,10 @@ class HaircutCalculator:
         resolved_pack = _resolve_pack_for_haircut(pack, None, is_b31)
         ct = pl.col("exposure_collateral_type").str.to_lowercase()
 
-        # Map exposure security type to the canonical haircut-table key. Cash
-        # collapses to HE = 0, equity / non-bond rows fall through to "other".
-        # We only model bond securities here — other types are exotic on the
-        # exposure side and HE remains 0 conservatively.
-        norm_type = (
-            pl.when(ct.is_in(["govt_bond", "sovereign_bond", "government_bond", "gilt"]))
-            .then(pl.lit("govt_bond"))
-            .when(ct.is_in(["corp_bond", "corporate_bond"]))
-            .then(pl.lit("corp_bond"))
-            .otherwise(pl.lit(None, dtype=pl.String))
+        # Map the security lent to its haircut-table key with the map the SFT trade path
+        # uses, so a repo states the same HE whichever table it arrives in.
+        norm_type = ct.replace_strict(
+            SECURITY_LENT_LOOKUP_TYPES, default=None, return_dtype=pl.String
         )
 
         # Reuse the collateral maturity-band classifier but key off the
@@ -481,9 +483,8 @@ class HaircutCalculator:
             ]
         )
 
-        # Reuse the haircut table; only bond rows (cqs IS NOT NULL) are joined
-        # on. Equity / cash / null types miss the join → haircut becomes null
-        # → HE = 0.
+        # Debt securities join on the Art. 224 Table 1 rows; a bond that fails the
+        # Art. 197 credit quality test has no row and takes the Art. 224(4) value below.
         ht = (
             decision_table_df(
                 resolved_pack.decision("collateral_haircuts"),
@@ -515,13 +516,24 @@ class HaircutCalculator:
         )
         scaling_factor = (liq / 10.0).sqrt()
 
-        # HE only applies on the SFT path (Art. 223(5) — exposures lending out
-        # debt securities). Non-SFT rows force HE = 0 even if a bond was tagged.
-        he_expr = (
-            pl.when(sft_flag & pl.col("_he_haircut").is_not_null())
-            .then(pl.col("_he_haircut") * scaling_factor)
-            .otherwise(pl.lit(0.0))
+        # Art. 224(4): a security that is not eligible collateral, and a commodity, take
+        # the value of a listed equity outside the main indices. A type that cannot be
+        # placed at all keeps the higher fall-through, as on the SFT trade path.
+        table = BASEL31_COLLATERAL_HAIRCUTS if is_b31 else COLLATERAL_HAIRCUTS
+        unplaced = max(table["equity_other"], UNPLACED_COLLATERAL_HAIRCUT)
+        base_haircut = (
+            pl.when(ct.is_null() | (pl.col("_he_lookup_type") == "cash"))
+            .then(pl.lit(0.0))
+            .when(pl.col("_he_lookup_type") == "gold")
+            .then(pl.lit(float(table["gold"])))
+            .when(pl.col("_he_lookup_type").is_not_null())
+            .then(pl.coalesce("_he_haircut", pl.lit(float(table["equity_other"]))))
+            .otherwise(pl.lit(float(unplaced)))
         )
+
+        # HE applies to securities financing transactions only (Art. 223(5)): a loan
+        # that is not one lends cash, whatever its security columns say.
+        he_expr = pl.when(sft_flag).then(base_haircut * scaling_factor).otherwise(pl.lit(0.0))
 
         return exposures.with_columns(he_expr.alias("exposure_volatility_haircut")).drop(
             ["_he_lookup_type", "_he_lookup_cqs", "_he_lookup_maturity_band", "_he_haircut"]

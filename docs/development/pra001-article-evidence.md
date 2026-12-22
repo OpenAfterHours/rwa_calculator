@@ -13,6 +13,11 @@ regressions and cell re-derivations that start from the calculator's ledger.
   Check same-day and later-effective amendments when expanding the suite; the
   [July credit-risk instrument PRA2026/24](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2026/july/liaf0226app9.pdf)
   amends Articles 120, 121 and 151, not the two articles exercised here.
+  [PRA2026/36, Annex A, p. 2](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2026/december/liaf0326app1.pdf#page=2),
+  also effective 1 January 2027, removes the Liquidity (CRR) Articles 428s and
+  428ra cross-reference from Article 111(1), Table A1 row (6). The row's listed
+  items and 20% credit conversion factor remain unchanged. The 20% cases below
+  therefore retain the same expected amounts.
 - [PRA001 Annex II reporting instructions](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2026/january/annex-ii-reporting-instructions.pdf),
   §3.2 and especially the specific positions in §3.2.5.
 - [Banking Taxonomy v4.1.1](https://www.bankofengland.co.uk/prudential-regulation/regulatory-reporting/regulatory-reporting-banking-sector).

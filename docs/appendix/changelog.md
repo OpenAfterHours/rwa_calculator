@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- (Next release changes will go here)
+
+### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.5.0] - 2026-12-22
+
 ### Performance
 - A calculation takes a little over half the time it did. On a synthetic book of 100,000 counterparties a Basel 3.1 IRB run falls from 39 s to 21 s and its peak memory from 6.7 GB to 4.7 GB; CRR IRB falls from 34 s to 18 s, Basel 3.1 SA from 36 s to 20 s and CRR SA from 32 s to 16 s. Standardised runs use the same memory as before. No figure moves: every column of the results is identical. The hierarchy, model-permission and input-check queries repeated the same work many times over, and each shared part now [runs once](../architecture/pipeline-collect-barriers.md#shared-sub-plans-run-once).
 
@@ -22,9 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`rwa-filer`: figures and faults that could reach a filed file unseen.** A review against the Bank of England's XBRL Filing Manual, the taxonomy and Arelle found and fixed, among others: decimal commas read as thousands in a CSV; workbook rows, columns and formulas dropped in silence; amounts in a currency of denomination filed in the reporting currency; cells reported twice being settled without a word by an adjustment or a comparison; Filing Manual rules the reader did not check; and three PRA001 rules read differently from the gateway's formulas. New findings: `STR013`, `STR014` and `STR015`. [Findings](../rwa-filer/reference.md#findings), [The workbook](../rwa-filer/reference.md#the-workbook)
-
-The fixes below come from a [review of the calculation from input tables to regulatory templates](../development/escape-log.md#2026-12-22-facts-the-input-contract-accepts-stopped-before-the-calculation). Most of them raise RWA where the inputs they concern are present, so expect figures to move. Amounts are for one £1m exposure unless stated.
-
 - **⚠ RWA up. A bank on Foundation IRB is a financial sector entity without a separate flag.** `is_financial_sector_entity` defaults to `False`, so a bank booked `bank`, `institution` or `financial_institution` took the 40% corporate LGD under Basel 3.1 in place of the 45% of Art. 161(1)(a) (RWA £1,021,701, now £1,149,414 at a PD of 2%), and a large one missed the 1.25 correlation multiplier of Art. 153(2) in both regimes (a £90bn bank under CRR: £1,353,235, now £1,681,943). The guarantor's side follows the same rule (P1.503).
 - **⚠ RWA up. A maturity mismatch reduces the collateral that covers the loan, not the surplus.** Art. 239(2) scales the lower of the collateral and the exposure. The whole pledge was scaled first and capped after, so surplus collateral hid the years it did not cover: £1.5m of two-year cash on a three-year Foundation IRB loan gave £47,005 under CRR, now £379,946 (P1.482).
 - **⚠ RWA up. A default flagged on a facility or a contingent item counts.** Only the flags on loans and counterparties did. A default on a facility covers everything below it: its sub-facilities, loans, contingents and undrawn balance (Art. 178(1)).

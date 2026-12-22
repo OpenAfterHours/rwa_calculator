@@ -84,6 +84,7 @@ from rwa_filer.boe.engine import (
     MAX_FAILURES,
     REASON_CLOSED_BY_FORMULA,
     REASON_DEACTIVATED_BY_PUBLISHER,
+    REASON_NO_DATA,
     REASON_UNKNOWN_TABLE,
     REASON_UNSUPPORTED,
     STATUS_FAIL,
@@ -118,6 +119,7 @@ NOT_EVALUATED_BY_DESIGN = {
     "corpus_foreign_filter": REASON_UNSUPPORTED,
     "corpus_dim_of_number": REASON_UNSUPPORTED,
     "corpus_dim_without_dimension": REASON_UNSUPPORTED,
+    **dict.fromkeys(("corpus_mixed_ne", "corpus_mixed_eq", "corpus_mixed_le"), REASON_NO_DATA),
 }
 #: Deterministic stand-ins for the corpus's cost: it must stay cheap to run.
 MAX_CORPUS_FACTS = 12_000

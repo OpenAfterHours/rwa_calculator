@@ -13,6 +13,10 @@
   {
    "reason": "DenyEntry gained two fields, publisher and document (None for the Bank's own entries), so an entry's canonical text carries two more empty fields; no verdict, break, order or trace moved (the before/after dumps are identical once the two fields are removed)",
    "engine_sha256": "701864ccd35e02f6a80486a0ffbf30c18e81829faa509c4ef9e2eab2dea00c72"
+  },
+  {
+   "reason": "Filer review 2026-12-21: a join is a filter on its left cell alone (boe_b0919_2..11, pinned to Arelle in joined_oracle.json); a number compared with text or a true/false, and dim() of an unreported cell, is no evaluation as in XPath (boe_b0917, corpus_mixed_*, corpus_dim_of_shut_cell); a count is allowed for as it is filed, at decimals 0; new structure findings STR012-STR015; a member's qualified name and its code are one sheet or row.",
+   "engine_sha256": "7e47de7ebcea106706be5ea72ebb552b6b27a75c19852f2ef9857bd0f0e52c8c"
   }
  ],
  "corpus": {
@@ -54,7 +58,7 @@
     "FAIL": 83,
     "NOT_EVALUATED": 1264
    },
-   "evaluations": 6126,
+   "evaluations": 6124,
    "rules_in_order": "cd9f6b8e84",
    "rules": {
     "boe_b0190": "07f5d8f931 07f5d8f931 ae552628fb",
@@ -298,7 +302,7 @@
     "corpus_excluded_member": "f06405e68d f06405e68d 77a7cdef4a",
     "corpus_all_members": "7619b67540 7619b67540 04228196e2",
     "corpus_dim_of_sheet": "d2bdda06d5 d2bdda06d5 7a2ff2f9be",
-    "corpus_dim_of_shut_cell": "3efed79e4d 3efed79e4d 8bcd17f29a",
+    "corpus_dim_of_shut_cell": "697051f76b 697051f76b 7e399f53d4",
     "corpus_unparsable": "9bfe02ad00 9bfe02ad00 2e38e77b22",
     "corpus_unknown_table": "aab0d562ba aab0d562ba 2e38e77b22"
    },
@@ -306,10 +310,10 @@
     "count": 1262,
     "digest": "a219ab3576"
    },
-   "trace_results": "09d22fb1bd",
+   "trace_results": "e07c7c7fd6",
    "trace": {
-    "evaluations": 6126,
-    "rule_order": "34d0a7de9b",
+    "evaluations": 6124,
+    "rule_order": "3f9f4e33db",
     "cells": 2950,
     "cells_in_order": "9b8f5a8f22"
    },
@@ -317,8 +321,8 @@
     "status": "BLOCKED",
     "verdict": "278d2681a6",
     "structure": {
-     "count": 6,
-     "digest": "2563e42d10"
+     "count": 9,
+     "digest": "c5ffbdfa1f"
     },
     "release_findings": {
      "count": 0,
@@ -415,7 +419,7 @@
      "VAL001 corpus_named_member c4f198aeee",
      "VAL001 corpus_excluded_member ffabf39d55",
      "VAL001 corpus_dim_of_sheet 846e0bece7",
-     "VAL001 corpus_dim_of_shut_cell c161ff6935"
+     "VAL001 corpus_dim_of_shut_cell eb927fc5d7"
     ],
     "issue_notes": [
      "boe_b0302 PI-15 0b43e95715",
@@ -444,8 +448,8 @@
      "status": "BLOCKED",
      "verdict": "278d2681a6",
      "structure": {
-      "count": 6,
-      "digest": "2563e42d10"
+      "count": 9,
+      "digest": "c5ffbdfa1f"
      },
      "release_findings": {
       "count": 0,
@@ -542,7 +546,7 @@
       "VAL001 corpus_named_member c4f198aeee",
       "VAL001 corpus_excluded_member ffabf39d55",
       "VAL001 corpus_dim_of_sheet 846e0bece7",
-      "VAL001 corpus_dim_of_shut_cell c161ff6935"
+      "VAL001 corpus_dim_of_shut_cell eb927fc5d7"
      ],
      "issue_notes": [
       "boe_b0302 PI-15 0b43e95715",
@@ -567,8 +571,8 @@
      }
     },
     "trace": {
-     "evaluations": 6126,
-     "rule_order": "34d0a7de9b",
+     "evaluations": 6124,
+     "rule_order": "3f9f4e33db",
      "cells": 2950,
      "cells_in_order": "9b8f5a8f22"
     },
@@ -577,11 +581,11 @@
   },
   "open_rows": {
    "statuses": {
-    "PASS": 58,
-    "FAIL": 171,
-    "NOT_EVALUATED": 1277
+    "PASS": 59,
+    "FAIL": 165,
+    "NOT_EVALUATED": 1282
    },
-   "evaluations": 3023,
+   "evaluations": 3007,
    "rules_in_order": "cd9f6b8e84",
    "rules": {
     "boe_b0206": "47d0e4be3e 47d0e4be3e 5811e63705",
@@ -596,16 +600,16 @@
     "boe_b0314_3": "73a5218e1a 73a5218e1a 2b240b8b22",
     "boe_b0314_4": "42a636324e 42a636324e ec8af982a5",
     "boe_b0314_5": "423ad91b3e 423ad91b3e 7f2b2acecd",
-    "boe_b0314_6": "ca5faafbd8 ca5faafbd8 690dd29b84",
+    "boe_b0314_6": "ca5faafbd8 ca5faafbd8 3929b5c9f9",
     "boe_b0314_7": "33dcc4aee8 33dcc4aee8 7f481fe318",
     "boe_b0314_8": "abfbe6589b abfbe6589b 9f9e5c00a9",
     "boe_b0314_9": "519af82768 519af82768 6601fb4869",
     "boe_b0315_2": "305e20bb71 305e20bb71 e8d9a6fbb8",
-    "boe_b0316": "c3e592c1a6 21c32ce712 a29898c07e",
+    "boe_b0316": "c3e592c1a6 21c32ce712 02aaa506cf",
     "boe_b0317": "5201609875 5201609875 f113e34ef9",
     "boe_b0318": "3c202b5ebf 3c202b5ebf f45a05ac16",
     "boe_b0354": "7f2790a4bc 7f2790a4bc 306f3727ca",
-    "boe_b0355": "c3cb1e3193 c3cb1e3193 a28ff10d79",
+    "boe_b0355": "c3cb1e3193 c3cb1e3193 73cdb4ff1f",
     "boe_b0356": "0ca6b63f6f 785e9f878b c4bb38389c",
     "boe_b0367_1": "2f09dc2f8c 2f09dc2f8c 30c61e37d7",
     "boe_b0367_2": "fcd1688e72 fcd1688e72 4107d9a5aa",
@@ -652,7 +656,7 @@
     "boe_b0739": "73f36f288a 73f36f288a a7b848f276",
     "boe_b0740": "8a948654a4 8a948654a4 9a0d1c80a2",
     "boe_b0741": "aac870995f aac870995f feea620d42",
-    "boe_b0742": "f12382f074 2833ec6a00 a2b8b04ab0",
+    "boe_b0742": "f12382f074 2833ec6a00 6b02dabce1",
     "boe_b0743": "ae76a76b17 ae76a76b17 8f7e808181",
     "boe_b0746": "16e03fed1b 5607c94f3a e98bf0fd80",
     "boe_b0746_1": "49f4bc44e0 49f4bc44e0 a96a603206",
@@ -687,7 +691,7 @@
     "boe_b0752_33": "871b2a25cb 871b2a25cb 91c00b6600",
     "boe_b0752_34": "485c23db7a 485c23db7a c3503e00c1",
     "boe_b0752_35": "1afa5af083 1afa5af083 42f9f6d43e",
-    "boe_b0752_36": "b7c527aa04 b7c527aa04 77acb2114f",
+    "boe_b0752_36": "b7c527aa04 b7c527aa04 9bdbc77ecc",
     "boe_b0752_4": "7e2130b8de 7e2130b8de e9f3a47677",
     "boe_b0752_5": "e8d158e013 e8d158e013 3bc898d2cf",
     "boe_b0752_6": "feddf11505 feddf11505 118ea65cd7",
@@ -729,11 +733,6 @@
     "boe_b0919_10": "83ab1fe6ce 83ab1fe6ce 98099b83d0",
     "boe_b0919_11": "34cf512b72 34cf512b72 7aa6a53383",
     "boe_b0919_12": "05dfb47c0d 05dfb47c0d 7dec9ccb50",
-    "boe_b0919_2": "dfaae8f353 dfaae8f353 aef58db5ed",
-    "boe_b0919_3": "1b13865876 1b13865876 923f2f81e7",
-    "boe_b0919_4": "1e3349a3f7 1e3349a3f7 fe80910da6",
-    "boe_b0919_5": "3795f7a55d 3795f7a55d bc8a7a86a4",
-    "boe_b0919_6": "e348328442 e348328442 71a3219a40",
     "boe_b0919_7": "6d87b6d892 6d87b6d892 ebe103dd42",
     "boe_b0919_8": "3a59a5a1be 3a59a5a1be b5cc4e0468",
     "boe_b0919_9": "b30ebca63c b30ebca63c 25f56c55ca",
@@ -746,32 +745,32 @@
     "boe_b1039": "962f8a819e 2eb37cacb5 6c279c9a20",
     "boe_b1040": "5f2d641518 0cf86b7293 3331172a9e",
     "boe_b1041": "7411dab31e 7411dab31e 02de22d3f9",
-    "e8707_e": "6ca853588d 6ca853588d ff18ab29d3",
-    "e8708_e": "e74f15998b e74f15998b cadc14b658",
-    "e8709_e": "4488b0453e 4488b0453e a774562d03",
-    "e8710_e": "578f29890f 578f29890f 0aac148877",
-    "e8711_e": "6adac28a9d 6adac28a9d 066f568863",
-    "e8712_e": "acd06ae00a acd06ae00a 921b8ec4f7",
-    "v0147_h": "239230b489 239230b489 a79214faa4",
-    "v0149_h": "f59d6d5e92 f59d6d5e92 bb7f8bc8d4",
-    "v0287_m": "c253816856 c253816856 343c049754",
-    "v0288_m": "7318386c26 7318386c26 85a4dd003d",
-    "v0293_m": "8c88f7b324 8c88f7b324 994436bcd7",
-    "v10488_s": "8e6f78a72c 8e6f78a72c ce88ce1e69",
-    "v11871_m": "0e2c21a30f 0e2c21a30f 100739f674",
-    "v1634_m": "38d795746d 38d795746d e9e89240ea",
+    "e8707_e": "6ca853588d 6ca853588d a0792bcf35",
+    "e8708_e": "e74f15998b e74f15998b 9fa317af7b",
+    "e8709_e": "4488b0453e 4488b0453e 8eebe0cd08",
+    "e8710_e": "578f29890f 578f29890f 615df18fae",
+    "e8711_e": "6adac28a9d 6adac28a9d 2b18ad1a63",
+    "e8712_e": "acd06ae00a acd06ae00a 9a788ea929",
+    "v0147_h": "239230b489 239230b489 46ac335930",
+    "v0149_h": "f59d6d5e92 f59d6d5e92 5dd578b1ac",
+    "v0287_m": "c253816856 c253816856 64020cc936",
+    "v0288_m": "7318386c26 7318386c26 05fb4a481e",
+    "v0293_m": "8c88f7b324 8c88f7b324 75f23a4a3d",
+    "v10488_s": "8e6f78a72c 8e6f78a72c 66f9c763ef",
+    "v11871_m": "0e2c21a30f 0e2c21a30f 80d482a751",
+    "v1634_m": "38d795746d 38d795746d 2256c6f01f",
     "v2054_s": "60c928bd50 60c928bd50 b4128f026d",
-    "v3696_s": "defbe34f07 1cf572bcb6 b066305e47",
+    "v3696_s": "defbe34f07 1cf572bcb6 43953addf1",
     "v3756_s": "af0de27969 af0de27969 6f07a5a4dd",
     "v4796_m": "e4e548d9c3 e4e548d9c3 f183004f0b",
     "v4797_m": "10875a2a66 10875a2a66 d40c63d337",
     "v4798_m": "f798922b2e f798922b2e 191b828296",
-    "v6289_m": "7e2f6d3619 7e2f6d3619 dd58a427dd",
+    "v6289_m": "7e2f6d3619 7e2f6d3619 2033b9051a",
     "v6360_m": "0b3964b08c 0b3964b08c ed8b8c1099",
     "v6361_m": "034b4e2314 034b4e2314 716c15650e",
-    "v6363_m": "3febc3f974 3febc3f974 607782506b",
+    "v6363_m": "3febc3f974 3febc3f974 c67bf2f74d",
     "v7300_s": "a7f10bee77 a7f10bee77 f312f4d5ef",
-    "v7301_s": "45e9400e0d 45e9400e0d 5ff2b3e4f3",
+    "v7301_s": "45e9400e0d 45e9400e0d 3ed1ea8cbe",
     "v7336_m": "744954be4d 744954be4d 1f9755baa2",
     "v7337_m": "e6e2584929 e6e2584929 c698ed0bb6",
     "v7340_m": "80564fac25 80564fac25 3414f5af35",
@@ -804,7 +803,7 @@
     "v7746_s": "0207cd5a2b 0207cd5a2b e5fee64cec",
     "v7747_s": "535277bf75 f62e599b50 fe924fe897",
     "v7784_m": "2d539eeba8 2d539eeba8 1548173abb",
-    "v8713_m": "1461fbb914 1461fbb914 419708b194",
+    "v8713_m": "1461fbb914 1461fbb914 f866ceb7df",
     "v8785_m": "ca08514a10 ca08514a10 8ab7791a9e",
     "v8786_m": "6c9981fbeb 6c9981fbeb b11c0be8bb",
     "v8787_m": "b82645e74f b82645e74f 56590e3833",
@@ -812,27 +811,27 @@
     "corpus_value_filter_beside": "f708230da8 f708230da8 680e3b45da",
     "corpus_rows_under_open_axis": "4aeab073ec 4aeab073ec c1e2bfcb40",
     "corpus_rows_counted_under_open_axis": "c30228b502 c30228b502 634a4106ce",
-    "corpus_join_alias": "292378a9da 292378a9da 84445faed1",
+    "corpus_join_alias": "0e7e39e120 0e7e39e120 9bb89c46ae",
     "corpus_unparsable": "9bfe02ad00 9bfe02ad00 2e38e77b22",
     "corpus_unknown_table": "aab0d562ba aab0d562ba 2e38e77b22"
    },
    "quiet_rules": {
-    "count": 1275,
-    "digest": "d575acb36c"
+    "count": 1280,
+    "digest": "13c31ce62a"
    },
-   "trace_results": "89cbbbccdc",
+   "trace_results": "ad4856fd96",
    "trace": {
-    "evaluations": 3023,
-    "rule_order": "1bc9dcf72b",
+    "evaluations": 3007,
+    "rule_order": "a580f2cbc1",
     "cells": 1703,
-    "cells_in_order": "b820ad4d04"
+    "cells_in_order": "5ab867bf62"
    },
    "validate": {
     "status": "BLOCKED",
     "verdict": "e292193aca",
     "structure": {
-     "count": 29,
-     "digest": "0e330a20d9"
+     "count": 39,
+     "digest": "3b4500e5d3"
     },
     "release_findings": {
      "count": 0,
@@ -971,11 +970,6 @@
      "VAL001 boe_b0919_10 66d6c44183",
      "VAL001 boe_b0919_11 1f1cc6120c",
      "VAL001 boe_b0919_12 11ac1a6a5c",
-     "VAL001 boe_b0919_2 cb70d81497",
-     "VAL001 boe_b0919_3 e9e3ff69e1",
-     "VAL001 boe_b0919_4 32363c66df",
-     "VAL001 boe_b0919_5 8773c280b5",
-     "VAL001 boe_b0919_6 0ece9f50cd",
      "VAL001 boe_b0919_8 2325d4f525",
      "VAL001 boe_b0919_9 749f21c9de",
      "VAL002 boe_b0928 dd8a6fe63d",
@@ -1022,8 +1016,7 @@
      "VAL002 v7784_m 11ea09f58f",
      "VAL002 v8713_m 050b42a324",
      "VAL001 corpus_value_filter_beside 925d6b0298",
-     "VAL001 corpus_rows_under_open_axis 3280f21182",
-     "VAL001 corpus_join_alias 813746776b"
+     "VAL001 corpus_rows_under_open_axis 3280f21182"
     ],
     "issue_notes": [
      "boe_b0355 PI-32 974616d146",
@@ -1058,8 +1051,8 @@
      "status": "BLOCKED",
      "verdict": "e292193aca",
      "structure": {
-      "count": 29,
-      "digest": "0e330a20d9"
+      "count": 39,
+      "digest": "3b4500e5d3"
      },
      "release_findings": {
       "count": 0,
@@ -1198,11 +1191,6 @@
       "VAL001 boe_b0919_10 66d6c44183",
       "VAL001 boe_b0919_11 1f1cc6120c",
       "VAL001 boe_b0919_12 11ac1a6a5c",
-      "VAL001 boe_b0919_2 cb70d81497",
-      "VAL001 boe_b0919_3 e9e3ff69e1",
-      "VAL001 boe_b0919_4 32363c66df",
-      "VAL001 boe_b0919_5 8773c280b5",
-      "VAL001 boe_b0919_6 0ece9f50cd",
       "VAL001 boe_b0919_8 2325d4f525",
       "VAL001 boe_b0919_9 749f21c9de",
       "VAL002 boe_b0928 dd8a6fe63d",
@@ -1249,8 +1237,7 @@
       "VAL002 v7784_m 11ea09f58f",
       "VAL002 v8713_m 050b42a324",
       "VAL001 corpus_value_filter_beside 925d6b0298",
-      "VAL001 corpus_rows_under_open_axis 3280f21182",
-      "VAL001 corpus_join_alias 813746776b"
+      "VAL001 corpus_rows_under_open_axis 3280f21182"
      ],
      "issue_notes": [
       "boe_b0355 PI-32 974616d146",
@@ -1281,10 +1268,10 @@
      }
     },
     "trace": {
-     "evaluations": 3012,
-     "rule_order": "4c00855500",
+     "evaluations": 2996,
+     "rule_order": "8f01ab4b96",
      "cells": 1703,
-     "cells_in_order": "b820ad4d04"
+     "cells_in_order": "5ab867bf62"
     },
     "evaluations_changed_from_trace_rules": {
      "boe_b0746": "none"
@@ -1293,11 +1280,11 @@
   },
   "designed": {
    "statuses": {
-    "PASS": 64,
-    "FAIL": 59,
-    "NOT_EVALUATED": 1383
+    "PASS": 63,
+    "FAIL": 56,
+    "NOT_EVALUATED": 1387
    },
-   "evaluations": 452,
+   "evaluations": 448,
    "rules_in_order": "cd9f6b8e84",
    "rules": {
     "boe_b0195": "38566c47b8 40756a2eb4 499c36f3a9",
@@ -1364,7 +1351,6 @@
     "boe_b0901": "2cfad77b61 2cfad77b61 4932b2461e",
     "boe_b0904": "02fc243c2a 02fc243c2a f087bc5dc6",
     "boe_b0913": "7d5f95fa66 7d5f95fa66 07562a2937",
-    "boe_b0917": "3d67f6545d 3d67f6545d 918bee8708",
     "boe_b0918_1": "d932ddc6ec d932ddc6ec 43f2cee5f8",
     "boe_b0922": "56f41fa019 56f41fa019 7f6ea9d902",
     "boe_b0954": "10bbd16c68 10bbd16c68 f58ad4ebc5",
@@ -1389,9 +1375,6 @@
     "corpus_date_lt": "b0dc78d22d b0dc78d22d e953ec7fc1",
     "corpus_date_ge": "caa1f7fe1f caa1f7fe1f a990a48898",
     "corpus_date_gt": "d4412ae9c4 d4412ae9c4 9f851c1de9",
-    "corpus_mixed_ne": "d91eb299fd d91eb299fd c14e223941",
-    "corpus_mixed_eq": "cce9c29eb7 cce9c29eb7 39c1f81be8",
-    "corpus_mixed_le": "b6dae2fcdb b6dae2fcdb 62fb8f4255",
     "corpus_bool_order": "1ff4e528ba 6e0b27c35b eb858e437a",
     "corpus_warning": "9733c537da 9733c537da 144bb72323",
     "corpus_where": "8cf1c9fc07 8cf1c9fc07 380f4727e0",
@@ -1435,28 +1418,29 @@
     "corpus_dim_without_dimension": "6f503e7e88 6f503e7e88 df588b0737"
    },
    "quiet_rules": {
-    "count": 1373,
-    "digest": "4f333041a6"
+    "count": 1377,
+    "digest": "5f66781de2"
    },
-   "trace_results": "4bf1b0c14e",
+   "trace_results": "9f15e662e2",
    "trace": {
-    "evaluations": 458,
-    "rule_order": "c87d07f1a6",
+    "evaluations": 454,
+    "rule_order": "50be33de99",
     "cells": 50,
     "cells_in_order": "a6ae2d3216"
    },
    "validate": {
     "status": "BLOCKED",
-    "verdict": "64ebc1e22e",
+    "verdict": "58490a9842",
     "structure": {
      "count": 4,
-     "digest": "7885330449"
+     "digest": "10bb01d22e"
     },
     "release_findings": {
      "count": 0,
      "digest": "2e38e77b22"
     },
     "rule_findings": [
+     "VAL003 template_not_covered abce521fb7",
      "VAL004 C01.00.01 8a10258ad0",
      "VAL004 C03.00.01 20b268ee8f",
      "VAL004 C04.00.01 7aef7f3154",
@@ -1488,7 +1472,6 @@
      "VAL001 boe_b0901 8799a4ffef",
      "VAL001 boe_b0904 f688cfe194",
      "VAL001 boe_b0913 5372e3244c",
-     "VAL002 boe_b0917 3e4a1bc5a1",
      "VAL001 boe_b0918_1 95064d44af",
      "VAL001 boe_b0954 fbc4ed1b73",
      "VAL001 boe_b0955 4cdf3af39c",
@@ -1511,8 +1494,6 @@
      "VAL001 corpus_date_lt c8b97c1652",
      "VAL001 corpus_date_ge c11d7cd7b9",
      "VAL001 corpus_date_gt 0dad316a6d",
-     "VAL001 corpus_mixed_eq 02634d20da",
-     "VAL001 corpus_mixed_le a1e4dcac1a",
      "VAL001 corpus_bool_order aad17ee79f",
      "VAL002 corpus_warning f5da04b27a",
      "VAL001 corpus_where 5d91f3e481",
@@ -1535,7 +1516,7 @@
     "issue_notes": [
      "boe_b0718 PI-19 1018af45ef"
     ],
-    "report": "6a4d38d98e",
+    "report": "ff973f6a5f",
     "rules_in_order": "cb008a3690",
     "results_changed_from_evaluate_rules": {
      "boe_b0272": "af3cc38a6a",
@@ -1553,16 +1534,17 @@
    "trace_return": {
     "validation": {
      "status": "BLOCKED",
-     "verdict": "64ebc1e22e",
+     "verdict": "58490a9842",
      "structure": {
       "count": 4,
-      "digest": "7885330449"
+      "digest": "10bb01d22e"
      },
      "release_findings": {
       "count": 0,
       "digest": "2e38e77b22"
      },
      "rule_findings": [
+      "VAL003 template_not_covered abce521fb7",
       "VAL004 C01.00.01 8a10258ad0",
       "VAL004 C03.00.01 20b268ee8f",
       "VAL004 C04.00.01 7aef7f3154",
@@ -1594,7 +1576,6 @@
       "VAL001 boe_b0901 8799a4ffef",
       "VAL001 boe_b0904 f688cfe194",
       "VAL001 boe_b0913 5372e3244c",
-      "VAL002 boe_b0917 3e4a1bc5a1",
       "VAL001 boe_b0918_1 95064d44af",
       "VAL001 boe_b0954 fbc4ed1b73",
       "VAL001 boe_b0955 4cdf3af39c",
@@ -1617,8 +1598,6 @@
       "VAL001 corpus_date_lt c8b97c1652",
       "VAL001 corpus_date_ge c11d7cd7b9",
       "VAL001 corpus_date_gt 0dad316a6d",
-      "VAL001 corpus_mixed_eq 02634d20da",
-      "VAL001 corpus_mixed_le a1e4dcac1a",
       "VAL001 corpus_bool_order aad17ee79f",
       "VAL002 corpus_warning f5da04b27a",
       "VAL001 corpus_where 5d91f3e481",
@@ -1641,7 +1620,7 @@
      "issue_notes": [
       "boe_b0718 PI-19 1018af45ef"
      ],
-     "report": "6a4d38d98e",
+     "report": "ff973f6a5f",
      "rules_in_order": "cb008a3690",
      "results_changed_from_evaluate_rules": {
       "boe_b0272": "af3cc38a6a",
@@ -1657,8 +1636,8 @@
      }
     },
     "trace": {
-     "evaluations": 457,
-     "rule_order": "020ebed408",
+     "evaluations": 453,
+     "rule_order": "9e33146ab8",
      "cells": 49,
      "cells_in_order": "311fd83e43"
     },
@@ -1670,10 +1649,10 @@
   "wide": {
    "statuses": {
     "PASS": 517,
-    "FAIL": 248,
-    "NOT_EVALUATED": 741
+    "FAIL": 245,
+    "NOT_EVALUATED": 744
    },
-   "evaluations": 5044,
+   "evaluations": 5040,
    "rules_in_order": "cd9f6b8e84",
    "rules": {
     "boe_b0076": "14bad8e84f 14bad8e84f b447389bc9",
@@ -1740,18 +1719,18 @@
     "boe_b0314_1_4": "693292cbee 693292cbee 3d13310980",
     "boe_b0314_1_5": "d85d29f43d d85d29f43d e3c0eecff6",
     "boe_b0314_1_7": "1abacd2270 1abacd2270 05ff2bfdcb",
-    "boe_b0314_1_8": "09b55fde76 09b55fde76 03436c418c",
+    "boe_b0314_1_8": "09b55fde76 09b55fde76 a953a1c7e3",
     "boe_b0314_1_9": "fa9f65df07 fa9f65df07 e3d13ccf49",
     "boe_b0314_2": "7bd3a97a2f 7bd3a97a2f eee237f772",
     "boe_b0314_3": "18ab4967bd 18ab4967bd fbca1605e6",
     "boe_b0314_5": "f2c0c9f3b3 f2c0c9f3b3 3646418273",
-    "boe_b0314_6": "10e34132a3 10e34132a3 1fb96b8f59",
+    "boe_b0314_6": "10e34132a3 10e34132a3 068bcd4ecb",
     "boe_b0314_8": "abfbe6589b abfbe6589b 4b53d17460",
     "boe_b0314_9": "74c01460fa 74c01460fa 3db8d28655",
     "boe_b0315_1": "8d90108d6d 8d90108d6d 3ef97f074a",
     "boe_b0315_2": "6f10b2a408 6285259c36 83853e32b5",
     "boe_b0316": "9e3838e987 9e3838e987 00cf3b8713",
-    "boe_b0317": "26b2ed7de2 26b2ed7de2 b8f14fef3e",
+    "boe_b0317": "26b2ed7de2 26b2ed7de2 36e7328f77",
     "boe_b0318": "8cb7de664d 8cb7de664d 6c3f478c03",
     "boe_b0319": "49680804dd a1c2d77f5d f5e67b4bee",
     "boe_b0320": "7c14fa9945 7c14fa9945 810e05fc3c",
@@ -1978,7 +1957,7 @@
     "boe_b0739": "8cdd5bdd11 8cdd5bdd11 8486841194",
     "boe_b0740": "a5bab7243a a5bab7243a 55bc9e5414",
     "boe_b0741": "e873588ab3 e873588ab3 733e94e474",
-    "boe_b0742": "ac7e0c45d3 ac7e0c45d3 c408ee4558",
+    "boe_b0742": "ac7e0c45d3 ac7e0c45d3 09a5fda2cc",
     "boe_b0743": "d8ef026500 d8ef026500 620a5fc877",
     "boe_b0746": "451e654498 451e654498 41edbdd7a4",
     "boe_b0746_1": "51c3c15ea2 51c3c15ea2 db1870356f",
@@ -2024,8 +2003,8 @@
     "boe_b0762": "b3f3ac1981 b3f3ac1981 549cf5c448",
     "boe_b0763": "bc2320c414 bc2320c414 721f92a5bd",
     "boe_b0767": "65e0905c01 65e0905c01 a1323d9fd6",
-    "boe_b0768": "394a820fcb 394a820fcb e1bb7cf60b",
-    "boe_b0769": "375caef913 375caef913 da69e88f85",
+    "boe_b0768": "394a820fcb 394a820fcb a4854eaa2b",
+    "boe_b0769": "375caef913 375caef913 1834a6155e",
     "boe_b0770": "4f7358f4f9 4f7358f4f9 6c394b49d6",
     "boe_b0778": "676f3a3ea2 6ae1e5e618 740554e7d3",
     "boe_b0779": "9adc266265 9adc266265 bf7c0da349",
@@ -2084,11 +2063,8 @@
     "boe_b0913": "7d5f95fa66 7d5f95fa66 07562a2937",
     "boe_b0914": "4f249e5c04 4f249e5c04 388513ce39",
     "boe_b0919_1": "e455ea4914 e455ea4914 0727a64855",
-    "boe_b0919_11": "0fb1b248f2 0fb1b248f2 cd3dfb9774",
     "boe_b0919_3": "8abd0b745d 8abd0b745d 2fb53bf036",
     "boe_b0919_5": "a62848f894 a62848f894 2c691c8d7f",
-    "boe_b0919_7": "f62d4a5f23 f62d4a5f23 6587ef124f",
-    "boe_b0919_9": "5e37191113 5e37191113 d03fd93cd5",
     "boe_b0924": "3867ec7e78 3867ec7e78 4b12be8b87",
     "boe_b0925": "c98c2d35af c98c2d35af a0747b5a3d",
     "boe_b0926": "c427b0af45 c427b0af45 3d27743903",
@@ -2190,7 +2166,7 @@
     "v09807_m": "0652c6ff61 0652c6ff61 abf5dfb657",
     "v09808_m": "538103178b e5f886cf4e 350ca16d7d",
     "v09809_m": "1bc6fa6171 1bc6fa6171 7d1ace239d",
-    "v09810_m": "ca1418e0f6 ca1418e0f6 d7dc4c5807",
+    "v09810_m": "b3975d5c04 b3975d5c04 adbd01f27f",
     "v09811_m": "c2142eedd8 c2142eedd8 81c96cf07e",
     "v09815_m": "7eff8264c0 7eff8264c0 7a33adffd6",
     "v09817_m": "5e637bebad 5e637bebad 41617df7c4",
@@ -2213,8 +2189,8 @@
     "v09851_m": "e00c58c809 e00c58c809 098b7b80d4",
     "v10234_m": "da5798d842 da5798d842 d4ace6e917",
     "v10235_m": "5de919b1f0 5de919b1f0 96c294aecd",
-    "v10289_h": "8425af36fa 8425af36fa 29eb34aff5",
-    "v10290_h": "50e0f6ce33 50e0f6ce33 aec1d6a478",
+    "v10289_h": "0e5198ec0a 0e5198ec0a 93dde52f0c",
+    "v10290_h": "840bc427c2 840bc427c2 55d4813e0e",
     "v10291_s": "f479139c5e f479139c5e 8e69a5f143",
     "v10298_s": "52663d8a19 52663d8a19 d95bef784e",
     "v10316_s": "258db380f8 258db380f8 bdf70edc3b",
@@ -2226,13 +2202,13 @@
     "v10323_s": "e5b1754321 e5b1754321 73d439b219",
     "v10324_s": "5084494de8 5084494de8 419a8a0e90",
     "v10325_s": "05dc6bd81a 05dc6bd81a 2cd7d34dc3",
-    "v10326_s": "f7d9d11637 f7d9d11637 71479a0c6a",
+    "v10326_s": "f7d9d11637 f7d9d11637 f6946edc77",
     "v10327_s": "b476a52554 b476a52554 47e1f1452b",
     "v10329_s": "170c7cf3cf 170c7cf3cf 2d9a1d226a",
     "v10482_s": "2b5f90f250 2b5f90f250 09d67050c0",
     "v10486_s": "433c639bed 433c639bed e2aaf9690e",
-    "v10490_s": "a65511b80e a65511b80e 6a42f0ce64",
-    "v10493_s": "bbc25627f0 bbc25627f0 6757d8fbbf",
+    "v10490_s": "a65511b80e a65511b80e 6a6d03a908",
+    "v10493_s": "bbc25627f0 bbc25627f0 bd4354e8b3",
     "v10633_m": "fddea12762 fddea12762 49582e300a",
     "v10697_m": "332c545a8e 332c545a8e adada3bf5f",
     "v1771_h": "a10cbd3512 a10cbd3512 488cc75831",
@@ -2456,29 +2432,29 @@
     "corpus_foreign_filter": "b1bac0a43c b1bac0a43c 2e38e77b22"
    },
    "quiet_rules": {
-    "count": 728,
-    "digest": "ed185ac5e8"
+    "count": 731,
+    "digest": "e3251df8c7"
    },
-   "trace_results": "87b29492e8",
+   "trace_results": "dd2ff3bf8a",
    "trace": {
-    "evaluations": 5044,
-    "rule_order": "af2480fac5",
+    "evaluations": 5040,
+    "rule_order": "77c7d2c040",
     "cells": 2974,
-    "cells_in_order": "0698946f1a"
+    "cells_in_order": "17d1c2d35e"
    },
    "validate": {
     "status": "BLOCKED",
     "verdict": "7a5c7556ef",
     "structure": {
-     "count": 47,
-     "digest": "f7ec8a26e4"
+     "count": 58,
+     "digest": "2fe7316055"
     },
     "release_findings": {
      "count": 0,
      "digest": "2e38e77b22"
     },
     "rule_findings": [
-     "VAL003 template_not_covered 3984c8ca69",
+     "VAL003 template_not_covered 3c23733779",
      "VAL005 rules_unsupported f3252aa3e9",
      "VAL005 rules_table_not_in_taxonomy e0f975f1d4",
      "VAL002 boe_b0110 f738804005",
@@ -2600,11 +2576,8 @@
      "VAL001 boe_b0912 d1219aeea5",
      "VAL001 boe_b0913 5372e3244c",
      "VAL001 boe_b0919_1 fe0331a605",
-     "VAL001 boe_b0919_11 fc207a8368",
      "VAL001 boe_b0919_3 f75508a54f",
      "VAL001 boe_b0919_5 3bab9b1b39",
-     "VAL001 boe_b0919_7 b726740982",
-     "VAL001 boe_b0919_9 15ce25c774",
      "VAL001 boe_b0925 321edbf627",
      "VAL001 boe_b0926 f952f27602",
      "VAL002 boe_b0928_1 9e6f584ea6",
@@ -2774,15 +2747,15 @@
      "status": "BLOCKED",
      "verdict": "7a5c7556ef",
      "structure": {
-      "count": 47,
-      "digest": "f7ec8a26e4"
+      "count": 58,
+      "digest": "2fe7316055"
      },
      "release_findings": {
       "count": 0,
       "digest": "2e38e77b22"
      },
      "rule_findings": [
-      "VAL003 template_not_covered 3984c8ca69",
+      "VAL003 template_not_covered 3c23733779",
       "VAL005 rules_unsupported f3252aa3e9",
       "VAL005 rules_table_not_in_taxonomy e0f975f1d4",
       "VAL002 boe_b0110 f738804005",
@@ -2904,11 +2877,8 @@
       "VAL001 boe_b0912 d1219aeea5",
       "VAL001 boe_b0913 5372e3244c",
       "VAL001 boe_b0919_1 fe0331a605",
-      "VAL001 boe_b0919_11 fc207a8368",
       "VAL001 boe_b0919_3 f75508a54f",
       "VAL001 boe_b0919_5 3bab9b1b39",
-      "VAL001 boe_b0919_7 b726740982",
-      "VAL001 boe_b0919_9 15ce25c774",
       "VAL001 boe_b0925 321edbf627",
       "VAL001 boe_b0926 f952f27602",
       "VAL002 boe_b0928_1 9e6f584ea6",
@@ -3074,10 +3044,10 @@
      }
     },
     "trace": {
-     "evaluations": 5027,
-     "rule_order": "110115db48",
+     "evaluations": 5023,
+     "rule_order": "eb0063c820",
      "cells": 2974,
-     "cells_in_order": "0698946f1a"
+     "cells_in_order": "17d1c2d35e"
     },
     "evaluations_changed_from_trace_rules": {
      "boe_b0274": "none",

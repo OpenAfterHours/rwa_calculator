@@ -15,10 +15,12 @@ import json
 from dataclasses import replace
 from datetime import date
 
+import polars as pl
 import pytest
 
 from compare_builders import (
     CORPORATES,
+    HEADER,
     OWN_FUNDS_CELLS,
     OWN_FUNDS_TABLE,
     TABLE,
@@ -28,6 +30,7 @@ from compare_builders import (
 )
 from rwa_filer.boe.deny import DENY_DOWNGRADED, DenyEntry, DenyList
 from rwa_filer.boe.engine import CellAddress, Evaluation
+from rwa_filer.model import COORDINATE_COLUMNS, CanonicalReturn
 from rwa_filer.readers import SourceReading
 from rwa_filer.release import resolve_release
 from rwa_filer.validate.checker import Finding
@@ -341,6 +344,57 @@ def test_findings_name_the_two_returns_as_the_caller_does() -> None:
 # ---------------------------------------------------------------------------
 # A table with no sheets
 # ---------------------------------------------------------------------------
+
+
+def test_a_cell_reported_twice_is_compared_by_the_copy_that_differs() -> None:
+    """The last copy agreeing with the other return does not make the first one agree."""
+    # Arrange
+    sound = corporate_return()
+    figure = sound.facts.filter(pl.col("value").is_not_null()).head(1)
+    twice = replace(
+        sound,
+        facts=pl.concat([figure.with_columns(pl.col("value") + 1_000_000.0), sound.facts]),
+    )
+
+    # Act
+    comparison = compare_returns(SourceReading(ret=sound), SourceReading(ret=twice))
+
+    # Assert
+    assert not comparison.is_equivalent
+    assert comparison.cells.filter(pl.col("category") == CATEGORY_MATERIAL).height == 1
+
+
+def test_one_return_written_two_ways_is_equivalent() -> None:
+    """Codes without their zeros, members by qualified name, rows of the filer's own numbering.
+
+    A fact table and an XBRL file of the same return write all three
+    differently, and each used to be a cell only one of them reported.
+    """
+    # Arrange
+    desk = [
+        ("OF24.03.01.06", None, None, "{row}", "0001", None, "Rates"),
+        ("OF24.03.01.06", None, None, "{row}", "0020", 125.0, None),
+        ("OF09.01.01.01", None, "{gb}", "{total}", "0010", 80.0, None),
+    ]
+
+    def written(row: str, gb: str, total: str) -> SourceReading:
+        named = {"{row}": row, "{gb}": gb, "{total}": total}
+        frame = pl.DataFrame(
+            [tuple(named.get(cell, cell) for cell in fact) for fact in desk],
+            schema=[*COORDINATE_COLUMNS, "value", "text_value"],
+            orient="row",
+        )
+        return SourceReading(ret=CanonicalReturn.from_frame(HEADER, frame))
+
+    # Act
+    comparison = compare_returns(
+        written("line 7", "eba_GA:GB", "170"), written("Rates", "GB", "0170")
+    )
+
+    # Assert
+    assert comparison.is_equivalent
+    assert set(comparison.cells["category"]) == {CATEGORY_SAME}
+    assert comparison.cells.height == len(desk)
 
 
 def test_returns_that_differ_only_in_a_table_with_no_sheets_are_compared() -> None:

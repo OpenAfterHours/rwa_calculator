@@ -3,7 +3,7 @@ What reading an XBRL instance costs: counted, not timed.
 
 Pipeline position:
     instance bytes  ->  read_instance (collector paused)
-        ->  _parse (one scope per set of namespace declarations)
+        ->  parse_document (one scope per set of namespace declarations)
         ->  _distinct_facts (a context's members worked out once per context)
         ->  _place  ->  InstanceReading
 
@@ -32,7 +32,7 @@ import pytest
 
 from pack_builders import build_pack
 from reader_builders import many_rows_return
-from rwa_filer.xbrl import reader
+from rwa_filer.xbrl import document, reader
 from rwa_filer.xbrl.reader import InstanceFormatError, InstanceReading, read_instance
 from rwa_filer.xbrl.writer import write_instance
 
@@ -144,7 +144,7 @@ def test_a_file_declaring_its_namespaces_on_the_root_builds_one_scope(
     """Not one per element: a filing has thousands of elements and one set of prefixes."""
     # Arrange
     content = _instance(pack, SMALL_ROWS)
-    scopes = _count_calls(monkeypatch, reader, "_Scope")
+    scopes = _count_calls(monkeypatch, document, "Scope")
 
     # Act
     reading = read_instance(content, pack=pack)
@@ -171,7 +171,7 @@ def test_a_file_repeating_the_roots_declaration_on_every_fact_still_builds_one_s
     plain = _instance(pack, SMALL_ROWS)
     content, declaration = _redeclaring_on_each_fact(plain, pack)
     expected = read_instance(plain, pack=pack)
-    scopes = _count_calls(monkeypatch, reader, "_Scope")
+    scopes = _count_calls(monkeypatch, document, "Scope")
 
     # Act
     reading = read_instance(content, pack=pack)

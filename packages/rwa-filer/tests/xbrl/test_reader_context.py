@@ -2,12 +2,13 @@
 The XBRL reader's parse: what one context, and one namespace scope, is read as.
 
 Pipeline position:
-    instance bytes  ->  reader._parse  ->  _Document(contexts, units, facts)  ->  read_instance
+    instance bytes  ->  document.parse_document  ->  Document(contexts, units, facts)
+        ->  read_instance
 
 Why this exists: the parse reads each context in one walk of its children and
 resolves prefixed names through one scope object per set of namespace
-declarations. Both replaced something slower that was correct by construction —
-three path searches per context, and a prefix table rebuilt per element. Every
+declarations. Both replaced something slower and simpler — three path searches
+per context, and a prefix table rebuilt per element. Every
 context this package writes has one entity, one period, no segment and its
 namespaces on the root, so a walk that took the LAST identifier, or a scope
 that missed a declaration made lower down, would read every benchmark return
@@ -16,16 +17,16 @@ of the whole return (who is reporting, as at when) is read from a context.
 
 Each test below is a shape the benchmark returns do not have. The expected
 values are what the path searches gave: the first identifier under any entity,
-the first instant under any period, a segment directly under any entity, and
-for a prefix the declaration read most recently — the reader's current
-reading, which is not XML Namespaces scoping (plan item P6.66).
+the first instant under any period, a segment directly under any entity; and
+for a prefix the declaration on the nearest element around it, as Namespaces in
+XML 1.0 (section 6.1) scopes it.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from rwa_filer.xbrl.reader import _Context, _parse
+from rwa_filer.xbrl.document import Context, parse_document
 
 DIM_ONE = "http://example.test/dim/one"
 DIM_TWO = "http://example.test/dim/two"
@@ -42,11 +43,11 @@ ENTITY = '<entity><identifier scheme="lei">FIRM</identifier></entity>'
 PERIOD = "<period><instant>2027-03-31</instant></period>"
 
 
-def parse(body: str) -> dict[str, _Context]:
-    return _parse(f"{ROOT}{body}</xbrl>".encode()).contexts
+def parse(body: str) -> dict[str, Context]:
+    return parse_document(f"{ROOT}{body}</xbrl>".encode()).contexts
 
 
-def context(body: str) -> _Context:
+def context(body: str) -> Context:
     return parse(f'<context id="c">{body}</context>')["c"]
 
 
@@ -215,7 +216,7 @@ def test_members_are_read_wherever_they_sit_explicit_ones_first() -> None:
     read = context(body)
 
     # Assert
-    assert read == _Context(
+    assert read == Context(
         identifier="FIRM",
         scheme="lei",
         instant="2027-03-31",
@@ -226,6 +227,8 @@ def test_members_are_read_wherever_they_sit_explicit_ones_first() -> None:
             (f"{{{DIM_ONE}}}TYP", ("K1", f"{{{TYPED}}}code")),
         ),
         has_segment=True,
+        has_scenario=True,
+        other_content=False,
     )
 
 
@@ -245,27 +248,15 @@ def test_an_undeclared_prefix_has_no_namespace_and_a_bare_name_takes_the_default
 
 
 # ---------------------------------------------------------------------------
-# Namespace prefixes declared below the root — the reader's CURRENT reading
-#
-# The two tests below pin what the reader does today, which is NOT XML
-# Namespaces scoping: a declaration made on an inner element stays in force for
-# everything after it in the file, where XML Namespaces 1.0 confines it to that
-# element and its descendants. The fix is plan item P6.66; it changes these
-# readings, and these tests with them. Until then they keep a performance
-# change from altering the reading by accident.
+# Namespace prefixes declared below the root: in force on that element and
+# inside it, and nowhere after it
 # ---------------------------------------------------------------------------
 
 _MEMBER = '<xbrldi:explicitMember dimension="d:DIM">m:x1</xbrldi:explicitMember>'
 
 
-def test_current_reading_a_prefix_redeclared_inside_a_context_stays_in_force_after_it() -> None:
-    """The same text, ``d:DIM``, is three contexts' dimension — in two namespaces.
-
-    Pins the reader's current reading, not XML Namespaces scoping: the
-    redeclaration sits on ``within``'s scenario, yet ``after`` is read under it
-    too. Scoped as XML Namespaces scopes it, ``after`` would read ``DIM_ONE``
-    (plan item P6.66).
-    """
+def test_a_prefix_redeclared_inside_a_context_ends_with_the_element_that_declares_it() -> None:
+    """The same text, ``d:DIM``, is a dimension of another namespace in one context alone."""
     # Arrange
     body = (
         f'<context id="before">{ENTITY}{PERIOD}<scenario>{_MEMBER}</scenario></context>'
@@ -281,37 +272,71 @@ def test_current_reading_a_prefix_redeclared_inside_a_context_stays_in_force_aft
     member = (f"{{{MEMBERS}}}x1", None)
     assert contexts["before"].members == ((f"{{{DIM_ONE}}}DIM", member),)
     assert contexts["within"].members == ((f"{{{DIM_TWO}}}DIM", member),)
-    assert contexts["after"].members == ((f"{{{DIM_TWO}}}DIM", member),)
+    assert contexts["after"].members == ((f"{{{DIM_ONE}}}DIM", member),)
 
 
-def test_current_reading_a_prefix_redeclared_on_a_fact_stays_in_force_for_later_units() -> None:
-    """Each fact and unit is read under every declaration made earlier in the file.
+def test_each_member_is_read_under_the_prefixes_of_its_own_element() -> None:
+    """Three members of one scenario: redeclared on the first, on the last, and on neither."""
+    # Arrange
+    redeclared = _MEMBER.replace(
+        "<xbrldi:explicitMember ", f'<xbrldi:explicitMember xmlns:d="{DIM_TWO}" '
+    )
+    typed = (
+        f'<xbrldi:typedMember xmlns:d="{DIM_TWO}" dimension="d:TYP"><t:code>K</t:code>'
+        "</xbrldi:typedMember>"
+    )
 
-    Pins the reader's current reading, not XML Namespaces scoping: the
-    redeclaration of ``iso4217`` sits on the fact ``second`` alone, yet the
-    unit ``late`` after it is read under it. Scoped as XML Namespaces scopes
-    it, ``late`` would read the root's ``iso4217`` (plan item P6.66).
-    """
-    # Arrange — the second unit and fact follow an element that redeclares ``iso4217``.
+    # Act
+    read = context(f"{ENTITY}{PERIOD}<scenario>{redeclared}{_MEMBER}{typed}</scenario>")
+
+    # Assert
+    assert [dimension for dimension, _value in read.members] == [
+        f"{{{DIM_TWO}}}DIM",
+        f"{{{DIM_ONE}}}DIM",
+        f"{{{DIM_TWO}}}TYP",
+    ]
+
+
+def test_a_prefix_redeclared_on_a_fact_is_in_force_for_that_fact_alone() -> None:
+    # Arrange — the second unit and the third fact follow an element that redeclares ``iso4217``.
     body = (
         f'<context id="c">{ENTITY}{PERIOD}</context>'
         '<unit id="early"><measure>iso4217:GBP</measure></unit>'
         '<m:first contextRef="c">iso4217:GBP</m:first>'
         '<m:second contextRef="c" xmlns:iso4217="urn:other">iso4217:GBP</m:second>'
         '<unit id="late"><measure>iso4217:GBP</measure></unit>'
+        '<unit id="own"><measure xmlns:iso4217="urn:other">iso4217:GBP</measure></unit>'
+        '<m:third contextRef="c">iso4217:GBP</m:third>'
     )
 
     # Act
-    document = _parse(f"{ROOT}{body}</xbrl>".encode())
-    first, second = document.facts
+    document = parse_document(f"{ROOT}{body}</xbrl>".encode())
 
     # Assert
-    assert document.units == {
-        "early": ("http://www.xbrl.org/2003/iso4217", "GBP"),
-        "late": ("urn:other", "GBP"),
-    }
-    assert dict(first.prefixes)["iso4217"] == "http://www.xbrl.org/2003/iso4217"
-    assert dict(second.prefixes)["iso4217"] == "urn:other"
-    assert second.prefixes[: len(first.prefixes)] == first.prefixes
-    assert second.prefixes[-1] == ("iso4217", "urn:other")
-    assert document.uris["iso4217"] == "urn:other"
+    pounds = ("http://www.xbrl.org/2003/iso4217", "GBP")
+    assert document.units == {"early": pounds, "late": pounds, "own": ("urn:other", "GBP")}
+    assert [fact.scope.split(fact.text) for fact in document.facts] == [
+        pounds,
+        ("urn:other", "GBP"),
+        pounds,
+    ]
+    assert document.facts[0].scope is document.facts[2].scope
+
+
+def test_a_default_namespace_declared_on_a_fact_does_not_leak_into_what_follows() -> None:
+    """Many writers declare ``xmlns`` on each fact and leave the prefix off its name."""
+    # Arrange
+    member = '<xbrldi:explicitMember dimension="d:DIM">plain</xbrldi:explicitMember>'
+    body = (
+        f'<fact xmlns="{MEMBERS}" contextRef="c">1</fact>'
+        f'<context id="c">{ENTITY}{PERIOD}<scenario>{member}</scenario></context>'
+    )
+
+    # Act
+    document = parse_document(f"{ROOT}{body}</xbrl>".encode())
+
+    # Assert
+    assert document.facts[0].name == (MEMBERS, "fact")
+    assert document.contexts["c"].members == (
+        (f"{{{DIM_ONE}}}DIM", ("{http://www.xbrl.org/2003/instance}plain", None)),
+    )

@@ -228,6 +228,10 @@ def _mrl003(pack: TaxonomyPack) -> CanonicalReturn:
                     )
                 )
                 continue
+            if column == "150":
+                # The currency columns 160 and 165 are in, which the first listed ("none") is not.
+                rows.append((table.code, None, None, instrument, column, None, "eba_CU:USD", None))
+                continue
             rows.append(
                 ("BR01.00.01.01", None, None, instrument, *_typed(pack, table.code, None, column))
             )

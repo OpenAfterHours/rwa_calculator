@@ -14,6 +14,8 @@ The reader's own tests need three things ``pack_builders`` does not give:
 - ``instance_of`` — an instance written by hand in the pack's own prefixes, for
   facts the package's writer refuses to write because no cell shows them. Those
   are exactly the facts the reader exists to report.
+- ``foreign`` — an instance in another system's style, for the sample pack,
+  with whatever a test wants added to it or changed in it.
 
 Every row id is the row's key values joined by ``|``, which is how the reader
 names an open row it reads. A return built here therefore reads back equal to
@@ -32,7 +34,7 @@ import polars as pl
 
 from pack_builders import VALID_LEI, build_return
 from rwa_filer.model import FACT_SCHEMA, CanonicalReturn, ReturnHeader
-from rwa_filer.xbrl.writer import NS_ISO4217, NS_LINK, NS_XBRLDI, NS_XBRLI, NS_XLINK
+from rwa_filer.xbrl.writer import NS_FIND, NS_ISO4217, NS_LINK, NS_XBRLDI, NS_XBRLI, NS_XLINK
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -59,6 +61,40 @@ _OPEN_KEYS_PER_TABLE = 2
 _ROW_KEY_SEPARATOR = "|"
 _INSTANT = "2027-03-31"
 _LEI_SCHEME = "http://standards.iso.org/iso/17442"
+
+ENTRY_POINT = "http://example.test/xbrl/fws/test/2027-01-01/mod/tst001.xsd"
+
+#: A hand-written instance in ANOTHER system's style: its own prefixes (``m``,
+#: ``d``, ``ba``), the filing indicators first, a context named freely.
+FOREIGN_INSTANCE = f"""<?xml version="1.0" encoding="utf-8"?>
+<xbrl xmlns="http://www.xbrl.org/2003/instance"
+      xmlns:link="http://www.xbrl.org/2003/linkbase"
+      xmlns:xlink="http://www.w3.org/1999/xlink"
+      xmlns:fi="http://www.eurofiling.info/xbrl/ext/filing-indicators"
+      xmlns:xbrldi="http://xbrl.org/2006/xbrldi"
+      xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
+      xmlns:m="http://example.test/xbrl/dict/met"
+      xmlns:d="http://example.test/xbrl/dict/dim"
+      xmlns:ba="http://example.test/xbrl/dict/dom/BA">
+  <link:schemaRef xlink:type="simple" xlink:href="{ENTRY_POINT}"/>
+  <context id="plain">
+    <entity><identifier scheme="http://standards.iso.org/iso/17442">{VALID_LEI}</identifier></entity>
+    <period><instant>2027-03-31</instant></period>
+  </context>
+  <fi:fIndicators>
+    <fi:filingIndicator contextRef="plain">T01.00.01</fi:filingIndicator>
+    <fi:filingIndicator contextRef="plain" fi:filed="false">T02.00.01</fi:filingIndicator>
+  </fi:fIndicators>
+  <context id="total">
+    <entity><identifier scheme="http://standards.iso.org/iso/17442">{VALID_LEI}</identifier></entity>
+    <period><instant>2027-03-31</instant></period>
+    <scenario><xbrldi:explicitMember dimension="d:BAS">ba:x1</xbrldi:explicitMember></scenario>
+  </context>
+  <unit id="pounds"><measure>iso4217:GBP</measure></unit>
+  <m:mi1 contextRef="total" unitRef="pounds" decimals="0">1500</m:mi1>
+EXTRA
+</xbrl>
+"""
 
 
 # =============================================================================
@@ -113,13 +149,13 @@ class HandFact:
 
 
 def instance_of(pack: TaxonomyPack, facts: Sequence[HandFact]) -> bytes:
-    """An instance holding ``facts`` as given, in the pack's prefixes and with no indicators.
+    """An instance holding ``facts`` as given, in the pack's prefixes.
 
     Nothing is checked: a fact no cell of the pack shows is written like any
-    other. Facts with the same members share a context, as a filing's do. With
-    no filing indicators the reader takes every template as reported.
+    other. Facts with the same members share a context, as a filing's do. The
+    file declares every template of the pack as reported.
     """
-    contexts: dict[tuple[tuple[str, str], ...], str] = {}
+    contexts: dict[tuple[tuple[str, str], ...], str] = {(): "c1"}
     lines: list[str] = []
     for fact in facts:
         context = contexts.setdefault(fact.members, f"c{len(contexts) + 1}")
@@ -133,6 +169,7 @@ def instance_of(pack: TaxonomyPack, facts: Sequence[HandFact]) -> bytes:
         "xlink": NS_XLINK,
         "xbrldi": NS_XBRLDI,
         "iso4217": NS_ISO4217,
+        "find": NS_FIND,
         **pack.namespaces,
     }
     declarations = " ".join(f'xmlns:{prefix}="{uri}"' for prefix, uri in namespaces.items())
@@ -143,7 +180,27 @@ def instance_of(pack: TaxonomyPack, facts: Sequence[HandFact]) -> bytes:
         '  <xbrli:unit id="u"><xbrli:measure>iso4217:GBP</xbrli:measure></xbrli:unit>',
     ]
     head.extend(_context(name, members) for members, name in contexts.items())
+    head.append("  <find:fIndicators>")
+    head.extend(
+        f'    <find:filingIndicator contextRef="c1">{code}</find:filingIndicator>'
+        for code in sorted({table.filing_indicator for table in pack.tables.values()})
+    )
+    head.append("  </find:fIndicators>")
     return "\n".join([*head, *lines, "</xbrli:xbrl>", ""]).encode("utf-8")
+
+
+def foreign(extra: str = "", *changes: tuple[str, str]) -> bytes:
+    """``FOREIGN_INSTANCE`` with ``extra`` after its fact, and each ``(old, new)`` made once.
+
+    A change whose ``old`` is not in the file is a test that changes nothing,
+    and is refused.
+    """
+    text = FOREIGN_INSTANCE.replace("EXTRA", extra)
+    for old, new in changes:
+        if old not in text:
+            raise ValueError(f"{old!r} is not in the instance")
+        text = text.replace(old, new, 1)
+    return text.encode("utf-8")
 
 
 # =============================================================================

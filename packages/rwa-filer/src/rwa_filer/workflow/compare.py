@@ -29,6 +29,10 @@ Key responsibilities:
   validations deny list switches off that day points at neither return and is
   listed as switched off; a rule it downgrades still runs, as a warning, and is
   compared like any other.
+- Meet each cell at one address, whichever way the two returns write it: a
+  fact table that lost its leading zeros, names a sheet's member by its
+  qualified name or numbers its open rows itself holds the same cells as an
+  XBRL file that does none of these (``structure.align_return``).
 - Compare only the templates named, when some are (``templates``): a parallel
   run that covers one or two templates is judged on those, and the verdict says
   which. What that leaves out is on the comparison (``ReturnComparison.scope``),
@@ -67,7 +71,7 @@ from rwa_filer.boe.engine import (
 from rwa_filer.model import COORDINATE_COLUMNS
 from rwa_filer.release import resolve_release
 from rwa_filer.validate.execution import apply_deny_list, formula_result, trace_as_run
-from rwa_filer.validate.structure import filing_indicators
+from rwa_filer.validate.structure import align_return, filing_indicators
 from rwa_filer.workflow.explain import (
     CATEGORIES,
     CATEGORY_MATERIAL,
@@ -282,7 +286,8 @@ def compare_returns(
         candidate.ret.header.module, taxonomy, today=today
     )
     baseline_pack, candidate_pack = baseline_release.pack, candidate_release.pack
-    baseline_ret, candidate_ret = baseline.ret, candidate.ret
+    baseline_ret = align_return(baseline.ret, baseline_pack)
+    candidate_ret = align_return(candidate.ret, candidate_pack)
     scope: ComparisonScope | None = None
     if templates:
         scope = comparison_scope(
@@ -394,6 +399,16 @@ def render_text(comparison: ReturnComparison) -> str:
 # =============================================================================
 
 
+#: The categories from no difference to a real one.
+_SEVERITY: Final = {
+    CATEGORY_SAME: 0,
+    CATEGORY_ROUNDING: 1,
+    CATEGORY_ZERO_OR_BLANK: 2,
+    CATEGORY_SCOPE: 3,
+    CATEGORY_MATERIAL: 4,
+}
+
+
 def _categorise(
     baseline: CanonicalReturn,
     candidate: CanonicalReturn,
@@ -424,7 +439,11 @@ def _categorise(
     differences: dict[Cell, CellDifference] = {}
     for row in joined.iter_rows(named=True):
         cell: Cell = (row["table"], row["sheet"], row["open_key"], row["row"], row["column"])
-        differences[cell] = _difference(cell, row, filed[row["table"]], indicators, tolerance)
+        difference = _difference(cell, row, filed[row["table"]], indicators, tolerance)
+        held = differences.get(cell)
+        # A cell reported twice in one return is as different as its worse copy.
+        if held is None or _SEVERITY[difference.category] > _SEVERITY[held.category]:
+            differences[cell] = difference
     return differences
 
 

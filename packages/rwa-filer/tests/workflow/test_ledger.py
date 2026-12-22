@@ -111,3 +111,22 @@ def test_a_file_that_is_not_a_ledger_is_reported_not_raised_by_verify(tmp_path: 
     path.write_text("not json\n")
 
     assert "line 1 is not a ledger entry" in verify_ledger(path)[0]
+
+
+@pytest.mark.parametrize("character", ["\u2028", "\u2029", "\x85", "\x0c"])
+def test_a_reason_pasted_with_a_line_separator_leaves_the_ledger_readable(
+    tmp_path: Path, character: str
+) -> None:
+    """Word processors put these in text; a JSON line keeps them, and is still one line."""
+    # Arrange
+    path = tmp_path / "ledger.jsonl"
+    at = datetime(2027, 4, 30, 9, 0, tzinfo=UTC)
+    payload = {"reason": f"Restated{character}after the close"}
+
+    # Act
+    append_entry(path, "adjustment", payload, author="A. Preparer", at=at)
+    append_entry(path, "build", {}, author="A. Preparer", at=at)
+
+    # Assert
+    assert verify_ledger(path) == []
+    assert read_ledger(path)[0].payload == payload

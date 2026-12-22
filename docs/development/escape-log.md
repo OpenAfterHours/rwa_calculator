@@ -49,6 +49,159 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+<!-- The seven 2026-12-22 entries record one review: from the input tables, through the
+     calculation, to the regulatory templates. "Red on master" means the new test run
+     against 8dd4948, the release that was reviewed. -->
+
+## 2026-12-22 — facts the input contract accepts stopped before the calculation
+
+- **Defect**: a value stated in a declared input column changed nothing, and nothing said
+  so. `is_defaulted` was read on loans and not on facilities or contingents.
+  `purchased_receivables_subtype`, `el_estimate` and `el_dilution_estimate` were the same.
+  `is_hedged`, `hedge_coverage_ratio` and `original_maturity_years` reached no reader from
+  any table, and neither did `ratings.rating_is_inferred`. On £1m: a facility in default was
+  priced as performing (£1.0m, £1.5m by the rule), a subordinated receivables pool booked as
+  a contingent took the senior LGD (Basel 3.1 £821,367, £2,053,416 by the rule), and an
+  inferred rating priced specialised lending at 20% in place of 100%.
+- **Rule**: CRR / PS1/26 Art. 178(1), 160(2) and (6), 161(1)(e) to (g); PS1/26 Art. 123B and
+  139(2B); CRR Art. 111(1).
+- **Escape class**: `no-gate-exists`. The hierarchy stage copies columns by name from the
+  input tables to one exposure frame. A reader further on asks `if "x" in columns`, so a
+  column that was never copied reads as one the firm did not supply. Each side was correct
+  and tested by itself. No test compared the two.
+- **Gate change**: `tests/contracts/test_input_columns_reach_the_engine.py`. Every column of
+  every input table has a reader, or is listed as informational
+  (`data/schemas.py::INFORMATIONAL_COLUMNS`), or is listed with what happens instead
+  (`NOT_APPLIED_COLUMNS`), which the run reports as `DQ025`. The test also fails a presence
+  guard that names a column nothing supplies. `tests/integration/test_same_facts_same_capital.py`
+  states one fact on a loan, a contingent and a facility and expects one capital figure.
+- **Verified red** on master: the contract test failed 5 of its tests, and named
+  `purchased_receivables_subtype`, `el_estimate` and `has_income_cover` among the columns
+  that were not carried. `test_same_facts_same_capital.py` failed 50 of 82,
+  `test_facility_and_hedge_facts.py` 17 of 35, and
+  `test_inferred_rating_specialised_lending.py` 1 of 6 (0.2, expected 1.0).
+
+## 2026-12-22 — a bank was priced as if it were not a financial sector entity
+
+- **Defect**: an obligor booked `bank`, `institution` or `financial_institution` counted as a
+  financial sector entity only if the firm also set `is_financial_sector_entity`, which
+  defaults to `False`. Without it a senior Foundation IRB claim under Basel 3.1 took the 40%
+  LGD of Art. 161(1)(aa) in place of the 45% of (a) (£1,021,701, now £1,149,414 on £1m at a
+  PD of 2%), and a large bank missed the 1.25 multiplier of Art. 153(2) in both regimes (CRR
+  £1,353,235, now £1,681,943). The guarantor's side had no carrier at all (P1.503).
+- **Rule**: CRR Art. 4(1)(27) defines a financial sector entity as "any of the following: (a)
+  an institution; (b) a financial institution; ...". PS1/26 Art. 161(1)(a), 153(2), 236(1)(a)(i).
+- **Escape class**: `test-shared-the-assumption`. The B31-G provisions scenario, P2.36 and the
+  OV1 partition test all priced a bank with the flag unset and pinned the 40% result as the
+  expected one.
+- **Gate change**: `tests/integration/test_financial_sector_entity_status.py` prices each of
+  the three types at two sizes in both regimes against a hand calculation from the articles,
+  and requires that the flag change nothing on a bank. The tests that pinned 40% now derive
+  45% beside each figure.
+- **Verified red** on master: 15 of 31 failed, 1,353,235 against 1,681,943 for the large bank
+  under CRR.
+- **Not covered**: a flag of `False` stated on a bank cannot be told from one left out, so the
+  contradiction raises no finding.
+
+## 2026-12-22 — understatements that had been measured and filed were still being shipped
+
+- **Defect**: eight items in `IMPLEMENTATION_PLAN.md` described an understatement of capital,
+  most with the wrong and the right figure, and each release since 24 November carried them:
+  P1.482 (the maturity factor scaled collateral beyond the exposure: £47,005 against £379,946),
+  P1.500 (letter case), P1.501 (own-issue collateral through `collateral_links`), P1.502 (a
+  loan-to-value on other collateral made a mortgage: £175,000 against £375,000), P1.503,
+  P1.505 (a drawn trade loan escaped the sovereign floor: 20% against 100%), P1.506 (a trade
+  with no notional priced at zero) and P1.536 (property typed `adc`: £240,000 against £600,000).
+- **Rule**: CRR / PS1/26 Art. 239(2), 207(2), 124 and 124A, 279b(1); PS1/26 Art. 121(6)(b), 124K.
+- **Escape class**: `caught-and-parked`. A review caught each one and wrote it down. The plan
+  is a register like the others in the table above, and it has no ratchet: an open item marked
+  as an understatement looks the same on the day it is filed and a month later.
+- **Gate change**: each item has a test of its own, listed below. For the register itself, plan
+  item **P1.548** adds the open understatements to `scripts/check_parked_registers.py`.
+- **Verified red** on master: `test_maturity_mismatch_capped_at_exposure.py` 18 failures
+  (P1.482); `test_what_the_property_row_says.py` 10 of 17 and
+  `test_p1_262_re_material_dependence_default.py` 7 (P1.502, P1.536);
+  `test_validation_beneficiary_links.py` 18 (P1.501); `test_sovereign_floor_institutions.py` 1
+  (P1.505); `test_p1_406_incomplete_notional_inputs.py` 14 (P1.506);
+  `test_input_spelling.py` 79 of 142 (P1.500).
+
+## 2026-12-22 — input values were ignored, defaulted or misread without a finding
+
+- **Defect**: the input gate checked that a value was permitted and not that the run used it as
+  written. A misspelt column was dropped and its default used (`nominal_amout`: no exposure
+  value). An empty currency, maturity or notional was replaced with a reading of the engine's
+  own. A repeated row in eleven tables multiplied its exposure. `Subordinated` and ` gbp`
+  passed the gate and missed the comparison that reads them. A CSV column with a decimal below
+  row 100 stopped the load. A holding that stated only its carrying value counted as zero. A
+  security lent matched the permitted list and not the haircut table, so an equity, gold or a
+  rated bond took no haircut (£400,000, now £442,426 on £1m of bonds against £600,000 of cash).
+- **Rule**: CRR / PS1/26 Art. 223(3) and (5), 224(4), 139(2), 161(1); PS1/26 Art. 133(5).
+- **Escape class**: `no-gate-exists`.
+- **Gate change**: `DQ025`, `DQ026` and `DQ027`, a wider `DQ004`, and one spelling for coded
+  values ([data validation](../data-model/data-validation.md#values-the-run-ignores-or-fills-in)).
+  `tests/contracts/test_input_value_gate.py` empties each listed value on a priced book and
+  requires the finding. `tests/integration/test_input_spelling.py` re-cases every permitted
+  value of every table. `tests/integration/test_security_lent.py` requires a haircut for every
+  permitted type. `tests/unit/test_loader_ignored_columns.py` covers the file loaders.
+- **Verified red** on master: 75 of 76, 79 of 142, 25 of 78 and 6 of 7 failed in that order.
+- **Not covered**: the elections on a failed trade are reported (`DQ025`) and still not applied
+  (P1.546).
+
+## 2026-12-22 — template cells were bound to columns nothing produces
+
+- **Defect**: C 09.01 and C 09.02 cols 0050 and 0055, C 09.01 col 0061, C 08.01 col 0290 and
+  UKB CR6 col m read provision columns that no stage produced, so they were blank on every
+  run. C 07.00 col 0120 was a fixed zero although the engine applies the haircut it reports.
+  OF 08.01 rows 0190 and 0200 (corporates with no external rating) tested a column that is
+  never sealed, so every corporate counted as unrated. C 07.00, C 08.07 and UKB CR6-A each
+  decided by themselves why an exposure is on the Standardised Approach, and gave one loan two
+  answers. A deposit or a life policy left the borrower's class in C 07.00 and arrived in none.
+- **Rule**: PS1/26 Annex II, C 07.00 cols 0100 and 0120, OF 08.01 rows 0190 and 0200, OF 08.07
+  cols 0070 to 0140, C 09 cols 0050 to 0061; CRR Art. 111(1), 223(3).
+- **Escape class**: `no-assertion-of-presence`. A template builder guards a missing column with
+  a null, which is right for an input a firm may leave out and wrong for a figure the engine
+  owes. The coverage ratchet did list these cells as dead. For the provision cells its reason
+  already said "suspected carrier-name defect", and no plan item owned it.
+- **Gate change**: `tests/contracts/test_template_cells_read_sealed_columns.py` fails a template
+  that reads a ledger column the aggregator does not seal.
+  `tests/acceptance/reporting/test_provisions_tie_across_templates.py` adds the provisions up by
+  exposure class and by country on each registered book that has them.
+  `tests/integration/test_template_cells_from_inputs.py` follows one input fact to its cell.
+- **Verified red** on master: 4 of 10, 8 of 11 and 33 of 33 failed in that order. The first of them
+  found OF 08.01 rows 0190 and 0200, which the review had missed (4,000,000, expected 3,000,000).
+- **Not covered**: the covered part of an SA exposure keeps its exposure value and RWEA on the
+  borrower's sheet (P1.347), and OF 08.07 cols 0160 to 0180 are empty (P2.124).
+
+## 2026-12-22 — a life policy on an IRB exposure was reported as a guarantee
+
+- **Defect**: a pledged life insurance policy lowers the LGD of an IRB exposure. The engine put
+  it in the substitution block of C 08.01 (col 0060), left col 0172 at zero, and under CRR gave
+  a Foundation IRB exposure no LGD relief for it.
+- **Rule**: CRR / PS1/26 Art. 232(2): where the exposure is on IRB without own LGD estimates,
+  the covered part takes an LGD of 40%. Art. 232(1), treatment as a guarantee, is for a deposit
+  with a third party.
+- **Escape class**: `wrong-premise`. Decisions RD-3 and RD-8 of
+  `docs/plans/irb-collateral-corep-reporting.md` read Art. 232 as one treatment for every
+  protection in Art. 200, and three tests in `test_ofcp_routing.py` pinned it.
+- **Gate change**: `tests/unit/crm/test_ofcp_routing.py::TestAPolicyIsNeverTreatedAsAGuaranteeOnAnIrbLeg`
+  runs both regimes and both IRB approaches, and `test_template_cells_from_inputs.py` follows the
+  policy to col 0172. The plan's two decisions are corrected.
+- **Verified red** on master: 4 of 15 failed (0.0, expected 200,000).
+
+## 2026-12-22 — a CRR run left out the CVA charge and the parent's rating without saying so
+
+- **Defect**: a CRR run given CVA inputs returned no charge and no message, although Art. 382 to
+  384 require one (P7.9). A company with no internal rating took its ultimate parent's, and no
+  output named the companies (P1.464).
+- **Rule**: CRR Art. 382 to 384; CRR / PS1/26 Art. 172(1)(d).
+- **Escape class**: `caught-and-parked`. Both were plan items that waited for an owner decision.
+  The second was decided on 2026-12-22: a company in an organisation takes the parent's rating,
+  and one outside it goes to the Standardised Approach.
+- **Gate change**: `tests/integration/test_crr_cva_not_calculated.py` (`CCR042`) and
+  `tests/integration/test_parent_internal_rating.py` (`HIE008`).
+- **Verified red** on master: 2 of 3 and 2 of 11 failed.
+- **Not covered**: the charge itself is still to be built (P7.9).
+
 ## 2026-12-15 — the referee's verdict on six OF 08.01 rules followed Python's hash seed
 
 - **Defect**: Arelle 2.47.5 builds the list of aspects it partitions a sequence

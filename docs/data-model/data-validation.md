@@ -14,7 +14,8 @@ The RWA calculator validates input data at three points:
    (`contracts/edges.py`, `RAW_TABLE_EDGES`). Missing required columns become typed nulls
    plus a `DQ001` error; declared columns are cast to their declared dtype. This is what
    makes the bundle's *shape* trustworthy, so nothing downstream re-checks it.
-2. **Input-domain gate** — categorical and numeric column domains, run by
+2. **Input-domain gate** — categorical and numeric column domains, repeated keys, broken
+   links, and values the run ignores or fills in, run by
    `validate_bundle_values()` at both pipeline entries (the file loader, and
    `PipelineOrchestrator.run_with_data` for in-memory bundles).
 3. **Output-bounds gate** — `validate_aggregated_bundle()` at the pipeline exit, checking
@@ -182,6 +183,68 @@ The two CCR / SFT keys are the names `bundle_frames()` registers the nested
 frames under. Until review CC-06 (2026-11) they were keyed `trades` /
 `sft_trades`, matched no frame, and validated nothing.
 
+#### Values the run ignores or fills in
+
+Some supplied values change nothing, and some empty ones are read as a value. Both used
+to happen without a word. Three findings now say so, and coded values are rewritten to
+one spelling before anything reads them.
+
+| Code | Severity | Trigger | What the run does |
+|------|----------|---------|-------------------|
+| `DQ025` | WARNING | A value other than the default in a field this version accepts but does not apply (`data/schemas.py::NOT_APPLIED_COLUMNS`), or a property fact (`property_ltv`, `property_type`, `is_adc`) on a `collateral` row that is not real estate | Ignores the value. The message says what happens in its place and what to do |
+| `DQ026` | WARNING | A file column no schema declares | Drops the column. One that is close to a declared column the file lacks is reported by itself with that name: `nominal_amout` beside a missing `nominal_amount`. The rest share one warning per table |
+| `DQ027` | WARNING, or ERROR where the empty value lowers RWA | An empty value the run replaces with a reading of its own (`data/schemas.py::UNSTATED_INPUTS`) | See the second table below |
+
+`DQ025` covers these fields:
+
+| Table | Field | What happens |
+|-------|-------|--------------|
+| `collateral` | `credit_event_reduction` | The restructuring cut of Art. 216(1) applies to credit protection. Set `includes_restructuring` on the guarantee |
+| `ccr.trades` | `delta` | The supervisory delta is calculated from the trade's own terms (Art. 279a) |
+| `ccr.trades` | `payment_leg_index_id` | A basis transaction stays in its ordinary hedging set (Art. 277a(2) is not applied) |
+| `ccr.margin_agreements` | `is_segregated_im` | Leave segregated posted margin out of `nica` |
+| `ccr.ccr_collateral` | `haircut_override` | The supervisory haircuts of Art. 224 are used |
+| `ccr.failed_trades` | `is_repo_or_sec_lending`, `system_wide_failure_waiver` | The row is charged. Leave such trades out of the table |
+| `ccr.failed_trades` | `is_immaterial`, `elect_cet1_deduction` | The row keeps the Art. 379 Table 2 treatment |
+
+`DQ027` covers these empty values. A null that means "does not apply" is not reported,
+and nor is one with a finding of its own (`loans.drawn_amount` `DQ001`,
+`facilities.limit` `HIE006`, `collateral.currency` `CRM023`, `risk_type` `DQ016`,
+`property_ltv` `RE006`, a derivative `notional` `CCR035` / `CCR038`).
+
+| Table | Empty value | How it is read | Severity |
+|-------|-------------|----------------|----------|
+| `facilities`, `loans`, `contingents`, `guarantees`, `provisions`, `equity_exposures` | `currency` | The reporting currency, with no conversion and no mismatch | WARNING |
+| `facilities`, `loans`, `contingents` | `maturity_date`, with no other maturity stated, on a run given `model_permissions` | 2.5 years on an IRB exposure | WARNING |
+| `contingents` | `nominal_amount` | No exposure value | ERROR |
+| `collateral` | `market_value`, with no `pledge_percentage` | Worth nothing as protection | WARNING |
+| `collateral` | `residual_maturity_years` on a debt security, with no `maturity_date` | The haircut of the longest maturity band | WARNING |
+| `guarantees` | `amount_covered`, with no `percentage_covered` | Covers nothing | WARNING |
+| `guarantees` | `maturity_date` | Protection that lasts as long as the exposure (Art. 238) | WARNING |
+| `provisions` | `amount` | No provision | WARNING |
+| `ratings` | `pd` on an internal rating, on a run given `model_permissions`. Not asked where every exposure of the counterparty states its own loss estimate (`el_estimate` or `el_dilution_estimate`), because a purchased receivables pool takes its PD from that, or where the counterparty is in `specialised_lending`, because slotting reads a category and not a PD | No internal rating: the exposures it covers are standardised | WARNING |
+| `ratings` | `cqs` on an external rating | Unrated | WARNING |
+| `equity_exposures` | `fair_value` and `carrying_value` | No exposure value | ERROR |
+| `ccr.trades` | `maturity_date` | No add-on for an interest-rate or credit trade, the shortest maturity factor for any other | ERROR |
+| `ccr.failed_trades` | `working_days_past_due`; the settlement price or market value of a delivery-versus-payment trade | Not charged | ERROR |
+| `sft.trades` | `notional` | No exposure value | ERROR |
+
+Each finding counts the rows and names the first five by the table's key.
+
+**Letter case and padding.** The gate compares coded values whatever their letter case.
+About half of the calculation compared exactly, so `Subordinated` passed the gate and lost
+the 150% subordinated debt weight. `contracts/input_spelling.py::normalise_input_spelling`
+now rewrites a coded value that differs from a permitted one only in letter case or
+surrounding blanks, and upper-cases currency and country codes, at both pipeline entries
+and before the gate. A value that matches nothing is left as supplied, so `DQ006` still
+quotes it.
+
+**Repeated rows.** `DQ004` (ERROR) covers every table in `TABLE_UNIQUE_KEYS`: the lending
+tables, `counterparties`, `collateral`, `specialised_lending`, `equity_exposures`,
+`ciu_holdings` (on fund and holding together) and each CCR and SFT table. From
+`specialised_lending` on, a repeated row is joined or counted once per row, so its exposure
+is multiplied.
+
 #### SA-CCR trade inputs priced with a fallback — CCR021 / CCR022 / CCR023
 
 A missing or unrecognised SA-CCR risk input used to give its netting set a
@@ -213,7 +276,13 @@ set the netting set's add-on falls. Where that notional is 0 or null too, neithe
 limb gives the trade an adjusted notional and it adds nothing to its add-on; the
 gate then raises **CCR038** (ERROR, same sampling) in place of CCR035 — the
 common shape is a unit-priced trade's 0.0 placeholder notional with
-`number_of_units` or `market_price` missing.
+`number_of_units` or `market_price` missing. Every other
+risk category raises the same **CCR038** where its limb of Art. 279b(1) has no
+notional to take (P1.506): an `interest_rate` or `credit` trade with a 0 or null
+`notional`, an `fx` trade whose leg under limb (b) has none, and an `other` or
+unrecognised trade with neither a `notional` nor a price and units. Which FX leg
+the rule takes depends on the reporting currency, so the configured call raises
+these.
 
 It also reports an `fx` derivative trade (matched as above) whose
 `notional_leg2` is null and whose value is not the rule's, one row-named entry
@@ -443,20 +512,19 @@ treatment rather than a broken link, and it is not reported.
   not by its own `beneficiary_type` / `beneficiary_reference` — the link
   allocator drops the item from the pass-through and rebuilds it from the link
   rows — so for a plain linked item that pair is not checked (its links are, by
-  `CRM010`). The allocation is not the pair's only reader, though. Three steps
-  read the collateral table before the links are expanded (CRM step 3.7), or
-  take the row out of the frame the allocator sees, and none of them reads the
-  links; a linked item any of them reads stays checked, and the finding says the
-  item is listed in `collateral_links` and names the step:
+  `CRM010`). One other step still reads the pair, and takes the row out of the
+  frame the allocator sees; the finding says the item is listed in
+  `collateral_links` and names the step:
 
     | The item | Read by | What a pair naming nothing does | Severity |
     |---|---|---|---|
-    | a non-null `property_ltv` on an item whose `collateral_type` is not `real_estate` | the hierarchy stage's LTV join (`add_collateral_ltv`) | none of them gets the item's loan-to-value | ERROR |
-    | a non-null `issuer_counterparty_reference` | the own-issue gate (`CRM015`, Art. 207(2)), CRM step 3.6 | the gate has no obligor to compare the issuer with, so it **could not run**. A security issued by an obligor the links name, or by its group, is not excluded and gives relief through its links. One issued by an unrelated party is recognised correctly | **WARNING** — whether the gate would have excluded the item turns on the issuer's group, which the hierarchy stage resolves, not the input gate |
     | `collateral_type` `cash` / `deposit` with a non-null `held_by_counterparty_reference` | the third-party-deposit split (Art. 232(1)), CRM step 3.65 | the deposit is treated as a guarantee by the holder on the exposures this pair names only — its links are never used: the CRM stage drops them and reports each linked deposit as `CRM032` (WARNING), whatever the pair says (P1.494). A reference also stated on a non-deposit row (`DQ004`) keeps its links for that row | ERROR |
 
-  An item read by both a decisive step and the own-issue gate (an item with a
-  `property_ltv` and an issuer) is an ERROR, and its reason names both steps.
+  The own-issue gate (`CRM015`, Art. 207(2)) reads a listed item through its
+  links (P1.501, `engine/crm/own_issue.py`). A link to the issuer, or to a member
+  of its group, is dropped and named; the item's value goes to its other links.
+  An item with no link left gives no relief, and its own pair is not read in
+  their place.
 
   **A linked `real_estate` item is read through its links.** With link
   splitting on, the hierarchy stage's property enrichment — the coverage that
@@ -472,18 +540,12 @@ treatment rather than a broken link, and it is not reported.
   secures both (175,000 / 100,000 each) whether its own pair names one of
   them, the borrower or nothing. With splitting off the same pair is a plain pointer — L1 is
   weighted as unsecured (375,000 under both regimes) — and is an ERROR. The
-  link view takes `collateral_type` `real_estate` only (the property
-  coverage's own test), so an item spelt otherwise that carries a
-  `property_ltv` is still read by its pair, as in the table.
+  link view takes `collateral_type` `real_estate` only, and so does the LTV join
+  (P1.502): a `property_ltv` on any other type is ignored and reported (`DQ025`).
 
-  **A pair that resolves is not enough.** None of the three steps reads the
-  links, so the pair must name a level holding **every** exposure the links
-  name: the `counterparty` or `facility` they all sit under. A pair naming one
-  of the exposures leaves the others unread by these steps — the own-issue gate
-  compares the issuer with that exposure's obligor alone. The gate checks that
-  the pair resolves, not that it covers every link, so it does not report that
-  case. That is an engine gap (these steps should read `collateral_links`, as
-  the property enrichment does since P1.450), not a gate finding.
+  **A pair that resolves is not enough for a third-party deposit.** It must name
+  the exposure the deposit protects. The gate checks that the pair resolves, not
+  that it names every exposure the unused links name.
 
   With `enable_collateral_link_splitting=False` the links table is ignored, and
   the gate's configured call checks every item's own pair like any other.
@@ -501,8 +563,7 @@ treatment rather than a broken link, and it is not reported.
 | `DQ001` | `beneficiary_reference` | No reference supplied |
 | `DQ005` / `DQ001` | `guarantor` | The guarantor names no counterparty / is null |
 
-Each is an ERROR except the two WARNING cases: the unsettled undrawn row above,
-and a linked collateral item whose broken pair only the own-issue gate reads.
+Each is an ERROR except the unsettled undrawn row above, which is a WARNING.
 All are row-named by the table's key (`collateral_reference`,
 `guarantee_reference`, `provision_reference`), and sampled per the `sample_cap`
 contract. A level whose parent table was not supplied is skipped, as for every
@@ -578,8 +639,13 @@ in build order so the error list is unchanged.
 Dtypes are not compared — they are **coerced**. The loader edge seal casts every declared
 column to its declared dtype with `strict=False`, so an `Int32` column where the schema
 declares `Int64` is simply cast. A value that cannot be cast (a `"1.5%"` string in a
-`Float64` column) becomes null, which currently carries no error of its own; treat the
+`Float64` column) becomes null, and the column raises `DQ014` (ERROR); treat the
 source feed's dtypes as part of the input contract.
+
+A CSV file states no dtypes, so each column is typed from all of its rows. An empty
+column takes the declared dtype and is not reported. A column of whole numbers with a
+decimal in a late row is read as decimals. One amount that is not a number empties that
+amount alone, and `DQ014` names its column.
 
 ---
 
@@ -588,8 +654,9 @@ source feed's dtypes as part of the input contract.
 The pipeline validates data at stage boundaries:
 
 ```
-Load → [seal_lenient: DQ001 + dtype cast] → [scrub_non_finite_values: DQ011]
-     → [validate_bundle_values: DQ005/DQ006/DQ010/DQ012/IRB001/IRB002/IRB003/IRB008/CRM009-011/CCR021-023]
+Load → [seal_lenient: DQ001 + DQ014 + DQ026 + dtype cast]
+     → [normalise_input_spelling] → [scrub_non_finite_values: DQ011]
+     → [validate_bundle_values: DQ004-DQ006/DQ010/DQ012/DQ025/DQ027/IRB001/IRB002/IRB003/IRB008/CRM009-011/CCR021-023]
      → Hierarchy → Classify → CRM → Calculators → Aggregate
      → [validate_aggregated_bundle: OUT001-004]
 ```

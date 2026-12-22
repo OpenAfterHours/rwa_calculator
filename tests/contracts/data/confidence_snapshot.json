@@ -68,6 +68,7 @@
         "tests/acceptance/test_p1_348_airb_rule_set_lgd_route.py",
         "tests/fixtures/p1_126/p1_126.py",
         "tests/fixtures/sme_assets_fallback/sme_assets_fallback.py",
+        "tests/integration/test_financial_sector_entity_status.py",
         "tests/integration/test_scope_group_obligor_aggregates.py",
         "tests/unit/classifier/test_sme_assets_fallback.py",
         "tests/unit/engine/test_lending_group_closure.py",
@@ -366,6 +367,7 @@
         "sa_due_diligence_override@crr"
       ],
       "source_files": [
+        "contracts/edges.py",
         "data/schemas.py",
         "engine/crm/processor.py",
         "engine/crm/provisions.py",
@@ -376,6 +378,7 @@
         "tests/acceptance/basel31/test_scenario_b31_g_provisions.py",
         "tests/acceptance/crr/test_scenario_crr_d2_crm_advanced.py",
         "tests/acceptance/crr/test_scenario_crr_g_provisions.py",
+        "tests/acceptance/reporting/test_provisions_tie_across_templates.py",
         "tests/fixtures/exposures/loans.py",
         "tests/unit/crm/test_p1_208_specific_cra_deduction.py",
         "tests/unit/crm/test_provision_submodules.py",
@@ -1595,6 +1598,7 @@
         "tests/integration/test_re_split_carrier_conservation.py",
         "tests/integration/test_re_split_pipeline.py",
         "tests/integration/test_re_split_pipeline_mixed.py",
+        "tests/integration/test_what_the_property_row_says.py",
         "tests/oracle/derivations/branch_sa.py",
         "tests/oracle/derivations/formulas.py",
         "tests/oracle/derivations/sa_crr.py",
@@ -1704,6 +1708,7 @@
       "source_files": [
         "contracts/edges.py",
         "engine/crm/provisions.py",
+        "engine/hierarchy/facility_default.py",
         "engine/sa/calculator.py",
         "engine/sa/crr_real_estate.py",
         "engine/sa/crr_risk_weight_tables.py",
@@ -1719,6 +1724,7 @@
         "tests/fixtures/p1_120/p1_120.py",
         "tests/fixtures/reporting_default_populations_portfolio.py",
         "tests/integration/test_re_qualification_pipeline.py",
+        "tests/integration/test_same_facts_same_capital.py",
         "tests/oracle/derivations/sa_crr.py",
         "tests/properties/corpus.py",
         "tests/unit/crm/test_p1_208_specific_cra_deduction.py",
@@ -2096,6 +2102,7 @@
         "engine/sa/subordinated_debt.py"
       ],
       "test_files": [
+        "tests/integration/test_inferred_rating_specialised_lending.py",
         "tests/unit/crr/test_p1_260_art_139_2_issuer_rating_seniority.py",
         "tests/unit/test_b31_sa_risk_weights.py"
       ],
@@ -2154,7 +2161,9 @@
     {
       "article": "142",
       "code_functions": [
-        "rwa_calc.engine.classify.subtypes::classify_exposure_subtypes"
+        "rwa_calc.engine.classify.attributes::financial_sector_entity_expr",
+        "rwa_calc.engine.classify.subtypes::classify_exposure_subtypes",
+        "rwa_calc.engine.crm.guarantor_eligibility::_guarantor_requires_fi_scalar_expr"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
@@ -2165,8 +2174,10 @@
         "lfse_assets_at_highest_consolidation@crr"
       ],
       "source_files": [
+        "engine/classify/attributes.py",
         "engine/classify/audit.py",
         "engine/classify/subtypes.py",
+        "engine/crm/guarantor_eligibility.py",
         "reporting/corep/c08.py",
         "reporting/corep/generator.py"
       ],
@@ -2327,7 +2338,8 @@
       "article": "148",
       "code_functions": [
         "rwa_calc.engine.classify.permissions::resolve_model_permissions",
-        "rwa_calc.reporting.corep.c08_07::generate_c08_07"
+        "rwa_calc.reporting.corep.c08_07::generate_c08_07",
+        "rwa_calc.reporting.kernel.sa_use_reason::sa_use_reason_expr"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
@@ -2343,7 +2355,8 @@
         "engine/hierarchy/facility_undrawn.py",
         "engine/hierarchy/unify.py",
         "reporting/corep/c08_07.py",
-        "reporting/corep/templates.py"
+        "reporting/corep/templates.py",
+        "reporting/kernel/sa_use_reason.py"
       ],
       "test_files": [
         "tests/acceptance/crr/test_p2_46_ppu_provenance_corep.py",
@@ -2357,7 +2370,8 @@
     {
       "article": "150",
       "code_functions": [
-        "rwa_calc.engine.classify.permissions::resolve_model_permissions"
+        "rwa_calc.engine.classify.permissions::resolve_model_permissions",
+        "rwa_calc.reporting.kernel.sa_use_reason::sa_use_reason_expr"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
@@ -2368,7 +2382,8 @@
         "data/schemas.py",
         "domain/enums.py",
         "engine/classify/approach.py",
-        "engine/classify/permissions.py"
+        "engine/classify/permissions.py",
+        "reporting/kernel/sa_use_reason.py"
       ],
       "test_files": [
         "tests/acceptance/crr/test_p2_46_ppu_provenance_corep.py",
@@ -2423,6 +2438,7 @@
         "rwa_calc.engine.classify.attributes::_build_is_defaulted_expr",
         "rwa_calc.engine.classify.attributes::is_sme_by_size_expr",
         "rwa_calc.engine.classify.subtypes::classify_exposure_subtypes",
+        "rwa_calc.engine.crm.guarantor_eligibility::_guarantor_requires_fi_scalar_expr",
         "rwa_calc.engine.equity_transitional::had_irb_permission_at_2026_year_end",
         "rwa_calc.engine.hierarchy.graph::with_group_size_figures",
         "rwa_calc.engine.irb.formulas::_capital_k_expr_from_params",
@@ -2897,7 +2913,7 @@
         "engine/classify/approach.py",
         "engine/classify/classifier.py",
         "engine/classify/subtypes.py",
-        "engine/hierarchy/unify.py",
+        "engine/hierarchy/facility_undrawn.py",
         "engine/irb/adjustments.py",
         "engine/irb/formulas.py",
         "engine/re_split/carriers.py",
@@ -2916,6 +2932,7 @@
         "tests/fixtures/reporting_c02_irb_rows_portfolio.py",
         "tests/fixtures/reporting_crr_irb_quasi_sovereign_portfolio.py",
         "tests/fixtures/reporting_irb_classes_portfolio.py",
+        "tests/integration/test_same_facts_same_capital.py",
         "tests/oracle/derivations/irb.py",
         "tests/properties/test_branch_census_limbs.py",
         "tests/robustness/test_unit_scale.py",
@@ -3388,9 +3405,27 @@
       "watchfire_index_gap": false
     },
     {
+      "article": "172",
+      "code_functions": [],
+      "confidence": "UNCITED",
+      "framework": "CRR",
+      "layer_count": 2,
+      "oracle_cases": [],
+      "pack_entries": [],
+      "source_files": [
+        "contracts/errors.py"
+      ],
+      "test_files": [
+        "tests/integration/test_parent_internal_rating.py"
+      ],
+      "watchfire_index_gap": false
+    },
+    {
       "article": "178",
       "code_functions": [
-        "rwa_calc.engine.classify.attributes::_build_is_defaulted_expr"
+        "rwa_calc.engine.classify.attributes::_build_is_defaulted_expr",
+        "rwa_calc.engine.hierarchy.facility_default::attach_facility_default",
+        "rwa_calc.engine.hierarchy.facility_default::with_inherited_default"
       ],
       "confidence": "MEDIUM",
       "framework": "CRR",
@@ -3400,7 +3435,9 @@
       "source_files": [
         "contracts/edges.py",
         "data/schemas.py",
-        "engine/classify/attributes.py"
+        "engine/classify/attributes.py",
+        "engine/hierarchy/facility_default.py",
+        "engine/hierarchy/unify.py"
       ],
       "test_files": [
         "tests/acceptance/crr/test_beel_does_not_trigger_default.py",
@@ -3559,7 +3596,7 @@
       "article": "194",
       "code_functions": [
         "rwa_calc.engine.crm.guarantor_eligibility::assign_guarantor_approach",
-        "rwa_calc.engine.crm.processor::CRMProcessor._apply_own_issue_collateral_gate",
+        "rwa_calc.engine.crm.processor::CRMProcessor._apply_collateral_links",
         "rwa_calc.engine.crm.processor::CRMProcessor.get_crm_unified_bundle"
       ],
       "confidence": "MEDIUM",
@@ -3573,12 +3610,10 @@
         "engine/crm/processor.py"
       ],
       "test_files": [
-        "tests/acceptance/basel31/test_p1_270_art_194_own_issue_collateral.py",
         "tests/acceptance/crr/test_p1_270_art_194_own_issue_collateral.py",
         "tests/acceptance/crr/test_p1_274_art_218_credit_linked_note.py",
         "tests/fixtures/reporting_crm_substitution_portfolio.py",
-        "tests/integration/test_p1_397_internal_rating_psm_only_end_to_end.py",
-        "tests/unit/crm/test_p1_270_own_issue_collateral.py"
+        "tests/integration/test_p1_397_internal_rating_psm_only_end_to_end.py"
       ],
       "watchfire_index_gap": false
     },
@@ -3901,6 +3936,7 @@
         "rwa_calc.engine.crm.eligibility::debt_security_ineligible_expr",
         "rwa_calc.engine.crm.expressions::art207_attested_expr",
         "rwa_calc.engine.crm.expressions::art207_unattested_expr",
+        "rwa_calc.engine.crm.own_issue::apply_own_issue_gate",
         "rwa_calc.engine.crm.simple_method::_prepare_eligible_collateral"
       ],
       "confidence": "MEDIUM",
@@ -3914,6 +3950,7 @@
         "engine/crm/collateral.py",
         "engine/crm/eligibility.py",
         "engine/crm/expressions.py",
+        "engine/crm/own_issue.py",
         "engine/crm/simple_method.py"
       ],
       "test_files": [
@@ -4105,6 +4142,7 @@
         "engine/crm/simple_method.py",
         "engine/re_split/carriers.py",
         "reporting/corep/c07.py",
+        "reporting/corep/c07_collateral.py",
         "rulebook/packs/b31.py",
         "rulebook/packs/crr.py"
       ],
@@ -4267,7 +4305,8 @@
         "rwa_calc.engine.crm.expressions::lgd_star_exposure_basis_expr",
         "rwa_calc.engine.crm.netting::generate_netting_collateral",
         "rwa_calc.engine.sft.fccm::sft_bundle_to_exposures",
-        "rwa_calc.reporting.corep.c07::_collateral_cap_expr"
+        "rwa_calc.reporting.corep.c07::_collateral_cap_expr",
+        "rwa_calc.reporting.corep.c07_collateral::exposure_volatility_expr"
       ],
       "confidence": "HIGH",
       "framework": "CRR",
@@ -4332,7 +4371,8 @@
         "engine/sft/__init__.py",
         "engine/sft/fccm.py",
         "engine/stages/sft.py",
-        "reporting/corep/c07.py"
+        "reporting/corep/c07.py",
+        "reporting/corep/c07_collateral.py"
       ],
       "test_files": [
         "tests/acceptance/ccr/test_ccr_a11_a12_sft_fccm_ead.py",
@@ -4480,6 +4520,7 @@
         "tests/fixtures/p1_270/p1_270.py",
         "tests/fixtures/p1_271/p1_271.py",
         "tests/fixtures/p1_96/p1_96.py",
+        "tests/integration/test_input_spelling.py",
         "tests/oracle/derivations/crm_sa.py",
         "tests/unit/crm/test_collateral_fx_mismatch.py",
         "tests/unit/crm/test_collateral_pool_gating.py",
@@ -5071,6 +5112,8 @@
     {
       "article": "239",
       "code_functions": [
+        "rwa_calc.engine.crm.haircuts::HaircutCalculator.apply_maturity_mismatch",
+        "rwa_calc.engine.crm.haircuts::protected_exposure_amount_expr",
         "rwa_calc.engine.crm.simple_method::_apply_maturity_eligibility_gate",
         "rwa_calc.engine.crm.simple_method::_exposure_residual_years_expr"
       ],
@@ -5081,6 +5124,7 @@
       "pack_entries": [],
       "source_files": [
         "engine/crm/guarantees.py",
+        "engine/crm/haircuts.py",
         "engine/crm/simple_method.py"
       ],
       "test_files": [
@@ -6498,17 +6542,38 @@
     {
       "article": "382",
       "code_functions": [],
-      "confidence": "LOW",
+      "confidence": "MEDIUM",
       "framework": "CRR",
-      "layer_count": 2,
+      "layer_count": 3,
       "oracle_cases": [],
       "pack_entries": [
         "cva_ba_cva@crr"
       ],
       "source_files": [
+        "engine/cva/ba_cva.py",
         "rulebook/packs/b31.py"
       ],
-      "test_files": [],
+      "test_files": [
+        "tests/integration/test_crr_cva_not_calculated.py"
+      ],
+      "watchfire_index_gap": false
+    },
+    {
+      "article": "384",
+      "code_functions": [],
+      "confidence": "UNCITED",
+      "framework": "CRR",
+      "layer_count": 2,
+      "oracle_cases": [],
+      "pack_entries": [],
+      "source_files": [
+        "engine/cva/__init__.py",
+        "engine/cva/ba_cva.py",
+        "reporting/corep/generator.py"
+      ],
+      "test_files": [
+        "tests/integration/test_crr_cva_not_calculated.py"
+      ],
       "watchfire_index_gap": false
     },
     {
@@ -6655,6 +6720,7 @@
         "ORC-087"
       ],
       "pack_entries": [
+        "adc_exposure_leaves_the_sme_class@crr",
         "supporting_factors@crr",
         "supporting_factors_values@crr"
       ],
@@ -7639,7 +7705,8 @@
         "rwa_calc.engine.sa.guarantor_sovereign::floor_unrated_institution_guarantor_rw_expr",
         "rwa_calc.engine.sa.guarantor_sovereign::guarantor_sovereign_terms",
         "rwa_calc.engine.sa.risk_weights::_b31_institution_short_maturity_window",
-        "rwa_calc.engine.sa.sovereign_floor::apply_sovereign_floor_for_institutions"
+        "rwa_calc.engine.sa.sovereign_floor::apply_sovereign_floor_for_institutions",
+        "rwa_calc.engine.sa.sovereign_floor::art_121_6_b_exempt_expr"
       ],
       "confidence": "HIGH",
       "framework": "PS1/26",
@@ -7898,7 +7965,8 @@
         "tests/acceptance/basel31/test_slotting_guarantee_rwsm.py",
         "tests/acceptance/reporting/test_cms1_ccr.py",
         "tests/acceptance/reporting/test_of02_output_floor.py",
-        "tests/fixtures/p2_44/p2_44.py"
+        "tests/fixtures/p2_44/p2_44.py",
+        "tests/integration/test_inferred_rating_specialised_lending.py"
       ],
       "watchfire_index_gap": false
     },
@@ -8058,8 +8126,10 @@
         "sa_currency_mismatch_multiplier@b31"
       ],
       "source_files": [
+        "contracts/edges.py",
         "data/schemas.py",
         "engine/eu_sovereign.py",
+        "engine/hierarchy/unify.py",
         "engine/re_split/carriers.py",
         "engine/sa/b31_risk_weight_tables.py",
         "engine/sa/calculator.py",
@@ -8079,6 +8149,7 @@
         "tests/fixtures/p1_94b/p1_94b.py",
         "tests/fixtures/p1_94d/p1_94d.py",
         "tests/fixtures/p1_94f/p1_94f.py",
+        "tests/integration/test_facility_and_hedge_facts.py",
         "tests/integration/test_re_split_residual_art_124l_pipeline.py",
         "tests/properties/test_regime_deltas.py",
         "tests/unit/reporting/kernel/test_rw_parts.py",
@@ -8139,6 +8210,7 @@
         "tests/integration/test_re_limb_partition_pipeline.py",
         "tests/integration/test_re_split_pipeline_mixed.py",
         "tests/integration/test_re_split_residual_art_124l_pipeline.py",
+        "tests/integration/test_what_the_property_row_says.py",
         "tests/unit/reporting/corep/test_re_limb_partition.py",
         "tests/unit/test_p1_492_re_split_guarantee_leg_shares.py",
         "tests/unit/test_re_collateral_links_hierarchy.py",
@@ -8499,21 +8571,25 @@
         "ORC-073"
       ],
       "pack_entries": [
+        "adc_exposure_leaves_the_sme_class@b31",
         "b31_adc_presold_risk_weight@b31",
         "b31_adc_risk_weight@b31"
       ],
       "source_files": [
         "contracts/edges.py",
         "engine/classify/attributes.py",
-        "engine/hierarchy/enrich.py"
+        "engine/hierarchy/enrich.py",
+        "rulebook/packs/b31.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_140_adc_classification_derivation.py",
+        "tests/acceptance/test_p1_262_re_material_dependence_default.py",
         "tests/fixtures/p1_140/p1_140.py",
         "tests/fixtures/p1_262/p1_262.py",
         "tests/fixtures/reporting_re_split_portfolio.py",
         "tests/integration/test_re_collateral_links_pipeline.py",
         "tests/integration/test_re_evidence_pipeline.py",
+        "tests/integration/test_what_the_property_row_says.py",
         "tests/oracle/derivations/sa_b31.py",
         "tests/unit/test_re_ltv_and_adc_hierarchy.py"
       ],
@@ -8596,6 +8672,7 @@
       "source_files": [
         "contracts/edges.py",
         "engine/crm/sa_equivalent.py",
+        "engine/hierarchy/facility_default.py",
         "engine/sa/b31_risk_weight_tables.py",
         "engine/sa/crr_real_estate.py",
         "engine/sa/defaulted_rw.py",
@@ -8614,6 +8691,7 @@
         "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/reporting_default_populations_portfolio.py",
         "tests/integration/test_re_qualification_pipeline.py",
+        "tests/integration/test_same_facts_same_capital.py",
         "tests/oracle/derivations/sa_b31.py",
         "tests/properties/corpus.py",
         "tests/unit/crm/test_p1_208_specific_cra_deduction.py",
@@ -8788,6 +8866,7 @@
       ],
       "source_files": [
         "contracts/edges.py",
+        "contracts/input_spelling.py",
         "data/schemas.py",
         "engine/aggregator/_equity_prep.py",
         "engine/crm/simple_method.py",
@@ -8822,6 +8901,7 @@
         "tests/fixtures/reporting_equity_transitional_portfolio.py",
         "tests/fixtures/reporting_intragroup_portfolio.py",
         "tests/integration/test_facility_share_equity_exit.py",
+        "tests/integration/test_input_spelling.py",
         "tests/integration/test_intragroup_zero_rw_own_funds_and_ccr.py",
         "tests/integration/test_significant_investment_equity.py",
         "tests/oracle/derivations/sa_b31.py",
@@ -8918,8 +8998,10 @@
       ],
       "source_files": [
         "contracts/edges.py",
+        "contracts/input_spelling.py",
         "data/schemas.py",
         "engine/hierarchy/enrich.py",
+        "engine/hierarchy/ratings.py",
         "engine/sa/issuer_rating_seniority.py",
         "engine/sa/risk_weights.py",
         "rulebook/packs/b31.py",
@@ -9262,12 +9344,15 @@
     {
       "article": "150",
       "code_functions": [],
-      "confidence": "GAP",
+      "confidence": "UNCITED",
       "framework": "PS1/26",
-      "layer_count": 1,
+      "layer_count": 2,
       "oracle_cases": [],
       "pack_entries": [],
-      "source_files": [],
+      "source_files": [
+        "data/schemas.py",
+        "domain/enums.py"
+      ],
       "test_files": [
         "tests/unit/test_corep_reporting_basis.py"
       ],
@@ -9302,6 +9387,7 @@
         "rwa_calc.engine.classify.audit::_fi_scalar_fse_warnings",
         "rwa_calc.engine.classify.subtypes::classify_exposure_subtypes",
         "rwa_calc.engine.classify.subtypes::derive_effective_fse_status",
+        "rwa_calc.engine.crm.guarantor_eligibility::_guarantor_requires_fi_scalar_expr",
         "rwa_calc.engine.hierarchy.graph::with_group_size_figures",
         "rwa_calc.engine.irb.adjustments::apply_post_model_adjustments",
         "rwa_calc.engine.slotting.transforms::apply_slotting_adjustments",
@@ -9346,6 +9432,7 @@
         "engine/classify/approach.py",
         "engine/classify/audit.py",
         "engine/classify/subtypes.py",
+        "engine/crm/guarantor_eligibility.py",
         "engine/hierarchy/graph.py",
         "engine/irb/adjustments.py",
         "engine/irb/formulas.py",
@@ -9580,8 +9667,10 @@
       "source_files": [
         "contracts/edges.py",
         "engine/aggregator/_el_summary.py",
+        "engine/aggregator/aggregator.py",
         "engine/crm/provisions.py",
-        "engine/irb/adjustments.py"
+        "engine/irb/adjustments.py",
+        "reporting/metadata.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_scenario_b31_g_provisions.py",
@@ -9680,6 +9769,7 @@
         "purchased_dilution_supervisory_lgd_requires_el_pd@b31"
       ],
       "source_files": [
+        "contracts/edges.py",
         "contracts/errors.py",
         "data/schemas.py",
         "engine/classify/approach.py",
@@ -9732,6 +9822,7 @@
         "tests/fixtures/p2_41/p2_41.py",
         "tests/fixtures/p2_43/p2_43.py",
         "tests/fixtures/reporting_irb_classes_portfolio.py",
+        "tests/integration/test_financial_sector_entity_status.py",
         "tests/integration/test_p1_397_internal_rating_psm_only_end_to_end.py",
         "tests/oracle/derivations/irb.py",
         "tests/properties/portfolios.py",
@@ -10052,7 +10143,6 @@
         "rulebook/packs/crr.py"
       ],
       "test_files": [
-        "tests/acceptance/reporting/test_irb_shapes_template_coverage.py",
         "tests/unit/crm/test_art169_lgd_modelling.py",
         "tests/unit/crm/test_collateral_pool_gating.py",
         "tests/unit/rulebook/test_collateral_lgd_features.py"
@@ -10074,16 +10164,40 @@
       "watchfire_index_gap": false
     },
     {
-      "article": "178",
+      "article": "172",
       "code_functions": [],
-      "confidence": "GAP",
+      "confidence": "UNCITED",
       "framework": "PS1/26",
-      "layer_count": 1,
+      "layer_count": 2,
       "oracle_cases": [],
       "pack_entries": [],
-      "source_files": [],
+      "source_files": [
+        "contracts/errors.py",
+        "engine/hierarchy/ratings.py"
+      ],
       "test_files": [
-        "tests/fixtures/p1_474/p1_474.py"
+        "tests/integration/test_parent_internal_rating.py"
+      ],
+      "watchfire_index_gap": false
+    },
+    {
+      "article": "178",
+      "code_functions": [
+        "rwa_calc.engine.hierarchy.facility_default::attach_facility_default",
+        "rwa_calc.engine.hierarchy.facility_default::with_inherited_default"
+      ],
+      "confidence": "MEDIUM",
+      "framework": "PS1/26",
+      "layer_count": 3,
+      "oracle_cases": [],
+      "pack_entries": [],
+      "source_files": [
+        "engine/hierarchy/facility_default.py",
+        "engine/hierarchy/unify.py"
+      ],
+      "test_files": [
+        "tests/fixtures/p1_474/p1_474.py",
+        "tests/integration/test_facility_and_hedge_facts.py"
       ],
       "watchfire_index_gap": false
     },
@@ -10215,6 +10329,7 @@
         "engine/crm/funded_first.py",
         "engine/crm/guarantees.py",
         "engine/crm/link_allocation.py",
+        "engine/crm/own_issue.py",
         "engine/crm/third_party_deposit.py",
         "engine/irb/guarantee.py",
         "engine/sa/rw_adjustments.py",
@@ -10262,7 +10377,6 @@
       "test_files": [
         "tests/acceptance/basel31/test_p1_270_art_194_own_issue_collateral.py",
         "tests/acceptance/basel31/test_p1_274_art_218_credit_linked_note.py",
-        "tests/acceptance/test_p1_494_linked_third_party_deposit_pipeline.py",
         "tests/fixtures/reporting_crm_substitution_portfolio.py",
         "tests/integration/test_p1_397_internal_rating_psm_only_end_to_end.py"
       ],
@@ -10362,7 +10476,8 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
-        "engine/crm/third_party_deposit.py"
+        "engine/crm/third_party_deposit.py",
+        "reporting/corep/c07_inflows.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_239_art_232_third_party_deposit.py"
@@ -10428,7 +10543,8 @@
       "code_functions": [
         "rwa_calc.engine.crm.collateral::_apply_collateral_unified",
         "rwa_calc.engine.crm.expressions::art207_attested_expr",
-        "rwa_calc.engine.crm.expressions::art207_unattested_expr"
+        "rwa_calc.engine.crm.expressions::art207_unattested_expr",
+        "rwa_calc.engine.crm.own_issue::apply_own_issue_gate"
       ],
       "confidence": "MEDIUM",
       "framework": "PS1/26",
@@ -10437,11 +10553,15 @@
       "pack_entries": [],
       "source_files": [
         "contracts/errors.py",
-        "data/schemas.py",
         "engine/crm/collateral.py",
-        "engine/crm/expressions.py"
+        "engine/crm/expressions.py",
+        "engine/crm/own_issue.py"
       ],
       "test_files": [
+        "tests/acceptance/basel31/test_p1_270_art_194_own_issue_collateral.py",
+        "tests/acceptance/crr/test_p1_270_art_194_own_issue_collateral.py",
+        "tests/acceptance/test_p1_494_linked_third_party_deposit_pipeline.py",
+        "tests/unit/crm/test_p1_270_own_issue_collateral.py",
         "tests/unit/crm/test_p1_445_art207_financial_attestation.py"
       ],
       "watchfire_index_gap": false
@@ -10510,6 +10630,20 @@
       "watchfire_index_gap": false
     },
     {
+      "article": "216",
+      "code_functions": [],
+      "confidence": "UNCITED",
+      "framework": "PS1/26",
+      "layer_count": 1,
+      "oracle_cases": [],
+      "pack_entries": [],
+      "source_files": [
+        "data/schemas.py"
+      ],
+      "test_files": [],
+      "watchfire_index_gap": false
+    },
+    {
       "article": "218",
       "code_functions": [],
       "confidence": "UNCITED",
@@ -10547,7 +10681,8 @@
         "engine/crm/expressions.py",
         "engine/crm/netting.py",
         "engine/crm/simple_method.py",
-        "reporting/corep/c07.py"
+        "reporting/corep/c07.py",
+        "reporting/corep/c07_collateral.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_art219_netting_currency_mismatch.py",
@@ -10636,7 +10771,8 @@
       "article": "223",
       "code_functions": [
         "rwa_calc.reporting.corep.c07::_collateral_cap_expr",
-        "rwa_calc.reporting.corep.c07::_financial_collateral_exprs"
+        "rwa_calc.reporting.corep.c07_collateral::exposure_volatility_expr",
+        "rwa_calc.reporting.corep.c07_collateral::financial_collateral_exprs"
       ],
       "confidence": "MEDIUM",
       "framework": "PS1/26",
@@ -10650,7 +10786,8 @@
         "engine/crm/expressions.py",
         "engine/crm/processor.py",
         "engine/sft/fccm.py",
-        "reporting/corep/c07.py"
+        "reporting/corep/c07.py",
+        "reporting/corep/c07_collateral.py"
       ],
       "test_files": [
         "tests/acceptance/basel31/test_p1_270_art_194_own_issue_collateral.py",
@@ -10661,6 +10798,7 @@
         "tests/fixtures/p1_474/p1_474.py",
         "tests/fixtures/reporting_interbank_netting_portfolio.py",
         "tests/fixtures/reporting_over_collateralised_portfolio.py",
+        "tests/integration/test_security_lent.py",
         "tests/unit/crm/test_ead_for_crm.py",
         "tests/unit/crm/test_sa_equivalent.py",
         "tests/unit/reporting/corep/test_c07_collateral_cap.py",
@@ -10701,6 +10839,8 @@
         "tests/fixtures/netting_currency/netting_currency.py",
         "tests/fixtures/p1_270/p1_270.py",
         "tests/fixtures/p2_18/p2_18.py",
+        "tests/integration/test_security_lent.py",
+        "tests/integration/test_template_cells_from_inputs.py",
         "tests/unit/crm/test_collateral_fx_mismatch.py",
         "tests/unit/crm/test_crm_basel31.py",
         "tests/unit/crm/test_equity_main_index.py",
@@ -10880,6 +11020,7 @@
       "test_files": [
         "tests/acceptance/basel31/test_p1_275_art_232_life_insurance.py",
         "tests/acceptance/basel31/test_p1_474_s_trea_sa_exposure_value.py",
+        "tests/acceptance/reporting/test_irb_shapes_template_coverage.py",
         "tests/acceptance/test_p1_493_funded_protection_and_guarantee_pipeline.py",
         "tests/acceptance/test_p1_494_linked_third_party_deposit_pipeline.py",
         "tests/fixtures/p1_474/p1_474.py",
@@ -11028,6 +11169,8 @@
       "oracle_cases": [],
       "pack_entries": [],
       "source_files": [
+        "contracts/edges.py",
+        "engine/crm/guarantor_eligibility.py",
         "engine/irb/guarantee.py"
       ],
       "test_files": [
@@ -11039,6 +11182,7 @@
         "tests/fixtures/p1_159/p1_159.py",
         "tests/fixtures/p1_160/p1_160.py",
         "tests/fixtures/p2_43/p2_43.py",
+        "tests/integration/test_financial_sector_entity_status.py",
         "tests/integration/test_p1_397_internal_rating_psm_only_end_to_end.py"
       ],
       "watchfire_index_gap": false
@@ -11090,6 +11234,7 @@
       ],
       "source_files": [
         "contracts/errors.py",
+        "data/schemas.py",
         "engine/crm/haircuts.py",
         "engine/crm/netting.py",
         "engine/crm/simple_method.py"
@@ -11107,6 +11252,8 @@
     {
       "article": "239",
       "code_functions": [
+        "rwa_calc.engine.crm.haircuts::HaircutCalculator.apply_maturity_mismatch",
+        "rwa_calc.engine.crm.haircuts::protected_exposure_amount_expr",
         "rwa_calc.engine.crm.simple_method::_apply_maturity_eligibility_gate",
         "rwa_calc.engine.crm.simple_method::_exposure_residual_years_expr"
       ],
@@ -11117,6 +11264,7 @@
       "pack_entries": [],
       "source_files": [
         "engine/crm/guarantees.py",
+        "engine/crm/haircuts.py",
         "engine/crm/simple_method.py",
         "rulebook/packs/b31.py"
       ],
@@ -11125,6 +11273,7 @@
         "tests/acceptance/crr/test_p1_219_guarantee_maturity_mismatch_residual.py",
         "tests/fixtures/generate_all.py",
         "tests/fixtures/p1_200/p1_200.py",
+        "tests/integration/test_maturity_mismatch_capped_at_exposure.py",
         "tests/unit/crm/test_simple_method_maturity_and_netting.py"
       ],
       "watchfire_index_gap": false
@@ -11292,8 +11441,8 @@
     }
   ],
   "pack_content_hashes": {
-    "b31": "738b5a20fbb9ef684c0d8b71ac4cec5de08a26a6d59ee3185ffaeeab203ea441",
-    "crr": "ab915aab5875fc83376b45e4b3412be08002f054c99b4f31c94e075e5a4e56c2"
+    "b31": "1a5e672002371731e66d1cc17ccdd70cc472389a41fd5f97cca16e7fca3a56cd",
+    "crr": "4d6c138d44ae8b1a49961ce7801210e11eb535aa316d4de7f042ad376e4b0a8a"
   },
   "package_version": "0.4.1",
   "scoring_rule": {

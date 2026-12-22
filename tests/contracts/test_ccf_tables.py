@@ -113,7 +113,7 @@ def test_no_shared_sa_ccf_residual_entry_exists() -> None:
 
 
 def test_oc_short_maturity_override_matches_art_111() -> None:
-    """CRR Art. 111: OC mapped to MLR (20%) when remaining maturity <= 1yr."""
+    """CRR Art. 111: OC mapped to MLR (20%) when original maturity <= 1yr."""
     assert Decimal("0.20") == OC_SHORT_MATURITY_CCF
     assert OC_SHORT_MATURITY_THRESHOLD_DAYS == 365
 

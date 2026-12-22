@@ -11,12 +11,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A calculation takes a little over half the time it did. On a synthetic book of 100,000 counterparties a Basel 3.1 IRB run falls from 39 s to 21 s and its peak memory from 6.7 GB to 4.7 GB; CRR IRB falls from 34 s to 18 s, Basel 3.1 SA from 36 s to 20 s and CRR SA from 32 s to 16 s. Standardised runs use the same memory as before. No figure moves: every column of the results is identical. The hierarchy, model-permission and input-check queries repeated the same work many times over, and each shared part now [runs once](../architecture/pipeline-collect-barriers.md#shared-sub-plans-run-once).
 
 ### Added
+- **Three input findings for values that change a result without a word.** `DQ025` reports a value supplied in a field this version does not apply, for example the CET1 deduction election on a failed trade. `DQ026` reports a file column no schema declares, with the nearest valid name when one is missing; a misspelt `nominal_amount` used to be dropped and counted as zero. `DQ027` reports an empty value the run fills in itself, such as a loan currency read as the reporting currency or a contingent with no nominal amount. [Data validation](../data-model/data-validation.md#values-the-run-ignores-or-fills-in)
+- **A CRR run given CVA inputs says that it leaves the CVA charge out.** The Art. 382 to 384 requirement is not calculated under the current CRR. The run now raises `CCR042` and the return names C 02.00 row 0640, so the figure can be added by hand.
+- **A company priced on its parent's internal rating is named (`HIE008`).** A company linked to a parent in the organisation table, with no internal rating of its own, takes the ultimate parent's PD, as before. A company with no link and no rating goes to the Standardised Approach, as before. One warning per run now names the companies concerned, and `internal_rating_inherited_from` in the classification audit gives the parent for each.
+- PS1/26 Art. 150(1)(k) and (l) reasons are accepted in `model_permissions.ppu_reason`: `art_150_1_k_i`, `art_150_1_k_ii`, `art_150_1_k_iii`, `art_150_1_l_i` and `art_150_1_l_ii`.
 - **`rwa-filer`: the dashboard names the figure behind several breaks, draws a map of the return, and filters every view by a rule or a cell.** [The dashboard](../rwa-filer/dash.md)
 
 ### Changed
 - **`rwa-filer`: the dashboard is laid out as Fix, Templates, Map and File.** Fix lists what is left to do with the figures to correct first, Templates shows each sheet as the template with its breaks beside it, Map shows the whole return at once, and File leads from the checks to the build and sign-off. Every earlier page is still there, under *More* or in one of the four. No verdict, rule outcome or written instance changes. [The pages](../rwa-filer/dash.md#the-pages)
 
 ### Fixed
+
+The fixes below come from a [review of the calculation from input tables to regulatory templates](../development/escape-log.md#2026-12-22-facts-the-input-contract-accepts-stopped-before-the-calculation). Most of them raise RWA where the inputs they concern are present, so expect figures to move. Amounts are for one £1m exposure unless stated.
+
+- **⚠ RWA up. A bank on Foundation IRB is a financial sector entity without a separate flag.** `is_financial_sector_entity` defaults to `False`, so a bank booked `bank`, `institution` or `financial_institution` took the 40% corporate LGD under Basel 3.1 in place of the 45% of Art. 161(1)(a) (RWA £1,021,701, now £1,149,414 at a PD of 2%), and a large one missed the 1.25 correlation multiplier of Art. 153(2) in both regimes (a £90bn bank under CRR: £1,353,235, now £1,681,943). The guarantor's side follows the same rule (P1.503).
+- **⚠ RWA up. A maturity mismatch reduces the collateral that covers the loan, not the surplus.** Art. 239(2) scales the lower of the collateral and the exposure. The whole pledge was scaled first and capped after, so surplus collateral hid the years it did not cover: £1.5m of two-year cash on a three-year Foundation IRB loan gave £47,005 under CRR, now £379,946 (P1.482).
+- **⚠ RWA up. A default flagged on a facility or a contingent item counts.** Only the flags on loans and counterparties did. A default on a facility covers everything below it: its sub-facilities, loans, contingents and undrawn balance (Art. 178(1)).
+- **⚠ RWA up. An inferred rating no longer prices specialised lending under Basel 3.1.** `ratings.rating_is_inferred` was never read. PS1/26 Art. 139(2B) does not allow such a rating for an Art. 122B(1) exposure (risk weight 20%, now 100%).
+- **⚠ RWA up. Purchased receivables entered as a facility or a contingent keep their subtype and loss estimates.** `purchased_receivables_subtype`, `el_estimate` and `el_dilution_estimate` were read on loans only, so a subordinated pool kept the senior LGD.
+- **⚠ RWA up. A security you lend takes its volatility haircut.** The input check and the haircut table named the securities differently, so an equity, gold or a rated bond could match neither and took no haircut (Art. 223(3) and (5)). A £1m loan of corporate bonds against £600,000 of cash gave £400,000 of exposure, now £442,426 under Basel 3.1. An unrecognised name takes the highest haircut.
+- **RWA down. A hedge against a currency mismatch counts.** `is_hedged` and `hedge_coverage_ratio` never reached the calculator, so the 1.5 multiplier of PS1/26 Art. 123B applied to every foreign-currency retail loan.
+- **⚠ RWA up. An equity holding that states only its carrying value has an exposure value.** It counted as zero, because the table always has a `fair_value` column. A holding with neither value raises an error.
+- **⚠ RWA up. A property typed `adc` is a development exposure whether or not `is_adc` is set as well**, in both regimes (a £400,000 loan under Basel 3.1: £240,000, now £600,000; P1.536).
+- **RWA down. A CRR development loan to an SME keeps the SME supporting factor.** The ADC flag took the borrower out of the SME class in both regimes. The CRR has no ADC weight, so Art. 501 still applies.
+- **⚠ RWA up. A loan-to-value on collateral that is not property no longer makes the loan a mortgage** (P1.502).
+- **⚠ RWA up. Collateral issued by the borrower's own group is refused when it is pledged through `collateral_links`**, as it already was when pledged directly (Art. 207(2), P1.501).
+- **⚠ RWA up. A drawn trade loan no longer escapes the sovereign floor of PS1/26 Art. 121(6).** The exemption is for off-balance-sheet trade items (P1.505).
+- A stated `original_maturity_years` on a commitment reaches the CRR conversion factor (P7.21).
+- A pledged life insurance policy lowers the LGD of a Foundation IRB exposure to the 40% of Art. 232(2)(b) for the part it covers. It had no effect under CRR.
+- An interest-rate, credit, FX or other-risks trade with no usable notional raises an error (`CCR038`). It was priced at zero without a message (P1.506).
+- **Letter case and padding no longer change a result.** The input check accepted `Subordinated` or ` gbp`, and about half of the calculation compared exactly. Coded values are now rewritten to their permitted spelling, and currency and country codes to upper case, before anything reads them (P1.500).
+- **A repeated row is reported in every table that has a key** (`DQ004`). Two `specialised_lending` rows for one counterparty reported its loan twice, and a repeated `equity_exposures` row doubled its RWA, with no message.
+- **A CSV column is typed from all of its rows.** An empty column no longer raises a type finding, a decimal below row 100 no longer stops the load, and one bad amount empties that amount in place of the whole column.
+- **Template cells that were empty or in the wrong place.** No RWA total moves.
+    - C 09.01 and C 09.02 cols 0050 and 0055 and UKB CR6 column m show general and specific provisions, and C 09.01 col 0061 the other own-funds reductions. They were blank on every run.
+    - C 07.00 col 0120 shows the volatility adjustment to the exposure. It was fixed at zero.
+    - A life policy pledged to an IRB exposure is in C 08.01 col 0172, not in the substitution block.
+    - On C 07.00 the part of an exposure covered by a life policy or by a deposit with another bank arrives in the insurer's or that bank's class (col 0100). It used to leave the borrower's class and arrive nowhere.
+    - OF 08.01 rows 0190 and 0200 hold corporates with no external rating. They held rated ones too.
+    - C 07.00 rows 0050 and 0060, C 08.07 and UKB CR6-A read one answer to why an exposure is on the Standardised Approach. A loan could be roll-out on one and permanent partial use on another. Contradictory inputs are named in the return's messages.
+    - OF 08.07 cols 0070 to 0130 split the Standardised RWEA by permission. All of it was in col 0140. When the template is left out because the run does not say whether the firm has an IRB permission, the return says so.
+    - The messages of a CRR return say that C 08.05 cols 0020 and 0050 are estimated from today's obligors.
 - The guarantor's own IRB model permission is now matched to its guarantee leg by a row number assigned once. The number was assigned in a query that could run twice, in a different row order each time, which would have given one guarantor's permission to another's leg. No run has been seen to do so.
 
 ---

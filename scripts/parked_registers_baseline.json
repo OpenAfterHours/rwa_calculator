@@ -20,8 +20,7 @@
       "tests/conformance/test_pra001_complex_airb_facilities.py::test_nested_airb_facility_does_not_repeat_the_umbrella_ead[two-obligors]": "P2.117",
       "tests/properties/test_template_row_axis.py::test_high_risk_leg_reaches_a_pillar3_class_row": "P3.7",
       "tests/properties/test_template_row_axis.py::test_sa_specialised_lending_leg_reaches_a_pillar3_class_row": "P3.7",
-      "tests/unit/crr/test_p1_375_art_501a_seniority.py::TestP1375C0700::test_p1_375_a_subordinated_sme_leg_is_reported_as_sme_relief": "P2.56",
-      "tests/unit/test_hierarchy.py::TestInheritanceTruthTable::test_inheritance_truth_table[7_desync_blocked]": "P1.464"
+      "tests/unit/crr/test_p1_375_art_501a_seniority.py::TestP1375C0700::test_p1_375_a_subordinated_sme_leg_is_reported_as_sme_relief": "P2.56"
     }
   },
   "sources": {

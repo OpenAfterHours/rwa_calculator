@@ -273,8 +273,9 @@ requirements). Source: `engine/crm/life_insurance.py::compute_life_insurance_col
 | Column | Type | Description |
 |--------|------|-------------|
 | `provision_references` | `List(String)` | IDs of provisions applied |
-| `scra_provision_amount` | `Float64` | Specific provisions |
-| `gcra_provision_amount` | `Float64` | General provisions |
+| `reporting_specific_provision` | `Float64` | Specific credit risk adjustments allocated to the row. A provision with no stated type counts as specific |
+| `reporting_general_provision` | `Float64` | General credit risk adjustments allocated to the row |
+| `reporting_own_funds_reductions` | `Float64` | Additional value adjustments and other own funds reductions of the row (Art. 159) |
 | `provision_capped_amount` | `Float64` | Amount eligible for CRM |
 
 ### CRM — currency mismatch (Basel 3.1 only)

@@ -2721,9 +2721,9 @@ Last generated: 2026-12-22.
 
 ### PS1/26, paragraph 124.4 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`settle_income_flag_by_security` — src/rwa_calc/engine/hierarchy/re_income_flag.py:125"
+??? quote "`settle_income_flag_by_security` — src/rwa_calc/engine/hierarchy/re_income_flag.py:124"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/re_income_flag.py:125:166"
+    --8<-- "src/rwa_calc/engine/hierarchy/re_income_flag.py:124:165"
     ```
 
 ??? quote "`_re_split_per_component_eligibility` — src/rwa_calc/engine/re_split/flagging.py:299"
@@ -2775,19 +2775,19 @@ Last generated: 2026-12-22.
     --8<-- "src/rwa_calc/engine/hierarchy/enrich.py:1139:1158"
     ```
 
-??? quote "`settle_income_flag_by_security` — src/rwa_calc/engine/hierarchy/re_income_flag.py:126"
+??? quote "`settle_income_flag_by_security` — src/rwa_calc/engine/hierarchy/re_income_flag.py:125"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/re_income_flag.py:125:166"
+    --8<-- "src/rwa_calc/engine/hierarchy/re_income_flag.py:124:165"
     ```
 
-??? quote "`income_flag_level_lookups` — src/rwa_calc/engine/hierarchy/re_income_flag.py:169"
+??? quote "`income_flag_level_lookups` — src/rwa_calc/engine/hierarchy/re_income_flag.py:168"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/re_income_flag.py:169:239"
+    --8<-- "src/rwa_calc/engine/hierarchy/re_income_flag.py:168:238"
     ```
 
-??? quote "`add_income_flag_scratch` — src/rwa_calc/engine/hierarchy/re_income_flag.py:242"
+??? quote "`add_income_flag_scratch` — src/rwa_calc/engine/hierarchy/re_income_flag.py:241"
     ```python
-    --8<-- "src/rwa_calc/engine/hierarchy/re_income_flag.py:242:303"
+    --8<-- "src/rwa_calc/engine/hierarchy/re_income_flag.py:241:302"
     ```
 
 

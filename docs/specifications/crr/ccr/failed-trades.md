@@ -353,10 +353,10 @@ supply `value_transferred` + `current_positive_exposure`.
 | `is_purchase`                   | `FAILED_TRADE_SCHEMA.is_purchase`             | `Boolean` (optional, no default) | DvP-only. The side that can lose (Art. 378): `True` = the firm is to receive the instrument and pay the agreed price (loses when MV > agreed); `False` = the firm is to deliver it (loses when MV < agreed). Null / absent = unknown: absolute difference charged, CCR031 warning. |
 | `value_transferred`             | `FAILED_TRADE_SCHEMA.value_transferred`       | `Float64`   | Non-DvP-only required. Null on DvP rows. Art. 379(1) exposure numerator (the "value transferred" leg); a positive value before Column 4 marks Column 3 (first leg made). |
 | `current_positive_exposure`     | `FAILED_TRADE_SCHEMA.current_positive_exposure` | `Float64` | Non-DvP-only required. Null on DvP rows. Art. 379(1) exposure addend; a null adds nothing (the value transferred is still charged).  |
-| `is_repo_or_sec_lending`        | `FAILED_TRADE_SCHEMA.is_repo_or_sec_lending`  | `Boolean` (default `False`) | Art. 378 ¶1 scope exclusion — not currently consumed (engine treats every row as in scope). |
-| `is_immaterial`                 | `FAILED_TRADE_SCHEMA.is_immaterial`           | `Boolean` (default `False`) | Art. 379(2) immateriality election — not currently consumed.                                           |
-| `elect_cet1_deduction`          | `FAILED_TRADE_SCHEMA.elect_cet1_deduction`    | `Boolean` (default `False`) | Art. 379(3) CET1 deduction election — not currently consumed.                                          |
-| `system_wide_failure_waiver`    | `FAILED_TRADE_SCHEMA.system_wide_failure_waiver` | `Boolean` (default `False`) | Art. 380 waiver — not currently consumed.                                                              |
+| `is_repo_or_sec_lending`        | `FAILED_TRADE_SCHEMA.is_repo_or_sec_lending`  | `Boolean` (default `False`) | Art. 378 ¶1 scope exclusion — not applied (every row is in scope); a `True` raises `DQ025` (P1.546). |
+| `is_immaterial`                 | `FAILED_TRADE_SCHEMA.is_immaterial`           | `Boolean` (default `False`) | Art. 379(2) immateriality election — not applied; a `True` raises `DQ025` (P1.546).                    |
+| `elect_cet1_deduction`          | `FAILED_TRADE_SCHEMA.elect_cet1_deduction`    | `Boolean` (default `False`) | Art. 379(3) CET1 deduction election — not applied; a `True` raises `DQ025` (P1.546).                   |
+| `system_wide_failure_waiver`    | `FAILED_TRADE_SCHEMA.system_wide_failure_waiver` | `Boolean` (default `False`) | Art. 380 waiver — not applied; a `True` raises `DQ025` (P1.546).                                       |
 
 ### Outputs
 

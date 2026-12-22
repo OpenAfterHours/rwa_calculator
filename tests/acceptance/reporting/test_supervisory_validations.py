@@ -315,20 +315,14 @@ Cost, and why every run is load-bearing:
                            C 07.00 cols 0060/0090/0100, C 08.01 cols
                            0040/0050/0080 and C 08.02 col 0080, and so the
                            sole route here to every rule written over the
-                           inflow columns and the C 07.00 outflow. C 08.01
-                           col 0070 is the exception: ``crr/irb-shapes``
-                           also books its Art. 200(1)(b) life policy as a
-                           substitution outflow, -80,000.00 in cols 0060 and
-                           0070 of the retail_other sheet, rows
-                           0010/0020/0070. That outflow has NO matching
-                           inflow on any C 08.01 col 0080 or C 07.00 col 0100
-                           of the run, although Annex II C 08.01 cols
-                           0070-0080 says an outflow "shall be considered as
-                           an inflow into the guarantor's exposure class". It
-                           is a candidate defect, and the ``irb_shapes_crr``
-                           golden now freezes it, so a fix owes a
-                           preserve-or-fix record. Under Basel 3.1 the same
-                           policy books to cols 0170/0172 instead. C 07.00
+                           inflow columns and the C 07.00 outflow.
+                           ``crr/irb-shapes`` once booked its Art. 200(1)(b)
+                           life policy as a C 08.01 outflow with no matching
+                           inflow anywhere; the policy lowers the LGD, so
+                           since 2026-12-22 it is in cols 0170/0172 under both
+                           regimes. No run has a figure in C 08.01 col 0060
+                           until P7.17 recognises third-party deposits on IRB
+                           legs. C 07.00
                            col 0050 ("(-) Guarantees") reads 0.00 or null on
                            every run in ``RUNS`` (all measured on the goldens,
                            2026-11-23). Outside ``RUNS``, the property
@@ -1328,18 +1322,17 @@ RUNS: tuple[GateInput, ...] = (
     # agreement at all: CRR C 08.01 / C 08.02 column 0180 ("on-balance sheet
     # netting ... shall be treated as cash collateral", at C_VAM) had never carried
     # a netted deposit, and the 2026-09-05 escape (a matched pair inside three
-    # months floored into a mismatch) was pinned only on the ledger. Ten F-IRB
+    # months floored into a mismatch) was pinned only on the ledger. Eleven F-IRB
     # institution legs, each its own agreement and a different deposit: matched
     # at 7 / 60 / 89 days, past-dated and six months (full); a seven-year
     # deposit against a ten-year loan (full: Art. 239(2) caps T at five years
     # and t at T — the row past the clamp); two zeroed legs against two-year
     # loans, each failing one gate alone — a 30-day deposit (Art. 237(1)) and a
     # four-month deposit with a 340-day original term (Art. 237(2)(a)), one
-    # CRM002 between them; and two partial (t - 0.25) / (T - 0.25) legs, one
-    # with T at the five-year cap. Every deposit is below its loan, so the book
-    # stays short of the Art. 239(2) cap on C_VA, which the engine applies only
-    # after the maturity factor (open item P1.482 owns the leg past it). The cells
-    # are asserted in ``test_c08_interbank_netting.py``.
+    # CRM002 between them; and three partial (t - 0.25) / (T - 0.25) legs, one
+    # with T at the five-year cap and one whose deposit is larger than its loan, so
+    # the Art. 239(2) cap on C_VA binds before the factor (P1.482). The cells are
+    # asserted in ``test_c08_interbank_netting.py``.
     #
     # CRR ONLY, deliberately. On Basel 3.1 the same book exposes open item P2.75
     # (OF 08.01 col 0035 sums the pre-mismatch allocation, col 0180 carries the

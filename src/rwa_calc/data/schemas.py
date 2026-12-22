@@ -172,6 +172,7 @@ from rwa_calc.data.column_spec import (
     ReferenceTarget,
     RowTest,
     SupersedingTable,
+    UnstatedInput,
 )
 
 # =============================================================================
@@ -1189,14 +1190,13 @@ COLLATERAL_SCHEMA: dict[str, ColumnSpec] = {
     # deferred follow-up — under FIRB a third-party deposit currently gives NO
     # benefit (conservative) and raises CRM017.
     "held_by_counterparty_reference": ColumnSpec(pl.String, required=False),
-    # CRR/PS1-26 Art. 194(4): funded protection is ineligible where its value is
-    # materially positively correlated with the obligor's credit quality — the
-    # canonical case (BCBS CRE22) being a security ISSUED by the obligor or a
-    # group member. This optional reference identifies the counterparty that
+    # CRR/PS1-26 Art. 207(2): a security issued by the obligor, or by a related
+    # group entity, is not eligible collateral. This optional reference identifies the counterparty that
     # ISSUED the collateral security (distinct from posted_by_counterparty_reference,
     # which is who PROVIDED it). When it resolves to the obligor or a counterparty
-    # sharing the obligor's ultimate parent, the CRM engine zeroes the row and
-    # raises CRM015. Null is PERMISSIVE (issuer unknown / not an issued security,
+    # sharing the obligor's ultimate parent, the CRM engine gives that exposure no
+    # relief from it and raises CRM015. An item listed in ``collateral_links`` is
+    # tested against each linked exposure (P1.501). Null is PERMISSIVE (issuer unknown / not an issued security,
     # e.g. cash on deposit) — the gate never fires, so existing data is unaffected.
     "issuer_counterparty_reference": ColumnSpec(pl.String, required=False),
     # CRR Art. 181 / CRE36 / Basel 3.1 Art. 169A: AIRB own LGD already reflects
@@ -1650,9 +1650,10 @@ MODEL_PERMISSIONS_SCHEMA: dict[str, ColumnSpec] = {
     "country_codes": ColumnSpec(pl.String, required=False),
     "excluded_book_codes": ColumnSpec(pl.String, required=False),
     # ppu_reason absent → null. Identifies the legal basis for an SA-routed
-    # (approach="standardised") permission: any CRR Art. 150(1)(a)-(j) permanent
-    # partial use condition, or Art. 148 sequential IRB roll-out. Provenance-only
-    # — drives COREP C 07.00 / OF 07.00 Section 1 rows 0050/0060 (PpuReason enum).
+    # (approach="standardised") permission: an Art. 150(1) permanent partial use
+    # condition, or Art. 148 sequential IRB roll-out. Provenance-only — drives
+    # COREP C 07.00 / OF 07.00 Section 1 rows 0050/0060, C 08.07 / OF 08.07 cols
+    # 0030/0040 and OF 08.07 cols 0070-0140 (PpuReason enum).
     "ppu_reason": ColumnSpec(pl.String, required=False),
 }
 
@@ -2703,6 +2704,29 @@ DOUBLE_DEFAULT_PROVIDER_ENTITY_TYPES: tuple[str, ...] = (
     "bank",
 )
 
+# Entity types that ARE financial sector entities by definition, whatever the
+# counterparty's ``is_financial_sector_entity`` flag says. CRR Art. 4(1)(27)
+# defines the term as "any of the following: (a) an institution; (b) a financial
+# institution; ...", so an obligor booked under one of these types is an FSE with
+# no further input. The flag can only ADD status (an insurer or an asset manager
+# booked ``corporate``); its schema default is False, so a book that leaves it
+# out cannot be told from one that sets it, and reading False as "not an FSE"
+# priced every F-IRB bank exposure at the 40% non-FSE corporate LGD (PS1/26
+# Art. 161(1)(aa) against (a)) with no message.
+#
+# Left out on purpose: ccp (Standardised in both regimes, so no IRB consumer
+# reads it), and rgla_* / pse_* / mdb* / international_org, which Art. 147 may
+# TREAT as institutions but which Art. 4(1)(27) does not list.
+#
+# PS1/26 IRB Part rule 1.4 takes a captive group treasury company out of the
+# definition. The input cannot identify one, so a firm relying on that rule books
+# it ``corporate``, not ``financial_institution``.
+FSE_BY_DEFINITION_ENTITY_TYPES: tuple[str, ...] = (
+    "institution",
+    "bank",
+    "financial_institution",
+)
+
 VALID_COLLATERAL_TYPES = {
     "cash",
     "gold",
@@ -2869,6 +2893,21 @@ SFT_FCCM_HAIRCUT_LOOKUP_TYPES: dict[str, str] = {
     "equity": "equity",
     "shares": "equity",
     "stock": "equity",
+}
+
+# ``exposure_collateral_type``: the security an institution lends or sells, on a loan or
+# contingent flagged ``is_sft`` and on an SFT trade. Both paths read this one map, and
+# ``COLUMN_VALUE_CONSTRAINTS`` permits exactly its keys plus the two names below that
+# Art. 224(4) prices. A bare "bond" has no issuer class on this side, so it takes the
+# Table 1 "points (c) and (d)" column, which is never below the point (b) one.
+SECURITY_LENT_LOOKUP_TYPES: dict[str, str] = {
+    **SFT_FCCM_HAIRCUT_LOOKUP_TYPES,
+    "bond": "corp_bond",
+}
+NON_ELIGIBLE_SECURITY_LENT_TYPES: list[str] = ["securitisation", "other_physical"]
+VALID_SECURITY_LENT_TYPES: set[str] = {
+    *SECURITY_LENT_LOOKUP_TYPES,
+    *NON_ELIGIBLE_SECURITY_LENT_TYPES,
 }
 
 # Art. 227(2)(a): collateral types eligible for zero-haircut treatment in repos.
@@ -3551,8 +3590,9 @@ VALID_MODEL_PERMISSION_APPROACHES = {
 
 # Allowed values for ``model_permissions.ppu_reason`` — the legal basis for an
 # SA-routed (approach="standardised") permission. CRR Art. 150(1)(a)-(j) permanent
-# partial use conditions plus Art. 148 sequential IRB roll-out. Mirrors the
-# PpuReason enum (domain/enums.py); null is also valid (plain SA fallback).
+# partial use conditions, the PS1/26 Art. 150(1)(k) and (l) ones, and Art. 148
+# sequential IRB roll-out. Mirrors the PpuReason enum (domain/enums.py); null is
+# also valid (plain SA fallback).
 VALID_PPU_REASONS = {
     "art_150_1_a",
     "art_150_1_b",
@@ -3564,6 +3604,11 @@ VALID_PPU_REASONS = {
     "art_150_1_h",
     "art_150_1_i",
     "art_150_1_j",
+    "art_150_1_k_i",
+    "art_150_1_k_ii",
+    "art_150_1_k_iii",
+    "art_150_1_l_i",
+    "art_150_1_l_ii",
     "art_148_rollout",
 }
 
@@ -3625,6 +3670,267 @@ TABLE_SCHEMAS: dict[str, dict[str, ColumnSpec]] = {
     "sft.collateral": SFT_COLLATERAL_SCHEMA,
 }
 
+#: What a firm can state about an exposure whether it books it as a loan, a contingent
+#: or a facility, and the engine prices the same way on all three: a default (CRR
+#: Art. 178) and the purchased-receivables pool inputs (Art. 160(2), 160(6) and
+#: 161(1)(e)-(g); the loss estimates are rates, not amounts). The hierarchy stage
+#: (``unify``, ``facility_undrawn``) projects these names from each table, and
+#: ``tests/integration/test_same_facts_same_capital.py`` holds the three to one answer.
+FACTS_OF_ANY_EXPOSURE: tuple[str, ...] = (
+    "is_defaulted",
+    "purchased_receivables_subtype",
+    "el_estimate",
+    "el_dilution_estimate",
+)
+
+#: Columns no calculation or template reads, because they are a label, a key or a
+#: pointer to the firm's own records: ``{table: {column: why nothing reads it}}``.
+#: A fact that could change a figure does not belong here. Wire it, or list it in
+#: :data:`NOT_APPLIED_COLUMNS` so a firm that supplies it is told.
+#: ``tests/contracts/test_input_columns_reach_the_engine.py`` holds both lists to the
+#: engine, in both directions.
+INFORMATIONAL_COLUMNS: dict[str, dict[str, str]] = {
+    "loans": {"qualification_evidence_reference": "a pointer to the firm's own file"},
+    "counterparties": {
+        "counterparty_name": "a label",
+        "sector_code": "an industry label; the infrastructure and lending flags carry the facts",
+    },
+    "collateral": {
+        "qualification_evidence_reference": "a pointer to the firm's own file",
+        "posted_by_counterparty_reference": "who posted the item; the pledge itself is stated "
+        "by the beneficiary columns",
+    },
+    "guarantees": {
+        "is_collateralised_by_guarantor": "a description; look_through_election is what elects "
+        "the PS1/26 Art. 191A(2)(e) treatment",
+    },
+    "provisions": {"ifrs9_stage": "an accounting label; provision_type decides the treatment"},
+    "ciu_holdings": {"holding_reference": "a key that names the row in findings"},
+    "reporting_entities": {"lei": "an identifier; the filing package is given its own"},
+    "cva_hedges": {"cva_hedge_reference": "a key that names the row in findings"},
+    "ccr.trades": {
+        "is_long_settlement": "long settlement transactions take the same SA-CCR treatment",
+    },
+    "ccr.netting_sets": {
+        "netting_agreement_type": "a label; is_legally_enforceable decides recognition",
+    },
+    "ccr.margin_agreements": {
+        "governing_law": "a label; is_legally_enforceable decides recognition",
+    },
+    "ccr.failed_trades": {"instrument_class": "a label; no charge depends on it"},
+}
+
+#: Columns that state something a rule would act on and that this version accepts but
+#: does not apply: ``{table: {column: what happens instead}}``. A firm that supplies a
+#: value other than the default gets a DQ025 warning quoting the text, because an
+#: election that is silently not honoured reads as one that was.
+NOT_APPLIED_COLUMNS: dict[str, dict[str, str]] = {
+    "collateral": {
+        "credit_event_reduction": "the restructuring cut applies to credit protection only: "
+        "set includes_restructuring on the guarantee (CRR / PS1/26 Art. 216(1))",
+    },
+    "ccr.trades": {
+        "delta": "the supervisory delta is calculated from is_long and the option or tranche "
+        "terms (CRR Art. 279a)",
+        "payment_leg_index_id": "basis transactions are not put in a hedging set of their own "
+        "(CRR Art. 277a(2)); the trade stays in its asset class's ordinary set",
+    },
+    "ccr.margin_agreements": {
+        "is_segregated_im": "segregation is read from the margin itself: leave segregated "
+        "posted margin out of nica (CRR Art. 272(12a))",
+    },
+    "ccr.ccr_collateral": {
+        "haircut_override": "only the Art. 224 supervisory haircuts may be used (CRR "
+        "Art. 276(1)(d))",
+    },
+    "ccr.failed_trades": {
+        "is_repo_or_sec_lending": "the Art. 378 exclusion is not applied and the row is "
+        "charged: leave repos and securities lending out of this table",
+        "is_immaterial": "the Art. 379(2) 100% weight is not applied; the row takes the "
+        "standard Table 2 treatment",
+        "elect_cet1_deduction": "the Art. 379(3) deduction is not applied; the row keeps its "
+        "1,250% weight",
+        "system_wide_failure_waiver": "the Art. 380 waiver is not applied and the row is "
+        "charged: leave waived trades out of this table",
+    },
+}
+
+#: Property facts on ``collateral`` rows, which only a real-estate row can state: the
+#: hierarchy stage reads them from ``REAL_ESTATE_COLLATERAL_TYPES`` rows alone (P1.536,
+#: P1.502). Stated on any other row they are not applied, and the firm is told (DQ025).
+PROPERTY_ROW_COLUMNS: tuple[str, ...] = ("property_ltv", "property_type", "is_adc")
+
+_NO_CURRENCY = "it is read as the reporting currency, with no conversion and no mismatch"
+_NO_MATURITY = (
+    "an IRB exposure takes the default maturity of 2.5 years, which understates a longer one"
+)
+_DEBT_SECURITIES = frozenset(
+    {
+        *BOND_COLLATERAL_TYPES,
+        "government_bond",
+        "govt_bond",
+        "sovereign_bond",
+        "gilt",
+        "corporate_bond",
+        "corp_bond",
+        "securitisation",
+    }
+)
+
+#: The empty values the run replaces with a reading of its own: ``{table: rules}``. Each
+#: was measured on 2026-12-22 by emptying the value on a priced book: capital moved and no
+#: finding said so. A null that means "does not apply" does not belong here, nor does one
+#: with a finding of its own (``loans.drawn_amount`` DQ001, ``facilities.limit`` HIE006,
+#: ``collateral.currency`` CRM023, a missing ``risk_type`` DQ016, a missing
+#: ``property_ltv`` RE006, a derivative ``notional`` CCR035 / CCR038). Read by
+#: ``contracts/input_value_checks.py`` (DQ027).
+UNSTATED_INPUTS: dict[str, tuple[UnstatedInput, ...]] = {
+    "facilities": (
+        UnstatedInput(column="currency", treatment=_NO_CURRENCY),
+        UnstatedInput(
+            column="maturity_date",
+            treatment=_NO_MATURITY,
+            unless=("effective_maturity", "facility_termination_date"),
+            only_with_table="model_permissions",
+        ),
+    ),
+    "loans": (
+        UnstatedInput(column="currency", treatment=_NO_CURRENCY),
+        UnstatedInput(
+            column="maturity_date",
+            treatment=_NO_MATURITY,
+            unless=("effective_maturity",),
+            only_with_table="model_permissions",
+        ),
+    ),
+    "contingents": (
+        UnstatedInput(
+            column="nominal_amount",
+            treatment="the item has no exposure value and adds nothing",
+            understates=True,
+        ),
+        UnstatedInput(column="currency", treatment=_NO_CURRENCY),
+        UnstatedInput(
+            column="maturity_date",
+            treatment=_NO_MATURITY,
+            unless=("effective_maturity",),
+            only_with_table="model_permissions",
+        ),
+    ),
+    "collateral": (
+        UnstatedInput(
+            column="market_value",
+            treatment="the item is worth nothing as protection",
+            unless=("pledge_percentage",),
+        ),
+        UnstatedInput(
+            column="residual_maturity_years",
+            treatment="the security takes the haircut of the longest maturity band and is "
+            "treated as outlasting the exposure",
+            unless=("maturity_date",),
+            only_where=("collateral_type", _DEBT_SECURITIES),
+        ),
+    ),
+    "guarantees": (
+        UnstatedInput(
+            column="amount_covered",
+            treatment="the guarantee covers nothing",
+            unless=("percentage_covered",),
+        ),
+        UnstatedInput(column="currency", treatment=_NO_CURRENCY),
+        UnstatedInput(
+            column="maturity_date",
+            treatment="the protection is treated as lasting as long as the exposure (CRR / "
+            "PS1/26 Art. 238), with no maturity mismatch",
+        ),
+    ),
+    "provisions": (
+        UnstatedInput(column="amount", treatment="the provision is not taken into account"),
+        UnstatedInput(column="currency", treatment=_NO_CURRENCY),
+    ),
+    "ratings": (
+        UnstatedInput(
+            column="pd",
+            treatment="the rating supports no IRB treatment that needs a PD, and the "
+            "exposures it covers are standardised",
+            only_where=("rating_type", frozenset({"internal"})),
+            only_with_table="model_permissions",
+            # A pool of purchased receivables takes its PD from its loss estimate
+            # (CRR / PS1/26 Art. 160(2), 160(6)); its rating row carries the model only.
+            unless_exposures_state=("el_estimate", "el_dilution_estimate"),
+            # Slotting reads a category, not a PD (CRR / PS1/26 Art. 153(5)).
+            unless_in_table="specialised_lending",
+        ),
+        UnstatedInput(
+            column="cqs",
+            treatment="the counterparty is treated as unrated",
+            only_where=("rating_type", frozenset({"external"})),
+        ),
+    ),
+    "equity_exposures": (
+        UnstatedInput(
+            column="fair_value",
+            treatment="the holding has no exposure value and adds nothing",
+            understates=True,
+            unless=("carrying_value",),
+        ),
+        UnstatedInput(column="currency", treatment=_NO_CURRENCY),
+    ),
+    "ccr.trades": (
+        UnstatedInput(
+            column="maturity_date",
+            treatment="an interest-rate or credit trade gets no add-on, and any other trade "
+            "the shortest maturity factor",
+            understates=True,
+        ),
+    ),
+    "ccr.failed_trades": (
+        UnstatedInput(
+            column="working_days_past_due",
+            treatment="the trade is not charged",
+            understates=True,
+        ),
+        UnstatedInput(
+            column="agreed_settlement_price",
+            treatment="the trade has no price difference and is not charged",
+            understates=True,
+            only_where=("settlement_type", frozenset({"dvp"})),
+        ),
+        UnstatedInput(
+            column="current_market_value",
+            treatment="the trade has no price difference and is not charged",
+            understates=True,
+            only_where=("settlement_type", frozenset({"dvp"})),
+        ),
+    ),
+    "sft.trades": (
+        UnstatedInput(
+            column="notional",
+            treatment="the trade has no exposure value and adds nothing",
+            understates=True,
+        ),
+    ),
+}
+
+#: String columns that hold an ISO 4217 currency or ISO 3166 country code, by table. The
+#: engine compares them with upper-case codes, so the input gate trims and upper-cases
+#: them (``contracts/input_spelling.py``); ``gb`` otherwise read as a foreign country.
+ISO_CODE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "facilities": ("currency", "funding_currency"),
+    "loans": ("currency", "funding_currency"),
+    "contingents": ("currency", "funding_currency"),
+    "counterparties": ("country_code", "borrower_income_currency", "local_currency"),
+    "collateral": ("currency", "property_country_code"),
+    "guarantees": ("currency",),
+    "provisions": ("currency",),
+    "equity_exposures": ("currency",),
+    "fx_rates": ("currency_from", "currency_to"),
+    "ccr.trades": ("currency", "currency_leg2"),
+    "ccr.ccr_collateral": ("currency",),
+    "sft.trades": ("currency",),
+    "sft.collateral": ("currency",),
+}
+
 #: Natural key per table — the column whose value NAMES the offending row in a
 #: domain-violation error. Absent for tables with no single-column identity
 #: (the mapping tables); the gate then reports one aggregate error per column
@@ -3658,14 +3964,13 @@ TABLE_KEY_COLUMNS: dict[str, str] = {
 }
 
 #: Input tables whose natural key must identify AT MOST ONE input row, and the
-#: column that key lives in. Read by
+#: column or columns that key lives in. Read by
 #: ``contracts/validation.py::validate_duplicate_keys``.
 #:
 #: Deliberately NOT derived from :data:`TABLE_KEY_COLUMNS`, which answers a
 #: different question — *which column NAMES the offending row in an error* —
 #: and includes columns that are legitimately repeated: ``fx_rates`` is keyed
-#: there on ``currency_from`` (one row per currency PAIR) and
-#: ``specialised_lending`` on ``counterparty_reference``. Uniqueness is a
+#: there on ``currency_from`` (one row per currency PAIR). Uniqueness is a
 #: separate claim about each table and is stated separately.
 #:
 #: The tables listed are those where a repeat is silent data loss or silent
@@ -3700,6 +4005,12 @@ TABLE_KEY_COLUMNS: dict[str, str] = {
 #:   (``contracts/errors.py::duplicate_collateral_reference_error``). Null
 #:   references (e.g. a life-insurance policy row) are not keys and stay legal.
 #:
+#: - ``specialised_lending`` (one slotting row per obligor), ``equity_exposures``,
+#:   ``ciu_holdings`` (one row per fund and holding), and the derivative, SFT and
+#:   failed-trade tables: nothing de-duplicates these, so a row supplied twice is
+#:   counted twice (an equity holding, a trade) or multiplies what joins to it (a
+#:   slotting row, a netting set). Each was measured silent on 2026-12-22.
+#:
 #: ``guarantees`` is deliberately absent: rows sharing a ``guarantee_reference``
 #: are ONE contract with one cap (the pool / aggregate-cap form, Art. 233(1)),
 #: valued once by ``engine/crm/protection_value.py``; inconsistent sharing is
@@ -3707,13 +4018,44 @@ TABLE_KEY_COLUMNS: dict[str, str] = {
 #: ``collateral`` is the documented contract: a shared ``guarantee_reference``
 #: is the pool form, while a shared ``collateral_reference`` is no documented
 #: form at all (the M:N form is ``collateral_links``).
-TABLE_UNIQUE_KEYS: dict[str, str] = {
-    "loans": "loan_reference",
-    "contingents": "contingent_reference",
-    "facilities": "facility_reference",
-    "counterparties": "counterparty_reference",
-    "collateral": "collateral_reference",
+TABLE_UNIQUE_KEYS: dict[str, tuple[str, ...]] = {
+    "loans": ("loan_reference",),
+    "contingents": ("contingent_reference",),
+    "facilities": ("facility_reference",),
+    "counterparties": ("counterparty_reference",),
+    "collateral": ("collateral_reference",),
+    "specialised_lending": ("counterparty_reference",),
+    "equity_exposures": ("exposure_reference",),
+    "ciu_holdings": ("fund_reference", "holding_reference"),
+    "ccr.trades": ("trade_id",),
+    "ccr.netting_sets": ("netting_set_id",),
+    "ccr.margin_agreements": ("margin_agreement_id",),
+    "ccr.ccr_collateral": ("ccr_collateral_reference",),
+    "ccr.failed_trades": ("failed_trade_id",),
+    "ccr.default_fund_contributions": ("contribution_id",),
+    "sft.trades": ("trade_id",),
+    "sft.collateral": ("sft_collateral_reference",),
 }
+
+#: The :data:`TABLE_UNIQUE_KEYS` tables whose key names an obligor, so the finding goes
+#: on ``counterparty_reference``; and those whose repeated row is counted, or joined,
+#: once per row (their finding says so: ``errors.py::repeated_input_row_error``).
+OBLIGOR_KEYED_TABLES = frozenset({"counterparties", "specialised_lending"})
+TABLES_COUNTED_PER_ROW = frozenset(
+    {
+        "specialised_lending",
+        "equity_exposures",
+        "ciu_holdings",
+        "ccr.trades",
+        "ccr.netting_sets",
+        "ccr.margin_agreements",
+        "ccr.ccr_collateral",
+        "ccr.failed_trades",
+        "ccr.default_fund_contributions",
+        "sft.trades",
+        "sft.collateral",
+    }
+)
 
 #: The exposure_reference NAMESPACES: every input whose key becomes an exposure
 #: row's ``exposure_reference``, as ``bundle_frames`` key -> (key column, prefix
@@ -3885,72 +4227,23 @@ _EXPOSURE_BENEFICIARY_LEVELS = (
 )
 
 #: The steps that read a collateral item's OWN pair although ``collateral_links``
-#: lists it. The link allocator expands a listed item at CRM step 3.7; each step
-#: below reads the collateral table before that, or takes the row out of the
-#: frame the allocator sees, and none of them reads the links. So a linked item
-#: any of them reads is checked by its own pair, with that step's reason — and
-#: only those: a plain linked cash or bond item is read by the allocator alone.
+#: lists it. The link allocator expands a listed item at CRM step 3.7. A step that
+#: reads the collateral table before that, or takes the row out of the frame the
+#: allocator sees, and does not read the links, is named here, so the item's own
+#: pair is checked with that step's reason.
 #:
-#: A linked REAL-ESTATE item is not among them. With link splitting on, the
-#: hierarchy stage's property enrichment — the coverage that classes an exposure
-#: as secured by real estate, the LTV join and the derived LTV — reads a view in
-#: which each such item is one row per link and its own pair is dropped
-#: (P1.450, ``engine/hierarchy/re_links.py::expand_real_estate_links``, the same
-#: switch as the allocator). Its property reaches every exposure the links name
-#: whatever its own pair says, so the pair is the allocator's alone and not
-#: checked; the links are CRM010's. Only an item whose ``collateral_type`` is
-#: not ``real_estate`` (lower-cased, so a synonym such as
-#: ``residential_property`` too — the view's own test) and that carries a
-#: ``property_ltv`` is still read by its pair there: the view passes it through.
+#: There is one, the third-party-deposit split. The two others read a listed item
+#: through its links: the hierarchy stage's property enrichment (P1.450,
+#: ``engine/hierarchy/re_links.py::expand_real_estate_links``; it reads
+#: ``real_estate`` items only, P1.502) and the own-issue gate (P1.501,
+#: ``engine/crm/own_issue.py``).
 #:
-#: The three steps below do not read the links, so a pair that resolves does not
-#: by itself cover every exposure the links name. A pair naming ONE exposure
-#: leaves the other link beneficiaries unread by the step, and the gate cannot
-#: see that: it checks that the pair resolves, not what it covers. A facility-
-#: or counterparty-level pair whose level holds every exposure the links name
-#: covers them all. Each reason says so, because the remedy for a broken pair is
-#: to choose that level, not to name one of the links. Two engine gaps sit
-#: behind these readers and are not the gate's to close: the own-issue gate
-#: finds its obligor from the pair, not from the link beneficiaries the item
-#: actually secures; and a ``collateral_links`` row naming a third-party
-#: deposit is not used, because the deposit has left the frame the allocator
-#: expands - the CRM stage drops the row and reports it as CRM032, whether or
-#: not the pair resolves (P1.494, owner decision 2026-11-30: own pair only),
-#: unless the reference is also stated on a row that is not a deposit (DQ004),
-#: whose split keeps the links.
+#: A ``collateral_links`` row naming a third-party deposit is not used, because the
+#: deposit has left the frame the allocator expands - the CRM stage drops the row
+#: and reports it as CRM032, whether or not the pair resolves (P1.494, owner
+#: decision 2026-11-30: own pair only), unless the reference is also stated on a
+#: row that is not a deposit (DQ004), whose split keeps the links.
 _COLLATERAL_OWN_PAIR_READERS = (
-    OwnPairReader(
-        when=(
-            RowTest(column="property_ltv"),
-            RowTest(column="collateral_type", values=frozenset({"real_estate"}), excluded=True),
-        ),
-        reason=(
-            "The hierarchy stage joins this item's property_ltv onto the exposures "
-            "this pair names, not onto the links' beneficiaries: only a real-estate "
-            "item is read through its links (engine/hierarchy/enrich.py::"
-            "add_collateral_ltv, engine/hierarchy/re_links.py). A pair that names no "
-            "exposure gives none of them the loan-to-value a real-estate risk "
-            "weight is read from. A pair naming one of them gives it to that one "
-            "only; name the facility or counterparty that holds all of them."
-        ),
-    ),
-    OwnPairReader(
-        when=(RowTest(column="issuer_counterparty_reference"),),
-        decisive=False,
-        reason=(
-            "The own-issue gate (CRM015; CRR / PS1/26 Art. 207(2): securities "
-            "issued by the obligor or a related group entity are not eligible "
-            "collateral) finds the obligor from this pair, before the links are "
-            "expanded (engine/crm/processor.py::_apply_own_issue_collateral_gate). "
-            "This pair names no exposure, so the gate could not run on the item. "
-            "If the issuer is an obligor the links name, or in that obligor's "
-            "group, the item gives relief through its links that Art. 207(2) "
-            "forbids. Issued by an unrelated party, the item is recognised "
-            "correctly. The input gate cannot tell which: the hierarchy stage "
-            "resolves the group. Name the exposure, facility or counterparty the "
-            "item secures, so the check runs."
-        ),
-    ),
     OwnPairReader(
         when=(
             RowTest(
@@ -4242,7 +4535,7 @@ COLUMN_VALUE_CONSTRAINTS: dict[str, dict[str, set[str]]] = {
     "loans": {
         "seniority": VALID_SENIORITY,
         "purchased_receivables_subtype": VALID_PURCHASED_RECEIVABLES_SUBTYPES,
-        "exposure_collateral_type": VALID_COLLATERAL_TYPES,
+        "exposure_collateral_type": VALID_SECURITY_LENT_TYPES,
     },
     "contingents": {
         "seniority": VALID_SENIORITY,
@@ -4251,7 +4544,7 @@ COLUMN_VALUE_CONSTRAINTS: dict[str, dict[str, set[str]]] = {
         "underlying_risk_type": LENDING_RISK_TYPES_ACCEPTED,
         "obs_product": VALID_OBS_PRODUCTS_ACCEPTED,
         "purchased_receivables_subtype": VALID_PURCHASED_RECEIVABLES_SUBTYPES,
-        "exposure_collateral_type": VALID_COLLATERAL_TYPES,
+        "exposure_collateral_type": VALID_SECURITY_LENT_TYPES,
     },
     "counterparties": {
         "entity_type": VALID_ENTITY_TYPES,
@@ -4336,6 +4629,7 @@ COLUMN_VALUE_CONSTRAINTS: dict[str, dict[str, set[str]]] = {
     # value would silently mis-floor the Art. 285 margin period of risk. Keyed
     # ``sft.trades`` (the bundle_frames name; ``sft_trades`` until review CC-06).
     "sft.trades": {
+        "exposure_collateral_type": VALID_SECURITY_LENT_TYPES,
         "mpor_floor_category": VALID_MPOR_FLOOR_CATEGORIES,
     },
     # CRR Art. 378 / 379 — the failed-trade branch discriminator (CC-09).

@@ -87,7 +87,7 @@ class TestP1270CrrOwnIssue:
         result = _run("crr_own_issue")
         warnings = _crm015(result)
         assert len(warnings) == 1
-        assert warnings[0].regulatory_reference == "CRR Art. 194(4)"
+        assert warnings[0].regulatory_reference == "CRR / PS1/26 Art. 207(2)"
 
     def test_own_issue_rwa_exceeds_third_party(self) -> None:
         """The issuer flag alone must change RWA (guards against a no-op gate)."""

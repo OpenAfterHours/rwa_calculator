@@ -10,8 +10,15 @@ Counterparty hierarchy resolution, rating inheritance, and exposure class determ
 
 The calculator resolves parent-child relationships between counterparties using `org_mappings`:
 
-- Child counterparties inherit ratings from their parent when they lack their own
-- The hierarchy is traversed upward until a rated entity is found
+- A counterparty in an organisation, with no external rating of its own, takes its ultimate
+  parent's external rating
+- A counterparty in an organisation, with no internal rating of its own, takes its ultimate
+  parent's PD and model. This is the firm's election (P1.464, 2026-12-22): CRR / PS1/26
+  Art. 172(1)(d) rate each legal entity by itself. The run names the counterparties
+  concerned in one warning (`HIE008`), and `internal_rating_inherited_from` in the
+  classification audit names the parent
+- A counterparty in no organisation, with no internal rating, goes to the Standardised
+  Approach
 
 ### Multi-Rating Resolution (CRR Art. 138)
 
@@ -884,9 +891,10 @@ conjunction of:
   completed income-producing or owner-occupied building).
 
 **Current implementation.** `is_adc` is derived by the classifier
-(`engine/classify/attributes.py::_build_is_adc_expr`) from three signals —
+(`engine/classify/attributes.py::_build_is_adc_expr`) from four signals —
 the loan/facility `is_under_construction` flag, a development-finance
-`product_type`, or an `is_adc=True` on any real-estate **collateral** row
+`product_type`, a loan-row `property_type` of `adc`, or an `is_adc=True` or
+`property_type` of `adc` on any real-estate **collateral** row
 linked to the exposure (direct, facility or counterparty level, any-True per
 beneficiary; carried by the hierarchy stage as `re_collateral_is_adc`) — all
 behind the definition's corporate / SPE gate, so a natural person's

@@ -174,9 +174,10 @@ def _ba_cva_roll_up(
 ) -> tuple[BaCvaResult | None, list[CalculationError]]:
     """Compute the portfolio BA-CVA result and its coverage warnings.
 
-    Out of scope — ``(None, [])`` — when the regime disables the ``cva_ba_cva``
-    pack Feature (CRR; the regime gate is a cited pack Feature, never a
-    ``config.is_basel_3_1`` branch) or the firm has no derivative or SFT book.
+    Out of scope — ``(None, [])`` — when the firm has no derivative or SFT book.
+    Where the regime disables the ``cva_ba_cva`` pack Feature (CRR; the regime gate
+    is a cited pack Feature, never a ``config.is_basel_3_1`` branch) there is no
+    result, and a CCR042 WARNING says that the CRR requirement is not calculated.
     A covered counterparty missing from the
     BA-CVA counterparty input is named by a CCR030 WARNING (CC-16) — including
     the case where no CVA input was supplied at all. The returned :class:`BaCvaResult` carries both the RWEA and the
@@ -193,13 +194,16 @@ def _ba_cva_roll_up(
     data = ctx.get(RAW_DATA)
     if data.ccr is None and data.sft is None:
         return None, []
-    if not rulepack.pack.feature("cva_ba_cva"):
-        logger.debug("cva_ba_cva feature disabled for regime - skipping BA-CVA roll-up")
-        return None, []
-
-    from rwa_calc.engine.cva import compute_ba_cva_rwa, uncovered_cva_counterparty_errors
+    from rwa_calc.engine.cva import (
+        compute_ba_cva_rwa,
+        crr_cva_not_calculated_errors,
+        uncovered_cva_counterparty_errors,
+    )
 
     ccr_rows = branches.filter(pl.col("exposure_reference").str.starts_with(_CCR_EXPOSURE_PREFIX))
+    if not rulepack.pack.feature("cva_ba_cva"):
+        return None, crr_cva_not_calculated_errors(ccr_rows)
+
     errors = uncovered_cva_counterparty_errors(ccr_rows, data.cva_counterparties)
     if errors:
         logger.warning(

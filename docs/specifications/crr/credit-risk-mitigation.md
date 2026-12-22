@@ -1667,7 +1667,7 @@ unfunded protection is applied to the original exposure (Part 3).
 
     A link whose item is not in the allocator's input at all - a null `collateral_reference`
     or no collateral row (the input gate's **CRM009** ERROR), or an item the CRM stage
-    removed before the split (own-issue collateral, CRM015) - gets no slice: the item has no
+    removed before the split (own-issue collateral with no other link left, CRM015) - gets no slice: the item has no
     supply, the other items' split is unchanged, and the allocator records one rolled-up
     **CRM009** WARNING naming the items (a null as `(null)`).
     Before P1.494 such a link failed the whole CRM stage and the run returned no results.

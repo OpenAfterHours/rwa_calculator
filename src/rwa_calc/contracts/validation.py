@@ -17,6 +17,8 @@ Key responsibilities:
   ``validate_column_values`` against ``COLUMN_VALUE_CONSTRAINTS``, which is
   itself derived from the same declarations
 - Non-finite (NaN / +-inf) input scrubbing
+- Values supplied but not applied (DQ025) and empty values the run fills in itself
+  (DQ027), ``contracts/input_value_checks.py``
 - Declared referential integrity — single-parent links and the polymorphic
   ``beneficiary_type`` / ``beneficiary_reference`` links of collateral,
   guarantees and provisions (DQ005 / DQ001), and the collateral-link table's
@@ -54,7 +56,6 @@ References:
 
 from __future__ import annotations
 
-import dataclasses
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -65,6 +66,8 @@ from watchfire import cites
 from rwa_calc.contracts.ccr_input_checks import (
     ccr_fx_second_leg_errors,
     ccr_fx_second_leg_findings,
+    ccr_missing_notional_errors,
+    ccr_missing_notional_findings,
     ccr_notional_limb_errors,
     ccr_notional_limb_findings,
     ccr_trade_errors,
@@ -108,11 +111,13 @@ from rwa_calc.contracts.errors import (
     non_finite_raw_input_error,
     orphan_beneficiary_error,
     orphan_reference_error,
+    repeated_input_row_error,
     unconfirmed_undrawn_beneficiary_warning,
     unresolved_beneficiary_type_error,
     unresolved_obs_risk_type_warning,
     unsupported_ciu_holding_class_warning,
 )
+from rwa_calc.contracts.input_value_checks import input_value_check
 from rwa_calc.contracts.reporting_scope import analyse_mapping, analyse_registry, membership
 from rwa_calc.data.column_spec import PolymorphicForeignKey
 from rwa_calc.domain.branch_reasons import (
@@ -660,6 +665,11 @@ def validate_bundle_values(
         checks.extend(
             _table_checks(lf, table_name, constraints.get(table_name, {}), columns[table_name])
         )
+        # Values supplied but not applied (DQ025), and empty values the run fills in
+        # with a reading of its own (DQ027).
+        value_check = input_value_check(table_name, frames, columns)
+        if value_check is not None:
+            checks.append(_TableCheck(plan=value_check.plan, decode=value_check.decode))
     # SA-CCR trade inputs that engine/ccr prices with a conservative fallback
     # (CCR021 risk category, CCR022 risk factor, CCR023 orphan trade). A
     # cross-table plan (trades + netting sets) riding the same single collect.
@@ -684,6 +694,15 @@ def validate_bundle_values(
     )
     if fx_leg_findings is not None:
         checks.append(_TableCheck(plan=fx_leg_findings, decode=ccr_fx_second_leg_errors))
+    # Interest-rate, credit, FX and other-risks trades with no notional to form an
+    # Art. 279b(1) adjusted notional from: a zero add-on (CCR038), P1.506.
+    missing_notional = ccr_missing_notional_findings(
+        bundle,
+        columns.get("ccr.trades", frozenset()),
+        base_currency=None if config is None else config.base_currency,
+    )
+    if missing_notional is not None:
+        checks.append(_TableCheck(plan=missing_notional, decode=ccr_missing_notional_errors))
     if config is not None:
         fx_check = _validate_missing_fx_rates(frames, columns, config)
         if fx_check is not None:
@@ -1279,10 +1298,6 @@ _KIND_UNCONFIRMED = "unconfirmed"
 #: The column a polymorphic plan carries the reasons in when a side table lists
 #: the row but an earlier engine step still reads its own pair (``_unsuperseded``).
 _STILL_READ = "_still_read"
-#: True on a row whose broken pair is certainly a loss (an ERROR): every row the
-#: side table does not supersede, and a superseded one a decisive step reads.
-#: False on a superseded row read only by a non-decisive step (a WARNING).
-_DECISIVE = "_decisive"
 #: True on a row whose finding — whether there is one, its wording or its
 #: severity — turns on the run's configuration: a row a switchable side table
 #: lists (``SupersedingTable.switch``), or a pointer at a facility's undrawn row
@@ -1443,16 +1458,13 @@ def validate_referential_integrity(
     ``collateral_links``) are left out while the engine uses that table
     (:func:`_unsuperseded`) — their links are CRM010's to check — except where
     an engine step that runs before the links are expanded still reads the
-    row's own pair (``SupersedingTable.still_read_by``: the LTV join for a
-    non-real-estate item, the own-issue gate, the third-party-deposit split; a
-    linked real-estate item's property is read through its links, P1.450).
-    Those rows are checked, and the finding names that step. Two polymorphic findings are
-    WARNINGs, because the input cannot settle the loss. One is a pointer at a
-    facility's undrawn row — plain, a Facility Share candidate or a Multiple
-    Option Facility's sub-line or residual — the input cannot confirm will be
-    minted (:func:`_facility_undrawn_rows`). The other is a superseded row read only
-    by the own-issue gate, which could not run but might not have excluded the
-    item (``OwnPairReader.decisive``).
+    row's own pair (``SupersedingTable.still_read_by``: the third-party-deposit
+    split; a linked item's property and its issuer are read through its links,
+    P1.450 and P1.501). Those rows are checked, and the finding names that step.
+    One polymorphic finding is a WARNING, because the input cannot settle the
+    loss: a pointer at a facility's undrawn row — plain, a Facility Share
+    candidate or a Multiple Option Facility's sub-line or residual — the input
+    cannot confirm will be minted (:func:`_facility_undrawn_rows`).
 
     The gate runs twice on the file path: configless in the loader, then with
     the run's configuration at the pipeline entry, which keeps only the errors
@@ -1636,24 +1648,29 @@ def validate_duplicate_keys(
     Returns:
         List of CalculationError objects (empty when every key is unique).
     """
-    from rwa_calc.data.schemas import TABLE_UNIQUE_KEYS
+    from rwa_calc.data.schemas import (
+        OBLIGOR_KEYED_TABLES,
+        TABLE_UNIQUE_KEYS,
+        TABLES_COUNTED_PER_ROW,
+    )
 
     frames = bundle_frames(bundle)
     names = _table_column_names(frames) if columns is None else columns
     plans: list[pl.LazyFrame] = []
-    for table, key_column in TABLE_UNIQUE_KEYS.items():
+    for table, key_columns in TABLE_UNIQUE_KEYS.items():
         lf = frames.get(table)
-        if lf is None or key_column not in names[table]:
+        if lf is None or not names[table].issuperset(key_columns):
             continue
+        key = pl.concat_str([pl.col(name).cast(pl.String) for name in key_columns], separator=" / ")
         plans.append(
-            lf.select(pl.col(key_column).cast(pl.String).alias("_value"))
+            lf.select(key.alias("_value"))
             .drop_nulls()
             .group_by("_value")
             .len("_count")
             .filter(pl.col("_count") > 1)
             .with_columns(
                 pl.lit(table).alias("_table"),
-                pl.lit(key_column).alias("_column"),
+                pl.lit(" / ".join(key_columns)).alias("_column"),
                 pl.lit(_KIND_DUPLICATE).alias("_kind"),
             )
         )
@@ -1679,13 +1696,18 @@ def validate_duplicate_keys(
                 duplicate_collateral_reference_error(value=row["_value"], count=int(row["_count"]))
             )
             continue
+        duplicate_key_error = (
+            repeated_input_row_error
+            if row["_table"] in TABLES_COUNTED_PER_ROW
+            else duplicate_input_key_error
+        )
         errors.append(
-            duplicate_input_key_error(
+            duplicate_key_error(
                 table=row["_table"],
                 column=row["_column"],
                 value=row["_value"],
                 count=int(row["_count"]),
-                names_a_counterparty=row["_table"] == "counterparties",
+                names_a_counterparty=row["_table"] in OBLIGOR_KEYED_TABLES,
             )
         )
     return errors + collisions
@@ -1945,17 +1967,12 @@ def _unsuperseded(
     switch (when there is one) is on. Then a child row
     whose key the side table names is dropped — the link allocator rebuilds it
     from the side table — UNLESS a step in ``side.still_read_by`` reads it: the
-    hierarchy stage's LTV join (a non-real-estate item with a ``property_ltv``),
-    the own-issue gate and the third-party-deposit split read the row's own pair
-    before the links are expanded, so such a row is kept and :data:`_STILL_READ`
-    carries those steps' reasons. A linked real-estate item is none of these:
-    the property enrichment reads it through its links (P1.450).
+    third-party-deposit split takes a deposit out by its own pair before the
+    links are expanded, so such a row is kept and :data:`_STILL_READ` carries
+    that step's reason. The property enrichment and the own-issue gate read a
+    linked item through its links (P1.450, P1.501), so they keep no row.
     :data:`_STILL_READ` is null on every row read as a plain pointer — one the
     side table does not name, or every row when the side table is off.
-
-    :data:`_DECISIVE` is True on every plain row and on a kept row a decisive
-    step reads; it is False on a kept row read only by a non-decisive step (the
-    own-issue gate), whose finding is then a WARNING that the step could not run.
 
     A switched side table makes every row it names :data:`_CONFIG_BOUND`: with
     the switch off the row is a plain pointer, with it on it is superseded or
@@ -1965,7 +1982,6 @@ def _unsuperseded(
     """
     plain = child.with_columns(
         pl.lit(None, dtype=pl.String).alias(_STILL_READ),
-        pl.lit(value=True).alias(_DECISIVE),
         pl.lit(value=False).alias(_CONFIG_BOUND),
     )
     if side is None or side.key not in child_columns:
@@ -1994,7 +2010,6 @@ def _unsuperseded(
         if (read := _reader_expr(reader, child_columns)) is not None
     ]
     still_read = pl.lit(None, dtype=pl.String)
-    decisive_read = pl.lit(value=False)
     if readers:
         joined = pl.concat_str(
             [pl.when(read).then(pl.lit(reader.reason)) for reader, read in readers],
@@ -2002,14 +2017,10 @@ def _unsuperseded(
             ignore_nulls=True,
         )
         still_read = pl.when(pl.col("_listed") & (joined != "")).then(joined)
-        decisive = [read for reader, read in readers if reader.decisive]
-        if decisive:
-            decisive_read = pl.any_horizontal(decisive)
     return (
         child.join(named, left_on=key, right_on="_superseded", how="left")
         .with_columns(
             still_read.alias(_STILL_READ),
-            (pl.col("_listed").is_null() | decisive_read).alias(_DECISIVE),
             (pl.lit(bound) & pl.col("_listed").is_not_null()).alias(_CONFIG_BOUND),
         )
         .filter(pl.col("_listed").is_null() | pl.col(_STILL_READ).is_not_null())
@@ -2020,10 +2031,9 @@ def _unsuperseded(
 def _reader_expr(reader: OwnPairReader, columns: frozenset[str]) -> pl.Expr | None:
     """True on the rows ``reader``'s step reads; None when the table lacks a tested column.
 
-    Each :class:`~rwa_calc.data.column_spec.RowTest` is "is not null", a
-    lower-cased membership, or (``excluded``) its complement with nulls counted
-    in, as the engine step tests it; a column the table does not carry means the
-    step never runs on it (its own presence guard).
+    Each :class:`~rwa_calc.data.column_spec.RowTest` is "is not null" or a
+    lower-cased membership, as the engine step tests it; a column the table does
+    not carry means the step never runs on it (its own presence guard).
     """
     tests: list[pl.Expr] = []
     for test in reader.when:
@@ -2033,8 +2043,7 @@ def _reader_expr(reader: OwnPairReader, columns: frozenset[str]) -> pl.Expr | No
         if test.values is None:
             tests.append(column.is_not_null())
             continue
-        member = column.cast(pl.String).str.to_lowercase().is_in(sorted(test.values))
-        tests.append(~member.fill_null(value=False) if test.excluded else member)
+        tests.append(column.cast(pl.String).str.to_lowercase().is_in(sorted(test.values)))
     return pl.all_horizontal(tests)
 
 
@@ -3193,9 +3202,8 @@ def _polymorphic_plans(
     the engine's.
 
     ``child`` comes from :func:`_unsuperseded`, and each plan keeps its
-    :data:`_STILL_READ` and :data:`_DECISIVE` columns so a row a side table lists
-    is reported with the reason, and at the severity, of the step that still
-    reads it. :data:`_CONFIG_BOUND` is the row's own (a row a switched side table
+    :data:`_STILL_READ` column so a row a side table lists is reported with the
+    reason of the step that still reads it. :data:`_CONFIG_BOUND` is the row's own (a row a switched side table
     lists) or its target's (an undrawn row whose headroom turns on the FX switch).
     """
     universe, checkable = _reference_universe(frames, names, declaration, collided, known, undrawn)
@@ -3211,7 +3219,6 @@ def _polymorphic_plans(
         declared.alias("_type"),
         _read_as_expr(declaration, declared).alias("_read_as"),
         pl.col(_STILL_READ),
-        pl.col(_DECISIVE),
         pl.col(_CONFIG_BOUND),
     )
     supplied = rows.filter(pl.col("_value").is_not_null())
@@ -3273,8 +3280,7 @@ def _polymorphic_errors(
 
     Each row's reason is the declaration's, or — for a row a side table lists
     but an earlier step still reads by its own pair — :func:`_still_read_reason`.
-    A finding is a WARNING where the loss is not certain: an unconfirmed minted
-    row, or a superseded row only a non-decisive step reads (:data:`_DECISIVE`).
+    A finding is a WARNING where the loss is not certain: an unconfirmed minted row.
     """
     resolvable = ", ".join(sorted(declaration.values))
     on_type = column == declaration.discriminator
@@ -3295,18 +3301,17 @@ def _polymorphic_errors(
                 )
             )
             continue
-        error = _polymorphic_error(
-            declaration=declaration,
-            table=table,
-            column=column,
-            kind=kind,
-            row=row,
-            resolvable=resolvable,
-            reason=reason,
+        errors.append(
+            _polymorphic_error(
+                declaration=declaration,
+                table=table,
+                column=column,
+                kind=kind,
+                row=row,
+                resolvable=resolvable,
+                reason=reason,
+            )
         )
-        if not row.get(_DECISIVE, True):
-            error = dataclasses.replace(error, severity=ErrorSeverity.WARNING)
-        errors.append(error)
 
     omitted = rows.slice(sampled.height)
     if omitted.height:
@@ -3318,7 +3323,6 @@ def _polymorphic_errors(
             detail = "name no level this table resolves"
         else:
             detail = "resolve to no row of their level"
-        certain = kind != _KIND_UNCONFIRMED and bool(omitted[_DECISIVE].any())
         errors.append(
             CalculationError(
                 code=ERROR_MISSING_FIELD if kind == _KIND_ABSENT else ERROR_ORPHAN_REFERENCE,
@@ -3326,7 +3330,9 @@ def _polymorphic_errors(
                     f"[{table}] '{column}': {omitted.height} additional row(s) that {detail} "
                     f"omitted beyond sample_cap={sample_cap}"
                 ),
-                severity=ErrorSeverity.ERROR if certain else ErrorSeverity.WARNING,
+                severity=(
+                    ErrorSeverity.WARNING if kind == _KIND_UNCONFIRMED else ErrorSeverity.ERROR
+                ),
                 category=ErrorCategory.DATA_QUALITY,
                 regulatory_reference=declaration.reason,
                 field_name=column,

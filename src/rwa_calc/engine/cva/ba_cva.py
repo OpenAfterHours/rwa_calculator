@@ -82,6 +82,7 @@ import polars as pl
 from watchfire import cites
 
 from rwa_calc.contracts.errors import (
+    ERROR_CRR_CVA_NOT_CALCULATED,
     ERROR_CVA_COUNTERPARTY_NOT_SUPPLIED,
     ERROR_CVA_NETTING_SET_TERMS_INVALID,
     CalculationError,
@@ -258,6 +259,37 @@ def uncovered_cva_counterparty_errors(
             field_name="cva_counterparties",
         )
         for ref in missing["counterparty_reference"].to_list()
+    ]
+
+
+def crr_cva_not_calculated_errors(ccr_exposures: pl.LazyFrame) -> list[CalculationError]:
+    """Say that a CRR run with covered transactions leaves their CVA requirement out.
+
+    CRR Art. 382(1) requires own funds for CVA risk on all OTC derivatives. The Art. 384
+    standardised method is not implemented (P7.9), so the run names the gap rather than
+    report a total that reads as complete.
+    """
+    covered = _collect_sums(
+        _covered_rows(ccr_exposures).select("counterparty_reference").unique().sort(pl.all())
+    )
+    if covered is None:
+        return []
+    count = covered.height
+    return [
+        CalculationError(
+            code=ERROR_CRR_CVA_NOT_CALCULATED,
+            message=(
+                f"CVA own funds are not calculated in a CRR run. {count} counterparty(ies) "
+                "have OTC derivatives, so total RWEA and C 02.00 row 0640 leave out the "
+                "CRR Art. 384 requirement. Add your own figure, less any transactions "
+                "Art. 382(3) and (4) exempt."
+            ),
+            severity=ErrorSeverity.WARNING,
+            category=ErrorCategory.BUSINESS_RULE,
+            regulatory_reference="CRR Art. 382(1), 384",
+            field_name="cva_rwa",
+            actual_value=str(count),
+        )
     ]
 
 
@@ -587,4 +619,9 @@ def _has_eligible_hedge(cva_hedges: pl.LazyFrame) -> bool:
     return int(eligible.item(0, "n") or 0) > 0
 
 
-__all__ = ["BaCvaResult", "compute_ba_cva_rwa", "uncovered_cva_counterparty_errors"]
+__all__ = [
+    "BaCvaResult",
+    "compute_ba_cva_rwa",
+    "crr_cva_not_calculated_errors",
+    "uncovered_cva_counterparty_errors",
+]

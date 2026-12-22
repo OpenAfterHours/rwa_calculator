@@ -1944,7 +1944,7 @@ Basel 3.1 OF 08.05 uses dated opening obligors, default events and signed observ
 
 For Article 180(1)(f) models, OF 08.05.1 adds the firm's approved PD ranges and each nominated ECAI's applicable rating equivalent. The PRA001 filing uses separate open-row tables for the range and the agency-specific text. [PRA Annex II, sections 3.3.7 and 3.3.8](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/annex-ii-reporting-instructions.pdf)
 
-The CRR C 08.05 generator reads its existing `prior_year_obligor_count` and `historical_annual_default_rate` columns when available and uses its single-period estimates otherwise.
+The CRR C 08.05 generator reads its existing `prior_year_obligor_count` and `historical_annual_default_rate` columns when available. Otherwise it estimates cols 0020 and 0050 from today's obligors, and the return's messages say so.
 
 
 ---
@@ -2196,6 +2196,23 @@ OF 08.07 Total (the sum of rows 0180-0250) and CRR row 0050 while staying in the
 book — on the registered `b31/re-split` run OF 08.07 r0260 c0020 read 4,625,000
 against a 9,500,000 book. The derivation is `reporting/kernel/art147.py`, shared
 with Pillar 3 CR6-A and CMS2.
+
+### Why an exposure is on the Standardised Approach
+
+Four places split the Standardised exposures by the reason for that approach: C 07.00 rows
+0050 and 0060, C 08.07 cols 0030 and 0040, OF 08.07 cols 0070 to 0140 and UKB CR6-A. They
+read one answer (`reporting/kernel/sa_use_reason.py`). An exposure is under a roll-out plan
+where the permission that covers it says so (`model_permissions.ppu_reason` of
+`art_148_rollout`) or the exposure does (`is_under_irb_rollout`). Where the two contradict,
+the return's messages name the rows.
+
+OF 08.07 splits the Standardised RWEA by the PS1/26 reason: Art. 150(1)(e) in col 0070,
+(k)(i) to (iii) in cols 0080 to 0100, (l)(i) and (ii) in cols 0110 and 0120, a roll-out plan
+in col 0130, and anything else in col 0140. The reasons deleted from the CRR, and an exposure
+with no reason, are in col 0140.
+
+OF 08.07 is left out when the run holds no IRB exposure and does not say whether the firm has
+an IRB permission. The return's messages say so.
 
 ---
 
@@ -2560,6 +2577,22 @@ and once per material country.
 | **Scope of use (08.07)** | 5 columns, 17 rows by exposure class | 18 columns (adds RWEA breakdown + materiality), roll-out classes |
 | **Geo SA (09.01)** | 13 columns (incl. supporting factors) | 10 columns (factors removed), adds SL and RE sub-rows |
 | **Geo IRB (09.02)** | 17 columns (incl. supporting factors) | 15 columns (factors removed), adds corporate/retail sub-rows, removes equity |
+
+## Cells to complete by hand
+
+A run holds one date and one calculation. These cells need something else, so check or fill
+them before you file. The return's messages name the ones marked with a star.
+
+| Template | Cells | What is missing |
+|---|---|---|
+| C 02.00 (CRR) | row 0640 \* | The CVA charge of CRR Art. 382 to 384 is not calculated |
+| C 07.00 (CRR) | col 0020 | The part of an exposure deducted from own funds |
+| C 08.05 (CRR) | cols 0020 and 0050 \* | Obligors at the end of last year, and the historical default rate |
+| OF 08.07 | cols 0160 to 0180 | The materiality percentages of Art. 150(1) and (1A). They divide cells the template holds, and are due only on the basis the firm reports them on |
+| C 09.01, C 09.02 | cols 0040, 0060 and 0070 | New defaults and write-offs in the period |
+| UKB OV1 | col b | The previous period's figures |
+
+---
 
 ## Usage
 

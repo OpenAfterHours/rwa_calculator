@@ -884,6 +884,28 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "exposure_security_residual_maturity_years": EdgeColumn(dtype=pl.Float64),
         "ava_amount": EdgeColumn(dtype=pl.Float64, citation=_CITE_CRR_159),
         "other_own_funds_reductions": EdgeColumn(dtype=pl.Float64, citation=_CITE_CRR_159),
+        # Inputs read by the CCF stage and the SA calculator. Undeclared, this seal
+        # stripped them and the reader's ``in cols`` guard answered "not supplied" for
+        # every firm. Optional, because CCR / SFT synthetic rows carry none of them.
+        "original_maturity_years": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="CRR Art. 111(1), Annex I items 2(b) and 3(b)",
+            null_meaning="null = no original maturity stated; readers fall back to "
+            "maturity_date - value_date",
+        ),
+        "is_hedged": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            citation="PS1/26 Art. 123B(2)",
+            null_meaning="null = a row whose input table has no hedge field; read as unhedged",
+        ),
+        "hedge_coverage_ratio": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="PS1/26 Art. 123B(2)(a)(ii)",
+            null_meaning="null = no coverage stated; read as none, never as hedged",
+        ),
         "original_counterparty_reference": EdgeColumn(dtype=pl.String),
         "mof_risk_type_source": EdgeColumn(dtype=pl.String),
         # Facility-share candidate fan-out (firm policy, not regulation — see
@@ -1342,6 +1364,11 @@ CP_LOOKUP_COUNTERPARTIES_EDGE: EdgeContract = EdgeContract(
         "internal_model_id": EdgeColumn(dtype=pl.String),
         "internal_grade": EdgeColumn(dtype=pl.String, required=False),
         "grade_model_id": EdgeColumn(dtype=pl.String, required=False),
+        "internal_rating_inherited_from": EdgeColumn(
+            dtype=pl.String,
+            required=False,
+            null_meaning="null = the internal rating, if any, is the entity's own",
+        ),
         "counterparty_has_parent": EdgeColumn(dtype=pl.Boolean),
     },
 )
@@ -1380,6 +1407,7 @@ CP_LOOKUP_RATING_INHERITANCE_EDGE: EdgeContract = EdgeContract(
         ),
         "cqs": EdgeColumn(dtype=pl.Int8),
         "pd": EdgeColumn(dtype=pl.Float64),
+        "internal_rating_inherited_from": EdgeColumn(dtype=pl.String, required=False),
     },
 )
 
@@ -1712,6 +1740,20 @@ def _crm_added_columns() -> dict[str, EdgeColumn]:
             citation="CRR Art. 116(5)",
         ),
         "guarantor_scra_grade": EdgeColumn(dtype=pl.String, required=False),
+        # What a direct exposure to the guarantor would take (P1.503): the
+        # Art. 161(1)(a) FSE senior LGD and the Art. 153(2) large-FSE multiplier.
+        "guarantor_is_financial_sector_entity": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            null_meaning="not a financial sector entity (no guarantor, or none matched)",
+            citation="PS1/26, paragraph 161",
+        ),
+        "guarantor_requires_fi_scalar": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            null_meaning="no multiplier (no guarantor, or none matched)",
+            citation="PS1/26, paragraph 236",
+        ),
         # The guarantor's OWN sovereign_cqs / local_currency (joined off its
         # counterparty row, P1.335): the home-sovereign CQS an unrated institution,
         # non-named MDB, PSE or RGLA guarantor is weighted off, and the currency the
@@ -2300,6 +2342,9 @@ SA_BRANCH_EDGE: EdgeContract = EdgeContract(
         "original_maturity_years": EdgeColumn(dtype=pl.Float64),
         "residual_maturity_years": EdgeColumn(dtype=pl.Float64),
         "sl_project_phase": EdgeColumn(dtype=pl.String),
+        # The specific part of ``provision_allocated``, which C 09.01 reports apart from
+        # the general part (cols 0055 / 0050).
+        "provision_specific_allocated": EdgeColumn(dtype=pl.Float64, citation="CRR Art. 110"),
         "ead_calculation_method": EdgeColumn(dtype=pl.String, required=False, inject=False),
         "pre_fcsm_risk_weight": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         # PS1/26 Art. 110A / 122(4) audit flag: True where the due-diligence override
@@ -2394,6 +2439,7 @@ IRB_BRANCH_EDGE: EdgeContract = EdgeContract(
         "guarantor_is_financial_sector_entity": EdgeColumn(
             dtype=pl.Boolean, required=False, inject=False
         ),
+        "guarantor_requires_fi_scalar": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
         "guarantor_rw_irb": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "guarantor_rw_post_nbd": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "irb_lgd_double_default": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
@@ -2688,6 +2734,23 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
                 "be filled to 0.0"
             ),
         ),
+        # The parts of the Art. 159 comparison amount, by type: C 09.01/02 cols
+        # 0055/0050/0061, and the whole of it in C 08 and Pillar 3 CR6.
+        "reporting_specific_provision": EdgeColumn(
+            dtype=pl.Float64,
+            citation="CRR Art. 110",
+            null_meaning="no provision was resolved for this leg (a counterparty credit risk row)",
+        ),
+        "reporting_general_provision": EdgeColumn(
+            dtype=pl.Float64,
+            citation="CRR Art. 110",
+            null_meaning="no provision was resolved for this leg (a counterparty credit risk row)",
+        ),
+        "reporting_own_funds_reductions": EdgeColumn(
+            dtype=pl.Float64,
+            citation=_CITE_CRR_159,
+            null_meaning="the input states no additional value adjustment or other reduction",
+        ),
         # Phase 7 decision F8 (recorded): the additive per-leg substitution
         # relief, ead_final x guarantee_benefit_rw (borrower-basis RW minus
         # substituted RW, snapshotted at the branch BEFORE supporting
@@ -2849,6 +2912,7 @@ AGGREGATOR_EXIT_EDGE: EdgeContract = EdgeContract(
         "guarantor_is_financial_sector_entity": EdgeColumn(
             dtype=pl.Boolean, required=False, inject=False
         ),
+        "guarantor_requires_fi_scalar": EdgeColumn(dtype=pl.Boolean, required=False, inject=False),
         "guarantor_rw_irb": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "guarantor_rw_post_nbd": EdgeColumn(dtype=pl.Float64, required=False, inject=False),
         "irb_lgd_double_default": EdgeColumn(dtype=pl.Float64, required=False, inject=False),

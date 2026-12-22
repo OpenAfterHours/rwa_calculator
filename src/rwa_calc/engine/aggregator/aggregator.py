@@ -1193,6 +1193,13 @@ def _add_reporting_projection(lf: pl.LazyFrame) -> pl.LazyFrame:
       here. The three are mutually exclusive by construction, which is what
       makes the ``{c0170} = {c0171}+{c0172}+{c0173}`` identity and the
       0060/0171-0172 exclusivity structural rather than conventional.
+    - ``reporting_specific_provision`` / ``reporting_general_provision`` /
+      ``reporting_own_funds_reductions`` — the credit risk adjustments held against
+      the leg by type (C 09.01/02 cols 0055/0050) and its additional value adjustments
+      and other own funds reductions (C 09.01 col 0061), i.e. the three parts of the
+      amount CRR / PS1/26 Art. 159 compares with expected loss. The two provision
+      parts sum to ``provision_allocated``; a leg with no split counts as specific,
+      as ``engine/crm/provisions.py`` and the EL summary read it.
     - ``guarantee_rwa_benefit`` (Phase 7 decision F8, recorded) — the additive
       per-leg Art. 235/236 substitution relief:
       ``ead_final x guarantee_benefit_rw`` = leg EAD x (borrower-basis RW -
@@ -1314,6 +1321,13 @@ def _add_reporting_projection(lf: pl.LazyFrame) -> pl.LazyFrame:
         )
         .otherwise(pl.lit(None, dtype=pl.Float64))
     )
+    provision = _optional_amount("provision_allocated")
+    specific_provision = pl.coalesce(_optional_amount("provision_specific_allocated"), provision)
+    value_adjustment = _optional_amount("ava_amount")
+    other_reduction = _optional_amount("other_own_funds_reductions")
+    own_funds_reductions = pl.when(
+        value_adjustment.is_not_null() | other_reduction.is_not_null()
+    ).then(pl.sum_horizontal(value_adjustment, other_reduction))
     return lf.with_columns(
         _art147_reporting_class(
             "exposure_class_post_crm", "approach_post_crm", post_basis=True
@@ -1356,6 +1370,9 @@ def _add_reporting_projection(lf: pl.LazyFrame) -> pl.LazyFrame:
         _optional_amount("ofcp_lgd_cash_deposit").alias("reporting_ofcp_lgd_cash_deposit"),
         _optional_amount("ofcp_lgd_life_insurance").alias("reporting_ofcp_lgd_life_insurance"),
         _optional_amount("ofcp_substitution_amount").alias("reporting_ofcp_substitution"),
+        specific_provision.alias("reporting_specific_provision"),
+        (provision - specific_provision).alias("reporting_general_provision"),
+        own_funds_reductions.alias("reporting_own_funds_reductions"),
     )
 
 

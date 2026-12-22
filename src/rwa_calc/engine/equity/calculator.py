@@ -417,35 +417,18 @@ class EquityCalculator:
         exposures: pl.LazyFrame,
         config: CalculationConfig,
     ) -> pl.LazyFrame:
-        """Ensure all required columns exist with defaults."""
-        schema = exposures.collect_schema()
+        """Ensure all required columns exist with defaults.
 
-        if "ead_final" not in schema.names():
-            if "fair_value" in schema.names():
-                exposures = exposures.with_columns(
-                    [
-                        pl.col("fair_value").alias("ead_final"),
-                    ]
-                )
-            elif "carrying_value" in schema.names():
-                exposures = exposures.with_columns(
-                    [
-                        pl.col("carrying_value").alias("ead_final"),
-                    ]
-                )
-            elif "ead" in schema.names():
-                exposures = exposures.with_columns(
-                    [
-                        pl.col("ead").alias("ead_final"),
-                    ]
-                )
-            else:
-                exposures = exposures.with_columns(
-                    [
-                        pl.lit(0.0).alias("ead_final"),
-                    ]
-                )
-
+        A holding's value is the first of ``fair_value``, ``carrying_value`` and
+        ``ead`` it states. The choice is made row by row: the input contract gives
+        every table a ``fair_value`` column, so choosing by column gave a holding that
+        states only its carrying value no exposure value at all.
+        """
+        columns = exposures.collect_schema().names()
+        if "ead_final" not in columns:
+            stated = [n for n in ("fair_value", "carrying_value", "ead") if n in columns]
+            value = pl.coalesce(stated) if stated else pl.lit(0.0)
+            exposures = exposures.with_columns(value.alias("ead_final"))
         return ensure_columns(exposures, _EQUITY_INPUT_CONTRACT)
 
     def _resolve_look_through_rw(

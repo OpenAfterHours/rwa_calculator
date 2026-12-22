@@ -976,7 +976,7 @@ def test_risk_type_is_not_projectable_so_the_populations_cannot_overlap() -> Non
     Until P1.341 that limb had NO approach filter, so an IRB-origin CCR leg sat in
     C 07.00's population AND C 08.01's — the single structural breach of the
     disjointness the dual provisions write depends on. The limb now excludes a CCR
-    row whose origin approach is IRB (``c07._IRB_ORIGINS``, pinned per label by
+    row whose origin approach is IRB (``c07_inflows.IRB_ORIGINS``, pinned per label by
     ``tests/unit/reporting/corep/test_c07_ccr.py``), so on our own ledger the two
     ORIGIN populations — the ones the provisions cells read — stay disjoint even
     with ``risk_type`` present; an SA-guaranteed part of such a leg joins C 07.00's

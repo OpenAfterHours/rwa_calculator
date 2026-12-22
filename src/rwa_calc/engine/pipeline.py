@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rwa_calc.contracts.context import PipelineContext
+from rwa_calc.contracts.input_spelling import normalise_input_spelling
 from rwa_calc.contracts.reporting_intake import ReportingInputCheck, prepare_reporting_inputs
 from rwa_calc.contracts.validation import (
     scrub_non_finite_values,
@@ -285,6 +286,10 @@ class PipelineOrchestrator:
             # over — see materialise_raw_inputs for what that costs on Polars
             # 1.x and why the run never finishes on 2.x.
             data = materialise_raw_inputs(data)
+
+            # Coded values in one spelling (P1.500), so no reader below has to allow
+            # for letter case or padding.
+            data = normalise_input_spelling(data)
 
             # Non-finite input gate (DQ011): null NaN/±inf in the raw float
             # columns before ANY consumer — including the fx-rate sync below —

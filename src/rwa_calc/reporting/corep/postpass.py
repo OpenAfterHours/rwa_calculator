@@ -44,6 +44,7 @@ import polars as pl
 from rwa_calc.reporting.cellspec import matched_counts, subset_rows
 from rwa_calc.reporting.corep.crm_substitution import IRB_BLOCK_COL
 from rwa_calc.reporting.kernel import safe_sum
+from rwa_calc.reporting.metadata import VALUE_ADJUSTMENT_COLS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -297,7 +298,9 @@ def provisions_postfix(
 
     The fallback carrier is ``provision_held`` when the frame carries it (the
     synthetic COREP unit frames supply it), else the sealed ``provision_allocated``
-    (R10b). The retired ``provision_held``-only fallback was DEAD on every real
+    (R10b) plus ``reporting_own_funds_reductions``: Annex II asks for "additional
+    value adjustments ... and other own funds reductions" beside the credit risk
+    adjustments, "those considered for the implementation of Article 159". The retired ``provision_held``-only fallback was DEAD on every real
     submission: ``provision_held`` is an input pass-through the aggregator seal
     strips, so ``"provision_held" not in cols`` returned early and the provisions
     cells (C 08.01/02 col 0290, C 08.03 col 0110, C 08.06 col 0100) rendered a
@@ -309,14 +312,9 @@ def provisions_postfix(
     provision_allocated is tracked for all approaches (it feeds the IRB EL
     shortfall/excess). scra/gcra stay the preferred base; a book that supplies
     them non-degenerately keeps that granular figure."""
-    fallback_col = (
-        "provision_held"
-        if "provision_held" in cols
-        else "provision_allocated"
-        if "provision_allocated" in cols
-        else None
-    )
-    if ref not in frame.columns or fallback_col is None:
+    carriers = ("provision_held",) if "provision_held" in cols else VALUE_ADJUSTMENT_COLS
+    present = [col for col in carriers if col in cols]
+    if ref not in frame.columns or not present:
         return frame
     needed: dict[str, RowPredicate | None] = {}
     for row_ref, pred in row_preds.items():
@@ -332,7 +330,7 @@ def provisions_postfix(
     for row_ref, subset in subset_rows(class_df, needed).items():
         if subset.height == 0:
             continue
-        fixes[row_ref] = float(subset[fallback_col].fill_null(0.0).sum())
+        fixes[row_ref] = float(sum(subset[col].fill_null(0.0).sum() for col in present))
     if not fixes:
         return frame
     expr: pl.Expr = pl.col(ref)

@@ -93,6 +93,7 @@ from rwa_calc.reporting.kernel import (
     write_metadata_sheet,
     write_template_sheet,
 )
+from rwa_calc.reporting.kernel.sa_use_reason import sa_use_reason_conflict_message
 from rwa_calc.reporting.metadata import ResultsSource
 
 if TYPE_CHECKING:
@@ -371,6 +372,12 @@ class COREPGenerator:
         graded, agencies = {}, {}
         if framework != "BASEL_3_1":
             c08_05 = self._generate_all_c08_05(results, cols, framework, errors)
+            if c08_05 and "prior_year_obligor_count" not in cols:
+                errors.append(
+                    "C 08.05: columns 0020 and 0050 are estimated from today's obligors, because "
+                    "a run holds no earlier period; replace them with the number of obligors at "
+                    "the end of last year and your historical default rate"
+                )
         elif reporting_evidence is None:
             c08_05 = {}
             errors.append("OF 08.05: dated opening cohort and firm reporting scope unavailable")
@@ -389,6 +396,15 @@ class COREPGenerator:
         c08_06 = generate_c08_06(results, cols, framework, errors)
 
         # C 08.07 / OF 08.07 — IRB scope of use
+        conflict = sa_use_reason_conflict_message(results, cols)
+        if conflict is not None:
+            errors.append(conflict)
+        if framework == "BASEL_3_1" and reporting_evidence is None:
+            errors.append(
+                "OF 08.07: not produced, because it is for firms with permission to use the "
+                "IRB Approach and the run does not say; state irb_permission in the "
+                "reporting evidence"
+            )
         c08_07 = (
             generate_c08_07(results, cols, framework, errors)
             if framework != "BASEL_3_1"
@@ -484,12 +500,13 @@ class COREPGenerator:
 
         cva_returns = generate_cva(results, cols, framework, ccr_reporting_inputs)
         if (
-            framework == "BASEL_3_1"
-            and "reporting_cva_coverage_complete" in cols
+            "reporting_cva_coverage_complete" in cols
             and results.select((~pl.col("reporting_cva_coverage_complete")).any()).collect().item()
         ):
             missing.append(
                 "OF 02.00/25: unresolved BA-CVA population or valuation inputs; reconcile the run's named CVA errors"
+                if framework == "BASEL_3_1"
+                else "C 02.00 row 0640: the CRR Art. 384 CVA requirement is not calculated; add your own figure"
             )
         if "of25_summary" in cva_returns and "of25_methods" not in cva_returns:
             missing.append(

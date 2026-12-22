@@ -384,14 +384,24 @@ def oc_original_maturity_ccf_expression(
 
 
 def original_maturity_days_expression(
-    value_date_col: str = "value_date", maturity_date_col: str = "maturity_date"
+    value_date_col: str = "value_date",
+    maturity_date_col: str = "maturity_date",
+    *,
+    stated_years_col: str | None = None,
 ) -> pl.Expr:
-    """Original maturity in days from a start and a maturity date; null if either is null."""
-    return (
+    """Original maturity in days from a start and a maturity date; null if either is null.
+
+    A tenor the firm states in ``stated_years_col`` (years of 365 days) outranks the
+    dates, which only fill a null one.
+    """
+    dated = (
         (pl.col(maturity_date_col).cast(pl.Date) - pl.col(value_date_col).cast(pl.Date))
         .dt.total_days()
         .cast(pl.Float64)
     )
+    if stated_years_col is None:
+        return dated
+    return pl.coalesce(pl.col(stated_years_col).cast(pl.Float64) * 365.0, dated)
 
 
 @cites("CRR Art. 166")

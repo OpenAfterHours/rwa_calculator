@@ -194,9 +194,8 @@ class ExposureSpec:
     #: originated on ``VALUE_DATE``, so a date-derived original maturity is never
     #: short; setting this dates the item's origination that many years before its
     #: maturity instead. It goes through the DATES, not the ``original_maturity_years``
-    #: input column, because hierarchy unification does not carry that column for
-    #: contingents today (plan item P7.21), so a value supplied there never reaches
-    #: the SA stage. None (the default) leaves the item originated on ``VALUE_DATE``.
+    #: input column, so that the leg states one fact once. None (the default) leaves
+    #: the item originated on ``VALUE_DATE``.
     off_bs_original_maturity_years: float | None = None
     #: The drawn leg's ``seniority``.
     seniority: str = "senior"

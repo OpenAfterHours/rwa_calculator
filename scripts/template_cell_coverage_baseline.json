@@ -418,27 +418,23 @@
     "excludes": {
       "tests/fixtures/reporting_funded_protection_portfolio.py": "WITHHELD from RUNS deliberately, not an oversight. Registering it needs a config electing the Art. 222 SIMPLE Method (_fcsm_config); registered against _sa_config, which defaults to comprehensive, the fixture sits in the gate with its own feature silenced - C 07.00 col 0070 reads 0.00 under comprehensive and non-zero under SIMPLE on the identical bundle, and dropping its two runs left this census at 210 live / 129 dead unchanged, so it contributed no liveness. Registered CORRECTLY it exposes two ERROR-severity supervisory breaks (boe_b0471, v0308_m) that predate the carrier fix, so the registration is filed as a Tier 1 item with the Art. 222 defect rather than banked here. Its canonical config lives in tests/acceptance/reporting/test_funded_protection_coverage.py. Registering it should move the Simple Method (C 07.00 col 0070) and Art. 199 (C 08.01/02 cols 0200/0210, CR7-A cols e/f) columns off NO_FIXTURE."
     },
-    "seconds": 225.3
+    "seconds": 161.1
   },
   "counts": {
     "template_column_pairs": 413,
-    "live": 309,
-    "dead": 104,
+    "live": 311,
+    "dead": 102,
     "emitted_pairs": 375,
     "never_emitted_pairs": 38,
     "non_numeric_columns_excluded": 10,
     "frames": 1888,
     "numeric_cells": 641855,
-    "non_null_cells": 126218,
-    "non_zero_cells": 34871,
-    "cell_fill_pct": 5.43
+    "non_null_cells": 129289,
+    "non_zero_cells": 35247,
+    "cell_fill_pct": 5.49
   },
   "caveats": [
     "reporting/intragroup/b31: 3 covered counterparty(ies) have no BA-CVA input row - no CVA charge for them",
-    "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
-    "reporting/s-trea-basis/crr: input-domain gate raised 1 error(s) not already on the bundle",
-    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
-    "reporting/s-trea-basis/b31: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/crr: input-domain gate raised 1 error(s) not already on the bundle",
     "corpus/off_balance_sheet/b31: input-domain gate raised 1 error(s) not already on the bundle"
   ],
@@ -464,8 +460,8 @@
     },
     {
       "id": "corep/c07_00/0120",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Volatility adjustment to the exposure - bound to the recorded constant 0.0; the exposure-side He of the comprehensive method is not carried out of the CRM stage.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Volatility adjustment to the exposure - binds exposure_volatility_haircut, the He of a security lent under the Comprehensive Method; no portfolio in the estate lends a security, and tests/integration/test_template_cells_from_inputs.py fills it.",
       "status": "always_zero"
     },
     {
@@ -535,6 +531,12 @@
       "status": "always_zero"
     },
     {
+      "id": "corep/c08_02/0060",
+      "reason_code": "ENGINE_CANNOT_PRODUCE",
+      "reason": "Other funded credit protection (substitution) - on a graded IRB exposure this is a third-party deposit, and the engine gives one no benefit (CRM017, P7.17). The figure here until 2026-12-22 was a life policy, which lowers the LGD and is now in col 0172.",
+      "status": "always_zero"
+    },
+    {
       "id": "corep/c08_02/0150",
       "reason_code": "ENGINE_CANNOT_PRODUCE",
       "reason": "Guarantees recognised in LGD - bound to the recorded constant 0.0: mutually exclusive with the substitution col 0040 and empty on today's calculator.",
@@ -591,55 +593,55 @@
     {
       "id": "corep/c08_06/0100",
       "reason_code": "NO_FIXTURE",
-      "reason": "(-) Value adjustments and provisions - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
+      "reason": "(-) Value adjustments and provisions - the post-pass fills it from provision_allocated and reporting_own_funds_reductions; no slotted exposure in the estate carries either.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_07/0040",
       "reason_code": "NO_FIXTURE",
-      "reason": "% subject to a roll-out plan - carved out of col 0030 by the OPTIONAL is_under_irb_rollout input column; no fixture sets it, so the slice is empty and col 0030 keeps the whole SA share.",
+      "reason": "% subject to a roll-out plan - carved out of col 0030 by the reason model_permissions.ppu_reason or is_under_irb_rollout states; no fixture states either, so the slice is empty and col 0030 keeps the whole SA share.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_07/0070",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "RWEA for SA: connected counterparties (Art. 150(1)(e)) - no sa_use_reason carrier exists, so the whole SA-use reason breakdown stays 0.0 by construction and col 0140 absorbs the SA RWEA.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "RWEA for SA: binds sa_use_reason (connected counterparties, Art. 150(1)(e)), read from model_permissions.ppu_reason and is_under_irb_rollout; no fixture states either, so col 0140 takes the SA RWEA and the run says so.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_07/0080",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "RWEA for SA: roll-out class, SA does not result in lower capital - no sa_use_reason carrier exists, so the whole SA-use reason breakdown stays 0.0 by construction and col 0140 absorbs the SA RWEA.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "RWEA for SA: binds sa_use_reason (roll-out class, SA does not result in lower capital), read from model_permissions.ppu_reason and is_under_irb_rollout; no fixture states either, so col 0140 takes the SA RWEA and the run says so.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_07/0090",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "RWEA for SA: roll-out class, cannot reasonably model - no sa_use_reason carrier exists, so the whole SA-use reason breakdown stays 0.0 by construction and col 0140 absorbs the SA RWEA.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "RWEA for SA: binds sa_use_reason (roll-out class, cannot reasonably model), read from model_permissions.ppu_reason and is_under_irb_rollout; no fixture states either, so col 0140 takes the SA RWEA and the run says so.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_07/0100",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "RWEA for SA: roll-out class, immaterial - no sa_use_reason carrier exists, so the whole SA-use reason breakdown stays 0.0 by construction and col 0140 absorbs the SA RWEA.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "RWEA for SA: binds sa_use_reason (roll-out class, immaterial), read from model_permissions.ppu_reason and is_under_irb_rollout; no fixture states either, so col 0140 takes the SA RWEA and the run says so.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_07/0110",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "RWEA for SA: exposure type, cannot reasonably model - no sa_use_reason carrier exists, so the whole SA-use reason breakdown stays 0.0 by construction and col 0140 absorbs the SA RWEA.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "RWEA for SA: binds sa_use_reason (exposure type, cannot reasonably model), read from model_permissions.ppu_reason and is_under_irb_rollout; no fixture states either, so col 0140 takes the SA RWEA and the run says so.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_07/0120",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "RWEA for SA: exposure type, immaterial in aggregate - no sa_use_reason carrier exists, so the whole SA-use reason breakdown stays 0.0 by construction and col 0140 absorbs the SA RWEA.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "RWEA for SA: binds sa_use_reason (exposure type, immaterial in aggregate), read from model_permissions.ppu_reason and is_under_irb_rollout; no fixture states either, so col 0140 takes the SA RWEA and the run says so.",
       "status": "always_zero"
     },
     {
       "id": "corep/c08_07/0130",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "RWEA for SA: due to roll-out plan - no sa_use_reason carrier exists, so the whole SA-use reason breakdown stays 0.0 by construction and col 0140 absorbs the SA RWEA.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "RWEA for SA: binds sa_use_reason (roll-out plan), read from model_permissions.ppu_reason and is_under_irb_rollout; no fixture states either, so col 0140 takes the SA RWEA and the run says so.",
       "status": "always_zero"
     },
     {
@@ -669,13 +671,7 @@
     {
       "id": "corep/c09_01/0050",
       "reason_code": "NO_FIXTURE",
-      "reason": "General credit risk adjustments - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c09_01/0055",
-      "reason_code": "NO_FIXTURE",
-      "reason": "Specific credit risk adjustments - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
+      "reason": "General credit risk adjustments - binds reporting_general_provision; no portfolio in the estate states a general provision, and the integration test tests/integration/test_template_cells_from_inputs.py fills it.",
       "status": "always_zero"
     },
     {
@@ -686,8 +682,8 @@
     },
     {
       "id": "corep/c09_01/0061",
-      "reason_code": "ENGINE_CANNOT_PRODUCE",
-      "reason": "Additional value adjustments and other own funds reductions - bound to the recorded constant None.",
+      "reason_code": "NO_FIXTURE",
+      "reason": "Additional value adjustments and other own funds reductions - binds reporting_own_funds_reductions; no SA exposure in the estate states ava_amount or other_own_funds_reductions.",
       "status": "always_zero"
     },
     {
@@ -705,13 +701,7 @@
     {
       "id": "corep/c09_02/0050",
       "reason_code": "NO_FIXTURE",
-      "reason": "General credit risk adjustments - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
-      "status": "always_zero"
-    },
-    {
-      "id": "corep/c09_02/0055",
-      "reason_code": "NO_FIXTURE",
-      "reason": "Specific credit risk adjustments - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
+      "reason": "General credit risk adjustments - binds reporting_general_provision; no portfolio in the estate states a general provision, and the integration test tests/integration/test_template_cells_from_inputs.py fills it.",
       "status": "always_zero"
     },
     {
@@ -1003,15 +993,9 @@
       "status": "always_zero"
     },
     {
-      "id": "p3/cr6/m",
-      "reason_code": "NO_FIXTURE",
-      "reason": "Value adjustments and provisions - binds the scra_provision_amount / gcra_provision_amount pair, names the sealed aggregator exit never carries (C 07.00 records the same and falls back to provision_deducted). Suspected LESSONS B1 carrier-name defect; recorded as ours until a provisioned fixture proves otherwise.",
-      "status": "always_zero"
-    },
-    {
       "id": "p3/cr6a/e",
       "reason_code": "NO_FIXTURE",
-      "reason": "% subject to roll-out plan - the CR6-A twin of C 08.07 col 0040; needs the optional is_under_irb_rollout input no fixture sets.",
+      "reason": "% subject to roll-out plan - the CR6-A twin of C 08.07 col 0040; no fixture states a roll-out plan. Null on a class with no exposure.",
       "status": "always_zero"
     },
     {
@@ -1145,7 +1129,6 @@
     "corep/c08_02/0035",
     "corep/c08_02/0040",
     "corep/c08_02/0050",
-    "corep/c08_02/0060",
     "corep/c08_02/0070",
     "corep/c08_02/0080",
     "corep/c08_02/0090",
@@ -1223,6 +1206,7 @@
     "corep/c08_07/0150",
     "corep/c09_01/0010",
     "corep/c09_01/0020",
+    "corep/c09_01/0055",
     "corep/c09_01/0075",
     "corep/c09_01/0080",
     "corep/c09_01/0081",
@@ -1230,6 +1214,7 @@
     "corep/c09_01/0090",
     "corep/c09_02/0010",
     "corep/c09_02/0030",
+    "corep/c09_02/0055",
     "corep/c09_02/0080",
     "corep/c09_02/0090",
     "corep/c09_02/0100",
@@ -1350,6 +1335,7 @@
     "p3/cr6/j",
     "p3/cr6/k",
     "p3/cr6/l",
+    "p3/cr6/m",
     "p3/cr6a/a",
     "p3/cr6a/b",
     "p3/cr6a/c",

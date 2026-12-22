@@ -623,21 +623,16 @@ class TestOtherFundedProtectionColumns:
     """CRR Art. 200(1)(b) — the life policy, and the CR7-A collateral diagnostic."""
 
     @pytest.mark.parametrize("regime_key", list(_REGIMES))
-    def test_the_life_policy_takes_exactly_one_route_and_it_is_regime_dependent(
+    def test_the_life_policy_is_reported_where_it_changes_the_capital(
         self, regime_key: str
     ) -> None:
-        """Art. 200(1) protection is routed EXCLUSIVELY, and the regimes differ.
+        """A policy on an IRB leg lowers the LGD, so it is LGD protection (col 0172).
 
-        ``engine/crm/ofcp_routing.py`` splits the same pledge between the Art. 232
-        SUBSTITUTION block (col 0060) and the PS1/26 Art. 169A LGD-Modelling block
-        (cols 0171-0173) on one boolean, so a positive figure in one implies zero
-        in the other "structurally, not by a convention a consumer must uphold".
-        Measured, this portfolio's single life policy takes a DIFFERENT route in
-        each regime — substitution under CRR, LGD-modelling under Basel 3.1 — so
-        asserting only the Basel 3.1 carrier would have read as a CRR defect.
-
-        Both routes are asserted together because the exclusivity is the invariant;
-        checking one column alone cannot see it break.
+        CRR / PS1/26 Art. 232(2) gives the covered part of an IRB exposure an LGD of
+        40%; the risk weight replacement of Art. 232(3) is the Standardised treatment.
+        ``engine/crm/ofcp_routing.py`` puts the pledge in exactly one of the
+        substitution block (col 0060) and the LGD block (cols 0171-0173), so both are
+        asserted together: checking one column alone cannot see the other double it.
         """
         results, _corep, _p3 = _run(regime_key)
 
@@ -649,15 +644,9 @@ class TestOtherFundedProtectionColumns:
             f"the surrender value must be recognised on exactly one route; got "
             f"LGD={in_lgd}, substitution={in_substitution}"
         )
-        assert min(in_lgd, in_substitution) == 0.0, (
-            f"the two routes are MUTUALLY EXCLUSIVE by construction "
-            f"(engine/crm/ofcp_routing.py): one of them must be exactly zero, but "
-            f"got LGD={in_lgd}, substitution={in_substitution}"
-        )
-        expected_route = "substitution" if regime_key == "crr" else "lgd"
-        actual_route = "lgd" if in_lgd > 0.0 else "substitution"
-        assert actual_route == expected_route, (
-            f"under {regime_key} the policy should take the {expected_route} route"
+        assert in_substitution == 0.0, (
+            f"under {regime_key} the policy on an IRB leg was reported as substitution "
+            f"protection: LGD={in_lgd}, substitution={in_substitution}"
         )
 
     @pytest.mark.parametrize("regime_key", list(_REGIMES))

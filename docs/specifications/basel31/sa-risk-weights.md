@@ -2358,7 +2358,7 @@ The calculator uses two input fields:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `is_adc` | Boolean | Flags the exposure as ADC — routes to Art. 124K treatment, bypassing all RE LTV-band logic. Supplied on the **collateral** row (any-True across every real-estate pledge linked to the exposure, at any level) or derived from the loan/facility `is_under_construction` flag or a development-finance `product_type`; all three sit behind the Glossary's corporate / SPE gate |
+| `is_adc` | Boolean | Flags the exposure as ADC — routes to Art. 124K treatment, bypassing all RE LTV-band logic. Supplied on the **collateral** row (any-True across every real-estate pledge linked to the exposure, at any level) or derived from a `property_type` of `adc` on the collateral or loan row (P1.536), the loan/facility `is_under_construction` flag or a development-finance `product_type`; all of them sit behind the Glossary's corporate / SPE gate |
 | `is_presold` | Boolean | Supplied on the **collateral** row: attests Art. 124K(2) condition (a) and limb (b)(i) — reduces a residential ADC exposure's RW from 150% to 100% |
 
 **Code:** `b31_adc_rw_expr()` in `engine/sa/b31_risk_weight_tables.py` dispatches on `is_presold`.
@@ -2742,7 +2742,7 @@ resolves a `null` flag as follows:
 | Property with no `property_type` (commercial by value only) | neither a natural person nor social housing | **materially dependent** | dependent whichever paragraph applies: Art. 124E(6) if commercial, Art. 124E(1) if residential (no exception can cover this obligor) | `RE007` |
 | Property with no `property_type` (commercial by value only) | natural person or social housing | not dependent | the type is unknown, and an Art. 124E(1) exception can apply if the property is residential — kept not dependent (review round 9; the reading is an owner decision, P1.537) | `RE008` |
 | Any security, on an exposure the classifier flags ADC (`is_adc`) | any (`is_adc` needs a corporate) | not dependent, as before P1.262 | Art. 124E does not govern an ADC exposure (Art. 124A(1)); Art. 124K weights it whatever its dependence (review round 11) | — |
-| Property typed `adc` (or any type other than residential / commercial), with `is_adc` unset | any | not dependent, as before P1.262 | an ADC exposure is not a regulatory real estate exposure (Art. 124A(1)) and takes Art. 124K, so neither paragraph of Art. 124E is its rule (review round 10; see *Known residuals*). Only where the type reaches the exposure: pledged to a contingent it arrives untyped and takes the untyped rows above (P1.527) | — |
+| Property typed `adc` (or any type other than residential / commercial), with `is_adc` unset | any | not dependent, as before P1.262 | an ADC exposure is not a regulatory real estate exposure (Art. 124A(1)) and takes Art. 124K, so neither paragraph of Art. 124E is its rule (review round 10). For a corporate borrower the type itself makes the exposure ADC (P1.536). Only where the type reaches the exposure: pledged to a contingent it arrives untyped and takes the untyped rows above (P1.527) | — |
 | Residential only | neither a natural person nor social housing | **materially dependent** | only Art. 124E(1)(c) (property SPV guaranteed by natural persons) or (e) (cooperative) could apply, and neither has an input carrier | `RE007` |
 | Residential only | social housing (`is_social_housing`) | not dependent | exception (d) | — |
 | Residential only | natural person, `qualifying_property_count` <= 3 | not dependent | exception (b) | — |
@@ -2893,15 +2893,16 @@ and P1.262 leaves a property typed anything other than residential or commercial
 where it was: no Art. 124E default, no dependent whole-loan route, and the pre-P1.262 flag
 precedence in the hierarchy (the keep-first row of the most specific level, as for mixed
 security; `engine/hierarchy/re_income_flag.py::other_typed_commercial_security_expr`).
-Measured through `PipelineOrchestrator` on a 400,000 loan, before P1.262 and now alike:
-Basel 3.1 SA — CQS 1 corporate, flag unreported, 240,000 (Art. 124H(3) 60% on the
-commercial reading); SME, unreported, 240,000 (Art. 124H(1)); CQS 1 corporate flagged `True`,
-80,000 (corporate 20%); CQS 5 corporate flagged `True`, 600,000 at LTV 0.5 and 0.9; CRR —
-the counterparty weight (`RE004`). As F-IRB rows their Standardised-equivalent weights and
-S-TREA (1,700,000 over the five) are unchanged too. Pinned in
+The type also makes the exposure of a corporate borrower ADC, whether or not `is_adc` is
+set (P1.536), so Art. 124K(1) gives 150%. Measured through `PipelineOrchestrator` on a
+400,000 loan under Basel 3.1 SA, 600,000 on every row: a CQS 1 corporate with the flag
+unreported (240,000 before P1.536, the Art. 124H(3) 60% of the commercial reading) or
+`True` (80,000 before, the corporate 20%), an SME (240,000 before, Art. 124H(1)) and a CQS 5
+corporate at LTV 0.5 and 0.9. As F-IRB rows their Standardised-equivalent weights and S-TREA
+move the same way. CRR has no ADC weight: the loan is not split, takes the counterparty
+weight (`RE004`), and an SME keeps the Art. 501 factor. Pinned in
 `tests/acceptance/test_p1_262_re_material_dependence_default.py`
-(`TestPropertyTypedAdcIsLeftWhereItWas`). That none of them takes Art. 124K is a separate,
-pre-existing defect (*Known residuals*). All of this holds for property pledged to an
+(`TestPropertyTypedAdcIsAnAdcExposure`). All of this holds for property pledged to an
 exposure or a loan. The hierarchy reads no property attribute through a `contingent`
 pledge, so a property typed `adc` pledged to a contingent reaches it untyped and IS
 resolved and routed as untyped — measured, with the reverse case of a natural person's
@@ -3206,18 +3207,6 @@ it exists the precedence stays as it was.
 
 **Known residuals.**
 
-- *Property typed `adc` without `is_adc` misses Art. 124K (Basel 3.1, pre-existing).*
-  The classifier's `is_adc` reads the collateral `is_adc` flag, `is_under_construction`
-  and a development / construction `product_type`, never `property_type = "adc"`, so a
-  corporate's term loan on property typed `adc`
-  with `is_adc` unset is priced as commercial real estate or at its counterparty weight
-  instead of Art. 124K's 150% (Basel 3.1; CRR has no Art. 124K). Measured on a 400,000
-  loan at LTV 0.5, Basel 3.1 SA, against Art. 124K(1) 600,000: CQS 1 corporate, flag
-  unreported, 240,000 (Art. 124H(3) 60%) and flagged `True` 80,000 (corporate 20%); SME,
-  unreported, 240,000 (Art. 124H(1)); CQS 5 corporate flagged `True` 600,000 (equal, by
-  its own 150%). Unchanged by P1.262 (review round 10 keeps these rows out of its
-  default and routes); the fix — derive `is_adc` from `property_type`, or reject the type
-  in favour of the flag — is its own item.
 - *Two reported rows that disagree (Basel 3.1, residential).* On residential security
   the first reported flag within a level is taken (a row carrying `property_ltv` first,
   then input order); a `True` and a `False` at the same level are not reconciled.

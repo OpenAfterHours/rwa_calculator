@@ -220,6 +220,17 @@ ERROR_FACILITY_MAPPING_CYCLE = "DQ022"
 # Replaces the DQ006 such a value would otherwise draw.
 ERROR_ENGINE_ONLY_RISK_TYPE = "DQ023"
 ERROR_FUTURE_PROVISION = "DQ024"
+# A value supplied in a column this version accepts but does not apply
+# (``data/schemas.py::NOT_APPLIED_COLUMNS``), or a property fact on a collateral row
+# that is not real estate (``PROPERTY_ROW_COLUMNS``). WARNING, one per (table, column).
+ERROR_INPUT_NOT_APPLIED = "DQ025"
+# An input file column no schema declares. The loader drops it, so a misspelt optional
+# column reads as "not supplied" (``engine/loader.py::_report_ignored_columns``). WARNING.
+ERROR_IGNORED_INPUT_COLUMN = "DQ026"
+# An empty value the run replaces with a reading of its own, listed with the reading in
+# ``data/schemas.py::UNSTATED_INPUTS``. ERROR where that reading can drop an exposure or
+# a charge altogether, WARNING otherwise. One per (table, column).
+ERROR_INPUT_NOT_STATED = "DQ027"
 
 # Hierarchy error codes
 ERROR_CIRCULAR_HIERARCHY = "HIE001"
@@ -251,6 +262,11 @@ ERROR_FACILITY_LIMIT_MISSING = "HIE006"
 # every group that reaches it and is tested against the largest; a cycle is one
 # group), and this names each case so the resolution is visible. CRR Art. 4(1)(39).
 ERROR_LENDING_GROUP_OVERLAP = "HIE007"
+# Exposures on the IRB Approach whose obligor has no internal rating of its own and
+# takes its ultimate parent's (engine/hierarchy/ratings.py). The firm elected this
+# (P1.464); WARNING, one per run, because CRR / PS1/26 Art. 172(1)(d) rate each legal
+# entity separately.
+ERROR_INTERNAL_RATING_INHERITED = "HIE008"
 
 # Classification error codes
 ERROR_UNKNOWN_EXPOSURE_CLASS = "CLS001"
@@ -346,13 +362,13 @@ ERROR_INELIGIBLE_GUARANTOR = "CRM013"
 # row (flag False/unset), or a receivable whose ORIGINAL maturity is populated
 # > 1 year (Art. 199(5)), is zeroed and this warning is raised (one per row).
 ERROR_INELIGIBLE_IRB_COLLATERAL = "CRM014"
-# Own-issue / connected-issuer collateral (CRR/PS1-26 Art. 194(4)): funded credit
-# protection is ineligible where its value is materially positively correlated
-# with the obligor's credit quality — the canonical case being a security ISSUED
-# by the obligor or a member of the obligor's group (BCBS CRE22). When a
-# collateral row's issuer_counterparty_reference resolves to the obligor, or to a
-# counterparty sharing the obligor's ultimate parent, the row is zeroed (no CRM
-# benefit) and this warning is raised (one per row). Null issuer is permissive.
+# Own-issue / connected-issuer collateral (CRR/PS1-26 Art. 207(2)): a security
+# issued by the obligor, or by a related group entity, is not eligible collateral.
+# When a collateral row's issuer_counterparty_reference resolves to the obligor of
+# an exposure it secures (by its own pair, or by a collateral_links row), or to a
+# counterparty sharing that obligor's ultimate parent, it gives the exposure no CRM
+# benefit and this warning is raised (one per item and beneficiary). Null issuer is
+# permissive.
 ERROR_OWN_ISSUE_COLLATERAL = "CRM015"
 # Cross-counterparty on-balance-sheet netting (CRR/PS1-26 Art. 195/205(a)): the
 # set-off perimeter is the netting_agreement_reference, so a deposit from
@@ -615,6 +631,10 @@ ERROR_CCR_FX_SECOND_LEG_NOTIONAL_MISSING = "CCR037"
 # trade adds nothing to its add-on (the 0.0 placeholder notional of a
 # unit-priced trade whose units are missing is the common shape). ERROR, one
 # row-named entry per trade up to a sample cap; raised instead of CCR035.
+# Also every other risk category (P1.506): an interest-rate, credit or other-risks
+# trade with a 0 or null notional, and an FX trade whose Art. 279b(1)(b) leg has
+# none. Those are raised by the configured (pipeline-entry) gate call only,
+# because the FX leg the rule takes depends on the reporting currency.
 ERROR_CCR_NO_ADJUSTED_NOTIONAL = "CCR038"
 
 # Basel 3.1 regulatory netting-set inputs and covered SFT scope.
@@ -633,6 +653,10 @@ ERROR_CVA_SFT_SCOPE_UNKNOWN = "CCR041"
 # counterparty. QCCP derivatives (exclusion (1)(a)) and counterparties listed
 # with cva_in_scope=False are not warned. Basel 3.1 only (cva_ba_cva Feature).
 ERROR_CVA_COUNTERPARTY_NOT_SUPPLIED = "CCR030"
+# The CVA own funds requirement of the current UK CRR (Art. 381-384) is not
+# calculated: a CRR run with OTC derivatives reports a total without it, and C 02.00
+# row 0640 is empty (P7.9). One WARNING per run. Basel 3.1 runs take BA-CVA instead.
+ERROR_CRR_CVA_NOT_CALCULATED = "CCR042"
 
 # Failed-trade side unknown (CRR Art. 378, CC-09): a DvP failed trade whose
 # ``is_purchase`` is null and whose agreed price differs from the market value.
@@ -980,6 +1004,29 @@ def hierarchy_error(
         category=ErrorCategory.HIERARCHY,
         exposure_reference=exposure_reference,
         counterparty_reference=counterparty_reference,
+    )
+
+
+def internal_rating_inherited_warning(*, obligors: Sequence[str]) -> CalculationError:
+    """Create the HIE008 warning naming the obligors priced on a parent's rating.
+
+    ``obligors`` are ``"SUB (PARENT)"`` labels in a stable order. The message names the
+    first ten; the classification audit trail holds the parent of every exposure.
+    """
+    named = ", ".join(obligors[:10]) + (", ..." if len(obligors) > 10 else "")
+    return CalculationError(
+        code=ERROR_INTERNAL_RATING_INHERITED,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.HIERARCHY,
+        message=(
+            f"{len(obligors)} counterparty(ies) are priced on their parent's internal rating, "
+            f"because they have none of their own: {named}. The parent is in brackets. "
+            "Art. 172(1)(d) requires each legal entity to be rated separately, so supply "
+            "their own ratings where you have them."
+        ),
+        regulatory_reference="CRR Art. 172(1)(d); PRA PS1/26 Art. 172(1)(d)",
+        field_name="pd",
+        actual_value=str(len(obligors)),
     )
 
 
@@ -1332,12 +1379,11 @@ def collateral_link_item_absent_warning(*, references: Sequence[str | None]) -> 
     (``contracts/validation.py``): a ``collateral_links`` row whose
     ``collateral_reference`` names no row of the collateral frame the allocator
     receives (``engine/crm/link_allocation.py``) gives no slice - the item has
-    no supply to split. Three causes reach it: the reference is null, the item
-    has no collateral row at all (the gate's CRM009 reports both), or the CRM
-    stage removed the item before the split, as it does own-issue collateral
-    (CRM015, CRR / PS1/26 Art. 194(4)). A link to a reference whose every row is
-    a third-party deposit is taken out before the allocator runs and is
-    reported as CRM032 instead. One rolled-up warning per run.
+    no supply to split. Two causes reach it: the reference is null, or the item
+    has no collateral row at all (the gate's CRM009 reports both). A link to a
+    reference whose every row is a third-party deposit, and a link Art. 207(2)
+    bars, are taken out before the allocator runs and are reported as CRM032 and
+    CRM015 instead. One rolled-up warning per run.
 
     ``references`` holds each distinct absent reference once; a null reference
     is shown as ``(null)``, after up to five named references sorted, in both
@@ -1358,8 +1404,7 @@ def collateral_link_item_absent_warning(*, references: Sequence[str | None]) -> 
             f"[collateral_links] {len(references)} linked collateral_reference value(s) "
             f"name no item the CRM link allocator holds: {listed}. Each such link is given "
             "no slice of collateral. The reference is null or the item has no collateral "
-            "row (see the input gate's CRM009), or the CRM stage removed it before the "
-            "split (own-issue collateral, CRM015)."
+            "row (see the input gate's CRM009)."
         ),
         severity=ErrorSeverity.WARNING,
         category=ErrorCategory.CRM,
@@ -1794,11 +1839,10 @@ def re_dependence_defaulted_warning(*, n: int) -> CalculationError:
     held. Under Basel 3.1 the hierarchy reads ``is_income_producing`` from the
     property rows linked at each collateral level — the exposure's own (``loan``
     / ``contingent`` pledges), its facility's, its counterparty's; rows of
-    ``collateral_type`` real_estate or carrying ``property_ltv`` — and the
-    exposure row's ``has_income_cover``
+    ``collateral_type`` real_estate — and the exposure row's ``has_income_cover``
     (``engine/hierarchy/re_income_flag.py::income_flag_level_lookups``). A flag
-    on a row it does not read (an unrecognised ``beneficiary_type``, a
-    non-canonical ``collateral_type`` without ``property_ltv``) is supplied but
+    on a row it does not read (an unrecognised ``beneficiary_type``, another
+    ``collateral_type``) is supplied but
     not read, so the message must never say the flag was "not supplied" (P1.262
     review round 7). On commercial security Art. 124E(6) looks at EACH property,
     so one unreported row leaves the exposure unassessed even beside a row that
@@ -2497,6 +2541,33 @@ def duplicate_input_key_error(
     )
 
 
+def repeated_input_row_error(
+    *, table: str, column: str, value: str, count: int, names_a_counterparty: bool
+) -> CalculationError:
+    """Create a DQ004 error for a key repeated in a table that is counted once per row.
+
+    The sibling of :func:`duplicate_input_key_error` for the tables nothing
+    de-duplicates (``data/schemas.py::TABLES_COUNTED_PER_ROW``): a trade, an equity
+    holding or a slotting row supplied twice raises the result instead of losing part
+    of it. Only an obligor key fills a reference field; the others travel in
+    ``actual_value``, because a trade or holding reference names no exposure row.
+    """
+    return CalculationError(
+        code=ERROR_DUPLICATE_KEY,
+        message=(
+            f"[{table}] {count} input rows share '{column}' = '{value}'. Every row is "
+            "used, so what it states is counted, or joined to its exposures, once per "
+            "row. Supply each one once."
+        ),
+        severity=ErrorSeverity.ERROR,
+        category=ErrorCategory.DATA_QUALITY,
+        counterparty_reference=value if names_a_counterparty else None,
+        field_name=column,
+        expected_value="one row per key",
+        actual_value=str(count) if names_a_counterparty else value,
+    )
+
+
 def duplicate_collateral_reference_error(*, value: str, count: int) -> CalculationError:
     """Create a DQ004 error for a ``collateral_reference`` stated on several rows.
 
@@ -2800,6 +2871,84 @@ def missing_required_column_error(*, table: str, column: str) -> CalculationErro
     )
 
 
+def input_not_applied_error(
+    *, table: str, column: str, count: int, references: Sequence[str], what_happens: str
+) -> CalculationError:
+    """Create a DQ025 warning for a supplied value the run does not apply.
+
+    An election that is silently not honoured reads as one that was, so the message
+    says what the run does instead. One per (table, column), naming up to five rows.
+    """
+    return CalculationError(
+        code=ERROR_INPUT_NOT_APPLIED,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.DATA_QUALITY,
+        message=(
+            f"[{table}] '{column}' is supplied on {_rows_named(count, references)} but is "
+            f"not applied: {what_happens}."
+        ),
+        field_name=column,
+        actual_value=str(count),
+    )
+
+
+def input_not_stated_error(
+    *,
+    table: str,
+    column: str,
+    count: int,
+    references: Sequence[str],
+    treatment: str,
+    understates: bool,
+) -> CalculationError:
+    """Create a DQ027 finding for an empty value the run replaced with its own reading.
+
+    ERROR where the reading can drop an exposure or a charge from the result
+    altogether, WARNING otherwise. One per (table, column), naming up to five rows.
+    """
+    return CalculationError(
+        code=ERROR_INPUT_NOT_STATED,
+        severity=ErrorSeverity.ERROR if understates else ErrorSeverity.WARNING,
+        category=ErrorCategory.DATA_QUALITY,
+        message=(
+            f"[{table}] '{column}' is not stated on {_rows_named(count, references)}, "
+            f"so {treatment}."
+        ),
+        field_name=column,
+        expected_value="a stated value",
+        actual_value=str(count),
+    )
+
+
+def misspelt_input_column_error(*, table: str, column: str, declared: str) -> CalculationError:
+    """Create a DQ026 warning for an unknown column that is close to a missing one."""
+    return CalculationError(
+        code=ERROR_IGNORED_INPUT_COLUMN,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.SCHEMA_VALIDATION,
+        message=(
+            f"[{table}] column '{column}' is not an input column and was ignored. The file "
+            f"has no '{declared}': did you mean that?"
+        ),
+        field_name=column,
+        expected_value=declared,
+        actual_value=column,
+    )
+
+
+def ignored_input_columns_error(*, table: str, columns: Sequence[str]) -> CalculationError:
+    """Create one DQ026 warning naming every other unknown column of an input file."""
+    named = ", ".join(columns)
+    return CalculationError(
+        code=ERROR_IGNORED_INPUT_COLUMN,
+        severity=ErrorSeverity.WARNING,
+        category=ErrorCategory.SCHEMA_VALIDATION,
+        message=f"[{table}] {len(columns)} column(s) are not input columns and were ignored: "
+        f"{named}.",
+        actual_value=named,
+    )
+
+
 def unreadable_input_dtype_error(
     *, table: str, column: str, supplied: str, declared: str
 ) -> CalculationError:
@@ -2978,3 +3127,12 @@ def _airb_demotion_landing(approach: str) -> str:
         "SA whatever other IRB permission it holds (and keeps an SME in the corporate "
         "class, out of the retail class an own LGD would give it)"
     )
+
+
+def _rows_named(count: int, references: Sequence[str]) -> str:
+    """``3 rows (L1, L2, L3)``, with a trailing ellipsis when more rows are affected."""
+    rows = "1 row" if count == 1 else f"{count} rows"
+    if not references:
+        return rows
+    more = ", ..." if count > len(references) else ""
+    return f"{rows} ({', '.join(references)}{more})"

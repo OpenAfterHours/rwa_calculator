@@ -37,13 +37,11 @@ Key responsibilities:
 Case-variant leg (``respell_p1351_subtypes``, in memory only — no parquet):
     The same rows with each subtype respelled (``Senior``, ``Subordinated``,
     ``Dilution_Risk``; the corporate row ``Senior``) plus one corporate row on an
-    out-of-vocabulary ``junior``. The input gate's DQ006 lower-cases both sides
-    before checking, so it accepts every respelling and names only ``junior``;
-    the engine dispatch in ``engine/irb/transforms.py::apply_firb_lgd`` matches
-    exactly, so every respelled row — ``Dilution_Risk`` included — is priced on
-    the Art. 161(1)(a)/(b) seniority fallback. Nothing else names those rows, so
-    IRB009 must fire on every retail row whose subtype is not exactly
-    ``dilution_risk``: it is the only finding that does.
+    out-of-vocabulary ``junior``. The input gate reads each respelling as the
+    permitted value (``contracts/input_spelling.py``), so those rows are priced as
+    their lower-case twins, and DQ006 names only ``junior``. Before that, the exact
+    comparison in ``engine/irb/transforms.py::apply_firb_lgd`` sent every respelled
+    row, ``Dilution_Risk`` included, to the Art. 161(1)(a)/(b) seniority fallback.
 
 Route (measured — reachable in BOTH regimes):
     The engine accepts a ``retail_other`` / ``foundation_irb`` model permission
@@ -161,7 +159,7 @@ LOAN_REF_RETAIL_NOSUBTYPE = "LOAN_P1351_RETAIL_NOSUBTYPE"  # Row 5 — FIRES (su
 LOAN_REF_CORP_JUNIOR = "LOAN_P1351_CORP_JUNIOR"
 
 #: Case-variant leg: each subtype-bearing loan respelled. DQ006 accepts every one
-#: of these (it lower-cases both sides); the engine dispatch matches none of them.
+#: of these, and the input gate rewrites them to the permitted spelling.
 CASE_VARIANT_SUBTYPES: dict[str, str] = {
     LOAN_REF_RETAIL_SENIOR: "Senior",
     LOAN_REF_RETAIL_SUB: "Subordinated",

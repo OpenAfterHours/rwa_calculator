@@ -35,6 +35,40 @@ if TYPE_CHECKING:
     from polars._typing import PolarsDataType
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UnstatedInput:
+    """An empty value the run replaces with a reading of its own (``DQ027``).
+
+    A null is never a domain violation, and most nulls mean "does not apply". This
+    declares the ones that do not: the column holds a fact the row must have, and
+    the run goes on without it.
+
+    Attributes:
+        column: The column left empty.
+        treatment: What the run does instead, as the clause that ends "the value is
+            not stated, so ...".
+        understates: True where the reading can drop an exposure or a charge from
+            the result altogether, which is reported as an ERROR; a WARNING otherwise.
+        unless: Columns that state the same fact another way. A row that fills any
+            of them is not reported.
+        only_where: ``(column, values)`` restricting the rows the fact applies to.
+        only_with_table: An input table without which the fact is never read.
+        unless_exposures_state: Columns of the lending tables that state the fact for
+            the exposure itself. A counterparty whose every lending row fills one of
+            them is not reported.
+        unless_in_table: An input table of counterparties the fact is never read for.
+    """
+
+    column: str
+    treatment: str
+    understates: bool = False
+    unless: tuple[str, ...] = ()
+    only_where: tuple[str, frozenset[str]] | None = None
+    only_with_table: str | None = None
+    unless_exposures_state: tuple[str, ...] = ()
+    unless_in_table: str | None = None
+
+
 # =============================================================================
 # INPUT DOMAINS
 # =============================================================================
@@ -306,26 +340,17 @@ class ReferenceLevel:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RowTest:
-    """One column test on a child row: populated, holding one of ``values``, or not.
+    """One column test on a child row: populated, or holding one of ``values``.
 
     Attributes:
         column: The child column tested. A table that does not carry it fails
             the test — the engine step it guards skips such a table too.
         values: Lower-cased values the column must hold (compared lower-cased,
             as the engine compares them), or None for "is not null".
-        excluded: True to invert a ``values`` test: the column is null or
-            holds none of ``values`` — the rows an engine step's equality
-            filter leaves out, a null among them (``null == 'x'`` keeps no
-            row). Needs ``values``.
     """
 
     column: str
     values: frozenset[str] | None = None
-    excluded: bool = False
-
-    def __post_init__(self) -> None:
-        if self.excluded and self.values is None:
-            raise ValueError("RowTest.excluded inverts a values test and needs values")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -341,18 +366,10 @@ class OwnPairReader:
         when: Tests that must ALL hold for the step to read the row.
         reason: Which step reads the pair and what the engine substitutes when
             the pair names nothing — the reason a finding on such a row carries.
-        decisive: True when a broken pair always changes what the step does
-            with the row, so the finding is an ERROR. False when the outcome
-            also turns on a fact the input gate does not resolve. The own-issue
-            gate is the case: it excludes an item only when the issuer is the
-            obligor or in the obligor's group, and the hierarchy stage resolves
-            the group. A broken pair read by such a step alone is reported as a
-            WARNING that the step could not run.
     """
 
     when: tuple[RowTest, ...]
     reason: str
-    decisive: bool = True
 
     def __post_init__(self) -> None:
         if not self.when or not self.reason.strip():

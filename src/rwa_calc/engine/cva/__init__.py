@@ -15,8 +15,9 @@ Key responsibilities:
   module-scope regulatory scalars.
 
 The CVA capital charge is Basel-3.1-only (PRA PS1/26 Credit Valuation
-Adjustment Risk Part). Under CRR the ``cva_ba_cva`` pack Feature is absent /
-False and the CVA stage is a clean no-op.
+Adjustment Risk Part). Under CRR the ``cva_ba_cva`` pack Feature is False: the
+CRR Art. 384 method is not implemented, and a run with OTC derivatives says so
+(CCR042, P7.9).
 
 References:
 - PRA PS1/26 CVA Part 4.2: reduced BA-CVA (DS_BA-CVA = 0.65, rho = 50%).
@@ -32,9 +33,15 @@ import logging
 from rwa_calc.engine.cva.ba_cva import (
     BaCvaResult,
     compute_ba_cva_rwa,
+    crr_cva_not_calculated_errors,
     uncovered_cva_counterparty_errors,
 )
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["BaCvaResult", "compute_ba_cva_rwa", "uncovered_cva_counterparty_errors"]
+__all__ = [
+    "BaCvaResult",
+    "compute_ba_cva_rwa",
+    "crr_cva_not_calculated_errors",
+    "uncovered_cva_counterparty_errors",
+]

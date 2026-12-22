@@ -130,7 +130,7 @@ docs/plans/phase7-declarative-reporting.md §6):
   collateral in cols 0130 / 0140 and the chain nets once, unchanged. See
   ``_reports_netting_apart``.
 - COLLATERAL IS CAPPED AT THE EXPOSURE IT SECURES (recorded fix, 2026-11-13).
-  Col 0130 is each exposure's Cvam, no more than its own share of col 0110;
+  Col 0130 is each exposure's Cvam, no more than its own share of cols 0110-0120;
   col 0140 is the adjustment as calculated; both are zero on a Simple-Method
   row, whose collateral is col 0070. Summed whole and floored only at the cell,
   one loan's unused collateral came off every other loan (col 0150 < col 0200,
@@ -229,7 +229,7 @@ from __future__ import annotations
 
 import logging
 from functools import cache
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 import polars as pl
 from watchfire import cites
@@ -244,11 +244,31 @@ from rwa_calc.reporting.cellspec import (
     TemplateSpec,
     execute,
 )
+from rwa_calc.reporting.corep.c07_collateral import (
+    COLLATERAL_ADJUSTED_COL,
+    COLLATERAL_MARKET_COL,
+    EXPOSURE_VOL_ADJ_COL,
+    FCSM_CARRIER,
+    FIN_COLLATERAL_COL,
+    HE_COL,
+    NETTING_ADJUSTED_COL,
+    VOL_MAT_ADJ_COL,
+    exposure_volatility_expr,
+    financial_collateral_exprs,
+)
 from rwa_calc.reporting.corep.c07_ecai import ECAI_EXCLUDED_SHEETS, lending_assessments
+from rwa_calc.reporting.corep.c07_inflows import (
+    C07_BASIS,
+    IRB_ORIGINS,
+    OFF_BS,
+    ON_BS,
+    UNFUNDED_COL,
+    add_sa_origin_inflows,
+    sa_inflows,
+)
 from rwa_calc.reporting.corep.c07_rw_bands import (
     RW_BAND_COL,
     origin_band_terms,
-    rw_band_expr,
     rw_band_exprs,
 )
 from rwa_calc.reporting.corep.c07_sheet_scope import (
@@ -267,7 +287,7 @@ from rwa_calc.reporting.corep.ccf_buckets import (
     sa_ccf_bucket_expr,
     warn_if_sa_ccf_buckets_unreportable,
 )
-from rwa_calc.reporting.corep.crm_substitution import covered_pre_ccf, irb_origin_inflows
+from rwa_calc.reporting.corep.crm_substitution import covered_pre_ccf
 from rwa_calc.reporting.corep.postpass import negate_deduction_cols
 from rwa_calc.reporting.corep.re_limbs import RE_LIMB_SOURCES, ReRow, re_limb_exprs, re_limb_terms
 from rwa_calc.reporting.corep.sme_flag import sme_exposure_expr
@@ -285,7 +305,6 @@ from rwa_calc.reporting.corep.templates import (
     get_sa_row_sections,
 )
 from rwa_calc.reporting.kernel import (
-    TwoBasis,
     class_keys,
     own_rwea,
     pick,
@@ -294,6 +313,12 @@ from rwa_calc.reporting.kernel import (
     sheet_axis,
 )
 from rwa_calc.reporting.kernel.bases import ORIGIN_APPROACH_SOURCE, in_origin_approaches
+from rwa_calc.reporting.kernel.sa_use_reason import (
+    PERMANENT_PARTIAL_USE_PREFIX,
+    ROLLOUT_REASON,
+    SA_USE_REASON_INPUTS,
+    sa_use_reason_expr,
+)
 from rwa_calc.reporting.metadata import SUBSTITUTION_INFLOW_RW_PREFIX, ReportingContext
 from rwa_calc.reporting.plans import SheetPlan
 
@@ -309,11 +334,6 @@ _NEGATIVE_COLS: frozenset[str] = frozenset(
     {"0030", "0035", "0050", "0060", "0070", "0080", "0090", "0130", "0140", "0216", "0217"}
 )
 
-# The two-basis discriminators (see the module docstring). The mechanism —
-# derived boolean columns rather than ``RowPredicate`` fields, and why that is
-# the only shape the post basis can DEGRADE in — lives in
-# ``reporting/kernel/bases.py``, shared with C 08.01.
-_BASIS: TwoBasis = TwoBasis("c07")
 _ORIGIN_APPROACH_SOURCE: str = ORIGIN_APPROACH_SOURCE
 
 # THE ROW-LEVEL SHEET SCOPE. Annex II scopes a few rows to ONE exposure class —
@@ -349,11 +369,6 @@ _DEFAULTED_ROW_SHEET_COL: str = "c07_defaulted_row_sheet"
 # Article 112(1)(i) — read back from the sheet map so the scope cannot drift
 # from the z-axis it scopes against.
 _RE_SHEET_KEY: str = C07_00_SA_SHEET_MAP["residential_mortgage"]
-
-# The ``c07_bs`` labels rows 0070 / 0080 filter on, and the keys the col 0100
-# inflow is split by when it lands on them.
-_ON_BS: str = "on"
-_OFF_BS: str = "off"
 
 # Col 0030 provisions carriers, in preference order: the specific / general
 # provision input pass-throughs (never sealed on the aggregator exit — present
@@ -401,24 +416,8 @@ _OFF_BS_ADJUSTED_COL: str = "c07_off_bs_pre_conversion"
 # mortgage put 666,667 of property against a 400,000 exposure).
 _OFCP_CARRIERS: tuple[str, ...] = ("life_ins_collateral_value", "third_party_deposit_value")
 
-# Col 0070 "(-) Financial collateral: Simple method" (Art. 222(1)-(2)).
-_FCSM_CARRIER: str = "fcsm_collateral_value"
-
-# The Financial Collateral Comprehensive Method valuations (cols 0130 / 0140)
-# and the on-balance-sheet netting PART of each — Art. 219 makes the netted
-# deposit synthetic cash collateral, so the collateral columns include it. See
-# the module docstring ("ON-BALANCE-SHEET NETTING IS DEDUCTED ONCE").
-_COLLATERAL_ADJUSTED_COL: str = "collateral_adjusted_value"
-_COLLATERAL_MARKET_COL: str = "collateral_market_value"
-_NETTING_ADJUSTED_COL: str = "on_bs_netting_adjusted_value"
-_NETTING_ALLOCATION_COL: str = "on_bs_netting_amount"
-# Derived per row by ``_prepare``: col 0035's capped reduction (Basel 3.1 only),
-# col 0130's Cvam (the deposit taken out under Basel 3.1; capped at the exposure
-# it secures in both regimes) and col 0140's adjustment. See the module docstring
-# ("COLLATERAL IS CAPPED AT THE EXPOSURE IT SECURES").
+# Derived per row by ``_prepare``: col 0035's capped reduction (Basel 3.1 only).
 _NETTING_REDUCTION_COL: str = "c07_netting"
-_FIN_COLLATERAL_COL: str = "c07_fin_collateral"
-_VOL_MAT_ADJ_COL: str = "c07_vol_mat_adj"
 
 # The four per-row substitution-block magnitudes ``_protection_exprs`` derives
 # (cols 0050-0080, already capped together at the row's exposure). The col 0130
@@ -430,9 +429,6 @@ _SUBSTITUTION_BLOCK_COLS: tuple[str, ...] = (
     "c07_prot_other_funded",
 )
 
-# The capped unfunded limb (cols 0050 + 0060 per row) that col 0100's inflow is
-# measured on — see ``_protection_exprs``.
-_UNFUNDED_COL: str = "c07_prot_unfunded"
 # The CRM decline flags — CONDITIONAL on the edge, so every read is presence-tolerant.
 # A DECLINED guarantee or Simple-Method leg (it would have raised capital) has no
 # substitution effect, so it must not appear in the Annex II block headed "CRM
@@ -442,10 +438,6 @@ _UNFUNDED_COL: str = "c07_prot_unfunded"
 _BENEFICIAL_COL: str = "is_guarantee_beneficial"
 _FCSM_APPLIED_COL: str = "fcsm_substitution_applied"
 
-# The guarantor's exposure class (the col 0100 destination key) and the origin
-# approaches whose inflow half ``crm_substitution.irb_origin_inflows`` owns.
-_POST_CRM_CLASS_COL: str = "post_crm_exposure_class_guaranteed"
-_IRB_ORIGINS: tuple[str, ...] = ("foundation_irb", "advanced_irb", "slotting")
 
 # Col 0010's gross carriers — reused as the cap basis for the 0050-0100 block
 # (the row's own contribution to col 0040, i.e. gross net of value adjustments).
@@ -601,15 +593,16 @@ def _net_after_substitution(cells: Mapping[str, float | None], _prior: bool) -> 
 
 
 def _fully_adjusted(cells: Mapping[str, float | None], _prior: bool) -> float | None:
-    """0150 = max(0, 0110 - 0130).
+    """0150 = max(0, 0110 + 0120 - 0130).
 
     E* is floored at zero PER EXPOSURE (Art. 223(5)), and that floor is applied
-    where it belongs — col 0130 is capped at each exposure's own share of col
-    0110 (``_collateral_cap_expr``), so ``0110 - 0130`` is already a sum of
-    non-negative terms and this cell-level ``max`` never binds. It used to be the
-    only floor, which let one loan's unused collateral reduce every other loan.
+    where it belongs — col 0130 is capped at each exposure's own share of cols
+    0110 + 0120 (``_collateral_cap_expr``), so the sum is already of non-negative
+    terms and this cell-level ``max`` never binds. It used to be the only floor,
+    which let one loan's unused collateral reduce every other loan.
     """
-    return max(0.0, (cells["0110"] or 0.0) - (cells["0130"] or 0.0))
+    exposure = (cells["0110"] or 0.0) + (cells["0120"] or 0.0)
+    return max(0.0, exposure - (cells["0130"] or 0.0))
 
 
 @cites("PS1/26, paragraph 1.3")
@@ -641,7 +634,7 @@ def c07_plans(
     # Resolved BEFORE the empty-population guard: an all-IRB book guaranteed by
     # an SA counterparty has NO SA leg of its own, and the early exit would drop
     # the inflow this template is the only home for.
-    inflows = _sa_inflows(results, cols, framework)
+    inflows = sa_inflows(results, cols, framework)
     if len(sa_df) == 0 and not inflows.total:
         return {}
 
@@ -651,7 +644,7 @@ def c07_plans(
     # substitutes.
     # Rows 0300 / 0320 read a third key, the class before default (c07_sheet_scope).
     present = set(sa_df.columns)
-    keys = class_keys(_BASIS, present, ec_col, key=art112_sheet_key_expr)
+    keys = class_keys(C07_BASIS, present, ec_col, key=art112_sheet_key_expr)
     sa_df = sa_df.with_columns(keys + memo_key_exprs(framework, present, art112_sheet_key_expr))
     if framework == "BASEL_3_1" and "sa_cqs" not in present:
         sa_df = lending_assessments(sa_df)
@@ -660,14 +653,14 @@ def c07_plans(
     warn_if_sa_ccf_buckets_unreportable(sa_df, _OFF_BS_GROSS_COL)
     # The SA-origin half joins the cross-template half only now: it is measured on
     # THIS template's capped carrier, which _prepare has just derived.
-    inflows = _add_sa_origin_inflows(inflows, sa_df)
+    inflows = add_sa_origin_inflows(inflows, sa_df)
 
     row_terms = _row_terms(framework, data_cols)
     spec = _build_spec(framework, data_cols, ead_col, rwa_col, row_terms)
     # A loan-split exposure is reported in its two parts, leg money too (membership._LEG_COLUMNS).
     if rw_parts.has_two_part_rows(sa_df):
         rwea_cols = frozenset({rwa_col, "rwa_final", "rwa_pre_factor", "c07_sf_delta"})
-        exposure_cols = (rw_parts.summed_columns(spec) - rwea_cols) | {_UNFUNDED_COL, ead_col}
+        exposure_cols = (rw_parts.summed_columns(spec) - rwea_cols) | {UNFUNDED_COL, ead_col}
         split = rw_parts.split_risk_weight_parts(
             sa_df, exposure_cols=exposure_cols, rwea_cols=rwea_cols
         )
@@ -685,8 +678,8 @@ def c07_plans(
     # without it a leg whose inflow the block cap shed to zero would drop its
     # exposure value and RWEA out of the template silently. An inflow-only sheet
     # keeps its constraint-free total row 0010 and reports 0110 = 0100.
-    axis = sheet_axis(_BASIS, sa_df) | set(inflows.total) | memo_axis(_BASIS, sa_df)
-    # A key the map does not hold reached the axis by ``_art112_sheet_key``'s
+    axis = sheet_axis(C07_BASIS, sa_df) | set(inflows.total) | memo_axis(C07_BASIS, sa_df)
+    # A key the map does not hold reached the axis by ``c07_inflows._art112_sheet_key``'s
     # pass-through limb: it keeps its exposure (folding it into "other" would
     # hide it) but it opens a sheet the z-axis has no code for, so it is a data
     # quality finding, never a silent merge and never an exception.
@@ -710,14 +703,14 @@ def c07_plans(
             # Tagged with its own sheet key so a row Annex II scopes to one
             # exposure class can say so as a membership term (_SHEET_KEY_COL),
             # and with whether row 0015 may report here (_DEFAULTED_ROW_SHEET_COL).
-            frame=memo_sheet_frame(_BASIS, sa_df, ec).with_columns(
+            frame=memo_sheet_frame(C07_BASIS, sa_df, ec).with_columns(
                 pl.lit(ec, dtype=pl.String).alias(_SHEET_KEY_COL),
                 pl.lit(ec in defaulted_row_sheets).alias(_DEFAULTED_ROW_SHEET_COL),
             ),
             ctx=ReportingContext(
                 substitution_inflow=inflows.total.get(ec, 0.0),
-                substitution_inflow_on_bs=sides.get(_ON_BS, 0.0),
-                substitution_inflow_off_bs=sides.get(_OFF_BS, 0.0),
+                substitution_inflow_on_bs=sides.get(ON_BS, 0.0),
+                substitution_inflow_off_bs=sides.get(OFF_BS, 0.0),
                 substitution_inflow_by_rw=bands,
             ),
             negative_cols=_NEGATIVE_COLS,
@@ -756,7 +749,9 @@ def generate_c07_with_total(
     plans = c07_plans(results, cols, framework, errors)
     computed = {
         ec: negate_deduction_cols(
-            null_empty_rows_by_population(execute(plan.spec, plan.frame, plan.ctx), plan, _BASIS),
+            null_empty_rows_by_population(
+                execute(plan.spec, plan.frame, plan.ctx), plan, C07_BASIS
+            ),
             _NEGATIVE_COLS,
         )
         for ec, plan in plans.items()
@@ -813,7 +808,7 @@ def c07_population(
     exposures identical in every column would collapse into one. Harmless where
     it can fire; do not promote this fallback to the ledger path.
     """
-    irb_treated = in_origin_approaches(cols, _IRB_ORIGINS)
+    irb_treated = in_origin_approaches(cols, IRB_ORIGINS)
     ccr = (
         pl.col("risk_type").is_in(_CCR_RISK_TYPES).fill_null(value=False) & ~irb_treated
         if "risk_type" in cols
@@ -823,11 +818,13 @@ def c07_population(
     for limb in (ccr, _equity_admission(cols)):
         if limb is not None:
             admit = limb if admit is None else admit | limb
-    tagged = results.with_columns(population_flags(_BASIS, cols, ("standardised",), admit=admit))
+    tagged = results.with_columns(population_flags(C07_BASIS, cols, ("standardised",), admit=admit))
     admitted = (
-        tagged.filter(pl.col(_BASIS.pop_origin) | pl.col(_BASIS.pop_post))
+        tagged.filter(pl.col(C07_BASIS.pop_origin) | pl.col(C07_BASIS.pop_post))
         if both_bases
-        else tagged.filter(pl.col(_BASIS.pop_origin)).drop(_BASIS.pop_origin, _BASIS.pop_post)
+        else tagged.filter(pl.col(C07_BASIS.pop_origin)).drop(
+            C07_BASIS.pop_origin, C07_BASIS.pop_post
+        )
     )
     return admitted.unique(
         subset=["exposure_reference"] if "exposure_reference" in cols else None,
@@ -1008,13 +1005,14 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
         exprs.append(pl.col("is_income_producing").fill_null(value=False).alias("c07_md"))
 
     exprs.extend(re_limb_exprs(cols, prefix="c07"))  # the Art. 124 limb (rows 0330-0360)
-    if "ppu_reason" in cols:
+    if SA_USE_REASON_INPUTS & cols:  # rows 0050 / 0060, one answer with C 08.07
+        reason = sa_use_reason_expr(cols)
         exprs.append(
-            pl.col("ppu_reason")
-            .str.starts_with("art_150_1_")
+            reason.str.starts_with(PERMANENT_PARTIAL_USE_PREFIX)
             .fill_null(value=False)
             .alias("c07_ppu")
         )
+        exprs.append(reason.eq_missing(pl.lit(ROLLOUT_REASON)).alias("c07_rollout"))
     if "sa_cqs" in cols:
         exprs.append(pl.col("sa_cqs").is_not_null().alias("c07_rated"))
 
@@ -1065,7 +1063,7 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
 
     # Financial collateral: col 0130's Cvam and col 0140 = market - Cvam.
     netting_apart = _reports_netting_apart(cols, is_b31=framework == "BASEL_3_1")
-    exprs.extend(_financial_collateral_exprs(cols, netting_apart=netting_apart))
+    exprs.extend(financial_collateral_exprs(cols, netting_apart=netting_apart))
 
     # The null-safe infrastructure discriminator col 0216 excludes on, so the two
     # "(-)" columns stay disjoint. Derived on its own source-column gate rather
@@ -1150,11 +1148,19 @@ def _prepare(data: pl.DataFrame, cols: set[str], framework: str) -> pl.DataFrame
     if netting_apart:
         second_pass.append(_netting_reduction_expr(prepared_cols))
     prepared = prepared.with_columns(second_pass)
-    # Third pass: col 0130's cap is what the exposure has LEFT after col 0035 and
-    # the substitution block, both derived by the second pass.
-    collateral_cap = _collateral_cap_expr(set(prepared.columns), netting_apart=netting_apart)
+    # Third pass: cols 0120 and 0130 read what the exposure has LEFT after col 0035
+    # and the substitution block, both derived by the second pass.
+    prepared_cols = set(prepared.columns)
+    exposure_left = _exposure_left_expr(prepared_cols, netting_apart=netting_apart)
+    third_pass = [
+        pl.lit(0.0).alias(EXPOSURE_VOL_ADJ_COL)
+        if exposure_left is None
+        else exposure_volatility_expr(prepared_cols, exposure_left).alias(EXPOSURE_VOL_ADJ_COL)
+    ]
+    collateral_cap = _collateral_cap_expr(prepared_cols, netting_apart=netting_apart)
     if collateral_cap is not None:
-        prepared = prepared.with_columns(collateral_cap)
+        third_pass.append(collateral_cap)
+    prepared = prepared.with_columns(third_pass)
     if framework == "BASEL_3_1" and _OFF_BS_GROSS_COL in cols:
         prepared = prepared.with_columns(_off_balance_pre_conversion(set(prepared.columns)))
     return prepared
@@ -1170,7 +1176,7 @@ def _off_balance_pre_conversion(cols: set[str]) -> pl.Expr:
     capped collateral contributes to c0130. c0010 remains gross.
     """
     adjusted = pl.col(_OFF_BS_GROSS_COL)
-    for column in (_OFF_BS_PROVISION_COL, _FIN_COLLATERAL_COL):
+    for column in (_OFF_BS_PROVISION_COL, FIN_COLLATERAL_COL):
         if column in cols:
             adjusted = adjusted - pl.col(column).fill_null(0.0)
     return adjusted.clip(lower_bound=0.0).alias(_OFF_BS_ADJUSTED_COL)
@@ -1190,71 +1196,7 @@ def _reports_netting_apart(cols: set[str], *, is_b31: bool) -> bool:
     cap), so they cannot disagree; ``_row_cells`` binds col 0035 on the regime
     alone, because an underived reduction is the structural null it should be.
     """
-    return is_b31 and _NETTING_ADJUSTED_COL in cols
-
-
-@cites("PS1/26 Art. 223")
-def _financial_collateral_exprs(cols: set[str], *, netting_apart: bool) -> list[pl.Expr]:
-    """Per-row magnitudes for cols 0130 (Cvam, UNCAPPED) and 0140 (market value - Cvam).
-
-    PS1/26 Annex II: col 0130 is the "Financial collateral adjusted value (Cvam)"
-    and col 0140 the "joint impact of volatility and maturity adjustments
-    (Cvam-C)" — an "of which" of col 0130. PS1/26 Art. 223(3) starts the
-    comprehensive method from E = "where Article 219 applies, the exposure value
-    calculated in accordance with that Article", so where col 0035 has already
-    taken the netted deposit off the exposure (``netting_apart``) BOTH columns
-    are the collateral that is NOT the deposit: each collateral carrier less its
-    netting part. Otherwise they are the collateral carriers as sealed.
-
-    BOTH ARE ZERO ON A SIMPLE-METHOD ROW. Annex II: cols 0120-0140 "shall be
-    reported for exposures subject to the Financial Collateral Comprehensive
-    Method", and EBA Q&A 2015_2010 puts Simple-Method collateral in cols 050-100
-    (here col 0070). For an SA row under Art. 222 the engine zeroes
-    ``collateral_adjusted_value`` (the method does not reduce the exposure
-    value) and KEEPS ``collateral_market_value``, so market less adjusted
-    reported the whole collateral as a "volatility and maturity adjustment" under
-    a col 0130 of zero (``boe_b0555``). See ``_under_comprehensive_method``.
-
-    Col 0130's Cvam is capped at the exposure it secures afterwards, by
-    ``_collateral_cap_expr``; col 0140 is not (it is reported as calculated).
-    """
-
-    def money(column: str) -> pl.Expr:
-        return pl.col(column).fill_null(0.0) if column in cols else pl.lit(0.0)
-
-    adjusted = money(_COLLATERAL_ADJUSTED_COL)
-    market = money(_COLLATERAL_MARKET_COL)
-    if netting_apart:
-        adjusted = adjusted - money(_NETTING_ADJUSTED_COL)
-        market = market - money(_NETTING_ALLOCATION_COL)
-
-    comprehensive = _under_comprehensive_method(cols)
-    exprs: list[pl.Expr] = []
-    if _COLLATERAL_ADJUSTED_COL in cols:
-        exprs.append(
-            pl.when(comprehensive).then(adjusted).otherwise(0.0).alias(_FIN_COLLATERAL_COL)
-        )
-    if _COLLATERAL_MARKET_COL in cols:
-        exprs.append(
-            pl.when(comprehensive).then(market - adjusted).otherwise(0.0).alias(_VOL_MAT_ADJ_COL)
-        )
-    return exprs
-
-
-def _under_comprehensive_method(cols: set[str]) -> pl.Expr:
-    """True on a row whose collateral the Financial Collateral Comprehensive Method values.
-
-    The Art. 191A election is firm-wide and the ledger states it per row:
-    ``engine/crm/simple_method.py::compute_fcsm_columns`` runs only under the
-    Simple Method and writes a non-null ``fcsm_collateral_value`` on every
-    exposure (``0.0`` where nothing is pledged); under the Comprehensive Method
-    the carrier is never produced and the sealed ledger carries it as a typed
-    null. A frame without the column (a synthetic or projected extract) has no
-    Simple Method on it at all.
-    """
-    if _FCSM_CARRIER not in cols:
-        return pl.lit(value=True)
-    return pl.col(_FCSM_CARRIER).is_null()
+    return is_b31 and NETTING_ADJUSTED_COL in cols
 
 
 @cites("CRR Art. 223")
@@ -1280,21 +1222,34 @@ def _collateral_cap_expr(cols: set[str], *, netting_apart: bool) -> pl.Expr | No
     in line with validation rule v0307_m", col 0140 left as calculated (its
     worked example caps c130 from -110 to -105 and keeps c140 at -10).
 
-    The cap is the row's own share of col 0110 — its exposure net of provisions
-    (``_net_exposure_basis``), less the netted deposit col 0035 already took
-    (Basel 3.1) and less the covered part the substitution block moved out —
-    which is EVA, col 0120 (the exposure volatility adjustment) not being
-    modelled. Under CRR the netted deposit is part of the Cvam being capped.
-    Uncapped (None) on a frame with no gross carrier, as col 0035 is.
+    The cap is EVA, the row's own share of cols 0110 + 0120 (``_exposure_left_expr``
+    and ``exposure_volatility_expr``). Under CRR the netted deposit is part of the
+    Cvam being capped. Uncapped (None) on a frame with no gross carrier, as col
+    0035 is.
+    """
+    remaining = _exposure_left_expr(cols, netting_apart=netting_apart)
+    if remaining is None or FIN_COLLATERAL_COL not in cols:
+        return None
+    adjusted_exposure = remaining + exposure_volatility_expr(cols, remaining)
+    return pl.min_horizontal(pl.col(FIN_COLLATERAL_COL), adjusted_exposure).alias(
+        FIN_COLLATERAL_COL
+    )
+
+
+def _exposure_left_expr(cols: set[str], *, netting_apart: bool) -> pl.Expr | None:
+    """The row's own share of col 0110 — or None on a frame with no gross carrier.
+
+    Its exposure net of provisions (``_net_exposure_basis``), less the netted deposit
+    col 0035 already took (Basel 3.1) and less the covered part the substitution block
+    moved out: the E that Art. 223(3) adjusts.
     """
     basis = _net_exposure_basis(cols, _GROSS_CARRIERS)
-    if basis is None or _FIN_COLLATERAL_COL not in cols:
+    if basis is None:
         return None
     taken = [pl.col(col) for col in _SUBSTITUTION_BLOCK_COLS]
     if netting_apart:
         taken.append(pl.col(_NETTING_REDUCTION_COL))
-    remaining = (basis - pl.sum_horizontal(taken)).clip(lower_bound=0.0)
-    return pl.min_horizontal(pl.col(_FIN_COLLATERAL_COL), remaining).alias(_FIN_COLLATERAL_COL)
+    return (basis - pl.sum_horizontal(taken)).clip(lower_bound=0.0)
 
 
 @cites("PS1/26 Art. 219")
@@ -1315,7 +1270,7 @@ def _netting_reduction_expr(cols: set[str]) -> pl.Expr:
     credit risk adjustments". It is the basis the substitution block is capped
     on. Uncapped on a frame with no gross carrier.
     """
-    reduction = pl.col(_NETTING_ADJUSTED_COL).fill_null(0.0)
+    reduction = pl.col(NETTING_ADJUSTED_COL).fill_null(0.0)
     basis = _net_exposure_basis(cols, _GROSS_CARRIERS)
     if basis is not None:
         reduction = pl.min_horizontal(reduction, basis)
@@ -1366,7 +1321,7 @@ def _protection_exprs(cols: set[str]) -> list[pl.Expr]:
     CRR Art. 193(1), PS1/26 Art. 193(2A) — OF 07.00 col 0070 is "the portion ...
     identified as collateralised under article 222(3)", and none was). Reporting
     either booked a col 0090 outflow no exposure ever left and, for a guarantee, a
-    phantom col 0100 inflow (it binds ``_UNFUNDED_COL``) banded at the BORROWER's
+    phantom col 0100 inflow (it binds ``UNFUNDED_COL``) banded at the BORROWER's
     weight. Gating the CARRIER, not the cells, keeps outflow and inflow on one
     decision. ``== True`` is the null-safe reading of both flags: an unknown
     benefit is not a substitution, and it must not be filled the other way.
@@ -1393,11 +1348,11 @@ def _protection_exprs(cols: set[str]) -> list[pl.Expr]:
         guarantee = pl.when(applied).then(guarantee).otherwise(pl.lit(0.0))
         credit_derivative = pl.when(applied).then(credit_derivative).otherwise(pl.lit(0.0))
 
-    fcsm = pl.col(_FCSM_CARRIER).fill_null(0.0) if _FCSM_CARRIER in cols else pl.lit(0.0)
+    fcsm = pl.col(FCSM_CARRIER).fill_null(0.0) if FCSM_CARRIER in cols else pl.lit(0.0)
     if _FCSM_APPLIED_COL in cols:  # a DECLINED Simple-Method leg (docstring; P1.346)
         fcsm = pl.when(pl.col(_FCSM_APPLIED_COL) == True).then(fcsm).otherwise(0.0)  # noqa: E712
-    ofcp_parts = [pl.col(col).fill_null(0.0) for col in _OFCP_CARRIERS if col in cols]
-    other_funded = pl.sum_horizontal(ofcp_parts) if ofcp_parts else pl.lit(0.0)
+    ofcp_parts = {col: pl.col(col).fill_null(0.0) for col in _OFCP_CARRIERS if col in cols}
+    other_funded = pl.sum_horizontal(ofcp_parts.values()) if ofcp_parts else pl.lit(0.0)
 
     scale = _block_cap_scale(cols, guarantee + credit_derivative + fcsm + other_funded)
     return [
@@ -1405,15 +1360,16 @@ def _protection_exprs(cols: set[str]) -> list[pl.Expr]:
         (credit_derivative * scale).alias("c07_prot_credit_derivative"),
         (fcsm * scale).alias("c07_prot_fcsm"),
         (other_funded * scale).alias("c07_prot_other_funded"),
-        # The UNFUNDED half of the block — cols 0050 + 0060 per row, i.e. the only
-        # part of the col 0090 outflow that carries a destination class. The col
+        *((amount * scale).alias(f"c07_prot_{col}") for col, amount in ofcp_parts.items()),
+        # The UNFUNDED half of the block — cols 0050 + 0060 per row, i.e. the part of
+        # the col 0090 outflow whose destination class is the leg's own. The col
         # 0100 INFLOW binds this so it is the SAME capped magnitude the outflow
         # reports: reading the raw ``guaranteed_portion`` booked more on the way in
         # than ever left, creating money whenever the cap bit. It inherits the
         # protection_type split above, so a row carrying an out-of-vocabulary
         # protection type (non-blocking validation lets one through) contributes
         # zero to BOTH sides rather than zero out and a full amount in.
-        ((guarantee + credit_derivative) * scale).alias(_UNFUNDED_COL),
+        ((guarantee + credit_derivative) * scale).alias(UNFUNDED_COL),
     ]
 
 
@@ -1448,202 +1404,6 @@ def _net_exposure_basis(cols: set[str], carriers: tuple[str, ...]) -> pl.Expr | 
     if "c07_provision" in cols:
         basis = basis - pl.col("c07_provision").fill_null(0.0)
     return basis.clip(lower_bound=0.0)
-
-
-class _Inflows(NamedTuple):
-    """The col 0100 inflow per destination class, on the three row axes C 07.00
-    decomposes it over.
-
-    ``total`` lands on the Total row 0010; ``by_side`` on the balance-sheet rows
-    0070 / 0080 (keyed by the ``c07_bs`` label those rows filter on); ``by_rw_band``
-    on the section-2 risk-weight rows. Each axis re-counts the SAME money — a
-    native exposure appears once in each decomposition, so a substituted-in amount
-    must too.
-
-    THE BALANCE-SHEET AXIS BECAME LOAD-BEARING WITH THE TWO-BASIS SPLIT. It was
-    once correctly absent: the recorded reasoning was that C 07.00's own row sum
-    ``boe_b0717`` is scoped to cols 0200/0220, "neither of which the inflow
-    touches", so rows 0070/0080 imposed no constraint on col 0100. Col 0200 is
-    now on the POST basis, so it DOES report the arriving legs — and it reports
-    them on row 0070/0080 as well as on row 0010, because the arriving leg's own
-    balance-sheet side is in the frame. Leaving those two rows' col 0150 without
-    the inflow left them declaring an exposure value larger than the fully
-    adjusted exposure it came from, breaching ``boe_b0556`` / ``v8726_m``
-    ({c0200} <= {c0150}) on precisely the sheets the substitution reached.
-
-    IT IS NOT ``boe_b0717`` THAT FORCES THIS, AND THE DIFFERENCE IS INSTRUCTIVE —
-    two reviewers predicted that rule as the casualty, and it was MEASURED not to
-    be (it passes with the split, without it, and before the two-basis change:
-    6 evaluated, 5 passing; its EBA twin ``v0310_m`` likewise). Its row
-    decomposition is scoped to cols 0200/0220 ONLY, and those columns read the
-    arriving LEGS THEMSELVES off the post-basis frame — each carries its own
-    ``c07_bs``, so rows 0070/0080 pick it up with no out-of-frame scalar at all
-    and the sum foots by construction. ``boe_b0556`` breaks because it STRADDLES
-    the two mechanisms: col 0200 gets the arriving legs from the frame while col
-    0150 gets the arriving amount only from the ``SideContext`` scalar, which
-    landed on row 0010 and the band rows but not on 0070/0080. A rule confined to
-    either mechanism alone is safe; the ones to check are the ones spanning both.
-    (The CCR rows in ``boe_b0717``'s list — 0090/0110/0130 — take no inflow at
-    all: they key ``risk_type``, which ``_inflow_key_for`` does not recognise, and
-    0130 is inert. Verified, not assumed.)
-    """
-
-    total: dict[str, float]
-    by_side: dict[str, dict[str, float]]
-    by_rw_band: dict[str, dict[str, float]]
-
-
-def _sa_inflows(results: pl.LazyFrame, cols: set[str], framework: str) -> _Inflows:
-    """The SA-destined substitution inflows, keyed the way C 07.00 keys sheets.
-
-    TWO HALVES, because the inflow must be measured with the cap of the template
-    that REPORTED the matching outflow and the two templates cap on different
-    bases (this one nets provisions off the basis — ``_block_cap_scale`` — under
-    the Art. 111(2) drawn-first deduction; the IRB basis does not):
-
-    - IRB-origin legs guaranteed by an SA protection provider. Their outflow is
-      reported on C 08.01, so ``crm_substitution.irb_origin_inflows`` measures
-      them on the IRB capped carrier. This is the cross-template half, and
-      dropping it was the defect that left a sovereign-guaranteed IRB corporate
-      loan's covered part reported as an outflow and as an inflow nowhere.
-    - SA-origin legs, added here from this template's OWN prepared frame so they
-      carry THIS cap. ``_post_crm_approach_expr`` gives an SA-origin leg an SA
-      destination under both of its branches, so no SA-origin leg can be missing
-      from C 08.01 by being counted here.
-
-    Keys are raw guarantor exposure classes, so the Art. 112 Table A2 merge this
-    template applies to its sheet axis (specialised lending is a corporate
-    sub-type under SA) is applied to them too: otherwise an inflow into an SL
-    guarantor would key a sheet C 07.00 does not have.
-    """
-    merged: dict[str, float] = {}
-    sides: dict[str, dict[str, float]] = {}
-    bands: dict[str, dict[str, float]] = {}
-    # The graded/slotting split is NOT read: C 07.00 has no IRB-treatment row
-    # axis. The other two are — ``v0312_m`` / ``boe_b0719`` decompose row 0010
-    # over the band rows and ``boe_b0717`` over rows 0070/0080, on columns the
-    # inflow now reaches (col 0150 through 0110, and col 0200 through the post
-    # basis). ``risk_weight`` is absent on a frame too thin to band; the router
-    # then returns no split and the band rows keep their ordinary empty policy.
-    band_expr = rw_band_expr(framework, cols) if "risk_weight" in cols else None
-    for exposure_class, inflow in irb_origin_inflows(
-        results, cols, destination="standardised", band_expr=band_expr
-    ).items():
-        _accumulate(merged, exposure_class, inflow.total)
-        _accumulate_split(sides, exposure_class, _ON_BS, inflow.on_bs)
-        _accumulate_split(sides, exposure_class, _OFF_BS, inflow.off_bs)
-        for band, amount in inflow.by_rw_band.items():
-            _accumulate_split(bands, exposure_class, band, amount)
-    return _Inflows(merged, sides, bands)
-
-
-def _add_sa_origin_inflows(inflows: _Inflows, sa_df: pl.DataFrame) -> _Inflows:
-    """Add the SA-origin half of col 0100, off this template's own capped frame.
-
-    ``sa_df`` is post-``_prepare``, so it carries ``_UNFUNDED_COL`` — the same
-    capped magnitude cols 0050/0060 report and col 0090 subtotals. Summing that
-    (rather than the raw covered carrier) is what makes the inflow equal and
-    opposite to the outflow when the Annex II block cap bites.
-
-    IRB-origin rows are excluded here because ``irb_origin_inflows`` already
-    counted them on the IRB cap. The exclusion is not redundant: ``c07_population``
-    takes the POST-substitution book too, so an IRB-origin leg guaranteed by an SA
-    provider sits in this frame and would otherwise be counted twice. So does an
-    IRB-treated CCR row's SA-guaranteed part: ``c07_population`` admits it on the
-    post basis only, and the origin-population and IRB-origin filters below keep it
-    out of this half.
-
-    DECLINED GUARANTEES ARE EXCLUDED TOO, and without a filter of their own:
-    ``_protection_exprs`` has already zeroed ``_UNFUNDED_COL`` on a leg whose
-    guarantee the calculator declined, so the ``> 0`` filter below drops it. It is
-    Art. 235 substitution ACTUALLY BEING APPLIED that entitles the covered part to
-    the guarantor's sheet; a positive covered carrier only says protection was
-    attached. Art. 193(1) bars a guarantee from raising the RWEA and Art. 193(3)
-    makes amending the calculation an election, so the SA calculator DECLINES a
-    guarantee whose guarantor weight does not beat the obligor's
-    (``is_guarantee_beneficial=False``) and leaves the RWA on the borrower basis.
-    Booking that as an inflow moved the covered part onto the guarantor's sheet
-    banded — via ``c07_rw_band`` — at the BORROWER's own risk weight, reproduced
-    as a full 10,000,000 phantom inflow onto ``central_govt_central_bank`` at
-    100%. Sharing the carrier with the col 0090 outflow is what keeps both sides
-    off the SAME decision, so a declined guarantee can neither leave nor arrive.
-    """
-    cols = set(sa_df.columns)
-    if not {_UNFUNDED_COL, _POST_CRM_CLASS_COL} <= cols:
-        return inflows
-    # The ORIGIN population only: this half speaks for legs whose OUTFLOW this
-    # template reported, and only an origin-basis leg has one here. Post-basis-
-    # only legs are IRB-origin by construction (they are in the post population
-    # and not the origin one), so they arrive from ``irb_origin_inflows`` already
-    # measured on the IRB cap — counting them again would create money.
-    frame = sa_df.filter(
-        pl.col(_BASIS.pop_origin)
-        & (pl.col(_UNFUNDED_COL) > 0)
-        & pl.col(_POST_CRM_CLASS_COL).is_not_null()
-    )
-    if _ORIGIN_APPROACH_SOURCE in cols:
-        frame = frame.filter(~pl.col(_ORIGIN_APPROACH_SOURCE).is_in(list(_IRB_ORIGINS)))
-    grouped = frame.group_by(_POST_CRM_CLASS_COL).agg(pl.col(_UNFUNDED_COL).sum().alias("inflow"))
-    merged = dict(inflows.total)
-    for row in grouped.iter_rows(named=True):
-        _accumulate(merged, row[_POST_CRM_CLASS_COL], float(row["inflow"]))
-    # The two split axes, each a group_by on the SAME frame. A leg the frame
-    # cannot place on a balance-sheet side (null ``c07_bs``) joins the ON side,
-    # matching ``crm_substitution._off_bs``'s convention — that is what keeps
-    # on + off == total, and therefore keeps ``boe_b0717`` footing.
-    merged_sides = _add_split(inflows.by_side, frame, _side_label(cols))
-    merged_bands = _add_split(
-        inflows.by_rw_band, frame, pl.col(RW_BAND_COL) if RW_BAND_COL in cols else None
-    )
-    return _Inflows(merged, merged_sides, merged_bands)
-
-
-def _side_label(cols: set[str]) -> pl.Expr:
-    """The ``c07_bs`` label rows 0070/0080 filter on, defaulting to the ON side."""
-    if "c07_bs" not in cols:
-        return pl.lit(_ON_BS)
-    return pl.when(pl.col("c07_bs") == _OFF_BS).then(pl.lit(_OFF_BS)).otherwise(pl.lit(_ON_BS))
-
-
-def _add_split(
-    existing: dict[str, dict[str, float]], frame: pl.DataFrame, label: pl.Expr | None
-) -> dict[str, dict[str, float]]:
-    """Accumulate one inflow split axis over the SA-origin frame into a copy of
-    ``existing`` (the cross-template half). ``None`` label = axis unavailable on
-    this frame; its rows then keep their ordinary empty policy."""
-    merged = {key: dict(value) for key, value in existing.items()}
-    if label is None:
-        return merged
-    grouped = (
-        frame.with_columns(label.alias("_axis"))
-        .group_by(_POST_CRM_CLASS_COL, "_axis")
-        .agg(pl.col(_UNFUNDED_COL).sum().alias("inflow"))
-    )
-    for row in grouped.iter_rows(named=True):
-        _accumulate_split(merged, row[_POST_CRM_CLASS_COL], row["_axis"], float(row["inflow"]))
-    return merged
-
-
-def _accumulate_split(
-    split: dict[str, dict[str, float]], exposure_class: str, axis: str, amount: float
-) -> None:
-    """Add one destination-class/axis amount under this template's sheet key."""
-    per_class = split.setdefault(_art112_sheet_key(exposure_class), {})
-    per_class[axis] = per_class.get(axis, 0.0) + amount
-
-
-def _accumulate(merged: dict[str, float], exposure_class: str, amount: float) -> None:
-    """Add one destination-class amount under this template's sheet key."""
-    key = _art112_sheet_key(exposure_class)
-    merged[key] = merged.get(key, 0.0) + amount
-
-
-def _art112_sheet_key(exposure_class: str) -> str:
-    """A raw guarantor class as this template's Art. 112(1) sheet key — the same
-    ``C07_00_SA_SHEET_MAP`` the axis applies (``art112_sheet_key_expr``), so an
-    inflow into a guarantor cannot key a sheet C 07.00 does not have. An
-    unmapped class passes through rather than vanishing."""
-    return C07_00_SA_SHEET_MAP.get(exposure_class, exposure_class)
 
 
 def _inflow_rows(
@@ -1735,7 +1495,7 @@ def _terms_for_row(  # noqa: PLR0911, PLR0912, C901 - a direct table of the reti
         if ref == "0050":
             return _terms(("c07_ppu", True))
         if ref == "0060":
-            return _terms(("ppu_reason", "art_148_rollout"))
+            return _terms(("c07_rollout", True))
         return None
     if section_index == 1:
         if ref == "0070":
@@ -1893,7 +1653,7 @@ def _inflow_key_for(ref: str, terms: _Terms) -> str | None:
     if column == RW_BAND_COL:
         return f"{SUBSTITUTION_INFLOW_RW_PREFIX}{value}"
     if column == "c07_bs":
-        return "substitution_inflow_off_bs" if value == _OFF_BS else "substitution_inflow_on_bs"
+        return "substitution_inflow_off_bs" if value == OFF_BS else "substitution_inflow_on_bs"
     return None
 
 
@@ -1929,7 +1689,7 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
     # predicate carries its basis flag, INCLUDING the total row's (whose ``terms``
     # are empty) — an unflagged predicate would silently sum both populations. A
     # risk-weight row's origin cells key the origin band (``c07_rw_bands``).
-    origin_flag, post_flag = basis_flags(terms, _BASIS)
+    origin_flag, post_flag = basis_flags(terms, C07_BASIS)
     origin_terms: _Terms = ((origin_flag, True), *origin_band_terms(terms))
     post_terms: _Terms = ((post_flag, True), *terms, *_post_sl_terms(terms, cols))
     member = RowPredicate(equals=origin_terms)
@@ -1962,8 +1722,8 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
         "0060": CellSpec(Sum("c07_prot_credit_derivative"), predicate=member),
         "0070": (
             CellSpec(Sum("c07_prot_fcsm"), predicate=member)
-            if _FCSM_CARRIER in cols
-            else CellSpec(SafeSum((_FCSM_CARRIER,)), predicate=member)
+            if FCSM_CARRIER in cols
+            else CellSpec(SafeSum((FCSM_CARRIER,)), predicate=member)
         ),
         "0080": (
             CellSpec(Sum("c07_prot_other_funded"), predicate=member)
@@ -1972,26 +1732,26 @@ def _row_cells(  # noqa: PLR0913 - the full 24-column surface of one row
         ),
         "0090": CellSpec(Formula(refs=("0050", "0060", "0070", "0080"), fn=_substitution_outflow)),
         "0110": CellSpec(Formula(refs=("0040", "0090", "0100"), fn=_net_after_substitution)),
-        "0120": CellSpec(Formula(refs=(), fn=_const(0.0))),
+        "0120": (
+            CellSpec(Sum(EXPOSURE_VOL_ADJ_COL), predicate=member)
+            if HE_COL in cols
+            else CellSpec(Formula(refs=(), fn=_const(0.0)))
+        ),
         # Col 0130: each exposure's Cvam capped at what it secures, with the netted
         # deposit taken out where col 0035 reports it (Basel 3.1) and nothing on a
-        # Simple-Method row (``_financial_collateral_exprs`` / ``_collateral_cap_expr``).
+        # Simple-Method row (``financial_collateral_exprs`` / ``_collateral_cap_expr``).
         # The sealed carrier stays the binding on a frame without it, where it is
         # the recorded structural null.
         "0130": CellSpec(
-            Sum(
-                _FIN_COLLATERAL_COL
-                if _COLLATERAL_ADJUSTED_COL in cols
-                else _COLLATERAL_ADJUSTED_COL
-            ),
+            Sum(FIN_COLLATERAL_COL if COLLATERAL_ADJUSTED_COL in cols else COLLATERAL_ADJUSTED_COL),
             predicate=member,
         ),
         "0140": (
-            CellSpec(Sum(_VOL_MAT_ADJ_COL), predicate=member)
-            if _COLLATERAL_MARKET_COL in cols
+            CellSpec(Sum(VOL_MAT_ADJ_COL), predicate=member)
+            if COLLATERAL_MARKET_COL in cols
             else CellSpec(Formula(refs=(), fn=_const(None)))
         ),
-        "0150": CellSpec(Formula(refs=("0110", "0130"), fn=_fully_adjusted)),
+        "0150": CellSpec(Formula(refs=("0110", "0120", "0130"), fn=_fully_adjusted)),
         # Col 0200 onwards are POST-basis. Annex II defines col 0200 as the
         # "exposure value after taking into account value adjustments, ALL CREDIT
         # RISK MITIGANTS and conversion factors that is to be assigned to risk

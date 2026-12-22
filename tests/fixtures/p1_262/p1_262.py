@@ -462,27 +462,20 @@ property-value allocation counts it as commercial by value, like an untyped row,
 and round 9's untyped test ("not typed commercial") caught it: an unreported flag
 was resolved dependent (RE007) and a dependent row routed whole to Art. 124I and
 retyped "commercial". But its type is known: an ADC exposure is not a regulatory
-real estate exposure (PS1/26 Art. 124A(1)) and takes Art. 124K, so P1.262 leaves
-these rows exactly where they were (the untyped test now reads a null type only).
+real estate exposure (PS1/26 Art. 124A(1)) and takes Art. 124K, so the untyped test
+reads a null type only and P1.262 left these rows where they were. Since P1.536 the
+type also makes a corporate's exposure ADC, so each takes Art. 124K(1) 150%.
 Same shape as the untyped legs (loan-level row, LTV 0.50, value 800,000; EAD
-400,000). Basel 3.1, before P1.262 and now:
-    Q1_ADC_NULL        CQS 1 corporate, flag null -> not dependent -> pure-CRE
-                       non-NP/SME corporate, whole to commercial_mortgage at
-                       Art. 124H(3) max(60%, min(20%, 100%)) = 60% -> 240,000, no
-                       RE007 (round 9: dependent, 124I 100% -> 400,000)
-    SME_ADC_NULL       SME, flag null -> Art. 124H(1): loan inside 55% x 800,000 ->
-                       60% -> 240,000 (round 9: 400,000)
-    Q1_ADC_TRUE        CQS 1 corporate, flag True -> not split, corporate 20% ->
-                       80,000, type kept "adc" (round 9: 124I 100% -> 400,000)
-    Q5_ADC_TRUE        CQS 5 corporate, flag True -> corporate 150% -> 600,000
-                       (round 9: 124I(1) 100% -> 400,000, a reduction outside the
-                       signed-off untyped slice)
-    Q5_ADC_TRUE_LTV90  the same at LTV 0.90 -> 600,000 (round 9: 124I(2) 110% ->
-                       440,000)
-  CRR (unchanged): RE004 -> the counterparty weight: Q1_* 20% -> 80,000,
-  SME_ADC_NULL 100% x 0.7619 -> 304,760, Q5_* 150% -> 600,000.
-  None takes Art. 124K(1) 150% (600,000): ``is_adc`` never reads ``property_type``
-  "adc" — a pre-existing defect, recorded as a P1.262 residual.
+400,000). Basel 3.1, 600,000 on every row; the figure before P1.536 is beside it:
+    Q1_ADC_NULL        CQS 1 corporate, flag null (240,000: Art. 124H(3)
+                       max(60%, min(20%, 100%)) = 60%)
+    SME_ADC_NULL       SME, flag null (240,000: Art. 124H(1), the loan is inside
+                       55% x 800,000 -> 60%)
+    Q1_ADC_TRUE        CQS 1 corporate, flag True (80,000: corporate 20%)
+    Q5_ADC_TRUE        CQS 5 corporate, flag True (600,000 by its own 150%)
+    Q5_ADC_TRUE_LTV90  the same at LTV 0.90 (600,000)
+  CRR (no ADC weight): RE004 -> the counterparty weight: Q1_* 20% -> 80,000,
+  SME_ADC_NULL 100% x the Art. 501 factor 0.7619 -> 304,760, Q5_* 150% -> 600,000.
 
 An exposure the classifier flags ADC (``is_adc``: the property row's ADC flag, to a
 corporate) with the flag unreported (review round 11). Art. 124E does not govern an
@@ -503,10 +496,9 @@ a null type and P1.262's untyped default decides it. These two legs pin the
 figures that gives; plan item P1.527 owns reading the attributes, and moves both
 (sign-off either way). Full-risk contingent, EAD 400,000, LTV 0.50, flag null:
     CT_ADC_NULL_Q1  CQS 1 corporate, property typed "adc" -> reaches the exposure
-                    untyped -> dependent (no exception for a corporate, RE007) ->
-                    whole to Art. 124I(1) 100%, retyped "commercial" -> 400,000.
-                    Its loan-pledged twin Q1_ADC_NULL is 240,000 (Art. 124H(3)
-                    60%, the pre-P1.262 figure, also this leg's on that tree)
+                    untyped, and the type makes it ADC all the same (P1.536) ->
+                    Art. 124K(1) 150% -> 600,000, as its loan-pledged twin
+                    Q1_ADC_NULL (400,000 before P1.536: Art. 124I(1) 100%)
     CT_CRE_NULL_NP  natural person, property typed "commercial" -> reaches the
                     exposure untyped -> not dependent (an Art. 124E(1) exception
                     could apply if it were residential, RE008) -> retail_mortgage
@@ -1354,7 +1346,7 @@ UNTYPED_PROPERTY_CASES: tuple[Case, ...] = (
 # A property TYPED "adc" with the row's ``is_adc`` left unset (review round 10;
 # hand calculations in the module docstring). Same shape as the untyped legs: one
 # loan-level ``real_estate`` row, LTV 0.50 (value 800,000) unless the case says
-# otherwise. P1.262 leaves every one exactly where it was before.
+# otherwise. The type makes the exposure ADC (P1.536).
 Q1_ADC_NULL = Case("Q1_ADC_NULL", "corporate", False, "adc", 0.50, None, cqs=1)
 SME_ADC_NULL = Case(
     "SME_ADC_NULL", "corporate", False, "adc", 0.50, None, annual_revenue=10_000_000.0

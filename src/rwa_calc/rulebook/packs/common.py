@@ -211,7 +211,7 @@ ENTRIES: dict[str, RuleEntry] = {
     "oc_short_maturity_ccf": ScalarParam(
         name="oc_short_maturity_ccf",
         value=Decimal("0.20"),
-        citation=Citation("CRR", "111", "OC mapped to MLR (20%) when remaining maturity <= 1yr"),
+        citation=Citation("CRR", "111", "OC mapped to MLR (20%) when original maturity <= 1yr"),
     ),
     # Failed-trade settlement-risk multipliers (CRR Art. 378 / 379 / 92(3)(ca);
     # PRA PS1/26 Art. 92 — numerics unchanged). The DvP working-days-past-due

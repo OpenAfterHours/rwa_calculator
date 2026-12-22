@@ -960,6 +960,14 @@ ENTRIES: dict[str, RuleEntry] = {
             "PS1/26", "123", "(1)(a) natural persons are retail; (3)(c) non-regulatory 100%"
         ),
     ),
+    # PS1/26 Art. 124K weights an ADC exposure at 150% (100% where pre-sold) whoever the
+    # borrower is, so an ADC exposure to an SME keeps the CORPORATE class and never takes
+    # the 85% SME weight of Art. 122(11).
+    "adc_exposure_leaves_the_sme_class": Feature(
+        name="adc_exposure_leaves_the_sme_class",
+        enabled=True,
+        citation=Citation("PS1/26", "124K", "(1)/(2) an ADC exposure takes the ADC weight"),
+    ),
     # Basel 3.1 regulatory monetary thresholds — PRA-native GBP values (Art. 147(5A) /
     # 147(4C)(b)(ii) / 153(4)), EXCEPT sme_balance_sheet which PS1/26 does not restate, so it
     # stays the Commission Rec 2003/361/EC EUR 43m converted at the default 0.8732. B31

@@ -15,10 +15,11 @@ firm "may choose to disregard any item of credit protection" (PS1/26 Art.
 beneficiary pair decides which exposure it protects, its ``collateral_links``
 rows are not used, and they are reported - one CRM032 WARNING per deposit.
 Honouring the links (the Art. 193(7) subdivision) would lower RWA and is left to
-the owner. A link naming an item the link allocator does not hold - one with no
-collateral row, or own-issue collateral the CRM stage removed first (CRM015) -
-gets no slice and is reported (CRM009 WARNING, beside the input gate's CRM009
-ERROR for the first); so does a link whose ``collateral_reference`` is null. A
+the owner. A link naming an item with no collateral row gets no slice and is
+reported (CRM009 WARNING, beside the input gate's CRM009 ERROR); so does a link
+whose ``collateral_reference`` is null. A link that would secure an exposure to
+the item's own issuer is taken out before the split and reported as CRM015
+(P1.501). A
 reference stated on an own-bank row AND a deposit row (DQ004) keeps its links
 for the own-bank row, as on the main tree.
 
@@ -262,9 +263,8 @@ def _shared_reference_bundle() -> RawDataBundle:
 def _own_issue_bundle() -> RawDataBundle:
     """A bond issued by the obligor, own pair at LN_B and linked to both loans.
 
-    The own-issue gate (CRR / PS1/26 Art. 194(4); CRM015) removes the item at CRM
-    Step 3.6, before the link split - the third way an item leaves the frame the
-    allocator receives.
+    The own-issue gate (CRR / PS1/26 Art. 207(2); CRM015) takes out both links, and
+    with them the item, at CRM Step 3.6, before the link split.
     """
     row = _collateral_row("C_OWN", ("loan", "LN_B"), held=False)
     row.update(
@@ -538,13 +538,13 @@ def test_a_link_to_a_shared_reference_still_splits_its_own_bank_row(regime: str)
 
 @pytest.mark.parametrize("regime", _REGIMES)
 def test_a_linked_own_issue_item_is_reported_and_gives_nothing(regime: str) -> None:
-    """A linked bond issued by the obligor: removed at Step 3.6, its links give nothing.
+    """A linked bond issued by the obligor: its links go at Step 3.6 and give nothing.
 
     Arrange: a corporate bond issued by the obligor (CRM015), own pair at LN_B,
              linked to LN_B and LN_C.
     Act:     one run per regime.
-    Assert:  no PIPELINE_* error; both loans at their full 1,000,000 x r; CRM015
-             and the allocator's CRM009 WARNING both name C_OWN.
+    Assert:  no PIPELINE_* error; both loans at their full 1,000,000 x r; one CRM015
+             per barred link. The allocator never sees the links, so no CRM009.
     Pre-fix: no rows and PIPELINE_CRM_PROCESSOR (measured on the main tree).
     """
     # Arrange
@@ -557,9 +557,8 @@ def test_a_linked_own_issue_item_is_reported_and_gives_nothing(regime: str) -> N
     assert not _pipeline_errors(errors), f"{regime}: {_pipeline_errors(errors)}"
     for loan in _LOANS:
         assert rwea.get(loan) == pytest.approx(_DRAWN * r, abs=1e-3), f"{regime} {loan}"
-    named = {(e.code, e.severity.value) for e in errors if "C_OWN" in e.message}
-    assert ("CRM015", "warning") in named, f"{regime}: {named}"
-    assert (_CRM009, "warning") in named, f"{regime}: {named}"
+    named = {(e.code, e.exposure_reference) for e in errors if "C_OWN" in e.message}
+    assert named == {("CRM015", loan) for loan in _LOANS}, regime
 
 
 @pytest.fixture

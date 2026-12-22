@@ -44,6 +44,7 @@ Basel 3.1 cell means the entry is not a simple scalar under that regime.
 <!-- BEGIN GENERATED: regime-divergence -->
 | Name | CRR | Basel 3.1 | Citation |
 |---|---|---|---|
+| `adc_exposure_leaves_the_sme_class` | off | on | CRR Art. 501 / PS1/26, paragraph 124K |
 | `airb_ead_floor_applies` | off | on | CRR Art. 166 / PS1/26, paragraph 166D |
 | `airb_lgd_collateral_method_applicable` | off | on | CRR Art. 181 / PS1/26, paragraph 169A |
 | `airb_lgd_floor` | off | on | CRR Art. 164 / PS1/26, paragraph 161 |

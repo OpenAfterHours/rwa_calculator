@@ -207,6 +207,10 @@ _ISSUES: Final[dict[str, str]] = {
     "PI-40": "The CVA check reads a row no longer in use",
 }
 
+#: The open axis's member that is every country together: its domain and its local name.
+_ALL_COUNTRIES: Final = ("eba_GA", "x1")
+#: What follows the name of an open axis in its label: ``Exposure class by approach for…``.
+_AXIS_DETAIL: Final = re.compile(r" (?:by|of residence)\b", re.IGNORECASE)
 #: Longest label quoted inside a rule's name.
 _LABEL_LENGTH: Final = 60
 #: Columns whose own label says nothing: the row is what names the figure.
@@ -342,7 +346,7 @@ def cell_name(pack: TaxonomyPack, cell: Cell) -> CellName:
 
 
 def sheet_name(table: Table, sheet: str | None, open_key: str | None) -> str:
-    """A sheet's label, or its open axis's member: ``Country GB``."""
+    """A sheet's label, or its open axis's member: ``Country GB``, ``All countries``."""
     parts = []
     if sheet is not None:
         axis = table.fixed_axis
@@ -350,7 +354,15 @@ def sheet_name(table: Table, sheet: str | None, open_key: str | None) -> str:
         parts.append(_short_sheet(label) or f"Sheet {sheet}")
     if open_key is not None:
         axis = table.open_axis
-        parts.append(f"{sentence(axis.label) if axis and axis.label else 'Key'} {open_key}")
+        if (
+            axis is not None
+            and open_key == _ALL_COUNTRIES[1]
+            and ":".join(_ALL_COUNTRIES) in (axis.members or ())
+        ):
+            parts.append("All countries")
+        else:
+            label = sentence(_AXIS_DETAIL.split(axis.label)[0]) if axis and axis.label else "Key"
+            parts.append(f"{label} {open_key}")
     return ", ".join(parts)
 
 

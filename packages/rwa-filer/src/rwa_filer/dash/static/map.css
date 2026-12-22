@@ -15,7 +15,8 @@
 .map-family { display: grid; gap: 16px; max-width: 640px; }
 .map-family h2 { font-size: 15px; font-weight: 600; }
 .map-template { display: grid; gap: 4px; }
-.map-template h3 { margin: 0 0 0 8px; color: var(--fg); font-weight: 500; }
+/* Over the lines, which would otherwise strike the template's name through. */
+.map-template h3 { position: relative; z-index: 1; width: fit-content; margin: 0 0 0 4px; padding: 0 4px; border-radius: 4px; background: var(--bg); color: var(--fg); font-weight: 500; }
 .map-template h3 .code { margin-right: 4px; color: var(--muted); font-size: 11.5px; }
 .map-template > p { margin-left: 8px; max-width: 40ch; }
 .map-wrap { display: flex; flex-wrap: wrap; gap: 6px 10px; }

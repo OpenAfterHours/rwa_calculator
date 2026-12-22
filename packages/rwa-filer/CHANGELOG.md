@@ -7,10 +7,17 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
-- (Next release changes will go here)
+- **The dashboard says which figure is wrong.** When several published rules that fail agree on the value one figure should have, and the return meets them all with that value in it, the breaks are listed as one figure to correct: what is reported, what the checks point to, and a form to correct it in draft. A figure is never named on the strength of one rule, or where another figure would explain the same breaks. The search runs on the return's own rules and stops at a fixed limit, and the page says when it did.
+- **A map of the return.** The dashboard draws every reported sheet to its own shape, marks the cells each break read, and joins a wrong figure to the cells it disagrees with.
+- **One filter for every view.** *Filter by rule or cell* finds a rule by its code or its name, and a cell by its address, its label or its value, and stays on across Fix, Templates and Map. Breaks can also be shown by what to do about them: to correct, not accepted, to look into, rule looks wrong, to explain.
+- Every published rule has a plain name, read from its own expression (`Rows add up to “Total exposures”`), beside the publisher's text. Templates, sheets and known issues have short names too.
+- `rwa_filer.workflow.triage` groups the breaks of a validation by what to do about each. `rwa_filer.workflow.plain_names` holds the names.
 
 ### Changed
-- (Next release changes will go here)
+- **The dashboard is laid out as Fix, Templates, Map and File.** Fix replaces the Overview and lists what is left to do, the figures to correct first. Templates replaces the Cell inspector: it lists the return's templates, leaves out rows and columns with nothing in them until asked, and shows the breaks of the cell, the sheet or the whole return beside the sheet. File replaces Build & sign off and opens with whether the return is ready and the steps left. The Break queue (now *Every rule*), Investigate, Revision review (now *Compare two returns*), Referee and the taxonomy reference are under *More*. [The dashboard guide](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/) describes each page.
+- The figure a return reports in two templates is corrected in both at once.
+- In a template's address, `rule=` takes the place of `focus=`. A bookmark with `focus=` opens the sheet with every break marked.
+- No verdict, rule outcome, evidence file or written instance changes.
 
 ---
 

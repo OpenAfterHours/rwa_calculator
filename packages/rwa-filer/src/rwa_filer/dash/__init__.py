@@ -7,8 +7,8 @@ Pipeline position:
 
 Why a dashboard: the command line answers "does this return pass?" well and
 "why not, and where?" badly. The dashboard shows the same validation the
-``validate`` command prints, and lets a person walk from the verdict to a
-broken rule to the cells on the template grid that broke it.
+``validate`` command prints as what is left to do: the figures to correct
+first, each break on its template and on a map of the return, then the filing.
 
 It holds no validation or filing logic of its own: every figure on every page
 comes from the functions the command line calls, and every file it writes is
@@ -19,14 +19,20 @@ and sends nothing anywhere.
 Module map:
 - ``app``       — the Starlette application: routes, middleware, static files
 - ``context``   — what every page shares: the workspace, templates, layout
-- ``pages``     — the read-only pages: open, overview, rules, templates
+- ``pages``     — the read-only pages: open, Fix, Templates, Map, every rule
 - ``filing_pages`` — the write actions: overrides, build, sign-off, verify
-- ``filing``    — what those actions do, and the Build & sign off page model
+- ``filing``    — what those actions do, and the File page model
 - ``compare_pages`` / ``compare`` — this return beside another version of it
 - ``referee_pages`` / ``referee_jobs`` — Arelle's verdict, run in the background
 - ``reference_pages`` — the packaged taxonomy packs and rule books
 - ``forms``     — opening a return from a form, for every page that takes one
-- ``views``     — page models for the overview and the rules
+- ``selection`` — the filter Fix, Templates and Map share, as address parameters
+- ``filter_bar`` — a return's breaks as that filter and the review filters show them
+- ``findings``  — the breaks in words: entries, comparisons, suggestions
+- ``fix``       — the page model of what is left to do
+- ``return_map`` — the page model of the map
+- ``readiness`` — how ready the return is, for the File page
+- ``views``     — page models for the verdict, the coverage and the rules
 - ``grid``      — the page model of the template viewer
 - ``workspace`` — the returns opened in one session
 - ``security``  — the session token and the same-origin check

@@ -23,6 +23,7 @@ from rwa_filer.workflow.plain_names import (
     issue_heading,
     rule_name,
     sentence,
+    sheet_name,
     shortened,
     template_code,
     template_family,
@@ -168,3 +169,21 @@ def test_a_long_label_is_cut_between_words() -> None:
     assert cut.endswith("…")
     assert label.startswith(cut.removesuffix("…"))
     assert label[len(cut) - 1] == " "
+
+
+@pytest.mark.parametrize(
+    ("table", "sheet", "open_key", "name"),
+    [
+        ("OF07.00.01.01", "0008", None, "Corporates"),
+        ("OF09.01.01.01", None, "GB", "Country GB"),
+        ("OF09.01.01.01", None, "x1", "All countries"),
+        ("C33.00.01.01", None, "GB", "Country GB"),
+        ("OF02.00.01.01", None, None, ""),
+    ],
+)
+def test_a_sheet_is_named_by_its_class_or_its_country(
+    table: str, sheet: str | None, open_key: str | None, name: str
+) -> None:
+    pack = load_packaged("pra001-4.1.1")
+
+    assert sheet_name(pack.tables[table], sheet, open_key) == name

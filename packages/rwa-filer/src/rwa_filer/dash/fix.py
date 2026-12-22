@@ -248,7 +248,9 @@ def _lead(found: Triage) -> str:
     elif first == KIND_STRUCTURE:
         opening = "The taxonomy has no place for them, so the return cannot be filed yet."
     elif first == KIND_CHECK:
-        opening = "Each one fails, and the return alone does not show which figure is wrong."
+        one = "It fails" if count == 1 else f"It fails in {count:,} places"
+        fails = one if len(found.of_kind(first)) == 1 else "Each one fails"
+        opening = f"{fails}, and the return alone does not show which figure is wrong."
     elif first == KIND_RULE:
         opening = (
             f"{counted(count, 'break')} {'comes' if count == 1 else 'come'} from published rules "

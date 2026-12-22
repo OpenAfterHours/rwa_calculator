@@ -224,7 +224,7 @@ def test_compare_says_it_compares_the_files_as_opened_while_overrides_are_drafte
 
 
 # ---------------------------------------------------------------------------
-# Build & sign off: what the overrides change
+# The File page: what the overrides change
 # ---------------------------------------------------------------------------
 
 

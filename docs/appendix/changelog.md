@@ -8,10 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- (Next release changes will go here)
+- **`rwa-filer`: the dashboard names the figure behind several breaks, draws a map of the return, and filters every view by a rule or a cell.** [The dashboard](../rwa-filer/dash.md)
 
 ### Changed
-- (Next release changes will go here)
+- **`rwa-filer`: the dashboard is laid out as Fix, Templates, Map and File.** Fix lists what is left to do with the figures to correct first, Templates shows each sheet as the template with its breaks beside it, Map shows the whole return at once, and File leads from the checks to the build and sign-off. Every earlier page is still there, under *More* or in one of the four. No verdict, rule outcome or written instance changes. [The pages](../rwa-filer/dash.md#the-pages)
 
 ---
 

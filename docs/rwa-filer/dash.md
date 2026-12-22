@@ -1,9 +1,9 @@
 # The dashboard
 
 `rwa-filer dash` starts a dashboard on your own machine and opens it in the
-browser. It shows the same validation `rwa-filer validate` prints, and lets you
-walk from the verdict, to a broken rule, to the cells on the template grid that
-broke it.
+browser. It shows the same validation `rwa-filer validate` prints, and answers
+three questions with it: what is left to fix, where it is on the template, and
+whether the return is ready to file.
 
 ```bash
 # Nothing to install first: uvx fetches rwa-filer into a throwaway environment
@@ -37,7 +37,7 @@ uvx rwa-filer dash --mcp
 ```
 
 1. On **Open a return**, expand **Connect agent**. In a local agent client that supports Streamable HTTP, add the displayed server URL and the displayed `Authorization` header. If the client asks for a bearer token, enter just the value after `Bearer `. The credential lasts for this dashboard session.
-2. Choose a file, tick **Share with agent** and select **Validate**. Once the file opens, the connected agent can discover it. You can also share a previously opened return from its Overview page, and withdraw access there with **Stop sharing with agent**.
+2. Choose a file, tick **Share with agent** and select **Validate**. Once the file opens, the connected agent can discover it. You can also share a previously opened return from **What was checked** on its Fix page, and withdraw access there with **Stop sharing with agent**.
 3. Ask “What blocks this return?” or “Does that rule still fail after my adjustment?” The agent can list shared returns, inspect the current verdict and findings, look up a rule’s failed evaluations, and read reported facts by cell address. Results identify the draft revision and any problem applying the adjustments. Findings, evaluations and facts are paged.
 
 The agent has read-only access to the selected returns. Tool responses go to the agent client and its configured model. Exiting the dashboard ends the connection.
@@ -64,17 +64,29 @@ and choose a returns directory. [Review returns through an agent](index.md#revie
 
 ## The pages
 
-The screenshots below use the sample PRA001 return from the dashboard tests.
+Four pages do the work of a filing, and every one is in the navigation:
 
-??? example "Screenshots of the analyst workflows"
+| Page | What it answers |
+|------|-----------------|
+| **Fix** | What is left to do, the figures to correct first |
+| **Templates** | Each sheet laid out as the template, with the breaks on it |
+| **Map** | Every sheet of the return at once, with the breaks drawn on it and lines between the cells they compare |
+| **File** | Whether the return is ready, and the build, sign-off and verification |
 
-    ![Break queue showing the verdict, rule coverage and three failed rules.](../assets/rwa-filer/analyst-workflows/break-queue.png)
+**More** opens the rest: every rule, a breakdown by reporting unit, a comparison
+of two returns, Arelle's second opinion, and the taxonomies and rules.
 
-    ![Cell inspector showing a selected original exposure of 1,000,000 GBP beside the worksheet.](../assets/rwa-filer/analyst-workflows/cell-inspector.png)
+The screenshots use a sample PRA001 return with two figures typed wrong in it.
 
-    ![Revision review showing the two cleared blockers and the later file’s incomplete coverage.](../assets/rwa-filer/analyst-workflows/revision-review.png)
+![Fix: two figures to correct, each with what is reported and what the checks point to.](../assets/rwa-filer/dash/fix.png)
 
-    [View Cell inspector in the light theme](../assets/rwa-filer/analyst-workflows/cell-inspector-light.png)
+??? example "More screenshots"
+
+    ![Templates: OF 07.00 for corporates, with the figure to correct picked and the breaks it causes beside it.](../assets/rwa-filer/dash/templates.png)
+
+    ![Map: every sheet of the return, filtered to one rule, with lines between the cells it compares.](../assets/rwa-filer/dash/map.png)
+
+    ![One figure to correct in the light theme: the form, and each check that fails because of it.](../assets/rwa-filer/dash/correct-light.png)
 
 **Open a return.** Choose a file, or type the path of one on this machine. A
 fact table needs its header (entity, reference date, module); a workbook or an
@@ -83,7 +95,7 @@ XBRL instance states its own, and anything entered on the form overrides it.
 firm that has none, its Firm Reference Number on the FCA register (the Bank of
 England's XBRL Filing Manual, rule 2.8). Left at its default, a fact table is
 filed under the LEI and a workbook or instance under the scheme it states. The
-Overview shows the scheme beside the entity, and every context of a built
+Fix page shows the scheme beside the entity, and every context of a built
 instance names the entity under it. The form also names the taxonomy release to validate against; left at its
 default, it is the release live for the return's module. Returns you open stay
 listed until the dashboard is stopped.
@@ -94,32 +106,31 @@ business unit, a source system, a journal. Name those columns, and optionally
 the column holding each line's own reference (see
 [A fact table with several rows per cell](index.md#a-fact-table-with-several-rows-per-cell)).
 The rows of a cell are added together, and the sum is the figure validated and
-filed; the rows are kept, so the Cell inspector and Investigate pages can split any
+filed; the rows are kept, so the Templates and Investigate pages can split any
 figure by those columns. A file opened without them can be broken down later
-from its Overview or Investigate page, which list the columns the file has that
+from its Fix or Investigate page, which list the columns the file has that
 were not read.
 
 **While a return is validated.** A small return opens straight onto its
-overview. If the work is still going after a second, which a full PRA001 return
+Fix page. If the work is still going after a second, which a full PRA001 return
 always is, a progress page replaces the frozen form. It shows each step
 (reading the file, checking its structure, evaluating the published rules), a
 bar with how many of the rules are done, and how long the work has run. The page
-keeps itself up to date and moves on to the overview the moment the work ends,
+keeps itself up to date and moves on to the Fix page the moment the work ends,
 not at the next refresh. A page of the same return asked for while it is being
 validated waits for that validation rather than starting another. If the file
 cannot be opened, the reason appears on the Open page with the form still
 filled in. You can leave the page meanwhile: the work is listed under **Under
-way** in the navigation until it ends. The same progress page appears when
-a return is opened against another release, when another version is opened on
-Revision review, after an override is drafted or withdrawn (the return is
+way** in the top bar until it ends. The same progress page appears when
+a return is opened against another release, when another version is opened to
+compare with, after an override is drafted or withdrawn (the return is
 validated again with it), and while a package is built.
 
-The top bar shows the open file and its filing verdict. Select the filename
+The top bar shows the return, its file and its filing verdict. Select them
 to see which taxonomy release was used, whether its module is live or future,
 and which other returns are open. Choosing a different release opens the same
 file as a second return for comparison. Each release has its own draft overrides.
-The navigation below the filename links to the four main views. **More tools**
-opens Investigate, Build & sign off, Referee and the taxonomy reference.
+The number beside **Fix** is how many figures there are to correct.
 
 One file is one return, validated on its own. Put every template of the return
 in that file: one fact table with a row per cell, one workbook (`rwa-filer
@@ -127,58 +138,41 @@ template --tables ...` writes the worksheets), or one instance. Rules that check
 one template against another run only when both are in the same return, so
 templates opened as separate files are never checked against each other.
 
-**Draft overrides.** Overview, Break queue, Cell inspector, Build & sign off
-and the verdict in the top bar show the working return with its drafted
-overrides applied. A build validates the same figures. A banner on each page says how many overrides are applied and how
+**Draft overrides.** Every page of a return, and the verdict in the top bar,
+show the working return with its drafted overrides applied. A build validates
+the same figures. A banner on each page says how many overrides are applied and how
 many blocking findings the return had as opened. An override that clears a
 break clears it on every page, and withdrawing it brings the break back. The
 return is validated again once each time the overrides change, not each time
 a page is drawn. The file itself is never changed: overrides live beside it
-until a build applies them. Revision review compares the two files as they were opened.
+until a build applies them. A comparison of two returns takes both files as they were opened.
 
-**Overview.** The verdict leads directly to structure findings and the rules
-that need review. Below them, check the counts by severity, how many enforced
-rules ran and why the remaining rules did not run
-(`template_not_reported`, `no_data`, ...). "No breaks" is never shown on its own:
-a return on which few rules ran says so, as `VAL003` does on the command line.
-Each reported template is listed with the rules that read it.
+### The filter
 
-Below them, **Linked templates not in this return** lists every template the
-return leaves out that rules check a reported template against — OF 09.02 for a
-return holding OF 08.01 without it, say — with how many rules did not run
-because of it and which reported templates they read. These are the `VAL004`
-warnings. The gateway does not run those rules either while the template is not
-filed, so leaving one out does not fail them: the return is accepted unchecked,
-and the regulator does not get those figures. Load each template the firm is
-required to report. A template the return declares not filed (a negative filing
-indicator in an XBRL instance) is not listed.
+Fix, Templates and Map share one filter, and it stays on as you move between
+them. Type in **Filter by rule or cell**: a rule by its code (`boe_b0713`) or by
+words from its name, a cell by its row and column (`0010 0220`), its template,
+its sheet, its label or the figure it holds. Pick a suggestion, or press Enter to
+take the first. Only rules and cells with a break are suggested. **Clear** removes it.
 
-**Break queue.** The list opens on failed rules, with the whole return’s verdict
-and rule coverage above it. Search by rule ID or label. Open **Filters** to
-change the status, severity or template. Press `/` to search, `J` or `K` to
-move through matching rules, and Enter to open one.
+The buttons beside it show one kind of break at a time:
 
-Selecting a rule opens its evidence. When it breaks in several places, use
-**Break** to choose an occurrence. Each source cell links to the Cell inspector
-and shows its working value or **Unreported**. The excess beyond rounding
-appears when available. Open **Evaluation trace and published rule** to see
-the recorded operands and rule text. **Back to results** returns to the same
-page and search.
+| Kind | What it means |
+|------|---------------|
+| **To correct** | One figure explains several breaks. See [How a figure is named](#how-a-figure-is-named) |
+| **Not accepted** | The taxonomy has no place for something in the return, so it cannot be filed as it is |
+| **To look into** | A published Error fails, and the return alone does not show which of its figures is wrong |
+| **Rule looks wrong** | A [known issue](index.md#known-issues-with-the-published-rules) explains the break: the published rule looks wrong, not the figures |
+| **To explain** | A published Warning fails. It does not stop the submission, but the regulator expects a reason |
 
-On **Failed**, open **Filters** and choose **Export failures** to preview the number of matching
-rules and occurrences. **Download Markdown** produces a report to read or paste
-into a message. **Download Excel** records the filters on a Summary sheet and
-links each occurrence to its Rules entry by rule ID. Both include visible
-breaks across all pages, with their published expressions, values and cell
-addresses. When the return has breakdown columns, select one to include each
-member's result and figures. An occurrence with no matching attribution is
-marked as unavailable.
+A kind says what to do about a break. It never changes the verdict, which counts
+every break the rules find.
 
-Open **Review filters** on any return tab. Enter a warning threshold in the
-return's currency or in basis points, then choose **Apply to this return**.
-The threshold applies to the excess beyond the published rule's
-rounding allowance. An excess equal to the threshold stays visible. A warning
-without a measurable excess in that unit also stays visible.
+**Review filters**, on the right, sets aside breaks that are too small to matter.
+Enter a warning threshold in the return's currency or in basis points, then
+choose **Apply to this return**. The threshold applies to the excess beyond the
+published rule's rounding allowance. An excess equal to the threshold stays
+visible. A warning without a measurable excess in that unit also stays visible.
 
 **Hide errors and warnings caused solely by zeros in must-be-empty cells**
 applies to both severities. For example, if two cells checked by PRA001 warning
@@ -187,48 +181,96 @@ for `0` and keeps the one for `0.01` visible. Settings follow the open
 return in this browser, including reloads and links to individual cells.
 Each newly opened return starts with all occurrences visible.
 
-Select **Errors only** to hide every warning in the review lists and template
-highlights. Combine it with the zero filter to hide zero-only errors too.
+Select **Errors only** to hide every warning in the lists and on the
+templates. Combine it with the zero filter to hide zero-only errors too.
 Clear **Errors only** to see warnings at your selected materiality again.
 
-The rule lists, template and sheet flag counts, grid highlights, cell details
-and Investigate breakdown use the same visible occurrences. The Investigate
-CSV follows that view. Revision review and Build & sign off apply the settings to their
-lists of rule changes. Filing verdicts, downloaded validation evidence and
-the independent referee results use every occurrence. **Show all occurrences**
-clears the settings across tabs for this return.
+Every list, count and mark uses the same visible breaks, and the count beside
+**Review filters** says how many are hidden. The Investigate CSV follows that
+view, and the File and comparison pages apply it to their lists of rule changes.
+Filing verdicts, downloaded validation evidence and the independent referee
+results use every occurrence. **Show all occurrences** clears the settings
+across tabs for this return.
 
-**Known issues with the published rules.** A result a known issue explains (see
-[Known issues with the published rules](index.md#known-issues-with-the-published-rules))
-carries a "Known issue PI-nn" chip on the rules list, the overview's breaks and
-the module reference page, or an "Open question PI-nn" chip where the issue is a
-question to the Bank about how the rule is meant to be read. Picking the rule,
-or a cell a labelled break read in the template grid, shows a callout: the
-issue's title, where it stands with the Bank, how many of the breaks here are
-where it applies (and how many are not, and so are not explained by it), the
-first passage of the instructions it rests on, what a firm can do meanwhile, and
-the command that prints the whole issue.
-The verdict beside it is unchanged.
+### Fix
 
-**Cell inspector.** The worksheet follows the publisher’s rows and columns,
-and the page uses the full width of the window so wide templates show more columns.
-Select the table and sheet name beside the heading to change worksheets. Find a
-row by label or code, or select **Flagged only**. A filtered sheet shows the
-matching and total row counts.
+The page opens with what there is to do, in the order to do it: the figures to
+correct, what the file cannot hold, the checks to look into, then the breaks that
+need no change to a figure. Each entry is one thing to do, however many rules
+break because of it.
 
-Shaded cells are unavailable on that sheet. Red and amber edges identify
-cells read by a broken error or warning rule, including unreported cells read
-at a default value. Select a cell to see its coordinates, reported value and
-rule evidence. **Grid guide** explains the marks and keyboard controls. The arrow
-keys move focus within the worksheet and Enter opens the focused cell. Use
-**Draft override** to record a correction and a reason.
+Selecting a figure to correct shows what is reported and what the checks point
+to, with a form to correct it in draft and each check that fails because of it.
+The two sides of a comparison are laid out as the rule adds them up, with the
+figure marked. Nothing is corrected until you give a reason and choose
+**Correct it in draft**. Where the return reports the figure in more than one
+cell, all of them are corrected together. **Corrected in draft**, below the list,
+holds the corrections made so far, each with **Undo**.
 
-Select **Review broken rules**, then **Read the rule** to see which evaluations
-broke, the cells they read and the Bank’s published expression and scope.
-**Show only this rule's cells** highlights that rule in the grid.
-**Open in break queue** opens its evidence and occurrence selector.
-The cell panel widens while **Review broken rules** is open, so the rule
-evidence reads without scrolling sideways; the grid keeps the selected cell in view.
+Any other entry says what to do about it, and lists each comparison that fails.
+**Open the template** and **See on the map** show the same breaks there.
+
+#### How a figure is named
+
+Published rules check most figures several times over: a total against its rows,
+against its columns, and against the same total in another template. When
+one figure is wrong, all of those break at once. The dashboard works each
+break back to the value every figure in it would need, and names a figure only
+when all of this holds:
+
+- at least two checks that fail give the same value for it, beyond what their
+  rounding allowances alone could bring together;
+- with that value in its place, those breaks clear, and no rule that held breaks;
+- no other figure explains the same breaks as well.
+
+Otherwise the breaks are listed under **Look into these**, with no figure named.
+The value is arithmetic on the rest of the return, not evidence of what the figure
+should be: check it against your source before you use it. A return with very many
+breaks can reach the limit of the search, and the page then says so.
+
+#### What was checked
+
+Below the list, the page gives the counts by severity, how many enforced
+rules ran and why the remaining rules did not run
+(`template_not_reported`, `no_data`, ...). "No breaks" is never shown on its own:
+a return on which few rules ran says so, as `VAL003` does on the command line.
+Each reported template is listed with the rules that read it, and **Download
+evidence** saves the whole validation.
+
+Rules that **did not run** because of a template the return leaves out are listed
+by that template — OF 09.02 for a return holding OF 08.01 without it, say — with how
+many rules did not run because of it and which reported templates they read. These
+are the `VAL004` warnings. The gateway does not run those rules either while the
+template is not filed, so leaving one out does not fail them: the return is accepted
+unchecked, and the regulator does not get those figures. Load each template the firm is
+required to report. A template the return declares not filed (a negative filing
+indicator in an XBRL instance) is not listed.
+
+### Templates
+
+Each sheet is laid out in the publisher's rows and columns. The list on the
+left holds the templates of the return, with how many breaks read each, and the
+templates it leaves out. The tabs under the sheet are its classes or countries.
+
+Rows and columns with nothing in them are left out until you choose **Show every
+row**. Find a row by label or code, or select **Rows with breaks**. A page opened
+with no cell in its address starts at the first figure to correct.
+
+Cells a break read are marked in the colour of what to do about it, including
+unreported cells read at a default value. A solid mark is a figure to correct.
+Shaded cells are not reportable on that sheet. Drafted cells show their new value,
+in green. The arrow keys move between cells and Enter opens one.
+
+The panel on the right shows one of three things:
+
+- **This cell**: its value, the rules it breaks and a form to draft an override.
+  Select **Review broken rules**, then **Read the rule**, to see which evaluations
+  broke, the cells they read and the Bank's published expression and scope.
+- **This sheet**: every break that reads the sheet, by what to do about it.
+- **Whole return**: every break the filter shows.
+
+Selecting a break in the last two lays out its comparison, and each figure in it
+links to its own cell.
 
 For a return opened with breakdown columns, **Source breakdown** shows the
 picked cell split by one of the columns (a switch
@@ -241,7 +283,66 @@ the return's, and one sentence saying where the gap is — "All of the 100,000 i
 in Asset Finance. The other 3 business_unit members meet the rule on their own
 figures."
 
-**Investigate.** For a return opened with breakdown columns: every broken rule
+### Map
+
+The map draws every sheet the return reports at once, each to its own shape, so you can see
+where the breaks are and what they tie together. Each small box is a cell: the
+light ones are reported and the marked ones are read by a break, in the colours
+the other pages use. Lines join a figure to correct to the cells its breaks compare
+it with. Filter to a rule or a cell to see only its breaks and every line between
+their cells.
+
+Select a marked cell to filter to it, or a sheet to open it on Templates. The
+panel lists the breaks drawn, and selecting one picks it out on the map. A table
+with a sheet for every country or a row for every grade shows the ones with
+breaks first and says how many it leaves out.
+
+The map is another way to see the same breaks. Everything on it is on Fix and
+Templates too.
+
+### Every rule
+
+**More**, then **Every rule**, lists the published rules by outcome, with the
+return's verdict and rule coverage above them. It opens on the rules that failed.
+Search by rule ID or label, and open **Filters** to change the status, severity
+or template. Press `/` to search, `J` or `K` to move through matching rules, and
+Enter to open one.
+
+Selecting a rule opens its evidence. When it breaks in several places, use
+**Break** to choose an occurrence. Each source cell links to its template
+and shows its working value or **Unreported**. The excess beyond rounding
+appears when available. Open **Evaluation trace and published rule** to see
+the recorded operands and rule text. **What to do about it** opens the rule on Fix,
+and **Back to results** returns to the same page and search.
+
+On **Failed**, open **Filters** and choose **Export failures** to preview the number of matching
+rules and occurrences. **Download Markdown** produces a report to read or paste
+into a message. **Download Excel** records the filters on a Summary sheet and
+links each occurrence to its Rules entry by rule ID. Both include visible
+breaks across all pages, with their published expressions, values and cell
+addresses. When the return has breakdown columns, select one to include each
+member's result and figures. An occurrence with no matching attribution is
+marked as unavailable.
+
+**Known issues with the published rules.** Fix lists the breaks a known issue
+explains (see
+[Known issues with the published rules](index.md#known-issues-with-the-published-rules))
+under **Keep these figures**, by what goes wrong, each with what a firm can do
+meanwhile. **Rule at fault** means every break there is certain to be the issue's,
+and **Rule probably at fault** that some could also be a wrong figure. A rule carries
+a "Known issue PI-nn" chip on the rules list and
+the module reference page, or an "Open question PI-nn" chip where the issue is a
+question to the Bank about how the rule is meant to be read. Picking the rule,
+or a cell a labelled break read on Templates, shows a callout: the
+issue's title, where it stands with the Bank, how many of the breaks here are
+where it applies (and how many are not, and so are not explained by it), the
+first passage of the instructions it rests on, what a firm can do meanwhile, and
+the command that prints the whole issue.
+The verdict beside it is unchanged.
+
+### The other pages
+
+**Investigate by unit.** For a return opened with breakdown columns: every broken rule
 against the members of one column, each run again on that member's rows alone.
 The table has one row per broken rule and one column per member that breaks
 something, with how many of the rule's breaks the member is in and by how much,
@@ -253,7 +354,7 @@ member** lists the evaluations a total hides: a rule the return meets that a
 member's own figures break, usually two figures wrong in opposite directions.
 Only rules over amounts are searched, as a percentage or a count cannot be
 judged on part of the rows. Picking a member shows the rules it breaks, each
-with a link to the cell on the template grid, a note to copy and send to
+with a link to the cell on its template, a note to copy and send to
 whoever owns the member's figures, and its figures as CSV. The first time a
 column is asked for, the rules are run on every member behind the progress
 page; the result is kept until the drafted overrides change. A return opened
@@ -262,29 +363,30 @@ with the ones you pick.
 
 **Files with a supplied group.** On **Open a return**, find **Reporting unit breakdown** and
 use **Load choices from file**. Select the reporting-unit column, then choose
-the group code. The overview names the group used for validation and filing.
+the group code. The Fix page names the group used for validation and filing.
 **Investigate** shows how each unit stands on the failed group checks and lists
-the text reported by the group and its units. The template cell panel shows
+the text reported by the group and its units. The cell panel on Templates shows
 each unit's percentage, date or wording as supplied. Monetary cells also show
 each unit's share of the group figure. **Insufficient detail** identifies unit
 comparisons missing an input the group check read.
 
-Opening a return with flagged cells starts preparing its default breakdown in
+Opening a return with breaks starts preparing its default breakdown in
 the background. Selecting a cell runs the controls it needs and reuses controls
-already worked out for that breakdown. If a selection takes a moment, the grid
+already worked out for that breakdown. If a selection takes a moment, the page
 shows which row and column are loading. You can pick another cell while you wait.
 
-**Build & sign off.** The same three acts as `rwa-filer build`, `signoff` and
-`verify`, recording the same things:
+### File
 
-- *Overrides.* Pick a cell on the template grid and draft an override: a new
+The page opens with whether the return is ready, in a sentence, and the steps to
+a filing: check, correct, explain, build, sign off, verify. The first two or three link to the
+breaks that are left. Below are the same three acts as `rwa-filer build`,
+`signoff` and `verify`, recording the same things:
+
+- *Overrides.* Correct a figure from Fix, or pick any cell on Templates and draft an override: a new
   value, or taking the cell out of the return (unreported, which is not the same
   as zero), with the reason — required, because it is recorded. A draft is
   checked against the ones already made, so one that could never be applied is
-  refused when it is made. Drafted cells show their new value on the grid,
-  outlined in blue, and the grid's red and amber marks are those of the return
-  with the overrides applied, so a cell whose break an override clears is no
-  longer marked. Below the overrides, the page says what they change: the
+  refused when it is made. Below the overrides, the page says what they change: the
   blocking findings and rule breaks before and after, then each rule they move.
   A broken rule that now holds is listed under *Fixed*. A broken rule that no
   longer runs, because the overrides took out the figures it reads, is listed
@@ -325,8 +427,8 @@ shows which row and column are loading. You can pick another cell while you wait
 - *When nothing is written.* After a build the page opens at what the build
   did. *Nothing was written* gives the reason and the next step: for blocking
   findings, how many and a link to the breaks; for structure findings, the
-  findings themselves, with each cell the taxonomy has linked to the template
-  grid, where it can be overridden, and what *Write it anyway* would give. Where
+  findings themselves, with each cell the taxonomy has linked to its
+  template, where it can be overridden, and what *Write it anyway* would give. Where
   the box was ticked and still nothing was written, no fact of the return can be
   expressed in the taxonomy at all, and the page says so: there is then nothing
   to write until the findings are fixed. A build that could not be made at all is
@@ -350,7 +452,9 @@ shows which row and column are loading. You can pick another cell while you wait
 A build from the dashboard is the build the command makes: the same return,
 overrides and options give byte-identical files.
 
-**Revision review.** Open a second file or choose another return opened this
+### Compare two returns
+
+Open a second file or choose another return opened this
 session. The file you choose becomes the earlier version. Read the change in
 blocking findings alongside the later file’s validation coverage. **Swap files**
 reverses the comparison.
@@ -379,7 +483,9 @@ per pair of files and choice of templates, so changing a filter or evidence sect
 reuses the result. A comparison that takes more than a second runs behind the
 progress page. Two tabs requesting the same pair share the calculation.
 
-**Referee (Arelle).** The second opinion `rwa-filer referee` gives: the Arelle
+### Second opinion (Arelle)
+
+The second opinion `rwa-filer referee` gives: the Arelle
 XBRL processor checks a written instance against the Bank's taxonomy package,
 and its verdict on every rule is set beside this package's own. The page offers
 the instances this return has — the file itself when it is an XBRL instance, and
@@ -390,7 +496,9 @@ and the page shows how many workers have finished, then the verdict, Arelle's
 messages, and every rule on which the two engines part. Arelle is optional: the
 page says how to install it when it is not there.
 
-**Taxonomies & rules.** Every shipped taxonomy release's modules, each with its
+### Taxonomies & rules
+
+Every shipped taxonomy release's modules, each with its
 status in that release today, its pack and its rule book, the rules it enforces
 and whether a return of it can be validated (both a pack and a rule book); and
 for each module in each release its tables and its enforced rules, searchable —

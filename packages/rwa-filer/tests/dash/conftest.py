@@ -7,7 +7,14 @@ from typing import TYPE_CHECKING
 import pytest
 from starlette.testclient import TestClient
 
-from dash_builders import BASE_URL, BROKEN_CSV, CLEAN_CSV, HEADER, mistyped_csv
+from dash_builders import (
+    BASE_URL,
+    BROKEN_CSV,
+    CLEAN_CSV,
+    DOUBTFUL_CSV,
+    HEADER,
+    mistyped_csv,
+)
 from rwa_filer.dash import Workspace, create_app
 
 if TYPE_CHECKING:
@@ -57,4 +64,12 @@ def mistyped(workspace: Workspace, tmp_path: Path) -> OpenedReturn:
     """A return with one figure typed wrong, which several rules agree on."""
     path = tmp_path / "mistyped.csv"
     path.write_text(mistyped_csv())
+    return workspace.open(path, HEADER)
+
+
+@pytest.fixture
+def doubtful(workspace: Workspace, tmp_path: Path) -> OpenedReturn:
+    """A return that can be filed, with one percentage that looks multiplied by 100."""
+    path = tmp_path / "doubtful.csv"
+    path.write_text(DOUBTFUL_CSV)
     return workspace.open(path, HEADER)

@@ -30,6 +30,7 @@ from rwa_filer.workflow.triage import (
     KIND_CHECK,
     KIND_CORRECT,
     KIND_EXPLAIN,
+    KIND_RECHECK,
     KIND_RULE,
     KIND_STRUCTURE,
 )
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from rwa_filer.validate.returns import ReturnValidation
     from rwa_filer.workflow.triage import Triage
 
-#: The kinds of break that ask for something to change in the return.
+#: The kinds of break that block the return until something in it changes.
 _TO_CHANGE: Final = (KIND_CORRECT, KIND_STRUCTURE, KIND_CHECK)
 #: The kinds that leave the figures alone, and need a word to the regulator.
 _TO_EXPLAIN: Final = (KIND_EXPLAIN, KIND_RULE)
@@ -106,9 +107,16 @@ def _when_ready(validation: ReturnValidation, found: Triage) -> str:
     if figures:
         looks = "looks" if figures == 1 else "look"
         return f"{said} {number_word(figures)} {_figures(figures)} still {looks} wrong."
+    doubts = found.count(KIND_RECHECK)
+    if doubts:
+        said += (
+            " One thing looks wrong, so check it first."
+            if doubts == 1
+            else f" {number_word(doubts)} things look wrong, so check them first."
+        )
     left = sum(found.count(kind) for kind in _TO_EXPLAIN)
     if left:
-        return f"{said} {counted(left, 'break')} {'needs' if left == 1 else 'need'} a reason."
+        said += f" {counted(left, 'break')} {'needs' if left == 1 else 'need'} a reason."
     return said
 
 
@@ -127,6 +135,9 @@ def _correct_step(found: Triage) -> ReadyStep:
     if kind:
         left = counted(sum(found.count(each) for each in _TO_CHANGE), "break")
         return ReadyStep("Correct", f"{left} to look into", done=False, kind=kind)
+    doubts = found.count(KIND_RECHECK)
+    if doubts:
+        return ReadyStep("Correct", f"{doubts:,} to double-check", done=False, kind=KIND_RECHECK)
     return ReadyStep("Correct", "nothing to correct", done=True)
 
 

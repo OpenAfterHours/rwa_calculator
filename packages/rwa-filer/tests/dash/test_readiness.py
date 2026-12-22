@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from compare_builders import geographical_csv
-from dash_builders import CLEAN_CSV, HEADER, mistyped_csv
+from dash_builders import CLEAN_CSV, DOUBTFUL_CSV, HEADER, mistyped_csv
 from rwa_filer.dash.readiness import readiness
-from rwa_filer.workflow.triage import KIND_CHECK, KIND_CORRECT
+from rwa_filer.workflow.triage import KIND_CHECK, KIND_CORRECT, KIND_RECHECK
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -48,7 +48,23 @@ def test_a_break_with_no_figure_named_is_still_something_to_do(
     assert (ready.steps[1].done, ready.steps[1].kind) == (False, KIND_CHECK)
 
 
-@pytest.mark.parametrize("facts", [CLEAN_CSV, mistyped_csv(), geographical_csv()])
+def test_a_figure_that_looks_wrong_is_named_and_does_not_block(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    ready, submittable = _of(workspace, tmp_path, DOUBTFUL_CSV)
+
+    correct = ready.steps[1]
+    assert submittable
+    assert ready.headline == "Ready to file"
+    assert "One thing looks wrong, so check it first." in ready.lead
+    assert (correct.done, correct.kind, correct.text) == (
+        False,
+        KIND_RECHECK,
+        "1 to double-check",
+    )
+
+
+@pytest.mark.parametrize("facts", [CLEAN_CSV, mistyped_csv(), geographical_csv(), DOUBTFUL_CSV])
 def test_the_headline_is_the_verdict_and_never_kinder(
     workspace: Workspace, tmp_path: Path, facts: str
 ) -> None:

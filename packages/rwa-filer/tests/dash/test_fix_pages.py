@@ -14,9 +14,10 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from compare_builders import OWN_FUNDS_TABLE, TABLE, TOTAL_SHEET
-from dash_builders import HEADER, MISTYPED_CELL, mistyped_csv
+from dash_builders import DOUBTED_CELL, HEADER, MISTYPED_CELL, mistyped_csv
 from rwa_filer.dash.selection import write_cell
-from rwa_filer.workflow.triage import KIND_CORRECT, KIND_EXPLAIN
+from rwa_filer.validate.structure import FINDING_PERCENTAGE_SCALE
+from rwa_filer.workflow.triage import KIND_CORRECT, KIND_EXPLAIN, KIND_RECHECK
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -129,6 +130,33 @@ def test_a_correction_that_cannot_be_made_everywhere_is_made_nowhere(
 
     assert "does not name a cell" in unescape(after.text)
     assert workspace.adjustments(mistyped.return_id) == ()
+
+
+def test_what_looks_wrong_and_can_be_filed_is_listed_and_leads_to_its_cell(
+    client: TestClient, doubtful: OpenedReturn
+) -> None:
+    # Act — the list, then its one entry.
+    listed = _page(client, doubtful)
+    [entry] = _entries(listed)
+    page = _page(client, doubtful, item=entry)
+
+    # Assert
+    assert "One thing to double-check" in listed
+    assert "Nothing found blocks submission." in listed
+    assert "over 1250%" in page
+    table, _, _, row, column = DOUBTED_CELL
+    addresses = [parse_qs(urlsplit(href).query) for href in re.findall(r'href="([^"]*)"', page)]
+    assert {"table": [table], "row": [row], "col": [column]} in addresses
+    assert 'id="breaks-title"' not in page  # It is no rule, so no check failed.
+
+
+def test_a_finding_is_not_offered_as_a_rule_to_read(
+    client: TestClient, doubtful: OpenedReturn
+) -> None:
+    page = _page(client, doubtful, rule=FINDING_PERCENTAGE_SCALE)
+
+    assert "Percentages that may be 100 times too large" in page
+    assert "The rule in full" not in page
 
 
 def test_an_entry_that_is_no_longer_there_says_so(
@@ -270,6 +298,15 @@ def test_the_templates_open_on_the_figure_to_correct(
     assert {"cell-marked", "cell-figure", "cell-selected"} <= set(cell[1].split())
     assert "410,000" in cell[2]
     assert "to correct" in cell[2]
+
+
+def test_a_cell_to_double_check_is_marked_on_its_template(
+    client: TestClient, doubtful: OpenedReturn
+) -> None:
+    page = _page(client, doubtful, "/templates", kind=KIND_RECHECK)
+
+    marked = re.findall(r'<td class="([^"]*cell-marked[^"]*)"', page)
+    assert [f"kind-{KIND_RECHECK}" in classes.split() for classes in marked] == [True]
 
 
 def test_the_map_names_each_marked_cell_and_links_to_its_breaks(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,7 +11,9 @@ import pytest
 from compare_builders import geographical_csv
 from dash_builders import CLEAN_CSV, HEADER, MISTYPED_CELL, mistyped_csv
 from rwa_filer.dash.findings import Findings
-from rwa_filer.workflow.triage import KIND_CHECK, KIND_CORRECT
+from rwa_filer.validate import structure
+from rwa_filer.workflow.triage import KIND_CHECK, KIND_CORRECT, KIND_RECHECK
+from rwa_filer.xbrl import filing_rules, reader
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -60,6 +64,46 @@ def test_a_break_with_no_figure_behind_it_asks_to_be_looked_into(
 
     assert (entry.value, entry.expected) == ("", "")
     assert "this check alone cannot say which" in entry.advice
+
+
+def test_a_finding_that_blocks_nothing_asks_to_be_checked_and_says_how_many_cells(
+    workspace: Workspace, doubtful: OpenedReturn
+) -> None:
+    findings = Findings(doubtful, workspace.triage(doubtful))
+
+    entry = findings.entry(findings.triage.of_kind(KIND_RECHECK)[0])
+
+    assert entry.title == "Percentages that may be 100 times too large"
+    assert entry.template == "C 34.01 Size of the derivative business"
+    assert (entry.extent, entry.status) == ("1 cell", "Warning")
+    assert "45% is reported as 0.45" in entry.advice
+
+
+def test_a_date_outside_the_release_is_not_told_to_be_kept(
+    workspace: Workspace, clean_csv: Path
+) -> None:
+    """It blocks no build, and a file against the wrong release is still refused."""
+    early = replace(HEADER, reference_date=date(2020, 3, 31))
+    opened = workspace.open(clean_csv, early, taxonomy="4.1.1")
+    findings = Findings(opened, workspace.triage(opened))
+
+    entry = findings.entry(findings.triage.of_kind(KIND_RECHECK)[0])
+
+    assert (entry.template, entry.extent) == ("", "")
+    assert "the release in force on that date" in entry.advice
+
+
+@pytest.mark.parametrize(
+    "code",
+    sorted(
+        value
+        for module in (structure, reader, filing_rules)
+        for name, value in vars(module).items()
+        if name.startswith("FINDING_")
+    ),
+)
+def test_every_finding_about_a_return_has_a_title(findings: Findings, code: str) -> None:
+    assert findings.rule_name(code) != code
 
 
 # =============================================================================

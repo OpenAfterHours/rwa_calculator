@@ -1,12 +1,11 @@
 {#- One thing to do, in full: what it is, what to do, and the comparisons that fail. -#}
 {% set item = entry.entry %}
-{% set template_url = link(base ~ "/templates", place(entry.cell)) if entry.cell else base ~ "/templates" %}
 <a class="back" href="{{ link(base, filter) }}">Back to {{ "what the filter found" if filtered.selection.active else "everything to do" }}</a>
 <div class="entry" id="entry" data-entry="{{ item.key }}">
   <section class="entry-what">
     <header>
       <h1>{{ item.title }}</h1>
-      <p class="muted">{{ item.template }}{% if item.place %} · {{ item.place }}{% endif %}</p>
+      <p class="muted">{{ [item.template, item.place] | select | join(" · ") }}</p>
     </header>
     {% if item.kind == "correct" %}
     <div class="figures-pair">
@@ -41,10 +40,12 @@
     {% endif %}
     {% if item.group.finding %}{{ structure_findings([item.group.finding], rid, grid_findings) }}{% endif %}
     {% endif %}
+    {% if entry.cell %}
     <div class="btn-row">
-      {% if entry.cell %}<a class="btn" href="{{ template_url }}">Open the template</a>{% endif %}
+      <a class="btn" href="{{ link(base ~ "/templates", place(entry.cell)) }}">Open the template</a>
       <a class="btn" href="{{ link(base ~ '/map', at=item.key) }}">See on the map</a>
     </div>
+    {% endif %}
   </section>
   {% if entry.comparisons.total %}
   <section class="entry-breaks" aria-labelledby="breaks-title">

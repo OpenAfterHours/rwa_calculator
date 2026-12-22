@@ -10,6 +10,7 @@
   --kind-correct: var(--oah-orange); --kind-correct-soft: #ffedd2;
   --kind-structure: #8a4fbf; --kind-structure-soft: #f0e6f9;
   --kind-check: #c43c32; --kind-check-soft: #fbe3e1;
+  --kind-recheck: #1a8a84; --kind-recheck-soft: #d8f0ee;
   --kind-rule: #4a76cf; --kind-rule-soft: #e3ebfa;
   --kind-explain: #b3941a; --kind-explain-soft: #f4ecc6;
 }
@@ -17,12 +18,14 @@
   --kind-correct: var(--oah-orange); --kind-correct-soft: #4a3210;
   --kind-structure: #c79af0; --kind-structure-soft: #3b2650;
   --kind-check: #ff7b7b; --kind-check-soft: #4a2024;
+  --kind-recheck: #55cfc4; --kind-recheck-soft: #123f3b;
   --kind-rule: #86a8ff; --kind-rule-soft: #22345c;
   --kind-explain: #e3cf6b; --kind-explain-soft: #443c14;
 }
 .kind-correct { --mark: var(--kind-correct); --mark-soft: var(--kind-correct-soft); }
 .kind-structure { --mark: var(--kind-structure); --mark-soft: var(--kind-structure-soft); }
 .kind-check { --mark: var(--kind-check); --mark-soft: var(--kind-check-soft); }
+.kind-recheck { --mark: var(--kind-recheck); --mark-soft: var(--kind-recheck-soft); }
 .kind-rule { --mark: var(--kind-rule); --mark-soft: var(--kind-rule-soft); }
 .kind-explain { --mark: var(--kind-explain); --mark-soft: var(--kind-explain-soft); }
 .kind-all { --mark: var(--muted); }

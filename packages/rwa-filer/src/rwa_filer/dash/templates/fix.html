@@ -27,7 +27,7 @@
   <div class="btn-row">
     <a class="btn" href="{{ link(base ~ '/templates', filter) }}">Open the template</a>
     <a class="btn" href="{{ link(base ~ '/map', filter) }}">See on the map</a>
-    {% if filtered.selection.rule and not filtered.selection.rule.startswith("STR") %}<a class="btn" href="{{ link(rules_url, rule=filtered.selection.rule) }}">The rule in full</a>{% endif %}
+    {% if filtered.findings.is_rule(filtered.selection.rule) %}<a class="btn" href="{{ link(rules_url, rule=filtered.selection.rule) }}">The rule in full</a>{% endif %}
   </div>
 </section>
 {% if not found.comparisons.total %}

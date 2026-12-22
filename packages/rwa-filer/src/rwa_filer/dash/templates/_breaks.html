@@ -47,14 +47,14 @@
   <div class="todo-list">
   {% for entry in item.entries %}
     <a class="todo-row{{ ' figures' if figures }}" href="{{ link('/returns/' ~ rid, item=entry.key) }}" data-entry="{{ entry.key }}">
-      <span class="todo-what"><strong>{{ entry.title }}</strong><span class="muted">{{ entry.template }}{% if entry.place %} · {{ entry.place }}{% endif %}{% if not figures and entry.group.rule_ids | length <= 3 %} · <span class="mono">{{ entry.group.rule_ids | join(", ") }}</span>{% endif %}</span></span>
+      <span class="todo-what"><strong>{{ entry.title }}</strong><span class="muted">{{ [entry.template, entry.place] | select | join(" · ") }}{% if not figures and entry.group.rule_ids | length <= 3 %}{{ " · " if entry.template }}<span class="mono">{{ entry.group.rule_ids | join(", ") }}</span>{% endif %}</span></span>
       {% if figures %}
       <span class="todo-figure"><small>Reported</small><b class="off">{{ entry.value }}</b></span>
       <span class="todo-figure"><small>Checks point to</small><b>{{ entry.expected }}</b></span>
       {% else %}
       <span class="todo-status muted">{{ entry.status }}</span>
       {% endif %}
-      <span class="todo-count muted">{{ entry.breaks | count }} break{{ "s" if entry.breaks != 1 }}</span>
+      <span class="todo-count muted">{{ entry.extent }}</span>
     </a>
   {% endfor %}
   </div>
@@ -85,11 +85,11 @@
   {% if entry.expected %}<a class="btn btn-primary btn-small" href="{{ link('/returns/' ~ rid, item=entry.key) }}">Correct this figure</a>{% elif on_map %}<a class="small panel-open" href="{{ link('/returns/' ~ rid, item=entry.key) }}">What to do about it</a>{% endif %}
   {% for item in group.comparisons %}
   <details class="panel-break" data-break="{{ item.key }}"{% if at == item.key or (groups | length == 1 and group.comparisons | length == 1) %} open{% endif %}>
-    <summary><span><span class="name">{{ item.name }}</span><span class="muted small">{{ item.rule_id }}, {{ item.where }}</span></span>{% if item.off %}<span class="off">{{ item.off | replace("Off by ", "") }}</span>{% endif %}</summary>
+    <summary><span><span class="name">{{ item.name }}</span><span class="muted small">{{ [item.rule_id, item.where] | select | join(", ") }}</span></span>{% if item.off %}<span class="off">{{ item.off | replace("Off by ", "") }}</span>{% endif %}</summary>
     <div class="sums">
       {{ lines(item.left, "", rid, params) }}
       {% if item.relation %}<span class="sum-word muted small">{{ item.relation }}</span>{{ lines(item.right, "", rid, params) }}{% endif %}
-      {% if item.published %}<p class="muted small">Rule text: {{ item.published }}</p>{% endif %}
+      {% if item.published %}<p class="muted small">{% if not item.message %}Rule text: {% endif %}{{ item.published }}</p>{% endif %}
       {{ break_links(item, rid) }}
     </div>
   </details>

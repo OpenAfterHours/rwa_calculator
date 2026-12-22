@@ -12,6 +12,9 @@ is drawn from the packaged taxonomy and rule book rather than a synthetic one:
 MISTYPED (``mistyped_csv``) is a return of two templates that breaks no rule until
 figures are typed wrong in it: the corporates' RWEA, unless a test says which.
 
+DOUBTFUL breaks no rule and nothing blocks it, and one percentage in it looks
+multiplied by 100: derivatives as a share of total assets, given as 45 (4,500%).
+
 And the two overrides that make BROKEN fileable, drafted through the template
 grid's cell panel as a person drafts them: zero the exposure, take the
 adjustment out.
@@ -50,6 +53,9 @@ BROKEN_CSV = (
     "OF07.00.01.01,0008,0010,0030,-5000\n"
 )
 CLEAN_CSV = "table,sheet,row,column,value\nOF07.00.01.01,0008,0010,0010,0\n"
+#: The cell of DOUBTFUL that looks wrong, and the return itself.
+DOUBTED_CELL = ("C34.01.01.01", None, None, "0050", "0030")
+DOUBTFUL_CSV = f"{CLEAN_CSV}C34.01.01.01,,0050,0030,45\n"
 REFERENCE_DATE = "2027-03-31"
 #: The form fields a fact table needs.
 HEADER_FORM = {"entity": VALID_LEI, "reference_date": REFERENCE_DATE, "module": "PRA001"}

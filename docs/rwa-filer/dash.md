@@ -162,6 +162,7 @@ The buttons beside it show one kind of break at a time:
 | **To correct** | One figure explains several breaks. See [How a figure is named](#how-a-figure-is-named) |
 | **Not accepted** | The taxonomy has no place for something in the return, so it cannot be filed as it is |
 | **To look into** | A published Error fails, and the return alone does not show which of its figures is wrong |
+| **To double-check** | Something that does not block the return, and that no published rule reports, looks wrong: a percentage over 1,250%, a choice that is not on the cell's list, a reference date outside the taxonomy release, or a file that does not follow a Filing Manual recommendation |
 | **Rule looks wrong** | A [known issue](index.md#known-issues-with-the-published-rules) explains the break: the published rule looks wrong, not the figures |
 | **To explain** | A published Warning fails. It does not stop the submission, but the regulator expects a reason |
 
@@ -195,9 +196,9 @@ across tabs for this return.
 ### Fix
 
 The page opens with what there is to do, in the order to do it: the figures to
-correct, what the file cannot hold, the checks to look into, then the breaks that
-need no change to a figure. Each entry is one thing to do, however many rules
-break because of it.
+correct, what the file cannot hold, the checks to look into, what to
+double-check, then the breaks that need no change to a figure. Each entry is one
+thing to do, however many rules break because of it.
 
 Selecting a figure to correct shows what is reported and what the checks point
 to, with a form to correct it in draft and each check that fails because of it.
@@ -207,7 +208,8 @@ figure marked. Nothing is corrected until you give a reason and choose
 cell, all of them are corrected together. **Corrected in draft**, below the list,
 holds the corrections made so far, each with **Undo**.
 
-Any other entry says what to do about it, and lists each comparison that fails.
+Any other entry says what to do about it, and lists each comparison that fails
+or, for a finding about the return itself, the first cells it names.
 **Open the template** and **See on the map** show the same breaks there.
 
 #### How a figure is named

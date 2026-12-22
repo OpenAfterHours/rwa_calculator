@@ -34,6 +34,8 @@ from rwa_filer.dash.selection import Selection
 from rwa_filer.release import release_rulebook
 from rwa_filer.validate.structure import (
     FINDING_CELL_NOT_REPORTABLE,
+    FINDING_CHOICE_NOT_LISTED,
+    FINDING_DENOMINATION_CURRENCY,
     FINDING_DUPLICATE_FACT,
     FINDING_EMPTY_RETURN,
     FINDING_HEADER_INVALID,
@@ -41,6 +43,7 @@ from rwa_filer.validate.structure import (
     FINDING_INDICATOR_INVALID,
     FINDING_MONETARY_ACCURACY,
     FINDING_OPEN_KEY_INVALID,
+    FINDING_PERCENTAGE_SCALE,
     FINDING_REFERENCE_DATE_OUTSIDE_RELEASE,
     FINDING_SHEET_INVALID,
     FINDING_UNKNOWN_TABLE,
@@ -62,10 +65,13 @@ from rwa_filer.workflow.triage import (
     KIND_CHECK,
     KIND_CORRECT,
     KIND_EXPLAIN,
+    KIND_RECHECK,
     KIND_RULE,
     KIND_STRUCTURE,
     KINDS,
 )
+from rwa_filer.xbrl.filing_rules import FINDING_FILING_RULE
+from rwa_filer.xbrl.reader import FINDING_FACT_NOT_INDICATED, FINDING_UNKNOWN_DATAPOINT
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -87,6 +93,7 @@ KIND_LABELS: Final = {
     KIND_CORRECT: "To correct",
     KIND_STRUCTURE: "Not accepted",
     KIND_CHECK: "To look into",
+    KIND_RECHECK: "To double-check",
     KIND_RULE: "Rule looks wrong",
     KIND_EXPLAIN: "To explain",
 }
@@ -94,6 +101,7 @@ KIND_HEADINGS: Final = {
     KIND_CORRECT: "Correct these figures",
     KIND_STRUCTURE: "Not accepted in the file",
     KIND_CHECK: "Look into these",
+    KIND_RECHECK: "Double-check these",
     KIND_RULE: "Keep these figures",
     KIND_EXPLAIN: "Explain when you submit",
 }
@@ -101,11 +109,12 @@ KIND_NOTES: Final = {
     KIND_CORRECT: "Several rules agree on what each figure should be. Check it against your source.",
     KIND_STRUCTURE: "The taxonomy has no place for these, so the return cannot be filed with them.",
     KIND_CHECK: "Each rule fails, and the return alone does not show which of its figures is wrong.",
+    KIND_RECHECK: "These do not stop a build, but each one looks wrong. Check them before you file.",
     KIND_RULE: "The published rule looks wrong here, not your return. Each one says what to do.",
     KIND_EXPLAIN: "A Warning does not stop the submission, but the regulator expects a reason.",
 }
-#: What a structure finding is about, in a few words; its message has the detail.
-_STRUCTURE_TITLES: Final = {
+#: What a finding about the return itself is about, in a few words; its message has the detail.
+_FINDING_TITLES: Final = {
     FINDING_UNKNOWN_TABLE: "A table this return does not have",
     FINDING_CELL_NOT_REPORTABLE: "Figures in cells that cannot be reported",
     FINDING_SHEET_INVALID: "A sheet the template does not have",
@@ -118,6 +127,32 @@ _STRUCTURE_TITLES: Final = {
     FINDING_INDICATOR_INVALID: "A template is not declared as it should be",
     FINDING_REFERENCE_DATE_OUTSIDE_RELEASE: "The reference date is outside this taxonomy release",
     FINDING_MONETARY_ACCURACY: "Figures are stated less precisely than permitted",
+    FINDING_DENOMINATION_CURRENCY: "Amounts in a row that does not name their currency",
+    FINDING_PERCENTAGE_SCALE: "Percentages that may be 100 times too large",
+    FINDING_CHOICE_NOT_LISTED: "Choices that are not on the cell's list",
+    FINDING_UNKNOWN_DATAPOINT: "The file holds a figure this return has no cell for",
+    FINDING_FACT_NOT_INDICATED: "Figures in a template not declared as reported",
+    FINDING_FILING_RULE: "The file does not follow a Filing Manual rule",
+}
+#: What to do about each finding that blocks nothing. A figure that is right can stay; a
+#: choice off its list or a date off its release may still be refused at the gateway.
+_RECHECK_ADVICE: Final = {
+    FINDING_PERCENTAGE_SCALE: (
+        "Compare these with your source: 45% is reported as 0.45, not 45. If they are right, "
+        "keep them. They do not stop a build, and you owe the regulator no reason for them."
+    ),
+    FINDING_CHOICE_NOT_LISTED: (
+        "Take a choice from the cell's list, unless you know that the taxonomy accepts this "
+        "one. It does not stop a build, but the regulator's validator may refuse the file."
+    ),
+    FINDING_REFERENCE_DATE_OUTSIDE_RELEASE: (
+        "Check the reference date. If it is right, open the return again with the release in "
+        "force on that date: the regulator accepts a filing against no other."
+    ),
+    FINDING_FILING_RULE: (
+        "The Filing Manual recommends this, and does not require it. It is about the file you "
+        "opened: a file built here is written afresh, and follows it."
+    ),
 }
 _RELATIONS: Final = {
     "=": "should equal",
@@ -216,6 +251,8 @@ class Entry:
             (``KIND_CORRECT`` only).
         advice: What to do about it.
         breaks / rules: How many breaks it holds, of how many rules.
+        extent: How much it covers, for a list: its breaks, or the cells a
+            finding about the return names; empty for a finding with none.
         is_error: Whether it stops the return being accepted.
         status: One phrase for a list: how sure the cause is, or its severity.
     """
@@ -230,6 +267,7 @@ class Entry:
     advice: str
     breaks: int
     rules: int
+    extent: str
     is_error: bool
     status: str
     group: Group
@@ -303,6 +341,7 @@ class Findings:
             advice=self._advice(group),
             breaks=len(group.breaks),
             rules=len(group.rule_ids),
+            extent=_extent(group),
             is_error=group.is_error,
             status=self._status(group),
             group=group,
@@ -444,13 +483,17 @@ class Findings:
     # -- names and figures --------------------------------------------------------
 
     def rule_name(self, rule_id: str) -> str:
-        """What a rule checks, or what a structure finding is about."""
+        """What a rule checks, or what a finding about the return is about."""
         known = self._rule_names.get(rule_id)
         if known is None:
             rule = self._rules.get(rule_id)
-            known = rule_name(rule, self._pack) if rule else _STRUCTURE_TITLES.get(rule_id, rule_id)
+            known = rule_name(rule, self._pack) if rule else _FINDING_TITLES.get(rule_id, rule_id)
             self._rule_names[rule_id] = known
         return known
+
+    def is_rule(self, rule_id: str) -> bool:
+        """Whether ``rule_id`` is a published rule, not the code of a finding."""
+        return rule_id in self._rules
 
     def published(self, rule_id: str) -> str:
         """The publisher's own words for a rule; empty where it gives none."""
@@ -618,8 +661,11 @@ class Findings:
         if group.kind == KIND_RULE:
             issue = self.opened.release.issues.issue(group.issue_id or "")
             return issue.meanwhile if issue else ""
-        if group.kind == KIND_STRUCTURE:
-            return group.breaks[0].message
+        if group.finding is not None:
+            message = group.finding.message
+            if group.kind == KIND_RECHECK:
+                return _RECHECK_ADVICE.get(group.finding.code, message)
+            return message
         if group.kind == KIND_EXPLAIN:
             return (
                 "Check the figures. If they are right, keep them: a Warning does not stop the "
@@ -648,6 +694,14 @@ class _Held:
     value: str
     amount: float | None
     data_type: str
+
+
+def _extent(group: Group) -> str:
+    """``2 breaks``, or ``40 cells`` for a finding, which is one break however many it names."""
+    if group.finding is None:
+        return counted(len(group.breaks), "break")
+    cells = len(group.breaks[0].cells)
+    return counted(cells, "cell") if cells else ""
 
 
 def _holds(group: Group, key: str) -> bool:

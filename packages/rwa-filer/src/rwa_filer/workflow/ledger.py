@@ -129,7 +129,9 @@ def read_ledger(path: Path) -> list[LedgerEntry]:
     if not path.is_file():
         return []
     entries: list[LedgerEntry] = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    # On newlines alone: ``str.splitlines`` also breaks at characters JSON keeps
+    # as they are inside a string, U+2028 in a pasted reason among them.
+    for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), start=1):
         if not line.strip():
             continue
         try:

@@ -8,7 +8,7 @@ import polars as pl
 import pytest
 
 from pack_builders import build_return
-from rwa_filer.model import CanonicalReturn
+from rwa_filer.model import DECIMALS_EXACT, CanonicalReturn
 from rwa_filer.workflow.adjustments import (
     ACTION_CHANGE,
     ACTION_NONE,
@@ -44,6 +44,45 @@ def cells(ret: CanonicalReturn) -> dict[tuple[str, str | None, str], float | Non
         (table, sheet, row): value
         for table, sheet, row, value in ret.facts.select("table", "sheet", "row", "value").rows()
     }
+
+
+def test_a_cell_the_return_reports_twice_is_still_reported_twice() -> None:
+    """Adjusting one cell does not decide which copy of another is the return's."""
+    # Arrange
+    ret = base()
+    copy = ret.facts.filter(pl.col("table") == T02).head(1)
+    twice = CanonicalReturn.from_frame(
+        ret.header, pl.concat([ret.facts, copy.with_columns(pl.lit(7.0).alias("value"))])
+    )
+
+    # Act
+    adjusted, _applied = apply_adjustments(
+        twice, [Adjustment(T01, "0010", "0010", "Restated", value=110.0)]
+    )
+
+    # Assert
+    assert adjusted.facts.height == twice.facts.height
+    assert 7.0 in adjusted.facts["value"].to_list()
+
+
+def test_adjusting_a_cell_reported_twice_settles_it_and_says_what_it_held() -> None:
+    # Arrange
+    ret = base()
+    copy = ret.facts.filter((pl.col("table") == T01) & (pl.col("row") == "0010")).head(1)
+    held = copy["value"].item()
+    twice = CanonicalReturn.from_frame(
+        ret.header, pl.concat([ret.facts, copy.with_columns(pl.lit(7.0).alias("value"))])
+    )
+
+    # Act
+    adjusted, (applied,) = apply_adjustments(
+        twice, [Adjustment(T01, "0010", "0010", "The second copy was wrong", value=held)]
+    )
+
+    # Assert
+    assert adjusted.facts.height == ret.facts.height
+    assert applied.before == f"{held:.15g} and 7"
+    assert applied.action == ACTION_CHANGE
 
 
 def test_a_cell_is_changed_set_or_removed_and_the_rest_is_untouched() -> None:
@@ -176,6 +215,68 @@ def test_adjustments_are_read_from_csv(tmp_path: Path) -> None:
         Adjustment(T02, "0010", "0010", "Not ours", sheet="0001", remove=True),
         Adjustment(T01, "0010", "0030", "Comment added", text_value="a note"),
     ]
+
+
+def test_an_adjustments_figures_are_read_as_a_returns_are(tmp_path: Path) -> None:
+    """The same text means the same number in both files, and what is no number stays text."""
+    # Arrange
+    path = tmp_path / "adjustments.csv"
+    written = ["1,234.5", "1234,56", "1_000", "nan", "inf", " 7 "]
+    path.write_text(
+        "table,row,column,value,reason,decimals\n"
+        + "".join(f'{T01},00{n}0,0010,"{text}",Why,INF\n' for n, text in enumerate(written, 1))
+    )
+
+    # Act
+    batch = read_adjustments(path)
+
+    # Assert
+    assert [(item.value, item.text_value) for item in batch] == [
+        (1234.5, None),
+        (None, "1234,56"),
+        (None, "1_000"),
+        (None, "nan"),
+        (None, "inf"),
+        (7.0, None),
+    ]
+    assert {item.decimals for item in batch} == {DECIMALS_EXACT}
+
+
+def test_an_adjustments_unreadable_decimals_are_refused_and_not_ignored(tmp_path: Path) -> None:
+    # Arrange
+    path = tmp_path / "adjustments.csv"
+    path.write_text(f"table,row,column,value,reason,decimals\n{T01},0010,0010,5,Why,two\n")
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="'two' at T01"):
+        read_adjustments(path)
+
+
+def test_an_adjustments_codes_stored_as_numbers_get_their_leading_zeros_back(
+    tmp_path: Path,
+) -> None:
+    """Without them the adjustment would add row ``10`` and leave row ``0010`` as it was."""
+    # Arrange
+    path = tmp_path / "adjustments.parquet"
+    pl.DataFrame(
+        {"table": [T02], "sheet": [1], "row": [10], "column": [10], "value": [6.0], "Reason": ["r"]}
+    ).write_parquet(path)
+
+    # Act
+    (item,) = read_adjustments(path)
+
+    # Assert
+    assert item == Adjustment(T02, "0010", "0010", "r", sheet="0001", value=6.0)
+
+
+def test_an_adjustments_file_with_a_column_twice_is_refused(tmp_path: Path) -> None:
+    # Arrange
+    path = tmp_path / "adjustments.csv"
+    path.write_text(f"table,row,column,value,Value,reason\n{T01},0010,0010,5,6,Why\n")
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="2 columns named 'value'"):
+        read_adjustments(path)
 
 
 def test_an_adjustments_file_needs_a_reason_column(tmp_path: Path) -> None:

@@ -1,0 +1,147 @@
+{
+ "_comment": "Arelle's verdict, as [satisfied, unsatisfied] evaluation counts, and the codes of the errors it raised, on the returns tests/joined_returns.py builds: joined cells reported on one side alone, and defaults of the wrong type. Regenerate with that module's main, never by hand.",
+ "processor": "arelle-release 2.47.5",
+ "returns": {
+  "cva_box": {
+   "errors": [],
+   "facts": 4,
+   "rules": {
+    "boe_b0198": [
+     1,
+     1
+    ]
+   }
+  },
+  "desks": {
+   "errors": [],
+   "facts": 6,
+   "rules": {
+    "boe_b0917": [
+     1,
+     1
+    ],
+    "boe_b0919_1": [
+     0,
+     0
+    ],
+    "boe_b0919_10": [
+     0,
+     2
+    ],
+    "boe_b0919_11": [
+     0,
+     2
+    ],
+    "boe_b0919_12": [
+     0,
+     2
+    ],
+    "boe_b0919_2": [
+     0,
+     0
+    ],
+    "boe_b0919_3": [
+     1,
+     1
+    ],
+    "boe_b0919_4": [
+     0,
+     0
+    ],
+    "boe_b0919_5": [
+     0,
+     0
+    ],
+    "boe_b0919_6": [
+     0,
+     0
+    ],
+    "boe_b0919_7": [
+     0,
+     2
+    ],
+    "boe_b0919_8": [
+     0,
+     2
+    ],
+    "boe_b0919_9": [
+     1,
+     1
+    ]
+   }
+  },
+  "no_cva_box": {
+   "errors": [
+    "err:XPTY0004"
+   ],
+   "facts": 3,
+   "rules": {
+    "boe_b0198": [
+     0,
+     0
+    ]
+   }
+  },
+  "no_first_date": {
+   "errors": [
+    "err:XPTY0004"
+   ],
+   "facts": 4,
+   "rules": {
+    "boe_b0917": [
+     0,
+     0
+    ],
+    "boe_b0919_1": [
+     0,
+     0
+    ],
+    "boe_b0919_10": [
+     0,
+     0
+    ],
+    "boe_b0919_11": [
+     0,
+     0
+    ],
+    "boe_b0919_12": [
+     0,
+     0
+    ],
+    "boe_b0919_2": [
+     0,
+     0
+    ],
+    "boe_b0919_3": [
+     0,
+     1
+    ],
+    "boe_b0919_4": [
+     0,
+     0
+    ],
+    "boe_b0919_5": [
+     0,
+     0
+    ],
+    "boe_b0919_6": [
+     0,
+     0
+    ],
+    "boe_b0919_7": [
+     0,
+     0
+    ],
+    "boe_b0919_8": [
+     0,
+     0
+    ],
+    "boe_b0919_9": [
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "taxonomy": "Bank of England Banking Taxonomy v4.1.1"
+}

@@ -62,6 +62,61 @@ def test_a_csv_value_with_thousands_separators_is_a_number(tmp_path: Path) -> No
     assert read_csv(path, build_header()).facts["value"][0] == 1234567.5
 
 
+@pytest.mark.parametrize(
+    "written",
+    ["1234,56", "0,125", "12,34,567", "1.234,56", "1,2345", ",125", "1_000", "NaN", "inf", "0x10"],
+)
+def test_a_csv_value_that_is_not_plainly_one_number_is_kept_as_text(
+    tmp_path: Path, written: str
+) -> None:
+    """``1234,56`` is 1,234.56 to whoever wrote it. Read as 123,456 it is filed 100 times over."""
+    # Arrange
+    path = tmp_path / "facts.csv"
+    path.write_text(f'table,row,column,value\nT01.00.01.01,0010,0010,"{written}"\n')
+
+    # Act
+    facts = read_csv(path, build_header()).facts
+
+    # Assert
+    assert facts.select("value", "text_value").rows() == [(None, written)]
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("-1,234", -1234.0),
+        ("+12", 12.0),
+        ("0.0931", 0.0931),
+        (".5", 0.5),
+        ("5.", 5.0),
+        ("1.5E+06", 1_500_000.0),
+        ("1,234,567.", 1_234_567.0),
+        (" 42 ", 42.0),
+    ],
+)
+def test_a_csv_value_in_any_ordinary_spelling_of_a_number_is_read(
+    tmp_path: Path, written: str, read: float
+) -> None:
+    # Arrange
+    path = tmp_path / "facts.csv"
+    path.write_text(f'table,row,column,value\nT01.00.01.01,0010,0010,"{written}"\n')
+
+    # Act / Assert
+    assert read_csv(path, build_header()).facts["value"].to_list() == [read]
+
+
+@pytest.mark.parametrize("header", ["table,row,column,value,Value", "table,row,column,value,value"])
+def test_a_column_given_twice_is_refused_by_name(tmp_path: Path, header: str) -> None:
+    """Which of the two holds the figures is the filer's to say."""
+    # Arrange
+    path = tmp_path / "facts.csv"
+    path.write_text(f"{header}\nT01.00.01.01,0010,0010,1,2\n")
+
+    # Act / Assert
+    with pytest.raises(ValueError, match=r"facts\.csv.*2 columns named 'value'"):
+        read_csv(path, build_header())
+
+
 def test_an_unparseable_csv_value_is_kept_as_text_not_dropped(tmp_path: Path) -> None:
     """Dropping it would turn a filer's typo into an unreported figure."""
     # Arrange

@@ -37,13 +37,16 @@ Why this runs first: a published rule that sums a row cannot tell a figure in
 the wrong cell from a correct one — it only sees that its own cells are empty,
 and is then NOT_EVALUATED. Structure errors would otherwise surface as silence.
 
-Every finding here is Error severity. These are not judgments about the
-figures; they are facts the regulator's schema validation rejects on upload.
+Every finding of ``check_structure`` is Error severity. These are not judgments
+about the figures; they are facts the regulator's schema validation rejects on
+upload. What only looks wrong is a WARNING of ``check_advisories`` or
+``check_reference_date``, and blocks nothing.
 
 References:
 - BoE XBRL Filing Manual v1.0.1 — no facts outside the reported tables, no
   duplicate or inconsistent facts, one entity identifier, one currency; rule
-  2.8(a), the entity identifier schemes a bank may use
+  2.8(a), the entity identifier schemes a bank may use; 2.18, the accuracy each
+  type of number states; 3.1, currencies; 3.2(b), percentages as fractions
 - Bank of England Banking Taxonomy — hypercubes define the reportable cells
 """
 
@@ -51,7 +54,8 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING, Final
 
@@ -67,9 +71,15 @@ from rwa_filer.model import (
 from rwa_filer.rules.catalogue import SEVERITY_ERROR, SEVERITY_WARNING
 from rwa_filer.taxonomy.pack import DIMENSION_EXPLICIT, Table
 from rwa_filer.validate.checker import FactPosition, Finding
+from rwa_filer.validate.currency import (
+    ISO_4217_CODES,
+    ROW_ID_COLUMNS,
+    denominated_cells,
+    row_currencies,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from rwa_filer.model import CanonicalReturn
     from rwa_filer.taxonomy.pack import OpenKey, TaxonomyPack
@@ -110,8 +120,18 @@ FINDING_INDICATOR_INVALID: Final = "STR010"
 #: against next year's rules, say), so it does not block; the gateway accepts a
 #: filing only against the release in force for its date.
 FINDING_REFERENCE_DATE_OUTSIDE_RELEASE: Final = "STR011"
-#: A monetary fact claims less accuracy than the Banking Filing Manual permits.
+#: A numeric fact claims less accuracy than the Banking Filing Manual permits its
+#: type: a monetary one, a percentage, or a count.
 FINDING_MONETARY_ACCURACY: Final = "STR012"
+#: An amount in its currency of denomination, in a row that does not name one.
+FINDING_DENOMINATION_CURRENCY: Final = "STR013"
+#: A percentage that looks like it was multiplied by 100. A WARNING: nothing in
+#: the taxonomy caps a ratio, so it is for the preparer to say.
+FINDING_PERCENTAGE_SCALE: Final = "STR014"
+#: A choice that is a name of the taxonomy and not on its cell's list. A WARNING:
+#: the list is the publisher's workbook's, which on a few cells is not the
+#: taxonomy's own.
+FINDING_CHOICE_NOT_LISTED: Final = "STR015"
 
 
 #: The findings about a fact that has nothing to be written as, each with why,
@@ -129,7 +149,12 @@ WHY_UNWRITABLE: Final[Mapping[str, str]] = {
     FINDING_OPEN_KEY_INVALID: "its key, or its sheet's member, is missing or not one the table takes",
     FINDING_VALUE_TYPE: "its value is not of the cell's type",
     FINDING_INCONSISTENT_DATAPOINT: "another cell gives the same data point a different value",
+    FINDING_DENOMINATION_CURRENCY: "its row does not say which currency the amount is in",
 }
+
+#: Separates the key values in the name an open row goes by in a return read
+#: from XBRL (``align_return``).
+ROW_KEY_SEPARATOR: Final = "|"
 
 STRUCTURE_REFERENCE: Final = (
     "BoE XBRL Filing Manual; Bank of England Banking Taxonomy (reportable cells)"
@@ -147,9 +172,26 @@ _KEY_TEXT: Final = "_key_text"
 #: Column ``resolve_datapoints`` adds: the fact is a key of an open-row table.
 IS_KEY: Final = "is_key"
 
-_LEI = re.compile(r"^[A-Z0-9]{18}[0-9]{2}$")
-_CURRENCY = re.compile(r"^[A-Z]{3}$")
+_LEI = re.compile(r"[A-Z0-9]{18}[0-9]{2}")
+_FRN = re.compile(r"[0-9]{6,7}")
+_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _BOOLEANS: Final[frozenset[str]] = frozenset({"true", "false"})
+
+#: Characters XML 1.0 has no way to write, and U+FFFD, which stands where a byte
+#: of the source could not be read.
+_UNWRITABLE_CHARACTERS: Final = r"[\x{0}-\x{8}\x{B}\x{C}\x{E}-\x{1F}\x{FFFD}\x{FFFE}\x{FFFF}]"
+
+#: The least ``decimals`` the Filing Manual accepts on a percentage and on a
+#: count (rule 2.18). The least on an amount depends on the module.
+MIN_PERCENTAGE_DECIMALS: Final = 4
+MIN_INTEGER_DECIMALS: Final = 0
+
+#: A fraction above this is taken to have been multiplied by 100: 12.5 is the
+#: 1,250% risk weight, the largest percentage the framework sets.
+LARGEST_LIKELY_FRACTION: Final = 12.5
+
+#: What the working column ``_detail`` says is wrong with a fact.
+_DETAIL: Final = "_detail"
 
 
 # =============================================================================
@@ -199,6 +241,7 @@ def check_structure(
     findings.extend(_cell_findings(placed))
     findings.extend(_row_key_findings(placed, pack))
     findings.extend(_type_findings(resolved, pack, monetary_decimals))
+    findings.extend(_denomination_findings(resolved, pack))
     findings.extend(_inconsistent_datapoints(resolved, pack))
     findings.extend(_indicator_findings(ret, known, pack))
     logger.info(
@@ -209,6 +252,35 @@ def check_structure(
         len(findings),
     )
     return findings
+
+
+def check_advisories(ret: CanonicalReturn, pack: TaxonomyPack) -> list[Finding]:
+    """What looks wrong in ``ret`` and may not be: warnings, which block nothing.
+
+    Kept apart from ``check_structure`` for the reason ``check_reference_date``
+    is: the return can be written and filed as it stands. ``validate_return``
+    reports them.
+    """
+    resolved = resolve_datapoints(ret, pack)
+    typed = resolved.filter(pl.col("datapoint").is_not_null()).join(
+        _frames(pack).data_types, on="datapoint", how="left"
+    )
+    percentages = _roll_up(
+        typed.filter(
+            (pl.col("data_type") == "percentage")
+            & (pl.col("value").abs() > LARGEST_LIKELY_FRACTION)
+        ),
+        FINDING_PERCENTAGE_SCALE,
+        lambda table, count: (
+            f"{count} percentage(s) of {table} are over {LARGEST_LIKELY_FRACTION:.0%}. A "
+            "percentage is reported as a fraction (9.31% is 0.0931, Filing Manual rule 3.2): "
+            "check they were not multiplied by 100."
+        ),
+        expected="a decimal fraction",
+        detail=lambda row: f"{row['value']:g} is {row['value']:,.0%}",
+        severity=SEVERITY_WARNING,
+    )
+    return percentages + _unlisted_choices(typed, pack)
 
 
 def minimum_monetary_decimals(module: str) -> int:
@@ -268,7 +340,7 @@ def is_valid_lei(identifier: str) -> bool:
     ISO 17442: 18 alphanumerics then two check digits, valid when the whole
     string, letters mapped to 10..35, is congruent to 1 modulo 97 (ISO 7064).
     """
-    if not _LEI.match(identifier):
+    if not _LEI.fullmatch(identifier):
         return False
     return int("".join(str(int(char, 36)) for char in identifier)) % 97 == 1
 
@@ -305,15 +377,7 @@ def written_choice(text: str, enumeration: str | None, pack: TaxonomyPack) -> st
 def unwritable_choice(text: str, enumeration: str | None, pack: TaxonomyPack) -> str:
     """Why ``written_choice`` has nothing to write ``text`` as, and what the cell takes."""
     held = text.strip()
-    members = pack.enumerations.get(enumeration or "", ())
-    if members:
-        names = ", ".join(local_name(member) for member in members[:MAX_CHOICES])
-        more = f" … ({len(members) - MAX_CHOICES} more)" if len(members) > MAX_CHOICES else ""
-        accepted = (
-            f"the cell takes one of the {len(members)} members of {enumeration}: {names}{more}"
-        )
-    else:
-        accepted = "the taxonomy pack lists no choices for the cell"
+    accepted = _accepted_choices(enumeration, pack)
     prefix, qualified, _name = held.partition(":")
     if qualified:
         return (
@@ -321,6 +385,15 @@ def unwritable_choice(text: str, enumeration: str | None, pack: TaxonomyPack) ->
             f"{accepted}"
         )
     return f"{held!r} is not on the list: {accepted}"
+
+
+def _accepted_choices(enumeration: str | None, pack: TaxonomyPack) -> str:
+    members = pack.enumerations.get(enumeration or "", ())
+    if not members:
+        return "the taxonomy pack lists no choices for the cell"
+    names = ", ".join(local_name(member) for member in members[:MAX_CHOICES])
+    more = f" … ({len(members) - MAX_CHOICES} more)" if len(members) > MAX_CHOICES else ""
+    return f"the cell takes one of the {len(members)} members of {enumeration}: {names}{more}"
 
 
 def cell_address(row: Mapping[str, object]) -> str:
@@ -371,6 +444,51 @@ def unwritable_facts(findings: Iterable[Finding]) -> list[tuple[Finding, FactPos
     return list(named.values())
 
 
+def align_return(ret: CanonicalReturn, pack: TaxonomyPack) -> CanonicalReturn:
+    """``ret`` with each cell at the one address the XBRL reader gives it.
+
+    Codes are written as their table writes them, members by their code, and a
+    row of an open-row table is named by its keys. A row whose keys are not all
+    given, or are another row's as well, keeps the name it has. For putting two
+    returns side by side: what either holds is unchanged.
+    """
+    facts = _align_codes(ret.facts, pack)
+    named: list[tuple[str, str | None, str | None, str | None, str]] = []
+    for table in facts["table"].unique().to_list():
+        if table not in _frames(pack).open_tables:
+            continue
+        codes = [key.code for key in pack.tables[table].open_keys]
+        rows: dict[tuple[str | None, ...], dict[str, str | None]] = {}
+        for sheet, member, row, column, text in (
+            facts.filter((pl.col("table") == table) & pl.col("column").is_in(codes))
+            .select("sheet", "open_key", "row", "column", "text_value")
+            .iter_rows()
+        ):
+            rows.setdefault((sheet, member, row), {})[column] = text
+        names = {
+            place: ROW_KEY_SEPARATOR.join(str(keys[code]) for code in codes)
+            for place, keys in rows.items()
+            if all(keys.get(code) for code in codes)
+        }
+        repeated = Counter((sheet, member, name) for (sheet, member, _), name in names.items())
+        named.extend(
+            (table, sheet, member, row, name)
+            for (sheet, member, row), name in names.items()
+            if repeated[(sheet, member, name)] == 1
+        )
+    if named:
+        places = ["table", "sheet", "open_key", "row"]
+        lookup = pl.DataFrame(
+            named, schema=dict.fromkeys([*places, "_name"], pl.String), orient="row"
+        )
+        facts = (
+            facts.join(lookup, on=places, how="left", nulls_equal=True, maintain_order="left")
+            .with_columns(pl.coalesce("_name", "row").alias("row"))
+            .drop("_name")
+        )
+    return replace(ret, facts=facts.select(ret.facts.columns))
+
+
 # =============================================================================
 # Private helpers — resolution
 # =============================================================================
@@ -394,6 +512,7 @@ def _align_codes(facts: pl.DataFrame, pack: TaxonomyPack) -> pl.DataFrame:
     """
     if facts.is_empty():
         return facts
+    facts = _align_members(facts, pack)
     closed_rows = facts.filter(~pl.col("table").is_in(list(_frames(pack).open_tables)))
     replacements: dict[str, dict[tuple[str, str], str]] = {
         "row": _code_fixes(closed_rows, "row", pack, Table.row_code),
@@ -412,6 +531,45 @@ def _align_codes(facts: pl.DataFrame, pack: TaxonomyPack) -> pl.DataFrame:
             facts.join(lookup, on=["table", axis], how="left")
             .with_columns(pl.coalesce("_fixed", axis).alias(axis))
             .drop("_fixed")
+        )
+    return facts
+
+
+def _align_members(facts: pl.DataFrame, pack: TaxonomyPack) -> pl.DataFrame:
+    """Write each member a fact names by its code, however the source spells it.
+
+    An open sheet, or a row key chosen from a list, may be given as the
+    member's QName (``eba_GA:GB``) or as its code (``GB``), which is how the
+    canonical schema writes it. The two are one sheet, or one row: left as
+    given, a cell reported under both would not be seen to be reported twice.
+    A code two members share stays a QName, as only the QName tells them apart.
+    """
+    codes = _frames(pack).member_codes
+    given = facts["table"].unique().to_list()
+    sheets = [
+        (table, member, code)
+        for table in given
+        for member, code in codes.get((table, None), {}).items()
+    ]
+    keys = [
+        (table, column, member, code)
+        for (table, column), members in codes.items()
+        if column is not None and table in given
+        for member, code in members.items()
+    ]
+    if sheets and facts["open_key"].str.contains(":", literal=True).any():
+        lookup = pl.DataFrame(sheets, schema=["table", "open_key", "_code"], orient="row")
+        facts = (
+            facts.join(lookup, on=["table", "open_key"], how="left")
+            .with_columns(pl.coalesce("_code", "open_key").alias("open_key"))
+            .drop("_code")
+        )
+    if keys and facts["text_value"].str.contains(":", literal=True).any():
+        lookup = pl.DataFrame(keys, schema=["table", "column", "text_value", "_code"], orient="row")
+        facts = (
+            facts.join(lookup, on=["table", "column", "text_value"], how="left")
+            .with_columns(pl.coalesce("_code", "text_value").alias("text_value"))
+            .drop("_code")
         )
     return facts
 
@@ -526,6 +684,9 @@ class _PackFrames:
     #: code — against the QName it is written as (``written_choice``). Where two
     #: members share a code, the first listed has it.
     choices: Mapping[str, Mapping[str, str]]
+    #: By table and key column (``None`` for the open sheet axis): the code each
+    #: member's QName is written as in a return (``_align_members``).
+    member_codes: Mapping[tuple[str, str | None], Mapping[str, str]]
 
 
 def _frames(pack: TaxonomyPack) -> _PackFrames:
@@ -560,6 +721,13 @@ def _pack_frames(pack: TaxonomyPack) -> _PackFrames:
         for member in members:
             by_text.setdefault(local_name(member), member)
         by_text.update({member: member for member in members})
+    member_codes: dict[tuple[str, str | None], dict[str, str]] = {}
+    for code, table in pack.tables.items():
+        if table.open_axis is not None:
+            member_codes[(code, None)] = _codes_of(table.open_axis.members)
+        for key in table.open_keys:
+            if key.kind == DIMENSION_EXPLICIT:
+                member_codes[(code, key.code)] = _codes_of(key.members)
     return _PackFrames(
         open_tables=open_tables,
         closed_cells=_ByTable.split(cells.filter(~in_open_table)),
@@ -567,7 +735,22 @@ def _pack_frames(pack: TaxonomyPack) -> _PackFrames:
         keys=_ByTable.split(keys),
         data_types=data_types,
         choices=choices,
+        member_codes=member_codes,
     )
+
+
+def _codes_of(members: Sequence[str]) -> dict[str, str]:
+    """``{member QName: its code}``, where the code means that member and no other.
+
+    A code that is itself listed is that member, and one that two members share
+    is the first one's: the reading the rule engine and the XBRL writer take.
+    """
+    first: dict[str, str] = {}
+    for member in members:
+        first.setdefault(member, member)
+    for member in members:
+        first.setdefault(local_name(member), member)
+    return {member: code for code, member in first.items() if member != code}
 
 
 # =============================================================================
@@ -601,6 +784,17 @@ def _check_header(ret: CanonicalReturn, pack: TaxonomyPack) -> list[Finding]:
                 actual=header.entity_identifier,
             )
         )
+    if header.entity_scheme == FRN_SCHEME and not _FRN.fullmatch(header.entity_identifier):
+        findings.append(
+            _finding(
+                FINDING_HEADER_INVALID,
+                f"Entity identifier {header.entity_identifier!r} is not a Firm Reference "
+                "Number (six or seven digits, as on the FCA register).",
+                subject="entity_identifier",
+                expected="a Firm Reference Number of six or seven digits",
+                actual=header.entity_identifier,
+            )
+        )
     if header.entity_scheme not in ACCEPTED_SCHEMES:
         findings.append(
             _finding(
@@ -614,7 +808,7 @@ def _check_header(ret: CanonicalReturn, pack: TaxonomyPack) -> list[Finding]:
                 actual=header.entity_scheme,
             )
         )
-    if not _CURRENCY.match(header.currency):
+    if header.currency not in ISO_4217_CODES:
         findings.append(
             _finding(
                 FINDING_HEADER_INVALID,
@@ -841,7 +1035,9 @@ def _row_key_findings(resolved: pl.DataFrame, pack: TaxonomyPack) -> list[Findin
 def _key_is_valid(key: OpenKey) -> pl.Expr:
     """Whether a key fact's text (``_KEY_TEXT``) is acceptable for ``key``."""
     text = pl.col(_KEY_TEXT)
-    present = text.is_not_null() & (text.str.len_chars() > 0)
+    present = (
+        text.is_not_null() & (text.str.len_chars() > 0) & ~text.str.contains(_UNWRITABLE_CHARACTERS)
+    )
     if key.kind == DIMENSION_EXPLICIT:
         if not key.members:
             return present
@@ -876,46 +1072,125 @@ def _type_findings(
         return []
     typed = mapped.join(_frames(pack).data_types, on="datapoint", how="left")
     numeric = pl.col("data_type").is_in(["monetary", "percentage", "integer", "decimal"])
-    text = pl.col("text_value")
-    wrong = (
-        (numeric & pl.col("value").is_null())
-        | (~numeric & text.is_null())
-        | (
-            (pl.col("data_type") == "integer")
-            & pl.col("value").is_not_null()
-            & (pl.col("value") != pl.col("value").round(0))
-        )
-        | ((pl.col("data_type") == "boolean") & ~text.str.to_lowercase().is_in(sorted(_BOOLEANS)))
-        | ((pl.col("data_type") == "date") & ~text.map_elements(_is_iso_date, pl.Boolean))
-    )
-    minimum = minimum_monetary_decimals(pack.info.module)
-    coarse = typed.filter(
-        (pl.col("data_type") == "monetary")
-        & (pl.col("decimals") < minimum).fill_null(monetary_decimals < minimum)
-    )
-    accuracy = _roll_up(
-        coarse,
-        FINDING_MONETARY_ACCURACY,
-        lambda table, count: (
-            f"{count} monetary fact(s) of {table} state fewer than {minimum} decimals."
+    kind = pl.col("data_type")
+    value, text = pl.col("value"), pl.col("text_value")
+    takes = pl.format("the cell takes a {} value", kind)
+    # The first that holds is what the finding says of the fact.
+    problems: tuple[tuple[pl.Expr, pl.Expr], ...] = (
+        (
+            value.is_not_null() & text.is_not_null(),
+            pl.format("it holds both a number and text, and {}", takes),
         ),
-        expected=f"monetary decimals of at least {minimum} (Filing Manual §2.18)",
-        detail=lambda row: (
-            f"decimals={row['decimals'] if row['decimals'] is not None else monetary_decimals}"
+        (numeric & value.is_null(), takes),
+        (~numeric & text.is_null(), takes),
+        ((kind == "integer") & (value != value.round(0)), takes),
+        ((kind == "boolean") & ~text.str.to_lowercase().is_in(sorted(_BOOLEANS)), takes),
+        (
+            (kind == "date") & ~text.map_elements(_is_iso_date, pl.Boolean),
+            pl.format("{}, written YYYY-MM-DD", takes),
         ),
+        (
+            text.str.contains(_UNWRITABLE_CHARACTERS),
+            pl.lit(
+                "it holds a character that cannot be written in an XML file, or that could "
+                "not be read from the source (a CSV file is read as UTF-8)"
+            ),
+        ),
+    )
+    described = typed.with_columns(
+        pl.coalesce(*(pl.when(holds).then(words) for holds, words in problems)).alias(_DETAIL)
     )
     mistyped = _roll_up(
-        typed.filter(wrong),
+        described.filter(pl.col(_DETAIL).is_not_null()),
         FINDING_VALUE_TYPE,
         lambda table, count: (
             f"{count} fact(s) of {table} carry a value that is not of the cell's type "
-            "(a number where text is expected, text where a number is expected, a "
-            "non-integer count, or a malformed boolean or date)."
+            "(a number where text is expected, text where a number is expected, both at "
+            "once, a non-integer count, a malformed boolean or date, or text no file can "
+            "hold)."
         ),
         expected="a value of the metric's data type",
-        detail=lambda row: f"the cell takes a {row['data_type']} value",
+        detail=lambda row: str(row[_DETAIL]),
     )
+    accuracy = _accuracy_findings(typed, pack, monetary_decimals)
     return accuracy + mistyped + _enumeration_findings(typed, pack)
+
+
+def _accuracy_findings(
+    typed: pl.DataFrame, pack: TaxonomyPack, monetary_decimals: int
+) -> list[Finding]:
+    """A number stated to fewer decimals than its type allows (rule 2.18).
+
+    Only an amount can be too coarse by default: the run states the accuracy of
+    the amounts that state none (``monetary_decimals``).
+    """
+    minimum = minimum_monetary_decimals(pack.info.module)
+    stated = pl.col("decimals")
+    kinds: tuple[tuple[str, str, int, pl.Expr], ...] = (
+        (
+            "monetary",
+            "monetary fact(s)",
+            minimum,
+            (stated < minimum).fill_null(monetary_decimals < minimum),
+        ),
+        (
+            "percentage",
+            "percentage(s)",
+            MIN_PERCENTAGE_DECIMALS,
+            stated < MIN_PERCENTAGE_DECIMALS,
+        ),
+        ("integer", "count(s)", MIN_INTEGER_DECIMALS, stated < MIN_INTEGER_DECIMALS),
+    )
+    findings: list[Finding] = []
+    for data_type, name, least, coarse in kinds:
+        findings.extend(
+            _roll_up(
+                typed.filter((pl.col("data_type") == data_type) & coarse),
+                FINDING_MONETARY_ACCURACY,
+                lambda table, count, name=name, least=least: (
+                    f"{count} {name} of {table} state fewer than {least} decimals."
+                ),
+                expected=f"{data_type} decimals of at least {least} (Filing Manual §2.18)",
+                detail=lambda row: (
+                    f"decimals="
+                    f"{row['decimals'] if row['decimals'] is not None else monetary_decimals}"
+                ),
+            )
+        )
+    return findings
+
+
+def _denomination_findings(resolved: pl.DataFrame, pack: TaxonomyPack) -> list[Finding]:
+    """An amount in its currency of denomination, in a row that does not give one.
+
+    Such an amount is written in the instrument's own currency, which the row
+    names in a column of its own (``validate.currency``). Where it does not,
+    there is no unit that would be true.
+    """
+    marked = denominated_cells(pack)
+    amounts = resolved.filter(pl.col("datapoint").is_in(list(marked.datapoints)))
+    if amounts.is_empty():
+        return []
+    currencies = row_currencies(resolved, pack)
+    unnamed = amounts.filter(
+        [identity not in currencies for identity in amounts.select(ROW_ID_COLUMNS).iter_rows()]
+    )
+
+    def described(table: str, count: int) -> str:
+        column = marked.columns[table]
+        where = f"column {column} of the row" if column else "the row"
+        return (
+            f"{count} amount(s) of {table} are reported in their currency of denomination, "
+            f"and {where} does not say which currency that is (Filing Manual rule 3.1)."
+        )
+
+    return _roll_up(
+        unnamed,
+        FINDING_DENOMINATION_CURRENCY,
+        described,
+        expected="the ISO 4217 currency the amount is denominated in, in the same row",
+        detail=lambda _row: WHY_UNWRITABLE[FINDING_DENOMINATION_CURRENCY],
+    )
 
 
 def _enumeration_findings(typed: pl.DataFrame, pack: TaxonomyPack) -> list[Finding]:
@@ -956,6 +1231,43 @@ def _enumeration_findings(typed: pl.DataFrame, pack: TaxonomyPack) -> list[Findi
         detail=lambda row: unwritable_choice(
             str(row["text_value"]), _text(row["enumeration"]), pack
         ),
+    )
+
+
+def _unlisted_choices(typed: pl.DataFrame, pack: TaxonomyPack) -> list[Finding]:
+    """A choice that can be written, and that the regulator's validator may refuse.
+
+    ``written_choice`` lets a qualified name through that is not on its cell's
+    list. An XBRL processor does not where it is outside the metric's domain
+    (``enumie:InvalidFactValue``), and the list is right about that but for a
+    few members the workbook leaves out.
+    """
+    held = typed.filter((pl.col("data_type") == "enumeration") & pl.col("text_value").is_not_null())
+    choices = _frames(pack).choices
+    unlisted = [
+        (enumeration, text)
+        for enumeration, text in held.select("enumeration", "text_value").unique().iter_rows()
+        if pack.enumerations.get(enumeration or "")
+        and text.strip() not in choices.get(enumeration, {})
+        and written_choice(text, enumeration, pack) is not None
+    ]
+    refused = pl.DataFrame(
+        unlisted, schema={"enumeration": pl.String, "text_value": pl.String}, orient="row"
+    )
+    return _roll_up(
+        held.join(refused, on=["enumeration", "text_value"], how="semi"),
+        FINDING_CHOICE_NOT_LISTED,
+        lambda table, count: (
+            f"{count} fact(s) of {table} hold a choice that is not on the cell's list. The "
+            "regulator's validator refuses a member the cell does not take: check it is the "
+            "one meant."
+        ),
+        expected="one of the choices the cell lists",
+        detail=lambda row: (
+            f"{str(row['text_value']).strip()!r} is not on the list: "
+            f"{_accepted_choices(_text(row['enumeration']), pack)}"
+        ),
+        severity=SEVERITY_WARNING,
     )
 
 
@@ -1044,7 +1356,12 @@ def _indicator_findings(
 
 
 def _is_iso_date(text: str | None) -> bool:
-    if text is None:
+    """Whether ``text`` is a date as ``xs:date`` writes one: ``2027-03-31`` only.
+
+    ``date.fromisoformat`` also takes ISO 8601's other spellings (``20270331``,
+    ``2027-W13-3``), which the regulator's schema does not.
+    """
+    if text is None or not _DATE.fullmatch(text):
         return False
     try:
         date.fromisoformat(text)
@@ -1060,6 +1377,7 @@ def _roll_up(
     *,
     expected: str,
     detail: Callable[[dict[str, object]], str] | None = None,
+    severity: str = SEVERITY_ERROR,
 ) -> list[Finding]:
     """One finding per table for ``offending`` facts: the first few quoted, every one kept."""
     if offending.is_empty():
@@ -1077,6 +1395,7 @@ def _roll_up(
                 subject=str(table),
                 expected=expected,
                 actual=f"{part.height} fact(s)",
+                severity=severity,
                 positions=_positions(part, detail),
             )
         )

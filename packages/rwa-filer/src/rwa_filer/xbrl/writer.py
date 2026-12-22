@@ -56,20 +56,24 @@ structure check per build, not two.
 
 Numbers
 - A monetary value is written as known, in units of the reporting
-  currency with no scaling. ``decimals`` states its accuracy, and defaults to
+  currency with no scaling — except an amount the taxonomy defines in its
+  CURRENCY OF DENOMINATION, which is in the currency its row names
+  (``validate.currency``). ``decimals`` states its accuracy, and defaults to
   ``-3`` — accurate to thousands, the convention of the Bank's own sample
   instances. Stating LESS accuracy than a value has is always true; stating
   more makes the regulator's interval arithmetic hold figures to a precision
   the source may not have.
-- A percentage is a decimal fraction (9.31% is ``0.0931``), written with ``decimals`` at least 4.
+- A percentage is a decimal fraction (9.31% is ``0.0931``), written with
+  ``decimals`` of 4 unless it states its own.
 - An integer is written whole, with ``decimals="0"``.
+- What each states is what the rules were run with (``model.filed_decimals``).
 
 References:
 - BoE XBRL Filing Manual v1.0.1: 1.4 (UTF-8), 1.5 (entry point), 1.6 (filing
   indicators), 2.3 (one schemaRef), 2.7 (contexts), 2.8-2.10 (entity, period),
   2.14-2.15 (scenario only), 2.16 (duplicates), 2.17-2.19 (decimals, zeros),
-  2.21-2.24 (units), 2.26 (software information), 3.2-3.5 (pure unit, decimal
-  fractions, namespace prefixes)
+  2.21-2.24 (units), 2.26 (software information), 3.1 (currencies), 3.2-3.5
+  (pure unit, decimal fractions, namespace prefixes)
 - XBRL 2.1; XBRL Dimensions 1.0 (a default member is never written)
 """
 
@@ -84,16 +88,19 @@ from typing import TYPE_CHECKING, Final
 import polars as pl
 
 from rwa_filer import __version__
-from rwa_filer.model import COORDINATE_COLUMNS, DECIMALS_EXACT
+from rwa_filer.model import COORDINATE_COLUMNS, DECIMALS_EXACT, filed_decimals
 from rwa_filer.release import choose_release
 from rwa_filer.taxonomy.pack import (
     MEMBER_OPEN,
     MEMBER_OPEN_OPTIONAL,
     MEMBER_TYPED_PREFIX,
 )
+from rwa_filer.validate.currency import denominated_cells, row_currencies
 from rwa_filer.validate.structure import (
     FINDING_CELL_NOT_REPORTABLE,
+    FINDING_DENOMINATION_CURRENCY,
     IS_KEY,
+    MIN_PERCENTAGE_DECIMALS,
     WHY_UNWRITABLE,
     cell_address,
     check_structure,
@@ -141,15 +148,9 @@ BASE_CONTEXT: Final = "c0"
 UNIT_PURE: Final = "upure"
 
 TYPE_MONETARY: Final = "monetary"
-TYPE_PERCENTAGE: Final = "percentage"
-TYPE_INTEGER: Final = "integer"
-TYPE_DECIMAL: Final = "decimal"
 TYPE_ENUMERATION: Final = "enumeration"
 TYPE_BOOLEAN: Final = "boolean"
 
-
-#: The least ``decimals`` the Filing Manual accepts on a percentage.
-MIN_PERCENTAGE_DECIMALS: Final = 4
 
 #: Members quoted where an open-axis or row-key value is not one of them.
 _MEMBERS_QUOTED: Final = 3
@@ -157,6 +158,9 @@ _MEMBERS_QUOTED: Final = 3
 #: ISO 4217's code for "no currency": what a unit states when the header's
 #: currency has no letter or digit to state (see ``_currency_code``).
 _NO_CURRENCY: Final = "XXX"
+
+#: What XML 1.0 has no way to write, escaped or not.
+_NOT_XML: Final = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 # =============================================================================
@@ -397,8 +401,10 @@ _Member = tuple[str, str, str | None]
 class _Fact:
     """One XBRL fact: a metric, its dimension members and a value.
 
-    ``at`` is the address of each cell it was read from, in the file's order —
-    where the filer finds it, should it turn out it cannot be written.
+    ``currency`` is the one a monetary fact is in where that is not the
+    reporting currency: its currency of denomination. ``at`` is the address of
+    each cell it was read from, in the file's order — where the filer finds it,
+    should it turn out it cannot be written.
     """
 
     metric: str
@@ -406,6 +412,7 @@ class _Fact:
     value: float | None
     text: str | None
     decimals: int | None
+    currency: str | None
     at: tuple[str, ...]
 
     @property
@@ -494,6 +501,8 @@ def _xbrl_facts(
     ):
         row_keys.setdefault(tuple(identity), {})[column] = text
 
+    denominated = denominated_cells(pack).datapoints
+    currencies = row_currencies(resolved, pack)
     merged: dict[tuple[str, tuple[_Member, ...]], _Fact] = {}
     # Data points whose cells disagree, with why none of them is written. Only
     # a file written despite its findings has any: otherwise the first refuses.
@@ -510,6 +519,11 @@ def _xbrl_facts(
             if fact["datapoint"] is None:
                 raise UnwritableReturnError(WHY_UNWRITABLE[FINDING_CELL_NOT_REPORTABLE])
             point = pack.datapoints[fact["datapoint"]]
+            currency = None
+            if fact["datapoint"] in denominated:
+                currency = currencies.get((table.code, fact["sheet"], open_key, fact["row"]))
+                if currency is None:
+                    raise UnwritableReturnError(WHY_UNWRITABLE[FINDING_DENOMINATION_CURRENCY])
             members = tuple(
                 sorted(
                     (
@@ -538,6 +552,7 @@ def _xbrl_facts(
                 fact["value"],
                 fact["text_value"],
                 fact["decimals"],
+                currency,
                 (address,),
             )
             continue
@@ -564,6 +579,7 @@ def _xbrl_facts(
             seen.value,
             seen.text,
             _least_accurate(seen.decimals, fact["decimals"]),
+            seen.currency,
             (*seen.at, address),
         )
     return list(merged.values())
@@ -711,7 +727,13 @@ class _Document:
         self._use(fact.metric)
 
         if metric.is_numeric:
-            unit, decimals = self._unit_and_decimals(metric.data_type, fact.decimals)
+            unit = self._unit(metric.data_type, fact.currency)
+            decimals = filed_decimals(
+                fact.decimals,
+                metric.data_type,
+                monetary=self._options.monetary_decimals,
+                percentage=self._options.percentage_decimals,
+            )
             stated = "INF" if decimals >= DECIMALS_EXACT else str(decimals)
             attributes = f'contextRef="{context}" decimals="{stated}" unitRef="{unit}"'
         else:
@@ -735,8 +757,9 @@ class _Document:
 
         entity = (
             "    <xbrli:entity>\n"
-            f"      <xbrli:identifier scheme={self._quoteattr(header.entity_scheme)}>"
-            f"{self._escape(header.entity_identifier)}</xbrli:identifier>\n"
+            "      <xbrli:identifier "
+            f"scheme={self._quoteattr(_writable(header.entity_scheme))}>"
+            f"{self._escape(_writable(header.entity_identifier))}</xbrli:identifier>\n"
             "    </xbrli:entity>\n"
             "    <xbrli:period>\n"
             f"      <xbrli:instant>{header.reference_date.isoformat()}</xbrli:instant>\n"
@@ -756,36 +779,32 @@ class _Document:
         for members, context in self.contexts.items():
             scenario = _scenario(members, self._escape)
             lines.append(f'  <xbrli:context id="{context}">\n{entity}{scenario}  </xbrli:context>')
-        lines.extend(self._facts)
+        # In one tuple and before the facts, as rule 1.6.2 asks.
         lines.append("  <find:fIndicators>")
         for code, filed in sorted(indicators.items()):
             flag = "" if filed else ' find:filed="false"'
             lines.append(
-                f'    <find:filingIndicator contextRef="{BASE_CONTEXT}"{flag}>{self._escape(code)}'
-                "</find:filingIndicator>"
+                f'    <find:filingIndicator contextRef="{BASE_CONTEXT}"{flag}>'
+                f"{self._escape(_writable(code))}</find:filingIndicator>"
             )
         lines.append("  </find:fIndicators>")
+        lines.extend(self._facts)
         lines.append("</xbrli:xbrl>")
         return "\n".join(lines) + "\n"
 
-    def _unit_and_decimals(self, data_type: str, stated: int | None) -> tuple[str, int]:
-        """The unit a numeric fact is in and the accuracy it is stated to.
+    def _unit(self, data_type: str, denomination: str | None) -> str:
+        """The id of the unit a numeric fact is in, declared on first use.
 
-        A fact's own ``decimals`` wins over the default for its type, within
-        what the Filing Manual allows: an integer is always exact to units, and
-        a percentage is never stated to fewer than four places.
+        ``denomination`` is an amount's own currency, where it is not stated in
+        the reporting one.
         """
-        if data_type == TYPE_MONETARY:
-            currency = _currency_code(self._header.currency)
-            unit = f"u{currency}"
-            self._units[unit] = f"iso4217:{currency}"
-            return unit, self._options.monetary_decimals if stated is None else stated
-        self._units[UNIT_PURE] = "xbrli:pure"
-        if data_type == TYPE_INTEGER:
-            return UNIT_PURE, 0
-        if stated is None:
-            return UNIT_PURE, self._options.percentage_decimals
-        return UNIT_PURE, max(stated, MIN_PERCENTAGE_DECIMALS)
+        if data_type != TYPE_MONETARY:
+            self._units[UNIT_PURE] = "xbrli:pure"
+            return UNIT_PURE
+        currency = _currency_code(denomination or self._header.currency)
+        unit = f"u{currency}"
+        self._units[unit] = f"iso4217:{currency}"
+        return unit
 
     def _text(self, fact: _Fact, data_type: str, enumeration: str | None) -> str:
         text = (fact.text or "").strip()
@@ -825,6 +844,15 @@ def _currency_code(currency: str) -> str:
     measure is dropped, and a currency with nothing left is ``XXX``.
     """
     return re.sub(r"[^A-Z0-9]", "", currency.upper()) or _NO_CURRENCY
+
+
+def _writable(text: str) -> str:
+    """``text`` without the characters XML cannot hold.
+
+    Only a file written despite its findings has any: a header or an indicator
+    holding one is a finding, and that file must still be well-formed.
+    """
+    return _NOT_XML.sub("", text)
 
 
 def _scenario(members: tuple[_Member, ...], escape: Callable[[str], str]) -> str:

@@ -308,7 +308,7 @@ def _comparison_rules() -> tuple[Rule, ...]:
         *(_rule(f"corpus_icmp_{code}", f"{a} i{op} {b}", MATRIX) for code, op in _OPERATORS),
         # Text is ordered as text: dates before, on and after one another.
         *(_rule(f"corpus_date_{code}", f"{since} {op} {until}", DATES) for code, op in _OPERATORS),
-        # A number against text: only `!=` can hold.
+        # A number against text: XPath has no answer, so there is no evaluation.
         _rule("corpus_mixed_ne", f"{number} != {name}", MATRIX, ENTITY_DETAILS),
         _rule("corpus_mixed_eq", f"{number} = {name}", MATRIX, ENTITY_DETAILS),
         _rule("corpus_mixed_le", f"{number} <= {name}", MATRIX, ENTITY_DETAILS),

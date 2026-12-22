@@ -96,7 +96,7 @@ from rwa_filer.boe.grammar import (
     Text,
     references,
 )
-from rwa_filer.model import DECIMALS_EXACT
+from rwa_filer.model import DECIMALS_EXACT, filed_decimals
 from rwa_filer.progress import PHASE_RULES, Progress, notify
 from rwa_filer.validate.structure import (
     IS_KEY,
@@ -508,17 +508,20 @@ class CellFact:
 def effective_decimals(decimals: object, data_type: str, accuracy: Accuracy) -> tuple[int, str]:
     """The ``decimals`` a numeric fact is compared at, and where it came from.
 
-    A fact that states its own is compared at that. One that does not takes the
-    run's ``accuracy`` for its type; an integer is exact to the unit. THE one
-    implementation: the rounding allowance and a report of it both read this.
+    It is what the file will state (``model.filed_decimals``): a fact's own,
+    else the run's ``accuracy`` for its type; an integer is exact to the unit.
+    The rounding allowance and a report of it both read this.
     """
-    if isinstance(decimals, int):
-        return decimals, DECIMALS_STATED
-    if data_type == "monetary":
-        return accuracy.monetary_decimals, DECIMALS_ACCURACY
-    if data_type == "integer":
-        return 0, DECIMALS_INTEGER
-    return accuracy.percentage_decimals, DECIMALS_ACCURACY
+    stated = decimals if isinstance(decimals, int) else None
+    filed = filed_decimals(
+        stated,
+        data_type,
+        monetary=accuracy.monetary_decimals,
+        percentage=accuracy.percentage_decimals,
+    )
+    if stated is not None and filed == stated:
+        return filed, DECIMALS_STATED
+    return filed, DECIMALS_INTEGER if data_type == "integer" else DECIMALS_ACCURACY
 
 
 # =============================================================================
@@ -948,6 +951,17 @@ class _NotBound(Exception):  # noqa: N818 - control flow
     """A reference with no default has no reported cell: no evaluation here."""
 
 
+class _WrongType(Exception):  # noqa: N818 - control flow
+    """An operation the formula language has no answer to: no evaluation here.
+
+    A default can be of another type than the cell it stands for. ``boe_b0198``
+    asks ``{the SA-CVA box, default 0} = true()``, and where the box is not
+    reported that is a number compared with a true/false. XPath makes it an
+    error and not a "no", so the formula gives no verdict there: Arelle reports
+    the error (``err:XPTY0004``) and counts nothing.
+    """
+
+
 #: How ``_Evaluation._locate`` reads one axis of a cell: the place axis it is
 #: read at and the codes accepted there (``None`` for any), or — for an axis the
 #: reference does not iterate — ``(None, None, code)``, the one code it names.
@@ -1105,6 +1119,8 @@ class _Evaluation:
         #: (``_cell``), and the two values the rule's own comparison compared
         #: (``_value``). Both are emptied at every place (``run``).
         self._here: dict[int, _CellKey | None] = {}
+        #: Per selector a join matches to others: those others (``_cell``).
+        self._matched_to: dict[int, list[_Selector]] = {}
         self._operands: tuple[object, object] | None = None
         scope = {group.table: group for group in rule.scope_groups}
         trees = [self._tree, *([self._where] if self._where is not None else [])]
@@ -1123,6 +1139,13 @@ class _Evaluation:
         )
         for reference in self._references:
             self._selectors[id(reference)] = self._select(reference, scope)
+        for item in joins:
+            if isinstance(item, JoinEquality):
+                for reference in self._references:
+                    if reference == item.left:
+                        self._matched_to.setdefault(id(self._selectors[id(reference)]), []).append(
+                            self._selectors[id(item.right)]
+                        )
         for tree in trees:
             _check_functions(tree)
 
@@ -1189,7 +1212,7 @@ class _Evaluation:
             if self._where is not None and self._branched("where", self._where, values) is not True:
                 return None
             return self._branched("rule", self._tree, values) is True
-        except (_NotBound, ZeroDivisionError):
+        except (_NotBound, _WrongType, ZeroDivisionError):
             return None
 
     def _facts_bound(self, env: Mapping[str, str]) -> tuple[object, ...] | None:
@@ -1634,7 +1657,18 @@ class _Evaluation:
         return found
 
     def _locate(self, selector: _Selector, env: Mapping[str, str]) -> _CellKey | None:
-        """``_cell``, worked out: the selector's plans read at ``env``."""
+        """``_cell``, worked out: the selector's plans read at ``env``.
+
+        A reference that a join matches to another has no cell where the other
+        has nothing reported: ``join(dim(A) = dim(B))`` is a filter on A, which
+        keeps the facts whose member is that of the fact B found. The published
+        rules state each such check twice, once from either side.
+        """
+        if any(
+            self._cell(other, env) not in self._accepting(other)
+            for other in self._matched_to.get(id(selector), ())
+        ):
+            return None
         column = _axis_code(selector.column_plan, env)
         if column is None:
             return None
@@ -1786,7 +1820,8 @@ class _Evaluation:
         if key is None or key not in selector.data.cells:
             if reference.default is None:
                 raise _NotBound
-            return None
+            # The function is of a fact, and the default is none.
+            raise _WrongType
         sheet, member, row, _column = key
         open_axis = selector.table.open_axis
         if open_axis is not None and open_axis.dimension == dimension:
@@ -1843,7 +1878,7 @@ class _Evaluation:
             # If that branch cannot be evaluated, keep the original failure visible.
             try:
                 return self._holds_with_empty_zeroes(node, env), None, None
-            except (_NotBound, ArithmeticError):
+            except (_NotBound, _WrongType, ArithmeticError):
                 return False, None, None
         if isinstance(node, Binary) and node.is_comparison:
             values = self._operands if node is self._tree else None
@@ -2273,7 +2308,11 @@ def _common_unit(left: _Amount, right: _Amount) -> str | None:
 
 
 def _compare(operator: str, left: object, right: object, interval: bool) -> bool:  # noqa: PLR0911
-    """A comparison. With the ``i`` prefix it allows for both operands' rounding."""
+    """A comparison. With the ``i`` prefix it allows for both operands' rounding.
+
+    Raises:
+        _WrongType: one side is a number and the other is not.
+    """
     if isinstance(left, list):
         left = left[0] if len(left) == 1 else None
     if isinstance(right, list):
@@ -2295,7 +2334,7 @@ def _compare(operator: str, left: object, right: object, interval: bool) -> bool
             return difference >= -allowance
         return difference > -allowance
     if isinstance(left, _Amount) or isinstance(right, _Amount):
-        return operator == "!="
+        raise _WrongType
     if operator == "=":
         return left == right
     if operator == "!=":

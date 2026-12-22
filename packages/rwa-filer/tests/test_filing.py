@@ -230,6 +230,25 @@ def test_a_zip_on_request_holds_the_instance_and_nothing_else(
     assert package.upload_path == package.zip_path
 
 
+def test_a_zip_of_an_earlier_build_is_brought_up_to_date(
+    pack: TaxonomyPack, tmp_path: Path
+) -> None:
+    """Left as it was, it would hold the earlier figures under the name of this return."""
+    # Arrange
+    earlier = build_filing(ret(*SOUND), tmp_path, pack=pack, rulebook=RULES, always_zip=True)
+    assert earlier.zip_path is not None
+
+    # Act — the figures corrected, and no zip asked for.
+    restated = [(*cell[:5], cell[5] and cell[5] * 2) for cell in SOUND]
+    package = build_filing(ret(*restated), tmp_path, pack=pack, rulebook=RULES)
+
+    # Assert
+    assert package.instance_path is not None
+    with zipfile.ZipFile(earlier.zip_path) as archive:
+        assert archive.read(f"{BASE}.xbrl") == package.instance_path.read_bytes()
+    assert package.upload_path == package.zip_path == earlier.zip_path
+
+
 def test_an_instance_over_the_threshold_is_zipped_unasked(
     pack: TaxonomyPack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -249,7 +268,8 @@ def test_an_instance_over_the_threshold_is_zipped_unasked(
 
 
 def test_the_threshold_is_the_filing_manuals_ten_megabytes() -> None:
-    assert filing.ZIP_THRESHOLD_BYTES == 10 * 1024 * 1024
+    """In the megabytes a file's size is quoted in, and the smaller of the two readings."""
+    assert filing.ZIP_THRESHOLD_BYTES == 10_000_000
 
 
 # ---------------------------------------------------------------------------
@@ -738,43 +758,40 @@ def test_a_file_written_anyway_lists_the_facts_of_the_source_it_could_not_place(
     assert manifest["left_out"]["by_finding"] == {"XBR001": 1, "XBR002": 1}
 
 
-def test_keys_written_two_ways_are_left_out_of_a_forced_file_and_refuse_a_clean_one(
+def test_one_sheet_named_two_ways_is_one_sheet_reported_twice(
     pack: TaxonomyPack, tmp_path: Path
 ) -> None:
-    """One sheet named by its code and by its qualified name, with different figures.
+    """A country's code and its qualified name are one member, and one fact in the file.
 
-    The structure check reads the two as different sheets, so it has no finding;
-    the writer resolves both to one member and cannot write two values for it.
-    Where the validation already blocks the return, a file written anyway leaves
-    both cells out. Where it does not, the file would be short of a return the
-    verdict calls submittable — so there the writer still refuses.
+    The verdict says so, and a file written in spite of it leaves both figures
+    out: which of the two is the return's is for the preparer to say.
     """
     # Arrange
     twice = (
         ("T03.00.01.01", None, "GB", "0010", "0010", 1.0),
         ("T03.00.01.01", None, "eba_GA:GB", "0010", "0010", 2.0),
     )
-    cells = ["T03.00.01.01[GB][r0010][c0010]", "T03.00.01.01[eba_GA:GB][r0010][c0010]"]
-    exact = InstanceOptions(monetary_decimals=0)
-    overrides: dict[str, Any] = {"allow_rule_breaks": True, "allow_structure_findings": True}
-    broken_rule = ret(
-        SOUND[0], SOUND[1], ("T01.00.01.01", None, None, "0030", "0010", 30.0), *twice
-    )
 
     # Act
+    refused = build_filing(ret(*SOUND, *twice), tmp_path / "no", pack=pack, rulebook=RULES)
     forced = build_filing(
-        broken_rule, tmp_path / "forced", pack=pack, rulebook=RULES, options=exact, **overrides
+        ret(*SOUND, *twice),
+        tmp_path / "forced",
+        pack=pack,
+        rulebook=RULES,
+        allow_structure_findings=True,
     )
 
     # Assert
-    assert forced.written and [(item.cell, item.code) for item in forced.left_out] == [
-        (cells[0], None),
-        (cells[1], None),
+    assert not refused.written
+    assert {finding.code for finding in refused.validation.structure} == {
+        structure.FINDING_DUPLICATE_FACT,
+        structure.FINDING_INCONSISTENT_DATAPOINT,
+    }
+    assert forced.written
+    assert [(item.cell, item.code) for item in forced.left_out] == [
+        ("T03.00.01.01[GB][r0010][c0010]", structure.FINDING_INCONSISTENT_DATAPOINT)
     ]
-    with pytest.raises(UnwritableReturnError, match="hold different values"):
-        build_filing(
-            ret(*SOUND, *twice), tmp_path / "clean", pack=pack, rulebook=RULES, **overrides
-        )
 
 
 # ---------------------------------------------------------------------------

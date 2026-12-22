@@ -31,7 +31,8 @@ from typing import TYPE_CHECKING, Any, Final
 
 import polars as pl
 
-from rwa_filer.model import COORDINATE_COLUMNS, FACT_SCHEMA, CanonicalReturn
+from rwa_filer.model import COORDINATE_COLUMNS, FACT_SCHEMA, CanonicalReturn, normalise_facts
+from rwa_filer.readers.tabular import read_table
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -135,61 +136,53 @@ def read_adjustments(path: Path) -> list[Adjustment]:
     The columns are the canonical fact columns (``table``, ``sheet``,
     ``open_key``, ``row``, ``column``, ``value``, ``text_value``, ``decimals``)
     plus ``reason`` (required) and ``remove`` (optional; yes / true to take the
-    cell out). CSV or Parquet.
+    cell out). CSV or Parquet. The fact columns are read exactly as a return's
+    are (``readers.tabular``, ``model.normalise_facts``): a figure that is not a
+    number is kept as text, so that it is reported as one, and codes a file
+    stores as numbers get their leading zeros back.
 
     Raises:
-        ValueError: the file type is not supported or a required column is
-            missing.
+        ValueError: the file type is not supported, a required column is
+            missing, a column is given twice, or a ``decimals`` cannot be read.
     """
-    suffix = path.suffix.lower()
-    if suffix == ".csv":
-        frame = pl.read_csv(path, infer_schema=False)
-    elif suffix == ".parquet":
-        frame = pl.read_parquet(path)
-    else:
-        raise ValueError(f"Unsupported adjustments file type {suffix!r}; expected .csv or .parquet")
-    frame = frame.rename({name: name.strip().lower() for name in frame.columns})
+    if path.suffix.lower() not in (".csv", ".parquet"):
+        raise ValueError(
+            f"Unsupported adjustments file type {path.suffix.lower()!r}; expected .csv or .parquet"
+        )
+    frame = read_table(path)
+    frame = frame.rename(
+        {
+            name: folded
+            for name in frame.columns
+            if (folded := name.strip().lower()) in (COLUMN_REASON, COLUMN_REMOVE)
+        }
+    )
     missing = [
         name for name in ("table", "row", "column", COLUMN_REASON) if name not in frame.columns
     ]
     if missing:
         raise ValueError(f"{path.name} is missing column(s) {', '.join(missing)}")
-
-    def text(row: dict[str, Any], name: str) -> str | None:
-        value = row.get(name)
-        if value is None:
-            return None
-        stripped = str(value).strip()
-        return stripped or None
-
-    def number(row: dict[str, Any], name: str) -> float | None:
-        value = text(row, name)
-        try:
-            return None if value is None else float(value)
-        except ValueError:
-            return None
-
-    adjustments: list[Adjustment] = []
-    for row in frame.iter_rows(named=True):
-        decimals = number(row, "decimals")
-        value = number(row, "value")
-        # A figure that is not a number is kept as text, so it is reported as a
-        # value of the wrong type rather than dropped.
-        unparsed = text(row, "value") if value is None else None
-        adjustments.append(
-            Adjustment(
-                table=text(row, "table") or "",
-                row=text(row, "row") or "",
-                column=text(row, "column") or "",
-                reason=text(row, COLUMN_REASON) or "",
-                sheet=text(row, "sheet"),
-                open_key=text(row, "open_key"),
-                value=value,
-                text_value=text(row, "text_value") or unparsed,
-                decimals=None if decimals is None else int(decimals),
-                remove=(text(row, COLUMN_REMOVE) or "").lower() in _TRUE,
-            )
+    absent = [name for name in ("value", COLUMN_REMOVE) if name not in frame.columns]
+    facts = normalise_facts(
+        frame.with_columns(pl.lit(None, dtype=pl.String).alias(name) for name in absent),
+        keep=(COLUMN_REASON, COLUMN_REMOVE),
+        blank_rows=True,
+    )
+    adjustments = [
+        Adjustment(
+            table=row["table"] or "",
+            row=row["row"] or "",
+            column=row["column"] or "",
+            reason=row[COLUMN_REASON] or "",
+            sheet=row["sheet"],
+            open_key=row["open_key"],
+            value=row["value"],
+            text_value=row["text_value"],
+            decimals=row["decimals"],
+            remove=(row[COLUMN_REMOVE] or "").lower() in _TRUE,
         )
+        for row in facts.iter_rows(named=True)
+    ]
     logger.info("read %d adjustment(s) from %s", len(adjustments), path.name)
     return adjustments
 
@@ -207,18 +200,19 @@ def apply_adjustments(
             removes a cell the return does not report.
     """
     batch = list(adjustments)
-    current = {
-        tuple(row[name] for name in COORDINATE_COLUMNS): row
-        for row in ret.facts.iter_rows(named=True)
-    }
+    # Every copy of a cell is kept, though a sound return has one: which of two
+    # is the return's is for the structure check to ask, not for this to settle.
+    current: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for row in ret.facts.iter_rows(named=True):
+        current.setdefault(tuple(row[name] for name in COORDINATE_COLUMNS), []).append(row)
     problems = _problems(batch, set(current))
     if problems:
         raise AdjustmentError(problems)
 
     applied: list[AppliedAdjustment] = []
     for adjustment in batch:
-        existing = current.get(adjustment.cell)
-        before = None if existing is None else _held(existing)
+        existing = current.get(adjustment.cell, [])
+        before = _held_before(existing)
         if adjustment.remove:
             del current[adjustment.cell]
             applied.append(AppliedAdjustment(adjustment, ACTION_REMOVE, before, None))
@@ -227,21 +221,27 @@ def apply_adjustments(
             adjustment.value if adjustment.value is not None else adjustment.text_value
         )
         decimals = adjustment.decimals
-        if decimals is None and existing is not None:
-            decimals = existing["decimals"]
-        current[adjustment.cell] = {
-            **dict(zip(COORDINATE_COLUMNS, adjustment.cell, strict=True)),
-            "value": adjustment.value,
-            "text_value": adjustment.text_value,
-            "decimals": decimals,
-        }
-        if existing is None:
+        if decimals is None and existing:
+            decimals = existing[-1]["decimals"]
+        current[adjustment.cell] = [
+            {
+                **dict(zip(COORDINATE_COLUMNS, adjustment.cell, strict=True)),
+                "value": adjustment.value,
+                "text_value": adjustment.text_value,
+                "decimals": decimals,
+            }
+        ]
+        if not existing:
             action = ACTION_SET
+        elif before == after:
+            action = ACTION_NONE
         else:
-            action = ACTION_NONE if before == after else ACTION_CHANGE
+            action = ACTION_CHANGE
         applied.append(AppliedAdjustment(adjustment, action, before, after))
 
-    frame = pl.DataFrame(list(current.values()), schema=FACT_SCHEMA, orient="row")
+    frame = pl.DataFrame(
+        [row for copies in current.values() for row in copies], schema=FACT_SCHEMA, orient="row"
+    )
     logger.info("applied %d adjustment(s)", len(applied))
     return CanonicalReturn.from_frame(ret.header, frame, ret.indicators), tuple(applied)
 
@@ -253,6 +253,14 @@ def apply_adjustments(
 
 def _held(row: dict[str, Any]) -> float | str | None:
     return row["value"] if row["value"] is not None else row["text_value"]
+
+
+def _held_before(copies: list[dict[str, Any]]) -> float | str | None:
+    """What a cell held: its figure or text, or each of them where it was reported twice."""
+    held = list(dict.fromkeys(_held(row) for row in copies))
+    if len(held) > 1:
+        return " and ".join(f"{one:.15g}" if isinstance(one, float) else str(one) for one in held)
+    return held[0] if held else None
 
 
 def _problems(batch: list[Adjustment], reported: set[tuple[Any, ...]]) -> list[str]:

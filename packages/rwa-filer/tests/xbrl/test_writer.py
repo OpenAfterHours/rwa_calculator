@@ -20,7 +20,8 @@ import polars as pl
 import pytest
 
 from pack_builders import SAMPLE_COMPILED, SAMPLE_VALID_FROM, build_pack, build_return
-from rwa_filer.model import DECIMALS_EXACT, CanonicalReturn
+from rwa_filer.boe.engine import Accuracy, effective_decimals
+from rwa_filer.model import DECIMALS_EXACT, CanonicalReturn, filed_decimals
 from rwa_filer.taxonomy.pack import TaxonomyPack, load_pack, write_pack
 from rwa_filer.validate.structure import FINDING_HEADER_INVALID, check_structure
 from rwa_filer.xbrl import writer
@@ -404,16 +405,33 @@ def test_a_facts_own_decimals_wins_and_exact_is_written_as_inf(pack: TaxonomyPac
             ret(
                 ("T01.00.01.01", None, None, "0010", "0010", 5.0, None, 2),
                 ("T01.00.01.01", None, None, "0020", "0010", 6.0, None, DECIMALS_EXACT),
-                ("T01.00.01.01", None, None, "0010", "0020", 0.5, None, 2),
+                ("T01.00.01.01", None, None, "0010", "0020", 0.5, None, 6),
+                ("T04.00.01.01", None, None, "a", "0005", 1.0),
+                ("T04.00.01.01", None, None, "a", "0020", 7.0, None, 2),
+                ("T04.00.01.01", None, None, "b", "0005", 2.0),
+                ("T04.00.01.01", None, None, "b", "0020", 8.0, None, DECIMALS_EXACT),
             ),
             pack,
-            options=InstanceOptions(monetary_decimals=-6),
+            options=InstanceOptions(monetary_decimals=-3),
         ).content
     )
     stated = {fact.text: fact.get("decimals") for fact in facts_of(root)}
 
-    # Assert — a percentage is never stated to fewer than four places.
-    assert stated == {"5": "2", "6": "INF", "0.5": "4"}
+    # Assert — a count is filed with 0 or INF and nothing between (rule 2.18).
+    assert stated == {"5": "2", "6": "INF", "0.5": "6", "7": "0", "8": "INF"}
+
+
+def test_the_accuracy_filed_is_the_accuracy_the_rules_allowed_for() -> None:
+    """Otherwise the verdict given on the return is not the verdict on its file."""
+    # Arrange
+    accuracy = Accuracy(monetary_decimals=0, percentage_decimals=5)
+
+    # Act / Assert
+    for data_type in ("monetary", "percentage", "integer", "decimal"):
+        for stated in (None, -3, 0, 2, 4, DECIMALS_EXACT):
+            allowed, _source = effective_decimals(stated, data_type, accuracy)
+            filed = filed_decimals(stated, data_type, monetary=0, percentage=5)
+            assert (data_type, stated, allowed) == (data_type, stated, filed)
 
 
 def test_the_reporting_currency_names_the_monetary_unit(pack: TaxonomyPack) -> None:
@@ -496,6 +514,19 @@ def test_every_template_with_a_fact_is_declared_reported_and_no_other(pack: Taxo
     assert {n.get("contextRef") for n in root.iter(f"{{{NS_FIND}}}filingIndicator")} == {
         BASE_CONTEXT
     }
+
+
+def test_the_filing_indicators_are_one_tuple_before_every_fact(pack: TaxonomyPack) -> None:
+    """Filing Manual rule 1.6.2: a single tuple, before the business facts."""
+    # Act
+    root = parse(
+        write_instance(ret(("T01.00.01.01", None, None, "0010", "0010", 5.0)), pack).content
+    )
+    order = [child.tag for child in root]
+
+    # Assert
+    assert order.count(f"{{{NS_FIND}}}fIndicators") == 1
+    assert order.index(f"{{{NS_FIND}}}fIndicators") < order.index(f"{MET}mi1")
 
 
 def test_unreported_templates_can_be_declared_as_such(pack: TaxonomyPack) -> None:

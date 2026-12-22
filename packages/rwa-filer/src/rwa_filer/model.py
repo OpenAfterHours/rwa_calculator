@@ -30,9 +30,11 @@ The coordinates
   an enumeration member, an ISO date, ``true`` / ``false``). Exactly one of the
   two is set on every fact.
 - ``decimals`` is the accuracy a NUMBER is stated to, as XBRL writes it: ``-3``
-  is accurate to thousands, ``2`` to pence. Optional — null means "the default
-  for the value's type" — and it is what the regulator's interval arithmetic
-  reads, so a source that knows its figures are rounded should say so.
+  is accurate to thousands, ``2`` to pence, ``INF`` exact. Optional — null
+  means "the default for the value's type" — and it is what the regulator's
+  interval arithmetic reads, so a source that knows its figures are rounded
+  should say so. One that cannot be read is refused: ignored, the file would
+  claim an accuracy nobody stated.
 
 Units: a monetary value is in units of the reporting currency, never thousands
 or millions. A percentage or ratio is a decimal fraction — 9.31% is ``0.0931``.
@@ -121,6 +123,23 @@ CODE_WIDTH: Final = 4
 
 #: The ``decimals`` of a figure stated to be exact — XBRL's ``decimals="INF"``.
 DECIMALS_EXACT: Final = 99
+
+#: Text that is one number: digits with an optional decimal point and exponent.
+_PLAIN_NUMBER: Final = r"^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$"
+#: Text that is one number with its thousands grouped by commas. A comma
+#: anywhere else (``1234,56``, ``0,125``) is a decimal comma to whoever wrote
+#: it: such text is not guessed at, because the wrong guess is a figure filed a
+#: hundred or a thousand times too large.
+_GROUPED_NUMBER: Final = r"^[+-]?[1-9][0-9]{0,2}(,[0-9]{3})+(\.[0-9]*)?$"
+#: A ``decimals`` written as a whole number, including the ``2.0`` a whole
+#: number becomes in a column with a gap in it.
+_WHOLE_NUMBER: Final = r"^[+-]?[0-9]+(\.0*)?$"
+#: ``decimals`` that cannot be read, quoted in the refusal. The count is always
+#: the full number.
+_MAX_QUOTED: Final = 3
+
+#: Working column: ``decimals`` as the source wrote it.
+_WRITTEN_DECIMALS: Final = "_written_decimals"
 
 # Header field labels, as written to and read from a metadata sheet or file.
 _FIELD_ENTITY: Final = "Entity identifier"
@@ -248,17 +267,23 @@ class CanonicalReturn:
           publisher's zero-padded form (``0010``) — a spreadsheet or CSV round
           trip is the usual way a leading zero is lost;
         - blank strings become null, so "empty cell" has one representation;
-        - a non-finite number (NaN, +/-Inf) is not a reportable figure and is
-          dropped to null;
+        - a ``value`` column that arrived as text is read as numbers, and text
+          that is not plainly one number is moved to ``text_value``
+          (``numbers_from_text``), so the structure check reports it;
+        - an infinite value is moved to ``text_value`` for the same reason: it
+          is a figure whose calculation failed, not a cell left unreported;
+        - NaN is a data frame library's missing marker, so it is a null;
         - rows carrying neither a value nor a text value are removed: an
           unreported cell is not a fact.
 
         Columns outside the schema are ignored.
 
         Raises:
-            ValueError: a required column is missing. (A frame without a table
-                or a value column is not a fact table; that is a programming
-                error in the reader, not a condition in the data.)
+            ValueError: a required column is missing (a frame without a table
+                or a value column is not a fact table), or a ``decimals`` is
+                neither a whole number nor ``INF``: there is no fact to hold it
+                for the structure check to report, and to ignore it would state
+                the default accuracy in its place.
         """
         return cls(header=header, facts=normalise_facts(frame), indicators=indicators)
 
@@ -272,23 +297,43 @@ class CanonicalReturn:
         return self.facts.filter(pl.col("table") == table)
 
 
+def filed_decimals(stated: int | None, data_type: str, *, monetary: int, percentage: int) -> int:
+    """The ``decimals`` a number is filed with. THE one rule.
+
+    The XBRL writer states it and the rule engine allows for rounding by it, so
+    the verdict on a return is the verdict on its file. A number's own
+    ``decimals`` wins over the run's for its type (``monetary``,
+    ``percentage``). A count is filed exact to the unit (Filing Manual rule
+    2.18), or as exact where it says so; one that says it is rounded is a
+    structure finding, and is not claimed here to be better than it says.
+    """
+    if data_type == "integer":
+        return stated if stated is not None and not 0 <= stated < DECIMALS_EXACT else 0
+    if stated is not None:
+        return stated
+    return monetary if data_type == "monetary" else percentage
+
+
 # =============================================================================
 # Normalising a source's frame
 # =============================================================================
 
 
-def normalise_facts(frame: pl.DataFrame, *, keep: Sequence[str] = ()) -> pl.DataFrame:
+def normalise_facts(
+    frame: pl.DataFrame, *, keep: Sequence[str] = (), blank_rows: bool = False
+) -> pl.DataFrame:
     """``frame`` normalised onto ``FACT_SCHEMA``, as ``CanonicalReturn.from_frame`` takes it.
 
     ``keep`` names columns outside the schema to carry along, each as trimmed
     text with blank folded to null: the breakdown and line-reference columns of
     a detail file (``rwa_filer.readers.detail``), which must be normalised the
-    same way as the facts they are summed into, row for row.
+    same way as the facts they are summed into, row for row. ``blank_rows``
+    keeps the rows that hold neither a number nor text, which are no fact.
 
     Raises:
-        ValueError: a required column is missing, or ``keep`` names a column
-            of the schema or one the frame does not have. (Programming errors
-            in the reader, not conditions in the data.)
+        ValueError: a required column is missing, ``keep`` names a column of
+            the schema or one the frame does not have, or a ``decimals``
+            cannot be read.
     """
     missing = [name for name in REQUIRED_FACT_COLUMNS if name not in frame.columns]
     if missing:
@@ -300,9 +345,11 @@ def normalise_facts(frame: pl.DataFrame, *, keep: Sequence[str] = ()) -> pl.Data
     if clashing:
         raise ValueError(f"cannot keep column(s) {', '.join(clashing)} beside the facts")
 
+    frame = numbers_from_text(frame)
     present = [name for name in FACT_SCHEMA.names() if name in frame.columns]
     absent = [name for name in FACT_SCHEMA.names() if name not in frame.columns]
-    return (
+    number = pl.col("value").cast(pl.Float64, strict=False)
+    normalised = (
         frame.select(*present, *keep)
         .with_columns(pl.lit(None, dtype=FACT_SCHEMA[name]).alias(name) for name in absent)
         .with_columns(
@@ -311,14 +358,53 @@ def normalise_facts(frame: pl.DataFrame, *, keep: Sequence[str] = ()) -> pl.Data
             _text(pl.col("open_key")).alias("open_key"),
             _code(pl.col("row"), frame.schema.get("row")).alias("row"),
             _code(pl.col("column"), frame.schema.get("column")).alias("column"),
-            _finite(pl.col("value")).alias("value"),
-            _text(pl.col("text_value")).alias("text_value"),
-            pl.col("decimals").cast(pl.Int32, strict=False).alias("decimals"),
+            pl.when(number.is_finite()).then(number).otherwise(None).alias("value"),
+            pl.coalesce(
+                _text(pl.col("text_value")),
+                pl.when(number.is_infinite()).then(number.cast(pl.String)),
+            ).alias("text_value"),
+            _text(pl.col("decimals")).alias(_WRITTEN_DECIMALS),
             *(_text(pl.col(name)).alias(name) for name in keep),
         )
-        .select(*FACT_SCHEMA.names(), *keep)
-        .cast({**dict(FACT_SCHEMA.items()), **dict.fromkeys(keep, pl.String)})
-        .filter(pl.col("value").is_not_null() | pl.col("text_value").is_not_null())
+        .filter(
+            pl.lit(blank_rows) | pl.col("value").is_not_null() | pl.col("text_value").is_not_null()
+        )
+        .with_columns(_decimals(pl.col(_WRITTEN_DECIMALS)).alias("decimals"))
+    )
+    _refuse_unreadable_decimals(normalised)
+    return normalised.select(*FACT_SCHEMA.names(), *keep).cast(
+        {**dict(FACT_SCHEMA.items()), **dict.fromkeys(keep, pl.String)}
+    )
+
+
+def numbers_from_text(frame: pl.DataFrame) -> pl.DataFrame:
+    """``frame`` with a text ``value`` column read as numbers.
+
+    Text that is not plainly one number is moved to ``text_value``, where the
+    row has none of its own, rather than nulled: a number-typed cell carrying
+    text is reported by the structure check, and a null would be a figure that
+    quietly disappeared. A comma is read as a thousands separator only where it
+    groups the digits in threes. A ``value`` column that is already numeric, or
+    is absent, is left alone.
+    """
+    if "value" not in frame.columns or frame.schema["value"] != pl.String:
+        return frame
+    raw = _text(pl.col("value"))
+    number = (
+        pl.when(raw.str.contains(_PLAIN_NUMBER))
+        .then(raw)
+        .when(raw.str.contains(_GROUPED_NUMBER))
+        .then(raw.str.replace_all(",", "", literal=True))
+        .otherwise(None)
+        .cast(pl.Float64, strict=False)
+    )
+    given = _text(pl.col("text_value")) if "text_value" in frame.columns else pl.lit(None)
+    return frame.with_columns(
+        number.alias("value"),
+        pl.when(number.is_null())
+        .then(pl.coalesce(given, raw))
+        .otherwise(given)
+        .alias("text_value"),
     )
 
 
@@ -340,14 +426,59 @@ def _code(expr: pl.Expr, dtype: pl.DataType | type[pl.DataType] | None) -> pl.Ex
     lost in transit and ``10`` can only have been ``0010``. A column that is
     already text is left exactly as given — an open-row identifier is free
     text, and silently rewriting a filer's code would hide a real mistake from
-    the structure check whose job is to report it.
+    the structure check whose job is to report it. A fraction is no code at
+    all, so it too is left as given: cut to its whole part, ``15.5`` would put
+    its figure in row ``0015``.
     """
-    if dtype is not None and dtype.is_numeric():
-        return expr.cast(pl.Int64).cast(pl.String).str.zfill(CODE_WIDTH)
-    return _text(expr)
+    if dtype is None or not dtype.is_numeric():
+        return _text(expr)
+    whole = expr.cast(pl.Int64, strict=False)
+    padded = whole.cast(pl.String).str.zfill(CODE_WIDTH)
+    if not dtype.is_float():
+        return padded
+    return pl.when(whole == expr).then(padded).when(expr.is_not_nan()).then(expr.cast(pl.String))
 
 
-def _finite(expr: pl.Expr) -> pl.Expr:
-    """A float, with NaN and infinities dropped to null."""
-    number = expr.cast(pl.Float64, strict=False)
-    return pl.when(number.is_finite()).then(number).otherwise(None)
+def _decimals(written: pl.Expr) -> pl.Expr:
+    """``decimals`` as a source writes it, as the whole number the schema holds.
+
+    ``INF`` is ``DECIMALS_EXACT``; what cannot be read is null, which
+    ``_refuse_unreadable_decimals`` tells from a ``decimals`` nobody gave.
+    """
+    folded = written.str.to_lowercase().str.strip_prefix("+")
+    return (
+        pl.when(folded == "inf")
+        .then(pl.lit(DECIMALS_EXACT, dtype=pl.Int32))
+        .when(folded.str.contains(_WHOLE_NUMBER))
+        .then(folded.str.replace(r"\..*$", "").cast(pl.Int32, strict=False))
+        .otherwise(None)
+    )
+
+
+def _refuse_unreadable_decimals(facts: pl.DataFrame) -> None:
+    """Refuse facts whose ``decimals`` was given and could not be read.
+
+    Raises:
+        ValueError: there are any; it names the first few with their cells.
+    """
+    unreadable = facts.filter(
+        pl.col(_WRITTEN_DECIMALS).is_not_null()
+        & (pl.col(_WRITTEN_DECIMALS).str.to_lowercase() != "nan")
+        & pl.col("decimals").is_null()
+    )
+    if unreadable.is_empty():
+        return
+    quoted = "; ".join(
+        f"{written!r} at {table}[r{row}][c{column}]"
+        for written, table, row, column in unreadable.select(
+            _WRITTEN_DECIMALS, "table", "row", "column"
+        )
+        .head(_MAX_QUOTED)
+        .iter_rows()
+    )
+    more = f" (first {_MAX_QUOTED})" if unreadable.height > _MAX_QUOTED else ""
+    raise ValueError(
+        f"The decimals of {unreadable.height} fact(s) are neither a whole number nor INF: "
+        f"{quoted}{more}. Give each the number of decimal places its figure is accurate to "
+        "(-3 for thousands, 2 for pence), INF for an exact figure, or nothing for the default."
+    )

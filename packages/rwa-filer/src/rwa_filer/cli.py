@@ -153,7 +153,7 @@ from rwa_filer.boe.issues_document import render_document, render_issue, render_
 from rwa_filer.entry import keep_collecting, run
 from rwa_filer.evidence import collect_evidence, write_evidence
 from rwa_filer.extras import MissingExtraError
-from rwa_filer.filing import BLOCKED_BY_STRUCTURE, build_filing
+from rwa_filer.filing import BLOCKED_BY_STRUCTURE, INSTANCE_SUFFIX, build_filing, default_name
 from rwa_filer.model import FRN_SCHEME, LEI_SCHEME, CanonicalReturn, ReturnHeader
 from rwa_filer.progress import StreamProgress
 from rwa_filer.readers import (
@@ -780,6 +780,9 @@ def _build(args: argparse.Namespace) -> int:
         )
     if not package.written:
         _out(f"\nNOT WRITTEN: {_why_not_written(package, forced=args.force)}.")
+        earlier = args.out / f"{args.name or default_name(ret)}{INSTANCE_SUFFIX}"
+        if earlier.exists():
+            _out(f"{earlier} is from an earlier build, not of these figures. Do not submit it.")
         return EXIT_FAILED
 
     instance = package.instance

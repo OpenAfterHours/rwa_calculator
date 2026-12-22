@@ -41,8 +41,11 @@ from rwa_filer.model import ENTITY_SCHEMES
 from rwa_filer.release import shipped_releases
 from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
 from rwa_filer.validate.structure import (
+    FINDING_CHOICE_NOT_LISTED,
+    FINDING_DENOMINATION_CURRENCY,
     FINDING_INCONSISTENT_DATAPOINT,
     FINDING_MONETARY_ACCURACY,
+    FINDING_PERCENTAGE_SCALE,
     FINDING_VALUE_TYPE,
 )
 from rwa_filer.workflow.triage import KIND_CORRECT
@@ -67,12 +70,19 @@ REVIEW_KEYS: Final = ("money", "bps", "hide_zero", "errors_only")
 THEMES: Final = ("dark", "light")
 #: The look a session starts in: the dark slate of ``rwa-ui`` and the docs.
 DEFAULT_THEME: Final = "dark"
-#: The structure findings about a cell the taxonomy has — one the template grid
-#: shows, so a page that lists the finding links each cell to it, where it can
-#: be looked at and overridden. Every other structure finding is about a table,
-#: a sheet or a cell the taxonomy does not have, and has no place on the grid.
+#: The findings about a cell the taxonomy has — one the template grid shows, so
+#: a page that lists the finding links each cell to it, where it can be looked
+#: at and overridden. Every other one is about a table, a sheet or a cell the
+#: taxonomy does not have, or about the whole file, and has no place on the grid.
 FINDINGS_ON_THE_GRID: Final = frozenset(
-    {FINDING_VALUE_TYPE, FINDING_INCONSISTENT_DATAPOINT, FINDING_MONETARY_ACCURACY}
+    {
+        FINDING_VALUE_TYPE,
+        FINDING_INCONSISTENT_DATAPOINT,
+        FINDING_MONETARY_ACCURACY,
+        FINDING_DENOMINATION_CURRENCY,
+        FINDING_PERCENTAGE_SCALE,
+        FINDING_CHOICE_NOT_LISTED,
+    }
 )
 #: Seconds a form that starts long work waits for it before sending the person
 #: to its progress page. Work quicker than this is answered as if it were not

@@ -1507,9 +1507,10 @@ with its rules and the reported templates they read.
 `validate_return` adds the structure findings. All are Errors: the regulator
 rejects a file that has any of them. Three Warnings about the return stand apart
 from them and never block: `STR011` (in `release_findings`), `STR014` and
-`STR015` (in `advisories`). Each finding names the first five facts in its
-message; `Finding.positions` holds every one, uncapped, with what it holds and,
-where it differs fact by fact, what is wrong with it. A fact an XBRL instance
+`STR015` (in `advisories`). The dashboard lists them under **To double-check**.
+Each finding names the first five facts in its message; `Finding.positions`
+holds every one, uncapped, with what it holds and, where it differs fact by
+fact, what is wrong with it. A fact an XBRL instance
 holds that has no cell in the module is located by `source_ref` (its metric and
 dimension members, or the context it is in) instead of coordinates.
 

@@ -28,6 +28,7 @@ from rwa_filer.workflow.triage import (
     KIND_CHECK,
     KIND_CORRECT,
     KIND_EXPLAIN,
+    KIND_RECHECK,
     KIND_RULE,
     KIND_STRUCTURE,
     KINDS,
@@ -192,9 +193,9 @@ def entry_page(findings: Findings, group: Group, wanted: int = COMPARISONS_SHOWN
     about = (figure.cell, *figure.also) if figure else ()
     return EntryPage(
         entry=findings.entry(group),
-        # A structure finding is not a comparison: its message says what is wrong.
+        # A finding about the return is not a comparison: its message says what is wrong.
         comparisons=_comparisons(
-            findings, group.breaks if group.kind != KIND_STRUCTURE else (), about, wanted
+            findings, group.breaks if group.finding is None else (), about, wanted
         ),
         cell=group.anchor,
         typed=_typed(figure.expected) if figure else "",
@@ -215,6 +216,8 @@ def headline(found: Triage) -> str:
         return f"{number_word(groups)} thing{_s(groups)} the file cannot hold"
     if first == KIND_CHECK:
         return f"{number_word(groups)} check{_s(groups)} to look into"
+    if first == KIND_RECHECK:
+        return f"{number_word(groups)} thing{_s(groups)} to double-check"
     return "No figure to correct" if first else "Nothing to fix"
 
 
@@ -260,6 +263,9 @@ def _opening(found: Triage, first: str) -> str:
         one = "It fails" if count == 1 else f"It fails in {count:,} places"
         fails = one if groups == 1 else "Each one fails"
         return f"{fails}, and the return alone does not show which figure is wrong."
+    if first == KIND_RECHECK:
+        doubt = "It does not stop a build, but it looks"
+        return f"{doubt if groups == 1 else 'They do not stop a build, but they look'} wrong."
     if first == KIND_RULE:
         comes = "comes" if count == 1 else "come"
         return (

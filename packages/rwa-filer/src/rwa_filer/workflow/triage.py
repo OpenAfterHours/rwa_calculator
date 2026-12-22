@@ -15,6 +15,8 @@ Key responsibilities:
     value (``workflow.figure_search`` says when that may be claimed);
   - ``structure`` — the file holds something the taxonomy does not accept;
   - ``check`` — an Error with no single figure behind it;
+  - ``recheck`` — something that can be filed and looks wrong: a percentage
+    over 1,250%, say. No published rule breaks, so nothing is owed for it;
   - ``rule`` — the published rule is known to be wrong here, or open to
     question (the publisher-issue register);
   - ``explain`` — a Warning, which does not stop the return but is explained.
@@ -77,10 +79,18 @@ logger = logging.getLogger(__name__)
 KIND_CORRECT: Final = "correct"
 KIND_STRUCTURE: Final = "structure"
 KIND_CHECK: Final = "check"
+KIND_RECHECK: Final = "recheck"
 KIND_RULE: Final = "rule"
 KIND_EXPLAIN: Final = "explain"
 #: Every kind, in the order the work is done (see the module docstring).
-KINDS: Final = (KIND_CORRECT, KIND_STRUCTURE, KIND_CHECK, KIND_RULE, KIND_EXPLAIN)
+KINDS: Final = (
+    KIND_CORRECT,
+    KIND_STRUCTURE,
+    KIND_CHECK,
+    KIND_RECHECK,
+    KIND_RULE,
+    KIND_EXPLAIN,
+)
 
 #: Rules that cannot run on this return, whatever one cell of it holds.
 _NEVER_RUN: Final = frozenset(
@@ -104,7 +114,7 @@ type Sheet = tuple[str, str | None, str | None]
 
 @dataclass(frozen=True)
 class Break:
-    """One unsatisfied evaluation of one rule, or one structure finding.
+    """One unsatisfied evaluation of one rule, or one finding about the return itself.
 
     Attributes:
         rule_id: The rule, or the finding's code (``STR007``).
@@ -120,7 +130,7 @@ class Break:
         left_value / right_value: Each side's number, where it is one.
         issues: The known issues whose footprint holds this break.
         sure: Whether one of them is certain to be the cause.
-        message: What a structure finding says; empty for a rule.
+        message: What the finding says; empty for a rule.
     """
 
     rule_id: str
@@ -168,7 +178,8 @@ class Group:
         breaks: Its breaks, in the validation's order.
         figure: The figure to correct (``KIND_CORRECT`` only).
         issue_id: The known issue (``KIND_RULE`` only).
-        finding: The structure finding (``KIND_STRUCTURE`` only).
+        finding: The finding about the return itself (``KIND_STRUCTURE`` and
+            ``KIND_RECHECK`` only).
     """
 
     key: str
@@ -307,17 +318,22 @@ class Triage:
 
     def reviewed(self, validation: ReturnValidation, review: ReviewFilter) -> Triage:
         """The groups with only the breaks the review filter shows."""
-        report = validation.report
-        if not review.active or report is None:
+        if not review.active:
             return self
+        results = validation.report.results if validation.report is not None else ()
         hidden = {
             (result.rule_id, index)
-            for result in report.results
+            for result in results
             if result.status == STATUS_FAIL
             for index, failure in enumerate(result.failures)
             if review.hides(result.severity, failure)
         }
-        return self.keeping(lambda item: (item.rule_id, item.occurrence) not in hidden)
+        return self.keeping(
+            lambda item: (
+                not review.hides_severity(item.severity)
+                and (item.rule_id, item.occurrence) not in hidden
+            )
+        )
 
 
 def triage(ret: CanonicalReturn, validation: ReturnValidation) -> Triage:
@@ -327,11 +343,15 @@ def triage(ret: CanonicalReturn, validation: ReturnValidation) -> Triage:
         ret: The return the validation is of, with any drafted override applied.
         validation: Its validation.
     """
-    structure = _structure_groups(validation)
+    advisories = (*validation.release_findings, *validation.advisories)
+    found = [
+        *_finding_groups(validation.structure, KIND_STRUCTURE),
+        *_finding_groups(advisories, KIND_RECHECK),
+    ]
     clashes = _clashes(validation)
     broken, unsatisfied, figures, untried = _search(ret, validation, clashes)
     breaks = [*broken, *_clash_breaks(clashes, validation)]
-    groups = [*_break_groups(breaks, figures), *structure]
+    groups = [*_break_groups(breaks, figures), *found]
     logger.info(
         "triaged %d break(s) of %d evaluation(s) into %d group(s), %d figure(s) found",
         len(breaks),
@@ -457,11 +477,11 @@ def _clash_breaks(clashes: Sequence[Clash], validation: ReturnValidation) -> lis
     ]
 
 
-def _structure_groups(validation: ReturnValidation) -> list[Group]:
-    """Every other structure finding, as a group of its own."""
+def _finding_groups(findings: Iterable[Finding], kind: str) -> list[Group]:
+    """Each finding about the return itself as a group of its own, but for the clashes."""
     groups: list[Group] = []
     occurrence: Counter[str] = Counter()
-    for finding in validation.structure:
+    for finding in findings:
         if finding.code == FINDING_INCONSISTENT_DATAPOINT:
             continue
         index = occurrence[finding.code]
@@ -475,13 +495,12 @@ def _structure_groups(validation: ReturnValidation) -> list[Group]:
             cells=cells,
             message=finding.message,
         )
-        key = f"{finding.code}-{index}"
-        groups.append(Group(key, KIND_STRUCTURE, breaks=(item,), finding=finding))
+        groups.append(Group(f"{finding.code}-{index}", kind, breaks=(item,), finding=finding))
     return groups
 
 
 def _positions(finding: Finding) -> tuple[CellAddress, ...]:
-    """The cells a structure finding is about, leaving out what has no cell."""
+    """The cells a finding is about, leaving out what has no cell."""
     return tuple(
         CellAddress(item.table, item.sheet, item.open_key, item.row, item.column)
         for item in finding.positions

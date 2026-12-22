@@ -10,6 +10,8 @@ index would agree with it when both were wrong.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import date
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -26,17 +28,23 @@ from compare_builders import (
     geographical_return,
     two_template_return,
 )
+from dash_builders import DOUBTED_CELL
 from pack_builders import VALID_LEI
 from rwa_filer.boe.engine import CellAddress
 from rwa_filer.model import CanonicalReturn
 from rwa_filer.validate.returns import validate_return
 from rwa_filer.validate.review import ReviewFilter
+from rwa_filer.validate.structure import (
+    FINDING_PERCENTAGE_SCALE,
+    FINDING_REFERENCE_DATE_OUTSIDE_RELEASE,
+)
 from rwa_filer.workflow import figure_search
 from rwa_filer.workflow.adjustments import Adjustment, apply_adjustments
 from rwa_filer.workflow.triage import (
     KIND_CHECK,
     KIND_CORRECT,
     KIND_EXPLAIN,
+    KIND_RECHECK,
     KIND_RULE,
     KIND_STRUCTURE,
     Break,
@@ -405,6 +413,39 @@ def test_something_the_taxonomy_does_not_accept_is_its_own_group() -> None:
     group = _only(found.of_kind(KIND_STRUCTURE))
     assert group.finding == validation.structure[0]
     assert [cell.column for cell in group.breaks[0].cells] == ["9999"]
+
+
+def test_what_can_be_filed_and_looks_wrong_is_to_be_double_checked() -> None:
+    # Arrange — a ratio of 45 is 4,500%; no published rule reads the cell.
+    ret = _return_of({DOUBTED_CELL: 45.0})
+
+    # Act
+    validation, found = _checked(ret)
+
+    # Assert
+    group = _only(found.of_kind(KIND_RECHECK))
+    assert group.finding == validation.advisories[0]
+    assert (group.rule_ids, group.is_error) == ((FINDING_PERCENTAGE_SCALE,), False)
+    assert group.anchor == DOUBTED_CELL
+    assert validation.is_submittable
+
+
+def test_a_date_outside_the_release_is_to_be_double_checked() -> None:
+    ret = _consistent()
+    early = replace(ret, header=replace(ret.header, reference_date=date(2020, 3, 31)))
+
+    validation = validate_return(early, taxonomy="4.1.1", max_failures=None)
+    group = _only(triage(early, validation).of_kind(KIND_RECHECK))
+
+    assert group.rule_ids == (FINDING_REFERENCE_DATE_OUTSIDE_RELEASE,)
+    assert group.anchor is None
+
+
+def test_showing_errors_only_hides_what_is_to_be_double_checked() -> None:
+    validation, found = _checked(_return_of({DOUBTED_CELL: 45.0}))
+
+    assert found.reviewed(validation, ReviewFilter(hide_zero_null=True)).count(KIND_RECHECK) == 1
+    assert found.reviewed(validation, ReviewFilter(errors_only=True)).groups == ()
 
 
 def test_the_review_filter_hides_the_breaks_it_hides_everywhere() -> None:

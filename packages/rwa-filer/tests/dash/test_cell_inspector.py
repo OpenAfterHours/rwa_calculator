@@ -25,7 +25,9 @@ CORPORATES = {"table": "OF07.00.01.01", "sheet": "0008"}
 def _visible_rows(page: str) -> set[str]:
     """Row codes in the worksheet itself, excluding links in the evidence panel."""
     return set(
-        re.findall(r'<th scope="row" class="row-head"[^>]*><span class="code">([^<]+)</span>', page)
+        re.findall(
+            r'<th scope="row" class="row-head[^"]*"[^>]*><span class="code">([^<]+)</span>', page
+        )
     )
 
 

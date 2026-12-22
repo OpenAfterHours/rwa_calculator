@@ -1,4 +1,4 @@
-"""Fixtures for the dashboard tests: a workspace, a client, and the two small returns."""
+"""Fixtures for the dashboard tests: a workspace, a client, and the small returns."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from starlette.testclient import TestClient
 
-from dash_builders import BASE_URL, BROKEN_CSV, CLEAN_CSV, HEADER
+from dash_builders import BASE_URL, BROKEN_CSV, CLEAN_CSV, HEADER, mistyped_csv
 from rwa_filer.dash import Workspace, create_app
 
 if TYPE_CHECKING:
@@ -50,3 +50,11 @@ def clean_csv(tmp_path: Path) -> Path:
 @pytest.fixture
 def broken(workspace: Workspace, broken_csv: Path) -> OpenedReturn:
     return workspace.open(broken_csv, HEADER)
+
+
+@pytest.fixture
+def mistyped(workspace: Workspace, tmp_path: Path) -> OpenedReturn:
+    """A return with one figure typed wrong, which several rules agree on."""
+    path = tmp_path / "mistyped.csv"
+    path.write_text(mistyped_csv())
+    return workspace.open(path, HEADER)

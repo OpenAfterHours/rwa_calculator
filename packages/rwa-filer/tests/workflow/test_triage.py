@@ -27,6 +27,7 @@ from compare_builders import (
     two_template_return,
 )
 from pack_builders import VALID_LEI
+from rwa_filer.boe.engine import CellAddress
 from rwa_filer.model import CanonicalReturn
 from rwa_filer.validate.returns import validate_return
 from rwa_filer.validate.review import ReviewFilter
@@ -38,12 +39,14 @@ from rwa_filer.workflow.triage import (
     KIND_EXPLAIN,
     KIND_RULE,
     KIND_STRUCTURE,
+    Break,
+    Group,
+    Triage,
     triage,
 )
 
 if TYPE_CHECKING:
     from rwa_filer.validate.returns import ReturnValidation
-    from rwa_filer.workflow.triage import Group, Triage
 
 #: The corporates sheet's RWEA total (500,000 as built), and its original exposure (1,000,000).
 RWEA = (TABLE, CORPORATES, None, "0010", "0220")
@@ -435,3 +438,63 @@ def test_the_groups_have_names_an_address_can_keep() -> None:
     assert keys == [group.key for group in _checked(ret)[1].groups]
     assert _checked(ret)[1].group(keys[0]) is not None
     assert VALID_LEI not in "".join(keys)
+
+
+# =============================================================================
+# The breaks by the cell, the sheet and the name a page asks for
+# =============================================================================
+
+
+def test_every_cell_a_break_reads_is_marked_with_it() -> None:
+    _, found = _checked(_with(_consistent(), {RWEA: 410_000.0}))
+
+    marks = found.marks()
+
+    assert set(marks) == {figure_search.coordinates(a) for i in found.breaks for a in i.cells}
+    assert marks[RWEA].breaks == found.breaks
+    assert {cell for cell, mark in marks.items() if mark.figure} == {RWEA}
+
+
+def test_a_cell_read_by_breaks_of_two_kinds_is_marked_with_the_first_to_deal_with() -> None:
+    first = Break("a", "ERROR", 0, cells=(CellAddress(*SA_IN_OF07),))
+    second = Break("b", "WARNING", 0, cells=(CellAddress(*SA_IN_OF07),))
+    found = Triage(
+        groups=(Group("one", KIND_EXPLAIN, (second,)), Group("two", KIND_CHECK, (first,)))
+    )
+
+    mark = found.marks()[SA_IN_OF07]
+
+    assert mark.kind == KIND_CHECK
+    assert mark.breaks == (second, first)
+
+
+def test_a_sheet_counts_a_break_once_however_many_of_its_cells_it_reads() -> None:
+    _, found = _checked(_with(_consistent(), {RWEA: 410_000.0}))
+    corporates = (TABLE, CORPORATES, None)
+
+    assert found.sheets()[corporates] == len(found.on_sheet(corporates).breaks)
+    assert found.sheets()[corporates] == len(found.breaks)
+
+
+def test_a_sheet_no_break_reads_has_none() -> None:
+    _, found = _checked(_with(_consistent(), {RWEA: 410_000.0}))
+
+    assert found.on_sheet((OWN_FUNDS_TABLE, None, None)).groups == ()
+
+
+def test_a_name_in_an_address_is_a_group_or_one_break() -> None:
+    _, found = _checked(_with(_consistent(), {RWEA: 410_000.0}))
+    group = _only(found.groups)
+
+    assert found.named(group.key) == group.breaks
+    assert found.named(group.breaks[1].key) == (group.breaks[1],)
+    assert found.named("no such break") == ()
+
+
+def test_the_figures_to_correct_lead_back_to_their_group() -> None:
+    wrong = {SA_IN_OF02: 410_000.0, SA_IN_OF07: 410_000.0}
+    _, found = _checked(_with(_consistent(), wrong))
+
+    assert set(found.figures) == set(wrong)
+    assert {found.correcting(cell) for cell in wrong} == {_only(found.groups)}
+    assert found.correcting(RWEA) is None

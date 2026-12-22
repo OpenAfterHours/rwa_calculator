@@ -120,6 +120,6 @@ def test_occurrence_opens_its_own_cell_evidence_beyond_the_initial_batch(
     links = re.findall(r'href="([^"]+/templates\?[^"]+)"', detail)
     cells = [parse_qs(urlsplit(unescape(link)).query) for link in links]
     assert cells and {cell["col"][0] for cell in cells} == {"0030"}
-    assert all(cell["focus"] == ["boe_b0713"] for cell in cells)
+    assert all(cell["rule"] == ["boe_b0713"] for cell in cells)
     evidence = detail.split("<caption>Cells read by this rule</caption>", 1)[1].split("</table>")[0]
     assert "-5,000 GBP" in evidence and "Unreported" in evidence

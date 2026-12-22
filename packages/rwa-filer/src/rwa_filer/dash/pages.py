@@ -571,7 +571,9 @@ class ReturnPages:
         side = query.get("side", "")
         if side not in SIDES:
             picked = bool(address["row"] or address["col"] or query.get("row_q"))
-            side = SIDE_CELL if picked or not (grid and grid.page.breaks) else SIDE_SHEET
+            # A sheet with breaks lists them, and a filter that finds none here says so.
+            listed = filtered.selection.active or bool(grid and grid.page.breaks)
+            side = SIDE_SHEET if listed and not picked else SIDE_CELL
         on_sheet = (
             filtered.shown.on_sheet((grid.table, grid.page.sheet, grid.page.open_key))
             if grid

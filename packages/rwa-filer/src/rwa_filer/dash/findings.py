@@ -583,7 +583,8 @@ class Findings:
         text = self._texts.get(cell)
         if text is None:
             name, value = self.name(cell), self.held(cell).value
-            words = (name.code, name.sheet, cell[3], cell[4], name.row, name.column, cell[0])
+            codes = (part for part in cell if part)
+            words = (name.code, name.sheet, name.row, name.column, *codes)
             text = self._texts[cell] = " ".join((*words, value, value.replace(",", ""))).lower()
         return text
 
@@ -608,11 +609,12 @@ class Findings:
     def _advice(self, group: Group) -> str:
         if group.figure is not None:
             expected = self.figure_text(group.figure.cell, group.figure.expected)
-            clears = len(group.breaks)
+            breaks = len(group.breaks)
+            every = {1: "the break here clears", 2: "both breaks here clear"}
             return (
                 f"{group.figure.agreeing} checks work this figure out at {expected}. "
-                f"With it, {'all ' if clears > 1 else ''}{counted(clears, 'break')} here "
-                f"{'clear' if clears != 1 else 'clears'} and no new one appears. "
+                f"With it, {every.get(breaks, f'all {breaks:,} breaks here clear')} "
+                "and no new one appears. "
                 "Check it against your source before you use it."
             )
         if group.kind == KIND_RULE:

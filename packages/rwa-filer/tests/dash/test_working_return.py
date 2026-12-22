@@ -1,11 +1,11 @@
 """Every page of a return shows it as a build would file it now — with its drafted overrides.
 
 A preparer drafts an override on the template grid to clear a break, then goes
-back to the overview, the rules and the grid to see where the return stands.
+back to the Fix page, the rules and the grid to see where the return stands.
 Each of those pages, and the verdict in the top bar, must answer for the return
 with the overrides applied: an override that clears a break clears it
-everywhere, and withdrawing it brings the break back everywhere. The Build &
-sign off page says what the overrides change without being asked, and never
+everywhere, and withdrawing it brings the break back everywhere. The File page
+says what the overrides change without being asked, and never
 counts a broken rule the overrides merely stopped from running as fixed.
 
 The return is BROKEN from ``dash_builders``: three rules break as it comes, and
@@ -20,9 +20,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dash_builders import CELL, draft, make_fileable
+from dash_builders import CELL, draft, grid_of, make_fileable
 from rwa_filer.boe.engine import STATUS_FAIL
-from rwa_filer.dash.grid import template_grid
 from rwa_filer.workflow.adjustments import Adjustment
 
 if TYPE_CHECKING:
@@ -31,8 +30,9 @@ if TYPE_CHECKING:
     from rwa_filer.dash import OpenedReturn, Workspace
 
 #: Every page of an opened return, by the suffix of its address.
-RETURN_PAGES = ("", "/rules", "/templates", "/filing", "/compare", "/referee")
-SHEET_0008 = {"table": "OF07.00.01.01", "sheet": "0008"}
+RETURN_PAGES = ("", "/templates", "/map", "/filing", "/rules", "/compare", "/referee")
+#: The whole sheet: without ``all``, a column with nothing in it is left out.
+SHEET_0008 = {"table": "OF07.00.01.01", "sheet": "0008", "all": "1"}
 
 
 def _failed(opened: OpenedReturn) -> set[str]:
@@ -45,7 +45,7 @@ def _failed(opened: OpenedReturn) -> set[str]:
 def _top_bar_verdict(page: str) -> str:
     """The verdict chip beside the return's name in the top bar."""
     match = re.search(
-        r'<div class="file-chip">.*?<span class="chip [^"]*">([^<]+)</span>', page, re.S
+        r'<span class="return-name">.*?<span class="chip [^"]*">([^<]+)</span>', page, re.S
     )
     assert match is not None
     return match.group(1)
@@ -61,7 +61,7 @@ def _cell_classes(page: str, column: str) -> str:
 
 
 def _changes(page: str) -> dict[str, str]:
-    """Each rule the Build & sign off page says the overrides change, and how."""
+    """Each rule the File page says the overrides change, and how."""
     found = re.findall(r'data-change="([a-z]+)" data-rule="([^"]+)"', page)
     return {rule: change for change, rule in found}
 
@@ -71,7 +71,7 @@ def _changes(page: str) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("suffix", RETURN_PAGES, ids=lambda suffix: suffix or "/overview")
+@pytest.mark.parametrize("suffix", RETURN_PAGES, ids=lambda suffix: suffix or "/fix")
 def test_every_page_of_a_return_carries_the_verdict_with_its_drafted_overrides(
     client: TestClient, broken: OpenedReturn, suffix: str
 ) -> None:
@@ -138,8 +138,8 @@ def test_the_grid_unmarks_the_cells_of_a_rule_the_overrides_fix(
     after = client.get(grid, params=SHEET_0008).text
 
     # Assert — the break's cell is clear, and the overridden cell still says so.
-    assert "cell-error" in _cell_classes(before, "0040")
-    assert "cell-error" not in _cell_classes(after, "0040")
+    assert "cell-marked" in _cell_classes(before, "0040")
+    assert "cell-marked" not in _cell_classes(after, "0040")
     assert "cell-adjusted" in _cell_classes(after, "0010")
 
 
@@ -160,12 +160,12 @@ def test_the_cell_panel_explains_a_break_with_the_figures_the_overrides_put_ther
     )
 
     # Act
-    grid = template_grid(
-        workspace.working(broken), table="OF07.00.01.01", sheet="0008", row="0010", column="0010"
+    grid = grid_of(
+        workspace, broken, table="OF07.00.01.01", sheet="0008", row="0010", column="0010"
     )
 
     # Assert — each break is explained as it breaks with the override, not as opened.
-    assert grid is not None and grid.cell is not None and grid.cell.rules
+    assert grid.cell is not None and grid.cell.rules
     read = " ".join(
         text for item in grid.cell.rules for failure in item.rule.failures for text in failure.cells
     )

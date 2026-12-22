@@ -9,9 +9,14 @@ is drawn from the packaged taxonomy and rule book rather than a synthetic one:
   regulator, and 995,000 is not zero — boe_b0708 and others break.
 - CLEAN: one reported zero. Every rule that reads it runs, and holds.
 
+MISTYPED (``mistyped_csv``) is a return of two templates that breaks no rule until
+figures are typed wrong in it: the corporates' RWEA, unless a test says which.
+
 And the two overrides that make BROKEN fileable, drafted through the template
 grid's cell panel as a person drafts them: zero the exposure, take the
 adjustment out.
+
+The template grid as the page builds it (``grid_of``), for the tests of its model.
 
 And two helpers for the tests of what happens when two requests meet
 (``parked_inside`` and ``wait_until``): they line threads up at a known point by
@@ -26,15 +31,18 @@ import time
 from datetime import date
 from typing import TYPE_CHECKING
 
+from compare_builders import CORPORATES, TABLE, two_template_csv
 from pack_builders import VALID_LEI
+from rwa_filer.dash.grid import template_grid
 from rwa_filer.readers import HeaderFields
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from starlette.testclient import TestClient
 
-    from rwa_filer.dash import OpenedReturn
+    from rwa_filer.dash import OpenedReturn, Workspace
+    from rwa_filer.dash.grid import TemplateGrid
 
 BROKEN_CSV = (
     "table,sheet,row,column,value\n"
@@ -70,8 +78,31 @@ PATIENCE = 60.0
 
 #: The row of BROKEN the override tests draft against: OF 07.00, sheet 0008, row 0010.
 CELL = {"table": "OF07.00.01.01", "sheet": "0008", "key": "", "row": "0010"}
+#: The figure ``mistyped_csv`` gets wrong: the corporates' risk-weighted exposure amount.
+MISTYPED_CELL = (TABLE, CORPORATES, "0010", "0220")
 #: The grid page that row is drawn on, as the cell panel's form returns to it.
 GRID = "/templates?table=OF07.00.01.01&sheet=0008&row=0010&col=0010"
+
+
+def grid_of(workspace: Workspace, opened: OpenedReturn, **asked: str | bool) -> TemplateGrid:
+    """The grid of ``opened`` as it stands, with every break marked."""
+    working = workspace.working(opened)
+    grid = template_grid(working, workspace.triage(working.current), **asked)
+    assert grid is not None
+    return grid
+
+
+def mistyped_csv(figures: Mapping[tuple[str, str, str, str], float] | None = None) -> str:
+    """The consistent return with ``figures`` typed in place of its own.
+
+    ``{(table, sheet, row, column): value}``, with no sheet as ``""``. By default the
+    corporates' RWEA total is 410,000 where every rule that reads it says 500,000.
+    """
+    lines = dict(line.rsplit(",", 1) for line in two_template_csv(ecai_columns=True).splitlines())
+    for place, value in (figures or {MISTYPED_CELL: 410_000}).items():
+        assert ",".join(place) in lines, f"the return does not report {place}"
+        lines[",".join(place)] = str(value)
+    return "\n".join(",".join(item) for item in lines.items()) + "\n"
 
 
 def draft(client: TestClient, opened: OpenedReturn, column: str, **fields: str) -> str:

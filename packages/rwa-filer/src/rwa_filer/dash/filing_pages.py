@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     from rwa_filer.dash.context import DashContext
     from rwa_filer.dash.workspace import FilingRecord, OpenedReturn, WorkingReturn
     from rwa_filer.progress import ProgressCallback
+    from rwa_filer.readers.detail import Cell
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +119,7 @@ class FilingPages:
                 remove=_text(form, "remove") == "yes",
                 reason=_text(form, "reason"),
                 data_type=_text(form, "data_type"),
-                also=[cell for item in form.getlist("also") if (cell := read_cell(str(item)))],
+                also=[_cell_named(str(item)) for item in form.getlist("also")],
             )
         except ValueError as exc:
             self.context.flash(opened.return_id, str(exc))
@@ -295,7 +296,7 @@ def _text(form: FormData, name: str) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _cell(form: FormData) -> tuple[str, str | None, str | None, str, str]:
+def _cell(form: FormData) -> Cell:
     return (
         _text(form, "table"),
         _text(form, "sheet") or None,
@@ -303,6 +304,14 @@ def _cell(form: FormData) -> tuple[str, str | None, str | None, str, str]:
         _text(form, "row"),
         _text(form, "col"),
     )
+
+
+def _cell_named(text: str) -> Cell:
+    """Another cell a correction is for. One that cannot be read must not be passed over."""
+    cell = read_cell(text)
+    if cell is None:
+        raise ValueError(f"{text!r} does not name a cell, so nothing was drafted.")
+    return cell
 
 
 def _local(target: str, fallback: str) -> str:

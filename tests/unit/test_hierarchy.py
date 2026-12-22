@@ -491,12 +491,10 @@ class TestInheritanceTruthTable:
     collapsing the two own/parent joins into one) MUST update these rows;
     do not delete them.
 
-    Row 7 (desync) is skipped pending a Risk decision on whether
-    independent-coalesce or strict-pairing is the intended semantic for the
-    case where own_pd is present but own_model_id is null. P1.464 owns that
-    decision (its fix makes parent-rating inheritance an election); unskip
-    with the agreed expected tuple when it lands. The skip is a parked
-    finding, counted and owner-checked by scripts/check_parked_registers.py.
+    Row 7 (own PD, no model): PD and model are coalesced independently, so the
+    entity keeps its own PD and takes the parent's model. The owner decided on
+    2026-12-22 (P1.464) that an entity in a group inherits; either half taken from
+    the parent counts, and HIE008 names the obligor.
     """
 
     @staticmethod
@@ -638,29 +636,7 @@ class TestInheritanceTruthTable:
             ),
             ("5_tie", 0.02, "M_OWN", 0.02, "M_PARENT", None, None, False, 0.02, "M_OWN", None),
             ("6_multi_level", None, None, 0.01, "M_ULT", None, None, True, 0.01, "M_ULT", None),
-            pytest.param(
-                "7_desync_blocked",
-                0.02,
-                None,
-                None,
-                "M_PARENT",
-                None,
-                None,
-                False,
-                None,
-                None,
-                None,
-                marks=pytest.mark.skip(
-                    reason=(
-                        "OWNER: P1.464. BLOCKED on a Risk decision: Option A "
-                        "(independent coalesce, current: pd=0.02, model=M_PARENT) "
-                        "vs Option B (strict pairing: pd=0.02, model=null). "
-                        "P1.464 decides whether a subsidiary inherits its parent's "
-                        "internal rating at all; unskip with the agreed expected "
-                        "tuple when it lands."
-                    )
-                ),
-            ),
+            ("7_desync", 0.02, None, None, "M_PARENT", None, None, False, 0.02, "M_PARENT", None),
             ("8_desync_mirror", None, "M_OWN", 0.02, None, None, None, False, 0.02, "M_OWN", None),
             ("9_external_fence", None, None, None, None, None, 2, False, None, None, None),
             ("10_full_rating", 0.005, "M_OWN", 0.02, "M_PARENT", 1, None, False, 0.005, "M_OWN", 1),
@@ -706,6 +682,10 @@ class TestInheritanceTruthTable:
 
         child = result.filter(pl.col("counterparty_reference") == "CHILD")
         assert len(child) == 1, f"expected exactly one CHILD row in {scenario}"
+
+        parent = "ULT" if multi else "PARENT"
+        inherits = (exp_pd, exp_model) != (own_pd, own_model)
+        assert child["internal_rating_inherited_from"][0] == (parent if inherits else None)
 
         # Canonical column assertions.
         if exp_pd is None:

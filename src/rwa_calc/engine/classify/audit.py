@@ -24,6 +24,7 @@ Key responsibilities:
   recognised grade, RE005 for a mortgage label without evidence of security,
   RE006 for an LTV derived from the property value, CLS017 (one per landed
   approach) for rows demoted from A-IRB because no own LGD was supplied,
+  HIE008 for obligors priced on their parent's internal rating,
   CLS018 / CLS019 for an ``apply_fi_scalar`` flag read as (or withheld from)
   FSE status under Basel 3.1, and RE007 / RE008 for the PS1/26 Art. 124E
   material-dependence resolution (eager — must run post-materialise).
@@ -90,6 +91,7 @@ from rwa_calc.contracts.errors import (
     airb_own_lgd_missing_warning,
     beel_on_non_defaulted_exposure_warning,
     classification_warning,
+    internal_rating_inherited_warning,
     ltv_derived_warning,
     no_property_evidence_warning,
     pf_phase_unevidenced_warning,
@@ -104,6 +106,7 @@ from rwa_calc.engine.classify.approach import (
     SLOTTING_DEFAULT_MISMATCH_COLUMN,
 )
 from rwa_calc.engine.classify.attributes import (
+    INHERITED_RATING_COLUMN,
     financial_sector_entity_expr,
     group_size_exprs,
     is_sme_by_size_expr,
@@ -315,6 +318,9 @@ def collect_classified_frame_warnings(
     - **CLS020** — a slotted exposure has conflicting default evidence. The audit
       records the initial grade and default flag alongside the effective values.
 
+    - **HIE008** — an IRB exposure whose obligor has no internal rating of its own and
+      takes its parent's (``hierarchy/ratings.py``). One warning naming the obligors.
+
     - **CRM035** (critical) — one A-IRB umbrella EAD would be repeated on
       multiple positive MOF legs; the filing cannot use that result.
 
@@ -367,6 +373,7 @@ def collect_classified_frame_warnings(
             if pack.feature("airb_ead_floor_applies")
             else pl.lit([], dtype=pl.List(pl.String))
         ).alias("ambiguous_umbrella_estimates"),
+        _obligors_on_a_parents_rating().alias("inherited_internal_ratings"),
     ).collect()
 
     errors: list[CalculationError] = _lease_residual_errors(
@@ -424,6 +431,9 @@ def collect_classified_frame_warnings(
                 n_unverified=re008["unverified"],
             )
         )
+    inherited = counts["inherited_internal_ratings"].to_list()[0]
+    if inherited:
+        errors.append(internal_rating_inherited_warning(obligors=inherited))
     errors.extend(
         CalculationError(
             code="CRM035",
@@ -441,6 +451,14 @@ def collect_classified_frame_warnings(
         for root in counts["ambiguous_umbrella_estimates"].to_list()[0]
     )
     return errors
+
+
+def _obligors_on_a_parents_rating() -> pl.Expr:
+    """``"SUB (PARENT)"`` for each obligor of an IRB exposure rated on its parent's PD."""
+    on_irb = pl.col("approach").is_in([ApproachType.FIRB.value, ApproachType.AIRB.value])
+    inherited = pl.col(INHERITED_RATING_COLUMN).is_not_null()
+    label = pl.format("{} ({})", pl.col("counterparty_reference"), pl.col(INHERITED_RATING_COLUMN))
+    return label.filter(on_irb & inherited).unique().sort().implode()
 
 
 def _ambiguous_umbrella_estimates() -> pl.Expr:
@@ -772,6 +790,7 @@ def build_audit_trail(
             pl.col("residential_collateral_value"),
             pl.col("lending_group_adjusted_exposure"),
             pl.col("reclassified_to_retail"),
+            pl.col(INHERITED_RATING_COLUMN).alias("internal_rating_inherited_from"),
             pl.concat_str(
                 [
                     pl.lit("entity_type="),

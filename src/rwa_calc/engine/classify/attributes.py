@@ -86,6 +86,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Scratch: the parent whose internal rating the obligor takes, null for its own.
+INHERITED_RATING_COLUMN = "_internal_rating_inherited_from"
+
 _B31_PACK = resolve("b31", date(2027, 1, 1))
 # Optional 0.2% retail-granularity test (BCBS CRE20.66) a firm may elect to evidence
 # PS1/26 Art. 123A(1)(b)(iii) — NOT a PS1/26 limb (RE-04). Decimal, float()-ed at the
@@ -199,6 +202,8 @@ def add_counterparty_attributes(
         pl.col("internal_model_id").alias("cp_internal_model_id"),
         pl.col("grade_model_id").alias("cp_grade_model_id"),
         pl.col("internal_grade").alias("cp_internal_rating_grade"),
+        # Scratch for the HIE008 roll-up and the audit trail; the seal strips it.
+        pl.col("internal_rating_inherited_from").alias(INHERITED_RATING_COLUMN),
         # Highest-level-of-consolidation figures (see group_size_exprs):
         # the SME size test, the PS1/26 Art. 147(4C)(b)(ii) large-corporate
         # subclass test and the Basel 3.1 large-FSE asset test read these;

@@ -1364,6 +1364,11 @@ CP_LOOKUP_COUNTERPARTIES_EDGE: EdgeContract = EdgeContract(
         "internal_model_id": EdgeColumn(dtype=pl.String),
         "internal_grade": EdgeColumn(dtype=pl.String, required=False),
         "grade_model_id": EdgeColumn(dtype=pl.String, required=False),
+        "internal_rating_inherited_from": EdgeColumn(
+            dtype=pl.String,
+            required=False,
+            null_meaning="null = the internal rating, if any, is the entity's own",
+        ),
         "counterparty_has_parent": EdgeColumn(dtype=pl.Boolean),
     },
 )
@@ -1402,6 +1407,7 @@ CP_LOOKUP_RATING_INHERITANCE_EDGE: EdgeContract = EdgeContract(
         ),
         "cqs": EdgeColumn(dtype=pl.Int8),
         "pd": EdgeColumn(dtype=pl.Float64),
+        "internal_rating_inherited_from": EdgeColumn(dtype=pl.String, required=False),
     },
 )
 

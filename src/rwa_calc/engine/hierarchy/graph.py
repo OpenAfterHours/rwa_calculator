@@ -595,7 +595,8 @@ def _enrich_counterparties_with_hierarchy(
     - group_annual_revenue / group_total_assets: max over the entity and every
       org ancestor (``with_group_size_figures``)
     - counterparty_hierarchy_depth: int
-    - cqs, pd, internal_pd, external_cqs, internal_model_id: from ratings
+    - cqs, pd, internal_pd, external_cqs, internal_model_id,
+      internal_rating_inherited_from: from ratings
     """
     # Join with org_mappings to get parent
     enriched = counterparties.join(
@@ -637,6 +638,7 @@ def _enrich_counterparties_with_hierarchy(
                     pl.col("internal_model_id"),
                     pl.col("internal_grade"),
                     pl.col("grade_model_id"),
+                    pl.col("internal_rating_inherited_from"),
                 ]
             ),
             left_on="counterparty_reference",

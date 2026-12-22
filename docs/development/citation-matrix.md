@@ -12,7 +12,7 @@ Regenerate after annotation changes:
 uv run python scripts/generate_citation_matrix.py
 ```
 
-Last generated: 2026-12-17.
+Last generated: 2026-12-22.
 
 ## CRR (Capital Requirements Regulation)
 
@@ -695,14 +695,14 @@ Last generated: 2026-12-17.
 
 ### CRR Art. 143 — Permission to use the IRB Approach
 
-??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:68"
+??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:69"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/permissions.py:68:360"
+    --8<-- "src/rwa_calc/engine/classify/permissions.py:69:373"
     ```
 
-??? quote "`record_guarantor_model_permission_misses` — src/rwa_calc/engine/crm/guarantor_eligibility.py:563"
+??? quote "`record_guarantor_model_permission_misses` — src/rwa_calc/engine/crm/guarantor_eligibility.py:564"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:563:641"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:564:642"
     ```
 
 ??? quote "`had_irb_permission_at_2026_year_end` — src/rwa_calc/engine/equity_transitional.py:43"
@@ -793,14 +793,14 @@ Last generated: 2026-12-17.
     --8<-- "src/rwa_calc/engine/classify/subtypes.py:855:948"
     ```
 
-??? quote "`derive_guarantor_irb_class` — src/rwa_calc/engine/crm/guarantor_eligibility.py:644"
-    ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:644:737"
-    ```
-
 ??? quote "`derive_guarantor_irb_class` — src/rwa_calc/engine/crm/guarantor_eligibility.py:645"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:644:737"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:645:738"
+    ```
+
+??? quote "`derive_guarantor_irb_class` — src/rwa_calc/engine/crm/guarantor_eligibility.py:646"
+    ```python
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:645:738"
     ```
 
 
@@ -811,9 +811,9 @@ Last generated: 2026-12-17.
 
 ### CRR Art. 148 — Conditions for implementing the IRB Approach across different classes of exposure and business units
 
-??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:69"
+??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:70"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/permissions.py:68:360"
+    --8<-- "src/rwa_calc/engine/classify/permissions.py:69:373"
     ```
 
 
@@ -824,9 +824,9 @@ Last generated: 2026-12-17.
 
 ### CRR Art. 150 — Conditions for permanent partial use
 
-??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:70"
+??? quote "`resolve_model_permissions` — src/rwa_calc/engine/classify/permissions.py:71"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/permissions.py:68:360"
+    --8<-- "src/rwa_calc/engine/classify/permissions.py:69:373"
     ```
 
 
@@ -873,9 +873,9 @@ Last generated: 2026-12-17.
 
 ### CRR Art. 107 — Approaches to credit risk
 
-??? quote "`demote_non_qualifying_ccp_guarantors` — src/rwa_calc/engine/crm/guarantor_eligibility.py:423"
+??? quote "`demote_non_qualifying_ccp_guarantors` — src/rwa_calc/engine/crm/guarantor_eligibility.py:424"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:423:454"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:424:455"
     ```
 
 ??? quote "`qccp_trade_exposure_expr` — src/rwa_calc/engine/sa/ccp_exposures.py:57"
@@ -891,9 +891,9 @@ Last generated: 2026-12-17.
 
 ### CRR Art. 108 — Use of credit risk mitigation technique under the Standardised Approach and the IRB Approach
 
-??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:154"
+??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:155"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:152:420"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:153:421"
     ```
 
 
@@ -1354,9 +1354,9 @@ Last generated: 2026-12-17.
 
 ### CRR Art. 194 — Principles governing the eligibility of credit risk mitigation techniques
 
-??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:153"
+??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:154"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:152:420"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:153:421"
     ```
 
 ??? quote "`get_crm_unified_bundle` — src/rwa_calc/engine/crm/processor.py:579"
@@ -1429,9 +1429,9 @@ Last generated: 2026-12-17.
 
 ### CRR Art. 201 — Eligibility of protection providers under all approaches
 
-??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:152"
+??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:153"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:152:420"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:153:421"
     ```
 
 
@@ -2294,9 +2294,9 @@ Last generated: 2026-12-17.
 
 ### PS1/26, paragraph 107 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`demote_non_qualifying_ccp_guarantors` — src/rwa_calc/engine/crm/guarantor_eligibility.py:424"
+??? quote "`demote_non_qualifying_ccp_guarantors` — src/rwa_calc/engine/crm/guarantor_eligibility.py:425"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:423:454"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:424:455"
     ```
 
 
@@ -3027,9 +3027,9 @@ Last generated: 2026-12-17.
     --8<-- "src/rwa_calc/engine/classify/subtypes.py:951:1037"
     ```
 
-??? quote "`derive_guarantor_irb_class` — src/rwa_calc/engine/crm/guarantor_eligibility.py:646"
+??? quote "`derive_guarantor_irb_class` — src/rwa_calc/engine/crm/guarantor_eligibility.py:647"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:644:737"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:645:738"
     ```
 
 ??? quote "`enrich_with_residential_security` — src/rwa_calc/engine/hierarchy/enrich.py:543"
@@ -3060,9 +3060,9 @@ Last generated: 2026-12-17.
     --8<-- "src/rwa_calc/engine/classify/audit.py:787:838"
     ```
 
-??? quote "`build_sl_irb_permission_expr` — src/rwa_calc/engine/classify/permissions.py:468"
+??? quote "`build_sl_irb_permission_expr` — src/rwa_calc/engine/classify/permissions.py:481"
     ```python
-    --8<-- "src/rwa_calc/engine/classify/permissions.py:468:517"
+    --8<-- "src/rwa_calc/engine/classify/permissions.py:481:530"
     ```
 
 ??? quote "`derive_effective_fse_status` — src/rwa_calc/engine/classify/subtypes.py:953"
@@ -3070,9 +3070,9 @@ Last generated: 2026-12-17.
     --8<-- "src/rwa_calc/engine/classify/subtypes.py:951:1037"
     ```
 
-??? quote "`_guarantor_airb_blocked_expr` — src/rwa_calc/engine/crm/guarantor_eligibility.py:904"
+??? quote "`_guarantor_airb_blocked_expr` — src/rwa_calc/engine/crm/guarantor_eligibility.py:910"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:904:962"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:910:968"
     ```
 
 ??? quote "`allocate` — src/rwa_calc/engine/securitisation/allocator.py:129"
@@ -3379,14 +3379,14 @@ Last generated: 2026-12-17.
     --8<-- "src/rwa_calc/engine/crm/expressions.py:416:436"
     ```
 
-??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:157"
+??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:158"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:152:420"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:153:421"
     ```
 
-??? quote "`record_guarantor_model_permission_misses` — src/rwa_calc/engine/crm/guarantor_eligibility.py:564"
+??? quote "`record_guarantor_model_permission_misses` — src/rwa_calc/engine/crm/guarantor_eligibility.py:565"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:563:641"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:564:642"
     ```
 
 ??? quote "`finalise_sa_equivalent` — src/rwa_calc/engine/crm/sa_equivalent.py:162"
@@ -3475,17 +3475,17 @@ Last generated: 2026-12-17.
 
 ### PS1/26, paragraph 194 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:156"
+??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:157"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:152:420"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:153:421"
     ```
 
 
 ### PS1/26, paragraph 201 — PRA Rulebook: CRR Firms: (CRR) Instrument 2026
 
-??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:155"
+??? quote "`assign_guarantor_approach` — src/rwa_calc/engine/crm/guarantor_eligibility.py:156"
     ```python
-    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:152:420"
+    --8<-- "src/rwa_calc/engine/crm/guarantor_eligibility.py:153:421"
     ```
 
 

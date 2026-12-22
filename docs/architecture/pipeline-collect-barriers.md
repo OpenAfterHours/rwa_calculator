@@ -49,9 +49,9 @@ one `EdgeEvent` per branch; the calc stage invokes it through the sealing wrappe
   `CalculationConfig` and no stage edge, such as the reporting generators reading a
   finished results parquet — the sanctioned form is `materialise_frame`
   (`engine/materialise.py:167`): the in-memory half only, no spill decision and no
-  `EdgeEvent`. The same form serves **inside** the engine for a small dimension frame
-  that is not a pipeline plan and that many consumers read — the two collateral
-  materialisations in the CRM stage (see the intra-stage table below). Both functions
+  `EdgeEvent`. The same form serves **inside** the engine for a frame that many
+  consumers in one stage read: the small collateral frames in the CRM stage, and the
+  frames listed under [Shared sub-plans run once](#shared-sub-plans-run-once). Both functions
   live in `materialise.py`, which is the check's sole allowlist entry; neither the
   pattern nor a new allowlist entry belongs anywhere else.
   `materialise_frame` is **not** a free win and is not the default: it materialises the
@@ -229,7 +229,7 @@ fires none itself.
 
 | Label | Location | When it fires | What it bounds |
 |---|---|---|---|
-| `hierarchy_exit` | `engine/stages/hierarchy.py` (`run`, via `materialise_sealed_edge`) | Every run, after the securitisation lookup is attached | The hierarchy unify/enrich plan (measured ≈1,586 nodes at 10k) crossing to the CCR stage / Classifier |
+| `hierarchy_exit` | `engine/stages/hierarchy.py` (`run`, via `materialise_sealed_edge`) | Every run, after the securitisation lookup is attached | The hierarchy enrichment plan (38 nodes; 1,573 before the unified exposures were [collected once](#shared-sub-plans-run-once)) crossing to the CCR stage / Classifier |
 | `ccr_exit` | `engine/stages/ccr.py` (`run`) | Only when `data.ccr` is present (the stage fn no-ops otherwise) | The `diagonal_relaxed` concat of synthetic SA-CCR exposure rows onto the hierarchy output |
 | `classifier_exit` | `engine/classify/classifier.py` (producer-side, in `classify`) | Every run | The classification flag/subtype/approach chain; the diagnostic emits below it read in-memory data, and CRM receives an eager-backed frame |
 | `crm_post_ead` | `engine/crm/processor.py` (`_run_ead_pipeline`) | Every run | **First sanctioned intra-stage checkpoint** — the provisions → CCF → init-EAD chain; the collateral step builds several small lookups from this frame, and without the checkpoint each lookup collect re-executes that chain (A/B-measured 35–52% full-pipeline cost; see next section) |
@@ -284,6 +284,51 @@ ceiling tests cover all three. Recheck their performance on each Polars upgrade.
   synthetic F-IRB loans and from 4.607 s to 4.167 s on 30,001 loans with 20,000
   facilities. The ledger, output floor and expected loss matched exactly.
   The extra in-memory frame can affect peak usage on wider books.
+
+---
+
+## Shared Sub-Plans Run Once
+
+A stage edge stops a plan crossing a stage boundary. Inside a stage, a frame that
+several expressions read is still copied into each reader's plan. Polars removes some
+of those copies (`comm_subplan_elim`) and gives up on others without saying so, and
+`.cache()` keeps the copies in the plan. Four places therefore collect such a frame
+once. They record no `EdgeEvent`, and they stay in memory in spill mode.
+
+| Frame | Where | Why |
+|---|---|---|
+| The unified exposures | `engine/hierarchy/unify.py::unify_exposures`, at its return | The enrichment that follows reads them many times. On the book below the hierarchy-exit plan held 3,402 joins and scanned `facility_mappings` 480 times |
+| The numbered exposures | `engine/classify/permissions.py::resolve_model_permissions` | The match against `model_permissions` gives each row one copy per permission of its model. It now runs on the key columns alone, and only the verdict is joined back |
+| The numbered guarantee legs | `engine/crm/guarantor_eligibility.py::_resolve_guarantor_model_rows` | The row number is a join key, so both sides must see one numbering |
+| The colliding references, the facility-mapping edges, the undrawn rows and the resolved pointers | `contracts/validation.py::_collected_once` (`contracts` may not import `engine`) | The referential gate's plan held 1,028 joins over the same few input tables |
+
+**A row number is a key only if it is assigned once.** `with_row_index` followed by a
+join back on that number reads the upstream plan twice. If the plan runs twice, and any
+join in it promises no row order, the two numberings can differ, and one row's verdict
+lands on another with every row count intact. While this change was being made, 84 of
+39,953 rows changed RWA that way. Collect the numbered frame before both reads.
+`tests/unit/test_row_number_joins.py` holds both resolvers to that.
+
+Two other places number rows and join back on the number without collecting first:
+`engine/crm/simple_method.py` (`_fcsm_row`) and `engine/sa/re_obligor_rw.py`. Neither has
+been seen to go wrong.
+
+Measured 2026-12-22 on Polars 2.2.0 (4 cores, 16 GB, a synthetic book of 100,000
+counterparties and about 420,000 result rows, input and output included). Every column of
+the results is identical before and after, in all four runs.
+
+| Run | Before | After | Peak memory before | After |
+|---|---:|---:|---:|---:|
+| Basel 3.1 IRB | 38.7 s | 21.1 s | 6.7 GB | 4.7 GB |
+| CRR IRB | 33.6 s | 17.8 s | 6.5 GB | 4.6 GB |
+| Basel 3.1 SA | 35.7 s | 20.4 s | 3.5 GB | 3.5 GB |
+| CRR SA | 32.1 s | 16.0 s | 4.1 GB | 4.1 GB |
+
+The first row is the mean of two runs before and three after; the others are one run each.
+
+What keeps the copies from growing back: the `hierarchy_exit` plan-node ceiling
+([below](#plan-node-ceilings-and-recalibration)) and the join ceiling on the referential
+gate (`tests/contracts/test_referential_plan_size.py`).
 
 ---
 
@@ -391,6 +436,9 @@ on both versions — `crm_post_ead` 26, `crm_pre_guarantee_unified` 583, `crm_ex
 `irb_branch` 51 (100), `slotting_branch` 35 (59). Ceilings re-pinned at roughly 2x; the
 crash threshold on 2.2.0 is above 60,000 nodes (see
 [Why Eager Edges](#why-eager-edges-verified-mechanism-not-folklore)).
+
+Re-measured 2026-12-22, after the unified exposures were collected once: `hierarchy_exit`
+38, ceiling 80. The other edges did not move.
 
 **Recalibration procedure (required on every Polars upgrade):**
 

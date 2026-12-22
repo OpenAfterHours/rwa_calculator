@@ -1913,7 +1913,19 @@ def _colliding_references(
     from so the two cannot disagree. None when no namespace is supplied.
     """
     collisions = _namespace_collision_plan(frames, names)
-    return None if collisions is None else collisions.select("_value")
+    return None if collisions is None else _collected_once(collisions.select("_value"))
+
+
+def _collected_once(plan: pl.LazyFrame) -> pl.LazyFrame:
+    """Run a sub-plan that several later plans read, and hand back its rows.
+
+    Polars does not reliably share a sub-plan that each reader derives again, and
+    ``.cache()`` still leaves the plan inside every reader: the referential
+    integrity plan had grown to 1,028 joins over the same few input tables. The
+    rows kept are a few narrow key columns. ``engine.materialise`` holds the
+    pipeline's own form of this; ``contracts`` may not import ``engine``.
+    """
+    return pl.collect_all([plan])[0].lazy()
 
 
 def _unsuperseded(
@@ -2075,8 +2087,8 @@ def _reference_universe(
     Shared by the DQ005 gate and CRM010 (:func:`validate_collateral_links`);
     ``data/schemas.py`` holds one declaration per table it serves. ``undrawn``
     memoises the undrawn rows per target across the declarations of one
-    collect: the plan is built once and cached (``LazyFrame.cache``), so the
-    facility-forest walk runs once however many tables point at undrawn rows.
+    collect: they are collected when first needed (:func:`_collected_once`), so
+    the facility-forest walk runs once however many tables point at undrawn rows.
     """
     undrawn = {} if undrawn is None else undrawn
     parts: list[pl.LazyFrame] = []
@@ -2089,15 +2101,17 @@ def _reference_universe(
             checkable |= level.values
             if target.requires_headroom:
                 if target not in undrawn:
-                    undrawn[target] = _facility_undrawn_rows(
-                        frames,
-                        names,
-                        target,
-                        known.config,
-                        known.scope,
-                        known.facility_forest(frames, names),
-                        collided,
-                    ).cache()
+                    undrawn[target] = _collected_once(
+                        _facility_undrawn_rows(
+                            frames,
+                            names,
+                            target,
+                            known.config,
+                            known.scope,
+                            known.facility_forest(frames, names),
+                            collided,
+                        )
+                    )
                 keys = undrawn[target]
             else:
                 key = pl.col(target.column).cast(pl.String)
@@ -2195,8 +2209,10 @@ def _facility_undrawn_rows(
     configless loader call) confirms every bound row, leaving the finding to the
     configured call.
 
-    Lazy, and part of the shared collect: a few joins over the facility, mapping,
-    loan and contingent frames and the (already collected) forest.
+    The mapping edges are collected here (:func:`_collected_once`) because the
+    drawings, the ambiguity test and the rooted pairs all read them. The rest is
+    lazy: a few joins over the facility, loan and contingent frames, those edges
+    and the (already collected) forest.
     """
     empty = pl.LazyFrame(
         schema={"_value": pl.String, "_confirmed": pl.Boolean, "_target_bound": pl.Boolean}
@@ -2208,7 +2224,7 @@ def _facility_undrawn_rows(
         return empty
     facility = _facility_attributes(facilities, fac_cols, target, scope)
     roots = forest.root_frame()
-    edges = _facility_mapping_edges(frames, names, collided, forest)
+    edges = _collected_once(_facility_mapping_edges(frames, names, collided, forest))
     ambiguity = _drawing_ambiguity(edges, roots)
     direct = _facility_drawings(frames, names, edges).join(
         ambiguity, on=["_type", "_child"], how="left"
@@ -3200,7 +3216,7 @@ def _polymorphic_plans(
     )
     supplied = rows.filter(pl.col("_value").is_not_null())
     dropped = supplied.filter(pl.col("_read_as").is_null())
-    matched = (
+    matched = _collected_once(
         _with_engine_key(
             supplied.filter(pl.col("_read_as").is_in(sorted(checkable))),
             "_value",

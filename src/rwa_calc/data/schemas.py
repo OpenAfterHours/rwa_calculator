@@ -3648,6 +3648,91 @@ TABLE_SCHEMAS: dict[str, dict[str, ColumnSpec]] = {
     "sft.collateral": SFT_COLLATERAL_SCHEMA,
 }
 
+#: What a firm can state about an exposure whether it books it as a loan, a contingent
+#: or a facility, and the engine prices the same way on all three: a default (CRR
+#: Art. 178) and the purchased-receivables pool inputs (Art. 160(2), 160(6) and
+#: 161(1)(e)-(g); the loss estimates are rates, not amounts). The hierarchy stage
+#: (``unify``, ``facility_undrawn``) projects these names from each table, and
+#: ``tests/integration/test_same_facts_same_capital.py`` holds the three to one answer.
+FACTS_OF_ANY_EXPOSURE: tuple[str, ...] = (
+    "is_defaulted",
+    "purchased_receivables_subtype",
+    "el_estimate",
+    "el_dilution_estimate",
+)
+
+#: Columns no calculation or template reads, because they are a label, a key or a
+#: pointer to the firm's own records: ``{table: {column: why nothing reads it}}``.
+#: A fact that could change a figure does not belong here. Wire it, or list it in
+#: :data:`NOT_APPLIED_COLUMNS` so a firm that supplies it is told.
+#: ``tests/contracts/test_input_columns_reach_the_engine.py`` holds both lists to the
+#: engine, in both directions.
+INFORMATIONAL_COLUMNS: dict[str, dict[str, str]] = {
+    "loans": {"qualification_evidence_reference": "a pointer to the firm's own file"},
+    "counterparties": {
+        "counterparty_name": "a label",
+        "sector_code": "an industry label; the infrastructure and lending flags carry the facts",
+    },
+    "collateral": {
+        "qualification_evidence_reference": "a pointer to the firm's own file",
+        "posted_by_counterparty_reference": "who posted the item; the pledge itself is stated "
+        "by the beneficiary columns",
+    },
+    "guarantees": {
+        "is_collateralised_by_guarantor": "a description; look_through_election is what elects "
+        "the PS1/26 Art. 191A(2)(e) treatment",
+    },
+    "provisions": {"ifrs9_stage": "an accounting label; provision_type decides the treatment"},
+    "ciu_holdings": {"holding_reference": "a key that names the row in findings"},
+    "reporting_entities": {"lei": "an identifier; the filing package is given its own"},
+    "cva_hedges": {"cva_hedge_reference": "a key that names the row in findings"},
+    "ccr.trades": {
+        "is_long_settlement": "long settlement transactions take the same SA-CCR treatment",
+    },
+    "ccr.netting_sets": {
+        "netting_agreement_type": "a label; is_legally_enforceable decides recognition",
+    },
+    "ccr.margin_agreements": {
+        "governing_law": "a label; is_legally_enforceable decides recognition",
+    },
+    "ccr.failed_trades": {"instrument_class": "a label; no charge depends on it"},
+}
+
+#: Columns that state something a rule would act on and that this version accepts but
+#: does not apply: ``{table: {column: what happens instead}}``. A firm that supplies a
+#: value other than the default gets a DQ025 warning quoting the text, because an
+#: election that is silently not honoured reads as one that was.
+NOT_APPLIED_COLUMNS: dict[str, dict[str, str]] = {
+    "collateral": {
+        "credit_event_reduction": "the restructuring cut applies to credit protection only: "
+        "set includes_restructuring on the guarantee (CRR / PS1/26 Art. 216(1))",
+    },
+    "ccr.trades": {
+        "delta": "the supervisory delta is calculated from is_long and the option or tranche "
+        "terms (CRR Art. 279a)",
+        "payment_leg_index_id": "basis transactions are not put in a hedging set of their own "
+        "(CRR Art. 277a(2)); the trade stays in its asset class's ordinary set",
+    },
+    "ccr.margin_agreements": {
+        "is_segregated_im": "segregation is read from the margin itself: leave segregated "
+        "posted margin out of nica (CRR Art. 272(12a))",
+    },
+    "ccr.ccr_collateral": {
+        "haircut_override": "only the Art. 224 supervisory haircuts may be used (CRR "
+        "Art. 276(1)(d))",
+    },
+    "ccr.failed_trades": {
+        "is_repo_or_sec_lending": "the Art. 378 exclusion is not applied and the row is "
+        "charged: leave repos and securities lending out of this table",
+        "is_immaterial": "the Art. 379(2) 100% weight is not applied; the row takes the "
+        "standard Table 2 treatment",
+        "elect_cet1_deduction": "the Art. 379(3) deduction is not applied; the row keeps its "
+        "1,250% weight",
+        "system_wide_failure_waiver": "the Art. 380 waiver is not applied and the row is "
+        "charged: leave waived trades out of this table",
+    },
+}
+
 #: Natural key per table — the column whose value NAMES the offending row in a
 #: domain-violation error. Absent for tables with no single-column identity
 #: (the mapping tables); the gate then reports one aggregate error per column

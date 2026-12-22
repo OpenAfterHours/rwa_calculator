@@ -52,6 +52,7 @@ References:
 - PRA PS1/26 Art. 166A(5): revolving purchased-receivables commitments
 - PRA PS1/26 Art. 124(3) / Art. 124K: under-construction (ADC) flag
 - PRA PS1/26 Art. 162(2A)(k): revolving M via facility termination date
+- CRR Art. 160(2)/(6), 161(1)(e)-(g), 178: facts stated on the facility itself
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from watchfire import cites
 
+from rwa_calc.data.schemas import FACTS_OF_ANY_EXPOSURE
 from rwa_calc.engine.ccf import (
     build_product_to_risk_type_expr,
     commitment_to_issue_ccf_expression,
@@ -451,6 +453,11 @@ def _empty_facility_undrawn_frame() -> pl.LazyFrame:
             "source_exposure_reference": pl.String,
             "facility_termination_date": pl.Date,
             "effective_maturity": pl.Float64,
+            "is_defaulted": pl.Boolean,
+            "purchased_receivables_subtype": pl.String,
+            "el_estimate": pl.Float64,
+            "el_dilution_estimate": pl.Float64,
+            "original_maturity_years": pl.Float64,
         }
     )
 
@@ -813,6 +820,10 @@ def _undrawn_select_expressions() -> list[pl.Expr]:
         # Propagate facility reference for collateral allocation
         # This allows facility-level collateral to be linked to undrawn exposures
         pl.col("facility_reference").alias("source_facility_reference"),
+        *(pl.col(column) for column in FACTS_OF_ANY_EXPOSURE),
+        # CRR Annex I items 2(b)/3(b): the stated original maturity, which the CCF
+        # stage prefers to the dates.
+        pl.col("original_maturity_years"),
     ]
 
 
@@ -863,7 +874,9 @@ def _expand_mof_facility_undrawn(
       umbrella's True (:func:`_sub_residential_flag`), so a silent sub-line of a
       flagged mortgage umbrella is not moved off Row 4(b)'s 50%;
     - ``is_purchased_receivable_commitment`` (PS1/26 Art. 166A(5)),
-      ``is_short_term_trade_lc`` (CRR Art. 166(8)(b)) and ``obs_product``.
+      ``is_short_term_trade_lc`` (CRR Art. 166(8)(b)) and ``obs_product``;
+    - ``FACTS_OF_ANY_EXPOSURE``: its default flag (an umbrella's is already on it,
+      ``facility_default``) and its purchased-receivables pool inputs.
 
     The trade-LC flag reaches every consumer of it, read against the row's
     (umbrella's) dates: the Art. 162(3) one-day M floor on RESIDUAL maturity -
@@ -871,7 +884,7 @@ def _expand_mof_facility_undrawn(
     Art. 121(6)(b) exemption on ORIGINAL maturity.
 
     **Held on the umbrella pending the owner's decision:** ``value_date`` /
-    ``maturity_date`` (the CRR Annex I 2(b)/3(b) original-maturity split, and
+    ``maturity_date`` / ``original_maturity_years`` (the CRR Annex I 2(b)/3(b) original-maturity split, and
     IRB M), ``is_obs_commitment`` and ``ccf_modelled``. Under a committed,
     limited umbrella the headroom a sub takes is still the umbrella's commitment
     (the SF-02 rule below), so a shorter-dated or issued-item sub-line must not
@@ -991,6 +1004,7 @@ def _expand_mof_facility_undrawn(
         "is_purchased_receivable_commitment",
         "is_short_term_trade_lc",
         "obs_product",
+        *FACTS_OF_ANY_EXPOSURE,
     )
     # CRR Annex I / PS1/26 Table A1: a sub stating no risk_type is bucketed by
     # its own obs_product on the regime's map, exactly as the CCF stage fills a
@@ -1064,6 +1078,7 @@ def _expand_mof_facility_undrawn(
             pl.col("is_obs_commitment").alias("_parent_is_obs_commitment"),
             pl.col("value_date").alias("_parent_value_date"),
             pl.col("maturity_date").alias("_parent_maturity_date"),
+            pl.col("original_maturity_years").alias("_parent_original_maturity_years"),
             pl.col("is_uk_residential_mortgage_commitment").alias("_parent_resi_commitment"),
         ]
     )
@@ -1156,6 +1171,7 @@ def _expand_mof_facility_undrawn(
         "_parent_is_obs_commitment",
         "_parent_value_date",
         "_parent_maturity_date",
+        "_parent_original_maturity_years",
         "_parent_resi_commitment",
     ]
     sub_rows = (
@@ -1401,7 +1417,7 @@ def _sub_ranking_sa_ccf(table_a1_applies: bool) -> pl.Expr:
     ``is_obs_commitment`` (Table A1 row 5 vs row 3 residual), then
 
     - CRR (``table_a1_applies`` False): the Annex I 2(b)/3(b) original-maturity
-      split of an ``OC`` bucket, on the umbrella's dates;
+      split of an ``OC`` bucket, on the umbrella's stated tenor or its dates;
     - Basel 3.1: Table A1 Row 4(b) where the row's flag is True (the sub's own,
       or the umbrella's True filling a silent sub - :func:`_sub_residential_flag`),
       then the PS1/26 Art. 111(1)(c) lower-of against the sub's
@@ -1426,7 +1442,11 @@ def _sub_ranking_sa_ccf(table_a1_applies: bool) -> pl.Expr:
     if not table_a1_applies:
         return oc_original_maturity_ccf_expression(
             ccf,
-            original_maturity_days_expression("_parent_value_date", "_parent_maturity_date"),
+            original_maturity_days_expression(
+                "_parent_value_date",
+                "_parent_maturity_date",
+                stated_years_col="_parent_original_maturity_years",
+            ),
             risk_type_col="_sub_risk_type",
         )
     ccf = uk_residential_mortgage_ccf_expression(

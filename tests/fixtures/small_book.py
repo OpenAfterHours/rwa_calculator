@@ -142,7 +142,7 @@ def facility(reference: str, obligor: str, limit: float, **fields: Any) -> dict[
     }
 
 
-def internal_rating(obligor: str, pd: float, **fields: Any) -> dict[str, Any]:
+def internal_rating(obligor: str, pd: float | None, **fields: Any) -> dict[str, Any]:
     """The firm's own rating of a counterparty, from ``MODEL_ID``."""
     return {
         "rating_reference": f"INT-{obligor}",

@@ -130,7 +130,11 @@ def build_rating_inheritance_lazy(
     ).select(
         pl.col("counterparty_reference").alias("_ext_cp"),
         pl.col("cqs").alias("external_cqs"),
-        pl.col("rating_is_issue_specific").alias("external_rating_is_issue_specific"),
+        # PS1/26 Art. 139(2B): a rating inferred from a related entity or issue is not
+        # "directly applicable", whichever of the two provenance flags says so.
+        (pl.col("rating_is_issue_specific") & pl.col("rating_is_inferred").ne_missing(True)).alias(
+            "external_rating_is_issue_specific"
+        ),
     )
 
     # Materialise the per-counterparty best-rating aggregates before joining.

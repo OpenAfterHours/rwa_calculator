@@ -807,6 +807,7 @@ def _join_guarantor_irb_permission(
         {
             GUARANTOR_MODEL_ID: ColumnSpec(pl.String, required=False),
             GUARANTOR_FSE_FLAG: ColumnSpec(pl.Boolean, required=False),
+            GUARANTOR_OWN_ASSETS: ColumnSpec(pl.Float64, required=False),
             GUARANTOR_APPLY_FI_SCALAR: ColumnSpec(pl.Boolean, required=False),
         },
         present=schema_names,

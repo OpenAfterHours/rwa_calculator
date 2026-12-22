@@ -44,6 +44,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import polars as pl
+import polars.selectors as cs
 from watchfire import cites
 
 from rwa_calc.contracts.errors import ERROR_MATURITY_MISMATCH, crm_warning
@@ -1303,7 +1304,10 @@ def protected_exposure_amount_expr() -> pl.Expr:
     is shared pro rata to exposure amount, capping it at the pool's total caps
     every member's share at that member's own amount.
     """
-    flagged = pl.col("is_airb_model_collateral").eq_missing(True)
+    # Netting deposits alone reach here without the flag: no internal model values them.
+    flagged = pl.coalesce(
+        cs.by_name("is_airb_model_collateral", require_all=False), pl.lit(None, dtype=pl.Boolean)
+    ).eq_missing(True)
 
     def _pool_total(level: str) -> pl.Expr:
         pool = (

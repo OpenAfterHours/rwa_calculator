@@ -58,7 +58,6 @@ from rwa_calc.contracts.errors import (
     ERROR_OWN_ISSUE_COLLATERAL,
     crm_warning,
 )
-from rwa_calc.data.column_spec import ColumnSpec, ensure_columns
 from rwa_calc.domain.enums import CRMCollateralMethod
 from rwa_calc.engine.ccf import CCFCalculator
 from rwa_calc.engine.crm import collateral as collateral_mod
@@ -352,9 +351,8 @@ def _join_collateral_to_lookups(
         )
 
     # 3 left joins — each adds level-specific EAD, currency, maturity columns
-    airb_flag = {"is_airb_model_collateral": ColumnSpec(pl.Boolean, required=False)}
     collateral = join_items_to_level_lookups(
-        ensure_columns(collateral, airb_flag, present=coll_schema.names()),
+        collateral,
         [
             (direct_lookup, "_ben_ref_direct"),
             (facility_lookup, "_ben_ref_facility"),

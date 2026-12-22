@@ -23,6 +23,7 @@ References:
 - CRR Art. 166: exposure value components (drawn / undrawn / contingent)
 - CRR Art. 223(5): FCCM exposure volatility haircut (HE) inputs
 - CRR Art. 159(1)(c)/(d): Pool B inputs (AVAs, other own-funds reductions)
+- CRR Art. 178 / PS1/26 Art. 178: default flagged on a facility (``facility_default``)
 - CRR Art. 230-231: facility-level collateral cascade (ancestor closure)
 - PRA PS1/26 Art. 111(1) Table A1 Row 4(b) / Art. 166A(5): commitment flags
 - PRA PS1/26 Art. 124(3) / Art. 124K: under-construction (ADC) flag
@@ -39,10 +40,15 @@ import polars as pl
 from rwa_calc.data.schemas import (
     DISREGARDED_ENGINE_ONLY_RISK_TYPES,
     DISREGARDED_RISK_TYPE_PREFIX,
+    FACTS_OF_ANY_EXPOSURE,
 )
 from rwa_calc.engine.hierarchy.enrich import (
     attach_counterparty_rating,
     propagate_facility_qrre_columns,
+)
+from rwa_calc.engine.hierarchy.facility_default import (
+    attach_facility_default,
+    with_inherited_default,
 )
 from rwa_calc.engine.hierarchy.facility_fx import build_facility_fx
 from rwa_calc.engine.hierarchy.facility_undrawn import calculate_facility_undrawn
@@ -138,6 +144,11 @@ def unify_exposures(
     facility_mappings = resolve_exposure_mappings(
         facility_mappings, facility_edges, facility_root_lookup
     )
+    ancestor_lists = build_facility_ancestor_closure(facility_mappings, edges=facility_edges)
+    if facilities is not None:
+        # CRR / PS1/26 Art. 178: a facility in default takes every line under it,
+        # before the undrawn rows and the MOF sub-rows read the flag.
+        facilities = with_inherited_default(facilities, ancestor_lists)
     facility_undrawn = calculate_facility_undrawn(
         facilities,
         loans,
@@ -171,8 +182,10 @@ def unify_exposures(
     # and counterparty rating fields needed by downstream stages.
     exposures = pl.concat(exposure_frames, how="diagonal_relaxed")
     exposures = _join_facility_metadata(
-        exposures, facility_mappings, facility_root_lookup, facility_edges
+        exposures, facility_mappings, facility_root_lookup, ancestor_lists
     )
+    if facilities is not None:
+        exposures = attach_facility_default(exposures, facilities)
     if (
         facilities is not None
         and config is not None
@@ -395,15 +408,6 @@ def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
             ("property_type", pl.String),
             ("has_income_cover", pl.Boolean),
             ("is_qualifying_re", pl.Boolean),
-            ("is_defaulted", pl.Boolean),
-            # PRA PS1/26 Art. 161(1)(e)/(f)/(g): purchased receivables F-IRB LGD subtype.
-            ("purchased_receivables_subtype", pl.String),
-            # CRR Art. 160(2)/(6) top-down PD inputs for purchased corporate
-            # receivables (EL rates, not amounts). The classify stage derives the
-            # Art. 160(2)(a)/(b) / 160(6) PD from these before the IRB approach gate
-            # reads ``internal_pd``, so they must survive the unified select.
-            ("el_estimate", pl.Float64),
-            ("el_dilution_estimate", pl.Float64),
             # CRR Art. 223(5) FCCM exposure volatility haircut (HE) inputs — used
             # by the CRM engine to gross up E by (1 + HE) when the exposure is
             # itself a debt security (typically SFTs lending out a bond). The CRM
@@ -420,8 +424,13 @@ def _coerce_loans_to_unified(loans: pl.LazyFrame) -> pl.LazyFrame:
             # Pool B would silently lose components (c) and (d).
             ("ava_amount", pl.Float64),
             ("other_own_funds_reductions", pl.Float64),
+            # PS1/26 Art. 123B(2): the currency-hedge attestation and the share of
+            # each instalment the hedge covers, read by the SA multiplier.
+            ("is_hedged", pl.Boolean),
+            ("hedge_coverage_ratio", pl.Float64),
         )
     )
+    loan_select_exprs.extend(pl.col(column) for column in FACTS_OF_ANY_EXPOSURE)
     # The loader already seals both optional lease inputs as typed columns.
     return loans.select(loan_select_exprs)
 
@@ -551,6 +560,17 @@ def _coerce_contingents_to_unified(
             pl.lit(None).cast(pl.String).alias("netting_agreement_reference"),
             # facility_termination_date is facility-level; inherited via facility join later
             pl.lit(None).cast(pl.Date).alias("facility_termination_date"),
+            # Facts of the exposure, not of its conversion factor, so drawn (ONB) and
+            # undrawn (OFB) rows carry them alike, exactly as a loan does.
+            *(pl.col(column) for column in FACTS_OF_ANY_EXPOSURE),
+            pl.col("has_income_cover"),
+            # CRR Art. 223(5): the exposure volatility haircut inputs, for a
+            # contingent that is itself a security (see _coerce_loans_to_unified).
+            pl.col("exposure_collateral_type"),
+            pl.col("exposure_security_cqs"),
+            pl.col("exposure_security_residual_maturity_years"),
+            # CRR Annex I items 2(b)/3(b): the stated original maturity.
+            pl.col("original_maturity_years"),
         ]
     )
 
@@ -559,7 +579,7 @@ def _join_facility_metadata(
     exposures: pl.LazyFrame,
     facility_mappings: pl.LazyFrame,
     facility_root_lookup: pl.LazyFrame,
-    facility_edges: pl.DataFrame | None = None,
+    ancestor_lists: pl.LazyFrame,
 ) -> pl.LazyFrame:
     """Attach ``parent_facility_reference``, ``exposure_has_parent``,
     ``root_facility_reference``, and ``facility_hierarchy_depth`` to the
@@ -612,12 +632,11 @@ def _join_facility_metadata(
         ]
     )
 
-    # Attach the facility ancestor closure (parent + every ancestor up to the
-    # root, incl. self) so the CRM stage can cascade facility-level collateral
+    # Attach the facility ancestor closure (``ancestor_lists``: parent + every
+    # ancestor up to the root, incl. self) so the CRM stage can cascade facility-level collateral
     # down nested facility hierarchies. Facilities absent from the closure
     # (roots / single-level) fall back to the 1-element [parent] list, which
     # makes the CRM cascade reduce to the legacy single-level allocation.
-    ancestor_lists = build_facility_ancestor_closure(facility_mappings, edges=facility_edges)
     exposures = (
         exposures.join(
             ancestor_lists.select(

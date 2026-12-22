@@ -884,6 +884,28 @@ def _hierarchy_resolved_columns() -> dict[str, EdgeColumn]:
         "exposure_security_residual_maturity_years": EdgeColumn(dtype=pl.Float64),
         "ava_amount": EdgeColumn(dtype=pl.Float64, citation=_CITE_CRR_159),
         "other_own_funds_reductions": EdgeColumn(dtype=pl.Float64, citation=_CITE_CRR_159),
+        # Inputs read by the CCF stage and the SA calculator. Undeclared, this seal
+        # stripped them and the reader's ``in cols`` guard answered "not supplied" for
+        # every firm. Optional, because CCR / SFT synthetic rows carry none of them.
+        "original_maturity_years": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="CRR Art. 111(1), Annex I items 2(b) and 3(b)",
+            null_meaning="null = no original maturity stated; readers fall back to "
+            "maturity_date - value_date",
+        ),
+        "is_hedged": EdgeColumn(
+            dtype=pl.Boolean,
+            required=False,
+            citation="PS1/26 Art. 123B(2)",
+            null_meaning="null = a row whose input table has no hedge field; read as unhedged",
+        ),
+        "hedge_coverage_ratio": EdgeColumn(
+            dtype=pl.Float64,
+            required=False,
+            citation="PS1/26 Art. 123B(2)(a)(ii)",
+            null_meaning="null = no coverage stated; read as none, never as hedged",
+        ),
         "original_counterparty_reference": EdgeColumn(dtype=pl.String),
         "mof_risk_type_source": EdgeColumn(dtype=pl.String),
         # Facility-share candidate fan-out (firm policy, not regulation — see

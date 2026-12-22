@@ -60,11 +60,13 @@ from rwa_filer.workflow.signoff import read_signoff, signoff_path
 from rwa_filer.xbrl.writer import InstanceOptions, UnwritableReturnError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from datetime import datetime
 
     from rwa_filer.boe.engine import RuleResult
     from rwa_filer.dash.workspace import OpenedReturn, WorkingReturn, Workspace
     from rwa_filer.progress import ProgressCallback
+    from rwa_filer.readers.detail import Cell
     from rwa_filer.validate.returns import RuleReport
     from rwa_filer.workflow.adjustments import AppliedAdjustment
     from rwa_filer.workflow.ledger import LedgerEntry
@@ -183,7 +185,7 @@ class BuildView:
 
 @dataclass(frozen=True)
 class FilingPage:
-    """The Build & sign off page."""
+    """The File page."""
 
     drafts: tuple[AppliedAdjustment, ...]
     draft_problem: str | None
@@ -198,36 +200,44 @@ def draft_adjustment(  # noqa: PLR0913 - one keyword per field of the override f
     workspace: Workspace,
     opened: OpenedReturn,
     *,
-    cell: tuple[str, str | None, str | None, str, str],
+    cell: Cell,
     value: str,
     remove: bool,
     reason: str,
     data_type: str,
+    also: Sequence[Cell] = (),
 ) -> Adjustment:
     """Draft an override of ``cell`` for ``opened``, after checking it applies.
+
+    ``also`` is the other cells the return reports the same figure in: they are
+    given the same value, each by an override of its own, or none is drafted.
 
     Raises:
         ValueError: the value is not of the cell's type, or the override —
             together with those already drafted — could not be applied
             (``AdjustmentError`` is a ``ValueError``).
     """
-    table, sheet, open_key, row, column = cell
     number, text = (None, None) if remove else parse_value(value, data_type)
-    adjustment = Adjustment(
-        table=table,
-        row=row,
-        column=column,
-        reason=reason.strip(),
-        sheet=sheet,
-        open_key=open_key,
-        value=number,
-        text_value=text,
-        remove=remove,
-    )
-    others = [item for item in workspace.adjustments(opened.return_id) if item.cell != cell]
-    apply_adjustments(opened.ret, [*others, adjustment])
-    workspace.set_adjustment(opened.return_id, adjustment)
-    return adjustment
+    cells = tuple(dict.fromkeys((cell, *also)))
+    adjustments = [
+        Adjustment(
+            table=table,
+            row=row,
+            column=column,
+            reason=reason.strip(),
+            sheet=sheet,
+            open_key=open_key,
+            value=number,
+            text_value=text,
+            remove=remove,
+        )
+        for table, sheet, open_key, row, column in cells
+    ]
+    others = [item for item in workspace.adjustments(opened.return_id) if item.cell not in cells]
+    apply_adjustments(opened.ret, [*others, *adjustments])
+    for adjustment in adjustments:
+        workspace.set_adjustment(opened.return_id, adjustment)
+    return adjustments[0]
 
 
 def parse_value(text: str, data_type: str) -> tuple[float | None, str | None]:
@@ -336,7 +346,7 @@ def filing_page(
     verify: bool = False,
     review: ReviewFilter = SHOW_ALL,
 ) -> FilingPage:
-    """The Build & sign off page for ``working``, with what its drafted overrides change."""
+    """The File page for ``working``, with what its drafted overrides change."""
     opened = working.opened
     builds = workspace.builds(opened.return_id)
     latest = _build_view(len(builds) - 1, builds[-1], verify=verify) if builds else None

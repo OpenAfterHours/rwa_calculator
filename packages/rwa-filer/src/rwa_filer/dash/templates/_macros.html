@@ -3,7 +3,6 @@
 {%- macro icon(name) -%}
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0">
 {%- if name == "open" -%}<path d="M3 6h6l2 2h10v11H3z"></path>
-{%- elif name == "overview" -%}<path d="M4 20V13M10 20V5M16 20v-9M21 20H3"></path>
 {%- elif name == "rules" -%}<path d="M10 6h10M10 12h10M10 18h10M4 6l1.2 1.2L7.5 5M4 12l1.2 1.2 2.3-2.2M4 18l1.2 1.2 2.3-2.2"></path>
 {%- elif name == "templates" -%}<path d="M3 4h18v16H3zM3 10h18M3 15h18M9 4v16M15 4v16"></path>
 {%- elif name == "filing" -%}<path d="M12 3l7 3v6c0 4.4-3 7.4-7 9-4-1.6-7-4.6-7-9V6z"></path><path d="M9 12l2 2 4-4"></path>
@@ -104,7 +103,7 @@
   <div class="cells" aria-label="Cells on the template grid">
     {% for address in failure.addresses[:24] %}
     {% set is_here = here is not none and (address.table, address.sheet, address.open_key, address.row, address.column) == here %}
-    <a href="{{ link(grid_url, table=address.table, sheet=address.sheet or '', key=address.open_key or '', row=address.row, col=address.column, focus=rule_id) }}"{% if not address.reported %} class="empty" title="Not reported: read at its default"{% endif %}{% if is_here %} aria-current="true"{% endif %}>{{ address.table }}{% if address.sheet %} z{{ address.sheet }}{% endif %}{% if address.open_key %} {{ address.open_key }}{% endif %} r{{ address.row }} c{{ address.column }}</a>
+    <a href="{{ link(grid_url, table=address.table, sheet=address.sheet or '', key=address.open_key or '', row=address.row, col=address.column, rule=rule_id) }}"{% if not address.reported %} class="empty" title="Not reported: read at its default"{% endif %}{% if is_here %} aria-current="true"{% endif %}>{{ address.table }}{% if address.sheet %} z{{ address.sheet }}{% endif %}{% if address.open_key %} {{ address.open_key }}{% endif %} r{{ address.row }} c{{ address.column }}</a>
     {% endfor %}
     {% if failure.addresses | length > 24 %}<span class="small muted">and {{ failure.addresses | length - 24 }} more</span>{% endif %}
   </div>

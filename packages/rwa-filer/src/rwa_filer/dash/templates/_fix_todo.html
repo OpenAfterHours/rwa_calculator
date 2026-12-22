@@ -1,0 +1,176 @@
+{#- The whole list of what is left to do, and under it what was checked. -#}
+<section class="fix-head" id="verdict" data-verdict="{{ 'submittable' if view.submittable else 'blocked' }}" aria-label="Verdict">
+  <h1>{{ todo.headline }}</h1>
+  <p class="lead">{{ todo.lead }}</p>
+  {% if todo.bar | length > 1 %}
+  <div class="kind-bar" role="img" aria-label="{% for part in todo.bar %}{{ part.count }} {{ part.label }}{{ ', ' if not loop.last }}{% endfor %}">
+    {% for part in todo.bar %}<div style="flex-grow: {{ part.count }}"><span class="fill kind-{{ part.kind }}"></span><span class="small"><b>{{ part.count | count }}</b> {{ part.label }}</span></div>{% endfor %}
+  </div>
+  {% endif %}
+  <p class="verdict-line" id="validation-status" data-status="{{ view.status }}"><strong>{% if view.submittable %}Nothing found blocks submission.{% else %}Blocked: {{ view.blocking | count }} finding{{ "s" if view.blocking != 1 }} would make the gateway reject this return.{% endif %}</strong> Validation status: {{ view.status_line }}</p>
+</section>
+
+{% if view.shortfall %}
+<div class="callout callout-warn" id="shortfall"><div class="body"><div class="title">Not checked well enough</div><p>{{ view.shortfall.message }}</p></div></div>
+{% endif %}
+
+{% for item in todo.sections %}{{ breaks.section(item, rid) }}{% endfor %}
+{% if todo.untried %}
+<p class="muted small" id="untried">This return breaks more rules than could be traced to a figure in the time allowed, so some of the breaks above may still share one wrong figure. Correct the ones shown first; the rest are traced again afterwards.</p>
+{% endif %}
+{% if filtered.hidden %}
+<p class="muted small" id="hidden-breaks">{{ filtered.hidden | count }} break{{ "s are" if filtered.hidden != 1 else " is" }} hidden by <a href="#review-filters">the review filters</a>. They still count towards the verdict.</p>
+{% endif %}
+
+{% if working.applied %}
+<section class="todo" id="corrected" aria-labelledby="corrected-title">
+  <header><h2 id="corrected-title">Corrected in draft</h2><p class="muted">Applied when the file is built, and recorded with your reason.</p></header>
+  <div class="todo-list">
+  {% for item in working.applied %}
+    {% set a = item.adjustment %}
+    <div class="todo-row figures">
+      <span class="todo-what"><strong>{{ filtered.findings.name(a.cell).figure }}{% if filtered.findings.name(a.cell).sheet %}, {{ filtered.findings.name(a.cell).sheet }}{% endif %}</strong><span class="muted"><a href="{{ link(base ~ '/templates', place(a.cell)) }}">{{ filtered.findings.address_text(a.cell) }}</a> · “{{ a.reason }}”</span></span>
+      <span class="todo-figure"><small>As opened</small><b>{{ item.before | figure }}</b></span>
+      <span class="todo-figure"><small>Now</small><b>{{ item.after | figure }}</b></span>
+      <form method="post" action="{{ base }}/adjustments/drop">
+        {% for name, value in place(a.cell).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<input type="hidden" name="next" value="{{ base }}">
+        <button class="btn btn-small" type="submit">Undo</button>
+      </form>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if view.missing %}
+<details class="more" id="missing-templates">
+  <summary><strong>{{ view.missing_rules | count }} rule{{ "s" if view.missing_rules != 1 }} did not run</strong> because {{ "they read" if view.missing_rules != 1 else "it reads" }} {{ view.missing | length }} template{{ "s" if view.missing | length != 1 }} this return does not hold. Check that you do not owe {{ "them" if view.missing | length != 1 else "it" }}.</summary>
+  <p class="small muted" style="margin: 0">Rules check the templates reported here against these, so none of those rules ran. The gateway does not run them either while a template is not filed, so the return can be accepted unchecked, and without these figures. Load each one the firm is required to report; a negative filing indicator records one it is not.</p>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th scope="col">Template</th><th scope="col">Title</th><th scope="col" class="num">Rules not run</th><th scope="col">Checked against</th><th scope="col"><span class="visually-hidden">Rules</span></th></tr></thead>
+      <tbody>
+      {% for item in view.missing %}
+      <tr>
+        <td class="code">{{ item.code }}</td>
+        <td>{{ item.title }}</td>
+        <td class="num">{{ item.rules | count }}</td>
+        <td class="mono small">{{ item.linked_from | join(", ") }}</td>
+        <td class="num" style="white-space: nowrap"><a href="{{ link(rules_url, status='NOT_EVALUATED', template=item.code) }}">Its rules</a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endif %}
+
+
+<section class="todo" id="check" aria-labelledby="check-title">
+  <div class="check-head">
+    <div>
+      <h2 id="check-title">What was checked</h2>
+      <p class="muted">{{ view.executed | count }} of {{ view.enforced | count }} enforced rules ran on {{ current.ret.facts.height | count }} figures in {{ view.templates | length }} template{{ "s" if view.templates | length != 1 }}. Entity <span class="mono">{{ header.entity_identifier }}</span> ({{ header.scheme_name }}) · taxonomy {{ current.pack.info.version }} · opened {{ current.opened_at | moment }}</p>
+    </div>
+    <div class="btn-row">
+      {% if agent_enabled %}
+      <form method="post" action="{{ base }}/sharing">
+        <button class="btn" name="shared" value="{{ 'no' if shared else 'yes' }}">{{ 'Stop sharing with agent' if shared else 'Share with agent' }}</button>
+      </form>
+      {% endif %}
+      <a class="btn" id="evidence-download" href="{{ base }}/evidence.jsonl" title="Every rule outcome, evaluation and comparison behind this verdict, as JSON Lines">Download evidence</a>
+    </div>
+  </div>
+
+{% if view.structure %}
+<details class="more" id="structure-findings"{% if not view.errors %} open{% endif %}>
+  <summary><strong>{{ view.structure | length | count }} structure finding{{ "s" if view.structure | length != 1 }}</strong></summary>
+  <p class="small muted">What the taxonomy cannot express. A return with any of these cannot be filed. A file written anyway, on <a href="{{ base }}/filing#build">the File page</a>, leaves out the cells they name and lists them.</p>
+  {{ structure_findings(view.structure, rid, grid_findings) }}
+</details>
+{% endif %}
+
+<details class="more" id="coverage">
+  <summary><strong>Which rules ran, and why the others did not</strong></summary>
+  <p style="margin: 0"><span class="small muted">{% if view.rule_book %}rule book <span class="mono">{{ view.rule_book }}</span> · {{ view.enforced | count }} rules enforced for {{ header.module }}{% else %}no rule book is packaged for {{ header.module }}: only the structure was checked{% endif %}</span></p>
+  {% if view.enforced %}
+  <div class="bar" role="img" aria-label="{{ view.status_counts['PASS'] }} passed, {{ view.status_counts['FAIL'] }} failed, {{ view.status_counts['NOT_EVALUATED'] }} not evaluated">
+    <span class="pass" style="width: {{ '%.2f' | format(view.share('PASS')) }}%"></span>
+    <span class="fail{{ ' none' if not view.status_counts['FAIL'] }}" style="width: {{ '%.2f' | format(view.share('FAIL')) }}%"></span>
+  </div>
+  <div class="legend">
+    <span><span class="swatch" style="background: var(--pass)"></span><strong>{{ view.status_counts['PASS'] | count }}</strong> passed</span>
+    <span><span class="swatch" style="background: var(--fail)"></span><strong>{{ view.status_counts['FAIL'] | count }}</strong> failed</span>
+    <span><span class="swatch" style="background: var(--ne)"></span><strong>{{ view.status_counts['NOT_EVALUATED'] | count }}</strong> not evaluated</span>
+  </div>
+  {% if view.reasons %}
+  <div class="reasons">
+    {% for reason, number, text in view.reasons %}
+    <a class="reason" href="{{ link(rules_url, status='NOT_EVALUATED') }}" style="color: var(--fg)"><div class="mono small muted">{{ reason }}</div><div><strong>{{ number | count }}</strong> rule{{ "s" if number != 1 }}: {{ text }}</div></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+  <p class="small muted" style="margin: 0">“No breaks” only means something when rules ran, so this page always shows what could not be checked and why.</p>
+</details>
+
+<details class="more" id="templates">
+  <summary><strong>The {{ view.templates | length }} template{{ "s" if view.templates | length != 1 }} in this return</strong></summary>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th scope="col">Template</th><th scope="col">Title</th><th scope="col" class="num">Facts</th><th scope="col" style="width: 190px">Rules on it</th><th scope="col">Result</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+      <tbody>
+      {% for item in view.templates %}
+      <tr>
+        <td class="code">{{ item.code }}</td>
+        <td>{{ item.title }}</td>
+        <td class="num">{{ item.cells | count }}</td>
+        <td>
+          {% if item.rules %}
+          <div class="bar thin" role="img" aria-label="{{ item.passed }} passed, {{ item.failed }} failed, {{ item.not_evaluated }} not evaluated"><span class="pass" style="width: {{ '%.1f' | format(100 * item.passed / item.rules) }}%"></span><span class="fail{{ ' none' if not item.failed }}" style="width: {{ '%.1f' | format(100 * item.failed / item.rules) }}%"></span></div>
+          <div class="small muted" style="margin-top: 4px">{{ item.passed }} passed · {{ item.failed }} failed · {{ item.not_evaluated }} not evaluated</div>
+          {% else %}<span class="small muted">no rule reads it</span>{% endif %}
+        </td>
+        <td>{% if item.visible_failed %}<a class="chip chip-fail" href="{{ link(rules_url, template=item.code) }}">{{ item.visible_failed }} break{{ "s" if item.visible_failed != 1 }}</a>{% elif item.failed %}<span class="chip chip-ne">no visible breaks</span>{% else %}<span class="chip chip-pass">no breaks</span>{% endif %}</td>
+        <td class="num">{% if item.tables %}<a href="{{ link('/returns/' ~ current.return_id ~ '/templates', table=item.tables[0]) }}">View</a>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+
+</section>
+
+{% if breakdown %}
+<section class="panel" id="breakdown">
+  <div class="panel-head">
+    <h2>{% if breakdown.group_code %}Validated group {{ breakdown.group_code }} · {{ breakdown.group_rows | count }} facts{% else %}Summed from {{ breakdown.rows_summed | count }} row{{ "s" if breakdown.rows_summed != 1 }}{% endif %}</h2>
+    <a class="small" href="/returns/{{ current.return_id }}/investigate">Where the breaks come from</a>
+  </div>
+  <p class="small muted" style="margin: 0">{% if breakdown.group_code %}The remaining {{ breakdown.rows_summed | count }} unit rows are available for investigation.{% else %}Rows of <span class="mono">{{ breakdown.file }}</span> for the same cell are added together, and the sum is the figure validated and filed. The rows are kept, so any figure can be split by {{ breakdown.dimensions | map("first") | join(" or ") }}.{% endif %}</p>
+  <div class="stats">
+    <div class="stat"><div class="small muted">Rows read</div><div class="value">{{ breakdown.rows_read | count }}</div></div>
+    <div class="stat"><div class="small muted">Cells they make</div><div class="value">{{ breakdown.cells | count }}</div></div>
+    <div class="stat"><div class="small muted">Cells of several rows</div><div class="value">{{ breakdown.summed_cells | count }}</div></div>
+    {% if breakdown.line_ref %}<div class="stat"><div class="small muted">Repeats of a line reference dropped</div><div class="value">{{ breakdown.repeats_dropped | count }}</div></div>{% endif %}
+  </div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th scope="col">Breakdown column</th><th scope="col" class="num">Members</th><th scope="col" class="num">Cells fed by more than one</th><th scope="col"><span class="visually-hidden">Investigate</span></th></tr></thead>
+      <tbody>
+        {% for dimension, members, shared in breakdown.dimensions %}
+        <tr><td class="code">{{ dimension }}</td><td class="num">{{ members | count }}</td><td class="num">{{ shared | count }}</td><td class="num"><a href="{{ link('/returns/' ~ current.return_id ~ '/investigate', by=dimension) }}">Investigate</a></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted" style="margin: 0">{% if breakdown.line_ref %}Line reference <span class="mono">{{ breakdown.line_ref }}</span>: {{ "a reference given twice in one cell stopped the file" if breakdown.on_repeat == "stop" else "a reference given twice in one cell with the same figures was kept once" }}; none is left.{% elif not breakdown.group_code %}No line reference was named, so every row counts: two rows that agree on everything are two amounts, and both are added.{% endif %}</p>
+</section>
+{% elif current.reading.unread_columns %}
+<section class="panel" id="breakdown-offer">
+  <div class="panel-head"><h2>This file has columns that were not read</h2><a class="small" href="/returns/{{ current.return_id }}/investigate">Break the return down by them</a></div>
+  <p class="small muted" style="margin: 0"><span class="mono">{{ current.reading.unread_columns | join(", ") }}</span>. Opened with one as a breakdown column, each break can be traced to the rows behind it.</p>
+</section>
+{% endif %}
+

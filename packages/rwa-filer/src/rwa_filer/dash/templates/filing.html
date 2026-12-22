@@ -1,25 +1,30 @@
 {% extends "base.html" %}
 {% from "_macros.html" import severity_chip, structure_findings %}
-{% block title %}Build &amp; sign off · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block title %}File · {{ current.name }} — rwa-filer dash{% endblock %}
 {% block content %}
 {% set rid = current.return_id %}
 {% set latest = view.latest %}
 {% set written = latest and latest.record.package.written %}
-<div>
-  <div class="small muted">Build &amp; sign off</div>
-  <h1>Build, sign off, verify</h1>
-  <p class="lede">Write the XBRL filing package, record who approved it against the file's checksum, and check that the built files still match the approval. Each step is the one <span class="mono">rwa-filer build</span>, <span class="mono">signoff</span> and <span class="mono">verify</span> take, and records the same things.</p>
-</div>
+<section class="fix-head" id="readiness">
+  <h1>{{ readiness.headline }}</h1>
+  <p class="lead">{{ readiness.lead }}</p>
+</section>
 
 {% if error %}
 <div class="callout callout-fail" role="alert" id="filing-error"><div class="body"><div class="title">{{ "The package was not built" if failed_build else "Not done" }}</div><p>{{ error }}</p></div></div>
 {% endif %}
 
+{% set signed = latest and latest.signoff %}
+{% set verified = latest and latest.verification == () %}
+{% set todo = readiness.steps | rejectattr("done") | first %}
 <ol class="steps" aria-label="Progress">
-  <li class="step done"><span class="num">✓</span><span><strong>Validate</strong><span class="small muted">{{ "submittable" if current.validation.is_submittable else current.validation.blocking | length ~ " blocking" }}{% if working.adjusted %} with the overrides{% endif %}</span></span></li>
-  <li class="step{{ ' done' if written else ' current' }}"><span class="num">{{ "✓" if written else "2" }}</span><span><strong>Build</strong><span class="small muted">{% if written %}{{ latest.record.package.instance.content | length | count }} bytes written{% elif latest %}not written{% else %}the .xbrl and its manifest{% endif %}</span></span></li>
-  <li class="step{{ ' done' if latest and latest.signoff else (' current' if written else '') }}"><span class="num">{{ "✓" if latest and latest.signoff else "3" }}</span><span><strong>Sign off</strong><span class="small muted">{{ latest.signoff.approver if latest and latest.signoff else "bound to the file's checksum" }}</span></span></li>
-  <li class="step{{ ' done' if latest and latest.verification == () else (' current' if latest and latest.signoff else '') }}"><span class="num">{{ "✓" if latest and latest.verification == () else "4" }}</span><span><strong>Verify</strong><span class="small muted">{% if latest and latest.verification is not none %}{{ "the files agree" if not latest.verification else latest.verification | length ~ " problem(s)" }}{% else %}check the files on disk{% endif %}</span></span></li>
+  {% macro step(number, title, text, done, current=false, href="") %}
+  <li class="step{{ ' done' if done else (' current' if current else '') }}"><span class="num">{{ number }}</span><span><strong>{{ title }}</strong><span class="small muted">{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}</span></span></li>
+  {% endmacro %}
+  {% for item in readiness.steps %}{{ step(loop.index, item.title, item.text, item.done, not written and item == todo, link("/returns/" ~ rid, kind=item.kind) if item.kind else "") }}{% endfor %}
+  {{ step(4, "Build", (latest.record.package.instance.content | length | count ~ " bytes written") if written else ("not written" if latest else "the .xbrl and its manifest"), written, not todo) }}
+  {{ step(5, "Sign off", latest.signoff.approver if signed else "bound to the file's checksum", signed, written) }}
+  {{ step(6, "Verify", (latest.verification | length ~ " problem(s)" if latest.verification else "the files agree") if latest and latest.verification is not none else "check the files on disk", verified, signed) }}
 </ol>
 
 <div class="split">
@@ -38,7 +43,7 @@
       <div class="draft-top">
         <a class="mono small" href="{{ link('/returns/' ~ rid ~ '/templates', table=a.table, sheet=a.sheet or '', key=a.open_key or '', row=a.row, col=a.column) }}">{{ a.describe() }}</a>
         <span class="chip chip-info">{{ item.action | replace("_", " ") }}</span>
-        <span class="mono small">{{ item.before | figure }} → {{ item.after | figure }}</span>
+        <span class="mono small">{{ item.before | figure }} to {{ item.after | figure }}</span>
       </div>
       <div class="draft-bottom">
         <span class="small">“{{ a.reason }}”</span>
@@ -56,7 +61,7 @@
   <div class="callout {{ 'callout-pass' if e.submittable else 'callout-warn' }}" id="effect">
     <div class="body">
       <div class="title">With these overrides: {{ "nothing blocks submission" if e.submittable else e.blocking_after ~ " blocking finding" ~ ("s" if e.blocking_after != 1 else "") }}</div>
-      <p>Blocking findings {{ e.blocking_before }} → {{ e.blocking_after }} · rule breaks {{ e.breaks_before }} → {{ e.breaks_after }}{% if e.structure_after %} · {{ e.structure_after }} structure finding{{ "s" if e.structure_after != 1 }}{% endif %}. The overview, the rules and the template grid show the return this way too.</p>
+      <p>Blocking findings {{ e.blocking_before }} → {{ e.blocking_after }} · rule breaks {{ e.breaks_before }} → {{ e.breaks_after }}{% if e.structure_after %} · {{ e.structure_after }} structure finding{{ "s" if e.structure_after != 1 }}{% endif %}. The other pages show the return this way too.</p>
     </div>
   </div>
   {% if e.broken %}
@@ -120,7 +125,7 @@
         {% if structure %}
         <p>{{ structure | length }} of them {{ "are structure findings" if structure | length != 1 else "is a structure finding" }}: the taxonomy cannot express part of the return as it stands.</p>
         {{ structure_findings(structure, rid, grid_findings, limit=3) }}
-        <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The overview lists every structure finding</a>.</p>
+        <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The Fix page lists every structure finding</a>.</p>
         {% endif %}
         <p>Nothing is written while one of them stands unless you choose to write it anyway; the manifest records that you did. <a href="/returns/{{ rid }}/rules">Review the breaks</a>.</p>
         {% if structure %}
@@ -147,9 +152,9 @@
     <p style="margin: 0">{{ blocked }}</p>
     {% if stopped %}
     {{ structure_findings(stopped, rid, grid_findings, limit=5) }}
-    <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The overview lists every structure finding</a>.</p>
+    <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The Fix page lists every structure finding</a>.</p>
     {% else %}
-    <p class="small"><a href="/returns/{{ rid }}/rules">Review the breaks</a> · <a href="/returns/{{ rid }}">Overview</a></p>
+    <p class="small"><a href="/returns/{{ rid }}/rules">Review the breaks</a> · <a href="/returns/{{ rid }}">What is left to do</a></p>
     {% endif %}
   </div></div>
   {% elif written %}
@@ -176,7 +181,7 @@
       </table>
     </div>
     {% if shown | length < package.left_out | length %}<p class="small">… and {{ (package.left_out | length - shown | length) | count }} more.</p>{% endif %}
-    <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The overview lists every structure finding</a>.</p>
+    <p class="small">Correct the cells in the source and open the return again, or override a cell that is on the template grid. <a href="/returns/{{ rid }}#structure-findings">The Fix page lists every structure finding</a>.</p>
   </div></div>
   {% endif %}
   {% if latest.record.applied %}<p class="small muted" style="margin: 0">{{ latest.record.applied | length }} override{{ "s" if latest.record.applied | length != 1 }} applied, each recorded in the manifest{% if latest.record.ledger %} and the ledger{% endif %}.</p>{% endif %}

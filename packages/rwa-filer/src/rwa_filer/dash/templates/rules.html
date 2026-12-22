@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import deny_chip, deny_note, icon, issue_callout, issue_chip, reporting_units, rule_text, status_chip %}
-{% block title %}{{ rule.row.rule_id if rule else "Break queue" }} · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block title %}{{ rule.row.rule_id if rule else "Every rule" }} · {{ current.name }} — rwa-filer dash{% endblock %}
 {% block head_extra %}
 <link rel="stylesheet" href="/static/break-queue.css">
 <script defer src="/static/break-queue.js"></script>
@@ -24,10 +24,10 @@
 {% if not rule %}
 <section id="queue-results" aria-labelledby="queue-title">
   <header class="bq-heading">
-    <h1 id="queue-title">Break queue</h1>
+    <h1 id="queue-title">Every rule</h1>
     <details class="bq-coverage" id="bq-coverage" aria-label="Whole return validation">
       <summary><strong>{{ current.validation.status | title }}</strong> · {{ blocking | count }} blocking finding{{ "s" if blocking != 1 }}{% if report %} · {{ report.rules_executed | count }} of {{ report.rules_enforced | count }} rules ran{% endif %}</summary>
-      <p>{% if report %}{{ counts.get("PASS", 0) | count }} passed · {{ counts.get("FAIL", 0) | count }} failed · {{ counts.get("NOT_EVALUATED", 0) | count }} not evaluated{% else %}No rule report available{% endif %} · <a href="/returns/{{ current.return_id }}">Return overview</a></p>
+      <p>{% if report %}{{ counts.get("PASS", 0) | count }} passed · {{ counts.get("FAIL", 0) | count }} failed · {{ counts.get("NOT_EVALUATED", 0) | count }} not evaluated{% else %}No rule report available{% endif %} · <a href="/returns/{{ current.return_id }}">What is left to fix</a></p>
     </details>
   </header>
 
@@ -82,6 +82,7 @@
 <section id="rule-detail" aria-label="Rule detail" tabindex="-1">
   <nav class="bq-evidence-nav" aria-label="Rule navigation">
     <a id="back-to-results" data-queue-link href="{{ rule_url('', view.page) }}#rule-{{ rule.row.rule_id }}">Back to results</a>
+    {% if rule.row.status == "FAIL" %}<a id="rule-on-fix" href="{{ link("/returns/" ~ current.return_id, rule=rule.row.rule_id) }}">What to do about it</a>{% endif %}
     {% for step, neighbor in [('previous', view.previous_rule), ('next', view.next_rule)] %}
     {% if neighbor %}<a data-queue-link data-step="{{ step }}" href="{{ rule_url(neighbor[0], neighbor[1]) }}" aria-label="{{ step | title }} rule">{{ step | title }} rule</a>{% endif %}
     {% endfor %}
@@ -114,7 +115,7 @@
     <table class="bq-cell-table"><caption>Cells read by this rule</caption><thead><tr><th>Source cell</th><th>Working value</th></tr></thead><tbody>
     {% for cell in cells %}
       {% set a = cell.address %}
-      <tr><th scope="row"><a href="{{ link(grid_url, table=a.table, sheet=a.sheet or '', key=a.open_key or '', row=a.row, col=a.column, focus=rule.row.rule_id) }}">{{ cell.label or a.table }}<span>{{ a.table }}{% if a.sheet %} z{{ a.sheet }}{% endif %}{% if a.open_key %} {{ a.open_key }}{% endif %} r{{ a.row }} c{{ a.column }}</span></a></th>
+      <tr><th scope="row"><a href="{{ link(grid_url, table=a.table, sheet=a.sheet or '', key=a.open_key or '', row=a.row, col=a.column, rule=rule.row.rule_id) }}">{{ cell.label or a.table }}<span>{{ a.table }}{% if a.sheet %} z{{ a.sheet }}{% endif %}{% if a.open_key %} {{ a.open_key }}{% endif %} r{{ a.row }} c{{ a.column }}</span></a></th>
         <td>{% if a.reported %}{{ cell.value or "No value recorded" }}{% if cell.value and cell.data_type == "monetary" %} {{ current.ret.header.currency }}{% endif %}{% else %}<span class="muted">Unreported</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody></table>

@@ -1,0 +1,148 @@
+{#- The cell picked on the grid: its value, where it came from, the broken rules that read it,
+    and the form that drafts an override of it. -#}
+    <div class="inspector-cell-head"><h2>Selected cell</h2>{% if grid.cell %}<span class="coords" title="{{ grid.cell.row_label or 'Outside the published row layout' }}">r{{ grid.cell.row }} · c{{ grid.cell.column }}</span>{% endif %}</div>
+    {% if grid.cell %}
+    {% set cell = grid.cell %}
+    <div class="inspector-value">
+      {% if cell.override %}
+      <div class="small muted">Working value · drafted override</div>
+      <div class="value">{{ cell.draft_text }}</div>
+      <div class="small muted">Opened value · {{ cell.value or "unreported" }}</div>
+      {% else %}
+      <div class="value">{{ cell.value or ("Unreported" if cell.reportable else "—") }}</div>
+      {% if not cell.reportable %}<div class="small muted">Not reportable on this sheet</div>
+      {% elif cell.value and cell.data_type == "monetary" %}<div class="inspector-unit">{{ current.ret.header.currency }}</div>
+      {% elif cell.value and cell.data_type %}<div class="inspector-unit">{{ cell.data_type }}</div>{% endif %}
+      {% endif %}
+      <p class="inspector-label">{{ cell.column_label or "Outside the published column layout" }}</p>
+      <p class="inspector-row-label">{{ cell.row_label or "Outside the published row layout" }}</p>
+    </div>
+    {% if breakdown_failed %}
+    <div class="callout callout-fail" role="alert">The reporting unit breakdown could not be calculated. <a href="{{ request.url.path }}?{{ request.url.query }}">Retry this cell</a></div>
+    {% endif %}
+    {% if breakdown and breakdown.split %}
+    {% set split = breakdown.split %}
+    <details class="inspector-disclosure" id="cell-breakdown"{% if request.query_params.get('source') == '1' %} open{% endif %}>
+      <summary>Source breakdown</summary>
+      <div class="inspector-body breakdown">
+      <div class="breakdown-head">
+        <h3>{{ "Values by reporting unit" if split.show_values else "Where this figure comes from" }}</h3>
+        {% if split.dimensions | length > 1 %}
+        <nav class="seg" aria-label="Break down by">
+          {% for dimension in split.dimensions %}<a href="{{ link(base, table=grid.table, sheet=grid.page.sheet or '', key=grid.page.open_key or '', row=cell.row, col=cell.column, by=dimension, source='1', side='cell', **filters) }}"{% if dimension == split.dimension %} aria-current="true"{% endif %}>{{ dimension }}</a>{% endfor %}
+        </nav>
+        {% endif %}
+      </div>
+      <div class="shares">
+        {% for share in split.rows %}
+        <div class="share{% if share.flagged %} flagged{% endif %}">
+          <span class="share-name">{{ share.label }}</span>
+          {% if not split.show_values %}<span class="share-bar" aria-hidden="true"><span style="width: {{ share.width }}%"></span></span>{% endif %}
+          <span class="share-value">{{ share.value }}</span>
+          <span class="share-pct">{{ share.share }}</span>
+        </div>
+        {% endfor %}
+        {% if split.unexplained %}
+        <div class="share unexplained">
+          <span class="share-name">Not in the detail</span>
+          <span class="share-bar" aria-hidden="true"></span>
+          <span class="share-value">{{ split.unexplained }}</span>
+          <span class="share-pct"></span>
+        </div>
+        {% endif %}
+      </div>
+      <p class="small muted" style="margin: 0">{{ split.detail_rows | count }} source row{{ "s" if split.detail_rows != 1 }}.{% if split.show_values %} Each value is shown as reported.{% elif current.detail.spec.group_code %} Percentages show each unit's share of the group figure where available.{% elif split.unexplained %} The figure differs from the rows' total by an override drafted on it.{% else %} They add up to the figure exactly.{% endif %}{% if split.rows | selectattr("flagged") | list %} A member marked in amber breaks a rule below on its own figures.{% endif %}</p>
+    </div></details>
+    {% endif %}
+    {% if cell.marks %}
+    <details class="inspector-disclosure inspector-rules" id="cell-rules">
+      <summary>Review {{ cell.marks | length }} broken rule{{ "s" if cell.marks | length != 1 }}</summary>
+      <div class="inspector-body">
+    {% set cell_at = (grid.table, grid.page.sheet, grid.page.open_key, cell.row, cell.column) %}
+    {% for item in cell.rules %}
+    {% set mark = item.mark %}{% set rule = item.rule %}{% set focused = filtered.selection.rule == mark.rule_id %}
+    <div class="mark{% if focused %} focused{% endif %}">
+      <div class="mark-head">{{ severity_chip(mark.severity) }}<span class="mono small muted">{{ mark.rule_id }}</span>{% if not mark.reported %}<span class="small muted">read at its default</span>{% endif %}</div>
+      <p class="mark-label">{{ filtered.findings.rule_name(mark.rule_id) }}</p>
+      {% if rule.row.label %}<p class="small muted">{{ rule.row.label }}</p>{% endif %}
+      {% for item in rule.issues %}{{ issue_callout(item) }}{% endfor %}
+      {% for split in (breakdown.breaks.get(mark.rule_id, ()) if breakdown else ()) %}
+      <section class="breakdown" aria-label="Who breaks it">
+        <div class="breakdown-head"><h3>Who breaks it{% if split.place %} · {{ split.place }}{% endif %}</h3><span class="small muted">the rule run again on each {{ breakdown.dimension }}'s rows alone</span></div>
+        <p class="verdict">{{ split.verdict }}</p>
+        <div class="table-wrap">
+          <table class="who">
+            <thead><tr><th scope="col">{{ breakdown.dimension }}</th><th scope="col">{{ split.left_label }}</th><th scope="col">{{ split.right_label }}</th><th scope="col">Out by</th></tr></thead>
+            <tbody>
+              {% for row in split.rows %}
+              <tr{% if row.breaks %} class="breaks"{% endif %}><td>{{ row.label }}{% if not row.evaluated %} <span class="small muted">Insufficient detail</span>{% endif %}{% if row.breaks %} <span class="chip chip-warn">BREAKS</span>{% endif %}</td><td>{{ row.left }}</td><td>{{ row.right }}</td><td>{{ row.gap }}</td></tr>
+              {% endfor %}
+              <tr class="whole"><td>{{ split.whole.label }}</td><td>{{ split.whole.left }}</td><td>{{ split.whole.right }}</td><td>{{ split.whole.gap }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        {% if split.unexplained %}<p class="small" style="margin: 0">{{ split.unexplained }}</p>{% endif %}
+      </section>
+      {% endfor %}
+      <details class="mark-more" data-rule="{{ mark.rule_id }}"{% if focused or cell.rules | length == 1 %} open{% endif %}>
+        <summary>Read the rule</summary>
+        <div class="mark-body">
+          <div class="small muted">Breaks in {{ (rule.row.unsatisfied - rule.row.hidden) | count }}{% if rule.row.hidden %} visible{% endif %} of {{ rule.row.evaluations | count }} evaluation{{ "s" if rule.row.evaluations != 1 }}{% if rule.row.templates %} · reads {{ rule.row.templates | join(" · ") }}{% endif %}</div>
+          {% if rule.failures %}
+          <div class="mark-breaks">
+            <h3>{{ "The break" if rule.failures | length == 1 else "The breaks" }} that read this cell</h3>
+            {% for failure in rule.failures %}{{ failure_card(failure, base, mark.rule_id, cell_at) }}{% endfor %}
+          </div>
+          {% endif %}
+          {{ rule_text(rule) }}
+        </div>
+      </details>
+      <div class="mark-links">
+        <a href="{{ link(base, scope, row=cell.row, col=cell.column, rule='' if focused else mark.rule_id, cell='', **filters) }}"{% if focused %} aria-current="true"{% endif %}>{{ "Showing only this rule. Show every break" if focused else "Only this rule" }}</a>
+        <a href="{{ link(rules_url, rule=mark.rule_id) }}">The rule in full</a>
+        {% if breakdown %}<a href="{{ link('/returns/' ~ current.return_id ~ '/investigate', by=breakdown.dimension) }}">Every break, by {{ breakdown.dimension }}</a>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+      </div>
+    </details>
+    {% elif cell.reportable or cell.value %}
+    <p class="inspector-rule-status">{{ "No visible breaks for this cell" if review.active else "No broken rule reads this cell" }}</p>
+    {% endif %}
+    {% set here = link(base, dict(row=cell.row, col=cell.column), grid_params) %}
+    {% if cell.reportable or cell.value or cell.override %}
+    <details class="inspector-disclosure" id="override"{% if flash %} open{% endif %}>
+      <summary>{{ "Manage draft" if cell.override else "Draft override" }}</summary>
+      <div class="inspector-body">
+      {% if cell.override %}
+      <p class="small">“{{ cell.override.reason }}”</p>
+      <form method="post" action="/returns/{{ current.return_id }}/adjustments/drop">
+        <input type="hidden" name="table" value="{{ grid.table }}"><input type="hidden" name="sheet" value="{{ grid.page.sheet or '' }}"><input type="hidden" name="key" value="{{ grid.page.open_key or '' }}"><input type="hidden" name="row" value="{{ cell.row }}"><input type="hidden" name="col" value="{{ cell.column }}"><input type="hidden" name="next" value="{{ here }}">
+        <button class="btn" type="submit">Withdraw the override</button>
+      </form>
+      {% endif %}
+      {% if cell.reportable or cell.value %}
+      <form method="post" action="/returns/{{ current.return_id }}/adjustments" style="display: flex; flex-direction: column; gap: 10px">
+        <input type="hidden" name="table" value="{{ grid.table }}"><input type="hidden" name="sheet" value="{{ grid.page.sheet or '' }}"><input type="hidden" name="key" value="{{ grid.page.open_key or '' }}"><input type="hidden" name="row" value="{{ cell.row }}"><input type="hidden" name="col" value="{{ cell.column }}"><input type="hidden" name="data_type" value="{{ cell.data_type }}"><input type="hidden" name="next" value="{{ here }}">
+        <label class="field">{% if cell.override %}Change it to{% else %}New value{% endif %} <span class="hint">{% if cell.data_type == "percentage" %}a fraction (0.0045) or a percentage (0.45%){% elif cell.data_type in ("monetary", "integer", "decimal") %}a number{% elif cell.data_type %}{{ cell.data_type }}{% endif %}</span>
+          <input type="text" name="value" spellcheck="false" class="mono">
+        </label>
+        {% if cell.value %}<label class="check"><input type="checkbox" name="remove" value="yes"><span>Take the cell out of the return — unreported, which is not the same as zero</span></label>{% endif %}
+        <label class="field">Why <span class="hint">required: it is recorded with the override</span>
+          <input type="text" name="reason" required>
+        </label>
+        <button class="btn btn-primary" type="submit">Draft the override</button>
+        <p class="small muted" style="margin: 0">Applied when the package is built, and recorded with what the cell held before in the manifest and the audit ledger. <a href="/returns/{{ current.return_id }}/filing">Overrides drafted so far</a></p>
+      </form>
+      {% endif %}
+      </div>
+    </details>
+    {% endif %}
+    <a class="inspector-mobile-link" href="#worksheet">Back to grid</a>
+    {% else %}
+    {% if request.query_params.get('row') or request.query_params.get('col') %}
+    <p class="muted">The requested cell <span class="mono">r{{ request.query_params.get('row', '') }} c{{ request.query_params.get('col', '') }}</span> is unavailable in this worksheet with the current selection.</p>
+    {% else %}
+    <p class="muted" style="margin: 0">{{ "Pick a cell to see its row, its column and the rules that read it." if grid.rows else "Clear the row filters to inspect a cell." }}</p>
+    {% endif %}
+    {% endif %}

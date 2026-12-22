@@ -1,0 +1,55 @@
+{#- One thing to do, in full: what it is, what to do, and the comparisons that fail. -#}
+{% set item = entry.entry %}
+{% set template_url = link(base ~ "/templates", place(entry.cell)) if entry.cell else base ~ "/templates" %}
+<a class="back" href="{{ link(base, filter) }}">Back to {{ "what the filter found" if filtered.selection.active else "everything to do" }}</a>
+<div class="entry" id="entry" data-entry="{{ item.key }}">
+  <section class="entry-what">
+    <header>
+      <h1>{{ item.title }}</h1>
+      <p class="muted">{{ item.template }}{% if item.place %} · {{ item.place }}{% endif %}</p>
+    </header>
+    {% if item.kind == "correct" %}
+    <div class="figures-pair">
+      <div class="reported"><span class="small">Reported</span><b>{{ item.value }}</b></div>
+      <div class="expected"><span class="small">Checks point to</span><b>{{ item.expected }}</b></div>
+    </div>
+    <p>{{ item.advice }}</p>
+    <form class="correct-form" method="post" action="{{ base }}/adjustments">
+      {% for name, value in place(entry.cell).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      {% for cell in entry.also %}<input type="hidden" name="also" value="{{ written(cell) }}">{% endfor %}
+      <input type="hidden" name="data_type" value="{{ entry.data_type }}">
+      <input type="hidden" name="next" value="{{ link(base, item=item.key) }}">
+      <label class="field">Corrected figure
+        <input type="text" name="value" value="{{ entry.typed }}" inputmode="decimal" spellcheck="false" required>
+      </label>
+      <label class="field">Reason <span class="hint">recorded with the correction</span>
+        <input type="text" name="reason" placeholder="For example: typing error, checked against the ledger" required>
+      </label>
+      {% if entry.also %}<p class="small muted">The return reports this figure in {{ entry.also | length + 1 }} cells. All of them are corrected together: {% for cell in entry.also %}{{ filtered.findings.address_text(cell) }}{{ "; " if not loop.last }}{% endfor %}.</p>{% endif %}
+      <button class="btn btn-primary" type="submit">Correct it in draft</button>
+    </form>
+    <p class="small muted">A draft changes the return here, never your source file. Every rule is run again with it.</p>
+    {% else %}
+    {% if entry.issue %}
+    <p class="entry-say">{{ entry.issue.title }}</p>
+    {% endif %}
+    {% if item.advice %}
+    <div class="entry-do"><h2>What to do</h2><p>{{ item.advice }}</p></div>
+    {% endif %}
+    {% if entry.issue %}
+    <p class="small muted">{{ item.status }}, known issue {{ entry.issue.id }}{% if entry.note %}: {{ entry.note.status_text }}{% endif %}. The verdict still counts these breaks. The whole issue: <code>rwa-filer rulebook issues {{ entry.issue.id }}</code></p>
+    {% endif %}
+    {% if item.group.finding %}{{ structure_findings([item.group.finding], rid, grid_findings) }}{% endif %}
+    {% endif %}
+    <div class="btn-row">
+      {% if entry.cell %}<a class="btn" href="{{ template_url }}">Open the template</a>{% endif %}
+      <a class="btn" href="{{ link(base ~ '/map', at=item.key) }}">See on the map</a>
+    </div>
+  </section>
+  {% if entry.comparisons.total %}
+  <section class="entry-breaks" aria-labelledby="breaks-title">
+    <h2 id="breaks-title">{{ entry.comparisons.total | count }} check{{ "s fail" if entry.comparisons.total != 1 else " fails" }}{% if item.kind == "correct" %} because of it{% endif %}</h2>
+    {{ breaks.comparisons(entry.comparisons, rid, {}, link(base, filter, item=item.key, show=entry.comparisons.more) ~ "#more-breaks") }}
+  </section>
+  {% endif %}
+</div>

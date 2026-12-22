@@ -26,6 +26,10 @@ Module map:
   Bank's own rules point at for each
 - ``scope``       — a comparison limited to the templates named: each return
   cut down to them, and the rules that read nothing else
+- ``figure_search`` — the one figure behind several breaks, found from the rules
+  and tried on the engine
+- ``triage``      — every break of a return in groups, by what to do about each
+- ``plain_names`` — templates, cells, rules and known issues in plain words
 - ``acts``        — a build, a sign-off and a verification as one call each:
   what the ledger records for each, shared by the command line and the dashboard
 

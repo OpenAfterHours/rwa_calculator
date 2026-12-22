@@ -1,0 +1,21 @@
+{#- The browser's materiality settings for one return: which breaks its pages leave out. -#}
+<details class="shell-menu filters-menu" id="review-filter-menu" name="dash-menu">
+  <summary>Review filters{% if review.active %}<span class="active-filter">Active</span>{% endif %}</summary>
+  <div class="shell-popover filters-popover" id="review-filters" tabindex="-1">
+  <p class="small muted">Settings apply across this return in this browser. Filing verdicts, evidence and referee results include all occurrences.</p>
+  <form method="post" action="/returns/{{ current.return_id }}/review" class="btn-row">
+    <input type="hidden" name="section" value="{{ section }}">
+    <input type="hidden" name="query" value="{{ review_query }}">
+    <label><input type="checkbox" name="errors_only" value="1"{% if review.errors_only %} checked{% endif %}> Errors only</label>
+    <label>Warning threshold ({{ current.ret.header.currency }})
+      <input type="number" name="money" min="0" step="any" value="{{ review.money if review.money is not none else '' }}">
+    </label>
+    <label>Warning threshold (basis points)
+      <input type="number" name="bps" min="0" step="any" value="{{ review.basis_points if review.basis_points is not none else '' }}">
+    </label>
+    <label><input type="checkbox" name="hide_zero" value="1"{% if review.hide_zero_null %} checked{% endif %}> Hide errors and warnings caused solely by zeros in must-be-empty cells</label>
+    <button class="btn" type="submit">Apply to this return</button>
+    {% if review.active %}<button class="btn" type="submit" name="reset" value="1" formnovalidate>Show all occurrences</button>{% endif %}
+  </form>
+  </div>
+</details>

@@ -144,7 +144,7 @@
       <div class="rule-item">
         <span class="top">{{ severity_chip(item.severity) }}<span class="mono small muted">{{ item.rule_id }}</span><span class="evals">{{ item.places }} place{{ "s" if item.places != 1 }}</span></span>
         <span class="label">{{ item.sentence }}</span>
-        {% if item.cell %}<a class="small" href="{{ link(grid_url, table=item.cell[0], sheet=item.cell[1] or '', key=item.cell[2] or '', row=item.cell[3], col=item.cell[4], focus=item.rule_id, by=view.dimension) }}">See it on the template</a>{% endif %}
+        {% if item.cell %}<a class="small" href="{{ link(grid_url, table=item.cell[0], sheet=item.cell[1] or '', key=item.cell[2] or '', row=item.cell[3], col=item.cell[4], rule=item.rule_id, by=view.dimension) }}">See it on the template</a>{% endif %}
       </div>
       {% endfor %}
       <h3>A note to send</h3>

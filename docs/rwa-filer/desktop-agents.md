@@ -127,7 +127,7 @@ fully restart Claude Desktop. [Claude connector networking](https://support.clau
 ```
 
 In the dashboard, select **Share with agent** when opening the file or share it
-from **Overview**. In a fresh chat, ask **“Use rwa-filer-dash to list shared
+from **What was checked** on **Fix**. In a fresh chat, ask **“Use rwa-filer-dash to list shared
 returns. What blocks the current draft?”** The agent should call `list_returns`.
 Each dashboard launch issues a new agent credential. Keep it in your private
 user configuration and update the connection when you restart the dashboard.

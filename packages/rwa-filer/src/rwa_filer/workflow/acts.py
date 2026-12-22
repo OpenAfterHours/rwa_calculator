@@ -3,7 +3,7 @@ The recorded acts — a build, a sign-off, a verification — as one call each.
 
 Pipeline position:
     rwa-filer build / signoff / verify   ─┐
-    rwa-filer dash (Build & sign off)    ─┴─>  record_build / record_signoff / verify_filing
+    rwa-filer dash (the File page)       ─┴─>  record_build / record_signoff / verify_filing
         ->  ledger.append_entry, signoff.sign_off, signoff.verify_package
 
 Key responsibilities:

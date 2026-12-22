@@ -83,8 +83,6 @@ REASON_TEXT: Final = {
 }
 #: Rules listed per page of the rules list.
 RULES_PER_PAGE: Final = 100
-#: Broken rules quoted on the overview.
-BREAKS_SHOWN: Final = 8
 #: Size of the selected rule's evidence window. The queue can open any recorded occurrence.
 FAILURES_LISTED: Final = MAX_FAILURES
 
@@ -169,7 +167,6 @@ class Overview:
     templates: tuple[TemplateSummary, ...]
     missing: tuple[MissingSummary, ...]
     missing_rules: int
-    breaks: tuple[RuleRow, ...]
     errors: int
     warnings: int
 
@@ -242,10 +239,7 @@ def overview(opened: OpenedReturn, *, review: ReviewFilter = SHOW_ALL) -> Overvi
     report = validation.report
     results = report.results if report else ()
     rows = [_row(result, opened.pack, report, review) for result in results]
-    breaks = sorted(
-        (row for row in rows if row.status == STATUS_FAIL),
-        key=lambda row: (not row.is_error, row.rule_id),
-    )
+    breaks = [row for row in rows if row.status == STATUS_FAIL]
     shortfall = next(
         (item for item in validation.rules if item.code == FINDING_COVERAGE_INSUFFICIENT), None
     )
@@ -269,7 +263,6 @@ def overview(opened: OpenedReturn, *, review: ReviewFilter = SHOW_ALL) -> Overvi
         templates=_templates(opened, rows),
         missing=_missing(opened.pack, missing),
         missing_rules=len({rule_id for item in missing for rule_id in item.rules}),
-        breaks=tuple(row for row in breaks if row.unsatisfied > row.hidden)[:BREAKS_SHOWN],
         errors=sum(row.is_error for row in breaks),
         warnings=sum(not row.is_error for row in breaks),
     )

@@ -81,7 +81,7 @@
     <div class="btn-row"><button class="btn btn-primary" type="submit">Start the referee</button>{% if arelle_available %}<span class="small muted">Arelle: <span class="mono">{{ arelle_detail }}</span></span>{% endif %}</div>
   </form>
   {% else %}
-  <p class="small muted" style="margin: 0">The referee reads an XBRL instance. This return was not opened from one: build its package first on <a href="/returns/{{ rid }}/filing">Build &amp; sign off</a>, then check the file that build wrote.</p>
+  <p class="small muted" style="margin: 0">The referee reads an XBRL instance. This return was not opened from one: build its package first on <a href="/returns/{{ rid }}/filing">the File page</a>, then check the file that build wrote.</p>
   {% endif %}
 </section>
 

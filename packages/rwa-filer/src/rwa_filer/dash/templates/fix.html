@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import structure_findings %}
+{% import "_breaks.html" as breaks %}
+{% block title %}Fix · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block content %}
+{% set rid = current.return_id %}
+{% set header = current.ret.header %}
+{% set base = "/returns/" ~ rid %}
+{% set rules_url = base ~ "/rules" %}
+{% set filter = filtered.selection.params %}
+{% if flash %}
+<div class="callout callout-fail" role="alert" id="flash"><div class="body"><p>{{ flash }}</p></div></div>
+{% endif %}
+{% if settled %}
+<div class="callout callout-pass" role="status" id="settled"><div class="body"><p>That one is settled: none of its breaks is left.</p></div></div>
+{% endif %}
+
+{% if entry %}
+{% include "_fix_entry.html" %}
+{% elif found %}
+<section class="found-head" id="found">
+  <div>
+    <p class="muted">{{ found.over }}</p>
+    <h1>{{ found.title }}</h1>
+    {% if found.text %}<p class="lead">{{ found.text }}</p>{% endif %}
+  </div>
+  <div class="btn-row">
+    <a class="btn" href="{{ link(base ~ '/templates', filter) }}">Open the template</a>
+    <a class="btn" href="{{ link(base ~ '/map', filter) }}">See on the map</a>
+    {% if filtered.selection.rule and not filtered.selection.rule.startswith("STR") %}<a class="btn" href="{{ link(rules_url, rule=filtered.selection.rule) }}">The rule in full</a>{% endif %}
+  </div>
+</section>
+{% if not found.comparisons.total %}
+<p class="muted" id="nothing-found">No break {% if filtered.selection.kind %}of this kind {% endif %}{{ "of this rule" if filtered.selection.rule else "reads this cell" }}{% if filtered.hidden %}, or the review filters hide it{% endif %}. <a href="{{ base }}">Show every break</a></p>
+{% else %}
+{% for item in found.sections %}{{ breaks.section(item, rid, plain=true) }}{% endfor %}
+<section class="todo" aria-labelledby="breaks-title">
+  <h2 id="breaks-title">{{ found.comparisons.total | count }} break{{ "s" if found.comparisons.total != 1 }}</h2>
+  {{ breaks.comparisons(found.comparisons, rid, filter, link(base, filter, show=found.comparisons.more) ~ "#more-breaks", only=not filtered.selection.rule) }}
+</section>
+{% endif %}
+{% else %}
+{% include "_fix_todo.html" %}
+{% endif %}
+{% endblock %}
+{% block command %}<div>Same check on the command line: <span class="mono" style="color: var(--fg)">rwa-filer validate {{ current.name }}</span></div>{% endblock %}

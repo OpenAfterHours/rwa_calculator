@@ -1,0 +1,27 @@
+{#- The one filter of the Fix, Templates and Map pages: a rule or a cell, and a kind of break.
+    Every part is a link or a form, so it works without the script, which adds the suggestions. -#}
+{% set here = request.url.path %}
+<section class="filter-bar" id="filter-bar" aria-label="Filter the breaks">
+  <form class="filter-find" method="get" action="/returns/{{ current.return_id }}/find" role="search"
+        data-suggestions="/returns/{{ current.return_id }}/suggestions?view={{ section }}">
+    <input type="hidden" name="view" value="{{ section }}">
+    {% for name, value in filtered.selection.params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <input class="find" id="find" type="text" name="q" placeholder="Filter by rule or cell" aria-label="Filter by rule or cell" autocomplete="off" spellcheck="false">
+    <button class="visually-hidden" type="submit">Filter</button>
+    <div class="find-menu" id="find-menu" role="listbox" aria-label="Rules and cells with breaks" hidden></div>
+  </form>
+  {% if filtered.label %}
+  <div class="pill" id="filter-pill"><span>{{ filtered.label }}</span><a href="{{ link(here, kind=filtered.selection.kind) }}" aria-label="Clear the filter: {{ filtered.label }}">Clear</a></div>
+  {% endif %}
+  {% if filtered.kinds | length > 1 %}
+  <nav class="kinds" aria-label="Kind of break">
+    {% for item in filtered.kinds %}
+    <a class="kind" href="{{ link(here, item.selection.params) }}"{% if item.current %} aria-current="true"{% endif %}><span class="dot kind-{{ item.kind or 'all' }}"></span>{{ item.label }} {{ item.count | count }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  <div class="filter-end">
+    <span class="muted small" id="filter-count" role="status">{% if filtered.selection.active %}{{ filtered.count | count }} of {{ filtered.total | count }}{% else %}{{ filtered.total | count }}{% endif %} break{{ "s" if filtered.total != 1 }}{% if filtered.hidden %}, {{ filtered.hidden | count }} hidden{% endif %}</span>
+    {% include "_review_menu.html" %}
+  </div>
+</section>

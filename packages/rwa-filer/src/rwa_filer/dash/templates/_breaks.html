@@ -1,0 +1,102 @@
+{#- How a break, and a list of them, is drawn on the Fix, Templates and Map pages. -#}
+
+{#- One figure of a comparison, linked to its cell on the template. -#}
+{%- macro term(item, rid, params) -%}
+<a class="term{{ ' hit' if item.marked }}{{ ' none' if not item.reported }}" href="{{ link('/returns/' ~ rid ~ '/templates', place(item.cell), params) }}" title="{{ item.title }}"><b>{{ item.value }}</b><small>{{ item.caption }}</small></a>
+{%- endmacro -%}
+
+{#- One side of a comparison: its figures, added up where the rule adds them. -#}
+{%- macro side(value, rid, params) -%}
+{%- if not value.terms -%}<span class="term none"><b>{{ value.total or "0" }}</b><small>Nothing reported</small></span>
+{%- else -%}
+{%- for item in value.terms -%}<span class="pair">{% if not loop.first and value.adds %}<span class="op" aria-hidden="true">+</span>{% endif %}{{ term(item, rid, params) }}</span>{%- endfor -%}
+{%- if value.hidden %}<span class="op">and {{ value.hidden | count }} {{ "empty cell" if value.adds else "more" }}{{ "s" if value.adds and value.hidden != 1 }}</span>{% endif -%}
+{%- if value.total and (value.terms | length > 1 or not value.adds) %}<span class="op total">= {{ value.total }}</span>{% endif -%}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- One break as the comparison that does not hold. ``params`` is the filter its links keep. -#}
+{%- macro comparison(item, rid, params, only=true) -%}
+<article class="eq" data-break="{{ item.key }}">
+  <header class="eqh"><h3>{{ item.name }}</h3>{% if item.off %}<span class="off">{{ item.off }}</span>{% endif %}</header>
+  <div class="eqb">{{ side(item.left, rid, params) }}{% if item.relation %}<span class="word">{{ item.relation }}</span>{{ side(item.right, rid, params) }}{% endif %}</div>
+  <footer class="eqf"><span class="mono">{{ item.rule_id }}</span><span>{{ "Error" if item.is_error else "Warning" }}</span><span>{{ item.where }}</span>{{ break_links(item, rid, only) }}</footer>
+</article>
+{%- endmacro -%}
+
+{%- macro break_links(item, rid, only=true, on_map=true) -%}
+<span class="eq-links">
+{%- if only %}<a href="{{ link('/returns/' ~ rid, rule=item.rule_id) }}">Only this rule</a>{% endif -%}
+{%- if on_map %}<a href="{{ link('/returns/' ~ rid ~ '/map', at=item.key) }}">See on the map</a>{% endif -%}
+{%- if not item.message %}<a href="{{ link('/returns/' ~ rid ~ '/rules', rule=item.rule_id) }}">The rule in full</a>{% endif -%}
+</span>
+{%- endmacro -%}
+
+{%- macro comparisons(listed, rid, params, more_url, only=true) -%}
+<div class="eqs">
+{% for item in listed.listed %}{{ comparison(item, rid, params, only) }}{% endfor %}
+</div>
+{% if listed.more %}<a class="btn" id="more-breaks" href="{{ more_url }}">Show {{ (listed.more - listed.listed | length) | count }} more of {{ listed.total | count }}</a>{% endif %}
+{%- endmacro -%}
+
+{#- The entries of one kind, each a link to its own page. -#}
+{%- macro section(item, rid, plain=false) -%}
+{%- set figures = item.kind == "correct" -%}
+<section class="todo" id="todo-{{ item.kind }}" aria-labelledby="todo-{{ item.kind }}-title">
+  <header><h2 id="todo-{{ item.kind }}-title">{{ item.heading }}</h2>{% if not plain %}<p class="muted">{{ item.note }}</p>{% endif %}</header>
+  <div class="todo-list">
+  {% for entry in item.entries %}
+    <a class="todo-row{{ ' figures' if figures }}" href="{{ link('/returns/' ~ rid, item=entry.key) }}" data-entry="{{ entry.key }}">
+      <span class="todo-what"><strong>{{ entry.title }}</strong><span class="muted">{{ entry.template }}{% if entry.place %} · {{ entry.place }}{% endif %}{% if not figures and entry.group.rule_ids | length <= 3 %} · <span class="mono">{{ entry.group.rule_ids | join(", ") }}</span>{% endif %}</span></span>
+      {% if figures %}
+      <span class="todo-figure"><small>Reported</small><b class="off">{{ entry.value }}</b></span>
+      <span class="todo-figure"><small>Checks point to</small><b>{{ entry.expected }}</b></span>
+      {% else %}
+      <span class="todo-status muted">{{ entry.status }}</span>
+      {% endif %}
+      <span class="todo-count muted">{{ entry.breaks | count }} break{{ "s" if entry.breaks != 1 }}</span>
+    </a>
+  {% endfor %}
+  </div>
+  {% if item.left_out %}<p class="muted small">And {{ item.left_out | count }} more. Filter by a rule or a cell to find one.</p>{% endif %}
+</section>
+{%- endmacro -%}
+
+{#- One side of a comparison as lines of a sum, for the narrow panel beside a sheet or the map. -#}
+{%- macro lines(value, sign, rid, params) -%}
+{%- if not value.terms -%}<span class="sumrow"><span>{{ sign }}</span><b>{{ value.total or "0" }}</b><span>Nothing reported</span></span>{%- endif -%}
+{%- for item in value.terms -%}
+<a class="sumrow{{ ' hit' if item.marked }}" href="{{ link('/returns/' ~ rid ~ '/templates', place(item.cell), params) }}" title="{{ item.title }}"><span>{{ sign if loop.first else ("+" if value.adds else "") }}</span><b>{{ item.value }}</b><span>{{ item.caption }}</span></a>
+{%- endfor -%}
+{%- if value.hidden %}<span class="sumrow"><span></span><b></b><span class="muted">and {{ value.hidden | count }} {{ "empty" if value.adds else "more" }}</span></span>{% endif -%}
+{%- if value.total and (value.terms | length > 1 or (value.terms and not value.adds)) %}<span class="sumrow sum"><span>=</span><b>{{ value.total }}</b><span class="muted">in all</span></span>{% endif -%}
+{%- endmacro -%}
+
+{#- The breaks by what to do about each, for the panel beside a sheet or the map.
+    ``at`` is the group or the break the address names, which stands open. -#}
+{%- macro panel(groups, rid, params, at="", on_map=false) -%}
+{% for group in groups %}
+{% set entry = group.entry %}
+<section class="panel-group{{ ' on' if at == entry.key }}" data-entry="{{ entry.key }}">
+  <a class="panel-head-link" href="{{ link('/returns/' ~ rid ~ '/map', params, at=entry.key) if on_map else link('/returns/' ~ rid, item=entry.key) }}">
+    <span class="dot kind-{{ entry.kind }}"></span>
+    <span><strong>{{ entry.title }}</strong><span class="muted small">{{ entry.template }}{% if entry.expected %}. Reported {{ entry.value }}, checks point to {{ entry.expected }}{% endif %}</span></span>
+  </a>
+  {% if entry.expected %}<a class="btn btn-primary btn-small" href="{{ link('/returns/' ~ rid, item=entry.key) }}">Correct this figure</a>{% elif on_map %}<a class="small panel-open" href="{{ link('/returns/' ~ rid, item=entry.key) }}">What to do about it</a>{% endif %}
+  {% for item in group.comparisons %}
+  <details class="panel-break" data-break="{{ item.key }}"{% if at == item.key or (groups | length == 1 and group.comparisons | length == 1) %} open{% endif %}>
+    <summary><span><span class="name">{{ item.name }}</span><span class="muted small">{{ item.rule_id }}, {{ item.where }}</span></span>{% if item.off %}<span class="off">{{ item.off | replace("Off by ", "") }}</span>{% endif %}</summary>
+    <div class="sums">
+      {{ lines(item.left, "", rid, params) }}
+      {% if item.relation %}<span class="sum-word muted small">{{ item.relation }}</span>{{ lines(item.right, "", rid, params) }}{% endif %}
+      {% if item.published %}<p class="muted small">Rule text: {{ item.published }}</p>{% endif %}
+      {{ break_links(item, rid) }}
+    </div>
+  </details>
+  {% endfor %}
+  {% if group.left_out %}<p class="muted small panel-more">And {{ group.left_out | count }} more. <a href="{{ link('/returns/' ~ rid, item=entry.key) }}">See them all</a></p>{% endif %}
+</section>
+{% else %}
+<p class="muted panel-empty">{{ caller() if caller else "Nothing here matches the filter." }}</p>
+{% endfor %}
+{%- endmacro -%}

@@ -4,7 +4,7 @@ Page models for a return opened with breakdown columns — the cell panel's spli
 Pipeline position:
     OpenedReturn.detail (readers.detail)  +  Attribution (workflow.attribution)
         ->  cell_split / cell_breaks / investigate_page / breakdown_summary
-        ->  templates.html, investigate.html, overview.html
+        ->  templates.html, investigate.html, fix.html
 
 Key responsibilities:
 - Split the picked cell by one breakdown column: each member's amount, its
@@ -228,7 +228,7 @@ class CellBreakdown:
 
 @dataclass(frozen=True)
 class BreakdownSummary:
-    """The overview's account of a detail: what was read, and how far it splits."""
+    """The Fix page's account of a detail: what was read, and how far it splits."""
 
     file: str
     rows_read: int
@@ -244,7 +244,7 @@ class BreakdownSummary:
 
 
 def breakdown_summary(detail: ReturnDetail) -> BreakdownSummary:
-    """The overview's account of ``detail``: each column, its members, and its shared cells."""
+    """The Fix page's account of ``detail``: each column, its members, and its shared cells."""
     return BreakdownSummary(
         file=detail.file,
         rows_read=detail.rows_read,

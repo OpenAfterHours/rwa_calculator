@@ -12,6 +12,7 @@ Key responsibilities:
   overrides applied — on whichever page it is drawn.
 - Find the return a page address names, or answer "not found".
 - Hold the layout's section list in one place, so adding a page is one line.
+- Keep each return's findings, so the pages of it name and group its breaks once.
 
 References:
 - dash/templates/base.html — the layout these values fill
@@ -30,8 +31,11 @@ from starlette.templating import Jinja2Templates
 
 from rwa_filer import __version__
 from rwa_filer.boe.engine import STATUS_FAIL
+from rwa_filer.dash.filter_bar import filtered_breaks
+from rwa_filer.dash.findings import KIND_LABELS, Findings
 from rwa_filer.dash.referee_jobs import JobBoard
 from rwa_filer.dash.security import TOKEN_PARAMETER, served_securely
+from rwa_filer.dash.selection import write_cell
 from rwa_filer.dash.tasks import TaskBoard
 from rwa_filer.model import ENTITY_SCHEMES
 from rwa_filer.release import shipped_releases
@@ -41,14 +45,18 @@ from rwa_filer.validate.structure import (
     FINDING_MONETARY_ACCURACY,
     FINDING_VALUE_TYPE,
 )
+from rwa_filer.workflow.triage import KIND_CORRECT
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from datetime import date, datetime
 
     from starlette.requests import Request
     from starlette.responses import Response
 
+    from rwa_filer.dash.filter_bar import FilteredBreaks
     from rwa_filer.dash.workspace import OpenedReturn, WorkingReturn, Workspace
+    from rwa_filer.readers.detail import Cell
 
 TEMPLATES_DIR: Final = Path(__file__).resolve().parent / "templates"
 STATIC_DIR: Final = Path(__file__).resolve().parent / "static"
@@ -74,22 +82,31 @@ PROGRESS_AFTER_SECONDS: Final = 1.0
 
 @dataclass(frozen=True)
 class Section:
-    """One page of an opened return in the dashboard navigation."""
+    """One page of an opened return in the dashboard navigation.
+
+    ``main`` pages are the steps of the work and stand in the bar itself; the
+    others are behind its "More" menu. ``filtered`` ones share one filter by
+    rule, cell and kind of break (``dash.filter_bar``), which moving between
+    them keeps.
+    """
 
     key: str
     label: str
     suffix: str
+    main: bool = False
+    filtered: bool = False
 
 
 #: The pages of an opened return, in the order the navigation lists them.
 SECTIONS: Final = (
-    Section("overview", "Overview", ""),
-    Section("rules", "Break queue", "/rules"),
-    Section("templates", "Cell inspector", "/templates"),
-    Section("investigate", "Investigate", "/investigate"),
-    Section("filing", "Build & sign off", "/filing"),
-    Section("compare", "Revision review", "/compare"),
-    Section("referee", "Referee (Arelle)", "/referee"),
+    Section("fix", "Fix", "", main=True, filtered=True),
+    Section("templates", "Templates", "/templates", main=True, filtered=True),
+    Section("map", "Map", "/map", main=True, filtered=True),
+    Section("filing", "File", "/filing", main=True),
+    Section("rules", "Every rule", "/rules"),
+    Section("investigate", "Investigate by unit", "/investigate"),
+    Section("compare", "Compare two returns", "/compare"),
+    Section("referee", "Second opinion (Arelle)", "/referee"),
 )
 
 
@@ -119,6 +136,8 @@ class DashContext:
         self.tasks = TaskBoard()
         self.progress_after = progress_after
         self._flashes: dict[str, str] = {}
+        #: Per return, the findings of the validation last drawn (``findings``).
+        self._findings: dict[str, Findings] = {}
         self.templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
         self.templates.env.filters["count"] = format_count
         self.templates.env.filters["long_date"] = long_date
@@ -130,6 +149,9 @@ class DashContext:
             version=__version__,
             sections=SECTIONS,
             link=link,
+            place=place,
+            written=write_cell,
+            kind_labels=KIND_LABELS,
             grid_findings=FINDINGS_ON_THE_GRID,
             entity_schemes=ENTITY_SCHEMES,
         )
@@ -141,6 +163,7 @@ class DashContext:
         *,
         working: WorkingReturn | None = None,
         review: ReviewFilter | None = None,
+        filtered: FilteredBreaks | None = None,
         status_code: int = 200,
         **context: Any,
     ) -> Response:
@@ -149,6 +172,8 @@ class DashContext:
         ``working`` is the return the page is about: the layout draws its
         ``current`` — the return with its drafted overrides applied — as
         ``current``, and says when that differs from the file as opened.
+        ``filtered`` is its breaks as the page's filter shows them, for a page
+        that has the filter bar.
         """
         if review is None:
             review = review_of(request) if working else SHOW_ALL
@@ -160,6 +185,10 @@ class DashContext:
             "shipped_releases": shipped_releases(),
             "current": working.current if working else None,
             "working": working,
+            "filtered": filtered,
+            "to_correct": len(self.findings(working).triage.of_kind(KIND_CORRECT))
+            if working
+            else 0,
             "review": review,
             "review_query": review_query(request.url.query),
             "visible_rule_count": sum(
@@ -170,6 +199,24 @@ class DashContext:
             **context,
         }
         return self.templates.TemplateResponse(request, name, values, status_code=status_code)
+
+    def findings(self, working: WorkingReturn) -> Findings:
+        """The breaks of ``working`` as it stands, grouped, named and searchable.
+
+        Kept for the validation last drawn: every page of a return looks up the
+        same names and figures. The return as it stands with its drafts, so a
+        change of them makes new ones.
+        """
+        found = self.workspace.triage(working.current)
+        kept = self._findings.get(working.current.return_id)
+        if kept is None or kept.triage is not found:
+            kept = Findings(working.current, found)
+            self._findings[working.current.return_id] = kept
+        return kept
+
+    def filtered(self, request: Request, working: WorkingReturn) -> FilteredBreaks:
+        """The breaks of ``working`` the page's address and the review filter show."""
+        return filtered_breaks(self.findings(working), review_of(request), request.query_params)
 
     def flash(self, return_id: str, message: str) -> None:
         """Keep a message for the next page drawn for ``return_id`` — a refusal
@@ -262,10 +309,17 @@ def save_review(request: Request, response: Response, return_id: str, review: Re
     )
 
 
-def link(path: str, **params: object) -> str:
+def link(path: str, *given: Mapping[str, object], **params: object) -> str:
     """``path`` with the given query parameters, leaving out the empty ones."""
-    kept = [(name, str(value)) for name, value in params.items() if value not in (None, "")]
+    joined = {name: value for group in (*given, params) for name, value in group.items()}
+    kept = [(name, str(value)) for name, value in joined.items() if value not in (None, "")]
     return f"{path}?{urlencode(kept)}" if kept else path
+
+
+def place(cell: Cell) -> dict[str, str]:
+    """``cell`` as the address parameters the template grid is opened at."""
+    table, sheet, open_key, row, column = cell
+    return {"table": table, "sheet": sheet or "", "key": open_key or "", "row": row, "col": column}
 
 
 def long_date(value: date) -> str:

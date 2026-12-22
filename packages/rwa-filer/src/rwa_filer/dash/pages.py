@@ -1,5 +1,5 @@
 """
-The read-only pages: open a return, its overview, its rules, its templates.
+The read-only pages: open a return, what to fix, its templates, its map, its rules.
 
 Pipeline position:
     browser  ->  these routes  ->  Workspace / dash.views / dash.grid
@@ -10,9 +10,11 @@ Key responsibilities:
   header a fact table needs, and say plainly why one could not be opened.
   The reading and validating run as a dashboard task (``dash.tasks``): a
   return that takes more than a moment shows its progress meanwhile.
-- Draw the overview, the rules and the template viewer for an opened return as
-  a build would file it now: with the overrides drafted for it applied, and
+- Draw what is left to fix, the template viewer, the map and the rules of an
+  opened return as a build would file it now: with the overrides drafted for it applied, and
   validated again once per change of them (``Workspace.working``).
+- Read the one filter the Fix, Templates and Map pages share from the address,
+  and answer its box: the rules and cells that match, and the best of them.
 - Keep tab selections in the address and share this browser's review settings
   across the pages of the open return.
 - Hand over the evidence behind an opened return's verdict as the file
@@ -48,13 +50,17 @@ from rwa_filer.dash.context import (
     SECTIONS,
     THEME_COOKIE,
     THEMES,
+    link,
+    place,
     read_review,
     review_of,
     review_query,
     save_review,
 )
+from rwa_filer.dash.fix import COMPARISONS_SHOWN, entry_page, found_page, todo_page
 from rwa_filer.dash.forms import form_values, page_number, read_open_form
 from rwa_filer.dash.grid import evidence_cells, template_grid
+from rwa_filer.dash.return_map import return_map
 from rwa_filer.dash.rule_exports import FailureReport, markdown, matched_traces, workbook
 from rwa_filer.dash.security import served_securely
 from rwa_filer.dash.task_pages import follow
@@ -69,6 +75,7 @@ if TYPE_CHECKING:
 
     from rwa_filer.dash.breakdown import CellBreakdown
     from rwa_filer.dash.context import DashContext
+    from rwa_filer.dash.filter_bar import FilteredBreaks
     from rwa_filer.dash.grid import TemplateGrid
     from rwa_filer.dash.workspace import WorkingReturn
     from rwa_filer.progress import ProgressCallback
@@ -76,6 +83,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: What the panel beside a sheet is about: the cell picked, its sheet, or the whole return.
+SIDE_CELL: Final = "cell"
+SIDE_SHEET: Final = "sheet"
+SIDE_RETURN: Final = "return"
+SIDES: Final = (SIDE_CELL, SIDE_SHEET, SIDE_RETURN)
 #: The steps of opening a return: read the file, then validate it.
 OPENING_PHASES: Final = (PHASE_READING, PHASE_STRUCTURE, PHASE_RULES)
 
@@ -98,7 +110,10 @@ def routes(context: DashContext) -> list[Route]:
         Route("/", pages.home, name="home"),
         Route("/open", pages.open_return, methods=["POST"], name="open"),
         Route("/open/breakdown-options", pages.breakdown_options, methods=["POST"]),
-        Route("/returns/{return_id}", pages.overview, name="overview"),
+        Route("/returns/{return_id}", pages.fix, name="fix"),
+        Route("/returns/{return_id}/find", pages.find, name="find"),
+        Route("/returns/{return_id}/suggestions", pages.suggestions, name="suggestions"),
+        Route("/returns/{return_id}/map", pages.return_map, name="map"),
         Route("/returns/{return_id}/rules", pages.rules, name="rules"),
         Route("/returns/{return_id}/rules/export", pages.export_failures, name="export_failures"),
         Route("/returns/{return_id}/review", pages.set_review, methods=["POST"], name="review"),
@@ -141,7 +156,7 @@ class ReturnPages:
         return JSONResponse(options)
 
     async def open_return(self, request: Request) -> Response:
-        """Open the uploaded file, or the file at the given path, and show its overview.
+        """Open the uploaded file, or the file at the given path, and show what there is to fix.
 
         What the form itself gets wrong is refused at once; the reading and the
         validation run as a task, whose progress is shown if it takes a while.
@@ -159,6 +174,7 @@ class ReturnPages:
 
         def work(progress: ProgressCallback) -> str:
             opened = asked.open(workspace, progress)
+            workspace.triage(opened)
             if share:
                 workspace.set_shared(opened.return_id, shared=True)
             return f"/returns/{opened.return_id}"
@@ -188,7 +204,9 @@ class ReturnPages:
         workspace = self.context.workspace
 
         def work(progress: ProgressCallback) -> str:
-            return f"/returns/{workspace.reopen(opened, version, progress=progress).return_id}"
+            made = workspace.reopen(opened, version, progress=progress)
+            workspace.triage(made)
+            return f"/returns/{made.return_id}"
 
         def refused(request: Request, error: str, status_code: int) -> Response:
             return self.context.render(
@@ -207,20 +225,104 @@ class ReturnPages:
         )
         return await follow(self.context, request, task)
 
-    def overview(self, request: Request) -> Response:
-        """Whether the return is fit to file, and the counts behind the answer."""
+    def fix(self, request: Request) -> Response:
+        """What is left to do about the return, and whether it is fit to file.
+
+        ``item`` in the address is one entry's own page; a rule or a cell in the
+        filter shows what it turns up; otherwise it is the whole list.
+        """
         working = self.context.working(request)
+        filtered = self.context.filtered(request, working)
+        query = request.query_params
+        wanted = max(page_number(query.get("show")), COMPARISONS_SHOWN)
+        key = query.get("item", "")
+        group = filtered.every.group(key) if key else None
+        entry = entry_page(filtered.findings, group, wanted) if group else None
+        found = found_page(filtered, wanted) if filtered.selection.narrowed and not entry else None
         detail = working.opened.detail
         return self.context.render(
             request,
-            "overview.html",
+            "fix.html",
             working=working,
-            section="overview",
+            filtered=filtered,
+            section="fix",
+            entry=entry,
+            found=found,
+            todo=todo_page(filtered) if not (entry or found) else None,
+            settled=bool(key) and group is None,
             agent_enabled=self.context.mcp_token is not None,
             shared=self.context.workspace.get(working.opened.return_id, shared_only=True)
             is not None,
             view=overview(working.current, review=review_of(request)),
             breakdown=breakdown_summary(detail) if detail is not None else None,
+            flash=self.context.take_flash(working.opened.return_id),
+        )
+
+    def find(self, request: Request) -> Response:
+        """Go to the view the filter box is on, filtered to the best match for its words.
+
+        What Enter does, with or without the page's script. Words that match
+        nothing leave the filter as it was and say so.
+        """
+        working = self.context.working(request)
+        filtered = self.context.filtered(request, working)
+        base = f"/returns/{working.opened.return_id}"
+        path = base + _view_suffix(request.query_params.get("view", ""))
+        words = request.query_params.get("q", "").strip()
+        best = filtered.findings.suggest(words, filtered.every).first if words else None
+        if best is None:
+            if words:
+                self.context.flash(
+                    working.opened.return_id, f"No rule or cell with a break matches “{words}”."
+                )
+            return RedirectResponse(link(path, **filtered.selection.params), status_code=303)
+        return RedirectResponse(link(path, **best.selection.params), status_code=303)
+
+    def suggestions(self, request: Request) -> Response:
+        """The rules and cells that match the words typed into the filter box, as JSON."""
+        working = self.context.working(request)
+        filtered = self.context.filtered(request, working)
+        path = f"/returns/{working.opened.return_id}" + _view_suffix(
+            request.query_params.get("view", "")
+        )
+        found = filtered.findings.suggest(request.query_params.get("q", ""), filtered.every)
+        listed = {
+            name: [
+                {
+                    "title": item.title,
+                    "detail": item.detail,
+                    "count": item.count,
+                    "kind": item.kind,
+                    "href": link(path, **item.selection.params),
+                }
+                for item in items
+            ]
+            for name, items in (("Rules", found.rules), ("Cells", found.cells))
+        }
+        return JSONResponse(listed, headers={"Cache-Control": "no-store"})
+
+    def return_map(self, request: Request) -> Response:
+        """Every sheet of the return drawn to its shape, with the breaks on it."""
+        working = self.context.working(request)
+        filtered = self.context.filtered(request, working)
+        at = request.query_params.get("at", "")
+        # A filter picks its breaks out; so does one break, or one entry, named in the address.
+        lit = filtered.shown.named(at) if at else ()
+        if not lit and filtered.selection.narrowed:
+            lit = filtered.shown.breaks
+        drawn = return_map(filtered.findings, filtered.shown, lit or None)
+        return self.context.render(
+            request,
+            "map.html",
+            working=working,
+            filtered=filtered,
+            section="map",
+            title=_map_title(filtered, at),
+            map=drawn,
+            lines=[(line.start, line.end, line.kind) for line in drawn.lines],
+            panel=filtered.findings.panel(filtered.shown, at),
+            at=at,
+            flash=self.context.take_flash(working.opened.return_id),
         )
 
     def rules(self, request: Request) -> Response:
@@ -431,7 +533,7 @@ class ReturnPages:
 
         That is the return with its drafted overrides applied, as every page of
         it is drawn — so the evidence answers for what a build would file now.
-        Collected the first time it is asked for, at the accuracy the overview's
+        Collected the first time it is asked for, at the accuracy the Fix page's
         verdict was reached at, and written inside the session's workspace once
         per validation (``Workspace.evidence``): a later download, or one asked
         for while it is collected, is handed the same file.
@@ -442,38 +544,67 @@ class ReturnPages:
         return FileResponse(written, filename=name, media_type="application/x-ndjson")
 
     def templates(self, request: Request) -> Response:
-        """One table of the return on its grid, with the broken rules' cells marked."""
+        """One table of the return on its grid, with the cells its breaks read marked."""
         working = self.context.working(request)
+        filtered = self.context.filtered(request, working)
         query = request.query_params
         review = review_of(request)
+        # A filter by cell opens the sheet the cell is on, unless another is asked for.
+        address = (
+            {name: query.get(name, "") for name in ("table", "sheet", "key", "row", "col")}
+            if query.get("table") or filtered.selection.cell is None
+            else place(filtered.selection.cell)
+        )
         grid = template_grid(
             working,
+            filtered.shown,
             review=review,
-            table=query.get("table", ""),
-            sheet=query.get("sheet", ""),
-            key=query.get("key", ""),
-            row=query.get("row", ""),
-            column=query.get("col", ""),
-            focus=query.get("focus", ""),
+            table=address["table"],
+            sheet=address["sheet"],
+            key=address["key"],
+            row=address["row"],
+            column=address["col"],
             row_query=query.get("row_q", ""),
             flagged_only=query.get("flagged") == "1",
+            whole=query.get("all") == "1",
         )
+        side = query.get("side", "")
+        if side not in SIDES:
+            picked = bool(address["row"] or address["col"] or query.get("row_q"))
+            side = SIDE_CELL if picked or not (grid and grid.page.breaks) else SIDE_SHEET
+        on_sheet = (
+            filtered.shown.on_sheet((grid.table, grid.page.sheet, grid.page.open_key))
+            if grid
+            else filtered.shown
+        )
+        at = query.get("at", "")
+        # The sheet's own figure to correct comes before the ones its breaks lead to.
+        own = next((g.key for g in on_sheet.groups if grid and grid.holds(g.figure_cells)), "")
+        by, breakdown, breakdown_failed = "", None, False
         detail = working.opened.detail
-        by = pick_dimension(detail, query.get("by", "")) if detail and detail.dimensions else ""
-        try:
-            breakdown = self._cell_breakdown(working, grid, by, review)
-        except Exception:  # Keep the validated grid available if the unit calculation fails.
-            logger.exception("cell breakdown failed for %s by %s", working.opened.return_id, by)
-            breakdown = None
-            breakdown_failed = True
-        else:
-            breakdown_failed = False
+        if detail and detail.dimensions:
+            by = pick_dimension(detail, query.get("by", ""))
+        if side == SIDE_CELL:
+            try:
+                breakdown = self._cell_breakdown(working, grid, by, review)
+            except Exception:  # Keep the validated grid available if the unit calculation fails.
+                logger.exception("cell breakdown failed for %s by %s", working.opened.return_id, by)
+                breakdown_failed = True
         return self.context.render(
             request,
             "templates.html",
             working=working,
+            filtered=filtered,
             section="templates",
             grid=grid,
+            side=side,
+            on_sheet=len(on_sheet.breaks),
+            panel=filtered.findings.panel(
+                on_sheet if side == SIDE_SHEET else filtered.shown, at or own
+            )
+            if side != SIDE_CELL
+            else (),
+            at=at,
             by=by,
             breakdown=breakdown,
             breakdown_failed=breakdown_failed,
@@ -561,3 +692,24 @@ class ReturnPages:
         if self.context.mcp_token is not None:
             response.headers["Cache-Control"] = "no-store"
         return response
+
+
+# =============================================================================
+# Private helpers
+# =============================================================================
+
+
+def _map_title(filtered: FilteredBreaks, at: str) -> str:
+    """What the map picks out: an entry, a rule, a cell, or nothing in particular."""
+    group = filtered.shown.group(at)
+    if group is not None:
+        return filtered.findings.entry(group).title
+    named = filtered.shown.named(at)
+    if named:
+        return filtered.findings.rule_name(named[0].rule_id)
+    return filtered.label or "Every sheet of the return"
+
+
+def _view_suffix(key: str) -> str:
+    """The address of the view a filter form was sent from; the Fix page's for any other."""
+    return next((item.suffix for item in SECTIONS if item.key == key and item.filtered), "")

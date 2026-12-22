@@ -15,8 +15,8 @@ Key responsibilities:
   packages built from it — the session's working state, which the files on
   disk (manifest, ledger, sign-off) then record for good.
 - Work out once per change of a return's drafted overrides what the return is
-  with them applied — the return a build would file now, which the overview,
-  the rules, the grid, the Build & sign off page and the top-bar verdict draw —
+  with them applied — the return a build would file now, which the Fix page,
+  the rules, the grid, the map, the File page and the top-bar verdict draw —
   so an override that clears a break clears it on each of them. Only the first
   page drawn after a change validates; every later one reuses its result.
 - Compare two opened returns once per pair: a comparison evaluates every rule
@@ -65,6 +65,7 @@ from rwa_filer.workflow.attribution import PreparedAttribution
 from rwa_filer.workflow.compare import compare_returns
 from rwa_filer.workflow.explain import Names
 from rwa_filer.workflow.scope import resolve_across
+from rwa_filer.workflow.triage import triage
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -80,6 +81,7 @@ if TYPE_CHECKING:
     from rwa_filer.workflow.adjustments import Adjustment, AppliedAdjustment
     from rwa_filer.workflow.attribution import Attribution
     from rwa_filer.workflow.compare import ReturnComparison
+    from rwa_filer.workflow.triage import Triage
 
 #: A cell's full address: table, sheet, open-axis key, row, column.
 Cell = tuple[str, str | None, str | None, str, str]
@@ -221,6 +223,8 @@ class Workspace:
         self._comparisons: dict[_ComparisonKey, ReturnComparison] = {}
         #: Per return, the evidence files later downloads are served (``evidence``).
         self._evidence: dict[str, tuple[_KeptEvidence, ...]] = {}
+        #: Per return, each validation still drawn with its triage (``triage``).
+        self._triages: dict[str, tuple[tuple[ReturnValidation, Triage], ...]] = {}
         #: The work under way, by what it makes; a second asker waits on it (``_once``).
         self._flights: dict[tuple[object, ...], _Flight[Any]] = {}
         #: Keyed by return, the drafts applied to it, and the breakdown column.
@@ -465,6 +469,31 @@ class Workspace:
             kept,
             lambda: _write_evidence(current, self.directory / _EVIDENCE_FOLDER),
             keep,
+        )
+
+    # -- triage ---------------------------------------------------------------------
+
+    def triage(self, current: OpenedReturn) -> Triage:
+        """``current``'s breaks grouped by what to do about each, worked out once.
+
+        Kept per validation, as the evidence is, and for the same ones: the
+        as-opened validation's, the current drafts', and the one just made.
+        """
+        validation, return_id = current.validation, current.return_id
+
+        def kept() -> Triage | None:
+            found = self._triages.get(return_id, ())
+            return next((made for of, made in found if of is validation), None)
+
+        def keep(made: Triage) -> None:
+            wanted = (*self._validations_drawn(return_id), validation)
+            listed = (*self._triages.get(return_id, ()), (validation, made))
+            self._triages[return_id] = tuple(
+                item for item in listed if any(item[0] is each for each in wanted)
+            )
+
+        return self._once(
+            ("triage", id(validation)), kept, lambda: triage(current.ret, validation), keep
         )
 
     # -- attributions ---------------------------------------------------------------

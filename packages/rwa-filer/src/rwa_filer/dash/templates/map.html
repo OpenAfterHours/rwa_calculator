@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% set full_width = true %}
+{% import "_breaks.html" as breaks %}
+{% block head_extra %}<link rel="stylesheet" href="/static/map.css">{% endblock %}
+{% block title %}Map · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block content %}
+{% set rid = current.return_id %}
+{% set home = "/returns/" ~ rid %}
+{% set filter = filtered.selection.params %}
+<div class="bench-grid map-grid">
+  <section class="map-sheets{{ ' focused' if map.focused }}" aria-label="Map of the return">
+    {% if flash %}
+    <div class="callout callout-fail" role="alert" id="flash"><div class="body"><p>{{ flash }}</p></div></div>
+    {% endif %}
+    <header>
+      <h1>{{ title }}</h1>
+      <p class="muted">Each small box is a cell. Pick a marked cell to see only its breaks, or a sheet to open it.</p>
+      <p class="map-key small muted" aria-label="Key">
+        <span><i class="key map-held"></i>Reported</span><span><i class="key map-zero"></i>Zero</span><span><i class="key map-empty"></i>Empty</span>
+        {% for item in filtered.kinds if item.kind %}<span><i class="key kind-{{ item.kind }}"></i>{{ item.label }}</span>{% endfor %}
+      </p>
+    </header>
+    <div class="map-area" id="map-area">
+      {% for family in map.families %}
+      <section class="map-family">
+        <h2>{{ family.name }}</h2>
+        {% for template in family.templates %}
+        <div class="map-template">
+          <h3><span class="code">{{ template.code }}</span> {{ template.name }}</h3>
+          <div class="map-wrap">
+          {% for sheet in template.sheets %}
+          {% set sheet_url = link(home ~ "/templates", filter, table=sheet.table, sheet=sheet.sheet or "", key=sheet.open_key or "") %}
+          <div class="mini{{ ' lit' if sheet.lit }}" style="--wide: {{ sheet.width }}px">
+            <svg width="{{ sheet.width }}" height="{{ sheet.height }}" viewBox="0 0 {{ sheet.width }} {{ sheet.height }}" role="group" aria-label="{{ template.code }}{% if sheet.label %}, {{ sheet.label }}{% endif %}: {{ sheet.breaks }} break{{ 's' if sheet.breaks != 1 }}" style="--box: {{ '%.2f' | format(sheet.box[0] - map.gap) }}; --gap: {{ map.gap }}; --tall: {{ '%.2f' | format(sheet.box[1] - map.gap) }}">
+              {% for state in ("empty", "zero", "held") if sheet[state] %}<path class="map-{{ state }}" d="{{ sheet[state] }}"></path>{% endfor %}
+              <a href="{{ sheet_url }}" tabindex="-1" aria-hidden="true"><rect class="map-sheet-hit" width="{{ sheet.width }}" height="{{ sheet.height }}"></rect></a>
+              {% for mark in sheet.marks %}<a href="{{ link(home ~ '/map', mark.selection.params) }}" aria-label="{{ mark.title }}"><title>{{ mark.title }}</title><rect class="mark kind-{{ mark.kind }}{{ ' figure' if mark.figure }}{{ ' lit' if mark.lit }}" data-key="{{ mark.key }}" x="{{ '%g' | format(mark.x) }}" y="{{ '%g' | format(mark.y) }}" width="{{ '%g' | format(mark.width) }}" height="{{ '%g' | format(mark.height) }}"></rect></a>{% endfor %}
+            </svg>
+            <a class="mini-label" href="{{ sheet_url }}">{{ sheet.label or "The whole table" }}{% if sheet.rows_left_out %}<small>{{ sheet.rows_left_out | count }} rows not drawn</small>{% endif %}</a>
+          </div>
+          {% endfor %}
+          </div>
+          {% if template.left_out %}<p class="muted small">And {{ template.left_out | count }} more sheet{{ "s" if template.left_out != 1 }}, with fewer breaks or none. <a href="{{ link(home ~ '/templates', filter, table=template.sheets[0].table) }}">See them all</a></p>{% endif %}
+        </div>
+        {% endfor %}
+      </section>
+      {% endfor %}
+      <svg class="map-wires" aria-hidden="true"></svg>
+    </div>
+  </section>
+  <aside class="bench-panel" aria-label="Breaks">
+    <nav class="panel-tabs" aria-label="What the panel shows"><span aria-current="true">{{ "Breaks found" if filtered.selection.active else "All breaks" }} ({{ filtered.count | count }})</span>{% if at %}<a href="{{ link(home ~ '/map', filter) }}">Show all again</a>{% endif %}</nav>
+    {% call breaks.panel(panel, rid, filter, at, on_map=true) %}{% if filtered.selection.active %}Nothing here matches the filter.{% else %}No rule that ran breaks on this return.{% endif %}{% endcall %}
+  </aside>
+</div>
+<script type="application/json" id="map-lines">{{ lines | tojson }}</script>
+<script src="/static/map.js"></script>
+{% endblock %}

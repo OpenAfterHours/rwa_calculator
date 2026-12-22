@@ -1,17 +1,23 @@
 // Arrow keys explore the worksheet locally. Enter follows the cell's ordinary evidence link.
 (() => {
+  const narrow = window.matchMedia("(max-width: 960px)");
+  // On a narrow window the list of templates would push the sheet off the screen.
+  const list = document.getElementById("template-list");
+  const fold = () => { list.open = !narrow.matches; };
+  narrow.addEventListener("change", fold);
+  fold();
+  const listed = list.querySelector("[aria-current=true]");
+  if (listed && !narrow.matches) {
+    list.scrollTop = Math.max(0, listed.offsetTop - list.offsetTop - list.clientHeight / 2);
+  }
+  const tab = document.querySelector(".sheet-tabs [aria-current=true]");
+  if (tab) {
+    const tabs = tab.parentElement;
+    tabs.scrollLeft = Math.max(0, tab.offsetLeft - tabs.offsetLeft - tabs.clientWidth / 2);
+  }
+
   const grid = document.querySelector(".inspector-sheet table.grid");
   if (!grid) return;
-  const picker = document.querySelector(".inspector-picker");
-  document.addEventListener("click", event => {
-    if (picker.open && !picker.contains(event.target)) picker.open = false;
-  });
-  picker.addEventListener("keydown", event => {
-    if (event.key === "Escape") {
-      picker.open = false;
-      picker.querySelector("summary").focus();
-    }
-  });
   const flagged = document.querySelector(".inspector-filters [name=flagged]");
   flagged.addEventListener("change", () => flagged.form.requestSubmit());
 
@@ -63,11 +69,17 @@
       return;
     }
     const row = cell.parentElement;
+    // A heading between two sections of rows holds no cell to stop at.
+    const beside = (step) => {
+      let next = row[step];
+      while (next?.classList.contains("row-section")) next = next[step];
+      return next?.cells[cell.cellIndex];
+    };
     const steps = {
       ArrowLeft: cell.previousElementSibling,
       ArrowRight: cell.nextElementSibling,
-      ArrowUp: row.previousElementSibling?.cells[cell.cellIndex],
-      ArrowDown: row.nextElementSibling?.cells[cell.cellIndex],
+      ArrowUp: beside("previousElementSibling"),
+      ArrowDown: beside("nextElementSibling"),
       Home: row.cells[1],
       End: row.cells[row.cells.length - 1]
     };
@@ -78,7 +90,7 @@
 
   grid.addEventListener("click", event => {
     const link = event.target.closest("td:not(.inspector-empty) a");
-    if (link && event.detail && window.matchMedia("(max-width: 1020px)").matches) {
+    if (link && event.detail && narrow.matches) {
       link.hash = "cell-evidence";
     }
   });

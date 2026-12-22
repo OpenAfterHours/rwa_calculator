@@ -46,6 +46,8 @@ from rwa_filer.dash.filing import (
     draft_adjustment,
     filing_page,
 )
+from rwa_filer.dash.readiness import readiness
+from rwa_filer.dash.selection import read_cell
 from rwa_filer.dash.task_pages import follow
 from rwa_filer.progress import PHASE_RULES, PHASE_STRUCTURE, PHASE_WRITING
 from rwa_filer.workflow.acts import ledger_beside, record_signoff
@@ -95,7 +97,7 @@ class FilingPages:
         self.context = context
 
     def filing(self, request: Request) -> Response:
-        """The Build & sign off page."""
+        """The File page."""
         return self._page(
             request,
             self.context.working(request),
@@ -103,7 +105,7 @@ class FilingPages:
         )
 
     async def draft(self, request: Request) -> Response:
-        """Draft an override of one cell, from the template grid's cell panel."""
+        """Draft an override of a figure, from the template grid's cell panel or its Fix page."""
         opened = self.context.opened(request)
         form = await request.form()
         back = _local(_text(form, "next"), f"/returns/{opened.return_id}/templates")
@@ -116,6 +118,7 @@ class FilingPages:
                 remove=_text(form, "remove") == "yes",
                 reason=_text(form, "reason"),
                 data_type=_text(form, "data_type"),
+                also=[cell for item in form.getlist("also") if (cell := read_cell(str(item)))],
             )
         except ValueError as exc:
             self.context.flash(opened.return_id, str(exc))
@@ -213,7 +216,7 @@ class FilingPages:
         workspace = self.context.workspace
 
         def work(progress: ProgressCallback) -> str:
-            workspace.working(opened, progress=progress)
+            workspace.triage(workspace.working(opened, progress=progress).current)
             return back
 
         def refused(request: Request, error: str, status_code: int) -> Response:
@@ -253,7 +256,7 @@ class FilingPages:
         verify: bool = False,
         status_code: int = 200,
     ) -> Response:
-        """The Build & sign off page.
+        """The File page.
 
         Args:
             error: Why the act the page answers was not done.
@@ -273,6 +276,7 @@ class FilingPages:
             working=working,
             section="filing",
             view=view,
+            readiness=readiness(working.current.validation, self.context.findings(working).triage),
             error=error,
             failed_build=failed_build,
             blocked=blocked_reason(latest.record) if latest else None,

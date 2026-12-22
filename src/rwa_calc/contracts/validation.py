@@ -659,7 +659,6 @@ def validate_bundle_values(
     checks: list[_TableCheck] = []
     if reporting_input is not None:
         checks.append(_TableCheck(plan=reporting_input.plan(bundle), decode=reporting_input.decode))
-    supplied = {table_name for table_name, lf in frames.items() if lf is not None}
     for table_name, lf in frames.items():
         if lf is None:
             continue
@@ -668,7 +667,7 @@ def validate_bundle_values(
         )
         # Values supplied but not applied (DQ025), and empty values the run fills in
         # with a reading of its own (DQ027).
-        value_check = input_value_check(lf, table_name, columns[table_name], supplied=supplied)
+        value_check = input_value_check(table_name, frames, columns)
         if value_check is not None:
             checks.append(_TableCheck(plan=value_check.plan, decode=value_check.decode))
     # SA-CCR trade inputs that engine/ccr prices with a conservative fallback

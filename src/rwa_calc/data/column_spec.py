@@ -53,6 +53,10 @@ class UnstatedInput:
             of them is not reported.
         only_where: ``(column, values)`` restricting the rows the fact applies to.
         only_with_table: An input table without which the fact is never read.
+        unless_exposures_state: Columns of the lending tables that state the fact for
+            the exposure itself. A counterparty whose every lending row fills one of
+            them is not reported.
+        unless_in_table: An input table of counterparties the fact is never read for.
     """
 
     column: str
@@ -61,6 +65,8 @@ class UnstatedInput:
     unless: tuple[str, ...] = ()
     only_where: tuple[str, frozenset[str]] | None = None
     only_with_table: str | None = None
+    unless_exposures_state: tuple[str, ...] = ()
+    unless_in_table: str | None = None
 
 
 # =============================================================================

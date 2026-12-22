@@ -58,8 +58,17 @@ def _findings(table: str, *rows: dict[str, Any], beside: str | None = None) -> l
     """The value findings on ``rows``, each keyed in the table's own key column."""
     key = TABLE_KEY_COLUMNS[table]
     frame = input_frame(table, [{key: f"R{i}", **row} for i, row in enumerate(rows, start=1)])
-    supplied = {table, beside} if beside else {table}
-    check = input_value_check(frame.lazy(), table, frame.columns, supplied=supplied)
+    book = {table: frame} | ({beside: input_frame(beside, [])} if beside else {})
+    return _findings_in_book(table, book)
+
+
+def _findings_in_book(table: str, book: dict[str, pl.DataFrame]) -> list[Any]:
+    """The value findings on ``table`` in a book of several input tables."""
+    check = input_value_check(
+        table,
+        {name: frame.lazy() for name, frame in book.items()},
+        {name: frame.columns for name, frame in book.items()},
+    )
     assert check is not None
     return check.decode(check.plan.collect())
 
@@ -112,6 +121,71 @@ def test_a_row_the_fact_does_not_apply_to_is_not_named(table: str, rule: Unstate
     row = {rule.only_where[0]: "something else"}
 
     assert not _not_stated(_findings(table, row, beside=rule.only_with_table), rule.column)
+
+
+@pytest.mark.parametrize(
+    ("loan_estimates", "facility_estimates", "named"),
+    [
+        pytest.param([0.02], [0.02], False, id="every exposure states its loss estimate"),
+        pytest.param([0.02, None], [], True, id="one loan needs the rating's PD"),
+        pytest.param([0.02], [None], True, id="the facility needs the rating's PD"),
+        pytest.param([], [], True, id="no exposure at all"),
+    ],
+)
+def test_a_receivables_pool_needs_no_pd_on_its_rating(
+    loan_estimates: list[float | None], facility_estimates: list[float | None], named: bool
+) -> None:
+    """Art. 160(2) and 160(6) read the pool's PD from its loss estimate, not its rating."""
+
+    def exposures(key: str, estimates: list[float | None]) -> list[dict[str, Any]]:
+        return [
+            {key: f"E{i}", "counterparty_reference": "POOL", "el_estimate": estimate}
+            for i, estimate in enumerate(estimates)
+        ]
+
+    book = {
+        "ratings": input_frame(
+            "ratings",
+            [
+                {
+                    "rating_reference": "R1",
+                    "counterparty_reference": "POOL",
+                    "rating_type": "internal",
+                }
+            ],
+        ),
+        "model_permissions": input_frame("model_permissions", []),
+        "loans": input_frame("loans", exposures("loan_reference", loan_estimates)),
+        "facilities": input_frame(
+            "facilities", exposures("facility_reference", facility_estimates)
+        ),
+    }
+
+    assert bool(_not_stated(_findings_in_book("ratings", book), "pd")) is named
+
+
+def test_a_slotted_borrower_needs_no_pd_on_its_rating() -> None:
+    """Slotting reads a category; the rating row is there for its model alone."""
+    ratings = [
+        {
+            "rating_reference": f"R{i}",
+            "counterparty_reference": reference,
+            "rating_type": "internal",
+        }
+        for i, reference in enumerate(("SLOTTED", "ORDINARY"), start=1)
+    ]
+    book = {
+        "ratings": input_frame("ratings", ratings),
+        "model_permissions": input_frame("model_permissions", []),
+        "specialised_lending": input_frame(
+            "specialised_lending", [{"counterparty_reference": "SLOTTED"}]
+        ),
+    }
+
+    found = _not_stated(_findings_in_book("ratings", book), "pd")
+
+    assert len(found) == 1
+    assert "1 row (R2)" in found[0].message
 
 
 @pytest.mark.parametrize(

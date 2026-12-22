@@ -24,7 +24,7 @@ References:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import partial
 
@@ -47,6 +47,8 @@ from rwa_calc.data.schemas import (
 
 #: How many affected rows a finding names.
 _SAMPLE_SIZE = 5
+
+_LENDING_TABLES = ("facilities", "loans", "contingents")
 
 _PROPERTY_FACT = "it is read from real-estate collateral only"
 
@@ -72,22 +74,29 @@ class InputValueCheck:
 
 
 def input_value_check(
-    lf: pl.LazyFrame, table: str, columns: Collection[str], *, supplied: Collection[str]
+    table: str,
+    frames: Mapping[str, pl.LazyFrame | None],
+    columns: Mapping[str, Collection[str]],
 ) -> InputValueCheck | None:
     """The DQ025 and DQ027 checks of one input table, or None when it has none.
 
     Args:
-        lf: The table.
-        table: Its ``TABLE_SCHEMAS`` name.
-        columns: The columns ``lf`` carries.
-        supplied: The names of the input tables the firm supplied. A rule that only
-            matters beside another table is skipped without it.
+        table: The ``TABLE_SCHEMAS`` name of the table to check.
+        frames: Every input table of the book, None where the firm did not supply it. A
+            rule that only matters beside another table is skipped without it.
+        columns: The columns each supplied table carries.
     """
-    checks = [*_not_applied(table, columns), *_not_stated(table, columns, supplied)]
+    lf = frames.get(table)
+    if lf is None:
+        return None
+    supplied = {name for name, frame in frames.items() if frame is not None}
+    rules = _applicable_rules(table, columns[table], supplied)
+    checks = [*_not_applied(table, columns[table]), *_not_stated(table, columns[table], rules)]
     if not checks:
         return None
+    lf = _mark_stated_elsewhere(lf, table, rules, frames, columns)
     key = TABLE_KEY_COLUMNS.get(table)
-    named = key is not None and key in columns
+    named = key is not None and key in columns[table]
     reference = pl.col(key).cast(pl.String) if named else pl.lit(None, dtype=pl.String)
     plan = lf.select(
         expression
@@ -120,8 +129,21 @@ def _not_applied(table: str, columns: Collection[str]) -> list[tuple[pl.Expr, _R
     return checks
 
 
-def _not_stated(
+def _applicable_rules(
     table: str, columns: Collection[str], supplied: Collection[str]
+) -> list[UnstatedInput]:
+    """The empty values of ``table`` that this book can be asked about."""
+    return [
+        rule
+        for rule in UNSTATED_INPUTS.get(table, ())
+        if rule.column in columns
+        and (rule.only_with_table is None or rule.only_with_table in supplied)
+        and (rule.only_where is None or rule.only_where[0] in columns)
+    ]
+
+
+def _not_stated(
+    table: str, columns: Collection[str], rules: Collection[UnstatedInput]
 ) -> list[tuple[pl.Expr, _Report]]:
     """DQ027: an empty value the run replaces with a reading of its own."""
     return [
@@ -135,11 +157,68 @@ def _not_stated(
                 understates=rule.understates,
             ),
         )
-        for rule in UNSTATED_INPUTS.get(table, ())
-        if rule.column in columns
-        and (rule.only_with_table is None or rule.only_with_table in supplied)
-        and (rule.only_where is None or rule.only_where[0] in columns)
+        for rule in rules
     ]
+
+
+def _mark_stated_elsewhere(
+    lf: pl.LazyFrame,
+    table: str,
+    rules: Collection[UnstatedInput],
+    frames: Mapping[str, pl.LazyFrame | None],
+    columns: Mapping[str, Collection[str]],
+) -> pl.LazyFrame:
+    """Flag the rows whose counterparty states a rule's fact in another table.
+
+    Either every exposure of the counterparty states it for itself, or the counterparty
+    is in a table of those the fact is never read for. One lending row that does not
+    state it leaves the counterparty unflagged: that row still needs the value.
+    """
+    key = "counterparty_reference"
+    for rule in rules:
+        if not _stated_elsewhere(rule):
+            continue
+        exposures = [
+            frame.select(
+                key,
+                pl.any_horizontal(
+                    pl.lit(value=False),
+                    *(
+                        pl.col(name).is_not_null()
+                        for name in rule.unless_exposures_state
+                        if name in columns[lending]
+                    ),
+                ).alias("_stated"),
+            )
+            for lending in _LENDING_TABLES
+            if (frame := frames.get(lending)) is not None and key in columns[lending]
+        ]
+        covered = []
+        if exposures:
+            by_counterparty = pl.concat(exposures).group_by(key).agg(pl.col("_stated").all())
+            covered.append(by_counterparty.filter(pl.col("_stated")).select(key))
+        exempt_table = rule.unless_in_table
+        if (
+            exempt_table is not None
+            and (exempt := frames.get(exempt_table)) is not None
+            and key in columns[exempt_table]
+        ):
+            covered.append(exempt.select(key))
+        flag = pl.lit(value=True).alias(_stated_flag(rule))
+        lf = (
+            lf.join(pl.concat(covered).unique().with_columns(flag), on=key, how="left")
+            if covered and key in columns[table]
+            else lf.with_columns(pl.lit(value=False).alias(_stated_flag(rule)))
+        )
+    return lf
+
+
+def _stated_elsewhere(rule: UnstatedInput) -> bool:
+    return bool(rule.unless_exposures_state) or rule.unless_in_table is not None
+
+
+def _stated_flag(rule: UnstatedInput) -> str:
+    return f"_{rule.column}_stated_elsewhere"
 
 
 def _not_applied_report(table: str, column: str, what_happens: str) -> _Report:
@@ -161,6 +240,8 @@ def _unstated(rule: UnstatedInput, columns: Collection[str]) -> pl.Expr:
     if rule.only_where is not None:
         column, values = rule.only_where
         affected &= _lowered(column).is_in(sorted(values)).fill_null(value=False)
+    if _stated_elsewhere(rule):
+        affected &= pl.col(_stated_flag(rule)).fill_null(value=False).not_()
     return affected
 
 

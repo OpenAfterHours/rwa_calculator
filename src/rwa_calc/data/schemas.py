@@ -3855,6 +3855,11 @@ UNSTATED_INPUTS: dict[str, tuple[UnstatedInput, ...]] = {
             "exposures it covers are standardised",
             only_where=("rating_type", frozenset({"internal"})),
             only_with_table="model_permissions",
+            # A pool of purchased receivables takes its PD from its loss estimate
+            # (CRR / PS1/26 Art. 160(2), 160(6)); its rating row carries the model only.
+            unless_exposures_state=("el_estimate", "el_dilution_estimate"),
+            # Slotting reads a category, not a PD (CRR / PS1/26 Art. 153(5)).
+            unless_in_table="specialised_lending",
         ),
         UnstatedInput(
             column="cqs",

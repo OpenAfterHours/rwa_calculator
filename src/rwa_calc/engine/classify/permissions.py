@@ -44,6 +44,7 @@ from rwa_calc.contracts.errors import (
     classification_warning,
 )
 from rwa_calc.domain.enums import ApproachType, ExposureClass, PermissionMode
+from rwa_calc.engine.materialise import materialise_frame
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.config import CalculationConfig
@@ -128,7 +129,26 @@ def resolve_model_permissions(
     # (review finding RC-10, DQ019) — an SA-CCR and an SFT netting set with one
     # id both mint ``ccr__<id>`` with ``exposure_type`` ``ccr_netting_set``, and
     # keying the fold on (reference, type) still deleted one of them.
-    exposures = exposures.with_row_index("_mp_exposure_row")
+    #
+    # Collected because it is a join key read twice: the match below runs on the
+    # key columns alone, and its verdict is joined back on this row number.
+    numbered = materialise_frame(exposures.with_row_index("_mp_exposure_row"))
+
+    # Match on the key columns only. The join fans each row out to one per
+    # permission of its model, and the windows, sort and de-duplication then run
+    # on the fanned-out frame: carrying the classifier's ~200 columns through them
+    # cost 5.9 GB at 100k counterparties, for a 310 MB result.
+    key_columns = {
+        "_mp_exposure_row",
+        "exposure_reference",
+        "model_id",
+        "exposure_class_irb",
+        "cp_country_code",
+        "book_code",
+    }
+    if own_lgd_class is not None:
+        key_columns.update(own_lgd_class.meta.root_names())
+    keys = numbered.select(sorted(key_columns))
 
     # The model_permissions frame is sealed at the loader edge
     # (raw_model_permissions), so the optional columns country_codes /
@@ -138,7 +158,7 @@ def resolve_model_permissions(
 
     # Join exposures with model_permissions on model_id
     # Each exposure may match multiple permission rows (AIRB + FIRB for same model)
-    joined = exposures.join(
+    joined = keys.join(
         model_permissions.select(
             pl.col("model_id").alias("mp_model_id"),
             pl.col("exposure_class").alias("mp_exposure_class"),
@@ -334,30 +354,23 @@ def resolve_model_permissions(
         )
         .unique(subset=["_mp_exposure_row"], keep="first", maintain_order=True)
         .select(
-            pl.exclude(
-                "mp_exposure_class",
-                "mp_approach",
-                "mp_country_codes",
-                "mp_excluded_book_codes",
-                "mp_ppu_reason",
-                "_sa_ppu_reason",
-                "_airb_match",
-                "_firb_match",
-                "_slotting_match",
-                "_sa_block_match",
-                "_sa_block",
-                "_airb_match_with_own_lgd",
-                "_sa_block_match_with_own_lgd",
-                "_sa_block_with_own_lgd",
-                "_mp_row_joined",
-                "_mp_joined_any",
-                "_diagnostic_priority",
-                "_mp_exposure_row",
-            )
+            "_mp_exposure_row",
+            "ppu_reason",
+            MODEL_AIRB_PERMITTED_WITH_OWN_LGD_COLUMN,
+            "model_airb_permitted",
+            "model_firb_permitted",
+            "model_slotting_permitted",
+            "_model_permission_diagnostic",
         )
     )
 
-    return result
+    # Every numbered row has exactly one verdict row, so the right join adds the
+    # verdict columns after the row's own and keeps the verdicts' order.
+    return (
+        numbered.drop("ppu_reason", strict=False)
+        .join(result, on="_mp_exposure_row", how="right", maintain_order="right")
+        .drop("_mp_exposure_row")
+    )
 
 
 def emit_model_permission_diagnostics(

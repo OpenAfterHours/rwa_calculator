@@ -53,6 +53,7 @@ from rwa_calc.engine.hierarchy.graph import (
     collect_facility_graph,
     resolve_exposure_mappings,
 )
+from rwa_calc.engine.materialise import materialise_frame
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import CounterpartyLookup
@@ -186,7 +187,11 @@ def unify_exposures(
     )
     exposures = attach_counterparty_rating(exposures, counterparty_lookup)
 
-    return exposures, errors
+    # Collected here, not left to the hierarchy exit: the enrichment that follows
+    # reads this frame many times over, and Polars does not share the repeats. At
+    # 100k counterparties the exit plan held 3,402 joins and scanned
+    # facility_mappings 480 times.
+    return materialise_frame(exposures), errors
 
 
 def _attach_fully_drawn_revolver_ead(

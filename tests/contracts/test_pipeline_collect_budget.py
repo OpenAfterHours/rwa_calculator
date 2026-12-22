@@ -197,9 +197,17 @@ _METRICS: tuple[str, ...] = ("collect", "collect_schema", "collect_all")
 #: 2026-12-13: Typed CQS table construction removes seven eager casts and
 #: projecting once after concatenation removes six selects in both regimes.
 #: B31 also evaluates the shared SA plan once before its three consumers.
+#: 2026-12-22 (repeated query plans): ``collect`` 70 -> 72 (CRR) and 68 -> 70
+#: (B31), ``collect_all`` 9 -> 10 and 10 -> 11 - the second deliberate RISE, for
+#: the same reason as the first. Polars does not reliably share a sub-plan that
+#: several consumers read, so each of these runs one once: the unified exposures
+#: (``unify_exposures``), the numbered rows of ``resolve_model_permissions``, and
+#: the colliding references of the referential gate. On one row they are
+#: overhead; at 100,000 counterparties the run falls from 39 s to 21 s and its
+#: peak memory from 6.7 GB to 4.7 GB (Basel 3.1 IRB, 4 cores).
 _BANKED: dict[str, dict[str, int]] = {
-    "CRR": {"collect": 70, "collect_schema": 111, "collect_all": 9},
-    "B31": {"collect": 68, "collect_schema": 111, "collect_all": 10},
+    "CRR": {"collect": 72, "collect_schema": 111, "collect_all": 10},
+    "B31": {"collect": 70, "collect_schema": 111, "collect_all": 11},
 }
 
 _REGIMES: tuple[str, ...] = tuple(_BANKED)

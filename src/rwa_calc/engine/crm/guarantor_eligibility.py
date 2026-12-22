@@ -85,6 +85,7 @@ from rwa_calc.engine.eu_sovereign import (
     denomination_currency_expr,
     funding_currency_expr,
 )
+from rwa_calc.engine.materialise import materialise_frame
 from rwa_calc.rulebook import RulepackV0
 
 if TYPE_CHECKING:
@@ -854,6 +855,11 @@ def _resolve_guarantor_model_rows(
     legs = ensure_columns(
         exposures, {"book_code": ColumnSpec(pl.String, required=False)}, present=schema_names
     ).with_row_index(_LEG_ROW)
+    # The row index is a join key, so both readers below must see ONE numbering.
+    # Left lazy, each could run the plan again, and a join upstream that promises
+    # no row order may number the legs differently the second time: the verdict of
+    # one guarantor would then land on another's leg.
+    legs = materialise_frame(legs)
     comparable_direct_exposure = legs.select(
         pl.col(_LEG_ROW),
         pl.col(_LEG_ROW).cast(pl.String).alias("exposure_reference"),

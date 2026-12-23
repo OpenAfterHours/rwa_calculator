@@ -961,13 +961,15 @@ files into the output directory:
 | File | What it is |
 |------|------------|
 | `<entity>_<module>_<date>.xbrl` | The XBRL instance. |
-| `<entity>_<module>_<date>.zip` | The instance, zipped. Written when the instance is over 10 MB (10,000,000 bytes), which the Bank requires, when `--zip` is given, or when the folder already holds a zip of that name, so that it is never an earlier build's. This is then the file to upload. |
+| `<entity>_<module>_<date>.zip` | The instance, zipped. Written when the instance is over 10 MB (10,000,000 bytes), which the Bank requires, when `--zip` is given, or when the folder already holds a zip of that name, so a successful build replaces the old zip. This is then the file to upload. |
 | `<entity>_<module>_<date>.manifest.json` | What was filed: the taxonomy, the fact and template counts, the SHA-256 of each file, and the full validation result. |
 
-Nothing is written while a structure finding stands or a rule check fails,
-unless `--force` is given. A forced file is still reported as not submittable,
-in the exit code and in the manifest. Where the folder holds a file from an
-earlier build, `build` says it is not of these figures and leaves it alone.
+No new filing package is written while a structure finding stands or a rule
+check fails, unless `--force` is given. Requested rule evidence may still be
+written. A forced file is still reported as not submittable in the exit code
+and manifest. A refused build leaves any earlier package untouched; after
+validation it warns if a same-name XBRL exists, but earlier input errors may
+return without that warning.
 
 A structure finding means the taxonomy cannot express part of the return as it
 stands, so a file forced despite one is not the whole return. It holds every
@@ -1100,7 +1102,13 @@ uvx rwa-filer@latest verify filing/5493001KJTIIGC8Y1R12_PRA001_2027-03-31.manife
 
 `verify` checks that the instance and the zip are the files the manifest
 describes, that the sign-off was given for exactly them, and that the ledger is
-intact. It exits `1` if any of that fails. Run it immediately before upload.
+intact, if one exists. It exits `1` if any of those checks fails. A successful
+`verify` shows that the named package is intact; an older signed package may
+still verify after a newer build was refused. Use separate output and evidence
+directories per attempt. Before upload, require the intended build to exit
+`0`, match the manifest’s `identity.input` to the intended input, check that
+`validation.submittable` is `true`, and verify the package named by `upload`.
+Portal validation and acknowledgement remain separate.
 
 !!! warning "A sign-off is a record, not a digital signature"
     It shows what was approved and that the file has not changed since. It does

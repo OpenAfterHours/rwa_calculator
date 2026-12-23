@@ -1107,8 +1107,9 @@ intact, if one exists. It exits `1` if any of those checks fails. A successful
 still verify after a newer build was refused. Use separate output and evidence
 directories per attempt. Before upload, require the intended build to exit
 `0`, match the manifest’s `identity.input` to the intended input, check that
-`validation.submittable` is `true`, and verify the package named by `upload`.
-Portal validation and acknowledgement remain separate.
+`validation.submittable` is `true`, run `verify` on that manifest, and hand
+off only the file named by `upload`. Portal validation and acknowledgement
+remain separate.
 
 !!! warning "A sign-off is a record, not a digital signature"
     It shows what was approved and that the file has not changed since. It does

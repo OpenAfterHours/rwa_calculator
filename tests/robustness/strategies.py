@@ -163,8 +163,9 @@ UNIT_SCALE_FACTORS: tuple[float, ...] = (100.0, 0.01)
 
 #: Garbage strings a categorical column receives from a real feed. Case and
 #: whitespace variants are included because a feed that round-trips through
-#: Excel or a CSV export produces exactly these, and because a validator that
-#: lower-cases but does not strip accepts one and rejects the other.
+#: Excel or a CSV export produces exactly these; ``contracts/input_spelling.py``
+#: rewrites them to the permitted spelling (P1.500) and every one must still be
+#: accounted for.
 ENUM_GARBAGE: tuple[str, ...] = (
     "",
     " ",

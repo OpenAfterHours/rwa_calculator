@@ -22,11 +22,13 @@ than a field.
 
 Generator 4: unknown enum strings, including case and whitespace variants
 -------------------------------------------------------------------------
-``validate_column_values`` lower-cases both sides but does NOT strip, so
-``"Corporate"`` is accepted and ``"corporate "`` is not. Both come out of the
-same Excel round-trip. The garbage set in ``strategies.ENUM_GARBAGE`` carries
-both, plus the empty string, ``"n/a"``, ``"NULL"`` and ``"-"``, which are what a
-feed actually sends for "no value" when the column is typed as text.
+``contracts/input_spelling.py`` rewrites a coded value that differs from a
+permitted one only in letter case or surrounding blanks to the permitted
+spelling before the gate or any reader sees it (P1.500), so ``"Corporate"`` and
+``"corporate "`` are both accepted as ``"corporate"``. Both come out of the same
+Excel round-trip. The garbage set in ``strategies.ENUM_GARBAGE`` carries both,
+plus the empty string, ``"n/a"``, ``"NULL"`` and ``"-"``, which are what a feed
+actually sends for "no value" when the column is typed as text.
 
 DQ006 is a WARNING with ``exposure_reference=None``, so an unknown enum reaches
 the invariant through clause (c) and never through clause (b). That is worth
@@ -203,13 +205,15 @@ def test_an_unknown_enum_string_accounts_for_every_row(
 def test_case_and_whitespace_variants_of_a_valid_enum_are_treated_consistently(
     variant: str,
 ) -> None:
-    """Whitespace is a domain violation where case is not — pinned, not assumed.
+    """Case and padding are one spelling of the same value — pinned, not assumed.
 
-    ``validate_column_values`` and ``EnumDomain.violation_expr`` both lower-case
-    without stripping, so ``"CORPORATE"`` is accepted and ``"corporate "`` is
-    rejected. Both are the same Excel round-trip. This test states which is which
-    so that a future decision to strip is a DELIBERATE change to a stated
-    contract rather than a silent widening of the input domain.
+    ``contracts/input_spelling.py::normalise_input_spelling`` trims and
+    lower-cases a constrained value to its permitted spelling at both pipeline
+    entries (P1.500), so ``"CORPORATE"`` and ``"corporate "`` reach the gate and
+    every reader as ``"corporate"`` and neither raises a domain finding. Before
+    P1.500 the gate accepted case and rejected padding; this test pinned that,
+    and now pins the decision that replaced it, so a return to treating the two
+    differently is a DELIBERATE change to a stated contract.
     """
     # Arrange
     bundle = build_bundle(_BROAD)
@@ -221,10 +225,7 @@ def test_case_and_whitespace_variants_of_a_valid_enum_are_treated_consistently(
 
     # Assert
     assert_accounted(mutated, result, [Injection("counterparties", "entity_type", variant)])
-    if variant.strip() == variant:
-        assert not flagged, f"{variant!r} differs from 'corporate' only in case: {flagged}"
-    else:
-        assert flagged, (
-            f"{variant!r} carries stray whitespace and was accepted silently; a "
-            "feed that round-trips through Excel produces exactly this"
-        )
+    assert not flagged, (
+        f"{variant!r} differs from 'corporate' only in case or padding, which "
+        f"normalise_input_spelling rewrites before the gate: {flagged}"
+    )

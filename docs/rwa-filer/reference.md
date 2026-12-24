@@ -68,7 +68,7 @@ turn it back on before serving.
 | Structure checks: every fact sits in a cell the taxonomy accepts | Available |
 | File readers (Parquet, CSV, Excel, XBRL) and `rwa-filer validate` | Available |
 | Evidence export: every rule outcome, evaluation and comparison behind a verdict, fingerprinted and versioned (`--evidence`) | Available |
-| XBRL submission file: `rwa-filer build` writes the instance, a zip where required, and a manifest | Available |
+| Filing package: `rwa-filer build` writes the instance, a zip under its packaging rule, and a manifest | Available |
 | Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ, on the whole return or on [chosen templates](#a-parallel-run-on-one-or-two-templates) | Available |
 | Arelle referee: `rwa-filer referee` runs an independent XBRL processor on a written file and compares its verdict on every rule with this package's own | Available (needs Arelle and the Bank's taxonomy package) |
 | Local web dashboard: `rwa-filer dash` — what to fix, each template with its breaks, a map of the return and the filing steps in a browser ([guide](dash.md)) | Available |
@@ -955,14 +955,16 @@ uvx rwa-filer@latest build return.parquet --out filing/ \
     --entity 5493001KJTIIGC8Y1R12 --reference-date 2027-03-31 --module PRA001
 ```
 
-`build` validates the return and, if nothing stands in the way, writes three
-files into the output directory:
+`build` validates the return and, if nothing stands in the way, writes the
+following files into the output directory:
 
 | File | What it is |
 |------|------------|
 | `<entity>_<module>_<date>.xbrl` | The XBRL instance. |
-| `<entity>_<module>_<date>.zip` | The instance, zipped. Written when the instance is over 10 MB (10,000,000 bytes), which the Bank requires, when `--zip` is given, or when the folder already holds a zip of that name, so a successful build replaces the old zip. This is then the file to upload. |
-| `<entity>_<module>_<date>.manifest.json` | What was filed: the taxonomy, the fact and template counts, the SHA-256 of each file, and the full validation result. |
+| `<entity>_<module>_<date>.zip` | Standard ZIP containing the instance. Written when the instance exceeds 10 MB (10,000,000 bytes), when `--zip` is given, or when the folder already holds a same-name zip, so a successful build replaces it. |
+| `<entity>_<module>_<date>.manifest.json` | What was built: the taxonomy, fact and template counts, SHA-256 of each file, full validation result and `upload` (the locally selected XBRL or ZIP). |
+
+The [Bank of England filing manual](https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/regulatory-reporting/banking/2025/xbrl-filing-manual-april-2024.pdf#page=7) specifies standard ZIP above 10 MB. The [FCA RegData web-upload guide](https://www.fca.org.uk/publication/systems-information/uploading-an-xbrl-file.pdf#page=4) instead illustrates `.xbrl` or `.xbrl.gz` and a 10 MB selected-file limit. These published descriptions do not establish which formats a current PRA001 reporting route accepts. Confirm the intended destination's current format and size limits before approving the exact outgoing artifact; Filer's local `upload` selection is not proof of compatibility.
 
 No new filing package is written while a structure finding stands or a rule
 check fails, unless `--force` is given. Requested rule evidence may still be
@@ -1107,9 +1109,12 @@ intact, if one exists. It exits `1` if any of those checks fails. A successful
 still verify after a newer build was refused. Use separate output and evidence
 directories per attempt. Before upload, require the intended build to exit
 `0`, match the manifest’s `identity.input` to the intended input, check that
-`validation.submittable` is `true`, run `verify` on that manifest, and hand
-off only the file named by `upload`. Portal validation and acknowledgement
-remain separate.
+`validation.submittable` is `true`, and run `verify` on that manifest. Confirm
+the file named by `upload` meets the intended destination's format and size
+requirements before handing it off. If different packaging is required,
+prepare and verify that artifact and bind approval to its exact bytes; do not
+rename a ZIP or substitute a different file after approval. Portal receipt,
+validation and submission acknowledgement remain separate.
 
 !!! warning "A sign-off is a record, not a digital signature"
     It shows what was approved and that the file has not changed since. It does

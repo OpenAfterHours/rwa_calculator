@@ -31,6 +31,6 @@ For the meeting, open **LIF-069**: the independently expected revolving commitme
 
 ## 4. Hand the evidence to the reviewer (3 minutes)
 
-- [Reproduce the worked cases and inspect the filing status](rwa-assurance.md#reproduce-the-evidence). Record the calculator revision, taxonomy version and generated instance hash. For a filing handoff, [check the package belongs to the successful current build](../rwa-filer/reference.md#sign-off).
+- [Reproduce the worked cases and inspect the filing status](rwa-assurance.md#reproduce-the-evidence). Record the calculator revision, taxonomy version and generated instance hash. For a filing handoff, [check the package belongs to the successful current build and its format fits the intended reporting route](../rwa-filer/reference.md#sign-off).
 - [Pick a case to challenge](rwa-assurance.md#choose-a-treatment-to-challenge). Agree the expected result before running it.
 - [See what a bank would need to supply](../data-model/reporting-evidence.md), including its reporting scope, template applicability and other risk contributions. Agree what must be evidenced before moving from a synthetic demonstration to a complete return.

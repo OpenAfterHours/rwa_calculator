@@ -17,6 +17,11 @@ Cell semantics (golden-gated):
   approach-keyed exclusion no-ops exactly where the defect lives (recorded
   fix 2026-07-14, docs/plans/c07-ccr-derivatives.md §4 D1/D4; before it,
   row 1 was the whole ledger and equalled row 29 on a book with CCR).
+  The Basel 3.1 row also leaves out the equity its own rows 11-14 disclose:
+  "RWEAs for equity positions that shall be reported in rows 11-14 of this
+  template are excluded" (Annex II, row 1). Rows 2-5 are of-which rows of row 1
+  and shed the same legs; direct Art. 133 equity stays in rows 1 and 2 (Annex II,
+  row 11). UK OV1 has no rows 11-14, so the CRR rows keep every equity leg.
 - Row 2 (SA incl. equity) and the per-approach rows (3 F-IRB, 4 slotting,
   UK4a equity, 5 A-IRB): Sum of ``rwa_final`` over the POST-substitution
   approach (``reporting_approach``, degrading to ``reporting_approach_origin``
@@ -80,8 +85,8 @@ Cell semantics (golden-gated):
   approximation also UNDER-includes: a significant investment in a
   financial-sector entity's CET1 held as shares would classify as an equity
   exposure, not "other", and is silently excluded here.
-- Rows 11-14 (Basel 3.1 equity sub-approaches): equity-origin legs narrowed
-  by the presence-TOLERANT discriminators (``equity_transitional_approach``
+- Rows 11-14 (Basel 3.1 equity sub-approaches; excluded from rows 1-5): equity-
+  origin legs narrowed by the presence-TOLERANT discriminators (``equity_transitional_approach``
   / ``ciu_approach``, both sealed on the aggregator exit; absent on an
   equity-free run, which leaves the rows null). Row 11 keys
   ``irb_transitional``, which no leg carries until the IRB Transitional
@@ -253,6 +258,7 @@ _IS_CCP: str = "ov1_is_ccp"
 _IS_OTHER_CCR: str = "ov1_is_other_ccr"
 _IS_EQUITY_SIMPLE: str = "ov1_is_equity_simple"
 _IS_EQUITY_IRB_OTHER: str = "ov1_is_equity_irb_other"
+_IS_EQUITY_OWN_ROW: str = "ov1_is_equity_own_row"
 
 # The CCR block's populated rows -> the derived flag each one selects. Row 8
 # (IMM, Section 6) is absent on purpose: it binds NO CellSpec and stays null.
@@ -264,8 +270,13 @@ _CCR_ROW_FLAGS: dict[str, str] = {
 }
 
 # Rows 1-5 are "Credit risk (excluding CCR)" and its "of which" rows: the CCR
-# legs are excluded here and disclosed in the block above.
-_NON_CCR: RowPredicate = RowPredicate(equals=((_IS_CCR, False),))
+# legs are excluded here and disclosed in the block above. A row set that lays out
+# rows 11-14 also excludes the equity legs those rows disclose (Annex II, row 1).
+_NON_CCR: tuple[tuple[str, bool], ...] = ((_IS_CCR, False),)
+_NON_CCR_NOR_EQUITY_OWN_ROW: tuple[tuple[str, bool], ...] = (
+    *_NON_CCR,
+    (_IS_EQUITY_OWN_ROW, False),
+)
 
 # The equity-method terms rows 2 and UK 4a add to their approach labels (see
 # ``_EQUITY_IRB_OTHER_METHODS``): row 2 sheds both IRB-method flags, UK 4a keeps
@@ -276,15 +287,12 @@ _EQUITY_METHOD_TERMS: dict[str, tuple[tuple[str, bool], ...]] = {
 }
 
 # Row 3: the F-IRB approach OR the IRB-method equity outside Art. 155(2), each
-# limb non-CCR. ``approaches`` compiles inside the limb against the same
-# post-substitution column the flag reads, so a leg substituted off either leaves
-# row 3 by the same test.
-_ROW_3: RowPredicate = RowPredicate(
-    equals=_NON_CCR.equals,
-    any_of=(
-        RowPredicate(approaches=("foundation_irb",)),
-        RowPredicate(equals=((_IS_EQUITY_IRB_OTHER, True),)),
-    ),
+# limb inside the credit-risk population. ``approaches`` compiles inside the limb
+# against the same post-substitution column the flag reads, so a leg substituted off
+# either leaves row 3 by the same test.
+_ROW_3_LIMBS: tuple[RowPredicate, ...] = (
+    RowPredicate(approaches=("foundation_irb",)),
+    RowPredicate(equals=((_IS_EQUITY_IRB_OTHER, True),)),
 )
 
 
@@ -294,14 +302,18 @@ def _own_funds_shim(cells: Mapping[str, float | None], _prior: bool) -> float | 
     return a * 0.08 if a is not None else None
 
 
-def _row_a_cell(ref: str) -> CellSpec | None:
-    """The column-``a`` binding for one OV1 row ref (None = stays null)."""
+def _row_a_cell(ref: str, credit_risk: tuple[tuple[str, bool], ...]) -> CellSpec | None:
+    """The column-``a`` binding for one OV1 row ref (None = stays null).
+
+    ``credit_risk`` holds the terms that select row 1's population, which its
+    of-which rows 2-5 inherit.
+    """
     if ref == "29":
         return CellSpec(Sum("rwa_final"))
     if ref == "1":
         return CellSpec(
             Sum("rwa_final"),
-            predicate=RowPredicate(equals=(*_NON_CCR.equals, ("ov1_is_securitisation", False))),
+            predicate=RowPredicate(equals=(*credit_risk, ("ov1_is_securitisation", False))),
         )
     if ref == "16":
         return CellSpec(
@@ -342,12 +354,16 @@ def _row_a_cell(ref: str) -> CellSpec | None:
     if ref == "27":
         return CellSpec(SideContext("of_adj"))
     if ref == "3":
-        return CellSpec(Sum("rwa_final"), predicate=_ROW_3, empty_cell="zero")
+        return CellSpec(
+            Sum("rwa_final"),
+            predicate=RowPredicate(equals=credit_risk, any_of=_ROW_3_LIMBS),
+            empty_cell="zero",
+        )
     if ref in _APPROACH_REFS:
-        # An "of which" of row 1 inherits row 1's CCR exclusion. POST-substitution
+        # An "of which" of row 1 inherits row 1's exclusions. POST-substitution
         # approach — see the module docstring and _APPROACH_REFS. Rows 2 and UK 4a
         # take the extra equity-method terms that make the block disjoint.
-        equals = (*_NON_CCR.equals, *_EQUITY_METHOD_TERMS.get(ref, ()))
+        equals = (*credit_risk, *_EQUITY_METHOD_TERMS.get(ref, ()))
         return CellSpec(
             Sum("rwa_final"),
             predicate=RowPredicate(approaches=_APPROACH_REFS[ref], equals=equals),
@@ -370,9 +386,11 @@ def build_ov1_spec(framework: str, *, retained_positions: bool = False) -> Templ
         # dated inventory is provided. Include every method in that section.
         first_after_sec = next(i for i, row in enumerate(rows) if row.ref == "24")
         rows = (*rows[:first_after_sec], *_SEC_ROWS, *rows[first_after_sec:])
+    has_equity_rows = any(row.ref in _EQUITY_SUBAPPROACH_REFS for row in rows)
+    credit_risk = _NON_CCR_NOR_EQUITY_OWN_ROW if has_equity_rows else _NON_CCR
     cells: dict[tuple[str, str], CellSpec] = {}
     for row in rows:
-        a_cell = _row_a_cell(row.ref)
+        a_cell = _row_a_cell(row.ref, credit_risk)
         if a_cell is not None:
             cells[(row.ref, "a")] = a_cell
             if row.ref not in _FLOOR_NO_SHIM_REFS:
@@ -400,10 +418,10 @@ def ov1_plans(
     """Build the single OV1 execution plan (the lineage seam).
 
     OV1 has no sheet axis, so the one plan keys under the single-frame
-    canonical key. The plan's frame is the full sealed ledger carrying the six
+    canonical key. The plan's frame is the full sealed ledger carrying the seven
     derived discriminator columns (``ov1_is_ccr`` and its three-way partition,
-    plus ``ov1_is_equity_simple`` and ``ov1_is_equity_irb_other``) the cell
-    predicates key off. NO output-floor
+    plus ``ov1_is_equity_simple``, ``ov1_is_equity_irb_other`` and
+    ``ov1_is_equity_own_row``) the cell predicates key off. NO output-floor
     summary is threaded — the current-period / no-side view — so the resolver
     REFUSES row 27's OF-ADJ (a ``SideContext(of_adj)`` whose ``side_value`` is
     None here),
@@ -482,7 +500,7 @@ def generate_ov1(
 def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
     """Derive the discriminator columns the cell predicates key off.
 
-    All SIX are ALWAYS derived — a missing source column yields a literal
+    All SEVEN are ALWAYS derived — a missing source column yields a literal
     False, never an absent column. That matters: an absent column makes a
     tolerant ``equals`` term match NOTHING, which would drop the whole book out
     of row 1 rather than route it to the non-CCR side, and would likewise zero
@@ -505,7 +523,12 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
       contribution (Art. 307-309, also inside Section 9) — both by the plain
       ``cp_entity_type == "ccp"`` cut above, with no special-casing.
 
-    The last two flags split the ``equity`` approach across three of-which
+    ``ov1_is_equity_own_row`` marks the legs rows 11-14 disclose, by the same
+    origin approach and discriminators those rows select on, so rows 1-5 exclude
+    exactly what rows 11-14 report. A null or absent discriminator is direct
+    Art. 133 equity, which stays in rows 1 and 2.
+
+    The two equity-method flags split the ``equity`` approach across three of-which
     rows: an ``equity``-approach leg the equity calculator sealed ``irb_simple``
     is Art. 155(2) simple risk-weighted equity (``ov1_is_equity_simple``,
     UK 4a); one sealed ``pd_lgd`` (Art. 155(3)) or ``irb_fixed_rw`` (an IRB
@@ -552,6 +575,19 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
         if has_method
         else pl.lit(value=False)
     )
+    is_equity_own_row = (
+        (pl.col("reporting_approach_origin").fill_null("") == "equity")
+        & pl.any_horizontal(
+            pl.lit(value=False),
+            *(
+                pl.col(column).fill_null("") == value
+                for column, value in _EQUITY_SUBAPPROACH_REFS.values()
+                if column in cols
+            ),
+        )
+        if "reporting_approach_origin" in cols
+        else pl.lit(value=False)
+    )
     sec_method = (
         pl.col("retained_position_treatment")
         if "retained_position_treatment" in cols
@@ -577,4 +613,5 @@ def _prepare(results: pl.LazyFrame, cols: set[str]) -> pl.LazyFrame:
         (is_ccr & ~is_sa_ccr & ~is_ccp).alias(_IS_OTHER_CCR),
         is_equity_simple.alias(_IS_EQUITY_SIMPLE),
         is_equity_irb_other.alias(_IS_EQUITY_IRB_OTHER),
+        is_equity_own_row.alias(_IS_EQUITY_OWN_ROW),
     )

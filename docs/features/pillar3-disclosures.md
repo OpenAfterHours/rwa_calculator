@@ -151,6 +151,11 @@ across all risk categories. It is the top-level disclosure from which credit ris
     is removed — equity goes to rows 11-14 or SA (row 2). Rows 25 and 28 are
     "Empty set in the UK" in the PS1/26 template.
 
+    Rows 1 to 5 leave out the equity that rows 11 to 14 disclose, as the row 1
+    instruction requires, so an investment in a fund is in row 12, 13 or 14 and not
+    in row 1 or 2 as well. Direct equity at the Art. 133 weights stays in rows 1
+    and 2. Row 29 counts every exposure once.
+
     See [Disclosure Differences — OV1 row changes](../framework-comparison/disclosure-differences.md#ov1-overview-of-rweas)
     for the complete CRR-vs-Basel 3.1 row delta.
 

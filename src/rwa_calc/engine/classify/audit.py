@@ -15,7 +15,8 @@ Key responsibilities:
   roll-up that forces F-IRB, Art. 147(4C)(b)(ii)), CLS013 (a null counterparty
   ``entity_type``, Art. 112 class undeterminable — RC-12) and SA011 (a non-UK
   PSE with no ``is_equivalent_jurisdiction``, weighted at the Art. 116(5) 100%
-  as obligor and as guarantor) — one collect over the counterparty lookup.
+  as obligor and as guarantor) and CLS021 (a ``financial_institution`` weighted
+  as an institution under Basel 3.1) — one collect over the counterparty lookup.
 - ``collect_classified_frame_warnings``: the row-count roll-ups over the
   materialised classified frame, from ONE collect — DQ008 for
   ``is_defaulted=False ∧ beel>0`` rows, CLS010 for revolving retail rows a
@@ -58,6 +59,8 @@ References:
 - CRR / PS1/26 Art. 153(5): slotting weight by the assigned grade (CLS012)
 - CRR Art. 112 / PS1/26 Art. 112(2) Table A2: exposure-class assignment (CLS013)
 - CRR Art. 116(5) / PS1/26 Art. 116(3A): third-country PSE equivalence (SA011)
+- CRR Art. 119(5) / PS1/26 Art. 119(A1), as amended by PRA2026/19: which
+  financial institutions are weighted as institutions (CLS021)
 - CRR Art. 151(7)/(9) / PS1/26 Art. 151(7)(b): A-IRB requires own LGD
   estimates (CLS017)
 - PS1/26 Art. 153(2) with IRB Part rule 1.3: the multiplier population is an
@@ -75,6 +78,7 @@ from watchfire import cites
 from rwa_calc.contracts.errors import (
     ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE,
     ERROR_FI_SCALAR_WITHOUT_FSE_FLAG,
+    ERROR_FINANCIAL_INSTITUTION_SCOPE,
     ERROR_GROUP_THRESHOLD_FROM_OTHER_ENTITIES,
     ERROR_INVALID_COLUMN_VALUE,
     ERROR_LARGE_CORP_GROUP_ROLLUP,
@@ -191,6 +195,11 @@ def collect_input_warnings(
       Counted on the counterparty lookup because the guarantor IS a
       counterparty row, so one census covers both uses; an explicit False is a
       determination and does not count.
+    - **Financial institution scope unproven** (CLS021, Art. 119(A1), Basel 3.1
+      only): a counterparty typed ``financial_institution``. CRR Art. 119(5)
+      weighted a comparably supervised one as an institution; PRA2026/19 leaves
+      that paragraph blank from 1 January 2027, and the entity type does not show
+      that the obligor is an Article 119 institution. The class is unchanged.
 
     Column-absence warnings (the historical CLS005 / CLS007) are gone: the
     counterparty lookup is sealed against ``CP_LOOKUP_COUNTERPARTIES_EDGE``, so
@@ -671,6 +680,13 @@ def _input_warning_filters(config: CalculationConfig, pack: ResolvedRulepack) ->
             if b31_restrictions
             else off
         ),
+        # CLS021: weighted as an institution on an entity type that does not
+        # show the obligor is an Article 119 institution.
+        ERROR_FINANCIAL_INSTITUTION_SCOPE: (
+            pl.col("entity_type").str.to_lowercase() == "financial_institution"
+            if pack.feature("financial_institution_scope_unproven")
+            else off
+        ),
     }
 
 
@@ -742,6 +758,17 @@ def _input_warning(
             f"financial/large-corporates subclass.",
             "PRA PS1/26 Art. 147(4C)(b)(ii)",
             "annual_revenue",
+        ),
+        ERROR_FINANCIAL_INSTITUTION_SCOPE: (
+            f"{count} counterparty row(s) have entity_type 'financial_institution' and are "
+            f"classed as institutions, as obligor or as guarantor. From 1 January 2027 the "
+            f"institution class covers only Article 119 institutions: UK credit institutions, "
+            f"UK designated investment firms, investment firms subject to the Part 9C rules, "
+            f"and their designated overseas equivalents. Set entity_type to 'institution' for "
+            f"those. Set it to 'corporate', with is_financial_sector_entity=True, for any other "
+            f"financial institution; left as it is, the risk weight may be too low.",
+            "PS1/26 Art. 119(A1), 119(5), 147(4) as amended by PRA2026/19",
+            "entity_type",
         ),
     }
     message, reference, field_name = messages[code]

@@ -388,6 +388,9 @@ LINEAGE_PLANS: dict[str, _Provider] = {
             "ov1_is_ccr flag (risk_type in the CCR set), NEVER by the approach label the "
             "output floor relabels; the CCR block (rows 6/7/UK8a/9) selects the derived "
             "CCR partition flags by risk type and whether the leg faces a CCP",
+            "Basel 3.1 rows 1-5 also leave out the equity legs rows 11-14 disclose (the "
+            "derived ov1_is_equity_own_row flag), as Annex II's row 1 instruction requires; "
+            "row 29 still counts each of them once",
             "Row 24 (Art. 48(4) below-threshold 250%-RW memo) is a RECORDED "
             "APPROXIMATION: the sealed ledger carries no positive Art. 48(4) flag, so it "
             "sums the SA 'Other items' origin class (reporting_class_origin == other) at "

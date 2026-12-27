@@ -68,6 +68,7 @@ Basel 3.1 cell means the entry is not a simple scalar under that regime.
 | `fcsm_equity_collateral_rw` | `1.00` | `2.50` | CRR Art. 222(3) / PS1/26, paragraph 222 |
 | `fcsm_maturity_gate_caps_underlying_maturity` | on | off | CRR Art. 238 / PS1/26, paragraph 238 |
 | `fi_scalar_population_is_fse` | off | on | CRR Art. 142(1)(5) / PS1/26, paragraph 153 |
+| `financial_institution_scope_unproven` | off | on | CRR Art. 119(5) / PS1/26, paragraph 119 |
 | `firb_fixed_supervisory_maturity` | on | off | CRR Art. 162(1) / PS1/26, paragraph 162 |
 | `firb_fse_senior_lgd_split` | off | on | CRR Art. 161(1)(a) / PS1/26, paragraph 161 |
 | `firb_min_collateralisation_threshold_applies` | on | off | CRR Art. 230 / PS1/26, paragraph 230 |

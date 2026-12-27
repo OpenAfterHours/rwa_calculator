@@ -128,6 +128,9 @@ the CRR mapping — the heading number is not. Separately, two notes appear:
 Art. 119 shows both in one article. P1.286 was refuted on exactly this:
 Art. 119(5) is cross-referenced 7 times in PS1/26. Known survivors: 114(7),
 115(4), 116(5), 119(5), 119(6). Known deleted: 116(4), 119(2)/(3)/(4).
+**The PDF is January 2026 text.** Instruments made since then amend it: from
+1 January 2027 PRA2026/19 leaves 119(5) blank and re-points the other survivors.
+Read `index/corrections.csv` (`regulation-text` skill), then check for later ones.
 
 **Detect.** Read the `[Note: ...]` line, never the heading number. Grep the
 whole PDF for the article before declaring it deleted. Also confirm the

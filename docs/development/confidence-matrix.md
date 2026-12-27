@@ -32,15 +32,15 @@ Articles are grouped by the citing instrument and keyed by *base* article (`122`
 
 Package version `0.5.0`. Resolved packs:
 
-- **CRR** (`crr` @ 2026-01-01) — content hash `4d6c138d44ae8b1a`
-- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `1a5e672002371731`
+- **CRR** (`crr` @ 2026-01-01) — content hash `8b7079744f097bea`
+- **Basel 3.1** (`b31` @ 2027-01-01) — content hash `87675aa90471c805`
 
 ## Summary
 
 | Instrument | HIGH | MEDIUM | LOW | UNCITED | GAP | Total |
 |---|---|---|---|---|---|---|
-| CRR (Capital Requirements Regulation) | 35 | 73 | 10 | 32 | 15 | 165 |
-| PS1/26 (PRA Policy Statement) | 27 | 57 | 5 | 28 | 8 | 125 |
+| CRR (Capital Requirements Regulation) | 35 | 74 | 9 | 33 | 15 | 166 |
+| PS1/26 (PRA Policy Statement) | 27 | 58 | 5 | 28 | 8 | 126 |
 
 ## CRR (Capital Requirements Regulation)
 
@@ -68,7 +68,7 @@ Package version `0.5.0`. Resolved packs:
 | 116 | 7 | 8 | 13 | 9 | 18 | HIGH |
 | 117 | 4 | 2 | 11 | 3 | 23 | HIGH |
 | 118 | 2 | 2 | 2 | 1 | 6 | HIGH |
-| 119 | 1 | 0 | 2 | 0 | 0 | LOW |
+| 119 | 1 | 1 | 4 | 0 | 1 | MEDIUM |
 | 120 | 1 | 2 | 15 | 6 | 107 | HIGH |
 | 121 | 8 | 3 | 13 | 9 | 39 | HIGH |
 | 122 | 3 | 5 | 8 | 11 | 95 | HIGH |
@@ -170,7 +170,7 @@ Package version `0.5.0`. Resolved packs:
 | 271 | 1 | 0 | 10 | 0 | 30 | MEDIUM |
 | 272 | 0 | 0 | 14 | 0 | 27 | UNCITED |
 | 273a | 0 | 0 | 1 | 0 | 3 | UNCITED |
-| 274 | 4 | 4 | 18 | 0 | 66 | MEDIUM † |
+| 274 | 4 | 4 | 18 | 0 | 67 | MEDIUM † |
 | 275 | 0 | 0 | 8 | 0 | 45 | UNCITED † |
 | 277 | 4 | 0 | 8 | 0 | 30 | MEDIUM |
 | 277a | 0 | 6 | 9 | 0 | 25 | MEDIUM † |
@@ -201,7 +201,7 @@ Package version `0.5.0`. Resolved packs:
 | 378 | 0 | 16 | 12 | 0 | 11 | MEDIUM |
 | 379 | 0 | 4 | 3 | 0 | 3 | MEDIUM |
 | 380 | 0 | 0 | 2 | 0 | 2 | UNCITED |
-| 382 | 0 | 1 | 2 | 0 | 1 | MEDIUM |
+| 382 | 0 | 1 | 3 | 0 | 1 | MEDIUM |
 | 384 | 0 | 0 | 3 | 0 | 1 | UNCITED |
 | 430 | 0 | 1 | 1 | 0 | 1 | MEDIUM |
 | 438 | 2 | 0 | 3 | 0 | 2 | MEDIUM |
@@ -209,6 +209,7 @@ Package version `0.5.0`. Resolved packs:
 | 444 | 4 | 0 | 7 | 0 | 1 | MEDIUM |
 | 452 | 2 | 0 | 4 | 0 | 0 | LOW |
 | 453 | 2 | 0 | 3 | 0 | 0 | LOW |
+| 497 | 0 | 0 | 1 | 0 | 0 | UNCITED |
 | 501 | 7 | 3 | 21 | 2 | 43 | HIGH |
 | 501a | 3 | 0 | 4 | 1 | 10 | HIGH |
 
@@ -233,6 +234,7 @@ Package version `0.5.0`. Resolved packs:
 | 116 | 4 | 0 | 8 | 2 | 16 | HIGH |
 | 117 | 2 | 3 | 7 | 2 | 9 | HIGH |
 | 118 | 0 | 0 | 1 | 1 | 5 | UNCITED |
+| 119 | 0 | 1 | 1 | 0 | 1 | MEDIUM |
 | 120 | 2 | 4 | 14 | 2 | 53 | HIGH |
 | 120A | 0 | 0 | 4 | 0 | 3 | UNCITED |
 | 121 | 6 | 4 | 15 | 4 | 42 | HIGH |
@@ -272,7 +274,7 @@ Package version `0.5.0`. Resolved packs:
 | 147A | 6 | 2 | 22 | 0 | 54 | MEDIUM |
 | 147B | 1 | 0 | 3 | 0 | 1 | MEDIUM |
 | 150 | 0 | 0 | 2 | 0 | 1 | UNCITED |
-| 151 | 1 | 0 | 4 | 0 | 2 | MEDIUM |
+| 151 | 1 | 0 | 4 | 0 | 3 | MEDIUM |
 | 153 | 10 | 11 | 22 | 11 | 60 | HIGH |
 | 154 | 3 | 2 | 7 | 6 | 18 | HIGH |
 | 155 | 0 | 0 | 1 | 0 | 5 | UNCITED |
@@ -410,6 +412,7 @@ These articles are named in `src/rwa_calc/` production source but carry no `@cit
 | PS1/26 306 | 1 | 0 | 0 | — | CRR Art. 306 |
 | PS1/26 452 | 2 | 0 | 0 | — | CRR Art. 452 |
 | PS1/26 453 | 1 | 0 | 0 | — | CRR Art. 453 |
+| CRR 497 | 1 | 0 | 0 | — | — |
 
 ## Gaps — cited but not implemented
 

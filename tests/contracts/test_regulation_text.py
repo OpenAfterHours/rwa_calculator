@@ -97,6 +97,33 @@ def test_corrections_file_has_its_header() -> None:
     assert header.split(",") == list(rt.CORRECTION_COLUMNS)
 
 
+def test_every_recorded_correction_names_an_indexed_article_and_its_instrument() -> None:
+    """``show`` matches a correction on regime and article, so a typo would hide it."""
+    corrections = rt.load_corrections()
+    indexed = {
+        regime: {row["article"] for row in rt.load_index(regime)} for regime in rt.REGIME_LABELS
+    }
+
+    unplaced = [row for row in corrections if row["article"] not in indexed[row["regime"]]]
+    unsourced = [row for row in corrections if not (row["instrument"] and row["summary"])]
+
+    assert corrections, "the 1 January 2027 amendments are recorded here"
+    assert unplaced == []
+    assert unsourced == []
+
+
+@pytest.mark.parametrize(
+    ("article", "instrument"),
+    [("119", "PRA2026/19"), ("121", "PRA2026/24"), ("151", "PRA2026/24")],
+)
+def test_the_january_2027_amendments_are_shown_with_the_article(
+    article: str, instrument: str
+) -> None:
+    output = rt.command_show(f"PS1/26 {article}", source="none")
+
+    assert f"WARNING: amended by {instrument} after the PDF:" in output
+
+
 def test_index_carries_the_renumbering_notes() -> None:
     """The b31 index records CRR correspondence and note markers from the snapshot."""
     rows = rt.load_index("b31")

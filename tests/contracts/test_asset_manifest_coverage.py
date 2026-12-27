@@ -144,7 +144,12 @@ def test_every_cited_asset_has_a_download_manifest_entry() -> None:
 
 @pytest.mark.parametrize("published_name", sorted(_TEMPLATE_WORKBOOKS))
 def test_published_template_workbook_is_downloadable(published_name: str) -> None:
-    """Each template workbook a generator is held to has a manifest entry with a URL."""
+    """Each template workbook a generator is held to has a manifest entry with a URL.
+
+    The Bank reissues a workbook under the same basename in a later month's folder (the
+    December 2026 correction of the UKB OV1 set), so one basename can have several
+    editions. Each needs its own URL and its own filename, or one overwrites another.
+    """
     # Arrange
     templates = _TEMPLATE_WORKBOOKS[published_name]
 
@@ -156,10 +161,10 @@ def test_published_template_workbook_is_downloadable(published_name: str) -> Non
     ]
 
     # Assert
-    assert len(entries) == 1, (
-        f"expected exactly one MANIFEST entry downloading {published_name} "
-        f"({templates}); found {len(entries)}"
-    )
+    assert entries, f"no MANIFEST entry downloads {published_name} ({templates})"
+    editions = {(entry.url, entry.filename) for entry in entries}
+    assert len({url for url, _ in editions}) == len(entries), "the same edition is listed twice"
+    assert len({name for _, name in editions}) == len(entries), "two editions share a filename"
 
 
 @pytest.mark.parametrize(

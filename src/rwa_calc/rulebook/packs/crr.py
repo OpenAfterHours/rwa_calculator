@@ -1069,6 +1069,13 @@ ENTRIES: dict[str, RuleEntry] = {
         enabled=True,
         citation=Citation("CRR", "4(1)(128D)", "SME per Rec 2003/361/EC: turnover or assets"),
     ),
+    # Art. 119(5) weights a comparably supervised financial institution as an
+    # institution, so the entity type is enough and nothing is reported (CLS021).
+    "financial_institution_scope_unproven": Feature(
+        name="financial_institution_scope_unproven",
+        enabled=False,
+        citation=Citation("CRR", "119(5)", "financial institutions treated as institutions"),
+    ),
     "sme_turnover_threshold_inclusive": Feature(
         name="sme_turnover_threshold_inclusive",
         enabled=False,

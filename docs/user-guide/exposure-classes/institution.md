@@ -14,6 +14,17 @@ Institution exposures include:
 | Financial holding companies | Bank holding companies |
 | Insurance companies | Subject to certain conditions |
 
+!!! warning "From 1 January 2027 the class is narrower"
+    CRR Art. 119(5) lets another supervised financial institution be weighted as an
+    institution. PRA2026/19 leaves that paragraph blank and limits the class to
+    *Article 119 institutions*: UK credit institutions, UK designated investment
+    firms, investment firms under the Part 9C rules, and designated overseas
+    equivalents. The IRB institutions class (Art. 147(4)) and the list of eligible
+    guarantors (Art. 201(1)(f)) follow. A Basel 3.1 run names every counterparty
+    booked `financial_institution` with `CLS021` and leaves its treatment as it is:
+    book it `institution` if it is on the list, and otherwise `corporate` with
+    `is_financial_sector_entity = True`.
+
 ## Risk Weights (SA)
 
 Institution risk weights range from 20% (CQS 1) to 150% (CQS 6). Under CRR Art. 120 Table 3, CQS 2 receives **50%**. Basel 3.1 ECRA (PRA PS1/26 Art. 120 Table 3) reduces CQS 2 to **30%**.

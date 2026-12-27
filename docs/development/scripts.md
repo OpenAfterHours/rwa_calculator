@@ -68,6 +68,7 @@ The row and column codes of a reporting template, and the band labels and column
 | `OF0801-annex-i-of-08-01-credit-risk-irb-reporting-template.xlsx` | Basel 3.1 OF 08.01 |
 | `OF0802-annex-i-of-08-02-credit-risk-irb-reporting-template.xlsx` | Basel 3.1 OF 08.02 |
 | `ps1-26-annex-i-output-floor-and-capital-summaries-disclosure-templates.xlsx` | UKB OV1, KM1, CMS1, CMS2; UK INS1, INS2, OVC |
+| `december-2026-annex-i-output-floor-and-capital-summaries-disclosure-templates.xlsx` | The same set as corrected by PRA2026/35, in force 1 January 2027 |
 | `ps1-26-annex-xix-credit-risk-sa-disclosure-templates.xlsx` | UKB CRD, CR4, CR5 |
 | `ps1-26-annex-xxi-credit-risk-irb-disclosure-templates.xlsx` | UKB CRE, CR6, CR6-A, CR7, CR7-A; UK CR8, CR9, CR9.1 |
 | `ps1-26-annex-xxiii-credit-risk-irb-disclosure-templates.xlsx` | UKB CR10 |

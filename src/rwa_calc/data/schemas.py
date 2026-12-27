@@ -966,7 +966,9 @@ COUNTERPARTY_SCHEMA: dict[str, ColumnSpec] = {
     #     - "institution"         → SA: INSTITUTION, IRB: INSTITUTION
     #     - "bank"                → SA: INSTITUTION, IRB: INSTITUTION
     #     - "ccp"                 → SA: INSTITUTION, IRB: INSTITUTION (CCP treatment Art. 300-311)
-    #     - "financial_institution" → SA: INSTITUTION, IRB: INSTITUTION
+    #     - "financial_institution" → SA: INSTITUTION, IRB: INSTITUTION. CRR
+    #       Art. 119(5); under Basel 3.1 only an "Article 119 institution" belongs in
+    #       the class (PRA2026/19), so the run asks for the type to be checked (CLS021)
     #   Corporate class (CRR Art. 112(g)):
     #     - "corporate"           → SA: CORPORATE, IRB: CORPORATE
     #     - "company"             → SA: CORPORATE, IRB: CORPORATE
@@ -1082,6 +1084,8 @@ COUNTERPARTY_SCHEMA: dict[str, ColumnSpec] = {
     # is a qualified central counterparty (QCCP). Drives the Art. 306(1) 2%
     # trade-exposure RW (and the Art. 307 4% client-cleared route). Defaults
     # to False so pre-existing fixtures route to the non-QCCP / SA fallback.
+    # From 1 January 2027 the PRA definition (PRA2026/35) also counts a CCP inside
+    # the transitional period that CRR Art. 497 used to give: set True for it.
     "is_qccp": ColumnSpec(pl.Boolean, default=False, required=False),
     # PS1/26 Art. 274(2) (Basel 3.1 only): SA-CCR supervisory-alpha discriminator.
     # "financial" (default) → alpha = 1.4; "non_financial" (EMIR Art. 2(9)),
@@ -2410,7 +2414,9 @@ VALID_CVA_RW_RATING_BANDS = {"IG", "HY_NR"}
 #: BA-CVA counterparty input schema. ``counterparty_reference`` is the FK to the
 #: netting set's counterparty; ``cva_rw_sector`` / ``cva_rw_rating_band`` select
 #: RW_c from the Art. 4.4 table; ``cva_effective_maturity_years`` is M_NS;
-#: ``cva_in_scope`` gates BA-CVA inclusion (out-of-scope rows are dropped).
+#: ``cva_in_scope`` gates BA-CVA inclusion (out-of-scope rows are dropped). A group
+#: counterparty is out of scope only under CVA Risk Part 3.2, on its conditions and
+#: with the 3.3 notification: PRA2026/34 removes the CRR Art. 382(4)(b) limb.
 CVA_COUNTERPARTY_SCHEMA: dict[str, ColumnSpec] = {
     "counterparty_reference": ColumnSpec(pl.String),
     "cva_rw_sector": ColumnSpec(pl.String),

@@ -402,3 +402,34 @@ class TestP229OV1Regression:
         assert null_count == ov1_df.height, (
             f"Column 'b' must be all-null; got {ov1_df.height - null_count} non-null values"
         )
+
+
+class TestOV1CreditRiskRowsExcludeTheEquityRows:
+    """Row 1: "RWEAs for equity positions that shall be reported in rows 11-14 ... are excluded"."""
+
+    def test_ov1_rows_1_and_2_hold_only_the_equity_no_other_row_discloses(self) -> None:
+        """Art. 133 equity stays in rows 1 and 2; the four sub-approach legs leave both.
+
+        Annex II row 11: equity treated under Article 133 "should also be included in
+        row 2 of this template".
+        """
+        # Arrange — the four sub-approach legs plus one plain Art. 133 holding.
+        direct_equity_rwea = 700.0
+        seed = build_equity_results_lf().collect()
+        direct = seed.head(1).with_columns(
+            pl.lit("EQ-DIRECT-01").alias("exposure_id"),
+            pl.lit(None, dtype=pl.String).alias("equity_transitional_approach"),
+            pl.lit(direct_equity_rwea).alias("rwa_final"),
+        )
+
+        # Act
+        bundle = LedgerShimPillar3Generator().generate_from_lazyframe(
+            pl.concat([seed, direct]).lazy(), framework="BASEL_3_1"
+        )
+
+        # Assert
+        assert bundle.ov1 is not None
+        cells = dict(zip(bundle.ov1["row_ref"], bundle.ov1["a"], strict=True))
+        assert cells["1"] == pytest.approx(direct_equity_rwea)
+        assert cells["2"] == pytest.approx(direct_equity_rwea)
+        assert cells["29"] == pytest.approx(direct_equity_rwea + float(seed["rwa_final"].sum()))

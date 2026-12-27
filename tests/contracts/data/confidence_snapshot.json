@@ -960,16 +960,22 @@
       "code_functions": [
         "rwa_calc.engine.sa.guarantor_rw::build_institution_guarantor_rw_expr"
       ],
-      "confidence": "LOW",
+      "confidence": "MEDIUM",
       "framework": "CRR",
-      "layer_count": 2,
+      "layer_count": 4,
       "oracle_cases": [],
-      "pack_entries": [],
+      "pack_entries": [
+        "financial_institution_scope_unproven@crr"
+      ],
       "source_files": [
+        "contracts/errors.py",
+        "engine/classify/audit.py",
         "engine/hierarchy/ratings.py",
         "engine/sa/guarantor_rw.py"
       ],
-      "test_files": [],
+      "test_files": [
+        "tests/unit/classifier/test_article_119_institution_scope.py"
+      ],
       "watchfire_index_gap": false
     },
     {
@@ -5401,6 +5407,7 @@
         "rulebook/packs/common.py"
       ],
       "test_files": [
+        "tests/acceptance/ccr/test_b31_slotting_exposure_value.py",
         "tests/acceptance/ccr/test_cc06_incomplete_trade_inputs.py",
         "tests/acceptance/ccr/test_ccr_a10_mixed_asset_class.py",
         "tests/acceptance/ccr/test_ccr_a13_margined_rc.py",
@@ -6550,6 +6557,7 @@
         "cva_ba_cva@crr"
       ],
       "source_files": [
+        "data/schemas.py",
         "engine/cva/ba_cva.py",
         "rulebook/packs/b31.py"
       ],
@@ -6697,6 +6705,20 @@
         "reporting/pillar3/cr7.py",
         "reporting/pillar3/cr7a.py",
         "reporting/pillar3/generator.py"
+      ],
+      "test_files": [],
+      "watchfire_index_gap": false
+    },
+    {
+      "article": "497",
+      "code_functions": [],
+      "confidence": "UNCITED",
+      "framework": "CRR",
+      "layer_count": 1,
+      "oracle_cases": [],
+      "pack_entries": [],
+      "source_files": [
+        "data/schemas.py"
       ],
       "test_files": [],
       "watchfire_index_gap": false
@@ -7582,6 +7604,24 @@
         "tests/oracle/derivations/sa_b31.py",
         "tests/unit/irb/test_irb_guarantor_sa_rw_io_mdb.py",
         "tests/unit/test_mdb_risk_weights.py"
+      ],
+      "watchfire_index_gap": false
+    },
+    {
+      "article": "119",
+      "code_functions": [],
+      "confidence": "MEDIUM",
+      "framework": "PS1/26",
+      "layer_count": 3,
+      "oracle_cases": [],
+      "pack_entries": [
+        "financial_institution_scope_unproven@b31"
+      ],
+      "source_files": [
+        "engine/classify/audit.py"
+      ],
+      "test_files": [
+        "tests/unit/classifier/test_article_119_institution_scope.py"
       ],
       "watchfire_index_gap": false
     },
@@ -9375,6 +9415,7 @@
         "rulebook/packs/crr.py"
       ],
       "test_files": [
+        "tests/acceptance/ccr/test_b31_slotting_exposure_value.py",
         "tests/acceptance/test_p1_348_airb_rule_set_lgd_route.py",
         "tests/unit/classifier/test_p1_348_airb_missing_lgd.py"
       ],
@@ -11441,8 +11482,8 @@
     }
   ],
   "pack_content_hashes": {
-    "b31": "1a5e672002371731e66d1cc17ccdd70cc472389a41fd5f97cca16e7fca3a56cd",
-    "crr": "4d6c138d44ae8b1a49961ce7801210e11eb535aa316d4de7f042ad376e4b0a8a"
+    "b31": "87675aa90471c8058a67b8f599ddb0cbef575c52bf263228e6fbf3a8b96cbbc5",
+    "crr": "8b7079744f097beacda21b86ae0fa13f0e4fb8826e90b1eca71666bbfe58e314"
   },
   "package_version": "0.5.0",
   "scoring_rule": {

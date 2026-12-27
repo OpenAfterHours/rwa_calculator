@@ -52,7 +52,7 @@ revocation by the Treasury]" provenance footer.
 
 | Sub-article            | Coverage                                                                            | BCBS cross-reference |
 |------------------------|-------------------------------------------------------------------------------------|----------------------|
-| Art. 272 Def (88)      | Definition of *qualifying central counterparty* (QCCP)                              | CRE50.6              |
+| Art. 272 Def (88)      | Definition of *qualifying central counterparty* (QCCP). From 1 January 2027 it also counts a CCP inside the transitional period that CRR Art. 497 used to give (PRA2026/35; SI 2026/1010), so `is_qccp` and `is_qccp_ccp` stay `True` for one | CRE50.6              |
 | Art. 305(2)(a)–(c)     | Conditions a client must satisfy to attract the 2% RW (rather than 4%) on its client-cleared leg: segregation, portability, no transmission of losses | CRE54.18 |
 | Art. 306(1)(a)         | 2% RW on a clearing member's own trade exposures to a QCCP                          | CRE54.14             |
 | Art. 306(1)(b)         | 2% RW on a clearing member's trade exposure to a client when intermediating on behalf of that client (Art. 305(2) satisfied) | CRE54.14 |

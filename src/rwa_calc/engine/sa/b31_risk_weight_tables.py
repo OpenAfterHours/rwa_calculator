@@ -269,18 +269,19 @@ B31_CORPORATE_RISK_WEIGHTS: dict[int | None, Decimal] = _int_cqs_rw_from_pack(
 )
 
 # Investment-grade corporate: 65% (PRA PS1/26 Art. 122(6)(a))
-# Qualifying: publicly traded + investment grade external rating
-# Only applies when institution has PRA permission to use IG assessment
+# Unrated non-SME corporate; firm assessment under Art. 122(9)-(10).
+# SA requires prior PRA permission (6); IRB output floor uses the separate
+# election with PRA notification on adoption or cessation (8)(b).
 B31_CORPORATE_INVESTMENT_GRADE_RW = _scalar_dec("b31_corporate_investment_grade_rw")
 
 # Non-investment-grade corporate: 135% (PRA PS1/26 Art. 122(6)(b))
-# Applies to unrated corporates that do NOT qualify as investment-grade
-# when the institution has elected to use the IG assessment permission.
-# Without IG assessment permission, all unrated corporates get 100%.
+# Eligible unrated non-SME corporate assessed as not investment grade
+# under the applicable permission or election. Otherwise, the ordinary
+# unrated non-SME corporate baseline is 100% (Art. 122(5), (8)(a)).
 B31_CORPORATE_NON_INVESTMENT_GRADE_RW = _scalar_dec("b31_corporate_non_investment_grade_rw")
 
-# SME corporate: 85% (CRE20.47)
-# Qualifying: turnover <= EUR 50m, unrated
+# SME corporate: 85% (PRA PS1/26 Art. 122(11))
+# Separate treatment for unrated SMEs that are not retail exposures.
 B31_CORPORATE_SME_RW = _scalar_dec("b31_corporate_sme_rw")
 
 # =============================================================================

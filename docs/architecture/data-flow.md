@@ -77,9 +77,11 @@ COUNTERPARTY_SCHEMA = {
     "apply_fi_scalar": pl.Boolean,        # User flag: True = apply 1.25x FI correlation scalar
     "is_managed_as_retail": pl.Boolean,   # SME managed on pooled retail basis - 75% RW
     "scra_grade": pl.String,              # SCRA grade for unrated institutions: A, B, C
-    "is_investment_grade": pl.Boolean,    # Publicly traded + investment grade → 65% SA RW
+    "is_investment_grade": pl.Boolean,    # Firm internal assessment (UK B31 Art. 122(9)-(10))
 }
 ```
+
+The investment-grade assessment alone does not determine the risk weight. See the [input schema](../data-model/input-schemas.md#counterparty-schema) for the separate SA permission and output-floor election requirements.
 
 ### Facility Schema
 

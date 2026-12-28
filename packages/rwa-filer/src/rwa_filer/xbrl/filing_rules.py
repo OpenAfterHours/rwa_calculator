@@ -66,7 +66,6 @@ _PURE: Final = (NS_XBRLI, "pure")
 _PLAIN_DATE: Final = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _WHOLE_NUMBER: Final = re.compile(r"[+-]?[0-9]+")
 _DECIMALS_EXACT: Final = "INF"
-_EXACT_COUNTS: Final = frozenset({"0", "+0", "-0", _DECIMALS_EXACT})
 
 #: What each rule whose breaches the parse notes requires of the file.
 _REQUIREMENTS: Final = {

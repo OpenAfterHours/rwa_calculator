@@ -1109,7 +1109,14 @@ intact, if one exists. It exits `1` if any of those checks fails. A successful
 still verify after a newer build was refused. Use separate output and evidence
 directories per attempt. Before upload, require the intended build to exit
 `0`, match the manifest’s `identity.input` to the intended input, check that
-`validation.submittable` is `true`, and run `verify` on that manifest. Confirm
+`validation.submittable` is `true`, and run `verify` on that manifest. For a
+live filing, also check the regulator's assigned module, reference date and
+applicable taxonomy release (including any module-specific transition or
+resubmission instructions). Check `taxonomy.covers_reference_date` is `true`
+and the recorded release and status are appropriate for that filing; see
+[Taxonomy releases](#taxonomy-releases). A future-release rehearsal or an
+out-of-period build may still be signed and verify successfully, but that is
+not evidence it can be filed. Confirm
 the file named by `upload` meets the intended destination's format and size
 requirements before handing it off. If different packaging is required,
 prepare and verify that artifact and bind approval to its exact bytes; do not

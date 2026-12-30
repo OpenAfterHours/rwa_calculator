@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- (Next release changes will go here)
+
+### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.5.1] - 2026-12-30
+
 No RWA figure moves. Apart from the security fix and the investment-grade guidance, these follow from a check of the PRA rule changes that take effect on 1 January 2027 against the calculator.
 
 ### Security

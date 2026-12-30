@@ -326,6 +326,12 @@ ERROR_FI_SCALAR_WITHOUT_FSE_FLAG = "CLS018"
 # keeps its approach and LGD; the 1.25 correlation multiplier still applies).
 ERROR_FI_SCALAR_OUTSIDE_FSE_SCOPE = "CLS019"
 ERROR_SLOTTING_DEFAULT_MISMATCH = "CLS020"
+# Basel 3.1: a counterparty typed ``financial_institution`` is weighted as an
+# institution. CRR Art. 119(5) allowed that for a comparably supervised financial
+# institution; PRA2026/19 leaves Art. 119(5) blank from 1 January 2027 and scopes
+# the class to "Article 119 institutions", which the entity type does not
+# establish. The weight is unchanged; one WARNING carries the count.
+ERROR_FINANCIAL_INSTITUTION_SCOPE = "CLS021"
 
 # CRM error codes
 ERROR_INELIGIBLE_COLLATERAL = "CRM001"

@@ -36,6 +36,21 @@ PRA_RULEBOOK = "https://www.prarulebook.co.uk/pra-rules/crr-firms"
 
 BOE_CRR_BASE = "https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2023/november/"
 
+# Rule instruments made after PS1/26 that amend it from 1 January 2027.
+BOE_POLICY_STATEMENT_BASE = (
+    "https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement"
+)
+BOE_JULY_2026_BASE = f"{BOE_POLICY_STATEMENT_BASE}/2026/july"
+BOE_DECEMBER_2026_BASE = f"{BOE_POLICY_STATEMENT_BASE}/2026/december"
+BOE_PUBLICATION_BASE = "https://www.bankofengland.co.uk/prudential-regulation/publication/2026"
+BOE_PS1626_LANDING = (
+    f"{BOE_PUBLICATION_BASE}/july/pra-rule-changes-for-hmt-overseas-prudential-requirements-regime"
+)
+BOE_LIAF0226_LANDING = f"{BOE_PUBLICATION_BASE}/july/low-impact-amendments-finalisation-july-2026"
+BOE_LIAF0326_LANDING = (
+    f"{BOE_PUBLICATION_BASE}/december/low-impact-amendments-finalisation-december-2026"
+)
+
 # Reporting templates and disclosure annexes are published under the banking
 # regulatory-reporting media path; the PS1/26 (Basel 3.1) set sits in its 2026/january folder.
 BOE_BANKING_REPORTING_BASE = (
@@ -168,6 +183,33 @@ MANIFEST: list[DocEntry] = [
         url=f"{BOE_PS126_REPORTING_BASE}/annex-ii-output-floor-and-capital-summaries-disclosure-instructions.pdf",
         source=BOE_PS126_LANDING,
     ),
+    # --- Instruments that amend PS1/26 Appendix 1 from 1 January 2027 ---
+    # ps126app1.pdf is the January 2026 text. What each one changes is noted, article by
+    # article, in .claude/skills/regulation-text/index/corrections.csv.
+    DocEntry(
+        filename="ps1626app1.pdf",
+        description="PRA2026/19 — Overseas Prudential Requirements Regime rule changes (PS16/26)",
+        url=f"{BOE_JULY_2026_BASE}/ps1626app1.pdf",
+        source=BOE_PS1626_LANDING,
+    ),
+    DocEntry(
+        filename="liaf0226app9.pdf",
+        description="PRA2026/24 — amendments to Arts. 120, 121 and 151 (LIAF02/26)",
+        url=f"{BOE_JULY_2026_BASE}/liaf0226app9.pdf",
+        source=BOE_LIAF0226_LANDING,
+    ),
+    DocEntry(
+        filename="liaf0326app5.pdf",
+        description="PRA2026/34 — CVA Risk Part rule 3.2, intragroup exclusion (LIAF03/26)",
+        url=f"{BOE_DECEMBER_2026_BASE}/liaf0326app5.pdf",
+        source=BOE_LIAF0326_LANDING,
+    ),
+    DocEntry(
+        filename="liaf0326app6.pdf",
+        description="PRA2026/35 — QCCP definition and the corrected UKB OV1 link (LIAF03/26)",
+        url=f"{BOE_DECEMBER_2026_BASE}/liaf0326app6.pdf",
+        source=BOE_LIAF0326_LANDING,
+    ),
     # --- Published template workbooks ---
     # The row / column codes and band labels of a template live only in its workbook;
     # the instruction PDFs give ranges. The first four keep the filenames the
@@ -207,6 +249,19 @@ MANIFEST: list[DocEntry] = [
         ),
         url=f"{BOE_PS126_REPORTING_BASE}/annex-i-output-floor-and-capital-summaries-disclosure-templates.xlsx",
         source=BOE_PS126_LANDING,
+    ),
+    DocEntry(
+        filename=(
+            "december-2026-annex-i-output-floor-and-capital-summaries-disclosure-templates.xlsx"
+        ),
+        description=(
+            "Annex I as corrected by PRA2026/35 (a formula in UKB OV1), in force 1 January 2027"
+        ),
+        url=(
+            f"{BOE_BANKING_REPORTING_BASE}/2026/december/"
+            "annex-i-output-floor-and-capital-summaries-disclosure-templates.xlsx"
+        ),
+        source=BOE_LIAF0326_LANDING,
     ),
     DocEntry(
         filename="ps1-26-annex-xix-credit-risk-sa-disclosure-templates.xlsx",

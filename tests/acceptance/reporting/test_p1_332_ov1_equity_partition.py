@@ -189,9 +189,10 @@ _FRAMEWORKS: dict[str, str] = {"crr": "CRR", "b31": "BASEL_3_1"}
 # absent (crr): the equity leg seals no method at all, so it is Art. 133 SA.
 #     Row 2 KEEPS its 9,850,000.00; UK 4a FALLS 1,500,000.00 -> 0.00.
 # b31 (both books): no UK 4a row exists and every equity leg is stamped ``sa``, so
-#     the whole equity table sits in row 2 — 22,080,833.33 + the CIU legs'
-#     28,000,000 (Art. 132(2) 1,250% fall-back on 2,000,000 and a 75% mandate
-#     weight on 4,000,000) = 50,080,833.33.
+#     the direct holding sits in row 2. The rich book's two CIU legs do not: their
+#     28,000,000 (Art. 132(2) 1,250% fall-back on 2,000,000 and a 75% mandate weight
+#     on 4,000,000) is disclosed in rows 13 and 14, and Annex II row 1 excludes what
+#     rows 11-14 report. Rows 1 and 2 fell by it on 2026-12-27; row 29 did not move.
 # rich (crr) rows 1 / 2 / 29 rose by 5,000,000.00 with review RE-17 (P1.263):
 #     the rich book's income-producing commercial mortgage (10,000,000, LTV 0.5)
 #     took the inverted CRR Art. 126 50%; Art. 126(2)(b) denies it, so Art. 124(1)
@@ -207,8 +208,8 @@ _EXPECTED: dict[tuple[str, str], dict[str, float | None]] = {
         "29": 175_050_803.769868,
     },
     ("rich", "b31"): {
-        "1": 168_185_313.4668259,
-        _ROW_SA: 51_355_833.33333333,
+        "1": 140_185_313.4668259,
+        _ROW_SA: 23_355_833.33333333,
         _ROW_EQUITY_SIMPLE: None,
         "29": 168_185_313.4668259,
     },
@@ -236,6 +237,16 @@ _EQUITY_RWEA: dict[tuple[str, str], float] = {
     ("rich", "b31"): 30_500_000.0,
     ("absent", "crr"): 1_500_000.0,
     ("absent", "b31"): 3_750_000.0,
+}
+
+# The part of it UKB OV1 discloses in its fund rows and not in row 2: the rich
+# book's 25,000,000 fall-back (row 14) and 3,000,000 mandate-based (row 13) CIUs.
+_FUND_ROWS: tuple[str, ...] = ("12", "13", "14")
+_FUND_RWEA: dict[tuple[str, str], float] = {
+    ("rich", "crr"): 0.0,
+    ("rich", "b31"): 28_000_000.0,
+    ("absent", "crr"): 0.0,
+    ("absent", "b31"): 0.0,
 }
 
 
@@ -502,7 +513,11 @@ def test_ov1_of_which_rows_partition_credit_risk(
 def test_ov1_row_2_agrees_with_corep_c02_standardised_total(
     portfolio: str, regime: str, runs: dict[tuple[str, str], _Run]
 ) -> None:
-    """OV1 row 2 == C 02.00 r0060 — the same disclosure in two templates.
+    """OV1 row 2 plus the fund rows 12-14 == C 02.00 r0060, in two templates.
+
+    UK OV1 has no rows 12-14, so under CRR this is row 2 alone. UKB OV1 moves SA
+    fund exposures (CIUs) out of row 2 into rows 12-14 (Annex II, row 1), while
+    OF 02.00 keeps them inside its Standardised Approach total.
 
     C 02.00 row 0060 ("Of which: Standardised Approach") is the SA RWEA total
     INCLUDING SA-method equity, computed in ``reporting/corep/c02.py`` from the
@@ -512,23 +527,26 @@ def test_ov1_row_2_agrees_with_corep_c02_standardised_total(
 
     Arrange: a reporting portfolio (rich | absent-method), either regime.
     Act:     run the pipeline -> Pillar 3 OV1 AND COREP C 02.00, one run.
-    Assert:  row 2 column a == C 02.00 r0060, and both == the pinned value.
+    Assert:  row 2 column a == its pinned value, and with rows 12-14 it equals
+             C 02.00 r0060.
     """
     # Arrange + Act
     run = runs[(portfolio, regime)]
     row_2 = run.ov1_row(_ROW_SA)["a"]
     c02_sa = run.c02_cell(_C02_SA_TOTAL)
-    want = _EXPECTED[(portfolio, regime)][_ROW_SA]
+    funds = sum(run.ov1_row(ref)["a"] or 0.0 for ref in _FUND_ROWS if run.has_ov1_row(ref))
+    want = _EXPECTED[(portfolio, regime)][_ROW_SA] + _FUND_RWEA[(portfolio, regime)]
 
     # Assert
+    assert funds == pytest.approx(_FUND_RWEA[(portfolio, regime)], rel=_REL, abs=_ABS)
     assert c02_sa == pytest.approx(want, rel=_REL, abs=_ABS), (
         f"[{portfolio}/{regime}] C 02.00 r0060 reports {c02_sa:,.6f} against a pinned "
         f"{want:,.6f} — the cross-check's own side moved, so it is no longer an "
         "independent opinion about OV1 row 2."
     )
-    assert row_2 == pytest.approx(c02_sa, rel=_REL, abs=_ABS), (
-        f"[{portfolio}/{regime}] OV1 row 2 ('Of which: standardised approach') reports "
-        f"{row_2}, but COREP C 02.00 r0060 ('Of which: Standardised Approach') reports "
+    assert row_2 + funds == pytest.approx(c02_sa, rel=_REL, abs=_ABS), (
+        f"[{portfolio}/{regime}] OV1 row 2 ('Of which: standardised approach') and rows "
+        f"12-14 report {row_2} + {funds}, but COREP C 02.00 r0060 ('Of which: Standardised Approach') reports "
         f"{c02_sa:,.6f} on the SAME run. C 02.00 keys equity on the sealed "
         "equity_method; OV1 keys it on the 'equity' approach label, which admits an "
         "Art. 155(2) IRB leg into the SA total."

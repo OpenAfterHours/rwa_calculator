@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+These follow from a check of the PRA rule changes that take effect on 1 January 2027 against the calculator. No RWA figure moves.
+
 ### Added
-- (Next release changes will go here)
+- **A Basel 3.1 run names the counterparties booked `financial_institution` (`CLS021`).** From 1 January 2027 PRA2026/19 leaves PS1/26 Art. 119(5) blank, and only an *Article 119 institution* belongs in the institution class: a UK credit institution, a UK designated investment firm, an investment firm under the Part 9C rules, or a designated overseas equivalent. The run keeps the institution treatment, which may be too low for any other firm: unrated at grade A it is 40%, against 100% for a corporate. Book a listed firm as `institution`, and any other as `corporate` with `is_financial_sector_entity = True`. [Entity types](../data-model/input-schemas.md)
+- `scripts/regulation_text.py show` warns when an article has been amended since the January 2026 text. Twelve amendments to PS1/26 articles are recorded, all in force on 1 January 2027. The list holds the instruments read so far, not every one made.
+- `scripts/download_docs.py` lists the corrected UKB OV1 workbook of December 2026 and the rule instruments behind these changes.
 
 ### Changed
-- (Next release changes will go here)
+- The warning for a counterparty with no BA-CVA input (`CCR030`) says when a group counterparty can be left out. From 1 January 2027 CVA Risk Part 3.2 is the only intragroup exclusion, with the PRA notified under 3.3 (PRA2026/34).
+- The input guide says that `is_qccp` stays `True` for a CCP inside its transitional period, which the PRA definition now covers (PRA2026/35).
+
+### Fixed
+- **UKB OV1 no longer counts fund investments twice.** Rows 1 to 5 leave out the equity that rows 11 to 14 disclose, as the row 1 instruction requires. An investment in a fund was in rows 1 and 2 as well as in row 12, 13 or 14. Row 29, own funds requirements and the CRR template do not change. This was already due before the January changes and is not one of them.
 
 ---
 

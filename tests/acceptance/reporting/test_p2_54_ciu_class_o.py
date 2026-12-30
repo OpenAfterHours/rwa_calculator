@@ -1222,34 +1222,36 @@ class TestPillar3Ov1SubApproachRows:
         assert _cell(pillar3.ov1, "12", "a") is None
         assert _cell(pillar3.ov1, "14", "a") is None
 
-    def test_row_1_still_counts_the_ciu_rwea_it_is_told_to_exclude(self) -> None:
-        """RECORDED GAP, pinned so it is visible rather than assumed away.
+    @pytest.mark.parametrize("portfolio", ["rich", "off-bs"])
+    def test_rows_1_and_2_leave_out_the_ciu_rwea_rows_11_to_14_disclose(
+        self, portfolio: str
+    ) -> None:
+        """Each leg is disclosed once: row 1 excludes what rows 11-14 report.
 
         PS1/26 Annex II, UKB OV1 row 1: "RWEAs for equity positions that shall be
-        reported in rows 11-14 of this template are excluded." Row 1 is an
-        unpredicated total, so the CIU's 28,000,000 is disclosed TWICE — inside
-        row 1 (and its "of which: SA" row 2) and again in rows 13-14 — while row
-        29 counts it once. Pre-existing in shape and newly reachable: before these
-        legs the estate had no row 11-14 population at all, so nothing could
-        double-count.
-
-        **If this test goes red, the exclusion has been implemented.** Check row 2
-        and the of-which partition (rows 2+3+4+5 == row 1) in the same change:
-        narrowing row 1 without narrowing row 2 breaks that footing by the same
-        28,000,000. Do not widen this test to keep it green.
+        reported in rows 11-14 of this template are excluded." Row 2 is an of-which
+        row of row 1, so it sheds the same legs. Row 29 is unchanged: it counts every
+        leg once, which is what makes it the sum of the rows above it.
         """
-        results, _corep, pillar3 = _run("rich", "b31")
+        results, _corep, pillar3 = _run(portfolio, "b31")
+        ledger = float(results["rwa_final"].sum())
 
-        row_1 = _cell(pillar3.ov1, "1", "a")
-        sub_approach = sum(_cell(pillar3.ov1, ref, "a") or 0.0 for ref in ("11", "12", "13", "14"))
-        assert row_1 == pytest.approx(float(results["rwa_final"].sum()), rel=_REL, abs=_ABS), (
-            f"OV1 row 1 reports {row_1}, no longer the whole ledger — the rows 11-14 "
-            "exclusion may have landed; see this test's docstring before editing it"
-        )
-        assert sub_approach == pytest.approx(_RICH_CIU_RWEA, rel=_REL, abs=_ABS), (
-            f"OV1 rows 11-14 sum to {sub_approach}, expected the CIU RWEA "
-            f"{_RICH_CIU_RWEA:,.2f} — without that this test says nothing about a "
-            "double count"
+        row_1, row_6, row_29 = (_cell(pillar3.ov1, ref, "a") for ref in ("1", "6", "29"))
+        of_which = sum(_cell(pillar3.ov1, ref, "a") or 0.0 for ref in ("2", "3", "4", "5"))
+        funds = sum(_cell(pillar3.ov1, ref, "a") or 0.0 for ref in ("11", "12", "13", "14"))
+
+        assert funds > 0.0, "no fund exposure in this book: the test would show nothing"
+        assert row_29 == pytest.approx(ledger, rel=_REL, abs=_ABS)
+        assert row_1 == pytest.approx(ledger - row_6 - funds, rel=_REL, abs=_ABS)
+        assert of_which == pytest.approx(row_1, rel=_REL, abs=_ABS)
+        assert _cell(pillar3.ov1, "1", "c") == pytest.approx(row_1 * 0.08, rel=_REL, abs=_ABS)
+
+    def test_the_crr_template_has_no_fund_rows_so_row_1_keeps_the_ciu(self) -> None:
+        """UK OV1 has no rows 11-14, so excluding the CIU there would lose it."""
+        results, _corep, pillar3 = _run("rich", "crr")
+
+        assert _cell(pillar3.ov1, "1", "a") == pytest.approx(
+            float(results["rwa_final"].sum()), rel=_REL, abs=_ABS
         )
 
 

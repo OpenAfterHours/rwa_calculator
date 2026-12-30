@@ -75,7 +75,7 @@ rg 'engine/irb/formulas.py' .claude/skills/regulation-text/index/ # what does th
 | `index/b31.csv` | every PS1/26 Appendix 1 article in the snapshot, plus every article the code cites | `article, heading, crr_article, left_blank, not_in_rulebook, in_snapshot, pack_entries, functions` |
 | `index/crr.csv` | every UK CRR article in the snapshot, plus every cited one | `article, title, b31_articles, in_snapshot, pack_entries, functions` |
 | `index/other.csv` | citations that are not an article (PS1/26 transitional rules such as 4.1, SS paragraphs) | `reference, pack_entries, functions` |
-| `index/corrections.csv` | hand-kept amendments the PDFs lack (empty until one is added) | `regime, article, instrument, summary` |
+| `index/corrections.csv` | hand-kept amendments the PDFs lack: the ones read so far, not every one made | `regime, article, instrument, summary` |
 
 - `functions` entries are `path/under/src/rwa_calc.py::qualname`, with the cited
   sub-reference in brackets when the citation is finer than the article.
@@ -95,6 +95,7 @@ rg 'engine/irb/formulas.py' .claude/skills/regulation-text/index/ # what does th
 - Never hand-edit `b31.csv`, `crr.csv` or `other.csv`. Do hand-edit `corrections.csv`
   when an amending instrument changes an article after the PDF was published: one row
   per affected article, with the instrument and a one-line summary in your own words.
+  No row does not mean no amendment: the list holds only instruments someone has read.
 - `uv run python scripts/regulation_text.py check` reports index freshness, recorded
   corrections, and whether each PDF is downloaded and converted here.
 - After 1 January 2027 the consolidated PRA Rulebook pages become the up-to-date

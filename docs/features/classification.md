@@ -81,7 +81,7 @@ Used for SA risk weight table lookups:
 | `institution` | INSTITUTION | CRR Art. 112(d) |
 | `bank` | INSTITUTION | CRR Art. 112(d) |
 | `ccp` | INSTITUTION | CRR Art. 300-311 |
-| `financial_institution` | INSTITUTION | CRR Art. 112(d) |
+| `financial_institution` | INSTITUTION | CRR Art. 119(5); Basel 3.1 raises CLS021 |
 | `corporate` | CORPORATE | CRR Art. 112(g) |
 | `company` | CORPORATE | CRR Art. 112(g) |
 | `individual` | RETAIL_OTHER | CRR Art. 112(h) |

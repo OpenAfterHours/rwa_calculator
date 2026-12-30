@@ -121,6 +121,9 @@ _ROW_SA_CCR = "7"
 _ROW_IMM = "8"
 _ROW_CCP = "UK8a"
 _ROW_OTHER_CCR = "9"
+
+#: The equity rows a Basel 3.1 row 1 excludes (UKB OV1 only).
+_EQUITY_ROWS: dict[str, tuple[str, ...]] = {"crr": (), "b31": ("11", "12", "13", "14")}
 _CCR_BLOCK: tuple[str, ...] = (_ROW_CCR, _ROW_SA_CCR, _ROW_IMM, _ROW_CCP, _ROW_OTHER_CCR)
 
 # Rows 7 / UK8a / 9 partition row 6 (row 8 is IMM, permanently null here).
@@ -428,19 +431,21 @@ def test_ov1_standardised_of_which_row_excludes_the_ccr_legs(
 def test_ov1_credit_risk_plus_ccr_foots_to_the_total(
     regime: str, portfolio: str, runs: dict[tuple[str, str], _Run]
 ) -> None:
-    """Row 1 + row 6 == row 29, in columns a and c.
+    """Row 1 + row 6 (+ rows 11-14 under Basel 3.1) == row 29, in columns a and c.
 
     "Credit risk (excluding CCR)" and "Counterparty credit risk - CCR" partition
-    the credit-risk book by ``risk_type``, so together they ARE the Total. Row 29
-    is an all-risk-type total and must not move; row 1 shrinks and row 6 appears.
+    the credit-risk book by ``risk_type``, so together they ARE the CRR Total. The
+    Basel 3.1 row 1 also excludes the equity disclosed in rows 11-14, so those rows
+    complete the Total there. Row 29 is an all-risk-type total and must not move.
 
     Arrange: a reporting portfolio (rich | ccr), either regime.
     Act:     run the pipeline -> Pillar 3 OV1 + the ledger.
-    Assert:  row 1 + row 6 == row 29 == the ledger's whole-book rwa_final.
+    Assert:  those rows == row 29 == the ledger's whole-book rwa_final.
     """
     # Arrange + Act
     run = runs[(regime, portfolio)]
     non_ccr, ccr, total = (run.ov1_row(ref) for ref in ("1", _ROW_CCR, "29"))
+    equity = [run.ov1_row(ref) for ref in _EQUITY_ROWS[regime]]
     book = run.rwa_final()
 
     # Assert
@@ -454,11 +459,13 @@ def test_ov1_credit_risk_plus_ccr_foots_to_the_total(
             f"[{regime}/{portfolio}] OV1 rows 1 and {_ROW_CCR} column {col} must both "
             f"be populated to foot to the Total (got {non_ccr[col]}, {ccr[col]})."
         )
-        assert _num(non_ccr, col) + _num(ccr, col) == pytest.approx(
+        funds = sum(row[col] or 0.0 for row in equity)
+        assert _num(non_ccr, col) + _num(ccr, col) + funds == pytest.approx(
             total[col], rel=_REL, abs=_ABS
         ), (
             f"[{regime}/{portfolio}] OV1 does not foot on column {col}: row 1 "
-            f"({non_ccr[col]}) + row {_ROW_CCR} ({ccr[col]}) != row 29 ({total[col]}). "
+            f"({non_ccr[col]}) + row {_ROW_CCR} ({ccr[col]}) + rows "
+            f"{_EQUITY_ROWS[regime]} ({funds}) != row 29 ({total[col]}). "
             "That footing is what row 1's label — 'excluding CCR ... disclosed in "
             "row 6' — promises."
         )

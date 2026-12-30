@@ -2593,6 +2593,37 @@ class TestB31ECRAShortTermInstitution:
         # 4 months > 3m threshold, not trade finance → long-term CQS 3 = 50%
         assert float(result["risk_weight"]) == pytest.approx(0.50)
 
+    @pytest.mark.parametrize(
+        ("is_trade_lc", "expected"),
+        [(True, 0.20), (False, 0.30)],
+        ids=["trade-finance-ladder", "enhanced-grade-a"],
+    )
+    def test_enhanced_grade_a_gives_way_to_the_trade_finance_ladder(
+        self,
+        sa_calculator: SACalculator,
+        b31_config: CalculationConfig,
+        is_trade_lc: bool,
+        expected: float,
+    ) -> None:
+        """An enhanced Grade A bank at 5 months: Art. 121(5) is subject to Art. 121(4).
+
+        PRA2026/24 (in force 1 January 2027) makes the enhanced Grade A weight
+        subject to the extended trade-finance window, so a self-liquidating trade
+        exposure of up to six months keeps the lower short-term weight.
+        """
+        result = calculate_single_sa_exposure(
+            sa_calculator,
+            ead=Decimal("10000000"),
+            exposure_class="institution",
+            scra_grade="A_ENHANCED",
+            residual_maturity_years=0.42,
+            original_maturity_years=0.42,
+            is_short_term_trade_lc=is_trade_lc,
+            config=b31_config,
+        )
+
+        assert float(result["risk_weight"]) == pytest.approx(expected)
+
     def test_ecra_short_term_applied_under_crr_art_120_2(
         self,
         sa_calculator: SACalculator,

@@ -49,6 +49,21 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-27 — fund investments were disclosed twice in UKB OV1
+
+- **Defect**: an investment in a fund was counted in rows 12 to 14 and again in rows 1 and 2.
+  On the reporting golden book row 1 showed £28.0m of RWEA too much and row 2 the same. Row 29
+  and every capital figure were right.
+- **Rule**: UKB OV1 instructions (PS1/26 Annex II), row 1: equity reported in rows 11 to 14 is
+  excluded.
+- **Escape class**: `caught-and-parked`. The gap had been measured, and
+  `test_p2_54_ciu_class_o.py` asserted the wrong total as the expected one, so the record of
+  the finding kept it in place.
+- **Gate change**: that test now requires rows 1 and 2 to leave the fund RWEA out, on two books.
+  `test_p1_332_ov1_equity_partition.py` ties row 2 plus rows 12 to 14 to C 02.00, and
+  `test_p2_29_ov1_equity_subapproach.py` covers each of rows 11 to 14.
+- **Verified red** before the fix: 5 of the new and changed tests failed, 133 passed.
+
 <!-- The seven 2026-12-22 entries record one review: from the input tables, through the
      calculation, to the regulatory templates. "Red on master" means the new test run
      against 8dd4948, the release that was reviewed. -->

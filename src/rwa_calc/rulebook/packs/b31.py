@@ -1014,6 +1014,16 @@ ENTRIES: dict[str, RuleEntry] = {
             "PS1/26", "122", "(11) SME per glossary: annual turnover only, no balance-sheet limb"
         ),
     ),
+    # Art. 119 institution scope (engine/classify/audit.py, CLS021). PRA2026/19
+    # leaves Art. 119(5) blank and limits the class to "Article 119 institutions",
+    # which entity_type "financial_institution" does not establish.
+    "financial_institution_scope_unproven": Feature(
+        name="financial_institution_scope_unproven",
+        enabled=True,
+        citation=Citation(
+            "PS1/26", "119", "(A1) Article 119 institutions; (5) left blank by PRA2026/19"
+        ),
+    ),
     "sme_turnover_threshold_inclusive": Feature(
         name="sme_turnover_threshold_inclusive",
         enabled=True,

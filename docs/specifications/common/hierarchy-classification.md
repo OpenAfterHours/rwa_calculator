@@ -373,7 +373,7 @@ Counterparty entity type determines the base SA exposure class:
 | `pse_sovereign`, `pse_institution` | PSE |
 | `mdb` | MDB |
 | `international_org` | INTERNATIONAL_ORGANISATION |
-| `institution`, `bank`, `ccp`, `financial_institution` | INSTITUTION |
+| `institution`, `bank`, `ccp`, `financial_institution` (Basel 3.1: raises **CLS021**, see [entity types](../../data-model/input-schemas.md)) | INSTITUTION |
 | `corporate`, `company` | CORPORATE |
 | `individual`, `retail` | RETAIL_OTHER (if qualifying) |
 | `specialised_lending` | SPECIALISED_LENDING |

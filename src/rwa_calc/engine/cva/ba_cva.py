@@ -250,12 +250,14 @@ def uncovered_cva_counterparty_errors(
                 f"Counterparty {ref!r} has covered netting sets but no row in the "
                 "BA-CVA counterparty input, so no CVA own funds are calculated for it. "
                 "Supply its CVA sector, credit quality and M_NS, or list it with "
-                "cva_in_scope=False if its transactions are exempt."
+                "cva_in_scope=False if its transactions are excluded. For a group "
+                "counterparty that means the conditions of CVA Risk Part 3.2 are met and "
+                "the PRA has been notified under 3.3."
             ),
             severity=ErrorSeverity.WARNING,
             category=ErrorCategory.DATA_QUALITY,
             counterparty_reference=ref,
-            regulatory_reference="PS1/26 CVA Risk Part 1.2 (covered transaction), 4.1",
+            regulatory_reference="PS1/26 CVA Risk Part 1.2 (covered transaction), 3.2, 4.1",
             field_name="cva_counterparties",
         )
         for ref in missing["counterparty_reference"].to_list()

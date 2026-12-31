@@ -14,6 +14,13 @@ and released independently of `rwa-calc`; its release tags are prefixed
 
 ---
 
+## [0.1.20] - 2026-12-30
+
+### Security
+- **The dashboard needs Starlette 1.11.0 or later.** Earlier versions have a denial-of-service fault in how they read an uploaded form (CVE-2026-155725), and `rwa-filer dash` reads uploads that way. The minimum was 0.40.0, so an existing environment could keep an affected version. Upgrading `rwa-filer` now upgrades Starlette with it.
+
+---
+
 ## [0.1.19] - 2026-12-22
 
 A review of the package against the Bank of England's XBRL Filing Manual

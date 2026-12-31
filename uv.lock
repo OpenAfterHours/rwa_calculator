@@ -1831,7 +1831,7 @@ wheels = [
 
 [[package]]
 name = "rwa-calc"
-version = "0.5.1"
+version = "0.5.2"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

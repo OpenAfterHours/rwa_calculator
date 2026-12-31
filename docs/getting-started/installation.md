@@ -54,7 +54,7 @@ it:
 
 ```bash
 uv run python my_calculation.py   # your own script using rwa_calc
-uv run rwa-ui                     # the web UI, on http://localhost:8000
+uv run rwa-calc ui                # the web UI, on http://localhost:8000
 ```
 
 The base package is all you need: the web UI, the REST API and
@@ -67,15 +67,18 @@ they run from a source checkout (see [Install from Source](#install-from-source)
 To try the web UI without creating a project, run it in a temporary environment:
 
 ```bash
-uvx --from rwa-calc rwa-ui
+uvx rwa-calc ui
 ```
 
 To keep the UI available as a command on your `PATH`, install it as a uv tool:
 
 ```bash
 uv tool install rwa-calc
-rwa-ui
+rwa-calc ui
 ```
+
+`rwa-ui` is the earlier name for the same command and still works. Releases up to 0.5.1
+have only that name; for those, run `uvx --from rwa-calc rwa-ui`.
 
 <a id="dependencies"></a><a id="core-dependencies"></a>
 
@@ -168,12 +171,12 @@ again.
 
 **Import errors or `command not found`**
 
-`ModuleNotFoundError: No module named 'rwa_calc'` or `rwa-ui: command not found` usually
+`ModuleNotFoundError: No module named 'rwa_calc'` or `rwa-calc: command not found` usually
 means the command ran outside the project's environment. Run it through `uv run`:
 
 ```bash
 uv run python my_calculation.py
-uv run rwa-ui
+uv run rwa-calc ui
 ```
 
 In a source checkout, `uv sync` brings an out-of-date environment back in line with

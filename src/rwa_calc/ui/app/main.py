@@ -1,5 +1,5 @@
 """
-RWA Calculator — server-rendered read-only UI (the ``rwa-ui`` entry point).
+RWA Calculator — server-rendered read-only UI (``rwa-calc ui``, or ``rwa-ui``).
 
 Pipeline position:
     browser -> FastAPI (this app) -> CreditRiskCalc / ui.views -> Jinja + SVG
@@ -239,7 +239,7 @@ def create_app() -> FastAPI:
 
 
 def main() -> None:
-    """Start the RWA Calculator UI server (console script ``rwa-ui``)."""
+    """Start the RWA Calculator UI server (``rwa-calc ui``, or the ``rwa-ui`` script)."""
     from rwa_calc.observability import configure_logging
 
     configure_logging("INFO", "text")

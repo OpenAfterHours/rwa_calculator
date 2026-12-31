@@ -8,10 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- (Next release changes will go here)
+- **`uvx rwa-calc ui` starts the web UI.** The package has a command with its own name, `rwa-calc`, so `uvx` finds it without `--from`; in a project it is `uv run rwa-calc ui`. `rwa-ui` still works and starts the same thing. `rwa-calc --version` prints the installed version. [Installation](../getting-started/installation.md#run-the-ui-without-a-project)
 
 ### Changed
 - (Next release changes will go here)
+
+### Fixed
+- The web UI no longer prints a `skipping malformed run-index entry` warning and a traceback for each run that an earlier release saved. The first start after the upgrade says in one line how many saved runs cannot be reused. They were already left out, and still are: run the calculation again to see its results. A damaged entry is still a warning.
 
 ---
 

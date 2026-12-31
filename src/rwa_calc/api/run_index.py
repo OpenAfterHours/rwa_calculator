@@ -299,6 +299,10 @@ def run_cache_dir(run_id: str) -> Path | None:
 # =============================================================================
 
 
+class _OutdatedEntryError(ValueError):
+    """A persisted entry an earlier release wrote, which must be recomputed."""
+
+
 def _params_key(fp: CalculationFingerprint) -> tuple[str | None, ...]:
     """Every fingerprint field except the data signature, for signature-blind matching."""
     return (
@@ -390,7 +394,9 @@ def _load(path: Path) -> list[tuple[CalculationFingerprint, ReusableRun]]:
 
     A missing file is the normal first-run case; a corrupt file or a malformed
     entry is logged and treated as absent — a bad index must only ever cost a
-    recompute.
+    recompute. An entry an earlier release wrote, which this one deliberately
+    recomputes, is expected after an upgrade: it is counted in one INFO line
+    and is not a warning.
     """
     if not path.exists():
         return []
@@ -400,11 +406,20 @@ def _load(path: Path) -> list[tuple[CalculationFingerprint, ReusableRun]]:
         logger.warning("ignoring unreadable run index at %s", path, exc_info=True)
         return []
     loaded: list[tuple[CalculationFingerprint, ReusableRun]] = []
+    outdated = 0
     for entry_raw in raw.get("entries", []) if isinstance(raw, dict) else []:
         try:
             loaded.append(_entry_from_raw(entry_raw))
+        except _OutdatedEntryError:
+            outdated += 1
         except (KeyError, TypeError, ValueError, ArithmeticError, OSError, PolarsError):
             logger.warning("skipping malformed run-index entry", exc_info=True)
+    if outdated:
+        logger.info(
+            "%d saved run(s) from an earlier version of rwa-calc cannot be reused; "
+            "run the calculation again to see its results",
+            outdated,
+        )
     return loaded
 
 
@@ -443,8 +458,8 @@ def _entry_to_raw(fingerprint: CalculationFingerprint, entry: ReusableRun) -> di
 def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
     """Reconstruct one persisted entry; raises on any malformed field.
 
-    Recompute old entries lacking an error record: a successful calculation
-    can still have findings that block a filing. The completion time lives on
+    Recompute old entries lacking an error record (``_OutdatedEntryError``): a
+    successful calculation can still have findings that block a filing. The completion time lives on
     the entry itself. All string values in the persisted summary are Decimals by construction
     (``SummaryStatistics`` has no string fields).
     """
@@ -468,6 +483,8 @@ def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
         uses_non_credit_internal_models=fp_raw.get("uses_non_credit_internal_models", False),
     )
     resp_raw = raw["response"]
+    if "errors" not in resp_raw:
+        raise _OutdatedEntryError("The run was saved without its findings")
     errors = [APIError(**error) for error in resp_raw["errors"]]
     if not resp_raw.get("deposit_reference_control_applied") and any(
         error.code == "DQ004" and (error.details or {}).get("field_name") == "collateral_reference"
@@ -475,7 +492,9 @@ def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
     ):
         # Older DQ004 records do not say whether a duplicate was a deposit;
         # recompute these runs rather than reuse potentially understated results.
-        raise ValueError("Collateral duplicates require recalculation under the deposit control")
+        raise _OutdatedEntryError(
+            "Collateral duplicates require recalculation under the deposit control"
+        )
     # Decimal fields persist as strings (SummaryStatistics has no string fields,
     # so every string value round-trips back to Decimal); int/bool pass through.
     summary_kwargs: dict[str, Any] = {

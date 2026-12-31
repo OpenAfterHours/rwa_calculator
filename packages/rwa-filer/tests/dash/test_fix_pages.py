@@ -14,9 +14,9 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from compare_builders import OWN_FUNDS_TABLE, TABLE, TOTAL_SHEET
-from dash_builders import DOUBTED_CELL, HEADER, MISTYPED_CELL, mistyped_csv
+from dash_builders import DOUBTED_CELL, HEADER, MISTYPED_CELL, ROUNDED_CSV, mistyped_csv
 from rwa_filer.dash.selection import write_cell
-from rwa_filer.validate.structure import FINDING_PERCENTAGE_SCALE
+from rwa_filer.validate.structure import FINDING_PERCENTAGE_SCALE, FINDING_ROUNDED_DATAPOINT
 from rwa_filer.workflow.triage import KIND_CORRECT, KIND_EXPLAIN, KIND_RECHECK
 
 if TYPE_CHECKING:
@@ -157,6 +157,24 @@ def test_a_finding_is_not_offered_as_a_rule_to_read(
 
     assert "Percentages that may be 100 times too large" in page
     assert "The rule in full" not in page
+
+
+def test_a_rounding_difference_is_to_double_check_and_says_which_value_is_filed(
+    client: TestClient, workspace: Workspace, tmp_path: Path
+) -> None:
+    # Arrange
+    path = tmp_path / "rounded.csv"
+    path.write_text(ROUNDED_CSV)
+    rounded = workspace.open(path, HEADER)
+
+    # Act
+    listed = _page(client, rounded, rule=FINDING_ROUNDED_DATAPOINT, kind=KIND_RECHECK)
+    [_kept, other] = _entries(listed)
+    page = _page(client, rounded, rule=FINDING_ROUNDED_DATAPOINT, item=other)
+
+    # Assert
+    assert "One figure is reported with a rounding difference" in page
+    assert "the value of OF02.00.01.01[r0050][c0010]: a difference of 0.02" in page
 
 
 def test_an_entry_that_is_no_longer_there_says_so(

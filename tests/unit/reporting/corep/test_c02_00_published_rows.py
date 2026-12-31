@@ -37,7 +37,7 @@ from rwa_calc.reporting.filing.canonical import (
     FILING_TAXONOMY,
     build_canonical_return,
 )
-from rwa_filer.model import ReturnHeader
+from rwa_filer.model import DECIMALS_EXACT, ReturnHeader
 from rwa_filer.release import resolve_release
 from rwa_filer.rules.catalogue import FRAMEWORK_CRR, load_rules
 from rwa_filer.validate.structure import check_structure
@@ -586,6 +586,6 @@ class TestB31OneFactWithOf0201:
         assert shared["value"].n_unique() == 1
         assert "OF02.01.01.03" not in [
             finding.subject
-            for finding in check_structure(canonical, pack)
+            for finding in check_structure(canonical, pack, monetary_decimals=DECIMALS_EXACT)
             if finding.code == "STR007"
         ]

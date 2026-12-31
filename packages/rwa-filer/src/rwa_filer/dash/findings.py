@@ -45,6 +45,7 @@ from rwa_filer.validate.structure import (
     FINDING_OPEN_KEY_INVALID,
     FINDING_PERCENTAGE_SCALE,
     FINDING_REFERENCE_DATE_OUTSIDE_RELEASE,
+    FINDING_ROUNDED_DATAPOINT,
     FINDING_SHEET_INVALID,
     FINDING_UNKNOWN_TABLE,
     FINDING_VALUE_TYPE,
@@ -130,6 +131,7 @@ _FINDING_TITLES: Final = {
     FINDING_DENOMINATION_CURRENCY: "Amounts in a row that does not name their currency",
     FINDING_PERCENTAGE_SCALE: "Percentages that may be 100 times too large",
     FINDING_CHOICE_NOT_LISTED: "Choices that are not on the cell's list",
+    FINDING_ROUNDED_DATAPOINT: "One figure is reported with a rounding difference",
     FINDING_UNKNOWN_DATAPOINT: "The file holds a figure this return has no cell for",
     FINDING_FACT_NOT_INDICATED: "Figures in a template not declared as reported",
     FINDING_FILING_RULE: "The file does not follow a Filing Manual rule",
@@ -144,6 +146,11 @@ _RECHECK_ADVICE: Final = {
     FINDING_CHOICE_NOT_LISTED: (
         "Take a choice from the cell's list, unless you know that the taxonomy accepts this "
         "one. It does not stop a build, but the regulator's validator may refuse the file."
+    ),
+    FINDING_ROUNDED_DATAPOINT: (
+        "If the difference is only rounding, there is nothing to do: the file holds one figure, "
+        "the most accurate of those given. If you did not expect a difference, check the cells "
+        "against your source."
     ),
     FINDING_REFERENCE_DATE_OUTSIDE_RELEASE: (
         "Check the reference date. If it is right, open the return again with the release in "

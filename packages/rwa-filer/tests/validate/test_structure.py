@@ -460,10 +460,10 @@ def test_an_enumeration_finding_says_when_the_namespace_is_the_problem(
 
 
 def test_a_data_point_shown_in_two_tables_must_carry_one_value(pack: TaxonomyPack) -> None:
-    # Arrange
+    # Arrange — further apart than figures in thousands, the accuracy assumed, can round to.
     frame = facts(
-        ("T05.00.01.01", None, None, "0010", "0010", 9.0, None),
-        ("T05.00.01.02", None, None, "0010", "0010", 10.0, None),
+        ("T05.00.01.01", None, None, "0010", "0010", 9_000.0, None),
+        ("T05.00.01.02", None, None, "0010", "0010", 10_001.0, None),
     )
 
     # Act

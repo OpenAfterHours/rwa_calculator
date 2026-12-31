@@ -461,8 +461,8 @@ WRITTEN_ANYWAY: dict[str, tuple[tuple[tuple[object, ...], ...], dict[str, Any], 
     ),
     "two values for one data point": (
         (
-            ("T05.00.01.01", None, None, "0010", "0010", 1.0),
-            ("T05.00.01.02", None, None, "0010", "0010", 2.0),
+            ("T05.00.01.01", None, None, "0010", "0010", 1_000.0),
+            ("T05.00.01.02", None, None, "0010", "0010", 3_000.0),
         ),
         {},
         [("T05.00.01.01[r0010][c0010]", "STR007"), ("T05.00.01.02[r0010][c0010]", "STR007")],

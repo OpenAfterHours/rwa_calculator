@@ -96,7 +96,7 @@ from rwa_filer.boe.grammar import (
     Text,
     references,
 )
-from rwa_filer.model import DECIMALS_EXACT, filed_decimals
+from rwa_filer.model import filed_decimals, rounding_allowance
 from rwa_filer.progress import PHASE_RULES, Progress, notify
 from rwa_filer.validate.structure import (
     IS_KEY,
@@ -105,6 +105,7 @@ from rwa_filer.validate.structure import (
     local_name,
     minimum_monetary_decimals,
     resolve_datapoints,
+    settled_datapoints,
 )
 
 if TYPE_CHECKING:
@@ -719,7 +720,9 @@ class _Store:
         #: the member it names (``_member``). Built when the table's first
         #: keyed fact is placed.
         self._members: dict[str, dict[str, str]] = {}
-        resolved = resolve_datapoints(ret, pack).with_columns(key_text().alias("_key"))
+        resolved = settled_datapoints(
+            resolve_datapoints(ret, pack), pack, monetary_decimals=accuracy.monetary_decimals
+        ).with_columns(key_text().alias("_key"))
         keys = resolved.filter(pl.col(IS_KEY))
         data = _shown_in_every_reported_table(
             resolved.filter(~pl.col(IS_KEY) & pl.col("datapoint").is_not_null()),
@@ -864,8 +867,10 @@ def _shown_in_every_reported_table(
     (Measured 2026-11-13: ``boe_b0622`` failed 80,755.66 against a default 0 on
     a return whose file the same engine passed.)
 
-    A cell the return names itself is left as it is — two values for one data
-    point is the structure check's finding (``STR007``), not settled here. A
+    A cell the return names itself is left as it is. Where two such cells differ
+    by rounding alone, ``data`` already holds the one value the file will carry
+    (``structure.settled_datapoints``); two values further apart are the
+    structure check's finding (``STR007``), not settled here. A
     table that is not reported gains nothing: showing a data point does not
     file a template. Open-row tables are left out, as the structure check
     leaves them out: their rows share a cell and are told apart by their key.
@@ -920,7 +925,7 @@ def _typed(
         decimals, _ = effective_decimals(row["decimals"], data_type, accuracy)
         if data_type == "monetary" and decimals < minimum:
             return None  # STR012 identifies the unusable fact.
-        return _Amount(Decimal(str(value)), _allowance(decimals), data_type)
+        return _Amount(Decimal(str(value)), rounding_allowance(decimals), data_type)
     text = row["text_value"]
     if not isinstance(text, str):
         return None
@@ -929,13 +934,6 @@ def _typed(
     if data_type == "enumeration" and ":" not in text:
         return next((member for member in enumeration if local_name(member) == text), text)
     return text
-
-
-def _allowance(effective: int) -> Decimal:
-    """``10^(-decimals) / 2`` — zero for a figure stated to be exact."""
-    if effective >= DECIMALS_EXACT:
-        return Decimal(0)
-    return Decimal((0, (5,), -effective - 1))
 
 
 # =============================================================================

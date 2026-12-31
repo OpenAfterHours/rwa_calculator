@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (Next release changes will go here)
 
 ### Changed
-- (Next release changes will go here)
+- **`rwa-filer`: a rounding difference between two templates no longer blocks a return.** Two cells that are one figure in the taxonomy may now differ by what their stated accuracy allows, on a CRR or a Basel 3.1 return. They were refused (`STR007`) for a penny. The Warning `STR016` names the cells, the value filed and the difference. A CSV file with no `decimals` column is taken to be in thousands, so its cells may be up to 1,000 apart. [One figure in two templates](../rwa-filer/reference.md#one-figure-in-two-templates)
 
 ---
 

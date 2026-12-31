@@ -51,7 +51,7 @@ from rwa_calc.reporting.filing.canonical import (
     build_canonical_return,
 )
 from rwa_calc.reporting.filing.sheet_maps import SHEET_INDEX_MAPS
-from rwa_filer.model import FACT_SCHEMA, ReturnHeader
+from rwa_filer.model import DECIMALS_EXACT, FACT_SCHEMA, ReturnHeader
 from rwa_filer.release import resolve_release
 from rwa_filer.validate.structure import check_structure
 from tests.unit.reporting.corep._irb_sheet_frames import OF08_INSTITUTIONS_FIRB
@@ -391,7 +391,7 @@ def _inconsistent_data_points(result) -> list[str]:
     pack = resolve_release(FILING_MODULE, FILING_TAXONOMY).pack
     return [
         finding.subject
-        for finding in check_structure(result.canonical, pack)
+        for finding in check_structure(result.canonical, pack, monetary_decimals=DECIMALS_EXACT)
         if finding.code == "STR007"
     ]
 

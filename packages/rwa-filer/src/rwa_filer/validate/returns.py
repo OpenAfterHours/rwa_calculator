@@ -332,8 +332,10 @@ class ReturnValidation:
             ``STR011`` when its reference date is outside the release's dates
             for the module. Warnings: they never block.
         advisories: What looks wrong and may not be: a percentage that looks
-            multiplied by 100 (``STR014``), or a Filing Manual recommendation
-            the source file does not follow. Warnings: they never block.
+            multiplied by 100 (``STR014``), one figure two templates give with
+            a rounding difference (``STR016``), or a Filing Manual
+            recommendation the source file does not follow. Warnings: they
+            never block.
         deny_date: The date the release's deny list was applied for — the
             submission date when one was given, else the run date. ``None``
             when no rule ran.
@@ -588,7 +590,7 @@ def _validate(  # noqa: PLR0913 - validate_return's arguments, resolved
     )
     advisories = (
         *(finding for finding in source_findings if not finding.is_blocking),
-        *check_advisories(ret, pack),
+        *check_advisories(ret, pack, monetary_decimals=effective.monetary_decimals),
     )
     if structure:
         # Told now, not with the report: the rules take most of the run, and a

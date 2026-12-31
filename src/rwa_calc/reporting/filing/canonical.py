@@ -27,8 +27,10 @@ Key responsibilities:
   OF 02.00 rows 0050 and 0060 and the OF 07.00 Total sheet); each template adds
   the same exposures up in its own order, and two orders of addition are not
   reliably the same float. Where the cells agree to rounding the return carries
-  one value; where they do not, both are kept and the structure check refuses
-  the return (``STR007``) — a real disagreement is never smoothed over.
+  one value; where they do not, both are kept and the structure check says so —
+  it refuses the return (``STR007``), or warns (``STR016``) where the accuracy
+  the amounts are filed to covers the difference. A disagreement is never
+  smoothed over here.
 - File an exposure-weighted average maturity in the whole units the taxonomy
   types it in. Annex II asks for it in days on OF 08.01 / OF 08.02 column 0250
   (p.111, p.118) and in years on OF 08.03 column 0080 (p.121); PRA001 files

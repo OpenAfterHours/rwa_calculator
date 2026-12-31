@@ -65,10 +65,11 @@ from rwa_calc.reporting.filing.canonical import (
 )
 from rwa_calc.reporting.filing.checks import evaluate_all
 from rwa_filer.boe.engine import STATUS_FAIL
-from rwa_filer.model import ReturnHeader
+from rwa_filer.model import DECIMALS_EXACT, ReturnHeader
 from rwa_filer.release import resolve_release
 from rwa_filer.validate import STATUS_FAIL as TEMPLATE_STATUS_FAIL
 from rwa_filer.validate.returns import validate_return
+from rwa_filer.validate.structure import check_structure
 
 if TYPE_CHECKING:
     from rwa_calc.contracts.bundles import OutputFloorSummary
@@ -121,13 +122,14 @@ def _pack() -> TaxonomyPack:
 
 def _verdicts(run: _Run) -> _Verdicts:
     """Structure findings and failing rules from both engines."""
-    validation = validate_return(
-        build_canonical_return(run.corep, HEADER, pack=_pack()).canonical, _pack()
-    )
+    canonical = build_canonical_return(run.corep, HEADER, pack=_pack()).canonical
+    validation = validate_return(canonical, _pack())
+    # As exact figures: two of our templates may not differ even by rounding.
+    structure = check_structure(canonical, _pack(), monetary_decimals=DECIMALS_EXACT)
     assert validation.report is not None, "no rule book is packaged for PRA001"
     template = evaluate_all(run.corep, None, "BASEL_3_1")
     return _Verdicts(
-        str007=sorted(f.subject for f in validation.structure if f.code == "STR007"),
+        str007=sorted(f.subject for f in structure if f.code == "STR007"),
         gateway_fail=frozenset(
             r.rule_id for r in validation.report.results if r.status == STATUS_FAIL
         ),

@@ -109,6 +109,7 @@ from rwa_filer.validate.structure import (
     local_name,
     position_address,
     resolve_datapoints,
+    settled_datapoints,
     unwritable_choice,
     unwritable_facts,
     written_choice,
@@ -334,7 +335,7 @@ def _write(
     """The writing itself: strictly with no ``omissions``, leaving out into them otherwise."""
     document = _Document(ret.header, pack, options)
     written = cells = 0
-    for fact in _xbrl_facts(ret, pack, omissions):
+    for fact in _xbrl_facts(ret, pack, options, omissions):
         try:
             document.add(fact)
         except UnwritableReturnError as refusal:
@@ -479,17 +480,24 @@ class _Omissions:
 
 
 def _xbrl_facts(
-    ret: CanonicalReturn, pack: TaxonomyPack, omissions: _Omissions | None = None
+    ret: CanonicalReturn,
+    pack: TaxonomyPack,
+    options: InstanceOptions,
+    omissions: _Omissions | None = None,
 ) -> list[_Fact]:
     """The return's facts as XBRL facts, one per data point.
 
     The order is the return's own (table, sheet, open key, row, column), so the
-    output does not depend on the order the source supplied its rows in.
+    output does not depend on the order the source supplied its rows in. Cells
+    of one data point that differ by rounding alone hold the one value the rules
+    were run on (``structure.settled_datapoints``).
 
     With ``omissions``, a fact that cannot be an XBRL fact is recorded there
     and passed over; without, it is refused (``UnwritableReturnError``).
     """
-    resolved = resolve_datapoints(ret, pack)
+    resolved = settled_datapoints(
+        resolve_datapoints(ret, pack), pack, monetary_decimals=options.monetary_decimals
+    )
     if omissions is not None:
         resolved = omissions.without_named(resolved)
     row_id = ("table", "sheet", "open_key", "row")

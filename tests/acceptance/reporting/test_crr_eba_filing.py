@@ -70,9 +70,10 @@ from rwa_calc.reporting.filing.canonical import build_canonical_return
 from rwa_calc.reporting.filing.crr_eba import CRR_FILING_TAXONOMY
 from rwa_filer.boe.engine import STATUS_FAIL
 from rwa_filer.filing import build_filing
-from rwa_filer.model import ReturnHeader
+from rwa_filer.model import DECIMALS_EXACT, ReturnHeader
 from rwa_filer.release import resolve_release
 from rwa_filer.validate.returns import validate_return
+from rwa_filer.validate.structure import check_structure
 from rwa_filer.xbrl.reader import read_instance
 
 if TYPE_CHECKING:
@@ -140,7 +141,8 @@ def test_a_registered_crr_estate_is_filed_on_the_eba_taxonomy(
 
     # Assert — every placed figure is a fact the EBA taxonomy accepts ...
     assert mapping.placed_cells > 0
-    assert [(f.code, f.subject, f.actual) for f in validation.structure] == []
+    structure = check_structure(mapping.canonical, pack, monetary_decimals=DECIMALS_EXACT)
+    assert [(f.code, f.subject, f.actual) for f in structure] == []
     # ... every figure left out says why ...
     assert set(mapping.unplaced["reason"].unique()) <= DOCUMENTED_REASONS
     # ... and the written instance is the placed return.
@@ -202,7 +204,7 @@ def test_the_consolidated_module_takes_the_same_estate() -> None:
     # Assert
     assert individual.placed_cells == consolidated.placed_cells > 0
     assert individual.unplaced.equals(consolidated.unplaced)
-    assert validate_return(consolidated.canonical, con).structure == ()
+    assert check_structure(consolidated.canonical, con, monetary_decimals=DECIMALS_EXACT) == []
 
 
 def test_the_matrix_files_crr_portfolios_at_all() -> None:

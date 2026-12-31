@@ -49,6 +49,28 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-31 — rwa-filer refused a return over a penny between two templates
+
+- **Defect**: a CSV return was blocked (`STR007`) because two cells of one data point differed
+  by 1p or 2p. The check compared the two values exactly, whatever accuracy they were stated to.
+  172 data points of each EBA own-funds module and 183 of PRA001 are shown in more than one
+  cell, so any source that rounds each template separately could meet it. No figure was wrong
+  and nothing was filed wrongly: the return could not be built without overriding the check.
+- **Rule**: Bank of England XBRL Filing Manual v1.0.1, rule 2.18: a figure is known to half a
+  unit of its last stated digit. The published rules allow two figures that must be equal the
+  sum of those two allowances, and the rule engine already did.
+- **Escape class**: `test-shared-the-assumption`. The tests held that two values for one data
+  point are refused, with 9 and 10 at an accuracy of thousands, and none asked how far apart two
+  values must be to be two. The calculator never showed it, because `filing/canonical.py` gives
+  such cells one value before the check sees them.
+- **Gate change**: `packages/rwa-filer/tests/validate/test_rounded_datapoints.py` holds the
+  largest difference accepted at each accuracy, that an accepted one is reported (`STR016`),
+  and that the return and its file get one verdict. The checks on our own returns
+  (`scripts/filing_mapping_report.py` and the reporting tests) now read the figures as exact,
+  so a pound between two of our templates is still a failure.
+- **Verified red** against d37befc: 27 failed, 5 passed; the reported case gave
+  `assert {'STR007'} == {'STR016'}`.
+
 ## 2026-12-31 — a reconciliation reused a run that an earlier version had calculated
 
 - **Defect**: the UI keeps recent runs on disk and offers one for reuse, ticked, when the

@@ -165,6 +165,59 @@ def test_a_return_still_validating_shows_which_step_is_under_way(
     assert f'<meta http-equiv="refresh" content="0; url={task_address}?wait=1">' in page
 
 
+def test_the_pages_script_is_told_the_same_progress_and_what_to_draw(
+    eager: TestClient, pause: _Pause, broken_csv: Path
+) -> None:
+    # Arrange
+    address = _held_task(eager, pause, broken_csv)
+
+    # Act
+    response = eager.get(f"{address}/progress")
+    told = response.json()
+    pause.released.set()
+
+    # Assert
+    states = {step["phase"]: step["state"] for step in told["steps"]}
+    assert states == {PHASE_READING: "done", PHASE_STRUCTURE: "done", PHASE_RULES: "current"}
+    assert (told["ended"], told["done"], told["total"]) == (False, HELD_AT, pause.total)
+    assert told["figures"] == [["OF 07.00", 2]], "one square for each figure of the file"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_the_pages_script_is_told_when_there_is_a_page_to_go_to(
+    eager: TestClient, pause: _Pause, broken_csv: Path
+) -> None:
+    # Arrange
+    address = _held_task(eager, pause, broken_csv)
+    pause.released.set()
+
+    # Act
+    wait_until(lambda: eager.get(f"{address}/progress").json()["ended"])
+    ended = eager.get(address, follow_redirects=False)
+
+    # Assert
+    assert ended.status_code == 303 and ended.headers["location"].startswith("/returns/")
+
+
+def test_the_progress_page_has_every_part_its_script_looks_for(
+    eager: TestClient, pause: _Pause, broken_csv: Path
+) -> None:
+    # Arrange
+    address = _held_task(eager, pause, broken_csv)
+    script = eager.get("/static/checking.js").text
+    wanted = set(re.findall(r'(?:byId|getElementById)\("([\w-]+)"\)', script))
+
+    # Act
+    page = eager.get(address).text
+    pause.released.set()
+
+    # Assert
+    assert len(wanted) > 5
+    assert [name for name in sorted(wanted) if f'id="{name}"' not in page] == []
+    assert '<script src="/static/checking.js" defer></script>' in page
+    assert re.search(r"<noscript><meta http-equiv=.refresh.[^>]*></noscript>", page)
+
+
 def test_the_progress_page_moves_on_to_the_overview_when_the_work_is_done(
     eager: TestClient, pause: _Pause, broken_csv: Path
 ) -> None:

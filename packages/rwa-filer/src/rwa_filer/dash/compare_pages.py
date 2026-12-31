@@ -34,12 +34,12 @@ from starlette.routing import Route
 
 from rwa_filer.dash.compare import compare_page
 from rwa_filer.dash.context import review_of
-from rwa_filer.dash.forms import form_values, page_number, read_open_form
+from rwa_filer.dash.forms import form_values, open_request, page_number, read_source
+from rwa_filer.dash.home import open_form
 from rwa_filer.dash.pages import OPENING_PHASES
 from rwa_filer.dash.task_pages import follow, outcome
 from rwa_filer.dash.tasks import STATUS_DONE
 from rwa_filer.progress import PHASE_RULES
-from rwa_filer.release import release_packs, shipped_releases
 from rwa_filer.validate.report import status_line
 from rwa_filer.workflow.compare import render_text
 
@@ -137,14 +137,16 @@ class ComparePages:
     async def open_other(self, request: Request) -> Response:
         """Open another version to compare this return with.
 
-        Opened as the Open page opens a return: as a task, whose progress is
+        Opened as Home opens a return: as a task, whose progress is
         shown if it takes a while.
         """
         opened = self.context.opened(request)
         form = await request.form()
         values = form_values(form)
         try:
-            asked = await read_open_form(self.context.workspace, form)
+            source = await read_source(self.context.workspace, form)
+            values |= source.held
+            asked = open_request(source, values)
         except ValueError as exc:
             return self._choose(request, opened, error=str(exc), values=values, status_code=400)
         workspace = self.context.workspace
@@ -210,9 +212,5 @@ class ComparePages:
             view=None,
             others=others,
             error=error,
-            values=values or {},
-            modules=sorted(
-                {info.module for version in shipped_releases() for info in release_packs(version)}
-            ),
-            releases=shipped_releases(),
+            form=open_form(self.context.workspace, values),
         )

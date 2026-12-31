@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **`rwa-filer`: a return can be dropped on the box that chooses it**, on the dashboard's **Open a return** page and when opening a second file to compare. Only the small file button took a dropped file before. [The dashboard](../rwa-filer/dash.md)
+- **`rwa-filer`: the dashboard starts on Home**, one page in place of the landing page and **Open a return**. It reads the file you add and shows its module, entity, date and currency before anything is validated, with the reporting units of a CSV or Parquet file as lists to choose from. It also has a sample return, a blank workbook to download, a rule search and the agent connection. A file can be dropped anywhere on the page. [Home](../rwa-filer/dash.md#home)
+- **`rwa-filer`: the progress page draws the return while its rules run**, one square for each figure, lit as the rules are evaluated. [Home](../rwa-filer/dash.md#home)
 
 ### Changed
 - **`rwa-filer`: a rounding difference between two templates no longer blocks a return.** Two cells that are one figure in the taxonomy may now differ by what their stated accuracy allows, on a CRR or a Basel 3.1 return. They were refused (`STR007`) for a penny. The Warning `STR016` names the cells, the value filed and the difference. A CSV file with no `decimals` column is taken to be in thousands, so its cells may be up to 1,000 apart. [One figure in two templates](../rwa-filer/reference.md#one-figure-in-two-templates)

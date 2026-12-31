@@ -43,9 +43,9 @@ def test_agent_sees_only_shared_files_and_the_current_draft(
     app = create_app(workspace, token="browser-secret", mcp_token="agent-secret", progress_after=60)
     with TestClient(app, base_url=BASE_URL) as client:
         client.get("/?token=browser-secret")
-        page = client.get("/")
-        assert "Share with agent" in page.text
-        assert f"{BASE_URL}/mcp" in page.text
+        assert "Share with agent" in client.get("/").text
+        page = client.get("/?task=agent")
+        assert f"{BASE_URL}/mcp" in page.text and "Bearer agent-secret" in page.text
         assert page.headers["cache-control"] == "no-store"
         assert (
             client.post("/mcp").status_code == 401
@@ -105,6 +105,7 @@ def test_agent_sees_only_shared_files_and_the_current_draft(
 def test_mcp_is_opt_in_and_uses_separate_credentials(workspace: Workspace) -> None:
     with TestClient(create_app(workspace), base_url=BASE_URL) as client:
         assert "Share with agent" not in client.get("/").text
+        assert "rwa-filer ui --mcp" in client.get("/?task=agent").text
         assert client.post("/mcp").status_code == 404
 
     with TestClient(

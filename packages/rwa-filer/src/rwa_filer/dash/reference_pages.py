@@ -22,11 +22,14 @@ from dataclasses import dataclass, replace
 from datetime import date
 from functools import cache
 from typing import TYPE_CHECKING, Final
+from urllib.parse import quote
 
 from starlette.exceptions import HTTPException
+from starlette.responses import RedirectResponse
 from starlette.routing import Route
 
 from rwa_filer.boe.catalogue import load_rulebook
+from rwa_filer.dash.context import link
 from rwa_filer.dash.forms import page_number
 from rwa_filer.dash.views import title_case
 from rwa_filer.release import (
@@ -88,7 +91,15 @@ class ReferencePages:
         self.context = context
 
     def index(self, request: Request) -> Response:
-        """Every shipped release's modules, with each one's pack, rule book and status."""
+        """Every shipped release's modules, with each one's pack, rule book and status.
+
+        ``?module=`` goes on to that module, with ``q`` as its search: a form
+        that lets a module be picked cannot put it in the path itself.
+        """
+        module = request.query_params.get("module", "").strip()
+        if module:
+            query = request.query_params.get("q", "").strip()
+            return RedirectResponse(link(f"/reference/{quote(module, safe='')}", q=query), 303)
         return self.context.render(
             request, "reference.html", section="reference", modules=module_entries()
         )

@@ -1,8 +1,8 @@
-"""Dropping a file on the box that chooses a return, on each page that has one.
+"""Dropping a file on a page that opens a return, and having it read there, on each such page.
 
-The drop itself is the browser's work. What is held here is what the page gives it:
-the script and the box it acts on, and an ordinary file field that chooses, sends
-and names a file with no script at all.
+The drop itself, and what is then shown, is the browser's work. What is held here
+is what the page gives it: the scripts, every part of the page they look for, and
+a form that chooses, sends and names a file with no script at all.
 """
 
 from __future__ import annotations
@@ -17,55 +17,70 @@ if TYPE_CHECKING:
 
     from rwa_filer.dash import OpenedReturn
 
-SCRIPT = "/static/file-drop.js"
+SCRIPTS = ("/static/file-drop.js", "/static/open-form.js")
 
 
-@pytest.fixture(params=["open", "compare"])
+@pytest.fixture(params=["home", "home-compare", "compare"])
 def page(request: pytest.FixtureRequest, client: TestClient, broken: OpenedReturn) -> str:
-    """Each page with a box to choose a return in."""
-    addresses = {"open": "/", "compare": f"/returns/{broken.return_id}/compare"}
+    """Each page with a form to open a return."""
+    addresses = {
+        "home": "/",
+        "home-compare": "/?task=compare",
+        "compare": f"/returns/{broken.return_id}/compare",
+    }
     return client.get(addresses[request.param]).text
 
 
-def _box(page: str) -> str:
-    (box,) = re.findall(r'<label class="dropzone".*?</label>', page, flags=re.DOTALL)
-    return box
+def _form(page: str) -> str:
+    (form,) = re.findall(r'<form class="open-form".*?</form>', page, flags=re.DOTALL)
+    return form
 
 
-def test_the_page_carries_the_script_that_takes_a_dropped_file(
-    page: str, client: TestClient
-) -> None:
+def _shown_without_scripts(form: str) -> str:
+    """The text of ``form`` a person reads with scripts off."""
+    without = re.sub(r"<(\w+)[^>]*\bwith-js\b.*?</\1>", "", form, flags=re.DOTALL)
+    return re.sub(r"<[^>]*>", "", without)
+
+
+@pytest.mark.parametrize("script", SCRIPTS)
+def test_the_page_carries_each_script_once(page: str, client: TestClient, script: str) -> None:
     # Act
-    script = client.get(SCRIPT)
+    served = client.get(script)
 
     # Assert
-    assert page.count(f'<script src="{SCRIPT}" defer></script>') == 1
-    assert script.status_code == 200
+    assert page.count(f'<script src="{script}" defer></script>') == 1
+    assert served.status_code == 200
 
 
-def test_the_box_has_every_part_the_script_looks_for(page: str, client: TestClient) -> None:
+def test_the_form_has_every_part_the_scripts_look_for(page: str, client: TestClient) -> None:
     # Arrange
-    looked_for = set(re.findall(r'zone\.querySelector\("\[?([\w-]+)', client.get(SCRIPT).text))
+    code = "".join(client.get(script).text for script in SCRIPTS)
+    parts = {f"data-{name}" for name in re.findall(r'\bpart\("([\w-]+)"\)', code)}
+    parts |= set(re.findall(r'form\.querySelector\("\[([\w-]+)\]"\)', code))
+    groups = {f'data-group="{name}"' for name in re.findall(r'\bgroup\("(\w+)"\)', code)}
+    listed = re.search(r"const FIELDS = \[(.*?)\]", code, flags=re.DOTALL)
+    assert listed is not None
+    fields = {f'name="{name}"' for name in re.findall(r'"(\w+)"', listed.group(1))}
+    fields |= {'name="kept"', 'name="path"', 'type="file"'}
 
     # Act
-    box = _box(page)
+    form = _form(page)
 
     # Assert
-    assert looked_for == {"input", "data-drop-hint", "data-drop-refused"}
-    assert all(part in box for part in looked_for)
+    assert len(parts) > 10 and len(groups) == 3 and len(fields) > 10
+    assert [part for part in parts | groups | fields if part not in form] == []
 
 
-def test_the_box_offers_dropping_only_once_the_script_runs(page: str) -> None:
-    """With scripts off, a file dropped on the box is not taken, so nothing says it is."""
+def test_the_form_offers_dropping_only_once_the_scripts_run(page: str) -> None:
+    """With scripts off, a file dropped on the page is not taken, so nothing says it is."""
     # Act
-    box = _box(page)
+    form = _form(page)
 
     # Assert
-    assert re.search(r"<span data-drop-hint hidden>[^<]*drop[^<]*</span>", box)
-    assert re.search(r"<span [^>]*data-drop-refused hidden></span>", box)
-    assert "drop" not in re.sub(r"<[^>]*>", "", re.sub(r"<span[^>]* hidden>.*?</span>", "", box))
+    assert re.search(r'<span class="with-js" data-drop-title>Drop [^<]*here</span>', form)
+    assert "drop" not in _shown_without_scripts(form).lower()
 
 
 def test_the_file_is_still_chosen_with_an_ordinary_file_field(page: str) -> None:
     # Assert
-    assert '<input type="file" name="file" accept=".parquet,.csv,.xlsx,.xbrl,.zip">' in _box(page)
+    assert '<input type="file" name="file" accept=".parquet,.csv,.xlsx,.xbrl,.zip">' in _form(page)

@@ -7,10 +7,16 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
-- **A return can be dropped on the box that chooses it**, on **Open a return** and when opening a second file to compare. Only the small file button took a dropped file before. The box lights up while a file is over it, and says why if it cannot take what was dropped: more than one file, or a kind it does not open. A file dropped beside the box no longer replaces the page. Choosing a file by clicking works as before, with or without JavaScript. [The dashboard](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/)
+- **The dashboard starts on Home.** One page takes the place of the landing page and **Open a return**. It lists five things to do (check a return, start from a blank workbook, compare two versions, look up a rule, connect an agent), and below them the returns this version checks, or the ones open now. [Home](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/#home)
+- **The details of a file are shown before it is validated.** Home reads the file you add. An XBRL file or a workbook shows the module, entity, reference date and currency it states, and any of them can be changed. A CSV or Parquet file has fields for them, and **Validate** waits until the three it needs are there. **More options** holds the rest.
+- **Reporting units show as soon as a CSV or Parquet file is added.** The columns and the codes in the file are lists to choose from. A `reporting_unit` column, and a `Group` code in it, are chosen for you.
+- **A sample return** to try the dashboard with: a made-up PRA001 return with three reporting units and two figures typed wrong on purpose. It is in the package, as `rwa_filer.sample.SAMPLE_PATH`.
+- **A blank workbook can be downloaded from Home**, the one `rwa-filer template` writes. It needs the `excel` extra.
+- **A return can be dropped anywhere on the page**, on Home and when opening a second file to compare. Only the small file button took a dropped file before. The box lights up while a file is over the page, and says why if it cannot take what was dropped: more than one file, or a kind it does not open. Choosing a file by clicking works as before, with or without JavaScript.
 
 ### Changed
-- (Next release changes will go here)
+- **The progress page draws the return while the rules run**, one square for each figure. The part that is lit is the share of the rules evaluated. It does not show which figures are wrong, because that is known only at the end. The page follows the work without reloading, and moves on when it ends. [While a return is validated](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/#home)
+- A return that is refused keeps its uploaded file on the form, so it does not have to be chosen again.
 
 ---
 

@@ -90,6 +90,8 @@ class Task:
         started_at: When it was started.
         status: ``running``, ``done`` or ``failed``.
         progress: The last progress the work reported, or ``None`` before any.
+        figures: How many figures each table of the return being checked holds,
+            once the work has said so; what the progress page draws.
         destination: Where to go now it is done.
         error: Why it failed.
         error_status: The status code to answer the failure with.
@@ -103,6 +105,7 @@ class Task:
     started_at: datetime
     status: str = STATUS_RUNNING
     progress: Progress | None = None
+    figures: tuple[tuple[str, int], ...] = ()
     destination: str | None = None
     error: str | None = None
     error_status: int = REFUSED_STATUS
@@ -120,6 +123,8 @@ class Task:
 
     def report(self, progress: Progress) -> None:
         """Keep the latest progress the work reported (the work's ``ProgressCallback``)."""
+        if progress.figures:
+            self.figures = progress.figures
         self.progress = progress
 
     def finish(

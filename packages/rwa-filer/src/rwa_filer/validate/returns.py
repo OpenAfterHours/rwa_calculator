@@ -582,7 +582,8 @@ def _validate(  # noqa: PLR0913 - validate_return's arguments, resolved
     max_failures: int | None,
 ) -> tuple[ReturnValidation, RuleTrace | None]:
     pack = chosen.pack
-    notify(progress, Progress(PHASE_STRUCTURE, subject=chosen.version))
+    if progress is not None:
+        progress(Progress(PHASE_STRUCTURE, subject=chosen.version, figures=_figures(ret)))
     effective = accuracy or Accuracy()
     structure = (
         *(finding for finding in source_findings if finding.is_blocking),
@@ -906,6 +907,11 @@ def _coverage_finding(report: RuleReport) -> Finding | None:
         expected="at least one rule executed on every reported template that has rules",
         actual=f"{report.rules_executed} rule(s) executed",
     )
+
+
+def _figures(ret: CanonicalReturn) -> tuple[tuple[str, int], ...]:
+    """How many facts each table of the return holds, for whoever draws its progress."""
+    return tuple(ret.facts.group_by("table").len().sort("table").iter_rows())
 
 
 def _lead(message: str) -> str:

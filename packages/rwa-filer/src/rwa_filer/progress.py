@@ -90,6 +90,10 @@ class Progress:
             does not accept. Empty for an event that only says where the run
             is. It is left out of the ``repr``, so an event without one prints
             as it always has.
+        figures: How many figures each table of the return holds, told once,
+            as its structure starts to be checked: what the dashboard draws
+            the return from while its rules run. Empty for every other event,
+            and no part of what makes two events equal.
     """
 
     phase: str
@@ -97,6 +101,7 @@ class Progress:
     total: int = 0
     subject: str = ""
     note: str = field(default="", repr=False)
+    figures: tuple[tuple[str, int], ...] = field(default=(), repr=False, compare=False)
 
     @property
     def label(self) -> str:

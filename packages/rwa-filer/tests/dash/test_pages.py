@@ -42,7 +42,7 @@ def _open(client: TestClient, path: Path, **fields: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def test_the_open_page_offers_every_packaged_module(client: TestClient) -> None:
+def test_the_open_form_offers_every_packaged_module(client: TestClient) -> None:
     # Act
     page = client.get("/").text
 
@@ -576,10 +576,10 @@ def test_a_workbook_without_the_excel_extra_is_refused_with_the_remedy(
 # ---------------------------------------------------------------------------
 
 
-def test_the_open_page_offers_the_default_and_every_shipped_release(client: TestClient) -> None:
+def test_the_open_form_offers_the_default_and_every_shipped_release(client: TestClient) -> None:
     page = client.get("/").text
 
-    assert '<option value="">Default: the release live for the module</option>' in page
+    assert '<option value="">The default release</option>' in page
     for version in shipped_releases():
         assert f'<option value="{version}"' in page
 

@@ -11,6 +11,8 @@ __pycache__/
 # ...except the regulation-text skill's committed article index (and its Codex mirror)
 !.claude/skills/regulation-text/index/*.csv
 !.agents/skills/regulation-text/index/*.csv
+# ...and the sample return rwa-filer ships
+!packages/rwa-filer/src/rwa_filer/sample/*.csv
 
 site/
 /build/released-docs/

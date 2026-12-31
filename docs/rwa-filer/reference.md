@@ -544,8 +544,8 @@ The report traces failed group rules to the units. Where a unit lacks an input t
 group evaluation read, the dashboard shows **Insufficient detail**. For additive
 monetary comparisons, any difference between the group gap and the assessed unit
 gaps is shown as unexplained. The JSON report includes group and unit text under
-`breakdown.text_cells`. On the dashboard use **Open a return → Reporting unit breakdown → Load
-choices from file** to select the column and group, then **Investigate** to review
+`breakdown.text_cells`. On the dashboard, add the file on **Home** and
+select the column and the group under **Reporting units**, then **Investigate** to review
 the unit results or read the text.
 
 #### When the detail supplies the return

@@ -2,18 +2,20 @@
 Opening a return from a form — the one way every page that takes a file reads it.
 
 Pipeline position:
-    open form (upload or path, header fields)  ->  read_open_form  ->  OpenRequest
+    a file chosen  ->  read_source  ->  readers.heading  ->  what the form shows of it
+    the form sent  ->  read_source, then open_request  ->  OpenRequest
         ->  (in a dashboard task)  OpenRequest.open  ->  Workspace.open  ->  OpenedReturn
 
 Key responsibilities:
-- Take a file the browser uploaded, or the path of one on this machine, and
-  the header a fact table needs, and make it ready to open in the workspace.
+- Take a file the browser uploaded, one it uploaded a moment ago to have it
+  read, the path of one on this machine, or the packaged sample; and the header
+  a fact table needs; and make it ready to open in the workspace.
 - Refuse, in words a person can act on, a fact table without its header, a
   reference date that is not a date, or an identifier scheme the Filing Manual
   does not allow — at once, before any reading is
   attempted, so a refusal the form can make is never kept waiting behind the
   long work of reading and validating.
-- Keep the Open page and the Compare page reading a file the same way.
+- Keep Home and the Compare page reading a file the same way.
 - Take, optionally, the columns to break a fact table down by and the column
   that holds each line's reference (``readers.detail``), and refuse at once an
   answer to a repeat that is not one of the choices.
@@ -36,6 +38,7 @@ from starlette.datastructures import UploadFile
 
 from rwa_filer.model import ENTITY_SCHEMES
 from rwa_filer.readers import DetailSpec, HeaderFields, carries_header
+from rwa_filer.sample import SAMPLE_FIELDS, SAMPLE_PATH
 
 if TYPE_CHECKING:
     from starlette.datastructures import FormData
@@ -46,6 +49,8 @@ if TYPE_CHECKING:
 #: The text fields of an open form, echoed back when a return cannot be opened.
 FORM_FIELDS: Final = (
     "path",
+    "kept",
+    "sample",
     "entity",
     "entity_scheme",
     "reference_date",
@@ -57,6 +62,10 @@ FORM_FIELDS: Final = (
     "line_ref",
     "on_repeat",
 )
+#: The values of the ``sample`` field: open the sample as it comes, whatever else
+#: the form says; or open it with what the form says, which was filled in from it.
+SAMPLE_AS_IT_COMES: Final = "as-it-comes"
+SAMPLE_WITH_THE_FORM: Final = "with-the-form"
 
 
 @dataclass(frozen=True)
@@ -96,19 +105,62 @@ class OpenRequest:
         )
 
 
-async def read_open_form(workspace: Workspace, form: FormData) -> OpenRequest:
-    """The return an open form names, saved into the workspace if it was uploaded.
+@dataclass(frozen=True)
+class Source:
+    """The file a form names: where it is, and its name.
+
+    ``kept`` is the key a later form names it by, if it was uploaded: a browser
+    cannot fill a file field in again, so the form would ask for the file twice.
+    """
+
+    path: Path
+    name: str
+    kept: str = ""
+
+    @property
+    def held(self) -> dict[str, str]:
+        """The form's own fields, as they should be when it is shown again with this file."""
+        return {"kept": self.kept, "path": ""} if self.kept else {}
+
+
+async def read_source(workspace: Workspace, form: FormData) -> Source:
+    """The file a form names, saved into the workspace if it was uploaded.
 
     Raises:
-        ValueError: nothing was named, the header is incomplete for a fact
-            table, the date is not a date, the identifier scheme is not one a
-            return can be filed under, or the breakdown asked for is not one
-            that can be read.
+        ValueError: it names none, or one uploaded to a dashboard that has since stopped.
     """
+    upload = form.get("file")
+    if isinstance(upload, UploadFile) and upload.filename:
+        content = await upload.read()
+        saved = await run_in_threadpool(workspace.save_upload, upload.filename, content)
+        return Source(saved, upload.filename, workspace.keep_upload(saved, upload.filename))
     values = form_values(form)
+    if values["sample"]:
+        return Source(SAMPLE_PATH, SAMPLE_PATH.name)
+    if values["path"]:
+        path = Path(values["path"]).expanduser()
+        return Source(path, path.name)
+    if values["kept"]:
+        kept = workspace.kept_upload(values["kept"])
+        if kept is None:
+            raise ValueError("That file is no longer held here. Choose it again.")
+        return Source(*kept, values["kept"])
+    raise ValueError("Choose a file to open, or give the path of one on this machine.")
+
+
+def open_request(source: Source, values: dict[str, str]) -> OpenRequest:
+    """The return an open form names: the file ``read_source`` found, and what was typed.
+
+    Raises:
+        ValueError: the header is incomplete for a fact table, the date is not
+            a date, the identifier scheme is not one a return can be filed
+            under, or the breakdown asked for is not one that can be read.
+    """
+    if values["sample"] == SAMPLE_AS_IT_COMES:
+        values = values | SAMPLE_FIELDS
     fields = header_fields(values)
     detail = detail_spec(values)
-    path, name = await _source(workspace, form, values["path"])
+    path, name = source.path, source.name
     if not carries_header(path) and not (fields.entity and fields.reference_date and fields.module):
         raise ValueError(
             f"{name} is a fact table, which carries no header: give the entity, the "
@@ -176,20 +228,3 @@ def page_number(text: str | None) -> int:
         return int(text) if text else 1
     except ValueError:
         return 1
-
-
-async def _source(workspace: Workspace, form: FormData, path_text: str) -> tuple[Path, str]:
-    """Where the return to open is, and the name to show it under.
-
-    Raises:
-        ValueError: neither a file nor a path was given.
-    """
-    upload = form.get("file")
-    if isinstance(upload, UploadFile) and upload.filename:
-        content = await upload.read()
-        saved = await run_in_threadpool(workspace.save_upload, upload.filename, content)
-        return saved, upload.filename
-    if path_text:
-        path = Path(path_text).expanduser()
-        return path, path.name
-    raise ValueError("Choose a file to open, or give the path of one on this machine.")

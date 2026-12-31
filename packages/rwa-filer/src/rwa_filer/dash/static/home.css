@@ -1,0 +1,100 @@
+/* =============================================================
+   Home, and the form that opens a return (also on Compare).
+   Builds on dash.css, loaded first.
+   ============================================================= */
+
+/* What shows only with the scripts running, and only without them. */
+.with-js, .js .without-js { display: none; }
+.js .with-js { display: revert; }
+.js .btn.with-js { display: inline-flex; }
+.open-form [hidden] { display: none !important; }
+
+/* ---------- Home ------------------------------------------- */
+.home { --content-width: 84rem; }
+.desk { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 24px 48px; align-items: start; }
+.desk > * { min-width: 0; }
+.desk p { margin: 0; }
+.desk-tasks { display: grid; gap: 22px; }
+.desk-tasks header { display: grid; gap: 8px; padding-left: 18px; }
+.desk-tasks h1 { margin: 0; font-size: clamp(30px, 2.8vw, 40px); line-height: 1.1; text-wrap: balance; }
+.desk-tasks header p { font-size: 16px; text-wrap: pretty; }
+.desk-tasks nav { display: grid; gap: 4px; }
+.desk-tasks nav a { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 12px 18px; border-radius: 12px; color: var(--muted); }
+.desk-tasks nav a:hover { background: var(--hover); text-decoration: none; }
+.desk-tasks nav a[aria-current="page"] { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--accent-text); }
+.desk-tasks nav span { display: block; }
+.desk-tasks nav strong { display: block; font-size: 16px; font-weight: 600; color: var(--strong); }
+.desk-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.desk-pane > header h2 { font-size: 24px; margin-bottom: 4px; }
+.desk-form { display: grid; gap: 20px; max-width: 620px; }
+.desk-form code { display: inline-block; }
+.btn-large { min-height: 52px; padding: 0 24px; font-size: 16px; }
+.btn-link {
+  min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent-text);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.btn-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.can-check h2, .open-now h3 { font-size: 16px; color: var(--strong); font-family: var(--font-display); margin-bottom: 6px; }
+.can-check table { min-width: 560px; }
+.can-check table.data th[scope="row"] { width: auto; color: var(--fg); font-size: 14px; font-weight: 600; padding: 10px; }
+.can-check .num { font-variant-numeric: tabular-nums; }
+.see-all { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; }
+
+.open-now { display: grid; gap: 12px; }
+.open-now ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); }
+.open-now li + li { border-top: 1px solid var(--grid); }
+.open-now .rule-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 15em) minmax(0, 13em) auto; align-items: center; gap: 6px 20px; padding: 16px 24px; border: 0; border-radius: 0; font-size: 14px; }
+.open-now .rule-item:hover { background: var(--hover); text-decoration: none; }
+.open-now .who { min-width: 0; display: grid; }
+.open-now .who strong { color: var(--strong); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.open-now .go { grid-column: -2; color: var(--accent-text); font-weight: 600; }
+
+/* ---------- The form that opens a return -------------------- */
+.open-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.open-form p { margin: 0; }
+.dropzone { display: grid; align-content: center; justify-items: start; gap: 20px; min-height: 300px; padding: 36px 40px; border: 2px dashed var(--edge); border-radius: 14px; background: var(--panel); transition: background .15s, border-color .15s; }
+.dropzone .title { font-size: 32px; margin-bottom: 4px; }
+.dropzone .btn-row { gap: 10px 14px; }
+.dropzone.slim { min-height: 0; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px 20px; padding: 22px 26px; }
+.dropzone.slim > svg { color: var(--accent-text); }
+.dropzone.slim .title { font-size: 20px; margin: 0; }
+.dropzone.slim > :not(svg, .says, .btn-row) { grid-column: 1 / -1; }
+.dropping .dropzone, .dropping .chosen { border-color: var(--accent); border-style: solid; background: var(--accent-soft); }
+.open-form .refused { color: var(--fail); overflow-wrap: anywhere; }
+.path-row { display: flex; align-items: flex-end; gap: 10px; width: 100%; max-width: 620px; }
+.path-row .field { flex: 1; min-width: 0; }
+.js .dropzone:not(.typing) .path-row { display: none; }
+/* The label is the button; its field is there for the keyboard and for assistive technology. */
+.js .pick { position: relative; }
+.js .pick input { position: absolute; inset: 0; opacity: 0; font-size: 0; cursor: pointer; }
+.pick:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+.chosen { display: grid; gap: 20px; padding: 32px 36px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.js [data-state="empty"] .chosen, .js [data-state="ready"] .dropzone, .js [data-state="reading"] .dropzone { display: none; }
+.js [data-state="reading"] .option-groups { display: none; }
+.js .file-card { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.file-card > svg { color: var(--accent-text); }
+.file-card > div { flex: 1 1 200px; min-width: 0; }
+.file-card strong { font-size: 18px; color: var(--strong); overflow-wrap: anywhere; }
+.option-groups { display: grid; gap: 20px; }
+.option-group { display: grid; gap: 12px; }
+.option-group h3 { margin: 0; font-size: 14px; color: var(--strong); }
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 14px; align-items: end; }
+.field.missing > :is(input, select) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.js .told { display: flex; flex-wrap: wrap; gap: 14px 34px; margin: 0; }
+.told dt { font-size: 13px; color: var(--muted); }
+.told dd { margin: 0; color: var(--strong); overflow-wrap: anywhere; }
+.tick { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; }
+.btn[disabled] { background: var(--panel2); border-color: var(--line); color: var(--muted); cursor: not-allowed; opacity: 1; }
+
+@media (max-width: 900px) {
+  .desk { grid-template-columns: minmax(0, 1fr); }
+  .desk-tasks header { padding-left: 0; }
+  .desk-tasks nav a { min-height: 60px; padding: 8px 12px; }
+  .dropzone, .chosen { min-height: 0; padding: 24px 20px; }
+  .dropzone.slim { grid-template-columns: auto minmax(0, 1fr); padding: 20px; }
+  .dropzone.slim .btn-row { grid-column: 1 / -1; }
+  .open-now .rule-item { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 16px; }
+  .open-now .who, .open-now .what { grid-column: 1 / -1; }
+}

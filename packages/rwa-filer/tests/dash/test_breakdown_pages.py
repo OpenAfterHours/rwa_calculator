@@ -51,11 +51,9 @@ def _text(page: str) -> str:
 
 def test_reporting_unit_fields_are_visible_on_the_start_page(client: TestClient) -> None:
     page = client.get("/").text
-    panel = re.search(r'<details\b[^>]*id="breakdown-fields"[^>]*>', page)
-    assert panel is not None
-    assert " open" in panel.group()
-    section = page[panel.end() :].split("</details>", 1)[0]
-    assert "Reporting unit breakdown" in section
+    section = page[page.index('id="breakdown-fields"') :].split('data-group="more"', 1)[0]
+    assert "<details" not in section, "nothing has to be opened to see them"
+    assert "Reporting units" in section
     assert 'name="breakdown"' in section
     assert 'name="group_code"' in section
 

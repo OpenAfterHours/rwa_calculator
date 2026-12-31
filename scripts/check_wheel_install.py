@@ -162,6 +162,7 @@ PROBES: dict[str, InstallProbe] = {
         ),
         commands=(
             ("rwa-filer", "--version"),
+            ("rwa-filer", "ui", "--help"),
             ("rwa-filer", "rulebook", "deny-list"),
             ("rwa-filer", "rulebook", "issues"),
         ),

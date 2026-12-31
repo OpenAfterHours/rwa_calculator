@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **`uvx rwa-calc ui` starts the web UI.** The package has a command with its own name, `rwa-calc`, so `uvx` finds it without `--from`; in a project it is `uv run rwa-calc ui`. `rwa-ui` still works and starts the same thing. `rwa-calc --version` prints the installed version. [Installation](../getting-started/installation.md#run-the-ui-without-a-project)
+- **`rwa-filer`: `rwa-filer ui` starts the dashboard**, so both packages use the same word. `rwa-filer dash` still works. [The dashboard](../rwa-filer/dash.md)
 
 ### Changed
 - (Next release changes will go here)

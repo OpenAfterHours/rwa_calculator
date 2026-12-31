@@ -2,7 +2,7 @@
 Run the dashboard — pick a port, print the address, open the browser, serve.
 
 Pipeline position:
-    rwa-filer dash  ->  serve(workspace)  ->  uvicorn  ->  dash.app
+    rwa-filer ui  ->  serve(workspace)  ->  uvicorn  ->  dash.app
 
 Key responsibilities:
 - Listen on the loopback interface and nowhere else, on the requested port or
@@ -71,7 +71,7 @@ def serve(
     bound = free_port(port)
     app = create_app(workspace, token=token, mcp_token=new_token() if mcp else None)
     address = session_address(bound, start_path, token)
-    announce(f"rwa-filer dash is running at {address}")
+    announce(f"rwa-filer is running at {address}")
     announce("The address carries this session's token: keep it to yourself. Ctrl+C stops it.")
     if open_browser:
         threading.Thread(

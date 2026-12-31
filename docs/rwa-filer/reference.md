@@ -48,7 +48,7 @@ a small return, so for repeated, interactive use install the command with
 Each `rwa-filer` command runs with Python's garbage collector switched off,
 because nearly everything it builds lives until it exits; reading a workbook is
 the exception, and is collected. `RWA_FILER_COLLECTOR=on` in the environment
-keeps the collector on for a run. Both `rwa-filer dash` and `rwa-filer mcp`
+keeps the collector on for a run. Both `rwa-filer ui` and `rwa-filer mcp`
 turn it back on before serving.
 
 !!! warning "The regulator's validation is authoritative"
@@ -71,8 +71,8 @@ turn it back on before serving.
 | Filing package: `rwa-filer build` writes the instance, a zip under its packaging rule, and a manifest | Available |
 | Preparer workflow: cell adjustments with reasons, an audit ledger, sign-off, a diff between two versions, and a comparison with another system's return that says why they differ, on the whole return or on [chosen templates](#a-parallel-run-on-one-or-two-templates) | Available |
 | Arelle referee: `rwa-filer referee` runs an independent XBRL processor on a written file and compares its verdict on every rule with this package's own | Available (needs Arelle and the Bank's taxonomy package) |
-| Local web dashboard: `rwa-filer dash` — what to fix, each template with its breaks, a map of the return and the filing steps in a browser ([guide](dash.md)) | Available |
-| Agent review over MCP with `rwa-filer mcp` or `rwa-filer dash --mcp` | Available |
+| Local web dashboard: `rwa-filer ui` — what to fix, each template with its breaks, a map of the return and the filing steps in a browser ([guide](dash.md)) | Available |
+| Agent review over MCP with `rwa-filer mcp` or `rwa-filer ui --mcp` | Available |
 
 ## Review returns through an agent
 
@@ -104,7 +104,7 @@ same reported RWA cell in each. Give the table, sheet, row and column, and
 ask it to show both reference dates, currencies, values and the signed change.
 
 To review the same draft while making adjustments in the browser, start
-`uvx rwa-filer dash --mcp` and share the return from the dashboard.
+`uvx rwa-filer ui --mcp` and share the return from the dashboard.
 [Connect an agent to the open dashboard](dash.md#connect-an-agent-to-the-open-dashboard)
 
 ## Validating a file
@@ -202,7 +202,7 @@ unevenly, since a few rules that read whole templates take seconds each.
 banking taxonomy 4.1.1 and, [until the last 2026 return](#crr-returns-before-2027-the-eba-30-release),
 the EBA's 3.0.1), and a run uses one of them. `--taxonomy VERSION` names it
 on every command that reads a return (`validate`, `build`, `diff`, `compare`,
-`dash`, `template` and `referee`); in Python, `taxonomy=` does the same. A run
+`ui`, `template` and `referee`); in Python, `taxonomy=` does the same. A run
 always takes the taxonomy pack and the rules from the same release.
 
 Without `--taxonomy`, a run uses the release **live** for the return's module: the
@@ -1578,7 +1578,7 @@ and the register is empty.
 
 ```bash
 # The dashboard in a browser, with a return opened in it (see the dashboard guide)
-uvx rwa-filer@latest dash return.xbrl
+uvx rwa-filer@latest ui return.xbrl
 
 # A fact table of several rows per cell: summed, then each break traced to the
 # business units and sources that make it

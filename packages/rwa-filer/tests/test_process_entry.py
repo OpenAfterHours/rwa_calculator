@@ -46,6 +46,7 @@ import tomllib
 import zipfile
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -502,7 +503,7 @@ def test_main_called_in_process_leaves_the_collector_as_it_found_it(
 def test_main_called_by_a_host_with_its_collector_off_leaves_it_off(tmp_path: Path) -> None:
     """Only the entry switches the collector: ``main`` and the dashboard leave it as it is."""
     # Arrange — the dashboard command: it opens and validates a file, then serves.
-    argv = ["dash", str(_csv(tmp_path, CLEAN_CSV)), *HEADER_ARGS, "--no-browser"]
+    argv = ["ui", str(_csv(tmp_path, CLEAN_CSV)), *HEADER_ARGS, "--no-browser"]
 
     # Act
     child = _child(HOST_CHILD, *argv, "--workdir", str(tmp_path / "work"))
@@ -569,11 +570,11 @@ ONE_SHOT = frozenset(
 )
 
 
-def _dash_through_the_entry(folder: Path) -> dict[str, Any]:
-    """What the collector was doing while ``dash FILE`` opened its file, and while it served."""
+def _ui_through_the_entry(folder: Path, command: str) -> dict[str, Any]:
+    """What the collector was doing while ``ui FILE`` opened its file, and while it served."""
     child = _child(
         DASH_CHILD,
-        "dash",
+        command,
         str(_csv(folder, CLEAN_CSV)),
         *HEADER_ARGS,
         "--no-browser",
@@ -610,7 +611,9 @@ run()
 #: that shows what its collector does. A command added here without a probe
 #: cannot be written down; one added nowhere fails the test below.
 LONG_LIVED: dict[str, Callable[[Path], dict[str, Any]]] = {
-    "dash": _dash_through_the_entry,
+    "ui": partial(_ui_through_the_entry, command="ui"),
+    # The earlier name of ``ui``.
+    "dash": partial(_ui_through_the_entry, command="dash"),
     "mcp": _mcp_through_the_entry,
 }
 
@@ -620,7 +623,7 @@ def test_every_sub_command_is_listed_as_one_shot_or_long_lived() -> None:
     registered = set(_sub_commands(build_parser()))
 
     # Assert — the parser was walked, and the two lists are exactly its commands.
-    assert {"validate", "dash", "rulebook deny-list import"} <= registered
+    assert {"validate", "ui", "rulebook deny-list import"} <= registered
     assert ONE_SHOT.isdisjoint(LONG_LIVED)
     unlisted = sorted(registered - ONE_SHOT - set(LONG_LIVED))
     assert not unlisted, (

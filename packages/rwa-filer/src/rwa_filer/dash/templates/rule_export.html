@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import failure_card, reporting_units, rule_text, severity_chip %}
-{% block title %}Export failures · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block title %}Export failures · {{ current.name }} — rwa-filer{% endblock %}
 {% block content %}
 {% set base = "/returns/" ~ current.return_id ~ "/rules" %}
 <div>

@@ -6,7 +6,7 @@ Pipeline position:
         ->  the dashboard's routes
 
 Key responsibilities:
-- Answer only the person who started the server. ``rwa-filer dash`` prints an
+- Answer only the person who started the server. ``rwa-filer ui`` prints an
   address carrying a random token; opening it sets a cookie, and every request
   after that must carry the cookie. Another user of the same machine, or a page
   in the browser that guesses the port, gets a refusal.
@@ -43,10 +43,10 @@ _SAFE_METHODS: Final = frozenset({"GET", "HEAD", "OPTIONS"})
 _OWN_SITES: Final = frozenset({"same-origin", "none"})
 
 _LOCKED_PAGE: Final = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>rwa-filer dash</title></head>
+<html lang="en"><head><meta charset="utf-8"><title>rwa-filer</title></head>
 <body style="font-family: system-ui, sans-serif; background: #0d0e11; color: #e2e4e8;
 padding: 48px; line-height: 1.5">
-<h1 style="font-size: 22px">Open the address rwa-filer dash printed</h1>
+<h1 style="font-size: 22px">Open the address rwa-filer printed</h1>
 <p>This dashboard answers only the browser that opened the address printed in the
 terminal where it was started, which carries this session's token.</p>
 </body></html>

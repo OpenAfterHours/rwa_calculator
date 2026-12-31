@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import open_fields, severity_chip %}
 {% block head_extra %}<link rel="stylesheet" href="/static/revision-review.css">{% endblock %}
-{% block title %}Revision review · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block title %}Revision review · {{ current.name }} — rwa-filer{% endblock %}
 {% block content %}
 {% set rid = current.return_id %}
 {% set base = "/returns/" ~ rid ~ "/compare" %}

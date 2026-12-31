@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import deny_chip, deny_note, icon, issue_callout, issue_chip, reporting_units, rule_text, status_chip %}
-{% block title %}{{ rule.row.rule_id if rule else "Every rule" }} · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block title %}{{ rule.row.rule_id if rule else "Every rule" }} · {{ current.name }} — rwa-filer{% endblock %}
 {% block head_extra %}
 <link rel="stylesheet" href="/static/break-queue.css">
 <script defer src="/static/break-queue.js"></script>

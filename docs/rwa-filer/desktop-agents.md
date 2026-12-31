@@ -89,7 +89,7 @@ and reporting module. [Working with open returns](index.md#review-returns-throug
 
 ## Use the dashboard and chat together
 
-Start `uvx rwa-filer dash --mcp` and keep it running. For a checkout, use the
+Start `uvx rwa-filer ui --mcp` and keep it running. For a checkout, use the
 same `--from` path as above. On **Open a return**, expand **Connect agent** for
 the server URL and `Authorization` header. Give this connection a distinct name,
 `rwa-filer-dash`, so you can ask for the browser's working draft by name.

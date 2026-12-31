@@ -28,7 +28,7 @@ def test_a_request_without_the_session_is_refused(gated: TestClient) -> None:
 
     # Assert
     assert response.status_code == 403
-    assert "Open the address rwa-filer dash printed" in response.text
+    assert "Open the address rwa-filer printed" in response.text
 
 
 def test_the_printed_address_opens_the_session_and_drops_the_token(gated: TestClient) -> None:

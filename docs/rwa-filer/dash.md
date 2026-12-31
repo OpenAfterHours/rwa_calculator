@@ -91,7 +91,8 @@ The screenshots use a sample PRA001 return with two figures typed wrong in it.
 
     ![One figure to correct in the light theme: the form, and each check that fails because of it.](../assets/rwa-filer/dash/correct-light.png)
 
-**Open a return.** Choose a file, or type the path of one on this machine. A
+**Open a return.** Choose a file, drop one anywhere on the box, or type the path
+of one on this machine. A
 fact table needs its header (entity, reference date, module); a workbook or an
 XBRL instance states its own, and anything entered on the form overrides it.
 **Identifier scheme** says what the entity identifier is: an LEI, or, for a
@@ -459,7 +460,7 @@ overrides and options give byte-identical files.
 
 ### Compare two returns
 
-Open a second file or choose another return opened this
+Open a second file, chosen or dropped on the box, or choose another return opened this
 session. The file you choose becomes the earlier version. Read the change in
 blocking findings alongside the later file’s validation coverage. **Swap files**
 reverses the comparison.

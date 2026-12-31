@@ -11485,7 +11485,7 @@
     "b31": "87675aa90471c8058a67b8f599ddb0cbef575c52bf263228e6fbf3a8b96cbbc5",
     "crr": "8b7079744f097beacda21b86ae0fa13f0e4fb8826e90b1eca71666bbfe58e314"
   },
-  "package_version": "0.5.1",
+  "package_version": "0.5.2",
   "scoring_rule": {
     "GAP": "not implemented \u2014 cited only by the oracle and/or a test, no source reference",
     "HIGH": "citable anchor (code or pack) and an oracle case",

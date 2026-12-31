@@ -26,7 +26,7 @@ Polars execution engine:
 import os
 import sys
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 __author__ = "OpenAfterHours"
 __license__ = "Apache-2.0"
 

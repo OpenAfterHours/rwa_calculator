@@ -49,6 +49,31 @@ permanent capability.
   entry missing any of the three means the defect is still open, whatever
   landed in `src/`.
 
+## 2026-12-31 — a reconciliation reused a run that an earlier version had calculated
+
+- **Defect**: the UI keeps recent runs on disk and offers one for reuse, ticked, when the
+  request and the input files are the same. It did not look at which version of rwa-calc made
+  the run. After an upgrade a reconciliation could start from the older version's figures. The
+  size is whatever the release changed for that book: 0.5.0 moved a £1m Foundation IRB claim on
+  a bank from £1,021,701 to £1,149,414, and a run saved by 0.4.0 was still offered under 0.5.1.
+  `POST /api/reconcile` with the `run_id` of such a run, and `run_batch` on a persisted index,
+  took it too. New calculations and filed returns were right.
+- **Rule**: none. The specification (FR-6.7) says a run is reused when "the identical
+  calculation has already run"; the same inputs under other rules are not the identical
+  calculation.
+- **Escape class**: `test-shared-the-assumption`. The module and its tests both listed what must
+  prevent a reuse (a parameter, an input file, a failed run, a missing result) and neither
+  listed the calculator. Every restart in the tests reloaded a run saved by the version under
+  test.
+- **Gate change**: `tests/unit/api/test_run_index.py` reloads a run saved by another version, and
+  one saved with no version, and requires a miss with the run still listed.
+  `tests/integration/test_ui_reconciliation.py` and `tests/integration/test_rest_api.py` hold the
+  form and the API to the same.
+- **Verified red** with the version recorded and not yet checked: `find_reusable` returned
+  `run-old` for `0.4.0` and for `None`, the form held `name="reuse_calculation"`, and the API
+  answered `assert 200 == 422`.
+- **Not covered**: two source checkouts with the same version number are not told apart.
+
 ## 2026-12-27 — fund investments were disclosed twice in UKB OV1
 
 - **Defect**: an investment in a fund was counted in rows 12 to 14 and again in rows 1 and 2.

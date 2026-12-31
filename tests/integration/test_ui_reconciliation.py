@@ -35,6 +35,7 @@ import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 
+from rwa_calc import __version__
 from rwa_calc.analysis.recon_registry import ComponentMapping, LegacyColumnMapping
 from rwa_calc.analysis.reconciliation import ReconciliationRunner
 from rwa_calc.api import run_index
@@ -837,7 +838,10 @@ def test_clear_all_from_the_overview(client: TestClient, recon_dir: str) -> None
 
 
 def _seed_reusable_calculation(
-    data_dir: Path, results_dir: Path, run_id: str = "reuse-run"
+    data_dir: Path,
+    results_dir: Path,
+    run_id: str = "reuse-run",
+    calculator_version: str | None = __version__,
 ) -> CalculationResponse:
     """Index a manufactured successful run for *data_dir*'s current state.
 
@@ -867,6 +871,7 @@ def _seed_reusable_calculation(
             average_risk_weight=Decimal("0.5"),
         ),
         results_path=results_path,
+        calculator_version=calculator_version,
     )
     fingerprint = run_index.compute_fingerprint(
         data_path=data_dir,
@@ -944,6 +949,27 @@ def test_form_notes_data_changed_when_inputs_modified(
     assert form.status_code == 200
     assert 'name="reuse_calculation"' not in form.text
     assert "Input data has changed" in form.text
+
+
+@pytest.mark.parametrize(
+    ("saved_version", "named"),
+    [("0.4.0", "rwa-calc 0.4.0"), (None, "an earlier version of rwa-calc")],
+)
+def test_form_notes_a_matching_run_another_version_calculated(
+    client: TestClient, reuse_dir: Path, tmp_path: Path, saved_version: str | None, named: str
+) -> None:
+    # Arrange — the same calculation over the same data, made by another release.
+    _seed_reusable_calculation(reuse_dir, tmp_path / "results", calculator_version=saved_version)
+    _seed_recon_form_state(reuse_dir)
+
+    # Act
+    form = client.get("/reconciliation")
+
+    # Assert — no reuse checkbox, and the note gives the real reason.
+    assert form.status_code == 200
+    assert 'name="reuse_calculation"' not in form.text
+    assert f"last made by {named}" in " ".join(form.text.split())
+    assert "Input data has changed" not in form.text
 
 
 def test_reuse_submit_skips_pipeline_and_renders_report(

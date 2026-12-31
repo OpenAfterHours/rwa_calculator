@@ -200,7 +200,9 @@ the stepper ticks every engine stage instantly and parks on the reconcile step.
 Untick it to force a recompute. Freshness is verified again at submit time against
 the input files' size/mtime signature — if anything changed in between, the run
 silently falls back to a full recompute (never a stale reuse). If a matching run
-exists but the data has changed, the form says so instead of offering the reuse.
+exists but the data has changed, the form says so instead of offering the reuse. It
+does the same when another version of rwa-calc made the run, because a release can change
+a figure for the same inputs: after an upgrade, the first reconciliation recalculates.
 
 Every run seeds the reuse pool: calculator runs, both halves of a comparison run,
 and a full reconciliation's own embedded run — so any calc → compare → reconcile

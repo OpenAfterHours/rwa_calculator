@@ -1396,6 +1396,8 @@ def _require_run_serves_reconcile(calculation: CalculationResponse, req: Reconci
             f"reporting_date {calculation.reporting_date.isoformat()} does not match "
             f"request {req.reporting_date.isoformat()}"
         )
+    if (version := run_index.other_version(calculation)) is not None:
+        raise _reject(f"it was calculated by {version}; run the calculation again")
     if not Path(calculation.results_path).exists():
         raise _reject("its cached results are no longer available")
 

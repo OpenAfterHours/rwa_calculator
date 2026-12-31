@@ -264,6 +264,13 @@ that run is reused instead:
   *before* the run) and indexes successful runs. `find_reusable` recomputes the
   signature at lookup time, so any input-file change, addition or removal —
   or a vanished results parquet — misses and forces a recompute.
+- **A run made by another version of rwa-calc is not reused.** Each run carries the
+  version that calculated it (`CalculationResponse.calculator_version`), because a
+  release can change a figure for the same inputs. `find_reusable` misses, the form
+  names the version, and `POST /api/reconcile` with that `run_id` is a 422. The run
+  stays indexed, so its results page still opens. A run saved before the version was
+  recorded counts as another version. Source checkouts are compared by version number
+  only: after changing the code, untick the reuse box.
 - **Every run seeds the index**: the UI calculator, the UI comparison page
   (both embedded framework runs are formatted and registered; the comparison
   itself still computes from the rich bundle — its capital-impact attribution

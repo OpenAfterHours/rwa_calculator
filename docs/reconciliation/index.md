@@ -309,7 +309,8 @@ framework, reporting date, permission mode, data format — and no input file ch
 since) — the form offers a pre-ticked **reuse checkbox** so the engine run is
 skipped and the reconciliation starts from that run's cached results. Freshness is
 re-verified at submit time against the input files' size/mtime signature; any change
-falls back silently to a full recompute. The reuse pool persists under
+falls back silently to a full recompute. A run made by another version of rwa-calc is not
+offered, because a release can change a figure for the same inputs. The reuse pool persists under
 `~/.rwa_calc/` (or `$RWA_STATE_DIR`), so it survives an app restart.
 
 ```bash

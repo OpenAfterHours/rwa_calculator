@@ -45,7 +45,8 @@ def test_agent_sees_only_shared_files_and_the_current_draft(
         client.get("/?token=browser-secret")
         assert "Share with agent" in client.get("/").text
         page = client.get("/?task=agent")
-        assert f"{BASE_URL}/mcp" in page.text and "Bearer agent-secret" in page.text
+        assert f"{BASE_URL}/mcp" in page.text
+        assert "Bearer agent-secret" in page.text
         assert page.headers["cache-control"] == "no-store"
         assert (
             client.post("/mcp").status_code == 401

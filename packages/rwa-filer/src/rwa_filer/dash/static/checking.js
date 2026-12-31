@@ -14,11 +14,14 @@
 
   // ---- How far it has got ---------------------------------------------------------------------
 
-  async function follow() {
-    try {
-      const response = await fetch(`${address}/progress`);
-      if (!response.ok) throw new Error(response.statusText);
-      const told = await response.json();
+  async function ask() {
+    const response = await fetch(`${address}/progress`);
+    if (!response.ok) throw new Error(response.statusText);
+    return response.json();
+  }
+
+  function follow() {
+    ask().then(told => {
       failures = 0;
       if (told.ended) {
         // The task's own address leads to its result, or to what refused it.
@@ -26,12 +29,13 @@
         return;
       }
       show(told);
-    } catch {
+      // The answer is held for as long as it is worth waiting, so the next is asked for at once.
+      setTimeout(follow, document.hidden ? 1000 : 0);
+    }).catch(() => {
       failures++;
       if (failures === 5) byId("task-says").textContent = "rwa-filer has stopped answering. If it is still running, this page will catch up.";
-    }
-    // The answer is held for as long as it is worth waiting, so the next is asked for at once.
-    setTimeout(follow, failures ? 1000 : document.hidden ? 1000 : 0);
+      setTimeout(follow, 1000);
+    });
   }
 
   function show(told) {
@@ -93,7 +97,10 @@
         started = performance.now();
         const all = figures.reduce((sum, [, held]) => sum + held, 0);
         const each = Math.ceil(all / MOST);
-        byId("task-says").textContent = `${each === 1 ? `Each square is one of the ${count(all)} figures in this return` : `The squares are the ${count(all)} figures in this return, ${count(each)} to a square`}. They light up as the rules are evaluated, and you can use the other pages meanwhile.`;
+        const squares = each === 1
+          ? `Each square is one of the ${count(all)} figures in this return`
+          : `The squares are the ${count(all)} figures in this return, ${count(each)} to a square`;
+        byId("task-says").textContent = `${squares}. They light up as the rules are evaluated, and you can use the other pages meanwhile.`;
         canvas.hidden = false;
       }
       next();
@@ -140,25 +147,30 @@
 
     const font = () => `500 13px ${getComputedStyle(canvas).fontFamily}`;
 
-    function paint(now) {
-      waiting = 0;
-      const width = canvas.clientWidth;
-      if (!width) return;
-      const { squares, names, pitch, units, height } = lay(width);
-      const top = names.length ? 26 : 0;
-      const tall = Math.ceil(height + top + 2);
+    // The canvas as wide and as tall as the picture, at the screen's own sharpness, and empty.
+    function clear(width, tall) {
       const dense = devicePixelRatio || 1;
       if (canvas.width !== Math.round(width * dense) || canvas.height !== Math.round(tall * dense)) {
         canvas.width = Math.round(width * dense);
         canvas.height = Math.round(tall * dense);
         canvas.style.height = `${tall}px`;
       }
-      const style = getComputedStyle(canvas);
-      const colour = name => style.getPropertyValue(name).trim();
-      const [unlit, lit, hot] = [colour("--unlit"), colour("--lit"), colour("--accent")];
       const context = canvas.getContext("2d");
       context.setTransform(dense, 0, 0, dense, 0, 0);
       context.clearRect(0, 0, width, tall);
+      return context;
+    }
+
+    function paint(now) {
+      waiting = 0;
+      const width = canvas.clientWidth;
+      if (!width) return;
+      const { squares, names, pitch, units, height } = lay(width);
+      const top = names.length ? 26 : 0;
+      const style = getComputedStyle(canvas);
+      const colour = name => style.getPropertyValue(name).trim();
+      const [unlit, lit, hot] = [colour("--unlit"), colour("--lit"), colour("--accent")];
+      const context = clear(width, Math.ceil(height + top + 2));
       context.font = font();
       context.fillStyle = colour("--muted");
       context.textBaseline = "top";

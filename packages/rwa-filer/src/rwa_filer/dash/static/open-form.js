@@ -58,24 +58,23 @@
   // ---- Reading it ---------------------------------------------------------------------------
 
   // ``typed`` is what the form already held, when it is shown again after a refusal.
-  async function read(chosen, called, typed = {}) {
+  function read(chosen, called, typed = {}) {
     const mine = ++asked;
     refused.hidden = true;
     part("file-name").textContent = called;
     part("file-kind").textContent = "Reading what it says…";
     form.dataset.state = "reading";
-    try {
-      const told = await ask("/open/details", chosen);
+    ask("/open/details", chosen).then(told => {
       if (mine !== asked) return;
       name(told.kept ? { kept: told.kept } : chosen);
       settle(told, typed);
-    } catch (error) {
+    }).catch(error => {
       if (mine !== asked) return;
       name({});
       form.dataset.state = "empty";
       refused.textContent = error.message;
       refused.hidden = false;
-    }
+    });
   }
 
   async function ask(address, fields) {
@@ -87,7 +86,12 @@
     } catch {
       throw new Error("rwa-filer did not answer. Is it still running?");
     }
-    const answer = await response.json();
+    let answer;
+    try {
+      answer = await response.json();
+    } catch {
+      throw new Error("rwa-filer could not read this file. Reload the page and try again.");
+    }
     if (!response.ok) throw new Error(answer.error);
     return answer;
   }
@@ -119,19 +123,11 @@
     }
     field("module").options[0].textContent = "Choose a module";
     part("file-name").textContent = told.name;
-    part("file-kind").textContent = [
-      told.kind,
-      told.figures === null ? "" : `${count(told.figures)} ${table ? "rows" : "facts"}`,
-    ].filter(Boolean).join(", ");
-
-    const unsaid = NEEDED.filter(key => !states[key]);
-    part("file-says").textContent = source.sample
-      ? "The details of the sample are filled in. Change them, or validate it as it is."
-      : table
-        ? "This kind of file does not say what it is. Fill in these details."
-        : unsaid.length
-          ? "This file does not say all of what it is. Fill in the rest."
-          : "This is what the file says. Change anything that is wrong.";
+    part("file-kind").textContent = told.kind;
+    if (told.figures !== null) {
+      part("file-kind").textContent += `, ${count(told.figures)} ${table ? "rows" : "facts"}`;
+    }
+    part("file-says").textContent = whatToDo();
     group("units").hidden = !(table && columns.length);
     part("no-units").hidden = table && columns.length > 0;
     form.querySelectorAll("[data-of-table]").forEach(item => { item.hidden = !(table && columns.length); });
@@ -142,6 +138,13 @@
     more(NEEDED.concat("currency", "entity_scheme", "taxonomy", "line_ref").some(key => typed[key]));
     form.dataset.state = "ready";
     part("file-name").closest(".file-card").scrollIntoView({ block: "nearest" });
+  }
+
+  function whatToDo() {
+    if (source.sample) return "The details of the sample are filled in. Change them, or validate it as it is.";
+    if (table) return "This kind of file does not say what it is. Fill in these details.";
+    if (NEEDED.some(key => !states[key])) return "This file does not say all of what it is. Fill in the rest.";
+    return "This is what the file says. Change anything that is wrong.";
   }
 
   // A list in place of the box to type in, wherever the file has the choices. The box stays the
@@ -179,16 +182,18 @@
     offer("group_code", [["", "All of them, added up"], ...codes.map(code => [code, `Only ${code}`])]);
   }
 
-  async function refreshCodes(wanted = "") {
+  function refreshCodes(wanted = "") {
     const column = field("breakdown").value.trim();
     field("group_code").value = wanted;
-    let codes = [];
-    if (column && !column.includes(",")) {
-      try {
-        ({ codes } = await ask("/open/breakdown-options", { ...source, breakdown: column }));
-      } catch { /* The box to type a code in is left, and the file is refused when it is opened. */ }
+    const show = codes => { if (column === field("breakdown").value.trim()) offerCodes(codes); };
+    if (!column || column.includes(",")) {
+      show([]);
+      return;
     }
-    if (column === field("breakdown").value.trim()) offerCodes(codes);
+    // With no answer, the box to type a code in is left: the file is refused when it is opened.
+    ask("/open/breakdown-options", { ...source, breakdown: column })
+      .then(told => show(told.codes))
+      .catch(() => show([]));
   }
 
   function more(shown) {
@@ -198,7 +203,8 @@
     part("told").hidden = !group("header").hidden;
     group("more").hidden = !shown;
     button.setAttribute("aria-expanded", shown);
-    button.textContent = shown ? "Fewer options" : complete ? "Change options" : "More options";
+    const closed = complete ? "Change options" : "More options";
+    button.textContent = shown ? "Fewer options" : closed;
     review();
   }
   part("more").addEventListener("click", () => more(group("more").hidden));
@@ -225,10 +231,10 @@
       return pair;
     }));
     part("validate").disabled = missing.length > 0;
-    const left = missing.length;
-    part("note").textContent = left
-      ? `${["One", "Two", "Three"][left - 1]} detail${left > 1 ? "s" : ""} to add`
-      : `Structure first, then ${module?.dataset.rules ? `${module.dataset.rules} published rules` : "the published rules"}.`;
+    const rules = module?.dataset.rules || "the";
+    part("note").textContent = missing.length
+      ? ["One detail to add", "Two details to add", "Three details to add"][missing.length - 1]
+      : `Structure first, then ${rules} published rules.`;
   }
 
   function longDate(text) {
@@ -260,8 +266,9 @@
   const kept = field("kept").value;
   const path = field("path").value.trim();
   const sample = form.querySelector('input[type="hidden"][name="sample"]')?.value;
-  if (kept || path || sample) {
+  const held = [["sample", sample], ["kept", kept], ["path", path]].find(([, value]) => value);
+  if (held) {
     const typed = Object.fromEntries(FIELDS.map(key => [key, field(key).value]));
-    read(sample ? { sample } : kept ? { kept } : { path }, path.split(/[\\/]/).pop() || "the file", typed);
+    read(Object.fromEntries([held]), path.split(/[\\/]/).pop() || "the file", typed);
   }
 })();

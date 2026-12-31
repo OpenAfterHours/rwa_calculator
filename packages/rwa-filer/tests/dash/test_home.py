@@ -68,10 +68,14 @@ def test_home_welcomes_with_the_returns_it_checks_until_one_is_open(
     after = _text(client.get("/").text)
 
     # Assert
-    assert "Welcome to rwa-filer" in before and "Returns it can check" in before
-    assert "Use the sample return" in before and "Open now" not in before
-    assert "What do you want to do?" in after and "Open now" in after
-    assert "broken.csv" in after and "Returns it can check" not in after
+    assert "Welcome to rwa-filer" in before
+    assert "Returns it can check" in before
+    assert "Use the sample return" in before
+    assert "Open now" not in before
+    assert "What do you want to do?" in after
+    assert "Open now" in after
+    assert "broken.csv" in after
+    assert "Returns it can check" not in after
 
 
 def test_a_blocked_return_is_listed_with_its_findings_and_a_fixed_one_without(
@@ -85,7 +89,8 @@ def test_a_blocked_return_is_listed_with_its_findings_and_a_fixed_one_without(
     # Assert
     count = len(broken.validation.blocking)
     assert f"Blocked {count} finding" in blocked
-    assert "Submittable" in fixed and "with 2 overrides" in fixed
+    assert "Submittable" in fixed
+    assert "with 2 overrides" in fixed
 
 
 def test_the_returns_it_checks_are_the_modules_that_are_packaged() -> None:
@@ -115,9 +120,12 @@ def test_the_details_of_a_file_on_this_machine_are_read_without_opening_it(
     told = client.post("/open/details", data={"path": str(path)}).json()
 
     # Assert
-    assert told["name"] == "detail.csv" and told["kind"] == "CSV fact table"
-    assert told["table"] is True and told["figures"] == 208
-    assert told["states"] == {} and told["kept"] == ""
+    assert told["name"] == "detail.csv"
+    assert told["kind"] == "CSV fact table"
+    assert told["table"] is True
+    assert told["figures"] == 208
+    assert told["states"] == {}
+    assert told["kept"] == ""
     assert told["columns"] == ["business_unit", "source", "line_id"]
     assert workspace.returns() == []
 
@@ -133,7 +141,8 @@ def test_an_uploaded_file_is_kept_so_validating_it_does_not_send_it_again(
     response = client.post("/open", data={"kept": kept, **HEADER_FORM}, follow_redirects=False)
 
     # Assert
-    assert response.status_code == 303 and response.headers["location"].startswith("/returns/")
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/returns/")
     (opened,) = workspace.returns()
     assert opened.name == "mine.csv"
     assert opened.path.is_relative_to(workspace.directory)
@@ -156,8 +165,10 @@ def test_a_refused_upload_is_still_held_with_what_was_typed(
     # Assert
     assert refused.status_code == again.status_code == 400
     assert "Using mine.csv , which is already here" in _text(refused.text)
-    assert held["entity"] == VALID_LEI and held["reference_date"] == REFERENCE_DATE
-    assert "path" not in held and held["kept"] == _held(again.text)["kept"]
+    assert held["entity"] == VALID_LEI
+    assert held["reference_date"] == REFERENCE_DATE
+    assert "path" not in held
+    assert held["kept"] == _held(again.text)["kept"]
     assert opened.status_code == 200
     assert [item.name for item in workspace.returns()] == ["mine.csv"]
 
@@ -218,7 +229,8 @@ def test_a_comparison_refused_on_home_is_shown_again_as_a_comparison(client: Tes
     page = client.post("/open", data={"path": "/absent.xbrl", "then": "compare"})
 
     # Assert
-    assert page.status_code == 400 and "file not found" in page.text
+    assert page.status_code == 400
+    assert "file not found" in page.text
     assert '<a href="/?task=compare" aria-current="page">' in page.text
     assert '<input type="hidden" name="then" value="compare">' in page.text
 
@@ -234,7 +246,8 @@ def test_a_blank_workbook_is_the_one_the_command_line_writes(client: TestClient)
     assert response.status_code == 200
     assert re.search(r'filename="LVR001-[\d.]+\.xlsx"', response.headers["content-disposition"])
     sheets = openpyxl.load_workbook(BytesIO(response.content), read_only=True).sheetnames
-    assert sheets[0] == "Return" and len(sheets) > 1
+    assert sheets[0] == "Return"
+    assert len(sheets) > 1
 
 
 def test_a_workbook_for_a_module_that_is_not_packaged_is_refused(client: TestClient) -> None:
@@ -243,7 +256,8 @@ def test_a_workbook_for_a_module_that_is_not_packaged_is_refused(client: TestCli
 
     # Assert
     assert response.status_code == 400
-    assert "The workbook could not be written" in response.text and "XYZ999" in response.text
+    assert "The workbook could not be written" in response.text
+    assert "XYZ999" in response.text
 
 
 def test_a_workbook_without_the_excel_extra_is_refused_with_the_remedy(
@@ -259,7 +273,8 @@ def test_a_workbook_without_the_excel_extra_is_refused_with_the_remedy(
     response = client.get("/blank-workbook?module=LVR001")
 
     # Assert
-    assert response.status_code == 400 and "rwa-filer[excel]" in response.text
+    assert response.status_code == 400
+    assert "rwa-filer[excel]" in response.text
 
 
 def test_looking_up_a_rule_goes_to_its_module_with_the_search_made(client: TestClient) -> None:
@@ -270,7 +285,8 @@ def test_looking_up_a_rule_goes_to_its_module_with_the_search_made(client: TestC
     # Assert
     assert response.status_code == 303
     assert response.headers["location"] == "/reference/PRA001?q=boe_b0736"
-    assert "boe_b0736" in page and "1 rule" in _text(page)
+    assert "boe_b0736" in page
+    assert "1 rule" in _text(page)
 
 
 def test_looking_up_a_rule_never_leaves_the_reference_pages(client: TestClient) -> None:

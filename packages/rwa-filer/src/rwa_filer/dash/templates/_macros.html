@@ -131,10 +131,12 @@
 {%- macro open_fields(values, modules, releases) -%}
 <label class="dropzone">
   <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="color: var(--accent-text)"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"></path><path d="M4 15v4h16v-4"></path></svg>
-  <span class="title">Choose a return to open</span>
+  <span class="title">Choose a return to open<span data-drop-hint hidden>, or drop it here</span></span>
   <span class="small muted mono">.parquet · .csv · .xlsx · .xbrl · .zip</span>
   <input type="file" name="file" accept=".parquet,.csv,.xlsx,.xbrl,.zip">
+  <span class="refused small" role="alert" data-drop-refused hidden></span>
 </label>
+<script src="/static/file-drop.js" defer></script>
 <label class="field">Or the path of a file on this machine
   <input type="text" name="path" value="{{ values.path or '' }}" placeholder="/path/to/return.xbrl" spellcheck="false">
 </label>

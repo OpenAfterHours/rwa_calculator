@@ -7,7 +7,7 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
-- (Next release changes will go here)
+- **A return can be dropped on the box that chooses it**, on **Open a return** and when opening a second file to compare. Only the small file button took a dropped file before. The box lights up while a file is over it, and says why if it cannot take what was dropped: more than one file, or a kind it does not open. A file dropped beside the box no longer replaces the page. Choosing a file by clicking works as before, with or without JavaScript. [The dashboard](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/)
 
 ### Changed
 - (Next release changes will go here)

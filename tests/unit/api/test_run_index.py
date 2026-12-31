@@ -10,6 +10,7 @@ parquet must all miss.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from datetime import date, datetime
 from decimal import Decimal
@@ -523,3 +524,64 @@ def test_restart_recalculates_legacy_collateral_duplicates_only(
         assert reused.response.errors == errors
     else:
         assert reused is None
+
+
+def _persist_then_edit(state, fingerprint, response, edit) -> None:
+    """Save one run under *state*, then apply *edit* to its stored entry."""
+    run_index.configure_persistence(state)
+    run_index.register_calculation(fingerprint, "run-old", response)
+    index = state / "run_index.json"
+    payload = json.loads(index.read_text(encoding="utf-8"))
+    edit(payload["entries"][0])
+    index.write_text(json.dumps(payload), encoding="utf-8")
+    run_index.clear()
+
+
+def _as_release_0_3_34_wrote_it(entry: dict) -> None:
+    for key in ("errors", "deposit_reference_control_applied", "evidence_directory"):
+        del entry["response"][key]
+
+
+def _with_unattributed_duplicate(entry: dict) -> None:
+    entry["response"]["errors"] = [
+        {
+            "code": "DQ004",
+            "message": "Duplicate key",
+            "severity": "error",
+            "category": "data_quality",
+            "details": {"field_name": "collateral_reference"},
+        }
+    ]
+    del entry["response"]["deposit_reference_control_applied"]
+
+
+@pytest.mark.parametrize("edit", [_as_release_0_3_34_wrote_it, _with_unattributed_duplicate])
+def test_a_run_saved_by_an_earlier_release_is_dropped_without_a_warning(
+    tmp_path, data_dir, response, caplog, edit
+):
+    fingerprint = _fingerprint(data_dir)
+    _persist_then_edit(tmp_path / "state", fingerprint, response, edit)
+
+    with caplog.at_level(logging.INFO, logger=run_index.logger.name):
+        run_index.configure_persistence(tmp_path / "state")
+
+    assert run_index.find_reusable(fingerprint) is None
+    (record,) = caplog.records
+    assert record.levelno == logging.INFO
+    assert record.exc_info is None
+    assert "1 saved run(s) from an earlier version" in record.getMessage()
+
+
+def test_a_damaged_entry_is_still_a_warning(tmp_path, data_dir, response, caplog):
+    fingerprint = _fingerprint(data_dir)
+    _persist_then_edit(
+        tmp_path / "state", fingerprint, response, lambda entry: entry["response"].pop("summary")
+    )
+
+    with caplog.at_level(logging.INFO, logger=run_index.logger.name):
+        run_index.configure_persistence(tmp_path / "state")
+
+    assert run_index.find_reusable(fingerprint) is None
+    (record,) = caplog.records
+    assert record.levelno == logging.WARNING
+    assert "skipping malformed run-index entry" in record.getMessage()

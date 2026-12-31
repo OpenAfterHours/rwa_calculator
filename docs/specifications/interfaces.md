@@ -6,7 +6,7 @@
 |----|-------------|----------|--------|
 | FR-6.1 | Python API: `create_pipeline()` and `CreditRiskCalc` for programmatic access | P0 | Done |
 | FR-6.2 | Server-rendered web UI (FastAPI + Jinja) for running calculations, results exploration, and dual-framework comparison | P1 | Done |
-| FR-6.3 | CLI entry point (`rwa-ui`) for launching the web interface | P2 | Done |
+| FR-6.3 | CLI entry point (`rwa-calc ui`) for launching the web interface | P2 | Done |
 | FR-6.4 | API input validation with clear error messages | P1 | Done |
 | FR-6.5 | REST API over `CreditRiskCalc` (calculate / validate / results / comparison / export) | P1 | Done |
 | FR-6.6 | UI can write results to a user-chosen local output folder (calc-time + on-demand save), loopback-guarded | P1 | Done |
@@ -207,7 +207,7 @@ portfolio composition, allocator behaviour and the number of concurrent sessions
 
 ## REST API (`ui/app` + `api/rest.py`)
 
-The `rwa-ui` server (`rwa_calc.ui.app.main:main`) is a FastAPI + Jinja app that
+The `rwa-calc ui` server (`rwa_calc.ui.app.main:main`) is a FastAPI + Jinja app that
 serves the read-only surface and mounts the REST API in the same process
 (`create_api_app` / `api_router`, also importable standalone):
 
@@ -307,7 +307,12 @@ and `run_id` never becomes a path component.
 
 ## CLI
 
-- `rwa-ui` — launches the server-rendered web UI + REST API
+- `rwa-calc ui` — launches the server-rendered web UI + REST API. `rwa-ui` is the
+  earlier name for the same command and still works.
+- `rwa-calc --version` — prints the installed version
+
+The console script has the distribution's own name (`rwa_calc.cli:main`), which is what
+lets `uvx rwa-calc ui` run it without `--from`.
 
 ## Status
 All interface requirements implemented.

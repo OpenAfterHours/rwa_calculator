@@ -7,7 +7,7 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
-- (Next release changes will go here)
+- **`rwa-filer ui` starts the dashboard**, with the same options as `rwa-filer dash`. It is the same word as `rwa-calc ui`, so both packages open their interface the same way. `rwa-filer dash` still works. The dashboard's page titles and the line the command prints now say `rwa-filer`.
 
 ### Changed
 - (Next release changes will go here)

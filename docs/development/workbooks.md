@@ -16,12 +16,12 @@ The project includes two web/notebook components:
 
 The polished read-only interface (landing, calculator, results, comparison,
 reconciliation) is a server-rendered FastAPI + Jinja app at `rwa_calc.ui.app` (the
-`rwa-ui` console script), backed by a REST API in the same process. See the
+`rwa-calc ui` command), backed by a REST API in the same process. See the
 [Interactive UI Guide](../user-guide/interactive-ui.md) for full coverage.
 
 ```bash
-uv run rwa-ui                # in a uv project, or from source
-uvx --from rwa-calc rwa-ui   # without a project
+uv run rwa-calc ui   # in a uv project, or from source
+uvx rwa-calc ui      # without a project
 ```
 
 ---

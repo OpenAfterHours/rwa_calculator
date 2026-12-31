@@ -118,6 +118,7 @@ materialized = result.collect()
 
 ```
 src/rwa_calc/
+├── cli.py                  # The rwa-calc command line (rwa-calc ui)
 ├── api/                    # API layer
 │   ├── models.py          # API request/response models
 │   ├── service.py         # Service layer
@@ -142,7 +143,7 @@ src/rwa_calc/
 ├── domain/                 # Core domain
 │   └── enums.py           # Enumerations
 ├── ui/                     # User interface
-│   ├── app/               # Server-rendered FastAPI + Jinja read-only UI (rwa-ui)
+│   ├── app/               # Server-rendered FastAPI + Jinja read-only UI (rwa-calc ui)
 │   └── views/             # Framework-agnostic chart / table view helpers
 └── engine/                 # Calculation engine
     ├── pipeline.py        # Run-lifecycle facade (run_id, edge capture, audit)

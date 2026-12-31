@@ -1,5 +1,5 @@
 /* =============================================================
-   rwa-filer dash — the dashboard's styles.
+   rwa-filer ui — the dashboard's styles.
    Builds on the shared brand tokens (tokens.css, loaded first and
    kept byte-identical to docs/assets/stylesheets/tokens.css by a
    drift guard). Dark slate is the default look; .t-light is the

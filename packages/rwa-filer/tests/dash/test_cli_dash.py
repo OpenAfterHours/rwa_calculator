@@ -1,4 +1,4 @@
-"""``rwa-filer dash`` on the command line, and the server helpers it uses."""
+"""``rwa-filer ui`` on the command line, and the server helpers it uses."""
 
 from __future__ import annotations
 
@@ -48,12 +48,13 @@ def served(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     return calls
 
 
-def test_dash_opens_the_file_given_and_starts_on_its_overview(
-    tmp_path: Path, broken_csv: Path, served: list[dict[str, Any]]
+@pytest.mark.parametrize("command", ["ui", "dash"])
+def test_ui_and_its_earlier_name_open_the_file_given_and_start_on_its_overview(
+    command: str, tmp_path: Path, broken_csv: Path, served: list[dict[str, Any]]
 ) -> None:
     # Act
     code = main(
-        ["dash", str(broken_csv), *HEADER_ARGS, "--no-browser", "--workdir", str(tmp_path / "w")]
+        [command, str(broken_csv), *HEADER_ARGS, "--no-browser", "--workdir", str(tmp_path / "w")]
     )
 
     # Assert
@@ -65,22 +66,22 @@ def test_dash_opens_the_file_given_and_starts_on_its_overview(
     assert "host" not in call
 
 
-def test_dash_without_a_file_starts_on_the_open_page(
+def test_ui_without_a_file_starts_on_the_open_page(
     tmp_path: Path, served: list[dict[str, Any]]
 ) -> None:
     # Act
-    code = main(["dash", "--no-browser", "--workdir", str(tmp_path / "w")])
+    code = main(["ui", "--no-browser", "--workdir", str(tmp_path / "w")])
 
     # Assert
     assert code == EXIT_OK
     assert served[0]["start_path"] == "/"
 
 
-def test_dash_with_a_file_it_cannot_open_fails_before_serving(
+def test_ui_with_a_file_it_cannot_open_fails_before_serving(
     tmp_path: Path, served: list[dict[str, Any]], capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Act
-    code = main(["dash", str(tmp_path / "absent.csv"), "--workdir", str(tmp_path / "w")])
+    code = main(["ui", str(tmp_path / "absent.csv"), "--workdir", str(tmp_path / "w")])
 
     # Assert
     assert code == EXIT_FAILED
@@ -208,7 +209,7 @@ def test_there_is_no_option_to_listen_beyond_this_machine(
     """Plain HTTP on a network interface would carry the token in clear."""
     # Act
     with pytest.raises(SystemExit):
-        main(["dash", "--host", "192.0.2.1", "--workdir", str(tmp_path)])
+        main(["ui", "--host", "192.0.2.1", "--workdir", str(tmp_path)])
 
     # Assert
     assert "unrecognized arguments: --host" in capsys.readouterr().err

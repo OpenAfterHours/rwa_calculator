@@ -36,7 +36,7 @@ The last line should read **`1 exposure | Total RWA: GBP 1,000,000.00`**. The sc
 
 ## Using the interactive UI
 
-Run `uv run rwa-ui` from the project and open [Calculator](http://localhost:8000/calculator). Enter the absolute path to the extracted `sample-portfolio` folder. Choose **Parquet**, **CRR**, **Standardised** and **31 December 2026**, then run the calculation. Check the same total and find loan `LN-P1147-001` in the exposure results. [UI guide](../user-guide/interactive-ui.md)
+Run `uv run rwa-calc ui` from the project and open [Calculator](http://localhost:8000/calculator). Enter the absolute path to the extracted `sample-portfolio` folder. Choose **Parquet**, **CRR**, **Standardised** and **31 December 2026**, then run the calculation. Check the same total and find loan `LN-P1147-001` in the exposure results. [UI guide](../user-guide/interactive-ui.md)
 
 <a id="summary-statistics"></a><a id="detailed-breakdown"></a><a id="error-handling"></a>
 

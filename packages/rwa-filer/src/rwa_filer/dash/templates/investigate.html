@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import severity_chip %}
-{% block title %}Investigate · {{ current.name }} — rwa-filer dash{% endblock %}
+{% block title %}Investigate · {{ current.name }} — rwa-filer{% endblock %}
 {% block content %}
 {% set base = "/returns/" ~ current.return_id ~ "/investigate" %}
 {% set grid_url = "/returns/" ~ current.return_id ~ "/templates" %}

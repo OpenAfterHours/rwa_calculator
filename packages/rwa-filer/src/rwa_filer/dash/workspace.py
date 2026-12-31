@@ -1,5 +1,5 @@
 """
-The dashboard's workspace — the returns opened in one ``rwa-filer dash`` session.
+The dashboard's workspace — the returns opened in one ``rwa-filer ui`` session.
 
 Pipeline position:
     uploaded file / local path  ->  Workspace.open
@@ -206,7 +206,7 @@ class Workspace:
     """The returns opened in this session, and the directory its files live in.
 
     ``taxonomy`` is the release a return is opened against when none is named
-    for it (``rwa-filer dash --taxonomy``); ``None`` for the default release.
+    for it (``rwa-filer ui --taxonomy``); ``None`` for the default release.
     """
 
     def __init__(self, directory: Path, *, taxonomy: str | None = None) -> None:

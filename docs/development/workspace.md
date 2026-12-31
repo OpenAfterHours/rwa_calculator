@@ -306,7 +306,7 @@ different things — and a third, which covers both packages:
 |------|----------------|-------|
 | `arch_check` check 23 | No module under `packages/rwa-filer/src/rwa_filer` imports `rwa_calc`, as a statement or through `importlib.import_module` / `__import__`. Also holds the member to checks 1, 2 and 14. | `scripts/arch_check.py` — every commit, and CI's lint job |
 | `rwa-filer (isolated)` CI job | The member's declared dependencies are complete: its suite passes in an environment built with `uv sync --package rwa-filer`, which contains `rwa-filer`, Polars and pytest and nothing from `rwa-calc`. | `.github/workflows/ci.yml` |
-| `scripts/check_wheel_install.py` | Each package's *built wheel* works from a clean install: installed into a fresh environment holding only its declared dependencies (workspace siblings from the same build), every module it ships imports, every console script resolves, and `rwa-ui`'s app serves its landing page. | the `wheel-install` CI job on every push; `publish.yml` and `scripts/deploy.py` on every release |
+| `scripts/check_wheel_install.py` | Each package's *built wheel* works from a clean install: installed into a fresh environment holding only its declared dependencies (workspace siblings from the same build), every module it ships imports, every console script resolves, and the `rwa-calc ui` app serves its landing page. | the `wheel-install` CI job on every push; `publish.yml` and `scripts/deploy.py` on every release |
 
 The second and third gates are the only places a *missing dependency
 declaration* shows up — every other job runs in the shared dev environment,

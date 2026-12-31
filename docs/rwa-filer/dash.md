@@ -1,28 +1,31 @@
 # The dashboard
 
-`rwa-filer dash` starts a dashboard on your own machine and opens it in the
+`rwa-filer ui` starts a dashboard on your own machine and opens it in the
 browser. It shows the same validation `rwa-filer validate` prints, and answers
 three questions with it: what is left to fix, where it is on the template, and
 whether the return is ready to file.
 
 ```bash
 # Nothing to install first: uvx fetches rwa-filer into a throwaway environment
-uvx rwa-filer@latest dash
+uvx rwa-filer@latest ui
 
 # Open a return straight away
-uvx rwa-filer@latest dash return.xbrl
+uvx rwa-filer@latest ui return.xbrl
 
 # A fact table carries no header, so give one
-uvx rwa-filer@latest dash facts.parquet --entity 5493001KJTIIGC8Y1R12 \
+uvx rwa-filer@latest ui facts.parquet --entity 5493001KJTIIGC8Y1R12 \
     --reference-date 2027-03-31 --module PRA001
 ```
 
 The command prints one address and opens it:
 
 ```text
-rwa-filer dash is running at http://localhost:8765/returns/2e5c2d7d?token=…
+rwa-filer is running at http://localhost:8765/returns/2e5c2d7d?token=…
 The address carries this session's token: keep it to yourself. Ctrl+C stops it.
 ```
+
+`rwa-filer dash` is the earlier name for the same command and still works. Releases up
+to 0.1.20 have only that name.
 
 !!! warning "The regulator's validation is authoritative"
     The dashboard shows `rwa-filer`'s own checks. A clean result is evidence that
@@ -33,7 +36,7 @@ The address carries this session's token: keep it to yourself. Ctrl+C stops it.
 Start the dashboard with an empty workspace and an MCP endpoint on the same local port.
 
 ```bash
-uvx rwa-filer dash --mcp
+uvx rwa-filer ui --mcp
 ```
 
 1. On **Open a return**, expand **Connect agent**. In a local agent client that supports Streamable HTTP, add the displayed server URL and the displayed `Authorization` header. If the client asks for a bearer token, enter just the value after `Bearer `. The credential lasts for this dashboard session.
@@ -533,6 +536,6 @@ folder when they are uploaded through the browser.
 `rwa-filer` itself needs only Polars. The dashboard adds Starlette, uvicorn,
 Jinja2 and python-multipart — a small, pure-Python web stack, with no FastAPI or
 pydantic — and they are ordinary dependencies rather than an extra so that
-`uvx rwa-filer@latest dash` (or a bare `uvx rwa-filer dash`) works exactly as
+`uvx rwa-filer@latest ui` (or a bare `uvx rwa-filer ui`) works exactly as
 typed. Nothing on the validation or filing path imports them: they load only
-when the `dash` command runs.
+when the `ui` command runs.

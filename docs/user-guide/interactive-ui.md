@@ -22,24 +22,25 @@ extra is required.
 === "In your uv project"
 
     ```bash
-    uv run rwa-ui
+    uv run rwa-calc ui
     ```
 
 === "From source"
 
     ```bash
-    uv run rwa-ui
+    uv run rwa-calc ui
     # or: uv run python -m rwa_calc.ui.app.main
     ```
 
 === "Without a project"
 
     ```bash
-    uvx --from rwa-calc rwa-ui
+    uvx rwa-calc ui
     ```
 
 The server starts on [http://localhost:8000](http://localhost:8000) and opens
-your browser at the landing page.
+your browser at the landing page. `rwa-ui` is the earlier name for the same command and
+still works.
 
 ---
 
@@ -274,6 +275,11 @@ serve normally. No Node toolchain or internet access is required.
 ```bash
 uv run uvicorn "rwa_calc.ui.app.main:create_app" --factory --port 8080
 ```
+
+**"saved run(s) from an earlier version of rwa-calc cannot be reused"** — shown once after
+an upgrade. The UI keeps recent runs so that a reconciliation can start from one, and a run
+saved by an older release can lack what this one needs. Nothing is wrong with your data: run
+the calculation again.
 
 **Data path not found** — use an absolute path and confirm the [required files](../data-model/input-schemas.md#required-data-files) exist in the expected layout.
 

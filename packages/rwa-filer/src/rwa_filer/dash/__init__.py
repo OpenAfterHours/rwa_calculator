@@ -1,5 +1,5 @@
 """
-``rwa-filer dash`` — a local web dashboard over the package's own public API.
+``rwa-filer ui`` — a local web dashboard over the package's own public API.
 
 Pipeline position:
     browser  ->  dash.app (Starlette)  ->  readers / validate / workflow

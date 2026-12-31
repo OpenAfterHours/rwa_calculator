@@ -124,5 +124,5 @@ def test_mcp_flag_starts_the_empty_dashboard(
 ) -> None:
     seen = {}
     monkeypatch.setattr("rwa_filer.dash.serve", lambda workspace, **kwargs: seen.update(kwargs))
-    assert main(["dash", "--mcp", "--no-browser", "--workdir", str(tmp_path)]) == 0
+    assert main(["ui", "--mcp", "--no-browser", "--workdir", str(tmp_path)]) == 0
     assert seen["mcp"] and seen["start_path"] == "/"

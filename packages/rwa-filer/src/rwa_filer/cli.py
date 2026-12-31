@@ -39,7 +39,7 @@ Commands:
         --taxonomy names the release (default: the one live for the module);
         every command that reads a return takes it. --progress says on stderr
         which step the check is on and how many rules are done; it is on by
-        default when stderr is a terminal (``validate``, ``build``, ``dash``).
+        default when stderr is a terminal (``validate``, ``build``, ``ui``).
         --breakdown reads a fact table of several rows per cell: the rows of a
         cell are added together, the named columns say where each came from,
         and after the report each broken rule is traced to the members that
@@ -79,8 +79,9 @@ Commands:
         every rule beside this package's own. Needs Arelle (rwa-filer[arelle]).
     rwa-filer template --module CODE --out FILE [--taxonomy VERSION] [--tables ...]
         Write a blank workbook to fill in and validate.
-    rwa-filer dash [FILE] [--mcp] [--port N] [--no-browser]
+    rwa-filer ui [FILE] [--mcp] [--port N] [--no-browser]
         Start the local web dashboard, and open FILE in it if one is given.
+        ``dash`` is the earlier name for the same command.
     rwa-filer mcp [--root DIRECTORY]
         Serve local returns to an agent over standard input and output.
     rwa-filer taxonomy list [--module CODE]
@@ -223,7 +224,7 @@ EXIT_FAILED = 1
 #: ``validate --require-complete``: nothing blocks, but the check was incomplete.
 EXIT_INCOMPLETE = 3
 
-#: The port ``rwa-filer dash`` tries first. It listens on this machine only.
+#: The port ``rwa-filer ui`` tries first. It listens on this machine only.
 DASH_PORT = 8765
 
 #: Changed cells listed by ``diff`` in text form; the JSON form lists them all.
@@ -286,7 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_workflow_commands(commands)
     _add_referee_command(commands)
     _add_template_command(commands)
-    _add_dash_command(commands)
+    _add_ui_command(commands)
     _add_mcp_command(commands)
     _add_taxonomy_commands(commands)
     _add_rulebook_commands(commands)
@@ -1222,10 +1223,11 @@ def _mcp(args: argparse.Namespace) -> int:
 # =============================================================================
 
 
-def _add_dash_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """Register ``rwa-filer dash``."""
-    dash = commands.add_parser(
-        "dash",
+def _add_ui_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Register ``rwa-filer ui``, and ``dash``, its earlier name."""
+    ui = commands.add_parser(
+        "ui",
+        aliases=["dash"],
         help="start the local web dashboard",
         description=(
             "Start a dashboard on this machine and open it in the browser: open a return, "
@@ -1235,35 +1237,35 @@ def _add_dash_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
             "returns with a local agent."
         ),
     )
-    dash.add_argument(
+    ui.add_argument(
         "file", nargs="?", type=Path, metavar="FILE", help="a return to open straight away"
     )
-    dash.add_argument(
+    ui.add_argument(
         "--mcp", action="store_true", help="enable local agent access to returns you share"
     )
-    _add_header_arguments(dash)
-    dash.add_argument(
+    _add_header_arguments(ui)
+    ui.add_argument(
         "--port",
         type=int,
         default=DASH_PORT,
         metavar="N",
         help=f"the port to try first (default {DASH_PORT}; the next free one if it is taken)",
     )
-    dash.add_argument(
+    ui.add_argument(
         "--no-browser", action="store_true", help="print the address but do not open a browser"
     )
-    dash.add_argument(
+    ui.add_argument(
         "--workdir",
         type=Path,
         metavar="DIR",
         help="where the dashboard keeps the files opened in it (default: a new temporary folder)",
     )
-    _add_progress_argument(dash)
-    dash.set_defaults(handler=_dash)
+    _add_progress_argument(ui)
+    ui.set_defaults(handler=_ui)
 
 
-def _dash(args: argparse.Namespace) -> int:
-    """``rwa-filer dash`` — open FILE if given, then serve until interrupted."""
+def _ui(args: argparse.Namespace) -> int:
+    """``rwa-filer ui`` — open FILE if given, then serve until interrupted."""
     # The web stack is imported here, not at the top: no other command needs it.
     from rwa_filer.dash import Workspace, serve
 

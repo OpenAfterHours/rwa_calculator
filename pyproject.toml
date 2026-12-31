@@ -63,6 +63,9 @@ dependencies = [
 ]
 
 [project.scripts]
+# The distribution's own name, so that `uvx rwa-calc ui` finds a command to run.
+rwa-calc = "rwa_calc.cli:main"
+# The earlier name of `rwa-calc ui`, kept for existing scripts and shortcuts.
 rwa-ui = "rwa_calc.ui.app.main:main"
 rulepack-diff = "rwa_calc.rulebook.audit:main"
 

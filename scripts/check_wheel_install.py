@@ -134,8 +134,12 @@ PROBES: dict[str, InstallProbe] = {
             "from rwa_calc.api import CreditRiskCalc",
             "from rwa_calc.ui.app.main import create_app",
         ),
-        commands=(("rulepack-diff", "--help"),),
-        # What `rwa-ui` serves. The console script itself binds a fixed port and
+        commands=(
+            ("rwa-calc", "--version"),
+            ("rwa-calc", "ui", "--help"),
+            ("rulepack-diff", "--help"),
+        ),
+        # What `rwa-calc ui` serves. The command itself binds a fixed port and
         # opens a browser, neither of which belongs in a gate; everything else it
         # does — building the app, its templates and static files — runs here.
         app_factory="rwa_calc.ui.app.main:create_app",
@@ -158,6 +162,7 @@ PROBES: dict[str, InstallProbe] = {
         ),
         commands=(
             ("rwa-filer", "--version"),
+            ("rwa-filer", "ui", "--help"),
             ("rwa-filer", "rulebook", "deny-list"),
             ("rwa-filer", "rulebook", "issues"),
         ),

@@ -90,7 +90,7 @@ and reporting module. [Working with open returns](index.md#review-returns-throug
 ## Use the dashboard and chat together
 
 Start `uvx rwa-filer ui --mcp` and keep it running. For a checkout, use the
-same `--from` path as above. On **Open a return**, expand **Connect agent** for
+same `--from` path as above. On **Home**, choose **Connect an agent** for
 the server URL and `Authorization` header. Give this connection a distinct name,
 `rwa-filer-dash`, so you can ask for the browser's working draft by name.
 
@@ -99,7 +99,7 @@ the server URL and `Authorization` header. Give this connection a distinct name,
   `Authorization` and paste the full displayed value, including `Bearer `.
 - In **Codex**, add the following table to your user `config.toml`. Replace the URL
   with the one displayed and the header value with the full value from
-  **Connect agent**. [Codex HTTP settings](https://developers.openai.com/codex/mcp/)
+  **Connect an agent**. [Codex HTTP settings](https://developers.openai.com/codex/mcp/)
 
 ```toml
 [mcp_servers.rwa-filer-dash]

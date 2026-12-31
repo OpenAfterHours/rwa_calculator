@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 {% block title %}{{ task.title }} — rwa-filer{% endblock %}
-{% block head_extra %}<meta http-equiv="refresh" content="0; url={{ ask_again }}">{% endblock %}
+{% block head_extra %}<noscript><meta http-equiv="refresh" content="0; url={{ ask_again }}"></noscript>{% endblock %}
+{% block main_class %}page task-page{% endblock %}
 {% block content %}
-<div>
-  <div class="small muted">Working</div>
-  <h1>{{ task.title }}</h1>
-  <p class="lede">A large return takes a while: almost all of it is spent evaluating the published rules, one by one. This page follows the work and moves on by itself when it is done.</p>
-</div>
-
-<section class="panel" id="task" data-status="{{ task.status }}" role="status" aria-live="polite" aria-label="Progress">
+<section class="task" id="task" data-status="{{ task.status }}" data-address="/tasks/{{ task.task_id }}" aria-label="Progress">
+  <header class="task-head">
+    <div>
+      <h1>{{ task.title }}</h1>
+      <p class="lede" id="task-says">You can use the rest of rwa-filer meanwhile. This page moves on by itself.</p>
+    </div>
+    <p class="task-count" id="task-count"{% if not view.counted %} hidden{% endif %}><strong id="task-done">{{ view.done | count }}</strong> <span>of <span id="task-total">{{ view.total | count }}</span> rules evaluated</span></p>
+  </header>
+  <canvas class="task-picture" id="task-picture" role="img" aria-label="The return as squares, table by table. The part lit up is the share of the published rules evaluated so far." hidden></canvas>
+  {% if view.counted %}<progress id="task-progress" max="{{ view.total }}" value="{{ view.done }}">{{ view.percent }}%</progress>{% endif %}
   <ol class="steps" id="task-steps">
     {% for step in view.steps %}
-    <li class="step{{ ' ' ~ step.state if step.state != 'pending' }}" data-phase="{{ step.phase }}" data-state="{{ step.state }}"{% if step.state == "current" %} aria-current="step"{% endif %}><span class="num">{{ "✓" if step.state == "done" else loop.index }}</span><span><strong>{{ step.label }}</strong><span class="small muted">{{ {"done": "done", "current": step.detail or "under way", "pending": "next"}[step.state] }}</span></span></li>
+    <li class="step{{ ' ' ~ step.state if step.state != 'pending' }}" data-phase="{{ step.phase }}" data-state="{{ step.state }}"{% if step.state == "current" %} aria-current="step"{% endif %}><span class="num">{{ "✓" if step.state == "done" else loop.index }}</span><span><strong>{{ step.label }}</strong><span class="small muted">{{ step.says }}</span></span></li>
     {% endfor %}
   </ol>
-  {% if view.counted %}
-  <div class="task-count">
-    <progress id="task-progress" max="{{ view.total }}" value="{{ view.done }}">{{ view.percent }}%</progress>
-    <div class="small"><span class="mono" id="task-done">{{ view.done | count }}</span> of <span class="mono">{{ view.total | count }}</span> rules evaluated ({{ view.percent }}%)</div>
-  </div>
-  {% endif %}
-  <p class="small muted" style="margin: 0">Going for <span id="task-elapsed">{{ view.elapsed }}</span>. This page updates every {{ "second" if refresh == 1 else refresh ~ " seconds" }}; you can leave it and use the rest of the dashboard meanwhile.</p>
+  <p class="small muted">Going for <span id="task-elapsed">{{ view.elapsed }}</span>.</p>
+  <p class="visually-hidden" id="task-status" role="status"></p>
 </section>
+<script src="/static/checking.js" defer></script>
 {% endblock %}
 {% block command %}<div>Same progress on the command line: <span class="mono" style="color: var(--fg)">rwa-filer validate FILE --progress</span> (shown by default in a terminal)</div>{% endblock %}

@@ -219,6 +219,8 @@ class Workspace:
         self._revisions: dict[str, int] = {}
         self._working: dict[str, tuple[int, WorkingReturn]] = {}
         self._builds: dict[str, list[FilingRecord]] = {}
+        #: The files uploaded, by the key a form names one by: where it is, and its name.
+        self._uploads: dict[str, tuple[Path, str]] = {}
         #: Keyed by the pair and the templates compared; ``()`` is the whole returns.
         self._comparisons: dict[_ComparisonKey, ReturnComparison] = {}
         #: Per return, the evidence files later downloads are served (``evidence``).
@@ -341,6 +343,18 @@ class Workspace:
         path.write_bytes(content)
         return path
 
+    def keep_upload(self, path: Path, name: str) -> str:
+        """Remember an upload under a key a later form can name it by, instead of sending it again."""
+        key = secrets.token_hex(8)
+        with self._lock:
+            self._uploads[key] = (path, name)
+        return key
+
+    def kept_upload(self, key: str) -> tuple[Path, str] | None:
+        """Where the upload with this key is and what it is called, if there is one."""
+        with self._lock:
+            return self._uploads.get(key)
+
     def get(self, return_id: str, *, shared_only: bool = False) -> OpenedReturn | None:
         """The opened return, optionally restricted to the ones shared with agents."""
         with self._lock:
@@ -397,7 +411,7 @@ class Workspace:
         A page drawn after the drafts last changed gets the same object back,
         so only the first page drawn after a change pays for the validation.
         One asked for while that validation runs — a page drawn while a drafted
-        override is validated, the open page listing the return — waits for it
+        override is validated, Home listing the return — waits for it
         and gets its result, rather than validating the same drafts beside it.
         ``progress`` is told how far that validation has got, when this call is
         the one that runs it.

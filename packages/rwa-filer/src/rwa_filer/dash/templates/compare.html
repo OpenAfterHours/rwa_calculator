@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% from "_macros.html" import open_fields, severity_chip %}
-{% block head_extra %}<link rel="stylesheet" href="/static/revision-review.css">{% endblock %}
+{% from "_macros.html" import severity_chip %}
+{% from "_open_form.html" import open_form, open_form_head %}
+{% block head_extra %}{% if not view %}{{ open_form_head() }}{% endif %}<link rel="stylesheet" href="/static/revision-review.css">{% endblock %}
 {% block title %}Revision review · {{ current.name }} — rwa-filer{% endblock %}
 {% block content %}
 {% set rid = current.return_id %}
@@ -31,11 +32,10 @@
     <p class="small muted" style="margin: 0">No other return is open. Open the other version here.</p>
     {% endif %}
   </section>
-  <form class="wide" method="post" action="/returns/{{ rid }}/compare" enctype="multipart/form-data">
-    {% call open_fields(values, modules, releases) %}
-    <div class="btn-row"><button class="btn btn-primary" type="submit">Open and compare</button><span class="small muted">The file opened becomes the earlier version; swap the two on the next page.</span></div>
-    {% endcall %}
-  </form>
+  <div class="wide">
+    {{ open_form(form, base, "Open and compare", drop="Drop the earlier version here", sample=false) }}
+    <p class="small muted">The file opened becomes the earlier version; swap the two on the next page.</p>
+  </div>
 </div>
 {% else %}
 {% set final = view.later.validation %}

@@ -270,10 +270,6 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent);
 .check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; }
 .command { padding: 10px 12px; border-radius: 8px; background: var(--panel2); font-size: 12.5px; color: var(--muted); }
 .command .mono { color: var(--fg); word-break: break-all; }
-.dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 180px; padding: 28px; border-radius: 14px; border: 2px dashed var(--line); background: var(--panel); text-align: center; }
-.dropzone .title { font-size: 18px; font-weight: 600; color: var(--strong); }
-.dropzone.dropping { border-color: var(--accent); background: var(--accent-soft); }
-.dropzone .refused { color: var(--fail); overflow-wrap: anywhere; }
 
 /* ---------- Rules ------------------------------------------ */
 .rule-list { display: flex; flex-direction: column; gap: 8px; }
@@ -355,11 +351,22 @@ table.data th[scope="row"] { width: 200px; font-size: 13px; font-weight: 500; }
 .draft-bottom form { margin-left: auto; }
 
 /* ---------- Progress of long work (task.html) --------------- */
-.task-count { display: flex; flex-direction: column; gap: 6px; }
-.task-count progress { width: 100%; height: 10px; appearance: none; border: 0; border-radius: 999px; background: var(--panel2); overflow: hidden; accent-color: var(--accent); }
-.task-count progress::-webkit-progress-bar { background: var(--panel2); border-radius: 999px; }
-.task-count progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
-.task-count progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+.task-page { --content-width: 84rem; }
+.task { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.task p { margin: 0; }
+.task [hidden] { display: none; }
+.task-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 40px; }
+.task-head > div { flex: 1 1 420px; min-width: 0; }
+.task-head h1 { overflow-wrap: anywhere; }
+.task-count { margin: 0; display: grid; justify-items: end; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.task-count strong { font: 600 clamp(36px, 4vw, 56px)/1 var(--font-display); letter-spacing: -.02em; color: var(--strong); }
+@media (max-width: 760px) { .task-count { justify-items: start; } }
+.task-picture { display: block; width: 100%; --unlit: var(--edge); --lit: #8fa3bf; }
+.t-light .task-picture { --lit: #7c8aa0; }
+.task progress { width: 100%; height: 10px; appearance: none; border: 0; border-radius: 999px; background: var(--panel2); overflow: hidden; accent-color: var(--accent); }
+.task progress::-webkit-progress-bar { background: var(--panel2); border-radius: 999px; }
+.task progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
+.task progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
 
 /* ---------- Breakdown: the cell split and who breaks it ---- */
 .breakdown { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 10px; border: 1px dashed var(--accent); background: var(--panel); }

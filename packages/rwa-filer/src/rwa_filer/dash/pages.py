@@ -1,15 +1,11 @@
 """
-The read-only pages: open a return, what to fix, its templates, its map, its rules.
+The read-only pages of an opened return: what to fix, its templates, its map, its rules.
 
 Pipeline position:
     browser  ->  these routes  ->  Workspace / dash.views / dash.grid
         ->  DashContext.render  ->  HTML
 
 Key responsibilities:
-- Open a return from an uploaded file or a path on this machine, with the
-  header a fact table needs, and say plainly why one could not be opened.
-  The reading and validating run as a dashboard task (``dash.tasks``): a
-  return that takes more than a moment shows its progress meanwhile.
 - Draw what is left to fix, the template viewer, the map and the rules of an
   opened return as a build would file it now: with the overrides drafted for it applied, and
   validated again once per change of them (``Workspace.working``).
@@ -30,12 +26,8 @@ References:
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from polars.exceptions import PolarsError
-from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import UploadFile
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
@@ -58,7 +50,7 @@ from rwa_filer.dash.context import (
     save_review,
 )
 from rwa_filer.dash.fix import COMPARISONS_SHOWN, entry_page, found_page, todo_page
-from rwa_filer.dash.forms import form_values, page_number, read_open_form
+from rwa_filer.dash.forms import page_number
 from rwa_filer.dash.grid import evidence_cells, template_grid
 from rwa_filer.dash.return_map import return_map
 from rwa_filer.dash.rule_exports import FailureReport, markdown, matched_traces, workbook
@@ -66,8 +58,6 @@ from rwa_filer.dash.security import served_securely
 from rwa_filer.dash.task_pages import follow
 from rwa_filer.dash.views import failed_rule_details, overview, rules_page
 from rwa_filer.progress import PHASE_READING, PHASE_RULES, PHASE_STRUCTURE
-from rwa_filer.readers.detail import breakdown_options
-from rwa_filer.release import release_packs, shipped_releases
 from rwa_filer.validate.review import SHOW_ALL, ReviewFilter
 
 if TYPE_CHECKING:
@@ -109,9 +99,6 @@ def routes(context: DashContext) -> list[Route]:
     )
     return [
         *sharing,
-        Route("/", pages.home, name="home"),
-        Route("/open", pages.open_return, methods=["POST"], name="open"),
-        Route("/open/breakdown-options", pages.breakdown_options, methods=["POST"]),
         Route("/returns/{return_id}", pages.fix, name="fix"),
         Route("/returns/{return_id}/find", pages.find, name="find"),
         Route("/returns/{return_id}/suggestions", pages.suggestions, name="suggestions"),
@@ -136,58 +123,6 @@ class ReturnPages:
 
     def __init__(self, context: DashContext) -> None:
         self.context = context
-
-    def home(self, request: Request) -> Response:
-        """The open page: the returns opened so far, and the form to open another."""
-        return self._home(request)
-
-    async def breakdown_options(self, request: Request) -> Response:
-        """Offer the actual reporting columns and group codes before validation."""
-        async with request.form() as form:
-            upload = form.get("file")
-            path = Path(str(form.get("path") or "")).expanduser()
-            column = str(form.get("breakdown") or "")
-            if isinstance(upload, UploadFile) and upload.filename:
-                source, suffix = upload.file, Path(upload.filename).suffix
-            else:
-                source, suffix = path, path.suffix
-            try:
-                options = await run_in_threadpool(breakdown_options, source, suffix.lower(), column)
-            except (OSError, ValueError, PolarsError) as exc:
-                return JSONResponse({"error": str(exc)}, status_code=400)
-        return JSONResponse(options)
-
-    async def open_return(self, request: Request) -> Response:
-        """Open the uploaded file, or the file at the given path, and show what there is to fix.
-
-        What the form itself gets wrong is refused at once; the reading and the
-        validation run as a task, whose progress is shown if it takes a while.
-        """
-        form = await request.form()
-        values = form_values(form)
-        share = self.context.mcp_token is not None and form.get("share_with_agent") == "on"
-        if share:
-            values["share_with_agent"] = "on"
-        try:
-            asked = await read_open_form(self.context.workspace, form)
-        except ValueError as exc:
-            return self._home(request, error=str(exc), values=values, status_code=400)
-        workspace = self.context.workspace
-
-        def work(progress: ProgressCallback) -> str:
-            opened = asked.open(workspace, progress)
-            workspace.triage(opened)
-            if share:
-                workspace.set_shared(opened.return_id, shared=True)
-            return f"/returns/{opened.return_id}"
-
-        def refused(request: Request, error: str, status_code: int) -> Response:
-            return self._home(request, error=error, values=values, status_code=status_code)
-
-        task = self.context.tasks.start(
-            f"Validating {asked.name}", work, phases=OPENING_PHASES, refused=refused
-        )
-        return await follow(self.context, request, task)
 
     async def share(self, request: Request) -> Response:
         """Share or withdraw a return through the authenticated dashboard."""
@@ -668,32 +603,6 @@ class ReturnPages:
             attribution = self.context.workspace.attribution(working, dimension, rule_ids=rule_ids)
             attribution = attribution.reviewed(working.current.validation, review)
         return cell_breakdown(working, cell, dimension, rule_ids, attribution)
-
-    def _home(
-        self,
-        request: Request,
-        *,
-        error: str | None = None,
-        values: dict[str, str] | None = None,
-        status_code: int = 200,
-    ) -> Response:
-        shipped = shipped_releases()
-        modules = sorted({info.module for version in shipped for info in release_packs(version)})
-        workspace = self.context.workspace
-        response = self.context.render(
-            request,
-            "open.html",
-            mcp_token=self.context.mcp_token,
-            status_code=status_code,
-            listed=[workspace.working(opened) for opened in workspace.returns()],
-            error=error,
-            values=values or {},
-            modules=modules,
-            releases=shipped,
-        )
-        if self.context.mcp_token is not None:
-            response.headers["Cache-Control"] = "no-store"
-        return response
 
 
 # =============================================================================

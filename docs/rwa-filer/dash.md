@@ -39,8 +39,8 @@ Start the dashboard with an empty workspace and an MCP endpoint on the same loca
 uvx rwa-filer ui --mcp
 ```
 
-1. On **Open a return**, expand **Connect agent**. In a local agent client that supports Streamable HTTP, add the displayed server URL and the displayed `Authorization` header. If the client asks for a bearer token, enter just the value after `Bearer `. The credential lasts for this dashboard session.
-2. Choose a file, tick **Share with agent** and select **Validate**. Once the file opens, the connected agent can discover it. You can also share a previously opened return from **What was checked** on its Fix page, and withdraw access there with **Stop sharing with agent**.
+1. On **Home**, choose **Connect an agent**. In a local agent client that supports Streamable HTTP, add the displayed server URL and the displayed `Authorization` header. If the client asks for a bearer token, enter just the value after `Bearer `. The credential lasts for this dashboard session.
+2. Choose **Check a return**, add a file, tick **Share with agent** and select **Validate**. Once the file opens, the connected agent can discover it. You can also share a previously opened return from **What was checked** on its Fix page, and withdraw access there with **Stop sharing with agent**.
 3. Ask “What blocks this return?” or “Does that rule still fail after my adjustment?” The agent can list shared returns, inspect the current verdict and findings, look up a rule’s failed evaluations, and read reported facts by cell address. Results identify the draft revision and any problem applying the adjustments. Findings, evaluations and facts are paged.
 
 The agent has read-only access to the selected returns. Tool responses go to the agent client and its configured model. Exiting the dashboard ends the connection.
@@ -91,41 +91,80 @@ The screenshots use a sample PRA001 return with two figures typed wrong in it.
 
     ![One figure to correct in the light theme: the form, and each check that fails because of it.](../assets/rwa-filer/dash/correct-light.png)
 
-**Open a return.** Choose a file, drop one anywhere on the box, or type the path
-of one on this machine. A
-fact table needs its header (entity, reference date, module); a workbook or an
-XBRL instance states its own, and anything entered on the form overrides it.
-**Identifier scheme** says what the entity identifier is: an LEI, or, for a
-firm that has none, its Firm Reference Number on the FCA register (the Bank of
-England's XBRL Filing Manual, rule 2.8). Left at its default, a fact table is
-filed under the LEI and a workbook or instance under the scheme it states. The
-Fix page shows the scheme beside the entity, and every context of a built
-instance names the entity under it. The form also names the taxonomy release to validate against; left at its
-default, it is the release live for the return's module. Returns you open stay
-listed until the dashboard is stopped.
+### Home
 
-Under **Reporting unit breakdown (optional)**, a fact table can be opened as a detail:
-several rows per cell, each saying in its own columns where it came from — a
-business unit, a source system, a journal. Name those columns, and optionally
-the column holding each line's own reference (see
+`rwa-filer ui` starts on **Home**, and the **Home** tab leads back to it. It lists five things to do:
+
+| Task | What it does |
+|------|--------------|
+| **Check a return** | Opens a file and shows what to fix |
+| **Start from a blank workbook** | Downloads the templates of a module as an Excel workbook, the one `rwa-filer template` writes. It needs the `excel` extra |
+| **Compare two versions** | Opens the later version, or picks one already open, then asks for the earlier one |
+| **Look up a rule** | Searches the published rules of a module, with no return open |
+| **Connect an agent** | Gives the address and the key for [a connected agent](#connect-an-agent-to-the-open-dashboard) |
+
+![Home: the five tasks, the box to drop a return on, and the returns this version can check.](../assets/rwa-filer/dash/home.png)
+
+**Add a file.** Drop it anywhere on the page, choose it, or type the path of one
+on this machine. If you have no return to hand, **Use the sample return** opens a
+made-up PRA001 return with three reporting units and two figures typed wrong.
+
+**Check its details.** The file is read before anything is validated, and Home
+shows what it says:
+
+- An **XBRL file** or a **workbook** states its own module, entity, reference date and currency.
+  They are shown, and **Change options** lets you override any of them.
+- A **CSV** or **Parquet** file states none of them, so they are fields to fill in.
+  **Validate** waits until the module, the entity and the reference date are there.
+
+**More options** holds the rest. **Identifier scheme** says what the entity
+identifier is: an LEI, or, for a firm that has none, its Firm Reference Number on
+the FCA register (the Bank of England's XBRL Filing Manual, rule 2.8). Left at its
+default, a CSV or Parquet file is filed under the LEI and a workbook or instance under
+the scheme it states. The Fix page shows the scheme beside the entity, and every
+context of a built instance names the entity under it. **Checked against** names
+the taxonomy release; the default is the release live for the return's module.
+
+![The sample return added: its details filled in, and its reporting units.](../assets/rwa-filer/dash/details.png)
+
+**Reporting units.** A CSV or Parquet file can have several rows per cell, each saying
+in its own columns where it came from: a business unit, a source system, a
+journal. Choose the column under **Reporting unit column**, or **Several
+columns…** to name more than one. A column called `reporting_unit` is chosen for
+you. **Rows to file** says which rows are the return:
+
+- **All of them, added up**, when the file has rows for the units only. The sum of a cell's
+  rows is the figure validated and filed.
+- **Only** one code, such as `Group`, when the file also has rows for the group. See
+  [a file with a supplied group](#files-with-a-supplied-group).
+
+The rows are kept, so Templates and Investigate can split any figure by those
+columns. **More options** also takes the column holding each line's own reference (see
 [A fact table with several rows per cell](index.md#a-fact-table-with-several-rows-per-cell)).
-The rows of a cell are added together, and the sum is the figure validated and
-filed; the rows are kept, so the Templates and Investigate pages can split any
-figure by those columns. A file opened without them can be broken down later
-from its Fix or Investigate page, which list the columns the file has that
-were not read.
+A file opened without its units can be broken down later from its Fix or
+Investigate page. XBRL files and workbooks have no reporting units.
+
+Returns you open stay listed on Home until the dashboard is stopped. With
+JavaScript off, every field shows at once and nothing is read before you validate.
 
 **While a return is validated.** A small return opens straight onto its
 Fix page. If the work is still going after a second, which a full PRA001 return
-always is, a progress page replaces the frozen form. It shows each step
-(reading the file, checking its structure, evaluating the published rules), a
-bar with how many of the rules are done, and how long the work has run. The page
-keeps itself up to date and moves on to the Fix page the moment the work ends,
-not at the next refresh. A page of the same return asked for while it is being
-validated waits for that validation rather than starting another. If the file
-cannot be opened, the reason appears on the Open page with the form still
+always is, a progress page follows it. It draws the return, one square for each
+figure, table by table; a figure that two templates share has a square in each. The squares light up from left to right as the published
+rules are evaluated: the part that is lit is the share of the rules done, and the
+count is beside it. It does not show which figures are wrong, because that is
+known only when the rules have run. A return of more than 6,000 figures has
+several to a square, and the page says how many.
+
+![The progress page partway through the rules, with that share of the return lit up.](../assets/rwa-filer/dash/checking.png)
+
+The page also shows each step (reading the file, checking its structure,
+evaluating the published rules) and how long the work has run. It moves on to the
+Fix page the moment the work ends. A page of the same return asked for while it is
+being validated waits for that validation rather than starting another. If the
+file cannot be opened, the reason appears on Home with the file and the form still
 filled in. You can leave the page meanwhile: the work is listed under **Under
-way** in the top bar until it ends. The same progress page appears when
+way** in the top bar until it ends. A progress page also appears when
 a return is opened against another release, when another version is opened to
 compare with, after an override is drafted or withdrawn (the return is
 validated again with it), and while a package is built.
@@ -367,9 +406,10 @@ page; the result is kept until the drafted overrides change. A return opened
 without breakdown columns shows the columns its file has and opens it again
 with the ones you pick.
 
-**Files with a supplied group.** On **Open a return**, find **Reporting unit breakdown** and
-use **Load choices from file**. Select the reporting-unit column, then choose
-the group code. The Fix page names the group used for validation and filing.
+#### Files with a supplied group
+
+On **Home**, add the file, choose its **Reporting unit column**, then choose the
+group's code under **Rows to file**. The Fix page names the group used for validation and filing.
 **Investigate** shows how each unit stands on the failed group checks and lists
 the text reported by the group and its units. The cell panel on Templates shows
 each unit's percentage, date or wording as supplied. Monetary cells also show

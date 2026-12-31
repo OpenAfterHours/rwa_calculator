@@ -161,6 +161,21 @@ def read_workbook(path: Path, header: ReturnHeader | None = None) -> CanonicalRe
     return CanonicalReturn.from_frame(resolved, frame)
 
 
+def read_workbook_header(path: Path) -> ReturnHeader | None:
+    """The header a workbook states, or ``None`` when it has none that is complete.
+
+    Raises:
+        ValueError: ``path`` is not a readable .xlsx workbook.
+    """
+    workbook = _load_workbook(path)
+    try:
+        return _read_header(workbook)
+    except ValueError:
+        return None
+    finally:
+        workbook.close()
+
+
 # =============================================================================
 # Public API — write
 # =============================================================================

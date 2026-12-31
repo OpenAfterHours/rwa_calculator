@@ -36,7 +36,7 @@
       </div>
     </details>
     {% else %}
-    <a class="tab" href="/"{% if section == "" %} aria-current="page"{% endif %}>Open a return</a>
+    <a class="tab" href="/"{% if section == "" %} aria-current="page"{% endif %}>Home</a>
     <a class="tab" href="/reference"{% if section == "reference" %} aria-current="page"{% endif %}>Taxonomies &amp; rules</a>
     {% if other_returns %}
     <details class="shell-menu" name="dash-menu"><summary class="tab">Opened this session</summary>
@@ -79,7 +79,7 @@
           {% endif %}
         </div>
         <div class="return-links">
-          <a href="/">Open a return</a>
+          <a href="/">Open another return</a>
           {% if other_returns %}<span class="small muted">Opened this session</span>{% endif %}
           {% for other in other_returns[:8] %}<a class="mono" href="/returns/{{ other.return_id }}">{{ other.name }}</a>{% endfor %}
         </div>
@@ -115,7 +115,7 @@
 </section>
 {% endif %}
 {% endif %}
-<main class="{{ 'bench' if full_width else 'page' }}" id="main" tabindex="-1">
+<main class="{% block main_class %}{{ 'bench' if full_width else 'page' }}{% endblock %}" id="main" tabindex="-1">
   {% block content %}{% endblock %}
   {% if not full_width %}
   <footer class="page-foot">

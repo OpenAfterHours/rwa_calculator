@@ -73,6 +73,10 @@ Changelog = "https://github.com/OpenAfterHours/rwa_calculator/blob/master/packag
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build]
+# The repository's .gitignore leaves out every .csv, and a build leaves out what it does.
+artifacts = ["src/rwa_filer/sample/*.csv"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/rwa_filer"]
 

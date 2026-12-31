@@ -159,6 +159,9 @@ PROBES: dict[str, InstallProbe] = {
             # The curated publisher-issue register, a second subdirectory of boe/data.
             "assert all(load_issues(version).file for version in shipped_releases())",
             "assert all(release_rulebooks(version) for version in shipped_releases())",
+            # The sample return: a .csv, which .gitignore rules out of a build unless asked for.
+            "from rwa_filer.sample import SAMPLE_PATH",
+            "assert SAMPLE_PATH.is_file()",
         ),
         commands=(
             ("rwa-filer", "--version"),

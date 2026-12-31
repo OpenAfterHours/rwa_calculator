@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% from "_open_form.html" import open_form, open_form_head %}
+{% block title %}rwa-filer{% endblock %}
+{% block head_extra %}{{ open_form_head() }}{% endblock %}
+{% block main_class %}page home{% endblock %}
+{% block content %}
+<div class="desk">
+  <div class="desk-tasks">
+    <header>
+      <h1>{{ "What do you want to do?" if listed else "Welcome to rwa-filer" }}</h1>
+      {% if not listed %}<p class="muted">Find what is wrong with a return before you file it.</p>{% endif %}
+    </header>
+    <nav aria-label="Tasks">
+      {% for item in tasks %}
+      <a href="/{{ '?task=' ~ item.key if not loop.first }}"{% if item.key == task_key %} aria-current="page"{% endif %}>{{ icon(item.icon, 24) }}<span><strong>{{ item.title }}</strong><span class="small muted">{{ item.says }}</span></span></a>
+      {% endfor %}
+    </nav>
+  </div>
+
+  <div class="desk-pane">
+    {% if error %}
+    <div class="callout callout-fail" role="alert" id="open-error">
+      <div class="body"><div class="title">The return could not be opened</div><p>{{ error }}</p></div>
+    </div>
+    {% endif %}
+
+    {% if task_key == "check" %}
+    {{ open_form(form, "/open", "Validate", drop="Drop another return here" if listed else "Drop your return here", small=listed | length > 0, can_share=can_share, sample=not listed) }}
+    {% if listed %}
+    <section class="open-now" aria-labelledby="open-now">
+      <h2 id="open-now">Open now</h2>
+      <ul>
+        {% for entry in listed %}
+        {% set item = entry.current %}
+        <li><a class="rule-item" href="/returns/{{ item.return_id }}">
+          <span class="who"><strong>{{ item.name }}</strong><span class="small muted">{{ item.ret.facts.height | count }} figures{% if entry.adjusted %}, with {{ entry.applied | length }} override{{ "s" if entry.applied | length != 1 }}{% endif %}</span></span>
+          <span class="what">{{ item.ret.header.module }}, {{ item.ret.header.reference_date | long_date }}</span>
+          <span class="how">{% if item.validation.is_submittable %}<span class="chip chip-pass">Submittable</span>{% else %}<span class="chip chip-fail">Blocked</span> <span class="small">{{ item.validation.blocking | length | count }} finding{{ "s" if item.validation.blocking | length != 1 }}</span>{% endif %}</span>
+          <span class="go">Open</span>
+        </a></li>
+        {% endfor %}
+      </ul>
+      <p class="small muted">They stay here until rwa-filer is stopped.</p>
+    </section>
+    {% else %}
+    <section class="can-check" aria-labelledby="can-check">
+      <h2 id="can-check">Returns it can check</h2>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th scope="col">Return</th><th scope="col">Module</th><th scope="col">Reference dates</th><th scope="col" class="num">Rules</th></tr></thead>
+          <tbody>{% for item in checked %}<tr><th scope="row">{{ item.name }}</th><td><a href="/reference/{{ item.module }}">{{ item.module }}</a></td><td>{{ item.dates }}</td><td class="num">{{ item.rules | count }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      <a class="see-all" href="/reference">See all {{ form.returns | length }} modules</a>
+    </section>
+    {% endif %}
+
+    {% elif task_key == "blank" %}
+    <header><h2>Start from a blank workbook</h2><p class="muted">One worksheet per table and sheet. Cells the taxonomy does not accept are shaded grey.</p></header>
+    <form method="get" action="/blank-workbook" class="desk-form">
+      <label class="field">Module
+        <select name="module">{% for item in form.returns %}<option value="{{ item.module }}">{{ item.module }}, {{ item.name }}</option>{% endfor %}</select>
+      </label>
+      <div class="btn-row"><button class="btn btn-primary btn-large" type="submit">Download the workbook</button></div>
+      <p class="small muted">A large module takes a few seconds to write. On the command line: <code class="mono">rwa-filer template --module PRA001 --out return.xlsx</code></p>
+    </form>
+
+    {% elif task_key == "compare" %}
+    <header><h2>Compare two versions</h2><p class="muted">Every cell that changed, why it changed, and which rules it fixed or broke.</p></header>
+    {% if listed %}
+    <section class="open-now" aria-labelledby="open-now">
+      <h3 id="open-now">Choose the later version</h3>
+      <ul>
+        {% for entry in listed %}
+        {% set item = entry.opened %}
+        <li><a class="rule-item" href="/returns/{{ item.return_id }}/compare">
+          <span class="who"><strong>{{ item.name }}</strong><span class="small muted">{{ item.ret.facts.height | count }} figures</span></span>
+          <span class="what">{{ item.ret.header.module }}, {{ item.ret.header.reference_date | long_date }}</span>
+          <span class="go">Compare</span>
+        </a></li>
+        {% endfor %}
+      </ul>
+      <p class="small muted">The next page asks for the earlier version. Not in the list? Open it here.</p>
+    </section>
+    {% else %}
+    <p>Open the later version first. The next page asks for the one to compare it with.</p>
+    {% endif %}
+    {% call open_form(form, "/open", "Open and compare", drop="Drop the later version here", small=true, can_share=can_share, sample=false) %}<input type="hidden" name="then" value="compare">{% endcall %}
+
+    {% elif task_key == "rule" %}
+    <header><h2>Look up a rule</h2><p class="muted">Search the rules this version carries. You do not need a return open.</p></header>
+    <form method="get" action="/reference" class="desk-form">
+      <label class="field">Module
+        <select name="module">{% for item in form.returns %}<option value="{{ item.module }}">{{ item.module }}, {{ item.name }}</option>{% endfor %}</select>
+      </label>
+      <label class="field">Rule <span class="hint">its ID, or words in its label</span>
+        <input type="search" name="q" placeholder="boe_b0736" spellcheck="false">
+      </label>
+      <div class="btn-row"><button class="btn btn-primary btn-large" type="submit">Search</button><a class="btn btn-large" href="/reference">Browse taxonomies and rules</a></div>
+    </form>
+
+    {% else %}
+    <header><h2>Connect an agent</h2><p class="muted">An agent such as Claude Desktop, GitHub Copilot or Codex can answer questions about a return you share with it.</p></header>
+    {% if mcp_token %}
+    <div class="desk-form">
+      <p>Add these to the agent as a Streamable HTTP MCP server.</p>
+      {% for label, value in [("Server URL", request.url_for("mcp")), ("Authorization header", "Bearer " ~ mcp_token)] %}
+      <div class="path-row"><label class="field">{{ label }}<input class="mono" type="text" readonly value="{{ value }}" spellcheck="false"></label><button class="btn with-js" type="button" data-copy>Copy</button></div>
+      {% endfor %}
+      <p class="small muted">The agent sees only the returns opened with “Share with agent” ticked, or shared afterwards on its Fix page. It cannot change them.</p>
+    </div>
+    <script>
+      document.querySelectorAll("[data-copy]").forEach(button => button.addEventListener("click", async () => {
+        const field = button.parentElement.querySelector("input");
+        field.select();
+        try {
+          await navigator.clipboard.writeText(field.value);
+          button.textContent = "Copied";
+        } catch {
+          button.textContent = "Press Ctrl+C";
+        }
+      }));
+    </script>
+    {% else %}
+    <div class="desk-form">
+      <p>This session was started without a connection for agents. Stop rwa-filer and start it again with:</p>
+      <pre class="expr">rwa-filer ui --mcp</pre>
+      <p class="small muted">Then come back here for the address and the key to give the agent. It sees only the returns you share.</p>
+    </div>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,122 @@
+{#- The form that opens a return, on Home and Compare.
+    Every field shows and works with scripts off. With them, ``open-form.js`` has a chosen file
+    read first, and shows what the file says, what it does not, and the rest only when asked. -#}
+{% from "_macros.html" import icon %}
+
+{#- What the head of a page with this form needs. The class is set before anything is drawn, so
+    what the script is about to put away is never seen. -#}
+{%- macro open_form_head() -%}
+<link rel="stylesheet" href="/static/home.css">
+<script>document.documentElement.classList.add("js");</script>
+{%- endmacro -%}
+
+{#- ``drop`` is what the box asks for. ``small`` is the form on a page that is first about
+    something else: one row to drop a file on.
+    A page may put fields of its own in it, by calling this with a body. -#}
+{%- macro open_form(form, action, button, drop="Drop your return here", small=false, can_share=false, sample=true) -%}
+{%- set values = form.values -%}
+<form class="open-form" method="post" action="{{ action }}" enctype="multipart/form-data" data-state="empty">
+  {{ caller() if caller }}
+  <input type="hidden" name="kept" value="{{ values.kept or '' }}">
+  {% if values.sample %}<input type="hidden" name="sample" value="{{ values.sample }}">{% endif %}
+  <section class="dropzone{{ ' slim' if small }}" aria-label="Choose a file">
+    {% if small %}{{ icon("check", 34) }}{% endif %}
+    <div class="says">
+      <h2 class="title"><span class="without-js">Choose a return</span><span class="with-js" data-drop-title>{{ drop }}</span></h2>
+      <p class="muted">XBRL, zip, Excel, CSV or Parquet. It is read on this machine.</p>
+    </div>
+    <div class="btn-row">
+      <label class="btn btn-primary pick{{ ' btn-large' if not small }}"><span>Choose a file</span><input type="file" name="file" accept=".parquet,.csv,.xlsx,.xbrl,.zip"></label>
+      <button class="btn with-js{{ ' btn-large' if not small }}" type="button" data-path-toggle aria-expanded="false">Type a path</button>
+      {% if sample %}<button class="btn-link" type="submit" name="sample" value="as-it-comes">Use the sample return</button>{% endif %}
+    </div>
+    {% if form.held %}<p class="without-js">Using <strong>{{ form.held }}</strong>, which is already here, unless another is chosen.</p>{% endif %}
+    <div class="path-row">
+      <label class="field">Path of a file on this machine
+        <input type="text" name="path" value="{{ values.path or '' }}" placeholder="/path/to/return.xbrl" spellcheck="false" class="mono">
+      </label>
+      <button class="btn with-js" type="button" data-path-open>Open</button>
+    </div>
+    {% if not small %}<p class="muted with-js">Next, you check or fill in the module, entity, date, currency and other options.</p>{% endif %}
+  </section>
+  <p class="refused" role="alert" data-drop-refused hidden></p>
+  <script src="/static/file-drop.js" defer></script>
+
+  <section class="chosen" aria-label="Details of the return">
+    <div class="file-card with-js">
+      {{ icon("file", 34) }}
+      <div><strong data-file-name></strong><div class="small muted" data-file-kind></div></div>
+      <button class="btn-link" type="button" data-clear>Choose another</button>
+    </div>
+    <p class="without-js">A CSV or Parquet file does not say what it is, so give its module, entity and reference date. XBRL and Excel files do: leave these empty, unless what the file says is wrong.</p>
+    <div class="option-groups" data-options>
+      <p class="with-js" data-file-says></p>
+      <dl class="told with-js" data-told></dl>
+      <div class="options" data-group="header">
+        <label class="field">Module
+          <select name="module">
+            <option value="">From the file</option>
+            {% for item in form.returns %}<option value="{{ item.module }}" data-rules="{{ item.rules | count }}" data-release="{{ item.publisher }} {{ item.release }}"{% if values.module == item.module %} selected{% endif %}>{{ item.module }}, {{ item.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="field">Entity <span class="hint">LEI, or FRN if none</span>
+          <input type="text" name="entity" value="{{ values.entity or '' }}" maxlength="40" spellcheck="false" class="mono">
+        </label>
+        <label class="field">Reference date
+          <input type="date" name="reference_date" value="{{ values.reference_date or '' }}">
+        </label>
+        <label class="field">Currency <span class="hint">GBP if empty</span>
+          <input type="text" name="currency" value="{{ values.currency or '' }}" maxlength="3" spellcheck="false" class="mono">
+        </label>
+      </div>
+      <div class="option-group" id="breakdown-fields" data-group="units">
+        <div><h3>Reporting units</h3><p class="small muted">Say which column holds them, to trace a break to one of them.<span class="without-js"> CSV and Parquet files only.</span></p></div>
+        <div class="options">
+          <label class="field">Reporting unit column
+            <input type="text" name="breakdown" value="{{ values.breakdown or '' }}" placeholder="reporting_unit" spellcheck="false" class="mono">
+          </label>
+          <label class="field">Rows to file <span class="hint without-js">the group's code</span>
+            <input type="text" name="group_code" value="{{ values.group_code or '' }}" placeholder="Group" spellcheck="false" class="mono">
+          </label>
+        </div>
+        <p class="small muted">If the file has rows for the group as well as for each unit, file only the group's. Otherwise every row is added up.</p>
+      </div>
+      <p class="small muted with-js" data-no-units hidden>This file has no reporting units. To trace a break to one, open a CSV or Parquet file with a column for them.</p>
+      <div class="option-group" data-group="more">
+        <div class="options">
+          <label class="field">Identifier scheme
+            <select name="entity_scheme">
+              <option value="">From the file, else LEI</option>
+              {% for scheme, name in entity_schemes %}<option value="{{ scheme }}"{% if values.entity_scheme == scheme %} selected{% endif %}>{{ name }}, {{ scheme }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="field">Checked against
+            <select name="taxonomy">
+              <option value="">The default release</option>
+              {% for release in form.releases %}<option value="{{ release }}"{% if values.taxonomy == release %} selected{% endif %}>Taxonomy {{ release }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="field" data-of-table>Line reference column <span class="hint">each line's ID</span>
+            <input type="text" name="line_ref" value="{{ values.line_ref or '' }}" placeholder="line_id" spellcheck="false" class="mono">
+          </label>
+          <label class="field" data-of-table>If a line reference repeats
+            <select name="on_repeat">
+              <option value="stop"{% if values.on_repeat != "keep-one" %} selected{% endif %}>Stop and list them</option>
+              <option value="keep-one"{% if values.on_repeat == "keep-one" %} selected{% endif %}>Keep one if the rows agree</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      {% if can_share %}
+      <label class="tick"><input type="checkbox" name="share_with_agent"{% if values.share_with_agent %} checked{% endif %}> Share with agent</label>
+      {% endif %}
+      <div class="btn-row">
+        <button class="btn btn-primary btn-large" type="submit" data-validate>{{ button }}</button>
+        <button class="btn btn-large with-js" type="button" data-more aria-expanded="false">More options</button>
+        <span class="small muted" data-note role="status">Structure first, then the published rules.</span>
+      </div>
+    </div>
+  </section>
+  <script src="/static/open-form.js" defer></script>
+</form>
+{%- endmacro -%}

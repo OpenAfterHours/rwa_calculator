@@ -204,6 +204,17 @@ def read_instance(
     )
 
 
+def read_instance_header(source: Path | bytes) -> tuple[ReturnHeader, int]:
+    """The header an instance states, and how many facts it holds. Its facts are not placed.
+
+    Raises:
+        InstanceFormatError: as ``read_instance``, whose answer this is part of.
+    """
+    document = parse_document(read_content(source))
+    release = _release_for(document.schema_refs, None, None, None)
+    return _header(document, release.pack), len(document.facts)
+
+
 # =============================================================================
 # Private helpers — the header and the pack
 # =============================================================================

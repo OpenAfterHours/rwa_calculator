@@ -67,7 +67,9 @@ def test_the_form_has_every_part_the_scripts_look_for(page: str, client: TestCli
     form = _form(page)
 
     # Assert
-    assert len(parts) > 10 and len(groups) == 3 and len(fields) > 10
+    assert len(parts) > 10
+    assert len(groups) == 3
+    assert len(fields) > 10
     assert [part for part in parts | groups | fields if part not in form] == []
 
 

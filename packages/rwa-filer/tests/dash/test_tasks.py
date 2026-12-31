@@ -196,7 +196,8 @@ def test_the_pages_script_is_told_when_there_is_a_page_to_go_to(
     ended = eager.get(address, follow_redirects=False)
 
     # Assert
-    assert ended.status_code == 303 and ended.headers["location"].startswith("/returns/")
+    assert ended.status_code == 303
+    assert ended.headers["location"].startswith("/returns/")
 
 
 def test_the_progress_page_has_every_part_its_script_looks_for(

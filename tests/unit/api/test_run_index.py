@@ -9,6 +9,7 @@ parquet must all miss.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+import rwa_calc
 from rwa_calc.api import run_index
 from rwa_calc.api.models import CalculationResponse, PerformanceMetrics, SummaryStatistics
 from rwa_calc.contracts.bundles import OutputFloorSummary
@@ -585,3 +587,41 @@ def test_a_damaged_entry_is_still_a_warning(tmp_path, data_dir, response, caplog
     (record,) = caplog.records
     assert record.levelno == logging.WARNING
     assert "skipping malformed run-index entry" in record.getMessage()
+
+
+@pytest.mark.parametrize("saved_version", ["0.4.0", None])
+def test_a_run_another_version_calculated_is_kept_but_not_reused(
+    tmp_path, data_dir, response, saved_version
+):
+    """The rules can change between releases: the same inputs need a new calculation."""
+
+    def calculated_by_another_version(entry: dict) -> None:
+        if saved_version is None:  # Saved before the version was recorded.
+            del entry["response"]["calculator_version"]
+        else:
+            entry["response"]["calculator_version"] = saved_version
+
+    fingerprint = _fingerprint(data_dir)
+    _persist_then_edit(tmp_path / "state", fingerprint, response, calculated_by_another_version)
+
+    run_index.configure_persistence(tmp_path / "state")
+
+    assert run_index.find_reusable(fingerprint) is None
+    # Its results page still opens, and the form can say why it is not offered.
+    (kept,) = run_index.entries()
+    assert kept.run_id == "run-old"
+    assert kept.response.calculator_version == saved_version
+    assert run_index.find_latest_for_params(fingerprint) == kept
+
+
+def test_calculating_again_replaces_a_run_another_version_calculated(data_dir, response):
+    fingerprint = _fingerprint(data_dir)
+    older = dataclasses.replace(response, calculator_version="0.4.0")
+    run_index.register_calculation(fingerprint, "run-old", older)
+
+    run_index.register_calculation(fingerprint, "run-new", response)
+
+    hit = run_index.find_reusable(fingerprint)
+    assert hit is not None
+    assert hit.run_id == "run-new"
+    assert hit.response.calculator_version == rwa_calc.__version__

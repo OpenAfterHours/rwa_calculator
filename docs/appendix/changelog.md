@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The web UI no longer prints a `skipping malformed run-index entry` warning and a traceback for each run that an earlier release saved. The first start after the upgrade says in one line how many saved runs cannot be reused. They were already left out, and still are: run the calculation again to see its results. A damaged entry is still a warning.
+- **A reconciliation no longer reuses a run that another version of rwa-calc calculated.** After an upgrade the form still offered the run saved before it, ticked, although a release can change a figure for the same inputs (0.5.0 raised RWA for some). Each saved run now records the version that made it. A run from another version, or one saved before this release, is calculated again and the form says why; its results page still opens. `POST /api/reconcile` answers 422 when `run_id` names such a run, and `run_batch` recalculates it. If you reconciled with the box ticked soon after an upgrade, run that reconciliation again. [Reusing a calculation](../user-guide/interactive-ui.md#reconciliation)
 
 ---
 

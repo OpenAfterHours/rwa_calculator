@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 
+from rwa_calc import __version__
+
 if TYPE_CHECKING:
     from rwa_calc.analysis.legacy_ledger import LedgerCoverage, LegacyLedgerSource
     from rwa_calc.api.export import ExportResult
@@ -206,6 +208,9 @@ class CalculationResponse:
             calculated for (multi-entity submissions); None for an un-scoped run.
         reporting_basis: The consolidation basis of the run, as the string value
             of the ``ReportingBasis`` enum (e.g. "consolidated"); None when unset.
+        calculator_version: The rwa-calc version that calculated the run. A run
+            reloaded from disk keeps the version it was saved with; None when it
+            was saved before the version was recorded.
     """
 
     success: bool
@@ -222,6 +227,7 @@ class CalculationResponse:
     reporting_entity: str | None = None
     reporting_basis: str | None = None
     reporting_evidence: ReportingEvidence | None = None
+    calculator_version: str | None = __version__
 
     def scan_results(self) -> pl.LazyFrame:
         """Lazy-scan the results parquet file."""

@@ -24,6 +24,7 @@ own — see the fixture docstrings for what is and is not shared.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import date
 from decimal import Decimal
@@ -35,7 +36,7 @@ from fastapi.testclient import TestClient
 
 from rwa_calc.api import create_api_app, run_index
 from rwa_calc.api.models import CalculationResponse, SummaryStatistics
-from rwa_calc.api.rest import register_run_with_id
+from rwa_calc.api.rest import get_run, register_run_with_id
 from rwa_calc.api.service import CreditRiskCalc
 from rwa_calc.reporting.corep.templates import C07_00_TOTAL_SHEET_KEY
 from rwa_calc.ui.views.reconciliation import DEFAULT_MAPPING_TOML
@@ -1070,6 +1071,23 @@ def test_reconcile_with_mismatched_run_is_422(
 
     assert resp.status_code == 422
     assert "framework" in resp.json()["detail"]
+
+
+def test_reconcile_with_a_run_another_version_calculated_is_422(
+    client: TestClient, recon_data_dir: str, recon_run_id: str
+) -> None:
+    # A run reloaded after an upgrade can carry figures this release calculates
+    # differently: naming it must not reconcile them as today's.
+    current = get_run(recon_run_id)
+    assert current is not None
+    register_run_with_id("run-old", dataclasses.replace(current, calculator_version="0.4.0"))
+    body = _reconcile_body(recon_data_dir)
+    body["run_id"] = "run-old"
+
+    resp = client.post("/api/reconcile", json=body)
+
+    assert resp.status_code == 422
+    assert "rwa-calc 0.4.0" in resp.json()["detail"]
 
 
 def test_reconcile_with_failed_run_id_is_422(client: TestClient, tmp_path: Path) -> None:

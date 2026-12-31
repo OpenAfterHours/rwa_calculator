@@ -1617,7 +1617,7 @@ def _calculator_context(
         "error": error,
     }
     # A fresh matching run gets a non-blocking "view its results" banner (the
-    # template ignores the data_changed key — a will-recompute note would be
+    # template ignores the other keys — a will-recompute note would be
     # noise on a page whose whole purpose is to run the calculation). The reuse
     # lookup carries the reporting scope so a scoped form only ever matches a run
     # of the same scope (never an unscoped run over the same data).
@@ -1741,16 +1741,17 @@ def _calculation_reuse_context(
 ) -> dict:
     """The reuse block for the reconciliation form, from the form's effective values.
 
-    ``reusable_run`` (a fresh, still-valid matching run -> the reuse checkbox) and
-    ``data_changed`` (the same calculation ran before but an input file changed ->
-    a passive will-recompute note) are mutually exclusive; both falsy means no
-    matching run is known at all. An unparseable date just means no reuse offer.
+    ``reusable_run`` (a fresh, still-valid matching run -> the reuse checkbox),
+    ``other_version`` (the same calculation was last made by the version it names)
+    and ``data_changed`` (it ran before but an input file changed) are mutually
+    exclusive; the last two each give a passive will-recompute note. All falsy
+    means no matching run is known at all. An unparseable date just means no reuse offer.
 
     The reporting scope is folded into the fingerprint so a scoped form only
     matches a run of the same scope — a scoped form must never offer to reuse an
     unscoped run over the same data (nor vice versa).
     """
-    no_reuse = {"reusable_run": None, "data_changed": False}
+    no_reuse = {"reusable_run": None, "other_version": None, "data_changed": False}
     try:
         parsed_date = date.fromisoformat(reporting_date)
     except ValueError:
@@ -1766,16 +1767,18 @@ def _calculation_reuse_context(
     )
     fresh = run_index.find_reusable(fingerprint)
     if fresh is not None:
-        return {
+        return no_reuse | {
             "reusable_run": {
                 "run_id": fresh.run_id,
                 "completed_at": fresh.completed_at.strftime("%Y-%m-%d %H:%M"),
             },
-            "data_changed": False,
         }
-    if run_index.find_latest_for_params(fingerprint) is not None:
-        return {"reusable_run": None, "data_changed": True}
-    return no_reuse
+    latest = run_index.find_latest_for_params(fingerprint)
+    if latest is None:
+        return no_reuse
+    if (version := run_index.other_version(latest.response)) is not None:
+        return no_reuse | {"other_version": version}
+    return no_reuse | {"data_changed": True}
 
 
 def _reconciliation_result(

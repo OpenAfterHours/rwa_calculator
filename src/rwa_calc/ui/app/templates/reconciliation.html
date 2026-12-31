@@ -67,6 +67,9 @@ engine fix.</p>
       Untick to recompute from the source data.
     </label>
   </div>
+  {% elif other_version %}
+  <div class="callout info">This calculation was last made by {{ other_version }}, not the
+  version you are running, so it will be recomputed.</div>
   {% elif data_changed %}
   <div class="callout info">Input data has changed since the last matching calculation —
   it will be recomputed.</div>

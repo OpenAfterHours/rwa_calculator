@@ -30,6 +30,10 @@ Design notes:
   ``/results/{run_id}`` page may still be serving them); orphaned directories
   under the runs root are swept at the NEXT ``configure_persistence`` call,
   when nothing can reference them.
+- A run another version of rwa-calc calculated is never reused: the rules can
+  change between releases, so the same inputs need a new calculation. It stays
+  indexed, so its results page still opens and the form can say why it is not
+  offered. Two source checkouts of the same version are not told apart.
 - Freshness verification stays here; ``CreditRiskCalc.reconcile`` deliberately
   trusts the response it is handed (see api/service.py).
 """
@@ -51,6 +55,7 @@ from typing import Any
 
 from polars.exceptions import PolarsError
 
+from rwa_calc import __version__
 from rwa_calc.api.models import APIError, CalculationResponse, SummaryStatistics
 from rwa_calc.contracts.bundles import OutputFloorSummary
 from rwa_calc.reporting.evidence import ReportingEvidence
@@ -212,12 +217,16 @@ def find_reusable(fingerprint: CalculationFingerprint) -> ReusableRun | None:
 
     The caller computes *fingerprint* from the current request parameters and
     the current on-disk data, so a hit means: identical parameters AND no input
-    file changed since the indexed run started. The cached results parquet must
+    file changed since the indexed run started. This version of rwa-calc must
+    have calculated it (see ``other_version``). The cached results parquet must
     also still exist — cache cleanup outside our control must degrade to a
     recompute, never an error.
     """
     entry = _INDEX.get(fingerprint)
     if entry is None:
+        return None
+    if (version := other_version(entry.response)) is not None:
+        logger.debug("run %s was calculated by %s; not reusable", entry.run_id, version)
         return None
     if not Path(entry.response.results_path).exists():
         logger.debug("run %s results parquet vanished; not reusable", entry.run_id)
@@ -230,7 +239,8 @@ def find_latest_for_params(fingerprint: CalculationFingerprint) -> ReusableRun |
     data signature, or None.
 
     A hit here when ``find_reusable`` misses means "you have run this exact
-    calculation before, but the input data changed since" — the UI shows a
+    calculation before, but another version of rwa-calc made it, or the input
+    data changed since" (``other_version`` tells which) — the UI shows a
     passive will-recompute note instead of a reuse option. Never reuse a run
     returned by this lookup.
     """
@@ -240,6 +250,15 @@ def find_latest_for_params(fingerprint: CalculationFingerprint) -> ReusableRun |
     if not candidates:
         return None
     return max(candidates, key=lambda entry: entry.completed_at)
+
+
+def other_version(response: CalculationResponse) -> str | None:
+    """Name the version that calculated *response*, or None when it is this one."""
+    if response.calculator_version == __version__:
+        return None
+    if response.calculator_version is None:
+        return "an earlier version of rwa-calc"
+    return f"rwa-calc {response.calculator_version}"
 
 
 def entries() -> list[ReusableRun]:
@@ -451,6 +470,7 @@ def _entry_to_raw(fingerprint: CalculationFingerprint, entry: ReusableRun) -> di
             ),
             "reporting_entity": response.reporting_entity,
             "reporting_basis": response.reporting_basis,
+            "calculator_version": response.calculator_version,
         },
     }
 
@@ -524,6 +544,9 @@ def _entry_from_raw(raw: dict) -> tuple[CalculationFingerprint, ReusableRun]:
         # ``.get`` — same backward-compat reason as the fingerprint fields above.
         reporting_entity=resp_raw.get("reporting_entity"),
         reporting_basis=resp_raw.get("reporting_basis"),
+        # ``.get`` — None (unknown) for a run saved before this was recorded, never
+        # the field's default, which is the version running now.
+        calculator_version=resp_raw.get("calculator_version"),
     )
     entry = ReusableRun(
         run_id=raw["run_id"],

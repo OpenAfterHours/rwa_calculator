@@ -49,10 +49,10 @@ from rwa_calc.reporting.filing.canonical import (
     FILING_TAXONOMY,
     build_canonical_return,
 )
-from rwa_filer.model import ReturnHeader
+from rwa_filer.model import DECIMALS_EXACT, ReturnHeader
 from rwa_filer.release import resolve_release
 from rwa_filer.taxonomy.pack import TaxonomyPack
-from rwa_filer.validate.returns import validate_return
+from rwa_filer.validate.structure import check_structure
 
 REFERENCE_DATE = dt.date(2027, 3, 31)
 FRAMEWORK = "BASEL_3_1"
@@ -272,7 +272,7 @@ def test_the_generated_template_files_with_nothing_left_over(
     mapping = build_canonical_return(bundle, header, pack=pack)
     findings = [
         finding
-        for finding in validate_return(mapping.canonical, pack).structure
+        for finding in check_structure(mapping.canonical, pack, monetary_decimals=DECIMALS_EXACT)
         if TABLE in finding.subject
     ]
 

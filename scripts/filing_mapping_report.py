@@ -117,10 +117,11 @@ from rwa_calc.reporting.filing.canonical import (  # noqa: E402
 )
 from rwa_filer.boe.catalogue import SEVERITY_ERROR  # noqa: E402
 from rwa_filer.boe.engine import STATUS_FAIL  # noqa: E402
-from rwa_filer.model import ReturnHeader  # noqa: E402
+from rwa_filer.model import DECIMALS_EXACT, ReturnHeader  # noqa: E402
 from rwa_filer.release import resolve_release  # noqa: E402
 from rwa_filer.rules.catalogue import FRAMEWORK_BASEL_3_1  # noqa: E402
 from rwa_filer.validate.returns import validate_return  # noqa: E402
+from rwa_filer.validate.structure import check_structure  # noqa: E402
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -258,8 +259,13 @@ def observe_filing(corep: COREPTemplateBundle) -> FilingObservation:
         "template", "sheet", "row", "column", "reason"
     ).iter_rows():
         unplaced.setdefault((template, reason), set()).add((sheet, row, column))
+    # As exact figures: a filer's two cells may differ by rounding, and ours may
+    # not. The calculator holds one number for a data point, so a pound between
+    # two of its templates is a defect, not a rounding.
     structure = {}
-    for finding in validation.structure:
+    for finding in check_structure(
+        mapping.canonical, filing_pack(), monetary_decimals=DECIMALS_EXACT
+    ):
         key = f"{finding.code}|{finding.subject}"
         structure[key] = max(structure.get(key, 0), _offending_facts(finding.actual))
     if validation.report is None:

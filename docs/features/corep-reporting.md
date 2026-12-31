@@ -240,7 +240,9 @@ and the EBA validation rules with the PRA's rendering of the template for C 02.0
     value for a data point. That is settled when the return is put in the taxonomy's
     coordinates, for every data point shown in more than one cell and not only this one:
     cells that agree to eleven significant figures are filed with one value, and cells that
-    do not are left as generated, so the structure check refuses the return (`STR007`).
+    do not are left as generated. The structure check then refuses the return (`STR007`), or,
+    where the difference is within the accuracy the amounts are filed to, warns of it
+    (`STR016`).
     The same holds for the SA rows, which are one data point each with an OF 07.00 sheet.
 
 !!! note "The engine's floor and the template's floor are the same whole-book max"

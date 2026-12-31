@@ -1526,9 +1526,9 @@ The JSON report lists the same templates under `summary.templates_missing`, each
 with its rules and the reported templates they read.
 
 `validate_return` adds the structure findings. All are Errors: the regulator
-rejects a file that has any of them. Three Warnings about the return stand apart
-from them and never block: `STR011` (in `release_findings`), `STR014` and
-`STR015` (in `advisories`). The dashboard lists them under **To double-check**.
+rejects a file that has any of them. Four Warnings about the return stand apart
+from them and never block: `STR011` (in `release_findings`), and `STR014`,
+`STR015` and `STR016` (in `advisories`). The dashboard lists them under **To double-check**.
 Each finding names the first five facts in its message; `Finding.positions`
 holds every one, uncapped, with what it holds and, where it differs fact by
 fact, what is wrong with it. A fact an XBRL instance
@@ -1543,7 +1543,7 @@ dimension members, or the context it is in) instead of coordinates.
 | `STR004` | A fact's open-axis member is not one the table accepts, or a row of an open-row table has a key that is missing or of the wrong type. |
 | `STR005` | The same cell is reported more than once, or two rows of an open-row table carry the same key. |
 | `STR006` | A value is not of the cell's type, for example a fraction in a whole-number cell; or a cell that takes one of a list of choices holds something that cannot be written as one. Such a cell takes a member of its list, by its code (`x1`) or its qualified name (`eba_ZZ:x1`); free text, or a qualified name in a namespace the taxonomy does not declare, is the finding, and each cell's detail gives what it holds and the choices it takes. A qualified name in a declared namespace is written as given (`STR015`). Also a date that is not `YYYY-MM-DD`, a cell that holds both a number and text, and text with a character no XML file can hold or that stands for a byte the source could not be read as. |
-| `STR007` | One data point is reported in two cells with different values. |
+| `STR007` | One data point is reported in two cells with values further apart than rounding allows. See [One figure in two templates](#one-figure-in-two-templates). |
 | `STR008` | The header is invalid: the identifier scheme is not one the Bank of England accepts (`http://standards.iso.org/iso/17442` or `LEI` for an LEI, `http://www.fca.org.uk/register` for an FRN; Filing Manual rule 2.8), an identifier under the LEI scheme is not a valid LEI, one under the register is not a six- or seven-digit FRN, the currency is not an ISO 4217 code, or the module is unknown. |
 | `STR009` | The return carries no facts. |
 | `STR010` | The return declares its filing indicators, and one of them is not a template of the module, or a fact sits in a template not declared as reported. |
@@ -1552,9 +1552,45 @@ dimension members, or the context it is in) instead of coordinates.
 | `STR013` | An amount in its currency of denomination sits in a row that does not say which currency that is. |
 | `STR014` | Warning. A percentage is over 1,250%, so it may have been multiplied by 100: 45% is `0.45`. |
 | `STR015` | Warning. A cell that takes one of a list of choices holds a qualified name of the taxonomy that is not on its list. It is written as given, and an XBRL processor refuses a member outside the cell's domain. |
+| `STR016` | Warning. One data point is reported in two cells with values that differ by rounding alone. The file holds one of them, and the finding says which. See [One figure in two templates](#one-figure-in-two-templates). |
 
 Each fact is reported once, against its root cause. A fact in an unknown table
 is `STR001` only; it is not also reported as an unknown cell.
+
+#### One figure in two templates
+
+The taxonomy makes some cells of different templates one data point: the total of
+one template is a row of another. The file holds one fact for it, so the cells
+must give one figure. When each template was added up or rounded separately, they
+can differ by a penny or a pound.
+
+Two amounts may differ by as much as their rounding explains, which is the
+allowance the regulator's own rules give two figures they require to be equal
+(Filing Manual rule 2.18). Each amount is taken to be within half a unit of its
+last stated digit, so the allowance follows from the `decimals` of the two cells:
+
+| `decimals` of both cells | Stated to | The cells may differ by |
+|--------------------------|-----------|-------------------------|
+| `-3` | thousands | 1,000 |
+| `0` | units | 1 |
+| `2` | pence | 0.01 |
+| exact (`INF` in an XBRL file) | exact | nothing |
+
+A source with no `decimals`, such as a CSV file without that column, takes the
+accuracy the return is checked at: thousands, unless `--monetary-decimals` says
+otherwise. To hold the two cells closer together, state the accuracy your figures
+really have, in a `decimals` column or with `--monetary-decimals 0` or `2`.
+
+- **Within the allowance**, the return is not blocked. `STR016` names each cell,
+  the value filed and the difference. The value filed is the one stated most
+  accurately; where the cells state the same accuracy, it is the first in
+  template order. The published rules are run on that value, in every cell that
+  shows the data point, so the verdict on the return is the verdict on its file.
+- **Further apart**, each cell is a `STR007` and the return is blocked.
+
+Only amounts have the allowance. Two different percentages, counts, dates or
+choices for one data point are always `STR007`, and so are two values for one
+cell, which is also a repeated cell (`STR005`).
 
 A structure finding stops `build` and `build_filing` from writing a file unless
 they are told to write it regardless (`--force`; `allow_structure_findings=True`

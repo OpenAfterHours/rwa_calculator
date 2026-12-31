@@ -134,8 +134,8 @@ def _key_value(key: OpenKey) -> str:
 def test_a_data_point_given_two_values_is_refused_naming_both_cells(pack: TaxonomyPack) -> None:
     # Arrange — T05.00.01.01 and T05.00.01.02 show one data point; here they disagree.
     clashing = ret(
-        ("T05.00.01.01", None, None, "0010", "0010", 9.0),
-        ("T05.00.01.02", None, None, "0010", "0010", 8.0),
+        ("T05.00.01.01", None, None, "0010", "0010", 9_000.0),
+        ("T05.00.01.02", None, None, "0010", "0010", 7_000.0),
     )
 
     # Act
@@ -145,7 +145,7 @@ def test_a_data_point_given_two_values_is_refused_naming_both_cells(pack: Taxono
     # Assert — both cells and both values, so either can be corrected.
     message = str(refusal.value)
     assert "T05.00.01.01[r0010][c0010]" in message and "T05.00.01.02[r0010][c0010]" in message
-    assert "9" in message and "8" in message
+    assert "9000" in message and "7000" in message
 
 
 def test_a_choice_that_cannot_be_written_is_refused_naming_its_cell(pack: TaxonomyPack) -> None:

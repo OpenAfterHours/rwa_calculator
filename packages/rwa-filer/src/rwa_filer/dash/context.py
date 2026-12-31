@@ -46,6 +46,7 @@ from rwa_filer.validate.structure import (
     FINDING_INCONSISTENT_DATAPOINT,
     FINDING_MONETARY_ACCURACY,
     FINDING_PERCENTAGE_SCALE,
+    FINDING_ROUNDED_DATAPOINT,
     FINDING_VALUE_TYPE,
 )
 from rwa_filer.workflow.triage import KIND_CORRECT
@@ -82,6 +83,7 @@ FINDINGS_ON_THE_GRID: Final = frozenset(
         FINDING_DENOMINATION_CURRENCY,
         FINDING_PERCENTAGE_SCALE,
         FINDING_CHOICE_NOT_LISTED,
+        FINDING_ROUNDED_DATAPOINT,
     }
 )
 #: Seconds a form that starts long work waits for it before sending the person

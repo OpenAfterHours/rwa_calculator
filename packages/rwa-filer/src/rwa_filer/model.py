@@ -59,6 +59,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING, Final
 
 import polars as pl
@@ -312,6 +313,18 @@ def filed_decimals(stated: int | None, data_type: str, *, monetary: int, percent
     if stated is not None:
         return stated
     return monetary if data_type == "monetary" else percentage
+
+
+def rounding_allowance(decimals: int) -> Decimal:
+    """How far a number stated to ``decimals`` may be from its true value.
+
+    ``10^(-decimals) / 2`` (Filing Manual rule 2.18) — zero for a figure stated
+    to be exact. The rule engine compares by it, and the structure check decides
+    by it whether two cells of one data point give the same figure.
+    """
+    if decimals >= DECIMALS_EXACT:
+        return Decimal(0)
+    return Decimal((0, (5,), -decimals - 1))
 
 
 # =============================================================================

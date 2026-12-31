@@ -165,7 +165,7 @@ The buttons beside it show one kind of break at a time:
 | **To correct** | One figure explains several breaks. See [How a figure is named](#how-a-figure-is-named) |
 | **Not accepted** | The taxonomy has no place for something in the return, so it cannot be filed as it is |
 | **To look into** | A published Error fails, and the return alone does not show which of its figures is wrong |
-| **To double-check** | Something that does not block the return, and that no published rule reports, looks wrong: a percentage over 1,250%, a choice that is not on the cell's list, a reference date outside the taxonomy release, or a file that does not follow a Filing Manual recommendation |
+| **To double-check** | Something that does not block the return, and that no published rule reports, looks wrong: a percentage over 1,250%, a choice that is not on the cell's list, two templates that give one figure with a rounding difference, a reference date outside the taxonomy release, or a file that does not follow a Filing Manual recommendation |
 | **Rule looks wrong** | A [known issue](index.md#known-issues-with-the-published-rules) explains the break: the published rule looks wrong, not the figures |
 | **To explain** | A published Warning fails. It does not stop the submission, but the regulator expects a reason |
 

@@ -56,6 +56,12 @@ CLEAN_CSV = "table,sheet,row,column,value\nOF07.00.01.01,0008,0010,0010,0\n"
 #: The cell of DOUBTFUL that looks wrong, and the return itself.
 DOUBTED_CELL = ("C34.01.01.01", None, None, "0050", "0030")
 DOUBTFUL_CSV = f"{CLEAN_CSV}C34.01.01.01,,0050,0030,45\n"
+#: The Standardised Approach total, two pence apart in the two templates that show it.
+ROUNDED_CSV = (
+    "table,sheet,row,column,value\n"
+    "OF02.00.01.01,,0050,0010,400000.00\n"
+    "OF07.00.01.01,0001,0010,0220,400000.02\n"
+)
 REFERENCE_DATE = "2027-03-31"
 #: The form fields a fact table needs.
 HEADER_FORM = {"entity": VALID_LEI, "reference_date": REFERENCE_DATE, "module": "PRA001"}

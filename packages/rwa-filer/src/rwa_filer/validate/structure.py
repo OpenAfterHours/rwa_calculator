@@ -17,6 +17,10 @@ Key responsibilities:
 - Catch the conditions the regulator's gateway rejects a whole file for and
   that no published arithmetic rule looks at: a figure in a greyed-out cell, the
   same cell reported twice, one data point reported with two different values.
+- Tell a rounding difference from a disagreement. Two cells of one data point may
+  differ by what their stated accuracy allows, and no more: the file then holds
+  one of the two values, a Warning says which, and the rules are run on it
+  (``settled_datapoints``).
 - Report here, as a finding with its cells, everything the XBRL writer would
   otherwise refuse to write. The writer runs last — on a return with a broken
   rule, only once the rule breaks are overridden — and its refusal is an
@@ -53,10 +57,12 @@ References:
 from __future__ import annotations
 
 import logging
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Context, Decimal, localcontext
 from typing import TYPE_CHECKING, Final
 
 import polars as pl
@@ -67,6 +73,8 @@ from rwa_filer.model import (
     FRN_SCHEME,
     LEI_SCHEME,
     LEI_SCHEMES,
+    filed_decimals,
+    rounding_allowance,
 )
 from rwa_filer.rules.catalogue import SEVERITY_ERROR, SEVERITY_WARNING
 from rwa_filer.taxonomy.pack import DIMENSION_EXPLICIT, Table
@@ -106,7 +114,8 @@ FINDING_DUPLICATE_FACT: Final = "STR005"
 #: A fact's value is not of the metric's type, or is not one of the choices an
 #: enumeration cell can be written with.
 FINDING_VALUE_TYPE: Final = "STR006"
-#: One data point is reported in two cells with different values.
+#: One data point is reported in two cells with values further apart than their
+#: rounding allows.
 FINDING_INCONSISTENT_DATAPOINT: Final = "STR007"
 #: The header is not something the regulator accepts.
 FINDING_HEADER_INVALID: Final = "STR008"
@@ -132,6 +141,9 @@ FINDING_PERCENTAGE_SCALE: Final = "STR014"
 #: the list is the publisher's workbook's, which on a few cells is not the
 #: taxonomy's own.
 FINDING_CHOICE_NOT_LISTED: Final = "STR015"
+#: One data point is reported in two cells with values that differ by rounding
+#: alone. A WARNING: the file holds one of them, and the finding says which.
+FINDING_ROUNDED_DATAPOINT: Final = "STR016"
 
 
 #: The findings about a fact that has nothing to be written as, each with why,
@@ -167,6 +179,15 @@ MAX_CHOICES: Final = 8
 
 #: Working column that identifies one input fact through the joins.
 _FACT_INDEX: Final = "_fact"
+#: Working columns on the cells of a data point settled on one value
+#: (``_shared_points``): the value and ``decimals`` filed, the cell they are of,
+#: and how far this cell's own value is from the one filed.
+_FILED_VALUE: Final = "_filed_value"
+_FILED_DECIMALS: Final = "_filed_decimals"
+_FILED_FROM: Final = "_filed_from"
+_DIFFERENCE: Final = "_difference"
+#: A library caller's thread-local decimal settings must not change a verdict.
+_ROUNDING_CONTEXT: Final = Context(prec=28)
 _KEY_TEXT: Final = "_key_text"
 
 #: Column ``resolve_datapoints`` adds: the fact is a key of an open-row table.
@@ -242,7 +263,7 @@ def check_structure(
     findings.extend(_row_key_findings(placed, pack))
     findings.extend(_type_findings(resolved, pack, monetary_decimals))
     findings.extend(_denomination_findings(resolved, pack))
-    findings.extend(_inconsistent_datapoints(resolved, pack))
+    findings.extend(_inconsistent_datapoints(resolved, pack, monetary_decimals))
     findings.extend(_indicator_findings(ret, known, pack))
     logger.info(
         "structure check (%s %s): %d facts, %d finding(s)",
@@ -254,12 +275,15 @@ def check_structure(
     return findings
 
 
-def check_advisories(ret: CanonicalReturn, pack: TaxonomyPack) -> list[Finding]:
+def check_advisories(
+    ret: CanonicalReturn, pack: TaxonomyPack, *, monetary_decimals: int = -3
+) -> list[Finding]:
     """What looks wrong in ``ret`` and may not be: warnings, which block nothing.
 
     Kept apart from ``check_structure`` for the reason ``check_reference_date``
     is: the return can be written and filed as it stands. ``validate_return``
-    reports them.
+    reports them. ``monetary_decimals`` is the accuracy of the amounts that state
+    none, as in ``check_structure``.
     """
     resolved = resolve_datapoints(ret, pack)
     typed = resolved.filter(pl.col("datapoint").is_not_null()).join(
@@ -280,7 +304,8 @@ def check_advisories(ret: CanonicalReturn, pack: TaxonomyPack) -> list[Finding]:
         detail=lambda row: f"{row['value']:g} is {row['value']:,.0%}",
         severity=SEVERITY_WARNING,
     )
-    return percentages + _unlisted_choices(typed, pack)
+    rounded = _rounded_datapoints(resolved, pack, monetary_decimals)
+    return percentages + _unlisted_choices(typed, pack) + rounded
 
 
 def minimum_monetary_decimals(module: str) -> int:
@@ -299,6 +324,42 @@ def resolve_datapoints(ret: CanonicalReturn, pack: TaxonomyPack) -> pl.DataFrame
     """
     known = _align_codes(ret.facts.filter(pl.col("table").is_in(list(pack.tables))), pack)
     return _resolve_cells(known, pack).select(*ret.facts.columns, "datapoint", IS_KEY)
+
+
+def settled_datapoints(
+    resolved: pl.DataFrame, pack: TaxonomyPack, *, monetary_decimals: int
+) -> pl.DataFrame:
+    """``resolved`` with one value in all the cells of a data point that differ by rounding.
+
+    The XBRL writer and the rule engine both read a return through this, so the
+    rules are run on the value the file holds. The cells take the value of the
+    one stated most accurately (the first in the template's order, among equals)
+    and the ``decimals`` of the least accurate, which is true of them all. Values
+    further apart are left as they are: that is ``STR007``.
+
+    Args:
+        resolved: The return's facts, as ``resolve_datapoints`` gives them.
+        pack: The taxonomy pack they were resolved against.
+        monetary_decimals: The accuracy of the amounts that state none.
+    """
+    rounded = _shared_points(resolved, pack, monetary_decimals).rounded
+    if rounded.is_empty():
+        return resolved
+    settled = pl.col(_FILED_VALUE).is_not_null()
+    return (
+        resolved.join(
+            rounded.select(*COORDINATE_COLUMNS, _FILED_VALUE, _FILED_DECIMALS),
+            on=list(COORDINATE_COLUMNS),
+            how="left",
+            nulls_equal=True,
+            maintain_order="left",
+        )
+        .with_columns(
+            pl.when(settled).then(_FILED_VALUE).otherwise("value").alias("value"),
+            pl.when(settled).then(_FILED_DECIMALS).otherwise("decimals").alias("decimals"),
+        )
+        .drop(_FILED_VALUE, _FILED_DECIMALS)
+    )
 
 
 def filing_indicators(ret: CanonicalReturn, pack: TaxonomyPack) -> dict[str, bool]:
@@ -1271,8 +1332,24 @@ def _unlisted_choices(typed: pl.DataFrame, pack: TaxonomyPack) -> list[Finding]:
     )
 
 
-def _inconsistent_datapoints(resolved: pl.DataFrame, pack: TaxonomyPack) -> list[Finding]:
-    """One data point reported in two cells with different values.
+@dataclass(frozen=True)
+class _SharedPoints:
+    """The cells of each data point the return gives more than one value for.
+
+    Attributes:
+        apart: Those whose values are further apart than their rounding allows.
+        rounded: Those whose values differ by rounding alone, with what the file
+            holds for them (the ``_filed_*`` working columns).
+    """
+
+    apart: pl.DataFrame
+    rounded: pl.DataFrame
+
+
+def _shared_points(
+    resolved: pl.DataFrame, pack: TaxonomyPack, monetary_decimals: int
+) -> _SharedPoints:
+    """The data points reported with more than one value, told apart by how far they differ.
 
     Some figures appear in more than one table. They are ONE fact in the
     submission, so two different values for it cannot both be filed.
@@ -1296,8 +1373,125 @@ def _inconsistent_datapoints(resolved: pl.DataFrame, pack: TaxonomyPack) -> list
         .select("datapoint", "open_key")
     )
     offending = mapped.join(clashing, on=["datapoint", "open_key"], how="inner", nulls_equal=True)
+    if offending.is_empty():
+        return _SharedPoints(offending, offending)
+    filed: list[tuple[object, ...]] = []
+    for _point, cells in (
+        offending.join(_frames(pack).data_types, on="datapoint", how="left")
+        .filter(pl.col("data_type") == "monetary")
+        .sort(COORDINATE_COLUMNS, nulls_last=False)
+        .group_by("datapoint", "open_key", maintain_order=True)
+    ):
+        filed.extend(
+            _settled(cells, monetary_decimals, minimum_monetary_decimals(pack.info.module))
+        )
+    settled = pl.DataFrame(
+        filed,
+        schema={
+            **dict.fromkeys(COORDINATE_COLUMNS, pl.String),
+            _FILED_VALUE: pl.Float64,
+            _FILED_DECIMALS: pl.Int32,
+            _FILED_FROM: pl.String,
+            _DIFFERENCE: pl.String,
+        },
+        orient="row",
+    )
+    on = list(COORDINATE_COLUMNS)
+    return _SharedPoints(
+        apart=offending.join(settled, on=on, how="anti", nulls_equal=True),
+        rounded=offending.join(settled, on=on, how="inner", nulls_equal=True),
+    )
+
+
+def _settled(cells: pl.DataFrame, monetary_decimals: int, minimum: int) -> list[tuple[object, ...]]:
+    """What the file holds for ``cells``, one data point's; empty where they disagree.
+
+    They agree when one true amount could stand behind them all: when the ranges
+    their stated accuracy gives them, ``value +/- 10^(-decimals) / 2``, overlap,
+    the ends included. That is what the regulator's own rules allow between two
+    figures they require to be equal (Filing Manual rule 2.18; the engine's
+    ``i=``). An accuracy below ``minimum`` is a finding (``STR012``) and widens
+    nothing. One cell given twice is a fault in the source whatever its values
+    (``STR005``), and is not settled.
+    """
+    values = cells["value"].to_list()
+    numbers = [value for value in values if value is not None and math.isfinite(value)]
+    if (
+        len(numbers) < cells.height
+        or cells["text_value"].null_count() < cells.height
+        or cells.select(COORDINATE_COLUMNS).is_duplicated().any()
+    ):
+        return []
+    stated = cells["decimals"].to_list()
+    decimals = [
+        max(filed_decimals(own, "monetary", monetary=monetary_decimals, percentage=0), minimum)
+        for own in stated
+    ]
+    with localcontext(_ROUNDING_CONTEXT):
+        amounts = [Decimal(str(number)) for number in numbers]
+        ranges = [
+            (amount - allowance, amount + allowance)
+            for amount, allowance in zip(amounts, map(rounding_allowance, decimals), strict=True)
+        ]
+        if max(low for low, _high in ranges) > min(high for _low, high in ranges):
+            return []
+        best = decimals.index(max(decimals))
+        differences = [abs(amount - amounts[best]) for amount in amounts]
+    source = cell_address(cells.row(best, named=True))
+    # An accuracy no cell states stays unstated: it is the run's to give.
+    accuracy = None if all(own is None for own in stated) else min(decimals)
+    return [
+        (*coordinates, numbers[best], accuracy, source, f"{difference:f}")
+        for coordinates, difference in zip(
+            cells.select(COORDINATE_COLUMNS).iter_rows(), differences, strict=True
+        )
+    ]
+
+
+def _rounded_datapoints(
+    resolved: pl.DataFrame, pack: TaxonomyPack, monetary_decimals: int
+) -> list[Finding]:
+    """One data point reported in two cells with values that differ by rounding alone."""
+    rounded = _shared_points(resolved, pack, monetary_decimals).rounded
+
+    def described(table: str, count: int) -> str:
+        rows = rounded.filter(pl.col("table") == table).iter_rows(named=True)
+        furthest = max(rows, key=lambda row: Decimal(row[_DIFFERENCE]))
+        filed = (
+            f"The largest difference: {cell_address(furthest)} is {detail(furthest)}."
+            if Decimal(furthest[_DIFFERENCE])
+            else "It holds the value given here."
+        )
+        return (
+            f"{count} fact(s) of {table} report a data point that another cell reports with a "
+            "value that differs by rounding, within the accuracy the figures are stated to. "
+            f"The cells are one fact in the submission, so the file holds one value. {filed}"
+        )
+
+    def detail(row: dict[str, object]) -> str:
+        if cell_address(row) == row[_FILED_FROM]:
+            return "this value is filed for every cell of the data point"
+        return (
+            f"filed as {row[_FILED_VALUE]:,}, the value of {row[_FILED_FROM]}: "
+            f"a difference of {Decimal(str(row[_DIFFERENCE])):,f}"
+        )
+
     return _roll_up(
-        offending,
+        rounded,
+        FINDING_ROUNDED_DATAPOINT,
+        described,
+        expected="one value per data point",
+        detail=detail,
+        severity=SEVERITY_WARNING,
+    )
+
+
+def _inconsistent_datapoints(
+    resolved: pl.DataFrame, pack: TaxonomyPack, monetary_decimals: int
+) -> list[Finding]:
+    """One data point reported in two cells with values too far apart to be one figure."""
+    return _roll_up(
+        _shared_points(resolved, pack, monetary_decimals).apart,
         FINDING_INCONSISTENT_DATAPOINT,
         lambda table, count: (
             f"{count} fact(s) of {table} report a data point that another cell reports with "

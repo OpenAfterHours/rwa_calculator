@@ -45,12 +45,12 @@ from typing import TYPE_CHECKING, Final
 from rwa_filer.boe import grammar
 from rwa_filer.boe.engine import (
     CellAddress,
-    _allowance,
     _Amount,
     _trace_indexed,
     effective_decimals,
 )
 from rwa_filer.boe.issues import EFFECT_FAILS_CORRECT_RETURNS
+from rwa_filer.model import rounding_allowance
 from rwa_filer.validate.structure import local_name
 
 if TYPE_CHECKING:
@@ -395,7 +395,7 @@ class FigureSearch:
             point, kind = self._points.of(address), self._data_type(address)
             if point is not None:
                 decimals, _ = effective_decimals(None, kind, self._store.accuracy)
-                data.add(key, _Amount(claim.value, _allowance(decimals), kind), point)
+                data.add(key, _Amount(claim.value, rounding_allowance(decimals), kind), point)
         return changed
 
     def _keep(self, claim: _Claim, open_breaks: set[int]) -> None:

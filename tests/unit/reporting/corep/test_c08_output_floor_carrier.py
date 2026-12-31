@@ -47,9 +47,9 @@ from rwa_calc.reporting.filing.canonical import (
     FILING_TAXONOMY,
     build_canonical_return,
 )
-from rwa_filer.model import ReturnHeader
+from rwa_filer.model import DECIMALS_EXACT, ReturnHeader
 from rwa_filer.release import resolve_release
-from rwa_filer.validate.returns import validate_return
+from rwa_filer.validate.structure import check_structure
 from tests.fixtures.recon_ledger import LedgerShimCorepGenerator
 from tests.fixtures.reporting_historical_portfolio import permitted_reporting_scope
 from tests.unit.reporting.corep._c02_frames import MODELLED_LEGS, SLOTTING_LEGS, Leg, own
@@ -292,7 +292,7 @@ def test_no_of08_data_point_is_filed_with_two_values(bound: COREPTemplateBundle)
     # Act
     twice = [
         (finding.subject, finding.actual)
-        for finding in validate_return(canonical, pack).structure
+        for finding in check_structure(canonical, pack, monetary_decimals=DECIMALS_EXACT)
         if finding.code == "STR007" and finding.subject.startswith("OF08")
     ]
     # Assert

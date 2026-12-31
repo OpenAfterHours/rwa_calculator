@@ -10,7 +10,7 @@ and released independently of `rwa-calc`; its release tags are prefixed
 - (Next release changes will go here)
 
 ### Changed
-- (Next release changes will go here)
+- **A rounding difference between two templates no longer blocks a return.** Some cells of different templates are one figure in the taxonomy, and the return was blocked (`STR007`) when they differed by as little as a penny, whatever accuracy the figures were stated to. They may now differ by what their stated accuracy allows, as the regulator's own rules allow (Filing Manual rule 2.18): 1,000 for amounts in thousands, 1 for amounts in units, 0.01 for amounts in pence, nothing for exact amounts. A CSV file with no `decimals` column is taken to be in thousands, so state the accuracy (`decimals`, or `--monetary-decimals`) to hold the cells closer together. The new Warning `STR016` names each cell, the value the file holds and the difference, in `validate`, `build`, `ReturnValidation.advisories` and the dashboard. The published rules are run on the value filed. This applies to every module, CRR and Basel 3.1. [One figure in two templates](https://openafterhours.github.io/rwa_calculator/rwa-filer/reference/#one-figure-in-two-templates)
 
 ---
 

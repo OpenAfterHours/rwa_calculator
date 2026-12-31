@@ -7,6 +7,16 @@ and released independently of `rwa-calc`; its release tags are prefixed
 ## [Unreleased]
 
 ### Added
+- (Next release changes will go here)
+
+### Changed
+- (Next release changes will go here)
+
+---
+
+## [0.1.23] - 2026-12-31
+
+### Added
 - **The dashboard starts on Home.** One page takes the place of the landing page and **Open a return**. It lists five things to do (check a return, start from a blank workbook, compare two versions, look up a rule, connect an agent), and below them the returns this version checks, or the ones open now. [Home](https://openafterhours.github.io/rwa_calculator/rwa-filer/dash/#home)
 - **The details of a file are shown before it is validated.** Home reads the file you add. An XBRL file or a workbook shows the module, entity, reference date and currency it states, and any of them can be changed. A CSV or Parquet file has fields for them, and **Validate** waits until the three it needs are there. **More options** holds the rest.
 - **Reporting units show as soon as a CSV or Parquet file is added.** The columns and the codes in the file are lists to choose from. A `reporting_unit` column, and a `Group` code in it, are chosen for you.

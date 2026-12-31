@@ -7,7 +7,7 @@ Calculate UK credit risk and counterparty credit risk exposure and risk-weighted
 | `rwa-calc` | [Run a £1m sample loan in Python or the web UI](https://openafterhours.github.io/rwa_calculator/getting-started/quickstart/) |
 | `rwa-filer` | [Validate a PRA001 return and inspect the evidence](https://openafterhours.github.io/rwa_calculator/rwa-filer/) |
 
-The calculator is in active development. Production readiness is targeted for release 1.0.0 for current UK CRR and 2.0.0 for Basel 3.1. Review the evidence for the regime, product and reporting date you intend to use. [Scope and evidence](https://openafterhours.github.io/rwa_calculator/specifications/regulatory-compliance/)
+The calculator is in active development. Review the evidence for the regime, product and reporting date you intend to use. [Scope and evidence](https://openafterhours.github.io/rwa_calculator/specifications/regulatory-compliance/)
 
 ## Install the calculator
 
